@@ -582,7 +582,14 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 	if res.Status == api.StatusFailed && parent.Err() != nil && strings.Contains(res.Message, context.Canceled.Error()) {
 		res.Message = agentStoppedMessage
 	}
-	a.log.Info("run finished", "run", run.ID, "status", res.Status, "message", res.Message, "errors", len(res.Errors))
+	logStatus := res.Status
+	if res.Status == api.StatusFailed && ctx.Err() != nil && parent.Err() == nil {
+		// Cancelled in the console, which shows it so. Only the log says
+		// it: the report stays failed, which the console turns into
+		// cancelled itself (older consoles included).
+		logStatus = api.StatusCancelled
+	}
+	a.log.Info("run finished", "run", run.ID, "status", logStatus, "message", res.Message, "errors", len(res.Errors))
 	for _, e := range trimResult(res).Errors { // as many as the console gets
 		a.log.Warn("run error", "run", run.ID, "error", e)
 	}

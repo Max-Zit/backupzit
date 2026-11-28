@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/tlsutil"
@@ -39,15 +40,16 @@ func (s *syncBuffer) String() string {
 }
 
 // logAgent is an agent whose console takes every request and whose log is
-// kept for the test.
-func logAgent(t *testing.T) (*Agent, *syncBuffer) {
+// kept for the test, as are the requests' bodies.
+func logAgent(t *testing.T) (*Agent, *syncBuffer, *syncBuffer) {
 	t.Helper()
 	cert, err := tlsutil.LoadOrCreateCert(t.TempDir(), []string{"127.0.0.1"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	var sent syncBuffer
 	s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = io.Copy(&sent, r.Body)
 		_ = json.NewEncoder(w).Encode(struct{}{})
 	}))
 	s.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
@@ -56,13 +58,13 @@ func logAgent(t *testing.T) (*Agent, *syncBuffer) {
 	var buf syncBuffer
 	log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	a := New(&Config{ServerURL: s.URL, Fingerprint: tlsutil.CertFingerprint(cert), AgentUUID: "u", Secret: "s"}, log, "test")
-	return a, &buf
+	return a, &buf, &sent
 }
 
 // The errors of a run with warnings are WARN lines of the agent log, not
 // only a count in "run finished" (Testrunde 4, ticket 07).
 func TestRunErrorsAreLoggedAsWarnings(t *testing.T) {
-	a, log := logAgent(t)
+	a, log, _ := logAgent(t)
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "a.txt"), []byte("data"), 0o600); err != nil {
 		t.Fatal(err)
@@ -85,4 +87,42 @@ func TestRunErrorsAreLoggedAsWarnings(t *testing.T) {
 		}
 	}
 	t.Fatalf("the run's error is no WARN line of the log:\n%s", out)
+}
+
+// A run cancelled in the console is "cancelled" in the agent log, as in
+// the console; the agent still reports it as failed for older consoles
+// (Testrunde 4, ticket 10).
+func TestCancelledRunIsLoggedAsCancelled(t *testing.T) {
+	a, log, sent := logAgent(t)
+	slow := "sleep 30"
+	if runtime.GOOS == "windows" {
+		slow = "ping -n 31 127.0.0.1 >nul"
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		a.execute(context.Background(), api.Run{ID: 12, Kind: api.KindBackup, CommandSeconds: 60, PreCommand: slow})
+	}()
+	for {
+		a.mu.Lock()
+		stop := a.cancels[12]
+		a.mu.Unlock()
+		if stop != nil {
+			stop() // as for a cancel from the console
+			break
+		}
+		select {
+		case <-done:
+			t.Fatal("the run ended before it could be cancelled")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	<-done
+	out := log.String()
+	if !strings.Contains(out, "status=cancelled") || strings.Contains(out, "status=failed") {
+		t.Fatalf("the cancelled run is not cancelled in the log:\n%s", out)
+	}
+	if !strings.Contains(sent.String(), `"status":"failed"`) {
+		t.Fatalf("the cancelled run was not reported as failed: %s", sent.String())
+	}
 }
