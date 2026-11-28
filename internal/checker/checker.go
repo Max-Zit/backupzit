@@ -205,7 +205,7 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*Result, error)
 			// With ReadData the whole pack is read below, which tells a
 			// damaged pack from one that only does not arrive here.
 			if !opts.ReadData {
-				errf("pack %s: read header: %v", p.Short(), err)
+				errf("%v", err) // names the pack
 			}
 			continue
 		}

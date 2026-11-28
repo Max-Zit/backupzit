@@ -115,7 +115,7 @@ func (r *Repository) recoverIndex(ctx context.Context) error {
 			case serr == nil && size < packTrailerLen:
 				unreadable[p] = fmt.Sprintf("pack %s: only %d bytes", p.Short(), size)
 			default:
-				return fmt.Errorf("read the header of pack %s to recover the damaged index: %w", p.Short(), err)
+				return fmt.Errorf("recover the damaged index: %w", err)
 			}
 		}
 	}
