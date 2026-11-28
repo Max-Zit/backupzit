@@ -16,6 +16,7 @@
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Görüntüleyici</td><td>Zamanlama, sonraki çalıştırma ve son sonuçla birlikte işler</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Geri yükleme operatörü</td><td>İşi hemen başlatır: <code>{"run_id": 123}</code> (202) veya zaten bir çalıştırma etkinse 409</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Geri yükleme operatörü</td><td>İşin en yeni yedeğinin geri yükleme testini başlatır</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Geri yükleme operatörü</td><td>İşin yedeklerinin bulunduğu depolamanın veri denetimini başlatır: depolanan tüm veriler okunur ve doğrulanır. <code>{"run_id": 123}</code> (202); işin henüz yedeği yoksa veya o depolamanın denetimi zaten kuyruktaysa 409</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>Görüntüleyici</td><td>Son çalıştırmalar, en yeni önce (varsayılan 100, en fazla 1000)</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>Görüntüleyici</td><td>Mesaj, hatalar ve istatistiklerle tek bir çalıştırma</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>Görüntüleyici</td><td>Bir dönemin <a href="/docs/monitoring">raporu</a>: toplamlar, başarı oranı ve iş başına ayrıntılar</td></tr>

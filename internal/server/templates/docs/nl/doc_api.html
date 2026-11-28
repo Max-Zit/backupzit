@@ -16,6 +16,7 @@
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Kijker</td><td>Taken met schema, volgende run en laatste resultaat</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Herstelmedewerker</td><td>Start de taak nu: <code>{"run_id": 123}</code> (202), of 409 als er al een run actief is</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Herstelmedewerker</td><td>Start een hersteltest van de nieuwste back-up van de taak</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Herstelmedewerker</td><td>Start een gegevenscontrole van de opslag met de back-ups van de taak: alle opgeslagen gegevens worden gelezen en gecontroleerd. <code>{"run_id": 123}</code> (202), of 409 als de taak nog geen back-up heeft of een controle van die opslag al in de wachtrij staat</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>Kijker</td><td>Recente runs, nieuwste eerst (standaard 100, maximaal 1000)</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>Kijker</td><td>Eén run met melding, fouten en statistieken</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>Kijker</td><td>Het <a href="/docs/monitoring">rapport</a> voor een periode: totalen, slagingspercentage en details per taak</td></tr>

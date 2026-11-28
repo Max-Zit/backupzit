@@ -16,6 +16,7 @@
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Observador</td><td>Trabajos con programación, próxima ejecución y último resultado</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Operador de restauración</td><td>Inicia el trabajo ahora: <code>{"run_id": 123}</code> (202), o 409 si ya hay una ejecución activa</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Operador de restauración</td><td>Inicia una prueba de restauración de la copia más reciente del trabajo</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Operador de restauración</td><td>Inicia una verificación de datos del almacenamiento con las copias del trabajo: se leen y comprueban todos los datos guardados. <code>{"run_id": 123}</code> (202), o 409 si el trabajo aún no tiene copia o ya hay una verificación de ese almacenamiento en cola</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>Observador</td><td>Ejecuciones recientes, las más nuevas primero (100 por defecto, máximo 1000)</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>Observador</td><td>Una ejecución con mensaje, errores y estadísticas</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>Observador</td><td>El <a href="/docs/monitoring">informe</a> de un periodo: totales, tasa de éxito y detalles por trabajo</td></tr>

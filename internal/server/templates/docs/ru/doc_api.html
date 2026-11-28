@@ -16,6 +16,7 @@
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Наблюдатель</td><td>Задания с расписанием, следующим запуском и последним результатом</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Оператор восстановления</td><td>Запускает задание сейчас: <code>{"run_id": 123}</code> (202) или 409, если запуск уже идёт</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Оператор восстановления</td><td>Запускает тест восстановления последней копии задания</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Оператор восстановления</td><td>Запускает проверку данных хранилища с копиями задания: все сохранённые данные читаются и проверяются. <code>{"run_id": 123}</code> (202) или 409, если у задания ещё нет копии или проверка этого хранилища уже в очереди</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>Наблюдатель</td><td>Последние запуски, сначала новые (по умолчанию 100, максимум 1000)</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>Наблюдатель</td><td>Один запуск с сообщением, ошибками и статистикой</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>Наблюдатель</td><td><a href="/docs/monitoring">Отчёт</a> за период: итоги, доля успешных и сведения по каждому заданию</td></tr>

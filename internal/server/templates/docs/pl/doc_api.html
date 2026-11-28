@@ -16,6 +16,7 @@
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Obserwator</td><td>Zadania z harmonogramem, następnym uruchomieniem i ostatnim wynikiem</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Operator przywracania</td><td>Uruchamia zadanie teraz: <code>{"run_id": 123}</code> (202) lub 409, jeśli uruchomienie jest już aktywne</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Operator przywracania</td><td>Uruchamia test przywracania najnowszej kopii zadania</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Operator przywracania</td><td>Uruchamia sprawdzenie danych magazynu z kopiami zadania: wszystkie zapisane dane są odczytywane i weryfikowane. <code>{"run_id": 123}</code> (202) lub 409, jeśli zadanie nie ma jeszcze kopii albo sprawdzenie tego magazynu już czeka w kolejce</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>Obserwator</td><td>Ostatnie uruchomienia, od najnowszych (domyślnie 100, maks. 1000)</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>Obserwator</td><td>Jedno uruchomienie z komunikatem, błędami i statystyką</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>Obserwator</td><td><a href="/docs/monitoring">Raport</a> za okres: sumy, odsetek sukcesów i szczegóły dla każdego zadania</td></tr>

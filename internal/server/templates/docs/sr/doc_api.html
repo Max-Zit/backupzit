@@ -16,6 +16,7 @@
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Posmatrač</td><td>Poslove sa rasporedom, sledećim pokretanjem i poslednjim rezultatom</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Operater vraćanja</td><td>Pokreće posao odmah: <code>{"run_id": 123}</code> (202), ili 409 ako je pokretanje već aktivno</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Operater vraćanja</td><td>Pokreće test vraćanja najnovijeg bekapa posla</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Operater vraćanja</td><td>Pokreće proveru podataka skladišta sa bekapima posla: svi sačuvani podaci se čitaju i proveravaju. <code>{"run_id": 123}</code> (202), ili 409 ako posao još nema bekap ili provera tog skladišta već čeka u redu</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>Posmatrač</td><td>Skorašnja pokretanja, od najnovijeg (podrazumevano 100, najviše 1000)</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>Posmatrač</td><td>Jedno pokretanje sa porukom, greškama i statistikom</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>Posmatrač</td><td><a href="/docs/monitoring">Izveštaj</a> za period: zbirovi, procenat uspešnosti i detalji po poslu</td></tr>

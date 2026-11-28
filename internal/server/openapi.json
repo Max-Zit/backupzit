@@ -770,6 +770,35 @@
         ]
       }
     },
+    "/api/v1/jobs/{id}/check": {
+      "post": {
+        "description": "Role: restore operator. A data check of the storage that holds the newest backup of the job: the agent of the job reads all stored data of that repository and verifies it, as Check data on the job page. 409 if the job has no backup yet, a check of that storage is already queued or running, or the agent is too old.",
+        "operationId": "checkJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ID"
+          }
+        ],
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/Queued"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "summary": "Start a data check now",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
     "/api/v1/jobs/{id}/disable": {
       "post": {
         "description": "Role: operator. Refused (409) when four-eyes approval is on: then a second user approves it in the console.",

@@ -371,6 +371,23 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 		s.audit(r, "api.job_test", "job %d, run %d", id, rid)
 		return map[string]int64{"run_id": rid}, nil
 	}))
+	// A data check of the storage with the job's backups, as "Check data"
+	// on the job page.
+	mux.HandleFunc("POST /api/v1/jobs/{id}/check", s.api(PermRun, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathInt(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.store.GetJob(r.Context(), id); err != nil {
+			return nil, err
+		}
+		rid, err := s.store.QueueRepoCheck(r.Context(), id, "api")
+		if err != nil {
+			return nil, apiErr(http.StatusConflict, "%s", err.Error())
+		}
+		s.audit(r, "api.job_check", "job %d, run %d", id, rid)
+		return map[string]int64{"run_id": rid}, nil
+	}))
 	mux.HandleFunc("GET /api/v1/runs", s.api(PermView, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		q := r.URL.Query()
 		job, _ := strconv.ParseInt(q.Get("job"), 10, 64)

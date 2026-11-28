@@ -16,6 +16,7 @@
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Lecteur</td><td>Tâches avec planification, prochaine exécution et dernier résultat</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Opérateur de restauration</td><td>Lance la tâche immédiatement : <code>{"run_id": 123}</code> (202), ou 409 si une exécution est déjà active</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Opérateur de restauration</td><td>Lance un test de restauration de la sauvegarde la plus récente de la tâche</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Opérateur de restauration</td><td>Lance une vérification des données du stockage qui contient les sauvegardes de la tâche : toutes les données stockées sont lues et vérifiées. <code>{"run_id": 123}</code> (202), ou 409 si la tâche n'a pas encore de sauvegarde ou si une vérification de ce stockage est déjà en attente</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>Lecteur</td><td>Exécutions récentes, les plus récentes en premier (100 par défaut, 1000 au maximum)</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>Lecteur</td><td>Une exécution avec message, erreurs et statistiques</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>Lecteur</td><td>Le <a href="/docs/monitoring">rapport</a> d'une période : totaux, taux de réussite et détails par tâche</td></tr>

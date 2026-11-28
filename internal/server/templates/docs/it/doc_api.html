@@ -16,6 +16,7 @@
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Visualizzatore</td><td>Job con pianificazione, prossima esecuzione e ultimo risultato</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Operatore di ripristino</td><td>Avvia subito il job: <code>{"run_id": 123}</code> (202), oppure 409 se un'esecuzione è già attiva</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Operatore di ripristino</td><td>Avvia un test di ripristino del backup più recente del job</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Operatore di ripristino</td><td>Avvia una verifica dei dati dello storage con i backup del job: tutti i dati salvati vengono letti e verificati. <code>{"run_id": 123}</code> (202), oppure 409 se il job non ha ancora un backup o una verifica di quello storage è già in coda</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>Visualizzatore</td><td>Esecuzioni recenti, dalla più nuova (predefinito 100, massimo 1000)</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>Visualizzatore</td><td>Un'esecuzione con messaggio, errori e statistiche</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>Visualizzatore</td><td>Il <a href="/docs/monitoring">report</a> di un periodo: totali, percentuale di successo e dettagli per job</td></tr>

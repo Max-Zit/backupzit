@@ -133,3 +133,65 @@ func TestAPIRetentionPaused(t *testing.T) {
 		t.Errorf("backup before the pause: %d %s", code, body)
 	}
 }
+
+// TestAPIJobCheck: a data check of a job's storage can be started over the
+// API as in the console (POST /jobs/{id}/check), for scripts that run one
+// every month.
+func TestAPIJobCheck(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+	cfg, err := agent.Enroll(ctx, e.ts.URL, token, e.fp, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ag := agent.New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
+	ag.VSS = false
+	agents, _ := e.store.ListAgents(ctx)
+	tid, _ := e.store.CreateTarget(ctx, server.Target{Name: "nas", Kind: "local", URL: filepath.Join(t.TempDir(), "nas")})
+	src := t.TempDir()
+	os.WriteFile(filepath.Join(src, "a.txt"), []byte(strings.Repeat("backup data ", 5000)), 0o644)
+	jobID, _ := e.store.CreateJob(ctx, server.Job{AgentID: agents[0].ID, TargetID: tid, Name: "docs", Paths: []string{src}, Enabled: true})
+	view := apiToken(t, admin, "viewer")
+	rest := apiToken(t, admin, "restore")
+	path := fmt.Sprintf("/api/v1/jobs/%d/check", jobID)
+
+	if code, body := apiCall(t, e, rest, "POST", path); code != 409 || !strings.Contains(body, "no backup to check yet") {
+		t.Errorf("check without a backup: %d %s", code, body)
+	}
+	e.store.QueueBackup(ctx, jobID, "manual")
+	runAgent(t, ag)
+
+	if code, _ := apiCall(t, e, view, "POST", path); code != 403 {
+		t.Errorf("viewer started a check: %d", code)
+	}
+	if code, _ := apiCall(t, e, rest, "POST", "/api/v1/jobs/999/check"); code != 404 {
+		t.Errorf("check of a missing job: %d", code)
+	}
+	code, body := apiCall(t, e, rest, "POST", path)
+	var res struct {
+		RunID int64 `json:"run_id"`
+	}
+	json.Unmarshal([]byte(body), &res)
+	if code != 202 || res.RunID == 0 {
+		t.Fatalf("check: %d %s", code, body)
+	}
+	if code, body := apiCall(t, e, rest, "POST", path); code != 409 || !strings.Contains(body, "already queued") {
+		t.Errorf("second check while one is queued: %d %s", code, body)
+	}
+	entries, _ := e.store.ListAudit(ctx, 20)
+	audited := false
+	for _, x := range entries {
+		audited = audited || (x.Action == "api.job_check" && strings.Contains(x.Detail, fmt.Sprintf("job %d, run %d", jobID, res.RunID)))
+	}
+	if !audited {
+		t.Error("check not in the audit log")
+	}
+	runAgent(t, ag)
+	if code, body := apiCall(t, e, view, "GET", fmt.Sprintf("/api/v1/runs/%d", res.RunID)); code != 200 ||
+		!strings.Contains(body, `"kind":"repo-check"`) || !strings.Contains(body, `"trigger":"api"`) || !strings.Contains(body, `"status":"success"`) {
+		t.Errorf("check run: %d %.400s", code, body)
+	}
+}

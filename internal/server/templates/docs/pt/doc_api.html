@@ -16,6 +16,7 @@
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Visualizador</td><td>Tarefas com agendamento, próxima execução e último resultado</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Operador de restauração</td><td>Inicia a tarefa agora: <code>{"run_id": 123}</code> (202), ou 409 se já houver uma execução ativa</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Operador de restauração</td><td>Inicia um teste de restauração do backup mais recente da tarefa</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Operador de restauração</td><td>Inicia uma verificação de dados do armazenamento com os backups da tarefa: todos os dados guardados são lidos e verificados. <code>{"run_id": 123}</code> (202), ou 409 se a tarefa ainda não tiver backup ou se uma verificação desse armazenamento já estiver na fila</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>Visualizador</td><td>Execuções recentes, da mais nova (padrão 100, máximo 1000)</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>Visualizador</td><td>Uma execução com mensagem, erros e estatísticas</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>Visualizador</td><td>O <a href="/docs/monitoring">relatório</a> de um período: totais, taxa de sucesso e detalhes por tarefa</td></tr>

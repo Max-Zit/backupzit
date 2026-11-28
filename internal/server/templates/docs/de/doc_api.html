@@ -16,6 +16,7 @@
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Betrachter</td><td>Aufträge mit Zeitplan, nächstem Lauf und letztem Ergebnis</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Wiederherstellungsoperator</td><td>Startet den Auftrag sofort: <code>{"run_id": 123}</code> (202), oder 409, wenn bereits ein Lauf aktiv ist</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Wiederherstellungsoperator</td><td>Startet einen Wiederherstellungstest der neuesten Sicherung des Auftrags</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Wiederherstellungsoperator</td><td>Startet eine Datenprüfung des Speichers mit den Sicherungen des Auftrags: alle gespeicherten Daten werden gelesen und geprüft. <code>{"run_id": 123}</code> (202), oder 409, wenn der Auftrag noch keine Sicherung hat oder eine Prüfung dieses Speichers schon wartet</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>Betrachter</td><td>Letzte Läufe, neueste zuerst (Standard 100, maximal 1000)</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>Betrachter</td><td>Ein Lauf mit Meldung, Fehlern und Statistik</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>Betrachter</td><td>Der <a href="/docs/monitoring">Bericht</a> für einen Zeitraum: Summen, Erfolgsquote und Details pro Auftrag</td></tr>

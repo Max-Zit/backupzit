@@ -16,6 +16,7 @@
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Viewer</td><td>Jobs with schedule, next run and last result</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Restore operator</td><td>Starts the job now: <code>{"run_id": 123}</code> (202), or 409 if a run is already active</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Restore operator</td><td>Starts a restore test of the job's newest backup</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Restore operator</td><td>Starts a data check of the storage that holds the job's backups: all stored data is read and verified. <code>{"run_id": 123}</code> (202), or 409 if the job has no backup yet or a check of that storage is already queued</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>Viewer</td><td>Recent runs, newest first (default 100, max 1000)</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>Viewer</td><td>One run with message, errors and statistics</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>Viewer</td><td>The <a href="/docs/monitoring">report</a> for a period: totals, success rate and per-job details</td></tr>
