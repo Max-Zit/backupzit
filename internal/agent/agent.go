@@ -583,6 +583,9 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 		res.Message = agentStoppedMessage
 	}
 	a.log.Info("run finished", "run", run.ID, "status", res.Status, "message", res.Message, "errors", len(res.Errors))
+	for _, e := range trimResult(res).Errors { // as many as the console gets
+		a.log.Warn("run error", "run", run.ID, "error", e)
+	}
 	a.runFinished(run.ID, res)
 	a.report(parent, run, res, after)
 }

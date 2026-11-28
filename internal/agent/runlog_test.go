@@ -1,0 +1,88 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/tlsutil"
+)
+
+// syncBuffer is a log buffer the run's goroutines may write concurrently.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// logAgent is an agent whose console takes every request and whose log is
+// kept for the test.
+func logAgent(t *testing.T) (*Agent, *syncBuffer) {
+	t.Helper()
+	cert, err := tlsutil.LoadOrCreateCert(t.TempDir(), []string{"127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		_ = json.NewEncoder(w).Encode(struct{}{})
+	}))
+	s.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+	s.StartTLS()
+	t.Cleanup(s.Close)
+	var buf syncBuffer
+	log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	a := New(&Config{ServerURL: s.URL, Fingerprint: tlsutil.CertFingerprint(cert), AgentUUID: "u", Secret: "s"}, log, "test")
+	return a, &buf
+}
+
+// The errors of a run with warnings are WARN lines of the agent log, not
+// only a count in "run finished" (Testrunde 4, ticket 07).
+func TestRunErrorsAreLoggedAsWarnings(t *testing.T) {
+	a, log := logAgent(t)
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "a.txt"), []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	post := "echo post-command-broke >&2\nexit 3"
+	if runtime.GOOS == "windows" {
+		post = "echo post-command-broke 1>&2\nexit /b 3"
+	}
+	a.execute(context.Background(), api.Run{
+		ID: 11, Kind: api.KindBackup, Paths: []string{src}, CommandSeconds: 30, PostCommand: post,
+		Repository: api.Repository{URL: filepath.Join(t.TempDir(), "repo"), Password: "runlog-test"},
+	})
+	out := log.String()
+	if !strings.Contains(out, "status=warning") {
+		t.Fatalf("the run did not end with a warning:\n%s", out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "level=WARN") && strings.Contains(line, "run=11") && strings.Contains(line, "post-command-broke") {
+			return
+		}
+	}
+	t.Fatalf("the run's error is no WARN line of the log:\n%s", out)
+}
