@@ -87,3 +87,49 @@ func TestAPIMore(t *testing.T) {
 		t.Errorf("log: %d %.300s", code, body)
 	}
 }
+
+// TestAPIRetentionPaused: a job whose retention is paused after a
+// suspicious backup says so over the API, and so do its later backups,
+// which the console sent without a retention rule (Testbericht, Termin 3).
+func TestAPIRetentionPaused(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+	cfg, err := agent.Enroll(ctx, e.ts.URL, token, e.fp, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ag := agent.New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
+	ag.VSS = false
+	agents, _ := e.store.ListAgents(ctx)
+	tid, _ := e.store.CreateTarget(ctx, server.Target{Name: "nas", Kind: "local", URL: filepath.Join(t.TempDir(), "nas")})
+	src := t.TempDir()
+	os.WriteFile(filepath.Join(src, "a.txt"), []byte("a"), 0o644)
+	jobID, _ := e.store.CreateJob(ctx, server.Job{AgentID: agents[0].ID, TargetID: tid, Name: "docs", Paths: []string{src}, Enabled: true})
+	view := apiToken(t, admin, "viewer")
+	const hint = "Retention paused after a suspicious backup"
+
+	before, _ := e.store.QueueBackup(ctx, jobID, "manual")
+	runAgent(t, ag)
+	if code, body := apiCall(t, e, view, "GET", fmt.Sprintf("/api/v1/jobs/%d", jobID)); code != 200 || !strings.Contains(body, `"retention_paused":false`) {
+		t.Errorf("job before the pause: %d %s", code, body)
+	}
+
+	e.pool.Exec(ctx, `UPDATE jobs SET retention_hold=true WHERE id=$1`, jobID)
+	held, _ := e.store.QueueBackup(ctx, jobID, "manual")
+	runAgent(t, ag)
+	if code, body := apiCall(t, e, view, "GET", fmt.Sprintf("/api/v1/jobs/%d", jobID)); code != 200 || !strings.Contains(body, `"retention_paused":true`) {
+		t.Errorf("job while paused: %d %s", code, body)
+	}
+	if code, body := apiCall(t, e, view, "GET", "/api/v1/jobs"); code != 200 || !strings.Contains(body, `"retention_paused":true`) {
+		t.Errorf("job list while paused: %d %s", code, body)
+	}
+	if code, body := apiCall(t, e, view, "GET", fmt.Sprintf("/api/v1/runs/%d", held)); code != 200 || !strings.Contains(body, hint) || !strings.Contains(body, `"status":"success"`) {
+		t.Errorf("backup while paused: %d %s", code, body)
+	}
+	if code, body := apiCall(t, e, view, "GET", fmt.Sprintf("/api/v1/runs/%d", before)); code != 200 || strings.Contains(body, hint) {
+		t.Errorf("backup before the pause: %d %s", code, body)
+	}
+}

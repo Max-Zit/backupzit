@@ -236,6 +236,9 @@ type apiJob struct {
 	LastFinished *time.Time `json:"last_finished"`
 	Paths        []string   `json:"paths,omitempty"`
 	SourceJobID  *int64     `json:"source_job_id,omitempty"`
+	// RetentionPaused: retention is paused after a suspicious backup; the
+	// job's backups remove nothing until someone reviews it.
+	RetentionPaused bool `json:"retention_paused"`
 	// RPO: the objective in hours, whether it is met and the newest good
 	// backup.
 	RPOHours       int        `json:"rpo_hours,omitempty"`
@@ -278,7 +281,7 @@ func toAPIAgent(a Agent) apiAgent {
 func toAPIJob(j Job) apiJob {
 	x := apiJob{ID: j.ID, Name: j.Name, Kind: j.Kind, AgentID: j.AgentID, Agent: j.Hostname, TargetID: j.TargetID, Target: j.TargetName,
 		Enabled: j.Enabled, Schedule: DescribeSchedule(j.Schedule), LastStatus: deref(j.LastStatus), LastFinished: j.LastFinished,
-		Paths: j.Paths, SourceJobID: j.SourceJobID}
+		Paths: j.Paths, SourceJobID: j.SourceJobID, RetentionPaused: j.RetentionHold}
 	if j.Enabled {
 		if n := NextRun(j.Schedule, time.Now()); !n.IsZero() {
 			x.NextRun = &n

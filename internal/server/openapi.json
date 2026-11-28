@@ -218,6 +218,10 @@
             },
             "type": "array"
           },
+          "retention_paused": {
+            "description": "Retention is paused after a suspicious backup (possible ransomware or mass deletion): the job's backups remove no older backups until someone reviews it in the console and resumes retention. Such backups say \"Retention paused after a suspicious backup\" in their message.",
+            "type": "boolean"
+          },
           "rpo_hours": {
             "type": "integer"
           },
@@ -434,6 +438,7 @@
             "type": "string"
           },
           "message": {
+            "description": "A backup or copy of a job whose retention is paused (Job.retention_paused) ends with \"Retention paused after a suspicious backup\": it removed no older backups.",
             "type": "string"
           },
           "queued_at": {

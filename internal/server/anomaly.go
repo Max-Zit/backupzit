@@ -57,6 +57,22 @@ func (s *Store) checkAnomaly(ctx context.Context, runID int64) (string, error) {
 	return text, nil
 }
 
+// retentionHoldNote is added to the message of a backup that removed no
+// older backups because retention of its job (of a copy job: of its source
+// job) is paused; addRetention sent it without a rule.
+const retentionHoldNote = "Retention paused after a suspicious backup"
+
+// noteRetentionHold adds retentionHoldNote to a finished backup or copy of
+// a job whose retention is paused, so that the run says so outside the
+// console too (REST API, reports).
+func (s *Store) noteRetentionHold(ctx context.Context, runID int64) error {
+	_, err := s.db.Exec(ctx, `UPDATE runs r SET message=CASE WHEN r.message='' THEN $2 ELSE r.message || ' — ' || $2 END
+		FROM jobs j LEFT JOIN jobs src ON src.id=j.source_job_id
+		WHERE r.id=$1 AND j.id=r.job_id AND (j.retention_hold OR COALESCE(src.retention_hold, false))
+		AND r.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')`, runID, retentionHoldNote)
+	return err
+}
+
 // releaseRetentionHold resumes retention of a job and marks its
 // suspicious backups as reviewed.
 func (s *Store) releaseRetentionHold(ctx context.Context, id int64) error {

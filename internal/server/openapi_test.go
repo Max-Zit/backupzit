@@ -85,4 +85,7 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	if su["used_percent"].Type != "integer" {
 		t.Errorf("StorageUsage.used_percent is a whole number, spec says %q", su["used_percent"].Type)
 	}
+	if p := served.Components.Schemas["Job"].Properties["retention_paused"]; p.Type != "boolean" || p.Description == "" {
+		t.Errorf("Job.retention_paused: %+v", p)
+	}
 }

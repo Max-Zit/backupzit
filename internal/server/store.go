@@ -1136,6 +1136,11 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 			return failChained, err
 		}
 	}
+	if res.Status != api.StatusFailed {
+		if err := s.noteRetentionHold(ctx, runID); err != nil {
+			return failChained, err
+		}
+	}
 	if a, err := s.checkAnomaly(ctx, runID); err == nil && a != "" {
 		slog.Warn("suspicious backup: possible ransomware or mass deletion", "run", runID, "why", a)
 	}
