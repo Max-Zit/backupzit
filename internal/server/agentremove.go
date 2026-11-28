@@ -571,7 +571,7 @@ func (s *Server) cleanupRepo(ctx context.Context, x agentRepo, mode string) (det
 	if err != nil {
 		return "not deleted: " + err.Error(), nil, false
 	}
-	detail, removed = keepNewestBackups(ctx, r)
+	detail, removed = keepNewestBackups(ctx, r, x.URL, t.S3LockDays)
 	return detail, removed, false
 }
 
@@ -603,7 +603,8 @@ func deleteRepository(ctx context.Context, be backend.Backend) (detail string, g
 
 // keepNewestBackups keeps the newest backup of each job (of each part of a
 // split VMware job; with the database logs it needs), frees the space of the others and returns their IDs.
-func keepNewestBackups(ctx context.Context, r *repo.Repository) (string, []string) {
+// location and lockDays tell how the storage frees space (backend.FreedText).
+func keepNewestBackups(ctx context.Context, r *repo.Repository, location string, lockDays int) (string, []string) {
 	lock, err := r.Lock(ctx, true, 2*time.Minute)
 	if err != nil {
 		return "not deleted: " + err.Error(), nil
@@ -656,7 +657,7 @@ func keepNewestBackups(ctx context.Context, r *repo.Repository) (string, []strin
 	if err != nil {
 		return fmt.Sprintf("deleted %d older backups; freeing the space failed: %v", removed, err), ids
 	}
-	return fmt.Sprintf("kept the newest backup of each job, deleted %d older backups, freed %s", removed, humanBytes(st.BytesFreed)), ids
+	return fmt.Sprintf("kept the newest backup of each job, deleted %d older backups, %s", removed, backend.FreedText(location, lockDays, humanBytes(st.BytesFreed))), ids
 }
 
 // executeAgentDelete carries out an approved removal.

@@ -110,3 +110,22 @@ func TestCheckConnection(t *testing.T) {
 		}
 	}
 }
+
+// Deleting on immutable storage only sets delete markers: the space is
+// not free until the locks end, so the run must not say "freed".
+func TestFreedText(t *testing.T) {
+	for _, tc := range []struct {
+		location string
+		lockDays int
+		want     string
+	}{
+		{"/srv/backups/a", 0, "freed 2.1 MiB"},
+		{"s3:https://s3.example.com/bucket/a", 0, "freed 2.1 MiB"},
+		{"s3:https://s3.example.com/bucket/a", 30, "marked 2.1 MiB for deletion; the storage frees it when the locks end"},
+		{"hardened://nas:8500/a", 0, "marked 2.1 MiB for deletion; the storage frees it when the locks end"},
+	} {
+		if got := FreedText(tc.location, tc.lockDays, "2.1 MiB"); got != tc.want {
+			t.Errorf("FreedText(%q, %d) = %q, want %q", tc.location, tc.lockDays, got, tc.want)
+		}
+	}
+}
