@@ -641,6 +641,11 @@ func cmdRepair(ctx context.Context, args []string) error {
 		fmt.Println("damaged pack:", p.String())
 	}
 	if *dry {
+		affected, err := r.AffectedByPacks(ctx, res.Damaged)
+		if err != nil {
+			return err
+		}
+		printAffected(affected)
 		fmt.Printf("%d damaged packs; run without --dry-run to take them out of the index\n", len(res.Damaged))
 		return nil
 	}
@@ -657,6 +662,12 @@ func cmdRepair(ctx context.Context, args []string) error {
 // of the rebuilt index) and which backups need their data.
 func printTakenOut(rep *repo.RepairResult) {
 	fmt.Printf("took %d packs (%d blobs) out of the index (their files go with the next cleanup); the next backups store that data again\n", rep.Packs, rep.Blobs)
+	printAffected(rep)
+}
+
+// printAffected lists the backups that need the data of packs out of the
+// index (in a dry run: of the packs repair would take out).
+func printAffected(rep *repo.RepairResult) {
 	for _, sn := range rep.Snapshots {
 		fmt.Printf("snapshot %s of %s from %s needs lost data\n", sn.ID.Short(), sn.Hostname, sn.Time.Local().Format("2006-01-02 15:04"))
 	}
