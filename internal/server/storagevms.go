@@ -504,7 +504,7 @@ func (s *Server) deleteSnapshots(ctx context.Context, t Target, url string, ids 
 	if err != nil {
 		return fmt.Sprintf("deleted %d restore points; freeing the space failed: %v", len(removed), err), removed
 	}
-	return fmt.Sprintf("deleted %d restore points, freed %s", len(removed), humanBytes(st.BytesFreed)), removed
+	return fmt.Sprintf("deleted %d restore points, %s", len(removed), backend.FreedText(url, t.S3LockDays, humanBytes(st.BytesFreed))), removed
 }
 
 // goneRepository handles a deletion in a repository that is no longer
