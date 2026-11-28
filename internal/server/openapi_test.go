@@ -61,4 +61,28 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	if code != 200 || !strings.Contains(body, `"x-backupzit-version"`) || !strings.Contains(body, `"/api/v1/runs/{id}/restore"`) {
 		t.Errorf("served spec: %d %.200s", code, body)
 	}
+
+	// The storage figures say what they measure: used_bytes the
+	// repositories, used_percent the whole storage (Testbericht 6).
+	var served struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]struct {
+					Type        string `json:"type"`
+					Description string `json:"description"`
+				} `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	json.Unmarshal([]byte(body), &served)
+	su := served.Components.Schemas["StorageUsage"].Properties
+	for field, word := range map[string]string{"used_bytes": "repositories", "used_percent": "whole storage",
+		"total_bytes": "whole storage", "free_bytes": "whole storage"} {
+		if !strings.Contains(su[field].Description, word) {
+			t.Errorf("StorageUsage.%s: description %q does not mention %q", field, su[field].Description, word)
+		}
+	}
+	if su["used_percent"].Type != "integer" {
+		t.Errorf("StorageUsage.used_percent is a whole number, spec says %q", su["used_percent"].Type)
+	}
 }
