@@ -36,3 +36,23 @@ func TestFailedSequentialUploadIsSticky(t *testing.T) {
 		t.Fatalf("Flush after a failed upload: %v, want the upload error", err)
 	}
 }
+
+// UploadErr tells a run's VM loop that an upload failed, so it starts no
+// further VM: nothing more can be saved, and the next VM would only fail
+// with the earlier VM's error.
+func TestUploadErrAfterFailedUpload(t *testing.T) {
+	ctx := context.Background()
+	be := newMemBackend()
+	r := newTestRepo(t, be, 1<<20)
+	if err := r.UploadErr(); err != nil {
+		t.Fatalf("UploadErr before any upload: %v", err)
+	}
+	be.failPacks = 1
+	data := bytes.Repeat([]byte("vm1 block "), 200000)
+	if _, _, err := r.SaveBlob(ctx, DataBlob, data); err == nil {
+		_ = r.Flush(ctx)
+	}
+	if err := r.UploadErr(); !errors.Is(err, errUpload) {
+		t.Fatalf("UploadErr after a failed upload: %v, want the upload error", err)
+	}
+}

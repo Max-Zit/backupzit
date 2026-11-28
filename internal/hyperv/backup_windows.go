@@ -99,7 +99,14 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 	before := r.Stats()
 	sn := &repo.Snapshot{Time: start.UTC(), Hostname: opts.Hostname, Tags: append([]string{"hyperv"}, opts.Tags...), ProgramVersion: opts.Version}
 	notApp := 0
-	for _, vm := range sel {
+	for i, vm := range sel {
+		if r.UploadErr() != nil { // nothing more can be saved
+			for _, rest := range sel[i:] {
+				addErr(rest.Name, repo.ErrNotStarted)
+				stats.Failed = append(stats.Failed, rest.Name)
+			}
+			break
+		}
 		opts.Log("backing up VM", "name", vm.Name, "id", vm.ID)
 		if opts.VMStarted != nil {
 			opts.VMStarted(vm.Name, len(sel))

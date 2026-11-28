@@ -592,6 +592,20 @@ func (r *Repository) waitUploadsLocked() error {
 	return r.upErr
 }
 
+// ErrNotStarted is the error of the VMs and guests a run does not start
+// once UploadErr is set.
+var ErrNotStarted = errors.New("not started: an earlier upload failed")
+
+// UploadErr returns the first failed pack upload, or nil. It stays set:
+// nothing more can be saved, so a run over several VMs starts no further
+// VM (ErrNotStarted) instead of reading it and failing it with the error
+// of the VM before. Uploads still in flight are not waited for.
+func (r *Repository) UploadErr() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.upErr
+}
+
 // waitUploads waits until no pack upload is in flight (Lock.Unlock, Close).
 func (r *Repository) waitUploads() {
 	if r.upDone == nil {

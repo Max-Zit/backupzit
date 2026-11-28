@@ -122,7 +122,14 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 		Tags:           append([]string{"proxmox"}, opts.Tags...),
 		ProgramVersion: opts.Version,
 	}
-	for _, g := range guests {
+	for i, g := range guests {
+		if r.UploadErr() != nil { // nothing more can be saved
+			for _, rest := range guests[i:] {
+				addErr(guestLabel(rest), repo.ErrNotStarted)
+				stats.Failed = append(stats.Failed, guestLabel(rest))
+			}
+			break
+		}
 		opts.Log("backing up guest", "vmid", g.VMID, "name", g.Name)
 		if opts.VMStarted != nil {
 			opts.VMStarted(guestLabel(g), len(guests))
