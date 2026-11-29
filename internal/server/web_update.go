@@ -31,6 +31,11 @@ const settingUpdateCheck = "update_check"
 type updateCheck struct {
 	Time time.Time `json:"time"`
 	Err  string    `json:"err,omitempty"`
+	// Manifest and Sig are the newer release the check found (manifest.json
+	// and its signature): a restart within updateCheckEvery reads no source,
+	// so the console offers that release from here, checked again.
+	Manifest []byte `json:"manifest,omitempty"`
+	Sig      string `json:"sig,omitempty"`
 }
 
 // settingUpdateAnnounced keeps the newest version the administrators were
@@ -90,6 +95,13 @@ func (s *Server) StartUpdates(ctx context.Context, dataDir string) {
 	var last updateCheck
 	if s.store.GetSetting(ctx, settingUpdateCheck, &last) == nil {
 		s.upd.checked, s.upd.checkErr = last.Time, last.Err
+		// The release found before the restart, if it is still signed and
+		// newer than this console (not after installing it).
+		if len(last.Manifest) > 0 {
+			if m, err := update.Verify(last.Manifest, last.Sig, nil); err == nil && update.Newer(m.Version, s.Version) {
+				s.upd.available, s.upd.raw, s.upd.sig = m, last.Manifest, last.Sig
+			}
+		}
 	}
 	_ = s.store.GetSetting(ctx, settingUpdateAnnounced, &s.upd.notified)
 	s.reportUpdateResult(ctx)
@@ -214,32 +226,36 @@ func (s *Server) checkUpdates(ctx context.Context) error {
 		}
 	}
 	last := updateCheck{Time: time.Now()}
-	if err != nil {
-		last.Err = err.Error()
-	}
-	if serr := s.store.SetSetting(ctx, settingUpdateCheck, last); serr != nil {
-		s.log.Error("save update check", "err", serr)
-	}
 	u.mu.Lock()
 	u.checked = last.Time
 	if err != nil {
+		// A failed check keeps the release found before.
+		last.Err = err.Error()
 		u.checkErr = last.Err
-		u.mu.Unlock()
-		return err
-	}
-	u.checkErr = ""
-	if update.Newer(m.Version, s.Version) {
-		u.available, u.raw, u.sig = m, raw, sig
 	} else {
-		u.available, u.raw, u.sig = nil, nil, ""
+		u.checkErr = ""
+		if update.Newer(m.Version, s.Version) {
+			u.available, u.raw, u.sig = m, raw, sig
+		} else {
+			u.available, u.raw, u.sig = nil, nil, ""
+		}
+	}
+	if u.available != nil {
+		last.Manifest, last.Sig = u.raw, u.sig
 	}
 	// Each version is announced once, also across restarts of the console;
 	// only a still newer one is announced again.
-	announce := u.available != nil && cfg.Notify && update.Newer(m.Version, u.notified)
+	announce := err == nil && u.available != nil && cfg.Notify && update.Newer(m.Version, u.notified)
 	if announce {
 		u.notified = m.Version
 	}
 	u.mu.Unlock()
+	if serr := s.store.SetSetting(ctx, settingUpdateCheck, last); serr != nil {
+		s.log.Error("save update check", "err", serr)
+	}
+	if err != nil {
+		return err
+	}
 	if announce {
 		if serr := s.store.SetSetting(ctx, settingUpdateAnnounced, m.Version); serr != nil {
 			s.log.Error("save announced version", "err", serr)

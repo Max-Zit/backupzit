@@ -92,8 +92,13 @@ func TestReleaseCheckAcrossRestarts(t *testing.T) {
 		e.srv.StartUpdates(ctx, data)
 		return cancel
 	}
-	setLastCheck := func(ago time.Duration) {
-		if err := e.store.SetSetting(e.ctx, "update_check", map[string]any{"time": time.Now().Add(-ago)}); err != nil {
+	setLastCheck := func(ago time.Duration) { // moves the stored check back, keeping what it found
+		last := map[string]any{}
+		if err := e.store.GetSetting(e.ctx, "update_check", &last); err != nil {
+			t.Fatal(err)
+		}
+		last["time"] = time.Now().Add(-ago)
+		if err := e.store.SetSetting(e.ctx, "update_check", last); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -112,6 +117,10 @@ func TestReleaseCheckAcrossRestarts(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 	if n := readCount(); n != 1 {
 		t.Errorf("restart within 6 hours read the source: %d reads", n)
+	}
+	// It still offers the release found before the restart.
+	if _, _, body := admin.do("GET", "/jobs", nil); !strings.Contains(body, "BackupZit 0.64.0 is available (installed: 0.63.0).") {
+		t.Error("the release found before the restart is not offered")
 	}
 	// A manual check still reads it, but 0.64.0 was announced already
 	// (before the restart).
@@ -151,4 +160,12 @@ func TestReleaseCheckAcrossRestarts(t *testing.T) {
 	if a := len(announcements()); a != 2 {
 		t.Errorf("%d announcements after going back to 0.64.0, want 2", a)
 	}
+
+	// Once that version is installed, the restart does not offer it.
+	e.srv.Version = "0.64.0"
+	stop = start()
+	if _, _, body := admin.do("GET", "/jobs", nil); strings.Contains(body, "is available (installed:") {
+		t.Error("the installed version is still offered")
+	}
+	stop()
 }
