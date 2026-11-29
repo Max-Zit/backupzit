@@ -27,7 +27,10 @@
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>ファイルを DIR の下に復元します（元のフォルダー構造が再作成されます）。<code>--original</code> では代わりに元の場所に書き戻し、既存のファイルを上書きします。</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>リポジトリの構造を確認します。<code>--read-data</code> ではすべてのバイトをダウンロードして検証します。</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>すべてのデータを読み取り、破損したデータパックをインデックスから外して、次のバックアップがそのデータを再び保存するようにします。失われたデータを必要とするバックアップを一覧表示します。<code>--dry-run</code> は一覧表示のみ。</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>スナップショット（ID、少なくとも先頭 8 文字で指定）を削除し、それらだけが使っていた領域を解放します。<code>--yes</code> なしでは、削除される内容と解放される容量を表示するだけです。</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>どのスナップショットも使っていないデータ（ストレージが満杯で失敗したバックアップが残したパックなど）を削除します。<code>--yes</code> なしでは、解放される容量を表示するだけです。</td></tr>
 </table>
+<p><code>snapshot remove</code> と <code>prune</code> は、どのコンソールも管理していないリポジトリ用です（エージェント 0.64 以降）。コンソールが管理するリポジトリでは、バックアップはコンソールで削除してください。そうしないと、コンソールの復元ポイントが削除されたスナップショットを指すことになります。また、コンソールの保持設定はバックアップのたびに領域を解放します。どちらのコマンドもリポジトリの排他ロックを取得し、バックアップ、prune、チェックがロックを保持している間は実行を拒否します。変更不可のストレージ（S3 Object Lock、強化リポジトリ）と <code>--as-of</code> でも拒否します。</p>
 
 <h2>ディスク イメージ（Windows）</h2>
 <table>

@@ -27,7 +27,10 @@
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Przywraca pliki pod DIR (odtwarzana jest oryginalna struktura folderów). <code>--original</code> zapisuje je zamiast tego w oryginalnej lokalizacji, nadpisując istniejące pliki.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Sprawdza strukturę repozytorium; z <code>--read-data</code> każdy bajt jest pobierany i sprawdzany.</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>Czyta wszystkie dane i usuwa uszkodzone pakiety danych z indeksu, aby kolejne kopie zapisały te dane ponownie; wypisuje kopie, które potrzebują utraconych danych. <code>--dry-run</code> tylko wypisuje.</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Usuwa migawki (według ID, co najmniej pierwszych 8 znaków) i zwalnia miejsce używane tylko przez nie. Bez <code>--yes</code> tylko pokazuje, co zostałoby usunięte i ile miejsca by się zwolniło.</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>Usuwa dane, których nie używa żadna migawka, np. pakiety pozostawione przez kopię, która nie powiodła się przy pełnym magazynie. Bez <code>--yes</code> tylko pokazuje, ile miejsca by zwolniło.</td></tr>
 </table>
+<p><code>snapshot remove</code> i <code>prune</code> są przeznaczone dla repozytoriów, którymi nie zarządza żadna konsola (agent 0.64 lub nowszy). W repozytorium zarządzanym przez konsolę usuwaj kopie w konsoli: w przeciwnym razie jej punkty przywracania wskazywałyby na usunięte migawki, a jej przechowywanie i tak zwalnia miejsce po każdej kopii. Oba polecenia biorą wyłączną blokadę repozytorium i odmawiają, dopóki trzyma ją kopia, prune lub sprawdzanie; odmawiają też dla magazynu niezmiennego (S3 Object Lock, repozytorium utwardzone) i z <code>--as-of</code>.</p>
 
 <h2>Obrazy dysków (Windows)</h2>
 <table>

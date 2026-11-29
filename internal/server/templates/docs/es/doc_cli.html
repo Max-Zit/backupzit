@@ -27,7 +27,10 @@
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Restaura archivos bajo DIR (se recrea la estructura de carpetas original). <code>--original</code> los escribe en cambio en su ubicación original, sobrescribiendo los archivos existentes.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Verifica la estructura del repositorio; con <code>--read-data</code> se descarga y comprueba cada byte.</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>Lee todos los datos y saca del índice los paquetes de datos dañados, para que las próximas copias guarden esos datos de nuevo; enumera las copias que necesitan los datos perdidos. <code>--dry-run</code> solo enumera.</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Elimina instantáneas (por su ID, al menos sus primeros 8 caracteres) y libera el espacio que solo ellas usaban. Sin <code>--yes</code> solo muestra lo que se eliminaría y cuánto espacio se liberaría.</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>Borra los datos que ninguna instantánea usa, p. ej. los paquetes que dejó una copia que falló con el almacenamiento lleno. Sin <code>--yes</code> solo muestra cuánto espacio liberaría.</td></tr>
 </table>
+<p><code>snapshot remove</code> y <code>prune</code> son para repositorios que no gestiona ninguna consola (agente 0.64 o posterior). En un repositorio que gestiona la consola, elimine las copias en la consola: de lo contrario, sus puntos de restauración apuntarían a instantáneas eliminadas, y su retención ya libera espacio tras cada copia. Ambos toman el bloqueo exclusivo del repositorio y se niegan mientras una copia, un prune o una comprobación lo tiene; también se niegan en almacenamiento inmutable (S3 Object Lock, repositorio reforzado) y con <code>--as-of</code>.</p>
 
 <h2>Imágenes de disco (Windows)</h2>
 <table>

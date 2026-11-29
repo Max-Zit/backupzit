@@ -27,7 +27,10 @@
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Dosyaları DIR altına geri yükler (özgün klasör yapısı yeniden oluşturulur). <code>--original</code> bunun yerine dosyaları özgün konumlarına yazar ve mevcut dosyaların üzerine yazar.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Depo yapısını denetler; <code>--read-data</code> ile her bayt indirilip doğrulanır.</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>Tüm verileri okur ve hasarlı veri paketlerini dizinden çıkarır, böylece sonraki yedekler bu verileri yeniden kaydeder; kaybolan verilere ihtiyaç duyan yedekleri listeler. <code>--dry-run</code> yalnızca listeler.</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Anlık görüntüleri kaldırır (ID'leriyle, en az ilk 8 karakteri) ve yalnızca onların kullandığı alanı boşaltır. <code>--yes</code> olmadan yalnızca neyin kaldırılacağını ve ne kadar alan boşalacağını gösterir.</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>Hiçbir anlık görüntünün kullanmadığı verileri siler, örneğin dolu depolamada başarısız olan bir yedeğin bıraktığı paketleri. <code>--yes</code> olmadan yalnızca ne kadar alan boşaltacağını gösterir.</td></tr>
 </table>
+<p><code>snapshot remove</code> ve <code>prune</code>, hiçbir konsolun yönetmediği depolar içindir (aracı 0.64 veya daha yenisi). Konsolun yönettiği bir depoda yedekleri konsolda kaldırın: aksi halde konsolun geri yükleme noktaları kaldırılmış anlık görüntüleri gösterir ve konsolun saklama kuralları zaten her yedekten sonra alan boşaltır. İki komut da deponun özel kilidini alır ve bir yedekleme, prune veya denetim bu kilidi tuttuğu sürece reddeder; değiştirilemez depolamayı (S3 Object Lock, sağlamlaştırılmış depo) ve <code>--as-of</code> seçeneğini de reddeder.</p>
 
 <h2>Disk görüntüleri (Windows)</h2>
 <table>

@@ -27,7 +27,10 @@
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>将文件还原到 DIR 下（重建原始文件夹结构）。<code>--original</code> 则将其写回原始位置，覆盖现有文件。</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>检查存储库结构；使用 <code>--read-data</code> 时会下载并校验每个字节。</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>读取所有数据并将损坏的数据包移出索引，使后续备份重新存储这些数据；列出需要丢失数据的备份。<code>--dry-run</code> 仅列出。</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>删除快照（按 ID，至少前 8 个字符）并释放只有它们使用的空间。不加 <code>--yes</code> 时只显示将删除什么以及会释放多少空间。</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>删除没有任何快照使用的数据，例如在存储已满时失败的备份留下的数据包。不加 <code>--yes</code> 时只显示会释放多少空间。</td></tr>
 </table>
+<p><code>snapshot remove</code> 和 <code>prune</code> 用于没有任何控制台管理的存储库（代理 0.64 或更高版本）。对于由控制台管理的存储库，请在控制台中删除备份：否则控制台的还原点会指向已删除的快照，而且控制台的保留策略在每次备份后本来就会释放空间。这两个命令都会获取存储库的独占锁，在备份、prune 或检查持有该锁时拒绝执行；在不可变存储（S3 Object Lock、加固存储库）上以及使用 <code>--as-of</code> 时也会拒绝。</p>
 
 <h2>磁盘映像（Windows）</h2>
 <table>

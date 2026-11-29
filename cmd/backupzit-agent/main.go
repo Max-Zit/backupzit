@@ -45,6 +45,9 @@ Files and folders:
   restore        Restore files from a snapshot
   check          Verify repository integrity (--read-data reads everything)
   repair         Take damaged data packs (found by reading everything) out of the index
+  snapshot remove  Remove snapshots and free the space only they used (--yes; without it, shows what would go)
+  prune          Delete the data no snapshot uses (--yes; without it, shows what it would free)
+                 Both are for repositories no console manages: in the console, remove backups there
 
 Disk images (Windows):
   disks          Show disks and partitions
@@ -232,6 +235,10 @@ func run(ctx context.Context, args []string) error {
 		return cmdCheck(ctx, rest)
 	case "repair":
 		return cmdRepair(ctx, rest)
+	case "snapshot":
+		return cmdSnapshot(ctx, rest)
+	case "prune":
+		return cmdPrune(ctx, rest)
 	case "image-backup":
 		return cmdImageBackup(ctx, rest)
 	case "image-restore":

@@ -27,7 +27,10 @@
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Ripristina i file sotto DIR (viene ricreata la struttura di cartelle originale). <code>--original</code> li riscrive invece nella posizione originale, sovrascrivendo i file esistenti.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Verifica la struttura del repository; con <code>--read-data</code> ogni byte viene scaricato e controllato.</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>Legge tutti i dati e toglie dall'indice i pacchetti di dati danneggiati, così i prossimi backup salvano di nuovo quei dati; elenca i backup che hanno bisogno dei dati persi. <code>--dry-run</code> elenca soltanto.</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Rimuove snapshot (per ID, almeno i primi 8 caratteri) e libera lo spazio usato solo da loro. Senza <code>--yes</code> mostra soltanto cosa verrebbe rimosso e quanto spazio si libererebbe.</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>Elimina i dati che nessuno snapshot usa, ad esempio i pacchetti lasciati da un backup fallito con lo storage pieno. Senza <code>--yes</code> mostra soltanto quanto spazio libererebbe.</td></tr>
 </table>
+<p><code>snapshot remove</code> e <code>prune</code> sono per i repository che nessuna console gestisce (agente 0.64 o successivo). Per un repository gestito dalla console, rimuovi i backup nella console: altrimenti i suoi punti di ripristino punterebbero a snapshot rimossi, e la sua conservazione libera comunque lo spazio dopo ogni backup. Entrambi prendono il blocco esclusivo del repository e rifiutano finché un backup, un prune o un controllo lo tiene; rifiutano anche lo storage immutabile (S3 Object Lock, repository protetto) e <code>--as-of</code>.</p>
 
 <h2>Immagini disco (Windows)</h2>
 <table>

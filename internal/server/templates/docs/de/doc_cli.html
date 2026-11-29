@@ -27,7 +27,10 @@
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Stellt Dateien unterhalb von DIR wieder her (die ursprüngliche Ordnerstruktur wird nachgebildet). <code>--original</code> schreibt sie stattdessen an ihren ursprünglichen Ort zurück und überschreibt vorhandene Dateien.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Prüft die Repository-Struktur; mit <code>--read-data</code> wird jedes Byte heruntergeladen und geprüft.</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>Alle Daten lesen und beschädigte Datenpakete aus dem Index nehmen, damit die nächsten Sicherungen diese Daten erneut speichern; listet die Sicherungen auf, die die verlorenen Daten brauchen. <code>--dry-run</code> listet nur auf.</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Snapshots entfernen (über die ID, mindestens ihre ersten 8 Zeichen) und den Platz freigeben, den nur sie belegten. Ohne <code>--yes</code> wird nur angezeigt, was entfernt würde und wie viel Platz frei würde.</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>Die Daten löschen, die kein Snapshot verwendet, z. B. Pakete, die eine auf vollem Speicher fehlgeschlagene Sicherung hinterlassen hat. Ohne <code>--yes</code> wird nur angezeigt, wie viel Platz frei würde.</td></tr>
 </table>
+<p><code>snapshot remove</code> und <code>prune</code> sind für Repositorys gedacht, die keine Konsole verwaltet (Agent 0.64 oder neuer). Bei einem Repository, das die Konsole verwaltet, entfernen Sie Sicherungen in der Konsole: Ihre Wiederherstellungspunkte würden sonst auf entfernte Snapshots zeigen, und ihre Aufbewahrung gibt nach jeder Sicherung ohnehin Platz frei. Beide nehmen die exklusive Sperre des Repositorys und lehnen ab, solange eine Sicherung, ein Prune oder eine Prüfung sie hält; sie lehnen auch unveränderlichen Speicher (S3 Object Lock, gehärtetes Repository) und <code>--as-of</code> ab.</p>
 
 <h2>Festplattenabbilder (Windows)</h2>
 <table>

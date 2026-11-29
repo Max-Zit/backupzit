@@ -373,6 +373,8 @@ backupzit-agent ls        --repo <location> <snapshot|latest>
 backupzit-agent restore   --repo <location> (--target DIR | --original) [--include PATH] [--verify] <snapshot|latest>
 backupzit-agent check     --repo <location> [--read-data]
 backupzit-agent repair    --repo <location> [--dry-run]
+backupzit-agent snapshot remove --repo <location> [--yes] <snapshot>...   # repositories no console manages
+backupzit-agent prune     --repo <location> [--dry-run | --yes]
 ```
 
 Repository locations:

@@ -27,7 +27,10 @@
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Herstelt bestanden onder DIR (de oorspronkelijke mapstructuur wordt nagebouwd). <code>--original</code> schrijft ze in plaats daarvan terug naar hun oorspronkelijke locatie en overschrijft bestaande bestanden.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Controleert de structuur van de repository; met <code>--read-data</code> wordt elke byte gedownload en gecontroleerd.</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>Leest alle gegevens en haalt beschadigde gegevenspakketten uit de index, zodat de volgende back-ups die gegevens opnieuw opslaan; toont de back-ups die de verloren gegevens nodig hebben. <code>--dry-run</code> toont alleen.</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Verwijdert snapshots (op ID, minstens de eerste 8 tekens) en maakt de ruimte vrij die alleen zij gebruikten. Zonder <code>--yes</code> toont het alleen wat verwijderd zou worden en hoeveel ruimte vrij zou komen.</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>Verwijdert de gegevens die geen snapshot gebruikt, bijv. pakketten die een back-up achterliet die op volle opslag mislukte. Zonder <code>--yes</code> toont het alleen hoeveel ruimte vrij zou komen.</td></tr>
 </table>
+<p><code>snapshot remove</code> en <code>prune</code> zijn bedoeld voor repository's die geen console beheert (agent 0.64 of nieuwer). Verwijder bij een repository die de console beheert de back-ups in de console: anders zouden de herstelpunten daar naar verwijderde snapshots wijzen, en het bewaarbeleid van de console maakt na elke back-up toch al ruimte vrij. Beide nemen de exclusieve vergrendeling van de repository en weigeren zolang een back-up, prune of controle die heeft; ze weigeren ook onveranderlijke opslag (S3 Object Lock, geharde repository) en <code>--as-of</code>.</p>
 
 <h2>Schijfimages (Windows)</h2>
 <table>

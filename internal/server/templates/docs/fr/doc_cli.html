@@ -27,7 +27,10 @@
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Restaure des fichiers sous DIR (l'arborescence d'origine est recréée). <code>--original</code> les réécrit plutôt à leur emplacement d'origine, en écrasant les fichiers existants.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Vérifie la structure du dépôt ; avec <code>--read-data</code>, chaque octet est téléchargé et vérifié.</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>Lit toutes les données et retire de l'index les paquets de données endommagés, afin que les prochaines sauvegardes enregistrent ces données à nouveau ; liste les sauvegardes qui ont besoin des données perdues. <code>--dry-run</code> liste seulement.</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Supprime des instantanés (par leur ID, au moins ses 8 premiers caractères) et libère l'espace qu'ils étaient seuls à utiliser. Sans <code>--yes</code>, affiche seulement ce qui serait supprimé et combien d'espace serait libéré.</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>Efface les données qu'aucun instantané n'utilise, par exemple les paquets laissés par une sauvegarde qui a échoué sur un stockage plein. Sans <code>--yes</code>, affiche seulement combien d'espace serait libéré.</td></tr>
 </table>
+<p><code>snapshot remove</code> et <code>prune</code> sont destinés aux dépôts qu'aucune console ne gère (agent 0.64 ou plus récent). Pour un dépôt géré par la console, supprimez les sauvegardes dans la console : sinon ses points de restauration désigneraient des instantanés supprimés, et sa rétention libère de toute façon l'espace après chaque sauvegarde. Les deux prennent le verrou exclusif du dépôt et refusent tant qu'une sauvegarde, un prune ou une vérification le détient ; ils refusent aussi le stockage immuable (S3 Object Lock, dépôt renforcé) et <code>--as-of</code>.</p>
 
 <h2>Images disque (Windows)</h2>
 <table>
