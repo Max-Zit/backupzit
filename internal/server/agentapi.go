@@ -1,10 +1,12 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"slices"
@@ -33,8 +35,36 @@ func writeAPIError(w http.ResponseWriter, code int, msg string) {
 }
 
 func readJSON(r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 4<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 4<<20))
+	if err != nil {
+		return err
+	}
+	dec := json.NewDecoder(bytes.NewReader(withoutNUL(body)))
 	return dec.Decode(v)
+}
+
+// withoutNUL replaces the JSON escape \u0000 with �. PostgreSQL stores
+// no NUL character, in text nor in jsonb: a run result holding one (the
+// output of a job command that printed a [char]0, such as the empty drive
+// letter of a partition in PowerShell) was refused with "unsupported
+// Unicode escape sequence", and the agent tried to deliver it again every
+// minute, for hours, without starting other runs. Backslashes that are
+// escaped themselves (\\u0000 is the text \u0000) are left alone.
+func withoutNUL(b []byte) []byte {
+	if !bytes.Contains(b, []byte(`\u0000`)) {
+		return b
+	}
+	out := bytes.Clone(b)
+	for i := 0; i+1 < len(out); i++ {
+		if out[i] != '\\' {
+			continue
+		}
+		if out[i+1] == 'u' && i+6 <= len(out) && string(out[i+2:i+6]) == "0000" {
+			copy(out[i+2:i+6], "fffd")
+		}
+		i++ // skip the escaped character, a backslash included
+	}
+	return out
 }
 
 // agentAuth authenticates "Authorization: Bearer <uuid>:<secret>".
