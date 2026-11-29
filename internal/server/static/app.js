@@ -206,6 +206,24 @@ function renderDiskPicker() {
     allHead.appendChild(document.createTextNode(" " + (box.getAttribute("data-all") || "All disks")));
     all.appendChild(allHead);
     all.appendChild(el("p", { "class": "muted small" }, box.getAttribute("data-all-hint") || ""));
+    // Disks All disks leaves out (#83), named by serial number, model and
+    // size (or disk ID), not by number; at least one disk stays.
+    var internal = disks.filter(function (d) { return d.style !== "raw" && (d.partitions || []).length && !d.bus; });
+    if (internal.length > 1) {
+      var ex = el("div", { "class": "parts" });
+      ex.appendChild(el("p", { "class": "muted small" }, box.getAttribute("data-exclude") || ""));
+      internal.forEach(function (d) {
+        var key = diskKey(d);
+        var l = el("label", { "class": "check" });
+        var cb = el("input", { type: "checkbox", name: "image_exclude", value: key ? JSON.stringify(key) : "", "data-disk": "-1" });
+        if (!key) cb.setAttribute("data-unusable", "1");
+        l.appendChild(cb);
+        var serial = d.serial && d.serial.trim() ? ", " + (box.getAttribute("data-serial") || "serial number") + " " + d.serial.trim() : "";
+        l.appendChild(document.createTextNode(" Disk " + d.number + " — " + (d.model || "disk") + ", " + fmtBytes(d.size) + serial + (key ? "" : " — " + (box.getAttribute("data-unusable") || ""))));
+        ex.appendChild(l);
+      });
+      all.appendChild(ex);
+    }
     box.appendChild(all);
   }
   disks.forEach(function (d) {
@@ -231,14 +249,28 @@ function renderDiskPicker() {
   syncDiskChoice();
 }
 
-// Only partitions of the selected disk are submitted.
+// Only partitions of the selected disk are submitted, and the disks to
+// leave out only with All disks.
 function syncDiskChoice() {
   var r = document.querySelector("input[name=image_disk]:checked");
-  document.querySelectorAll("input[name=image_parts]").forEach(function (cb) {
+  document.querySelectorAll("input[name=image_parts],input[name=image_exclude]").forEach(function (cb) {
     var on = r && cb.getAttribute("data-disk") === r.value;
-    cb.disabled = !on;
+    cb.disabled = !on || cb.hasAttribute("data-unusable");
     cb.parentNode.classList.toggle("muted", !on);
   });
+}
+
+// diskKey names a disk to leave out of All disks as the console stores it
+// (imaging.DiskKey): serial number, model and size, or without a serial
+// number the GPT disk ID or MBR signature; null when it has neither.
+function diskKey(d) {
+  var k = { model: (d.model || "").trim(), serial: (d.serial || "").trim(), size: d.size };
+  if (!k.serial) {
+    if (d.style === "gpt" && d.gpt_disk_id) k.gpt_disk_id = d.gpt_disk_id.trim().toUpperCase();
+    else if (d.style === "mbr" && d.mbr_signature) k.mbr_signature = d.mbr_signature;
+    else return null;
+  }
+  return k;
 }
 
 function renderRestoreDisks() {

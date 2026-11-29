@@ -25,6 +25,7 @@
     <dt>{{T "Copies"}}</dt><dd>{{T "backups of"}} <a href="/jobs/{{.SourceJobID}}">{{deref .SourceJobName}}</a></dd>
     {{else if eq .Kind "image"}}
     <dt>{{T "Backs up"}}</dt><dd>{{imagesel .ImageDisk .ImagePartitions}}</dd>
+    {{with $.Data.ExcludedDisks}}<dt>{{T "Disks left out"}}</dt><dd>{{range $i, $d := .}}{{if $i}}<br>{{end}}{{if ge .Number 0}}{{T "Disk %d" .Number}}: {{end}}{{template "diskkey" .Key}}{{if lt .Number 0}} <span class="muted">({{T "not connected now"}})</span>{{end}}{{end}}</dd>{{end}}
     {{else if eq .Kind "system"}}
     <dt>{{T "Backs up"}}</dt><dd>{{T "Whole Linux system (all local file systems and the disk layout)"}}{{if .Excludes}}{{T ", excluding"}} <span class="mono">{{join .Excludes ", "}}</span>{{end}}</dd>
     {{else if eq .Kind "nas"}}

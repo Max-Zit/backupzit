@@ -706,6 +706,12 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 			return err
 		}
 	}
+	// Disks are left out of All disks only (#83).
+	if j.Kind != JobImage || j.ImageDisk == nil || *j.ImageDisk != imaging.AllDisks {
+		j.Options.ImageExclude = nil
+	} else if j.Options.ImageExclude, err = checkImageExclude(agent, j.Options.ImageExclude); err != nil {
+		return err
+	}
 	if _, err := s.GetTarget(ctx, j.TargetID); err != nil {
 		return errors.New("unknown storage target")
 	}

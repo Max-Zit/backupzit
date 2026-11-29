@@ -1294,6 +1294,10 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request, user string) 
 	data := map[string]any{"Job": j, "Runs": s.withProgress(r.Context(), runs), "Coverage": s.coverageMap(r.Context())[j.ID], "Protected": nil, "ProtectedSQL": nil, "ProtectedRun": nil,
 		"Replicas": s.jobReplicas(r.Context(), j), "Active": activeRuns(runs), "RPO": rpoState(j, s.coverageMap(r.Context())[j.ID], time.Now()), "AfterJob": s.afterJob(r.Context(), j),
 		"AfterJobGone": s.afterJobGone(r.Context(), j)}
+	if len(j.Options.ImageExclude) > 0 {
+		a, _ := s.store.GetAgent(r.Context(), j.AgentID) // without it: shown as not connected
+		data["ExcludedDisks"] = leftOut(imageExcludeChoices(a, j.Options.ImageExclude))
+	}
 	if pr, err := s.store.newestBackup(r.Context(), j.ID); err == nil && pr != nil {
 		data["ProtectedRun"] = pr
 		if d := vmDetails(*pr); d != nil {
@@ -1343,6 +1347,10 @@ func (s *Server) handleJobEditPage(w http.ResponseWriter, r *http.Request, user 
 		return
 	}
 	data := map[string]any{"Job": j, "Form": s.jobForm(r, j, true, nil), "Guests": s.jobGuests(r.Context(), j)}
+	if j.Kind == JobImage && j.ImageDisk != nil && *j.ImageDisk == imaging.AllDisks {
+		a, _ := s.store.GetAgent(r.Context(), j.AgentID)
+		data["ExcludeChoices"] = imageExcludeChoices(a, j.Options.ImageExclude) // #83
+	}
 	s.render(w, r, "jobedit", pageData{Title: j.Name, Nav: "jobs", User: user, Data: data})
 }
 

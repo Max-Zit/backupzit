@@ -4,10 +4,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/repo"
 )
 
 func TestWeakens(t *testing.T) {
+	games := imaging.DiskKey{Model: "Games NVMe", Serial: "GAME-7", Size: 2 << 40}
 	daily := `{"kind":"daily","times":["21:00"],"days":[1,2,3,4,5]}`
 	chain := `{"kind":"chain","after_job":3}`
 	for _, c := range []struct {
@@ -29,6 +31,8 @@ func TestWeakens(t *testing.T) {
 		{"one database to all", JobSQL, protectSet{Paths: []string{"shop"}}, protectSet{}, ""},
 		{"exclude removed", JobFiles, protectSet{Excludes: []string{"*.tmp"}}, protectSet{}, ""},
 		{"shorter retention", JobFiles, protectSet{Retention: repo.RetentionPolicy{KeepLast: 5}}, protectSet{Retention: repo.RetentionPolicy{KeepLast: 3}}, "retention"},
+		{"disk left out", JobImage, protectSet{}, protectSet{ImageExclude: []imaging.DiskKey{games}}, "image_exclude"},
+		{"disk taken back", JobImage, protectSet{ImageExclude: []imaging.DiskKey{games}}, protectSet{}, ""},
 	} {
 		held, _ := weakens(c.kind, c.old, c.cur)
 		if got := strings.Join(held, ","); got != c.want {

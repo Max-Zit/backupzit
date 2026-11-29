@@ -23,6 +23,7 @@
     {{with $cts}}<p class="small muted">{{T "Containers (LXC)"}} · {{len $cts}}</p>{{range .}}<label class="check"><input type="checkbox" name="vms" value="{{.VMID}}" {{if has $sel (print .VMID)}}checked{{end}}> {{.Name}} ({{.VMID}})</label>{{end}}{{end}}
     {{if not $.Data.Guests}}<p class="muted">{{T "The host has not reported its VMs yet."}}</p>{{end}}</div>
     {{else if eq .Kind "image"}}
+    {{with $.Data.ExcludeChoices}}{{template "job_image_exclude" .}}{{end}}
     <p class="muted small">{{T "The disk and partitions of an image job cannot be changed; create a new job for another disk."}}</p>
     {{else if eq .Kind "copy"}}{{template "copy_agent" $.Data.Form}}
     {{end}}

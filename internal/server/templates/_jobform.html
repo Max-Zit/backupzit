@@ -234,3 +234,11 @@
 </label>
 <p class="callout warn small">{{T "Another agent copies with the credentials of the source job's storage and its recovery key: it can then read, and where the storage allows it change, everything on that storage that the source job's agent can. Choose only an agent you trust as much as the source computer, for example the agent on the BackupZit server, so that a copy between two disks of the server stays on the server. It must reach both storages; a local or USB disk as destination is a disk of the agent that copies. The choice is recorded in the audit log."}} <a href="/docs/jobs#copy-agent">{{T "help"}}</a></p>
 {{end}}
+{{define "diskkey"}}{{or .Model (T "disk")}}, {{bytes .Size}}{{if .Serial}}, {{T "serial number"}} <span class="mono">{{.Serial}}</span>{{else if .GPTDiskID}}, {{T "GPT disk ID"}} <span class="mono">{{.GPTDiskID}}</span>{{else if .MBRSignature}}, {{T "disk signature"}} <span class="mono">{{printf "%08X" .MBRSignature}}</span>{{end}}{{end}}
+{{define "job_image_exclude"}}<fieldset class="sched">
+  <legend>{{T "Leave out of All disks"}}</legend>
+  <input type="hidden" name="image_exclude_form" value="1">
+  <p class="muted small">{{T "Ticked disks are not imaged. They are recognized by serial number, model and size (a disk without a serial number by its disk ID), not by disk number; disks added later are included."}}</p>
+  {{range .}}<label class="check"><input type="checkbox" name="image_exclude" value="{{.Value}}" {{if .Left}}checked{{end}} {{if not .Usable}}disabled{{end}}> {{if ge .Number 0}}{{T "Disk %d" .Number}}: {{end}}{{template "diskkey" .Key}}{{if .System}} <small>({{T "system disk"}})</small>{{end}}{{if lt .Number 0}} <small class="muted">({{T "not connected now"}})</small>{{end}}{{if not .Usable}} <small class="muted">{{T "cannot be left out: no serial number and no disk ID"}}</small>{{end}}</label>
+  {{end}}
+</fieldset>{{end}}

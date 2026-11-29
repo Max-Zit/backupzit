@@ -43,9 +43,16 @@ func (a *Agent) imageBackup(ctx context.Context, run api.Run) api.RunResult {
 	}
 	defer lock.Unlock()
 	var lastLog time.Time
+	var exclude []imaging.DiskKey
+	for _, k := range run.ImageExclude {
+		exclude = append(exclude, imaging.DiskKey(k))
+	}
+	var notes []string
 	sn, err := imaging.Backup(ctx, r, imaging.BackupOptions{
 		Disk:       run.ImageDisk,
 		Partitions: run.ImagePartitions,
+		Exclude:    exclude,
+		Notes:      func(s string) { notes = append(notes, s) },
 		VSS:        a.VSS,
 		Version:    a.version,
 		Tags:       []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)},
@@ -64,8 +71,11 @@ func (a *Agent) imageBackup(ctx context.Context, run api.Run) api.RunResult {
 	details := runinfo.Image(sn)
 	res := api.RunResult{Status: api.StatusSuccess, SnapshotID: sn.ID.String(), Stats: stats, Details: details, Errors: sn.Stats.Errors}
 	if len(sn.VSSVolumes) > 0 {
-		res.Message = "Read from VSS snapshot of " + strings.Join(sn.VSSVolumes, ", ")
+		notes = append([]string{"Read from VSS snapshot of " + strings.Join(sn.VSSVolumes, ", ")}, notes...)
 	}
+	// The disks All disks left out, and those not connected now: notes,
+	// not errors (#83).
+	res.Message = strings.Join(notes, ". ")
 	if len(sn.Stats.Errors) > 0 {
 		res.Status = api.StatusWarning
 	}

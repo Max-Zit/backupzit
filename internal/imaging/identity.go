@@ -159,3 +159,85 @@ func DiskOfPath(disks []Disk, path string) (int, bool) {
 	}
 	return best, best >= 0
 }
+
+// DiskKey names a disk that an All disks image job leaves out (#83). Disk
+// numbers change (a USB disk plugged in again takes the next free number,
+// and other disks may move up), so a disk is named by its serial number,
+// model and size; a disk without a serial number by its model, size and the
+// ID of its partition table (GPT disk GUID or MBR disk signature).
+type DiskKey struct {
+	Model        string `json:"model,omitempty"`
+	Serial       string `json:"serial,omitempty"`
+	Size         uint64 `json:"size"`
+	GPTDiskID    string `json:"gpt_disk_id,omitempty"`
+	MBRSignature uint32 `json:"mbr_signature,omitempty"`
+}
+
+// Key returns the DiskKey of d as listed now.
+func (d Disk) Key() DiskKey {
+	k := DiskKey{Model: d.Model, Serial: d.Serial, Size: d.Size}
+	switch d.Style {
+	case StyleGPT:
+		k.GPTDiskID = d.GPTDiskID
+	case StyleMBR:
+		k.MBRSignature = d.MBRSignature
+	}
+	return k.Normalize()
+}
+
+// Normalize trims k and keeps the partition table ID only for a disk
+// without a serial number, so that keys of one disk compare equal.
+func (k DiskKey) Normalize() DiskKey {
+	k.Model, k.Serial = strings.TrimSpace(k.Model), strings.TrimSpace(k.Serial)
+	k.GPTDiskID = strings.ToUpper(strings.TrimSpace(k.GPTDiskID))
+	switch {
+	case k.Serial != "":
+		k.GPTDiskID, k.MBRSignature = "", 0
+	case k.GPTDiskID != "":
+		k.MBRSignature = 0
+	}
+	return k
+}
+
+// Usable reports whether k tells a disk apart: it has a size and a serial
+// number or a partition table ID.
+func (k DiskKey) Usable() bool {
+	k = k.Normalize()
+	return k.Size > 0 && (k.Serial != "" || k.GPTDiskID != "" || k.MBRSignature != 0)
+}
+
+// Matches reports whether d is the disk k names.
+func (k DiskKey) Matches(d Disk) bool { return k.Usable() && d.Key() == k.Normalize() }
+
+// String describes the disk k names for messages, e.g.
+// "Samsung SSD 870 EVO, 1.8 TiB, serial S6PXNX0R123456".
+func (k DiskKey) String() string {
+	k = k.Normalize()
+	parts := []string{k.Model, sizeText(k.Size)}
+	if k.Model == "" {
+		parts[0] = "disk"
+	}
+	switch {
+	case k.Serial != "":
+		parts = append(parts, "serial "+k.Serial)
+	case k.GPTDiskID != "":
+		parts = append(parts, "GPT disk ID "+k.GPTDiskID)
+	case k.MBRSignature != 0:
+		parts = append(parts, fmt.Sprintf("disk signature %08X", k.MBRSignature))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// sizeText is b in binary units, e.g. "1.8 TiB".
+func sizeText(b uint64) string {
+	const unit = 1024
+	if b < unit {
+		return fmt.Sprintf("%d B", b)
+	}
+	div, exp := uint64(unit), 0
+	for n := b / unit; n >= unit; n /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
+}

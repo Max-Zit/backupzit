@@ -88,7 +88,8 @@
     <div data-jobkind="image" hidden>
       <p class="muted" id="group-image-note" hidden>{{T "Disk image"}} — {{T "all internal disks of every Windows agent"}}</p>
       <label data-single-agent>{{T "Disks of the selected agent"}} <small>{{T "tick a whole disk or only some partitions"}}</small></label>
-      <div id="disk-picker" class="disks" data-single-agent data-all="{{T "All disks"}}" data-all-hint="{{T "every internal disk of the machine in one backup, also disks added later, from one VSS snapshot; USB and SD disks and mounted VHD files are left out"}}"><p class="muted">{{T "Select an agent."}}</p></div>
+      <input type="hidden" name="image_exclude_form" value="1" data-single-agent>
+      <div id="disk-picker" class="disks" data-single-agent data-all="{{T "All disks"}}" data-all-hint="{{T "every internal disk of the machine in one backup, also disks added later, from one VSS snapshot; USB and SD disks and mounted VHD files are left out"}}" data-exclude="{{T "Leave out of All disks (recognized by serial number, model and size, not by disk number):"}}" data-serial="{{T "serial number"}}" data-unusable="{{T "cannot be left out: no serial number and no disk ID"}}"><p class="muted">{{T "Select an agent."}}</p></div>
     </div>
     <div data-jobkind="sql" hidden class="stack">{{template "job_sql" .Data.Form}}</div>
     <div data-jobkind="nas" hidden class="stack">{{template "job_nas" .Data.Form}}</div>

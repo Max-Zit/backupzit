@@ -305,6 +305,9 @@ type Run struct {
 	// Image backup: disk number and partitions (empty = whole disk).
 	ImageDisk       int   `json:"image_disk,omitempty"`
 	ImagePartitions []int `json:"image_partitions,omitempty"`
+	// ImageExclude: the disks All disks leaves out (agents 0.64 and newer;
+	// the console sends none to older ones).
+	ImageExclude []DiskKey `json:"image_exclude,omitempty"`
 
 	// Image restore: disk to overwrite, and which disk image of the backup
 	// to write (index into the snapshot's images; 0 for single-disk backups).
@@ -615,6 +618,17 @@ type VMwareHost struct {
 	// host key the host presents, without signing in, for the user to
 	// confirm before the password is sent (0.62, B3).
 	FingerprintsOnly bool `json:"fingerprints_only,omitempty"`
+}
+
+// DiskKey names a disk an All disks image job leaves out: its serial
+// number, model and size, or for a disk without a serial number its GPT
+// disk ID or MBR signature (imaging.DiskKey, which it converts to).
+type DiskKey struct {
+	Model        string `json:"model,omitempty"`
+	Serial       string `json:"serial,omitempty"`
+	Size         uint64 `json:"size"`
+	GPTDiskID    string `json:"gpt_disk_id,omitempty"`
+	MBRSignature uint32 `json:"mbr_signature,omitempty"`
 }
 
 // SpeedLimit caps the upload speed, between FromHour and ToHour o'clock

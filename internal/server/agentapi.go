@@ -253,6 +253,9 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 				if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && strings.Count(a.Version, ".") == 2 && update.Newer(minAllDisksVersion, a.Version) {
 					return nil, fmt.Errorf("the agent on %s (%s) cannot back up all disks yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, minAllDisksVersion)
 				}
+				if err := s.addImageExclude(ctx, run, ar); err != nil {
+					return nil, err
+				}
 			}
 		}
 		ar.ImagePartitions = run.ImagePartitions
@@ -528,6 +531,31 @@ const minVSSModeVersion = "0.64.0"
 
 // minAllDisksVersion is the first agent that images all disks in one job.
 const minAllDisksVersion = "0.33.7"
+
+// addImageExclude adds the disks the All disks job of run leaves out
+// (#83), as the job has them now. An agent too old to leave disks out gets
+// no run: it would image them all.
+func (s *Server) addImageExclude(ctx context.Context, run *Run, ar *api.Run) error {
+	if run.JobID == nil {
+		return nil
+	}
+	j, err := s.store.GetJob(ctx, *run.JobID)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if len(j.Options.ImageExclude) == 0 {
+		return nil
+	}
+	if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && agentOlder(a, minImageExcludeVersion) {
+		return fmt.Errorf("the agent on %s (%s) cannot leave disks out of All disks yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, minImageExcludeVersion)
+	}
+	for _, k := range j.Options.ImageExclude {
+		ar.ImageExclude = append(ar.ImageExclude, api.DiskKey(k))
+	}
+	return nil
+}
 
 // minAppConsistentVersion is the first agent that honours AppConsistent;
 // older agents would quietly fall back to crash-consistent checkpoints.

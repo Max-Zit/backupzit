@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -57,6 +59,115 @@ func checkImageSelection(a Agent, disk int, parts []int) error {
 		return nil
 	}
 	return fmt.Errorf("agent %s has no disk %d", a.Hostname, disk)
+}
+
+// minImageExcludeVersion is the first agent that leaves disks out of All
+// disks (#83); an older one would image every disk.
+const minImageExcludeVersion = "0.64.0"
+
+// checkImageExclude normalizes the disks an All disks job of agent a leaves
+// out and checks them against its inventory: each must name only one disk,
+// and at least one internal disk must stay in the job. A disk that is not
+// connected now may stay left out. Without an inventory the agent checks
+// when the job runs.
+func checkImageExclude(a Agent, keys []imaging.DiskKey) ([]imaging.DiskKey, error) {
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	if agentOlder(a, minImageExcludeVersion) {
+		return nil, fmt.Errorf("the agent on %s (%s) cannot leave disks out of All disks yet; update it to %s or newer", a.Hostname, a.Version, minImageExcludeVersion)
+	}
+	var out []imaging.DiskKey
+	for _, k := range keys {
+		if k = k.Normalize(); !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	disks := a.Disks()
+	if len(disks) == 0 {
+		return out, nil
+	}
+	for _, k := range out {
+		var nums []string
+		for _, d := range disks {
+			if k.Matches(d) {
+				nums = append(nums, fmt.Sprint(d.Number))
+			}
+		}
+		if len(nums) > 1 {
+			return nil, fmt.Errorf("disks %s of %s cannot be told apart (%s): one of them cannot be left out alone", strings.Join(nums, " and "), a.Hostname, k)
+		}
+	}
+	if c := imaging.ChooseAllDisks(disks, out); len(c.Disks) == 0 {
+		return nil, errors.New("leave at least one internal disk in the job")
+	}
+	return out, nil
+}
+
+// diskKeysFromForm reads the disks ticked to be left out (each value the
+// JSON of an imaging.DiskKey). A value that cannot be read becomes an empty
+// key, which JobOptions.Validate refuses.
+func diskKeysFromForm(values []string) []imaging.DiskKey {
+	var out []imaging.DiskKey
+	for _, v := range values[:min(len(values), maxImageExclude+1)] {
+		var k imaging.DiskKey
+		if len(v) > 1000 || json.Unmarshal([]byte(v), &k) != nil {
+			k = imaging.DiskKey{}
+		}
+		out = append(out, k.Normalize())
+	}
+	return out
+}
+
+// excludeChoice is a disk an All disks job can leave out, for the job
+// pages: Number is its number now (-1: not connected now), Value the form
+// value naming it.
+type excludeChoice struct {
+	Key    imaging.DiskKey
+	Number int
+	Value  string
+	Left   bool // left out by the job
+	Usable bool // can be told apart from other disks
+	System bool
+}
+
+// imageExcludeChoices lists the internal disks of agent a and the disks
+// the job leaves out (keys) that are not connected now.
+func imageExcludeChoices(a Agent, keys []imaging.DiskKey) []excludeChoice {
+	var out []excludeChoice
+	seen := make([]bool, len(keys))
+	add := func(k imaging.DiskKey, number int, system bool) {
+		b, _ := json.Marshal(k)
+		c := excludeChoice{Key: k, Number: number, Value: string(b), Usable: k.Usable(), System: system}
+		for i, x := range keys {
+			if x.Normalize() == k {
+				c.Left, seen[i] = true, true
+			}
+		}
+		out = append(out, c)
+	}
+	for _, d := range a.Disks() {
+		if imaging.InAllDisks(d) {
+			add(d.Key(), d.Number, d.System)
+		}
+	}
+	for i, k := range keys {
+		if !seen[i] {
+			add(k.Normalize(), -1, false)
+		}
+	}
+	return out
+}
+
+// leftOut keeps the choices the job leaves out.
+func leftOut(cs []excludeChoice) []excludeChoice {
+	var out []excludeChoice
+	for _, c := range cs {
+		if c.Left {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // DescribeImageSelection renders "Disk 0 (whole disk)" or "Disk 0: partitions 1, 3".

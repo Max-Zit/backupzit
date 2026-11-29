@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/repo"
 )
@@ -45,6 +46,10 @@ type JobOptions struct {
 	// ExcludeDisks: Hyper-V VM jobs leave these disk files out (name
 	// patterns such as *-data.vhdx, or full paths).
 	ExcludeDisks []string `json:"exclude_disks,omitempty"`
+	// ImageExclude: All disks image jobs leave these disks out (#83), named
+	// by serial number, model and size, never by number (agents 0.64 and
+	// newer).
+	ImageExclude []imaging.DiskKey `json:"image_exclude,omitempty"`
 	// CrashConsistentOK: Hyper-V VMs (names or patterns) that cannot prepare
 	// a checkpoint themselves; a crash-consistent one is no warning for them.
 	CrashConsistentOK []string `json:"crash_consistent_ok,omitempty"`
@@ -187,8 +192,22 @@ func (o JobOptions) Validate() error {
 	default:
 		return errors.New("unknown VSS mode")
 	}
+	if len(o.ImageExclude) > maxImageExclude {
+		return fmt.Errorf("leave out at most %d disks", maxImageExclude)
+	}
+	for _, k := range o.ImageExclude {
+		if len(k.Model) > 200 || len(k.Serial) > 200 || len(k.GPTDiskID) > 64 || strings.ContainsFunc(k.Model+k.Serial+k.GPTDiskID, unicode.IsControl) {
+			return errors.New("invalid disk to leave out")
+		}
+		if !k.Usable() {
+			return errors.New("a disk to leave out needs a serial number or a disk ID (GPT disk GUID or MBR signature): without them it cannot be told apart from other disks")
+		}
+	}
 	return nil
 }
+
+// maxImageExclude bounds the disks a job leaves out.
+const maxImageExclude = 64
 
 // HasCommands reports whether the job runs commands on the agent.
 func (o JobOptions) HasCommands() bool { return o.PreCommand != "" || o.PostCommand != "" }
@@ -379,6 +398,12 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 	o.SQLLogMinutes = atoiDefault(r.FormValue("sql_log_minutes"))
 	o.AppConsistent = r.FormValue("app_consistent") == "on"
 	o.ExcludeDisks = lines(r.FormValue("exclude_disks"))
+	// Disks left out of All disks (#83): the ticked ones of a form that
+	// offers the choice; other forms keep the job's.
+	o.ImageExclude = old.ImageExclude
+	if r.FormValue("image_exclude_form") != "" {
+		o.ImageExclude = diskKeysFromForm(r.Form["image_exclude"])
+	}
 	o.CrashConsistentOK = lines(r.FormValue("crash_consistent_ok"))
 	o.VMwareNoQuiesce = r.FormValue("vmware_no_quiesce") == "on"
 	// Only files jobs of Windows agents show the choice; other forms keep

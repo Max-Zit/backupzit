@@ -140,6 +140,7 @@ func (g *JobGroup) check() error {
 	if (g.Scope == GroupHVCluster) != (g.Kind == JobVM) {
 		return errors.New("a job for a Hyper-V cluster backs up its virtual machines; for the other kinds choose agents")
 	}
+	g.Options.ImageExclude = nil // disks are left out of the job of one machine only (#83)
 	switch g.Kind {
 	case JobVM:
 		if g.Options.HVCluster == "" {
