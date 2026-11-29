@@ -225,6 +225,14 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 	case api.KindBackup:
 		s.addRetention(ctx, run, ar)
 		ar.Paths, ar.Excludes = run.Paths, run.Excludes
+		if run.JobID != nil {
+			if j, err := s.store.GetJob(ctx, *run.JobID); err == nil && j.Kind == JobFiles && j.Options.Snapshots != "" {
+				if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && strings.Count(a.Version, ".") == 2 && update.Newer(minSnapshotsVersion, a.Version) {
+					return nil, fmt.Errorf("the agent on %s (%s) does not know the job's snapshot setting yet and would ignore it; update it to %s or newer (Agents page)", a.Hostname, a.Version, minSnapshotsVersion)
+				}
+				ar.Snapshots = j.Options.Snapshots
+			}
+		}
 		if err := s.addNAS(ctx, run, ar); err != nil {
 			return nil, err
 		}
@@ -503,6 +511,10 @@ const minAppConsistentVersion = "0.48.0"
 // minNoQuiesceVersion is the first agent that honours VMwareNoQuiesce;
 // older ones would still quiesce the guests.
 const minNoQuiesceVersion = "0.58.0"
+
+// minSnapshotsVersion is the first agent that honours Run.Snapshots (#90);
+// please adjust if the next release has another number.
+const minSnapshotsVersion = "0.64.0"
 
 // minExcludeDisksVersion is the first agent that honours VMExcludeDisks;
 // older ones would silently back up the excluded disks.

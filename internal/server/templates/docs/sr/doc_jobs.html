@@ -43,6 +43,7 @@
 <h2>Otvoreni i zaključani fajlovi (VSS)</h2>
 <p>Na Windowsu agent koristi <b>Volume Shadow Copy Service</b>: pravi konzistentan snimak volumena u jednom trenutku i bekap pravi iz njega, pa se otvoreni fajlovi (Outlook PST, baze, dokumenti koji se menjaju) čuvaju konzistentno. Aplikacije koje podržavaju VSS (na primer SQL Server) upisuju svoje podatke na disk pre snimka. Posao sa folderima na više volumena (C: i D:) snima ih zajedno, u istom trenutku; samo kada VSS to ne može, svaki volumen dobija svoj snimak i pokretanje upozorava.</p>
 <p id="apfs">Na Mac-u agent umesto toga čita iz <b>lokalnog APFS snimka</b> startnog diska, koji se pravi i briše za svaki bekap. Potreban mu je pun pristup disku (Full Disk Access), koji može da da samo korisnik Mac-a; bez njega, ili za spoljne diskove i deljene foldere, fajlovi se čitaju bez snimka i pokretanje to kaže. Vidi <a href="/docs/macos#snapshot">macOS agenti</a>.</p>
+<p id="snapshots">Podešavanje posla <b>Snimci</b> određuje šta se dešava kada se od volumena ne može napraviti snimak. <b>Automatski</b> (podrazumevano) ga čita bez snimka i pokretanje upozorava. <b>Obavezno</b> umesto toga obara pokretanje, bez bekapa, za podatke koji ne vrede ako se kopiraju dok se menjaju. <b>Isključeno</b> čita svaki direktorijum bez snimka i bez upozorenja: za volumene čiji drajver fajl sistema odbija VSS, što Windows beleži kao <code>VSS_E_PROVIDER_VETO</code>, da pokretanje ne bi upozoravalo svaki put. Podešavanje poštuju agenti od 0.64; na starijem agentu konzola takav posao ne pokreće.</p>
 
 <h2>Rasporedi</h2>
 <table>

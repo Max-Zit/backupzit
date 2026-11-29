@@ -781,7 +781,16 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 	if len(paths) == 0 {
 		return api.RunResult{Status: api.StatusFailed, Message: "Nothing to back up: no folder or file matches " + strings.Join(unmatched, ", ")}
 	}
-	return a.backupPaths(ctx, run, a.withPVEConfigCopy(paths), a.VSS, note)
+	useVSS := a.VSS
+	switch run.Snapshots {
+	case api.SnapshotsOff:
+		useVSS = false
+	case api.SnapshotsRequired:
+		if !a.VSS {
+			return api.RunResult{Status: api.StatusFailed, Message: "The job requires snapshots, but this agent reads files live (snapshots exist on Windows and macOS only); nothing was backed up."}
+		}
+	}
+	return a.backupPaths(ctx, run, a.withPVEConfigCopy(paths), useVSS, note)
 }
 
 // backupPaths backs up local paths (or those of a mounted NAS share). note
@@ -799,12 +808,13 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 	defer lock.Unlock()
 	var warns []string
 	sn, err := archiver.Run(ctx, r, archiver.Options{
-		Paths:    paths,
-		Excludes: run.Excludes,
-		Version:  a.version,
-		Tags:     []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)},
-		VSS:      useVSS,
-		Progress: func(_ string, s *repo.SnapshotStats) { a.progressScanned(ctx, s.BytesRead, 0, s.Files, s.Bytes) },
+		Paths:       paths,
+		Excludes:    run.Excludes,
+		Version:     a.version,
+		Tags:        []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)},
+		VSS:         useVSS,
+		VSSRequired: useVSS && run.Snapshots == api.SnapshotsRequired,
+		Progress:    func(_ string, s *repo.SnapshotStats) { a.progressScanned(ctx, s.BytesRead, 0, s.Files, s.Bytes) },
 		Warn: func(msg string) {
 			a.log.Warn("backup", "run", run.ID, "msg", msg)
 			warns = append(warns, msg)
@@ -817,6 +827,8 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 	res := api.RunResult{Status: api.StatusSuccess, SnapshotID: sn.ID.String(), Stats: stats, Errors: sn.Stats.Errors}
 	if len(sn.VSSVolumes) > 0 {
 		res.Message = snapshotMessage(sn.VSSVolumes)
+	} else if run.Snapshots == api.SnapshotsOff && run.NAS == nil && a.VSS {
+		res.Message = "Read without a snapshot: snapshots are turned off in the job."
 	}
 	if sn.Stats.CloudOnlyFiles > 0 {
 		// Their content is missing from the backup: a warning, but

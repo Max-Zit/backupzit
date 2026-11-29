@@ -253,6 +253,12 @@ type FoundSnapshot struct {
 	Snapshot json.RawMessage `json:"snapshot"`
 }
 
+// Snapshot modes of a files backup (Run.Snapshots).
+const (
+	SnapshotsRequired = "required"
+	SnapshotsOff      = "off"
+)
+
 // Run is a unit of work assigned to an agent.
 type Run struct {
 	ID   int64  `json:"id"`
@@ -363,6 +369,11 @@ type Run struct {
 	// VMwareNoQuiesce: VMware snapshots of running VMs without VMware Tools
 	// quiescing (crash-consistent), set in the job (0.58.0).
 	VMwareNoQuiesce bool `json:"vmware_no_quiesce,omitempty"`
+	// Snapshots: how a files backup uses snapshots (VSS on Windows, APFS on
+	// macOS), set in the job (#90): "" reads from one where it can and the
+	// rest live with a warning, SnapshotsRequired fails the run when a source
+	// cannot be read from one, SnapshotsOff reads every source live.
+	Snapshots string `json:"snapshots,omitempty"`
 	// VMware: the ESXi host a vm-backup or vm-restore runs against (the
 	// agent acts as proxy). Nil for Proxmox and Hyper-V, where the agent
 	// runs on the hypervisor itself.

@@ -52,6 +52,11 @@ type JobOptions struct {
 	// Tools quiescing (crash-consistent), for guests whose quiescing fails
 	// or misbehaves (#59). Off by default: application-consistent.
 	VMwareNoQuiesce bool `json:"vmware_no_quiesce,omitempty"`
+	// Snapshots: files jobs on Windows and macOS read from a snapshot
+	// where they can ("", the default), only from snapshots
+	// (api.SnapshotsRequired) or never (api.SnapshotsOff), for volumes
+	// whose file system driver vetoes VSS (#90).
+	Snapshots string `json:"snapshots,omitempty"`
 	// SQL Server jobs: the instance ("" = default), whether system
 	// databases are included when all are backed up, and how often the
 	// transaction logs are backed up (minutes, 0 = never).
@@ -141,6 +146,11 @@ func (o JobOptions) Validate() error {
 	}
 	if len(o.SQLInstance) > 100 || strings.ContainsAny(o.SQLInstance, " \\/:;\"'\x00") {
 		return errors.New("enter the instance name only, e.g. SQLEXPRESS (empty for the default instance)")
+	}
+	switch o.Snapshots {
+	case "", api.SnapshotsRequired, api.SnapshotsOff:
+	default:
+		return errors.New("unknown snapshot setting")
 	}
 	switch o.Compression {
 	case repo.CompressionDefault, repo.CompressionOff, repo.CompressionFast, repo.CompressionMax:
@@ -350,6 +360,7 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 	o.ExcludeDisks = lines(r.FormValue("exclude_disks"))
 	o.CrashConsistentOK = lines(r.FormValue("crash_consistent_ok"))
 	o.VMwareNoQuiesce = r.FormValue("vmware_no_quiesce") == "on"
+	o.Snapshots = r.FormValue("snapshots")
 	if r.FormValue("replicate") == "on" {
 		o.ReplicaAgentID, o.ReplicaStorage = formID(r, "replica_agent"), r.FormValue("replica_storage")
 	}

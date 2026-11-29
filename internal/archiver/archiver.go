@@ -46,6 +46,9 @@ type Options struct {
 	// snapshot cannot be created the volume is read live and a warning is
 	// recorded.
 	VSS bool
+	// VSSRequired, with VSS, fails the backup when a source cannot be read
+	// from a snapshot, instead of reading it live (#90).
+	VSSRequired bool
 	// VSSTimeout bounds snapshot creation (default 5 minutes).
 	VSSTimeout time.Duration
 	// ExtraMounts are mount points of other file systems that are backed up
@@ -94,6 +97,9 @@ type Archiver struct {
 // snapshotSet is a point-in-time view of the sources' volumes: VSS
 // snapshots on Windows (vss.Set), an APFS local snapshot on macOS
 // (apfssnap.Set).
+// makeSnapshots creates the snapshots of a backup (a variable for tests).
+var makeSnapshots = createSnapshots
+
 type snapshotSet interface {
 	// Map translates an original path into where its data is read from.
 	Map(p string) string
@@ -209,11 +215,30 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 		if timeout <= 0 {
 			timeout = 5 * time.Minute
 		}
-		a.snaps = createSnapshots(ctx, abs, timeout, func(item string, err error) { a.addError(item, err) })
+		var why []string
+		a.snaps = makeSnapshots(ctx, abs, timeout, func(item string, err error) {
+			a.addError(item, err)
+			why = append(why, err.Error())
+		})
 		// Also on errors and cancels; a second Close does nothing. (A VSS
 		// snapshot that cannot be deleted is released by Windows
 		// eventually; an APFS one stays in the leftover ledger.)
 		defer a.closeSnapshots()
+		if opts.VSSRequired {
+			var live []string
+			for _, p := range abs {
+				if a.src(p) == p {
+					live = append(live, p)
+				}
+			}
+			if len(live) > 0 {
+				msg := fmt.Sprintf("the job requires snapshots, but %s cannot be read from one; nothing was backed up", strings.Join(live, ", "))
+				if len(why) > 0 {
+					msg += " (" + strings.Join(why, "; ") + ")"
+				}
+				return nil, errors.New(msg)
+			}
+		}
 	}
 
 	var treeID repo.ID
