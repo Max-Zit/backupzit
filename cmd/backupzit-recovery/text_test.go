@@ -378,6 +378,9 @@ func TestBitLockerNoteText(t *testing.T) {
 		if got := bitLockerNoteText([]int{7, 8}, false); !strings.Contains(got, "8") {
 			t.Errorf("%s: second partition missing: %q", l, got)
 		}
+		if row := bitLockerRowText(); !strings.Contains(row, "BitLocker") || (l != "en" && row == "was encrypted with BitLocker: not encrypted after the restore") {
+			t.Errorf("%s: sizes page row: %q", l, row)
+		}
 	}
 }
 

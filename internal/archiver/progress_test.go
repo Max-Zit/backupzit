@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -143,7 +144,12 @@ func TestProgressOfAFileThatFailsPartWay(t *testing.T) {
 	if len(sn.Stats.Errors) != 1 { // only the large file reaches 20 MiB
 		t.Fatalf("errors %v", sn.Stats.Errors)
 	}
-	after := all[len(all)-1] // in z.txt
+	var after progressCall // when z.txt starts (the last call is the run's end)
+	for _, c := range all {
+		if strings.HasSuffix(c.path, "z.txt") {
+			after = c
+		}
+	}
 	if after.path == big || after.files != 2 {
 		t.Errorf("after the failed file: %+v", after)
 	}

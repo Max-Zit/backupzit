@@ -326,6 +326,9 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 		}
 		treeID = id
 	}
+	// The last file counts too: progress is reported when a file starts and
+	// while it is read, so without this the run would end below its total.
+	a.progress("")
 	if err := bw.Close(); err != nil {
 		return nil, err
 	}
@@ -395,6 +398,7 @@ func Dir(ctx context.Context, r *repo.Repository, dir, name string, parent *repo
 	if err != nil {
 		return n, a.stats, err
 	}
+	a.progress(dir) // the last file counts too (see Run)
 	// The caller flushes the repository: every blob must be in a pack by then.
 	if err := bw.Close(); err != nil {
 		return n, a.stats, err
