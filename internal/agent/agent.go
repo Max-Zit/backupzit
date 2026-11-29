@@ -768,7 +768,7 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 	}
 	if run.NAS != nil {
 		return a.withNAS(ctx, run, false, func(paths []string) api.RunResult {
-			return a.backupPaths(ctx, run, paths, false, "")
+			return a.backupPaths(ctx, run, paths, false, false, "")
 		})
 	}
 	// {users} and wildcards become the folders that exist now, so new users
@@ -781,12 +781,31 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 	if len(paths) == 0 {
 		return api.RunResult{Status: api.StatusFailed, Message: "Nothing to back up: no folder or file matches " + strings.Join(unmatched, ", ")}
 	}
-	return a.backupPaths(ctx, run, a.withPVEConfigCopy(paths), a.VSS, note)
+	useVSS, required := vssChoice(run.VSSMode, a.VSS, runtime.GOOS)
+	return a.backupPaths(ctx, run, a.withPVEConfigCopy(paths), useVSS, required, note)
+}
+
+// vssChoice applies the job's VSS mode (#90) to files backups on Windows:
+// "required" fails the backup when a source cannot be read from a
+// snapshot, "disabled" reads every file live, without a warning. Elsewhere
+// (the APFS snapshot of macOS) and for "" the agent's default stays.
+func vssChoice(mode string, def bool, goos string) (useVSS, required bool) {
+	if goos != "windows" {
+		return def, false
+	}
+	switch mode {
+	case api.VSSDisabled:
+		return false, false
+	case api.VSSRequired:
+		return true, true
+	}
+	return def, false
 }
 
 // backupPaths backs up local paths (or those of a mounted NAS share). note
-// is added to the message of the result.
-func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, useVSS bool, note string) api.RunResult {
+// is added to the message of the result. vssRequired fails the backup when
+// a source cannot be read from a snapshot.
+func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, useVSS, vssRequired bool, note string) api.RunResult {
 	r, closeRepo, err := a.openRepo(ctx, run.Repository, true)
 	if err != nil {
 		return failed(fmt.Errorf("open repository: %w", err))
@@ -799,12 +818,13 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 	defer lock.Unlock()
 	var warns []string
 	sn, err := archiver.Run(ctx, r, archiver.Options{
-		Paths:    paths,
-		Excludes: run.Excludes,
-		Version:  a.version,
-		Tags:     []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)},
-		VSS:      useVSS,
-		Progress: func(_ string, s *repo.SnapshotStats) { a.progressScanned(ctx, s.BytesRead, 0, s.Files, s.Bytes) },
+		Paths:       paths,
+		Excludes:    run.Excludes,
+		Version:     a.version,
+		Tags:        []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)},
+		VSS:         useVSS,
+		VSSRequired: vssRequired,
+		Progress:    func(_ string, s *repo.SnapshotStats) { a.progressScanned(ctx, s.BytesRead, 0, s.Files, s.Bytes) },
 		Warn: func(msg string) {
 			a.log.Warn("backup", "run", run.ID, "msg", msg)
 			warns = append(warns, msg)

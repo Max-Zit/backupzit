@@ -112,6 +112,11 @@ type JobOptions struct {
 	// (0.61). Both only act when the boot test is on (Settings → Restore tests).
 	BootChecks []string `json:"boot_checks,omitempty"`
 	BootOldest bool     `json:"boot_oldest,omitempty"`
+	// VSSMode: files jobs of Windows agents (#90). "" (Automatic) reads
+	// from a VSS snapshot and falls back to reading without one with a
+	// warning; api.VSSRequired fails the backup instead; api.VSSDisabled
+	// reads without a snapshot and without a warning. Needs agent 0.64.
+	VSSMode string `json:"vss_mode,omitempty"`
 }
 
 func (o JobOptions) Validate() error {
@@ -172,6 +177,11 @@ func (o JobOptions) Validate() error {
 	}
 	if _, err := pve.ParseChecks(o.BootChecks); err != nil {
 		return err
+	}
+	switch o.VSSMode {
+	case "", api.VSSRequired, api.VSSDisabled:
+	default:
+		return errors.New("unknown VSS mode")
 	}
 	return nil
 }
@@ -261,6 +271,9 @@ type jobForm struct {
 	VMware bool
 	// Proxmox: an edited VM job of a Proxmox node (boot test checks).
 	Proxmox bool
+	// Windows: an edited files job of a Windows agent, or a files job for
+	// several agents that may include Windows ones (the VSS choice, #90).
+	Windows bool
 }
 
 // newJobForm prepares the form for job j (a new job: defaults).
@@ -350,6 +363,9 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 	o.ExcludeDisks = lines(r.FormValue("exclude_disks"))
 	o.CrashConsistentOK = lines(r.FormValue("crash_consistent_ok"))
 	o.VMwareNoQuiesce = r.FormValue("vmware_no_quiesce") == "on"
+	// Only files jobs of Windows agents show the choice; other forms keep
+	// Automatic.
+	o.VSSMode = r.FormValue("vss_mode")
 	if r.FormValue("replicate") == "on" {
 		o.ReplicaAgentID, o.ReplicaStorage = formID(r, "replica_agent"), r.FormValue("replica_storage")
 	}
@@ -527,6 +543,13 @@ func (s *Server) jobForm(r *http.Request, j Job, edit bool, agents []Agent) jobF
 			}
 			if a.ID == j.AgentID && a.Platform() == "proxmox" {
 				f.Proxmox = true
+			}
+		}
+	}
+	if edit && j.Kind == JobFiles {
+		for _, a := range agents {
+			if a.ID == j.AgentID && agentPlatform(a) == GroupWindows {
+				f.Windows = true
 			}
 		}
 	}

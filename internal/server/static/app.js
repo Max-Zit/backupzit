@@ -158,6 +158,14 @@ function syncJobKind() {
     box.hidden = true;
     box.querySelectorAll("input,textarea,select").forEach(function (i) { i.disabled = true; });
   });
+  // The VSS choice is for file backups of Windows agents, and of jobs for
+  // several agents that may include Windows ones (#90).
+  var isWin = !!agentOpt && (agentOpt.hasAttribute("data-windows") || ["group:all", "group:windows", "group:agents"].indexOf(agentOpt.value) >= 0);
+  document.querySelectorAll("[data-winonly]").forEach(function (box) {
+    if (isWin) return;
+    box.hidden = true;
+    box.querySelectorAll("input,textarea,select").forEach(function (i) { i.disabled = true; });
+  });
   // Boot test checks are for Proxmox nodes only.
   var isPVE = !!agentOpt && agentOpt.hasAttribute("data-pvehost");
   document.querySelectorAll("[data-pveonly]").forEach(function (box) {

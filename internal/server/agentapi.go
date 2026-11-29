@@ -231,6 +231,9 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 		if err := s.addM365(ctx, run, ar); err != nil {
 			return nil, err
 		}
+		if err := s.addVSSMode(ctx, run, ar); err != nil {
+			return nil, err
+		}
 	case api.KindRestore:
 		ar.SnapshotID = run.SnapshotID
 		ar.RestoreTarget = run.RestoreTarget
@@ -492,6 +495,36 @@ func remoteIP(r *http.Request) string {
 	}
 	return host
 }
+
+// addVSSMode passes a files job's VSS mode (#90) to a Windows agent. An
+// agent before 0.64 ignores it, reading with VSS and its fallback anyway:
+// such a run fails with what to do. The mode does not apply to Linux and
+// macOS agents (members of a job for all agents), which back up as before.
+func (s *Server) addVSSMode(ctx context.Context, run *Run, ar *api.Run) error {
+	if run.JobID == nil {
+		return nil
+	}
+	j, err := s.store.GetJob(ctx, *run.JobID)
+	if err != nil || j.Kind != JobFiles || j.Options.VSSMode == "" {
+		return nil
+	}
+	a, err := s.store.GetAgent(ctx, run.AgentID)
+	if err != nil || agentPlatform(a) != GroupWindows {
+		return nil
+	}
+	if agentOlder(a, minVSSModeVersion) {
+		what := "require VSS snapshots"
+		if j.Options.VSSMode == api.VSSDisabled {
+			what = "back up without VSS"
+		}
+		return fmt.Errorf("the agent on %s (%s) cannot %s yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, what, minVSSModeVersion)
+	}
+	ar.VSSMode = j.Options.VSSMode
+	return nil
+}
+
+// minVSSModeVersion is the first agent that honours a job's VSS mode.
+const minVSSModeVersion = "0.64.0"
 
 // minAllDisksVersion is the first agent that images all disks in one job.
 const minAllDisksVersion = "0.33.7"

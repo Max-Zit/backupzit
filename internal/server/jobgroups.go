@@ -90,6 +90,9 @@ func (g JobGroup) Matches(a Agent) bool {
 	return false
 }
 
+// IsWindows reports whether the agent runs on Windows (job forms).
+func (a Agent) IsWindows() bool { return agentPlatform(a) == GroupWindows }
+
 // agentPlatform is GroupWindows, GroupLinux or GroupMacOS for the
 // operating system an agent reports: "Windows 11 Pro (build …)", the
 // PRETTY_NAME of a Linux distribution ("Ubuntu 24.04.1 LTS") or "darwin".
@@ -479,8 +482,11 @@ func (s *Server) handleGroupEditPage(w http.ResponseWriter, r *http.Request, use
 		s.serverError(w, err)
 		return
 	}
+	form := s.jobForm(r, g.member(0), true, nil)
+	// The VSS choice applies to the Windows members of a files job.
+	form.Windows = g.Kind == JobFiles && g.Scope != GroupLinux && g.Scope != GroupMacOS
 	s.render(w, r, "jobgroupedit", pageData{Title: g.Name, Nav: "jobs", User: user,
-		Data: map[string]any{"Group": g, "Agents": agents, "Form": s.jobForm(r, g.member(0), true, nil),
+		Data: map[string]any{"Group": g, "Agents": agents, "Form": form,
 			"ClusterGuests": clusterGuests(g, agents)}})
 }
 

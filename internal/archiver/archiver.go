@@ -46,6 +46,10 @@ type Options struct {
 	// snapshot cannot be created the volume is read live and a warning is
 	// recorded.
 	VSS bool
+	// VSSRequired fails the backup, before any file is read, when a source
+	// is on a volume that could not be snapshotted (a job set to "VSS
+	// required", #90) instead of reading it live with a warning.
+	VSSRequired bool
 	// VSSTimeout bounds snapshot creation (default 5 minutes).
 	VSSTimeout time.Duration
 	// ExtraMounts are mount points of other file systems that are backed up
@@ -121,6 +125,30 @@ func (a *Archiver) closeSnapshots() {
 	if err := a.snaps.Close(); err != nil {
 		a.addError(snapshotItem, fmt.Errorf("delete snapshot: %w", err))
 	}
+}
+
+// makeSnapshots creates the snapshots of a run (replaced in tests).
+var makeSnapshots = createSnapshots
+
+// requireSnapshots returns an error when one of the sources is not read
+// from a snapshot (a job set to "VSS required", #90): its volume could not
+// be snapshotted, or it is a network path. problems are what snapshot
+// creation reported.
+func requireSnapshots(snaps snapshotSet, sources []string, problems []string) error {
+	var live []string
+	for _, p := range sources {
+		if snaps == nil || snaps.Map(p) == p {
+			live = append(live, p)
+		}
+	}
+	if len(live) == 0 {
+		return nil
+	}
+	msg := "the job requires VSS, but no VSS snapshot could be made of " + strings.Join(live, ", ") + ", so nothing was backed up"
+	if len(problems) > 0 {
+		msg += ". What VSS reported: " + strings.Join(problems, "; ")
+	}
+	return errors.New(msg)
 }
 
 // snapshotVolumes lists the volumes read from a snapshot.
@@ -209,11 +237,22 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 		if timeout <= 0 {
 			timeout = 5 * time.Minute
 		}
-		a.snaps = createSnapshots(ctx, abs, timeout, func(item string, err error) { a.addError(item, err) })
+		// Snapshot problems are warnings of the run, unless the job
+		// requires snapshots and a source was left without one.
+		var snapErrs []string
+		a.snaps = makeSnapshots(ctx, abs, timeout, func(item string, err error) {
+			snapErrs = append(snapErrs, fmt.Sprintf("%s: %v", item, err))
+		})
 		// Also on errors and cancels; a second Close does nothing. (A VSS
 		// snapshot that cannot be deleted is released by Windows
 		// eventually; an APFS one stays in the leftover ledger.)
 		defer a.closeSnapshots()
+		if opts.VSSRequired {
+			if err := requireSnapshots(a.snaps, abs, snapErrs); err != nil {
+				return nil, err
+			}
+		}
+		a.stats.Errors = append(a.stats.Errors, snapErrs...)
 	}
 
 	var treeID repo.ID

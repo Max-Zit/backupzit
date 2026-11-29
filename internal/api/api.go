@@ -283,6 +283,11 @@ type Run struct {
 	// it (relative; none = the whole share). Restores to the original
 	// location mount it again, writable.
 	NAS *NASShare `json:"nas,omitempty"`
+	// VSSMode: how a Windows files backup uses VSS (0.64, #90): "" reads
+	// from a snapshot and falls back to live reading with a warning,
+	// VSSRequired fails instead, VSSDisabled reads live without a warning.
+	// Older agents ignore it, so the console sends it only to 0.64 or newer.
+	VSSMode string `json:"vss_mode,omitempty"`
 	// M365: the agent reads these Microsoft 365 accounts through Microsoft
 	// Graph instead of local files (Paths are the accounts; none = all).
 	M365 *M365Source `json:"m365,omitempty"`
@@ -391,6 +396,12 @@ type Run struct {
 	UpdateManifest    string `json:"update_manifest,omitempty"`
 	UpdateManifestSig string `json:"update_manifest_sig,omitempty"`
 }
+
+// VSS modes of a files backup (Run.VSSMode).
+const (
+	VSSRequired = "required"
+	VSSDisabled = "disabled"
+)
 
 // Repository tells the agent where and how to store data.
 type Repository struct {

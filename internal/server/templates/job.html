@@ -44,6 +44,7 @@
     {{else}}
     <dt>{{T "Paths"}}</dt><dd class="mono">{{join .Paths "\n"}}</dd>
     <dt>{{T "Excludes"}}</dt><dd class="mono">{{if .Excludes}}{{join .Excludes ", "}}{{else}}—{{end}}</dd>
+    {{if eq .Kind "files"}}{{with .Options.VSSMode}}<dt>{{T "VSS snapshot"}}</dt><dd>{{if eq . "required"}}{{T "Required"}} <span class="muted small">{{T "the backup fails when no VSS snapshot can be made"}}</span>{{else}}{{T "Disabled"}} <span class="muted small">{{T "the files are read without a snapshot"}}</span>{{end}}</dd>{{end}}{{end}}
     {{end}}
     <dt>{{T "Schedule"}}</dt><dd>{{schedule .Schedule}}</dd>
     <dt>{{T "Retention"}}</dt><dd>{{retention .Retention}}</dd>
