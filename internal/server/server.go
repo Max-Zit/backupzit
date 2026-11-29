@@ -530,6 +530,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /jobs/{id}/test", s.ui(PermRun, s.handleJobTest))
 	mux.HandleFunc("POST /jobs/{id}/check", s.ui(PermRun, s.handleJobCheck))
 	mux.HandleFunc("POST /runs/{id}/repair", s.ui(PermJobs, s.handleRepoRepair))
+	mux.HandleFunc("POST /runs/{id}/forget-missing", s.ui(PermJobs, s.handleForgetMissing))
 	mux.HandleFunc("POST /jobs/{id}/release-hold", s.ui(PermJobs, s.handleJobReleaseHold))
 	mux.HandleFunc("POST /jobs/{id}/enable", s.ui(PermJobs, s.handleJobEnable(true)))
 	mux.HandleFunc("POST /jobs/{id}/disable", s.ui(PermJobs, s.handleJobEnable(false)))
@@ -1496,7 +1497,7 @@ func (s *Server) restoreFormData(ctx context.Context, run Run) (map[string]any, 
 	}
 	return map[string]any{
 		"Run": run, "Agents": agents, "Inventory": inventories(agents), "VMwareHosts": hosts, "Damaged": damagedPacks(run), "DamagedIndex": damagedIndexFiles(run),
-		"VM": vm, "PVEAgents": pveAgents(agents), "VMAgents": hypervisorAgents(agents, vm.Platform()), "VMPlatform": vm.Platform(),
+		"Missing": s.store.stillMissing(ctx, run), "VM": vm, "PVEAgents": pveAgents(agents), "VMAgents": hypervisorAgents(agents, vm.Platform()), "VMPlatform": vm.Platform(),
 		"System": sysDetails(run), "LinuxAgents": linuxAgents(agents), "SelectedVMID": 0,
 		"SQL": sqlDetails(run), "SQLPoints": s.store.sqlRestorePoints(ctx, run), "WindowsAgents": sqlRestoreAgents(agents, sqlDetails(run)),
 		"SQLInstance": s.store.jobSQLInstance(ctx, run), "SelectedDB": "", "SQLRestore": sqlRestoreOptions(run),

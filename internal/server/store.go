@@ -1081,6 +1081,10 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 	default:
 		return false, fmt.Errorf("invalid status %q", res.Status)
 	}
+	if res.SnapshotsListed {
+		// A data check of immutable storage: backups missing there fail it (#99).
+		s.compareCheckedSnapshots(ctx, agentID, runID, &res)
+	}
 	if res.Errors == nil {
 		res.Errors = []string{}
 	}

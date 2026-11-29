@@ -494,7 +494,19 @@ type RunResult struct {
 	RepoBytes    uint64 `json:"repo_bytes,omitempty"`
 	StorageTotal uint64 `json:"storage_total,omitempty"`
 	StorageFree  uint64 `json:"storage_free,omitempty"`
+	// CheckedSnapshots: a data check (0.64, #99) reports the snapshots the
+	// repository lists, each as the first CheckedSnapshotDigits hex digits
+	// of its ID (short enough for repositories with tens of thousands of
+	// backups), and sets SnapshotsListed, also when there are none. On
+	// immutable storage the console compares them with the backups that
+	// should be there. Older agents report nothing and are not compared.
+	CheckedSnapshots []string `json:"checked_snapshots,omitempty"`
+	SnapshotsListed  bool     `json:"snapshots_listed,omitempty"`
 }
+
+// CheckedSnapshotDigits is how many hex digits of a snapshot ID a data
+// check reports (RunResult.CheckedSnapshots).
+const CheckedSnapshotDigits = 16
 
 // Error is returned by the server with non-2xx responses.
 type Error struct {

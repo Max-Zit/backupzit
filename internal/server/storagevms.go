@@ -433,10 +433,14 @@ func (s *Server) startVMDelete(ctx context.Context, t Target, d vmDelete, by, re
 			// Once more right before: an instant VM may have started since.
 			var detail string
 			var removed []string
+			vanished := false
 			if err := s.store.deleteBlocked(cctx, t.ID, url); err != nil {
 				detail = "not deleted: " + err.Error()
 			} else {
-				detail, removed = s.deleteSnapshots(cctx, t, url, ids)
+				detail, removed, vanished = s.deleteSnapshots(cctx, t, url, ids)
+			}
+			if vanished {
+				s.immutableRepoVanished(cctx, t, url, d.VM)
 			}
 			if len(removed) > 0 {
 				s.store.expireTargetSnapshots(cctx, t.ID, url, removed)
@@ -455,8 +459,9 @@ func (s *Server) startVMDelete(ctx context.Context, t Target, d vmDelete, by, re
 
 // deleteSnapshots removes snapshots from a repository of t and frees the
 // space only they used. It returns the result for the audit log and the
-// IDs removed.
-func (s *Server) deleteSnapshots(ctx context.Context, t Target, url string, ids []string) (string, []string) {
+// IDs removed; vanished reports a repository that is no longer on
+// immutable storage (an alarm, #99).
+func (s *Server) deleteSnapshots(ctx context.Context, t Target, url string, ids []string) (string, []string, bool) {
 	s.cache.drop(url)
 	be, err := backend.Open(ctx, url, backend.Options{
 		SFTPPassword: t.SFTPPassword, SFTPHostKey: t.SFTPHostKey,
@@ -466,25 +471,25 @@ func (s *Server) deleteSnapshots(ctx context.Context, t Target, url string, ids 
 		AzureKey: t.AzureKey, AzureSAS: t.AzureSAS,
 	})
 	if err != nil {
-		return "not deleted: " + err.Error(), nil
+		return "not deleted: " + err.Error(), nil, false
 	}
 	r, err := repo.Open(ctx, be, repo.Password(t.RecoveryKey))
 	if errors.Is(err, repo.ErrNotInitialized) {
 		defer be.Close()
-		return goneRepository(ctx, be, ids)
+		return goneRepository(ctx, be, ids, t.Immutable())
 	}
 	if err != nil {
 		_ = be.Close()
-		return "not deleted: " + err.Error(), nil
+		return "not deleted: " + err.Error(), nil, false
 	}
 	defer r.Close() // closes the backend too
 	lock, err := r.Lock(ctx, true, 2*time.Minute)
 	if err != nil {
-		return "not deleted: " + err.Error(), nil
+		return "not deleted: " + err.Error(), nil, false
 	}
 	defer lock.Unlock()
 	if bad := r.DamagedIndexFiles(); len(bad) > 0 {
-		return fmt.Sprintf("not deleted: the repository has %d damaged index files; run repair first", len(bad)), nil
+		return fmt.Sprintf("not deleted: the repository has %d damaged index files; run repair first", len(bad)), nil, false
 	}
 	var removed []string
 	for _, id := range ids {
@@ -494,17 +499,17 @@ func (s *Server) deleteSnapshots(ctx context.Context, t Target, url string, ids 
 		}
 		if err := r.RemoveSnapshot(ctx, sid); err != nil {
 			if len(removed) == 0 {
-				return "not deleted: " + err.Error(), nil
+				return "not deleted: " + err.Error(), nil, false
 			}
-			return fmt.Sprintf("stopped after %d restore points: %v", len(removed), err), removed
+			return fmt.Sprintf("stopped after %d restore points: %v", len(removed), err), removed, false
 		}
 		removed = append(removed, id)
 	}
 	st, err := r.Prune(ctx, repo.PruneOptions{})
 	if err != nil {
-		return fmt.Sprintf("deleted %d restore points; freeing the space failed: %v", len(removed), err), removed
+		return fmt.Sprintf("deleted %d restore points; freeing the space failed: %v", len(removed), err), removed, false
 	}
-	return fmt.Sprintf("deleted %d restore points, freed %s", len(removed), humanBytes(st.BytesFreed)), removed
+	return fmt.Sprintf("deleted %d restore points, freed %s", len(removed), humanBytes(st.BytesFreed)), removed, false
 }
 
 // goneRepository handles a deletion in a repository that is no longer
@@ -512,19 +517,24 @@ func (s *Server) deleteSnapshots(ctx context.Context, t Target, url string, ids 
 // at its location the restore points exist nowhere and only the console
 // still lists them, so they are removed from the console (all ids are
 // returned). With files there but no repository, that is not for the
-// console to judge: nothing changes.
-func goneRepository(ctx context.Context, be backend.Backend, ids []string) (string, []string) {
+// console to judge: nothing changes. On immutable storage (hardened, S3
+// Object Lock) a repository cannot vanish before its locks end unless
+// someone with access to the storage removed or hid it: that is an alarm
+// (vanished), not a clean-up, and the restore points stay (#99).
+func goneRepository(ctx context.Context, be backend.Backend, ids []string, immutable bool) (string, []string, bool) {
 	names, err := be.List(ctx, "")
 	if errors.Is(err, backend.ErrNotFound) {
 		names, err = nil, nil
 	}
 	switch {
 	case err != nil:
-		return "not deleted: the repository is not on the storage, and its location cannot be listed: " + err.Error(), nil
+		return "not deleted: the repository is not on the storage, and its location cannot be listed: " + err.Error(), nil, false
+	case immutable:
+		return fmt.Sprintf("not deleted: the repository is no longer on the immutable storage (%d other files at its location), although its backups should still be locked there; someone with access to the storage removed or hid it. The restore points stay in the console", len(names)), nil, true
 	case len(names) > 0:
-		return fmt.Sprintf("not deleted: the repository is not on the storage, but its location holds %d other files; nothing was changed", len(names)), nil
+		return fmt.Sprintf("not deleted: the repository is not on the storage, but its location holds %d other files; nothing was changed", len(names)), nil, false
 	}
-	return fmt.Sprintf("the repository is no longer on the storage: %d restore points removed from the console", len(ids)), ids
+	return fmt.Sprintf("the repository is no longer on the storage: %d restore points removed from the console", len(ids)), ids, false
 }
 
 // expireTargetSnapshots marks the runs of removed snapshots of one

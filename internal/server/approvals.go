@@ -53,13 +53,14 @@ var approvalActions = map[string]approvalAction{
 	"group.update":      {"Change backup job for several agents so that it protects less", PermJobs},
 	"repair.forget":     {"Repair and remove the backups that need the lost data", PermJobs},
 	"storage.vm_delete": {"Delete restore points of a VM", PermStorage},
+	"missing.forget":    {"Remove backups missing from immutable storage from the console", PermJobs},
 }
 
 // Approval is a change waiting for (or decided by) a second user.
 // DeletesBackups reports whether carrying out the request deletes backups
 // (the approver then confirms their identity, like the requester).
 func (a Approval) DeletesBackups() bool {
-	if a.Action == "repair.forget" || a.Action == "storage.vm_delete" {
+	if a.Action == "repair.forget" || a.Action == "storage.vm_delete" || a.Action == "missing.forget" {
 		return true
 	}
 	if a.Action != "agent.delete" {
@@ -280,6 +281,8 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 		return s.executeRepoRepairForget(ctx, id)
 	case "storage.vm_delete":
 		return s.executeVMDelete(ctx, a, "")
+	case "missing.forget":
+		return s.executeForgetMissing(ctx, a)
 	case "user.delete":
 		u, err := s.store.GetUser(ctx, id)
 		if err != nil {

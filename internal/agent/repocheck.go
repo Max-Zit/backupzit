@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -18,7 +19,12 @@ const maxCheckErrors = 50
 func (a *Agent) repoCheck(ctx context.Context, run api.Run) api.RunResult {
 	r, closeRepo, err := a.openRepo(ctx, run.Repository, false)
 	if err != nil {
-		return failed(fmt.Errorf("open repository: %w", err))
+		out := failed(fmt.Errorf("open repository: %w", err))
+		// No repository where backups were made: it lists no snapshot, so
+		// on immutable storage the console reports every backup it expects
+		// there as missing (#99).
+		out.SnapshotsListed = errors.Is(err, repo.ErrNotInitialized)
+		return out
 	}
 	defer closeRepo()
 	lock, err := r.Lock(ctx, false, lockWait)
@@ -33,7 +39,7 @@ func (a *Agent) repoCheck(ctx context.Context, run api.Run) api.RunResult {
 		return failed(fmt.Errorf("check: %w", err))
 	}
 	stats, _ := json.Marshal(res)
-	out := api.RunResult{Status: api.StatusSuccess, Stats: stats}
+	out := api.RunResult{Status: api.StatusSuccess, Stats: stats, SnapshotsListed: true, CheckedSnapshots: checkedSnapshots(res.SnapshotIDs)}
 	if !res.OK() {
 		out.Status = api.StatusFailed
 		out.Errors = res.Errors
@@ -186,5 +192,18 @@ func (a *Agent) repoRepair(ctx context.Context, run api.Run) api.RunResult {
 	stats, _ := json.Marshal(map[string]int{"packs": rep.Packs, "blobs": rep.Blobs, "unreadable": len(res.Unreadable), "backups_unchecked": len(rep.Unchecked),
 		"backups_affected": len(rep.Snapshots), "backups_removed": len(out.Forgotten), "backups_not_removed": notRemoved})
 	out.Stats = stats
+	return out
+}
+
+// checkedSnapshots shortens snapshot IDs to what a data check reports
+// (api.CheckedSnapshotDigits hex digits each).
+func checkedSnapshots(ids []string) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if len(id) > api.CheckedSnapshotDigits {
+			id = id[:api.CheckedSnapshotDigits]
+		}
+		out = append(out, id)
+	}
 	return out
 }
