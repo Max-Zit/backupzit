@@ -19,7 +19,7 @@
   <li><b>Falhas</b> (recomendado) — um e-mail por execução com falha, com o motivo: backups, cópias, restaurações e <b>testes de restauração</b> com falha. Com esta opção você também recebe um alerta <b>SUSPICIOUS</b> quando um backup parece ransomware ou exclusão em massa.</li>
   <li><b>Avisos</b> — execuções em que alguns arquivos não puderam ser lidos.</li>
   <li><b>Sucessos</b> — toda execução bem-sucedida (geralmente demais; prefira o relatório diário).</li>
-  <li><b>Relatório diário</b> — no horário escolhido: execuções das últimas 24 horas, problemas e agentes offline. O assunto termina com <i>OK</i>, <i>WARNINGS</i> ou <i>ATTENTION</i> (p. ex. <code>[BackupZit] Daily report 2026-11-17: OK</code>), para que regras de e-mail possam classificá-los.</li>
+  <li><b>Relatório diário</b> — no horário escolhido: execuções das últimas 24 horas, problemas e agentes em falta (veja <a href="/docs/agents#missing">Agentes</a>). O assunto termina com <i>OK</i>, <i>WARNINGS</i> ou <i>ATTENTION</i> (p. ex. <code>[BackupZit] Daily report 2026-11-17: OK</code>), para que regras de e-mail possam classificá-los.</li>
 </ul>
 <p>Com <b>Falhas</b> ativado, uma tarefa que perde o seu objetivo de ponto de recuperação (RPO) também é informada — uma vez, e de novo só depois de tê-lo cumprido nesse meio-tempo. Execuções paradas por um usuário (status <i>cancelada</i>) não enviam e-mail de falha; uma execução parada pelo limite de tempo envia.</p>
 <h3 id="mail-filters">Um e-mail por tarefa e filtros de correio</h3>

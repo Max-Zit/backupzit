@@ -235,12 +235,12 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 			}
 			out = append(out, Attention{sev, a.Name(), skewText(l, d), "/agents", ""})
 		}
-		if a.LastSeen == nil || now.Sub(*a.LastSeen) > 15*time.Minute {
+		if a.Missing(now) { // the agent's own threshold, 15 minutes by default (#84)
 			seen := l.T("agent never connected")
 			if a.LastSeen != nil {
 				seen = l.T("agent offline for %s", humanAge(l, now.Sub(*a.LastSeen)))
 			}
-			out = append(out, Attention{"warning", a.Name(), seen, "/agents", ""})
+			out = append(out, Attention{"warning", a.Name(), seen, fmt.Sprintf("/agents/%d#missing", a.ID), ""}) // where its threshold is set
 		}
 	}
 	if usage, err := s.store.storageUsage(ctx, now); err == nil && len(usage) > 0 {

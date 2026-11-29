@@ -223,14 +223,17 @@ func (s *Server) metricsText(ctx context.Context, now time.Time) (string, error)
 	fmt.Fprintf(&b, "backupzit_suspicious_backups %d\n", sum.Suspicious)
 
 	sort.Slice(agents, func(i, j int) bool { return agents[i].ID < agents[j].ID })
+	// always_on="false": the agent has its own threshold for counting as
+	// missing (hours, days or never: laptops, desktops; #84), so alerts can
+	// leave it out.
 	metric("backupzit_agent_online", "1 if the agent polled the console recently.", "gauge")
 	for _, a := range agents {
-		fmt.Fprintf(&b, "backupzit_agent_online{agent_id=\"%d\",agent=%q,version=%q} %d\n", a.ID, a.Hostname, a.Version, boolInt(a.Online()))
+		fmt.Fprintf(&b, "backupzit_agent_online{agent_id=\"%d\",agent=%q,version=%q,always_on=\"%t\"} %d\n", a.ID, a.Hostname, a.Version, a.AlwaysOn(), boolInt(a.Online()))
 	}
 	metric("backupzit_agent_last_seen_timestamp_seconds", "When the agent last polled the console.", "gauge")
 	for _, a := range agents {
 		if a.LastSeen != nil {
-			fmt.Fprintf(&b, "backupzit_agent_last_seen_timestamp_seconds{agent_id=\"%d\",agent=%q} %d\n", a.ID, a.Hostname, a.LastSeen.Unix())
+			fmt.Fprintf(&b, "backupzit_agent_last_seen_timestamp_seconds{agent_id=\"%d\",agent=%q,always_on=\"%t\"} %d\n", a.ID, a.Hostname, a.AlwaysOn(), a.LastSeen.Unix())
 		}
 	}
 

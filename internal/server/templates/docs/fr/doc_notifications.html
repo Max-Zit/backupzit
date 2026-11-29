@@ -19,7 +19,7 @@
   <li><b>Échecs</b> (recommandé) — un e-mail par exécution échouée avec la raison : sauvegardes, copies, restaurations et <b>tests de restauration</b> échoués. Avec cette option, vous recevez aussi une alerte <b>SUSPICIOUS</b> lorsqu'une sauvegarde ressemble à un rançongiciel ou à une suppression massive.</li>
   <li><b>Avertissements</b> — exécutions où certains fichiers n'ont pas pu être lus.</li>
   <li><b>Réussites</b> — chaque exécution réussie (souvent trop ; préférez le rapport quotidien).</li>
-  <li><b>Rapport quotidien</b> — à l'heure choisie : exécutions des dernières 24 heures, problèmes et agents hors ligne. L'objet se termine par <i>OK</i>, <i>AVERTISSEMENTS</i> ou <i>ATTENTION</i> (p. ex. <code>[BackupZit] Rapport quotidien 2026-11-17 : OK</code>), afin que les règles de messagerie puissent les trier.</li>
+  <li><b>Rapport quotidien</b> — à l'heure choisie : exécutions des dernières 24 heures, problèmes et agents manquants (voir <a href="/docs/agents#missing">Agents</a>). L'objet se termine par <i>OK</i>, <i>AVERTISSEMENTS</i> ou <i>ATTENTION</i> (p. ex. <code>[BackupZit] Rapport quotidien 2026-11-17 : OK</code>), afin que les règles de messagerie puissent les trier.</li>
 </ul>
 <p>Avec <b>Échecs</b> activé, une tâche qui manque son objectif de point de récupération (RPO) est aussi signalée — une fois, puis à nouveau seulement après l'avoir respecté entre-temps. Les exécutions arrêtées par un utilisateur (statut <i>annulée</i>) n'envoient pas d'e-mail d'échec ; une exécution arrêtée par sa durée maximale, si.</p>
 <h3 id="mail-filters">Un e-mail par tâche, et filtres de messagerie</h3>

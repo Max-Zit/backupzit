@@ -439,13 +439,19 @@ func (n *Notifier) dailyReport(ctx context.Context, l *language, e EmailSettings
 	if err != nil {
 		return err
 	}
-	var offline []string
+	// Agents that count as missing by their own threshold (#84): an agent
+	// that is not always on and away for less than its setting is no problem.
+	var missing []string
 	for _, a := range agents {
-		if !a.Online() && !a.Recovery {
-			offline = append(offline, a.Name())
+		if a.Missing(now) {
+			name := a.Name()
+			if a.LastSeen != nil {
+				name += " (" + humanAge(l, now.Sub(*a.LastSeen)) + ")"
+			}
+			missing = append(missing, name)
 		}
 	}
-	state := reportState(l, count[api.StatusFailed] > 0 || len(offline) > 0, count[api.StatusWarning] > 0)
+	state := reportState(l, count[api.StatusFailed] > 0 || len(missing) > 0, count[api.StatusWarning] > 0)
 	subject := "[BackupZit] " + l.T("Daily report %s: %s", now.Format("2006-01-02"), state)
 	var b strings.Builder
 	b.WriteString(l.T("Last 24 hours: %d successful, %d with warnings, %d failed, %d queued or running.",
@@ -460,8 +466,8 @@ func (n *Notifier) dailyReport(ctx context.Context, l *language, e EmailSettings
 			fmt.Fprintf(&b, "  %-7s %s\n", strings.ToUpper(l.T(r.Status)), l.T("%s%s on %s: %s", l.T(kindName(r.Kind)), job, r.Hostname, r.Message))
 		}
 	}
-	if len(offline) > 0 {
-		b.WriteString("\n" + l.T("Agents not seen in the last minutes: %s", strings.Join(offline, ", ")) + "\n")
+	if len(missing) > 0 {
+		b.WriteString("\n" + l.T("Agents not seen for too long: %s", strings.Join(missing, ", ")) + "\n")
 	}
 	if u := n.publicURL(); u != "" {
 		fmt.Fprintf(&b, "\n%s %s\n", l.T("Console:"), u)

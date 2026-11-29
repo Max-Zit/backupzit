@@ -219,6 +219,10 @@ type apiAgent struct {
 	SeenFrom    string     `json:"seen_from"`
 	Enrolled    time.Time  `json:"enrolled"`
 	MaxRuns     int        `json:"max_runs"`
+	// Missing: not seen for longer than MissingAfterMinutes, the agent's
+	// own threshold (15 by default, 0 never; #84). Status.ok counts these.
+	Missing             bool `json:"missing"`
+	MissingAfterMinutes int  `json:"missing_after_minutes"`
 }
 
 type apiJob struct {
@@ -272,7 +276,8 @@ func toAPIAgent(a Agent) apiAgent {
 		tags = []string{}
 	}
 	return apiAgent{ID: a.ID, Hostname: a.Hostname, Name: a.Name(), DisplayName: a.DisplayName, Tags: tags, OS: a.OS + "/" + a.Arch, Version: a.Version, Online: a.Online(),
-		LastSeen: a.LastSeen, Recovery: a.Recovery, LocalIPs: a.LocalIPs, SeenFrom: a.RemoteAddr, Enrolled: a.EnrolledAt, MaxRuns: max(a.MaxRuns, 1)}
+		LastSeen: a.LastSeen, Recovery: a.Recovery, LocalIPs: a.LocalIPs, SeenFrom: a.RemoteAddr, Enrolled: a.EnrolledAt, MaxRuns: max(a.MaxRuns, 1),
+		Missing: a.Missing(time.Now()), MissingAfterMinutes: int(a.MissingThreshold() / time.Minute)}
 }
 
 func toAPIJob(j Job) apiJob {
@@ -305,10 +310,17 @@ func pathInt(r *http.Request, name string) (int64, error) {
 func (s *Server) registerAPI(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/status", s.api(PermView, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		sum, err := s.store.Summary(r.Context())
-		return map[string]any{"version": s.Version, "agents": sum.Agents, "agents_online": sum.AgentsOnline, "jobs": sum.Jobs,
+		if err != nil {
+			return nil, err
+		}
+		// agents_online stays the factual count; ok depends on the agents
+		// that count as missing, each by its own threshold (#84).
+		agents, err := s.store.ListAgents(r.Context())
+		missing := missingAgents(agents, s.clock())
+		return map[string]any{"version": s.Version, "agents": sum.Agents, "agents_online": sum.AgentsOnline, "agents_missing": missing, "jobs": sum.Jobs,
 			"storage_targets": sum.Targets, "runs_24h": sum.Runs24h, "failed_24h": sum.Failed24h, "warnings_24h": sum.Warning24h,
 			"active_runs": sum.Running, "suspicious_unreviewed": sum.Suspicious,
-			"ok": sum.Failed24h == 0 && sum.Suspicious == 0 && sum.AgentsOnline == sum.Agents}, err
+			"ok": sum.Failed24h == 0 && sum.Suspicious == 0 && missing == 0}, err
 	}))
 	mux.HandleFunc("GET /api/v1/agents", s.api(PermView, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		list, err := s.store.ListAgents(r.Context())

@@ -19,7 +19,7 @@
   <li><b>Errori</b> (consigliato) — un'e-mail per ogni esecuzione non riuscita con il motivo: backup, copie, ripristini e <b>test di ripristino</b> non riusciti. Con questa opzione ricevi anche un avviso <b>SUSPICIOUS</b> quando un backup sembra ransomware o una cancellazione di massa.</li>
   <li><b>Avvisi</b> — esecuzioni in cui alcuni file non sono stati letti.</li>
   <li><b>Successi</b> — ogni esecuzione riuscita (di solito troppo; meglio il report giornaliero).</li>
-  <li><b>Report giornaliero</b> — all'ora scelta: esecuzioni delle ultime 24 ore, problemi e agenti offline. L'oggetto termina con <i>OK</i>, <i>WARNINGS</i> o <i>ATTENTION</i> (ad es. <code>[BackupZit] Daily report 2026-11-17: OK</code>), così le regole di posta possono smistarli.</li>
+  <li><b>Report giornaliero</b> — all'ora scelta: esecuzioni delle ultime 24 ore, problemi e agenti mancanti (vedete <a href="/docs/agents#missing">Agenti</a>). L'oggetto termina con <i>OK</i>, <i>WARNINGS</i> o <i>ATTENTION</i> (ad es. <code>[BackupZit] Daily report 2026-11-17: OK</code>), così le regole di posta possono smistarli.</li>
 </ul>
 <p>Con <b>Errori</b> attivo, viene segnalato anche un job che manca il suo obiettivo del punto di ripristino (RPO) — una volta, e di nuovo solo dopo averlo rispettato nel frattempo. Le esecuzioni fermate da un utente (stato <i>annullata</i>) non inviano e-mail di errore; un'esecuzione fermata dal limite di tempo sì.</p>
 <h3 id="mail-filters">Un’e-mail per job e filtri di posta</h3>

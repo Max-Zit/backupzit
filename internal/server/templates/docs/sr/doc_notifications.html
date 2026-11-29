@@ -19,7 +19,7 @@
   <li><b>Neuspesi</b> (preporučeno) — jedan email po neuspelom pokretanju sa razlogom: bekapi, kopije, vraćanja i neuspeli <b>testovi vraćanja</b>. Uz ovu opciju dobijate i upozorenje <b>SUSPICIOUS</b> kada bekap liči na ransomware ili masovno brisanje.</li>
   <li><b>Upozorenja</b> — pokretanja u kojima neki fajlovi nisu mogli da se pročitaju.</li>
   <li><b>Uspesi</b> — svako uspešno pokretanje (obično previše; bolje dnevni izveštaj).</li>
-  <li><b>Dnevni izveštaj</b> — u izabrani sat: pokretanja u poslednja 24 sata, problemi i agenti van mreže. Naslov se završava sa <i>OK</i>, <i>UPOZORENJA</i> ili <i>PAŽNJA</i> (npr. <code>[BackupZit] Dnevni izveštaj 2026-11-17: OK</code>), pa pravila za poštu mogu da ih razvrstaju.</li>
+  <li><b>Dnevni izveštaj</b> — u izabrani sat: pokretanja u poslednja 24 sata, problemi i nestali agenti (vidi <a href="/docs/agents#missing">Agenti</a>). Naslov se završava sa <i>OK</i>, <i>UPOZORENJA</i> ili <i>PAŽNJA</i> (npr. <code>[BackupZit] Dnevni izveštaj 2026-11-17: OK</code>), pa pravila za poštu mogu da ih razvrstaju.</li>
 </ul>
 <p>Kada je uključeno <b>Neuspesi</b>, prijavljuje se i posao koji propusti svoju ciljnu tačku oporavka (RPO) — jednom, i ponovo tek ako je u međuvremenu bila ispunjena. Izvršavanja koja je zaustavio korisnik (status <i>otkazano</i>) ne šalju email o neuspehu; izvršavanje zaustavljeno zbog vremenskog ograničenja ga šalje.</p>
 <h3 id="mail-filters">Jedan mejl po poslu i filteri za poštu</h3>

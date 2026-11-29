@@ -419,6 +419,14 @@ document.addEventListener("change", function (e) {
   if (e.target.hasAttribute && e.target.hasAttribute("data-autosubmit")) e.target.form.submit();
 });
 
+// A number field in the label of a radio choice picks that choice when it is
+// used: <label><input type="radio"> text <input data-picks-radio></label>
+document.addEventListener("focusin", function (e) {
+  if (!e.target.hasAttribute || !e.target.hasAttribute("data-picks-radio")) return;
+  var r = e.target.closest("label").querySelector("input[type=radio]");
+  if (r) r.checked = true;
+});
+
 // Report period: show the date fields only for a custom range.
 function syncPeriod() {
   var sel = document.getElementById("period");

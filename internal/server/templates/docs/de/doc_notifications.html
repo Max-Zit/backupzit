@@ -19,7 +19,7 @@
   <li><b>Fehler</b> (empfohlen) — eine E-Mail pro fehlgeschlagenem Lauf mit dem Grund: Sicherungen, Kopien, Wiederherstellungen und fehlgeschlagene <b>Wiederherstellungstests</b>. Mit dieser Option erhalten Sie auch eine Warnung <b>SUSPICIOUS</b>, wenn eine Sicherung nach Ransomware oder Massenlöschung aussieht.</li>
   <li><b>Warnungen</b> — Läufe, in denen einige Dateien nicht gelesen werden konnten.</li>
   <li><b>Erfolge</b> — jeder erfolgreiche Lauf (meist zu viel; besser den Tagesbericht verwenden).</li>
-  <li><b>Tagesbericht</b> — zur gewählten Stunde: Läufe der letzten 24 Stunden, Probleme und Agenten offline. Der Betreff endet mit <i>OK</i>, <i>WARNUNGEN</i> oder <i>ACHTUNG</i> (z. B. <code>[BackupZit] Tagesbericht 2026-11-17: OK</code>), sodass Mailregeln sie sortieren können.</li>
+  <li><b>Tagesbericht</b> — zur gewählten Stunde: Läufe der letzten 24 Stunden, Probleme und vermisste Agenten (siehe <a href="/docs/agents#missing">Agenten</a>). Der Betreff endet mit <i>OK</i>, <i>WARNUNGEN</i> oder <i>ACHTUNG</i> (z. B. <code>[BackupZit] Tagesbericht 2026-11-17: OK</code>), sodass Mailregeln sie sortieren können.</li>
 </ul>
 <p>Ist <b>Fehler</b> eingeschaltet, wird auch ein Auftrag gemeldet, der sein Wiederherstellungspunktziel (RPO) verfehlt — einmal, und erneut erst, nachdem er es zwischenzeitlich wieder eingehalten hat. Von einem Benutzer gestoppte Läufe (Status <i>abgebrochen</i>) senden keine Fehler-E-Mail; ein durch das Zeitlimit gestoppter Lauf schon.</p>
 <h3 id="mail-filters">Eine E-Mail pro Job und Mailfilter</h3>

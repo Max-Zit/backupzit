@@ -131,6 +131,14 @@
           "max_runs": {
             "type": "integer"
           },
+          "missing": {
+            "description": "The agent counts as missing: not seen for longer than missing_after_minutes. GET /api/v1/status counts these agents in agents_missing",
+            "type": "boolean"
+          },
+          "missing_after_minutes": {
+            "description": "How long the agent may go without contact before it counts as missing, set on its page in the console: 15 by default; 0 never (agents that are not always on, such as laptops and desktops, and recovery agents)",
+            "type": "integer"
+          },
           "name": {
             "description": "Name shown in the console: the display name, else the host name",
             "type": "string"
@@ -487,7 +495,12 @@
           "agents": {
             "type": "integer"
           },
+          "agents_missing": {
+            "description": "Agents not seen for longer than their own threshold (15 minutes by default, or hours or days set per agent; agents set to never and recovery agents are not counted)",
+            "type": "integer"
+          },
           "agents_online": {
+            "description": "Agents that contacted the console in the last 3 minutes",
             "type": "integer"
           },
           "failed_24h": {
@@ -497,7 +510,7 @@
             "type": "integer"
           },
           "ok": {
-            "description": "No failures in 24 h, nothing suspicious unreviewed, every agent online",
+            "description": "No failures in 24 h, nothing suspicious unreviewed, no agent missing (agents_missing is 0)",
             "type": "boolean"
           },
           "runs_24h": {

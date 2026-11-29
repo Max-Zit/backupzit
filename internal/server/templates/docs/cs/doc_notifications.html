@@ -19,7 +19,7 @@
   <li><b>Chyby</b> (doporučeno) — jeden e-mail za každý neúspěšný běh s důvodem: zálohy, kopie, obnovy a neúspěšné <b>testy obnovy</b>. S touto volbou dostanete také upozornění <b>SUSPICIOUS</b>, když záloha vypadá jako ransomware nebo hromadné mazání.</li>
   <li><b>Varování</b> — běhy, ve kterých nešlo přečíst některé soubory.</li>
   <li><b>Úspěchy</b> — každý úspěšný běh (obvykle příliš mnoho; lepší je denní zpráva).</li>
-  <li><b>Denní zpráva</b> — ve zvolenou hodinu: běhy za posledních 24 hodin, problémy a agenti offline. Předmět končí na <i>OK</i>, <i>WARNINGS</i> nebo <i>ATTENTION</i> (např. <code>[BackupZit] Daily report 2026-11-17: OK</code>), takže je pravidla pošty mohou třídit.</li>
+  <li><b>Denní zpráva</b> — ve zvolenou hodinu: běhy za posledních 24 hodin, problémy a chybějící agenti (viz <a href="/docs/agents#missing">Agenti</a>). Předmět končí na <i>OK</i>, <i>WARNINGS</i> nebo <i>ATTENTION</i> (např. <code>[BackupZit] Daily report 2026-11-17: OK</code>), takže je pravidla pošty mohou třídit.</li>
 </ul>
 <p>Při zapnutých <b>Chybách</b> se ohlásí i úloha, která nedodrží svůj cíl bodu obnovy (RPO) — jednou a znovu až poté, co ho mezitím dodržela. Běhy zastavené uživatelem (stav <i>zrušeno</i>) neposílají e-mail o selhání; běh zastavený časovým limitem ano.</p>
 <h3 id="mail-filters">Jeden e-mail na úlohu a poštovní filtry</h3>

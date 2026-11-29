@@ -19,7 +19,7 @@
   <li><b>Fallos</b> (recomendado): un correo por cada ejecución fallida con el motivo: copias, copias secundarias, restauraciones y <b>pruebas de restauración</b> fallidas. Con esta opción también recibe una alerta <b>SUSPICIOUS</b> cuando una copia parece ransomware o un borrado masivo.</li>
   <li><b>Advertencias</b>: ejecuciones en las que no se pudieron leer algunos archivos.</li>
   <li><b>Éxitos</b>: cada ejecución correcta (normalmente demasiado; mejor el informe diario).</li>
-  <li><b>Informe diario</b>: a la hora elegida: ejecuciones de las últimas 24 horas, problemas y agentes sin conexión. El asunto termina en <i>OK</i>, <i>WARNINGS</i> o <i>ATTENTION</i> (p. ej. <code>[BackupZit] Daily report 2026-11-17: OK</code>), para que las reglas de correo puedan clasificarlos.</li>
+  <li><b>Informe diario</b>: a la hora elegida: ejecuciones de las últimas 24 horas, problemas y agentes ausentes (vea <a href="/docs/agents#missing">Agentes</a>). El asunto termina en <i>OK</i>, <i>WARNINGS</i> o <i>ATTENTION</i> (p. ej. <code>[BackupZit] Daily report 2026-11-17: OK</code>), para que las reglas de correo puedan clasificarlos.</li>
 </ul>
 <p>Con <b>Fallos</b> activado, también se notifica un trabajo que incumple su objetivo de punto de recuperación (RPO): una vez, y de nuevo solo después de haberlo cumplido entretanto. Las ejecuciones detenidas por un usuario (estado <i>cancelada</i>) no envían correo de fallo; una ejecución detenida por su límite de tiempo, sí.</p>
 <h3 id="mail-filters">Un correo por trabajo y filtros de correo</h3>

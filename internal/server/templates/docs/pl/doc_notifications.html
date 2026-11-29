@@ -19,7 +19,7 @@
   <li><b>Błędy</b> (zalecane) — jeden e-mail na każde nieudane uruchomienie z przyczyną: kopie, kopie wtórne, przywracania i nieudane <b>testy przywracania</b>. Przy tej opcji otrzymasz też alert <b>SUSPICIOUS</b>, gdy kopia wygląda na ransomware lub masowe usunięcie.</li>
   <li><b>Ostrzeżenia</b> — uruchomienia, w których nie udało się odczytać części plików.</li>
   <li><b>Sukcesy</b> — każde udane uruchomienie (zwykle za dużo; lepiej raport dzienny).</li>
-  <li><b>Raport dzienny</b> — o wybranej godzinie: uruchomienia z ostatnich 24 godzin, problemy i agenci offline. Temat kończy się na <i>OK</i>, <i>WARNINGS</i> lub <i>ATTENTION</i> (np. <code>[BackupZit] Daily report 2026-11-17: OK</code>), więc reguły poczty mogą je sortować.</li>
+  <li><b>Raport dzienny</b> — o wybranej godzinie: uruchomienia z ostatnich 24 godzin, problemy i brakujący agenci (zobacz <a href="/docs/agents#missing">Agenci</a>). Temat kończy się na <i>OK</i>, <i>WARNINGS</i> lub <i>ATTENTION</i> (np. <code>[BackupZit] Daily report 2026-11-17: OK</code>), więc reguły poczty mogą je sortować.</li>
 </ul>
 <p>Gdy włączone są <b>Błędy</b>, zgłaszane jest też zadanie, które nie dotrzymało celu punktu odtwarzania (RPO) — raz, a ponownie dopiero po tym, jak w międzyczasie go dotrzymało. Uruchomienia zatrzymane przez użytkownika (status <i>anulowano</i>) nie wysyłają e-maila o błędzie; uruchomienie zatrzymane przez limit czasu wysyła.</p>
 <h3 id="mail-filters">Jeden e-mail na zadanie i filtry poczty</h3>

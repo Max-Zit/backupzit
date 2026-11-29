@@ -19,7 +19,7 @@
   <li><b>Failures</b> (recommended) — one email per failed run with the reason: backups, copies, restores and failed <b>restore tests</b>. With this option on you also get a <b>SUSPICIOUS</b> alert when a backup looks like ransomware or mass deletion.</li>
   <li><b>Warnings</b> — runs where some files could not be read.</li>
   <li><b>Successes</b> — every successful run (usually too much; prefer the daily report).</li>
-  <li><b>Daily report</b> — at the chosen hour: runs of the last 24 hours, problems and offline agents. The subject ends with <i>OK</i>, <i>WARNINGS</i> or <i>ATTENTION</i> (e.g. <code>[BackupZit] Daily report 2026-11-17: OK</code>), so mail rules can sort them.</li>
+  <li><b>Daily report</b> — at the chosen hour: runs of the last 24 hours, problems and missing agents (see <a href="/docs/agents#missing">Agents</a>). The subject ends with <i>OK</i>, <i>WARNINGS</i> or <i>ATTENTION</i> (e.g. <code>[BackupZit] Daily report 2026-11-17: OK</code>), so mail rules can sort them.</li>
 </ul>
 <p>With <b>Failures</b> on, a job that misses its recovery point objective (RPO) is reported too — once, and again only after it met it in between. Runs stopped by a user (status <i>cancelled</i>) send no failure email; a run stopped by its time limit does.</p>
 <h3 id="mail-filters">One email per job, and mail filters</h3>

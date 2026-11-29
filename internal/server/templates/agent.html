@@ -34,4 +34,23 @@
   </dl>
   {{end}}
 </div>
+
+<div class="panel" id="missing">
+  <h2>{{T "When the agent counts as missing"}}</h2>
+  {{$u := $a.MissingUnit}}
+  {{if $a.Recovery}}
+  <p class="muted">{{T "A recovery agent never counts as missing."}}</p>
+  {{else if $.Me.Can "agents"}}
+  <form method="post" action="/agents/{{$a.ID}}/missing" class="stack">
+    <label class="check"><input type="radio" name="missing" value="default" {{if eq $u "default"}}checked{{end}}> {{T "Always on: missing after 15 minutes without contact (default)"}}</label>
+    <label class="check"><input type="radio" name="missing" value="hours" {{if eq $u "hours"}}checked{{end}}> {{T "Missing after this many hours without contact:"}} <input type="number" name="missing_hours" min="1" max="{{.Data.MaxMissingHours}}" value="{{$a.MissingHours}}" class="narrow" data-picks-radio></label>
+    <label class="check"><input type="radio" name="missing" value="days" {{if eq $u "days"}}checked{{end}}> {{T "Missing after this many days without contact:"}} <input type="number" name="missing_days" min="1" max="{{.Data.MaxMissingDays}}" value="{{$a.MissingDays}}" class="narrow" data-picks-radio></label>
+    <label class="check"><input type="radio" name="missing" value="never" {{if eq $u "never"}}checked{{end}}> {{T "Not always on (laptop, desktop): never missing"}}</label>
+    <div><button>{{T "Save"}}</button></div>
+  </form>
+  <p class="muted small mt">{{T "A missing agent is listed under Needs attention on the dashboard, makes ok false in the status API and marks the daily report ATTENTION. Until then being offline is no problem: scheduled backups wait and start when the computer is back, and the RPO of its jobs still warns when backups are missing."}} <a href="/docs/agents#missing">{{T "help"}}</a></p>
+  {{else}}
+  <p>{{if eq $u "never"}}{{T "Not always on (laptop, desktop): never missing"}}{{else if eq $u "days"}}{{T "missing after %d days" $a.MissingDays}}{{else if eq $u "hours"}}{{T "missing after %d hours" $a.MissingHours}}{{else}}{{T "Always on: missing after 15 minutes without contact (default)"}}{{end}}</p>
+  {{end}}
+</div>
 {{end}}
