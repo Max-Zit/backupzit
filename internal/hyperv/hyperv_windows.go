@@ -81,7 +81,10 @@ type vmInfo struct {
 	Replication string `json:"replication,omitempty"`
 	// Path is the VM's folder, where Hyper-V keeps its configuration
 	// (recorded since 0.64): a restore puts each disk into the same folder
-	// below it as before (#97).
+	// below it as before (#97). Empty for a VM in the host's default folder
+	// (Get-VMHost VirtualMachinePath), which is no folder of its own: below
+	// it the disks of every VM share "Virtual Hard Disks", and a restore
+	// gave such a disk that structure twice (lab test of 0.64).
 	Path string `json:"path,omitempty"`
 }
 
@@ -111,7 +114,7 @@ const psVMInfo = `[pscustomobject]@{
  secureboot=$(if ($vm.Generation -eq 2) { "$((Get-VMFirmware -VM $vm).SecureBoot)" } else { "" });
  template=$(if ($vm.Generation -eq 2) { "$((Get-VMFirmware -VM $vm).SecureBootTemplate)" } else { "" });
  tpm=$(try { [bool](Get-VMSecurity -VM $vm).TpmEnabled } catch { $false });
- notes="$($vm.Notes)"; checkpointtype="$($vm.CheckpointType)"; clustered=[bool]$vm.IsClustered; replication="$($vm.ReplicationMode)"; path="$($vm.Path)";
+ notes="$($vm.Notes)"; checkpointtype="$($vm.CheckpointType)"; clustered=[bool]$vm.IsClustered; replication="$($vm.ReplicationMode)"; path=$(try { if ("$($vm.Path)".TrimEnd([char]92) -ieq "$((Get-VMHost -ComputerName $vm.ComputerName).VirtualMachinePath)".TrimEnd([char]92)) { "" } else { "$($vm.Path)" } } catch { "$($vm.Path)" });
  nics=@(Get-VMNetworkAdapter -VM $vm | ForEach-Object { [pscustomobject]@{ switch="$($_.SwitchName)"; mac=$_.MacAddress; dynamicmac=$_.DynamicMacAddressEnabled; vlan=[int](Get-VMNetworkAdapterVlan -VMNetworkAdapter $_).AccessVlanId } });
  disks=@(Get-VMHardDiskDrive -VM $vm | ForEach-Object { [pscustomobject]@{ type="$($_.ControllerType)"; num=$_.ControllerNumber; loc=$_.ControllerLocation; path=$_.Path; size=$(try { (Get-VHD -Path $_.Path).Size } catch { 0 }) } });
  disksize=[uint64]((Get-VMHardDiskDrive -VM $vm | ForEach-Object { try { (Get-VHD -Path $_.Path).Size } catch { 0 } } | Measure-Object -Sum).Sum)

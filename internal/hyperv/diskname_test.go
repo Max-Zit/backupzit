@@ -33,6 +33,9 @@ func TestRestoredDiskPath(t *testing.T) {
 		{"umlauts", "", "Prüf-VM", `D:\VMs\Prüf-VM\Virtuelle Festplatten\Prüf-VM.vhdx`, "Virtuelle Festplatten|Prüf-VM.vhdx"},
 		// Outside the VM's folder: the file name only.
 		{"default folders", `C:\ProgramData\Microsoft\Windows\Hyper-V`, "Win-VM1", `C:\ProgramData\Microsoft\Windows\Virtual Hard Disks\Win-VM1.vhdx`, "Win-VM1.vhdx"},
+		// A VM in the host's default folder: its path is not recorded (lab test of 0.64,
+		// where the host's default V:\Hyper-V also holds Virtual Hard Disks).
+		{"host default folder, path not recorded", "", "hv-deb", `V:\Hyper-V\Virtual Hard Disks\hv-deb2\scsi0-0.vhdx`, "scsi0-0.vhdx"},
 		{"VM folder is a volume", `D:\`, "x", `D:\Disks\VM1\a.vhdx`, "a.vhdx"},
 		{"other share", `\\fs1\vms\Win-VM1`, "x", `\\fs2\vms\Win-VM1\Disks\a.vhdx`, "a.vhdx"},
 		{"too deep", csv, "x", csv + `\a\b\c\d\a.vhdx`, "a.vhdx"},
