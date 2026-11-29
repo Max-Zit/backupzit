@@ -9,15 +9,15 @@
   <tr><td><b>Değiştirilemez S3</b> (Object Lock, uyumluluk modu)</td><td>Yedeklerin silinmesi veya üzerine yazılması — anahtarlara sahip bir saldırgan, kötü niyetli bir yönetici ya da bir hata yüzünden.</td></tr>
   <tr><td><b>Güçlendirilmiş depo</b></td><td>Aynısı, kendi Linux sunucunuzda: dosyalar yalnızca bir kez yazılır ve dosya sisteminin değiştirilemezlik bayrağını alır.</td></tr>
   <tr><td><b>Tesis dışı kopya</b></td><td>Yangın, hırsızlık, tesisin tamamen kaybı.</td></tr>
-  <tr><td><b>Dört göz onayı</b> (isteğe bağlı)</td><td>İşleri ve depolama hedeflerini silen ya da saklamayı kısaltan, çalınmış veya kötüye kullanılan tek bir konsol hesabı: ikinci bir kullanıcının onaylaması gerekir. Bkz. <a href="/docs/users">Kullanıcılar, roller ve LDAP</a>.</td></tr>
+  <tr><td><b>Dört göz onayı</b> (isteğe bağlı)</td><td>İşleri silen, devre dışı bırakan veya zayıflatan (ör. daha kısa saklama), şüpheli bir yedekten sonra saklamayı sürdüren, aracıları, ESXi ana bilgisayarlarını veya depolama hedeflerini kaldıran ya da yedekleri silen, çalınmış veya kötüye kullanılan tek bir konsol hesabı: ikinci bir kullanıcının onaylaması gerekir. Bkz. <a href="/docs/users">Kullanıcılar, roller ve LDAP</a>.</td></tr>
 </table>
 
 <h2>Şüpheli yedeklerin otomatik algılanması</h2>
-<p>Her yedek, işinin yakın geçmişiyle karşılaştırılır. Fidye yazılımı veya toplu silme izleri gösterdiğinde <span class="badge failed"><i></i>şüpheli</span> olarak işaretlenir:</p>
+<p>Her yedek, işinin yakın geçmişiyle karşılaştırılır; bir işin ilk üç yedeği yalnızca bu geçmişi oluşturur. Fidye yazılımı veya toplu silme izleri gösterdiğinde <span class="badge failed"><i></i>şüpheli</span> olarak işaretlenir:</p>
 <ul>
-  <li>normalden çok daha fazla dosya değişmiş (ör. alışılmış %1 yerine %95),</li>
+  <li>normalden çok daha fazla dosya değişmiş veya eklenmiş (ör. alışılmış %1 yerine %95; en az 100 dosya ve tümünün %30'u),</li>
   <li>yeni veriler artık sıkıştırılamıyor — şifrelenmiş dosyalar rastgele veriye benzer,</li>
-  <li>dosya sayısı aniden üçte bir veya daha fazla düşmüş,</li>
+  <li>dosya sayısı önceki yedeğe göre %30 veya daha fazla düşmüş (önceki yedekte en az 100 dosya varsa),</li>
   <li>yeni veri miktarında ani bir sıçrama (disk görüntüleri, Linux sistemleri ve sanal makineler için de).</li>
 </ul>
 <p>Bu durumda BackupZit bir uyarı e-postası gönderir (hata bildirimleri açıksa), yedeği panoda <i>incelenecek şüpheli yedek</i> olarak gösterir ve <b>işin saklama kuralını duraklatır</b>: hiçbir eski yedek silinmez, böylece hasarlı yedekler gelmeye devam etse bile son temiz yedekler geri yüklenebilir kalır. Makineyi denetledikten sonra iş sayfasında <i>İncelendi — saklamayı sürdür</i>'e tıklayın. Kopyalar da bekler: o zamana kadar her yedekten sonraki yedek kopyaları ve çoğaltma başlamaz, kendi zamanlaması olan yedek kopyaları da eski kopyaları kaldırmadan kopyalar; böylece hasarlı yedekler temiz kopyaları diğer depolamadan da dışarı itemez. 0.62'den beri ajan, işin saklama kuralını uygulamadan önce aynı denetimi yapar; böylece şüpheli yedeğin kendisi de daha eski bir yedeği kaldırmaz (çalıştırması <i>Retention skipped</i> der); 0.62'den eski ajanlar o tek çalıştırmada en eski yedeği yine de kaldırabilir.</p>

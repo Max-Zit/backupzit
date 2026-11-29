@@ -9,15 +9,15 @@
   <tr><td><b>Onveranderlijke S3</b> (Object Lock, compliance-modus)</td><td>Het verwijderen of overschrijven van back-ups — door een aanvaller met de sleutels, een kwaadwillende beheerder of een vergissing.</td></tr>
   <tr><td><b>Geharde repository</b></td><td>Hetzelfde, op uw eigen Linux-server: bestanden worden eenmalig geschreven en krijgen de onveranderlijkheidsvlag van het bestandssysteem.</td></tr>
   <tr><td><b>Externe kopie</b></td><td>Brand, diefstal, volledig verlies van de locatie.</td></tr>
-  <tr><td><b>Vier-ogengoedkeuring</b> (optioneel)</td><td>Eén gestolen of misbruikt consoleaccount dat taken en opslagdoelen verwijdert of het bewaarbeleid inkort: een tweede gebruiker moet goedkeuren. Zie <a href="/docs/users">Gebruikers, rollen en LDAP</a>.</td></tr>
+  <tr><td><b>Vier-ogengoedkeuring</b> (optioneel)</td><td>Eén gestolen of misbruikt consoleaccount dat taken verwijdert, uitschakelt of afzwakt (bijv. een korter bewaarbeleid), het bewaarbeleid na een verdachte back-up hervat, agents, ESXi-hosts of opslagdoelen verwijdert, of back-ups verwijdert: een tweede gebruiker moet goedkeuren. Zie <a href="/docs/users">Gebruikers, rollen en LDAP</a>.</td></tr>
 </table>
 
 <h2>Automatische detectie van verdachte back-ups</h2>
-<p>Elke back-up wordt vergeleken met de recente geschiedenis van zijn taak. Hij wordt als <span class="badge failed"><i></i>verdacht</span> gemarkeerd wanneer hij sporen van ransomware of massaal verwijderen vertoont:</p>
+<p>Elke back-up wordt vergeleken met de recente geschiedenis van zijn taak; de eerste drie back-ups van een taak vormen alleen die geschiedenis. Hij wordt als <span class="badge failed"><i></i>verdacht</span> gemarkeerd wanneer hij sporen van ransomware of massaal verwijderen vertoont:</p>
 <ul>
-  <li>veel meer bestanden gewijzigd dan normaal (bijv. 95 % in plaats van de gebruikelijke 1 %),</li>
+  <li>veel meer nieuwe of gewijzigde bestanden dan normaal (bijv. 95 % in plaats van de gebruikelijke 1 %; minstens 100 bestanden en 30 % van alle),</li>
   <li>de nieuwe gegevens laten zich niet meer comprimeren — versleutelde bestanden lijken op willekeurige gegevens,</li>
-  <li>het aantal bestanden is plotseling met een derde of meer gedaald,</li>
+  <li>het aantal bestanden is sinds de vorige back-up met 30 % of meer gedaald (als die er minstens 100 had),</li>
   <li>een plotselinge sprong in de hoeveelheid nieuwe gegevens (ook voor schijfimages, Linux-systemen en VM's).</li>
 </ul>
 <p>BackupZit stuurt dan een waarschuwingsmail (als foutmeldingen aan staan), toont de back-up op het dashboard bij <i>verdachte back-ups om te controleren</i> en <b>pauzeert het bewaarbeleid van de taak</b>: er wordt geen oudere back-up verwijderd, zodat de laatste schone back-ups herstelbaar blijven, ook als er beschadigde back-ups blijven binnenkomen. Klik na controle van de machine op <i>Gecontroleerd — bewaarbeleid hervatten</i> op de taakpagina. Ook de kopieën wachten: tot dan starten back-upkopieën na elke back-up en replicatie niet, en back-upkopieën met een eigen schema kopiëren zonder oudere kopieën te verwijderen, zodat beschadigde back-ups de schone kopieën ook niet uit de andere opslag kunnen verdringen. Sinds 0.62 voert de agent dezelfde controle uit voordat hij het bewaarbeleid van de taak toepast, zodat ook de verdachte back-up zelf geen oudere back-up verwijdert (de run meldt <i>Retention skipped</i>); agents ouder dan 0.62 kunnen in die ene run nog de oudste back-up verwijderen.</p>

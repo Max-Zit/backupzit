@@ -9,15 +9,15 @@
   <tr><td><b>Niezmienny S3</b> (Object Lock, tryb zgodności)</td><td>Usunięciem lub nadpisaniem kopii — przez atakującego z kluczami, nieuczciwego administratora lub przez pomyłkę.</td></tr>
   <tr><td><b>Utwardzone repozytorium</b></td><td>To samo na Twoim własnym serwerze Linux: pliki są zapisywane tylko raz i otrzymują flagę niezmienności systemu plików.</td></tr>
   <tr><td><b>Kopia poza siedzibą</b></td><td>Pożarem, kradzieżą, całkowitą utratą lokalizacji.</td></tr>
-  <tr><td><b>Zatwierdzanie na cztery oczy</b> (opcjonalne)</td><td>Jednym skradzionym lub nadużytym kontem konsoli, które usuwa zadania i magazyny lub skraca przechowywanie: drugi użytkownik musi zatwierdzić. Zobacz <a href="/docs/users">Użytkownicy, role i LDAP</a>.</td></tr>
+  <tr><td><b>Zatwierdzanie na cztery oczy</b> (opcjonalne)</td><td>Jednym skradzionym lub nadużytym kontem konsoli, które usuwa, wyłącza lub osłabia zadania (np. krótsze przechowywanie), wznawia przechowywanie po podejrzanej kopii, usuwa agentów, hosty ESXi lub magazyny albo usuwa kopie: drugi użytkownik musi zatwierdzić. Zobacz <a href="/docs/users">Użytkownicy, role i LDAP</a>.</td></tr>
 </table>
 
 <h2>Automatyczne wykrywanie podejrzanych kopii</h2>
-<p>Każda kopia jest porównywana z niedawną historią jej zadania. Zostaje oznaczona jako <span class="badge failed"><i></i>podejrzana</span>, gdy widać w niej ślady ransomware lub masowego usuwania:</p>
+<p>Każda kopia jest porównywana z niedawną historią jej zadania; pierwsze trzy kopie zadania dopiero tworzą tę historię. Zostaje oznaczona jako <span class="badge failed"><i></i>podejrzana</span>, gdy widać w niej ślady ransomware lub masowego usuwania:</p>
 <ul>
-  <li>zmieniło się znacznie więcej plików niż zwykle (np. 95 % zamiast typowego 1 %),</li>
+  <li>zmieniło się lub przybyło znacznie więcej plików niż zwykle (np. 95 % zamiast typowego 1 %; co najmniej 100 plików i 30 % wszystkich),</li>
   <li>nowe dane przestały się kompresować — zaszyfrowane pliki wyglądają jak dane losowe,</li>
-  <li>liczba plików nagle spadła o jedną trzecią lub więcej,</li>
+  <li>liczba plików spadła o 30 % lub więcej od poprzedniej kopii (jeśli miała co najmniej 100 plików),</li>
   <li>nagły skok ilości nowych danych (także dla obrazów dysków, systemów Linux i maszyn wirtualnych).</li>
 </ul>
 <p>Wtedy BackupZit wysyła e-mail z alertem (przy włączonych powiadomieniach o błędach), pokazuje kopię na pulpicie jako <i>podejrzanych kopii do sprawdzenia</i> i <b>wstrzymuje przechowywanie zadania</b>: żadna starsza kopia nie jest usuwana, więc ostatnie czyste kopie pozostają możliwe do przywrócenia, nawet jeśli nadal napływają uszkodzone kopie. Po sprawdzeniu maszyny kliknij <i>Sprawdzono — wznów przechowywanie</i> na stronie zadania. Kopie też czekają: do tego czasu nie uruchamiają się kopie po każdej kopii zapasowej ani replikacja, a kopie z własnym harmonogramem kopiują bez usuwania starszych kopii, więc uszkodzone kopie nie mogą też wypchnąć czystych kopii z drugiego magazynu. Od wersji 0.62 agent wykonuje to samo sprawdzenie, zanim zastosuje przechowywanie zadania, więc także sama podejrzana kopia nie usuwa żadnej starszej (jej uruchomienie podaje <i>Retention skipped</i>); agenty starsze niż 0.62 mogą w tym jednym uruchomieniu nadal usunąć najstarszą kopię.</p>

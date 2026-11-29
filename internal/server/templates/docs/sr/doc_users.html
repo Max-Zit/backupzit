@@ -6,9 +6,9 @@
 <table>
   <tr><th>Pravo</th><th>Administrator</th><th>Operater bekapa</th><th>Operater vraćanja</th><th>Posmatrač</th></tr>
   <tr><td>Pregled kontrolne table, aktivnosti, kalendara, izveštaja, dokumentacije</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
-  <tr><td>Pokretanje, zaustavljanje i otkazivanje bekapa (Pokreni bekap sada, Zaustavi run, Otkaži sve na čekanju i pokrenute)</td><td>✓</td><td>✓</td><td>✓</td><td>—</td></tr>
-  <tr><td>Vraćanje fajlova, diskova, Linux sistema i VM-ova; pregled i preuzimanje fajlova iz slika i VM bekapa</td><td>✓</td><td>✓</td><td>✓</td><td>—</td></tr>
-  <tr><td>Pravljenje, izmena i brisanje poslova; zakazani izveštaji</td><td>✓</td><td>✓</td><td>—</td><td>—</td></tr>
+  <tr><td>Pokretanje, zaustavljanje i otkazivanje bekapa (Pokreni bekap sada, Zaustavi run, Otkaži sve na čekanju i pokrenute); pokretanje testova vraćanja i provera podataka (Testiraj vraćanje, Proveri podatke)</td><td>✓</td><td>✓</td><td>✓</td><td>—</td></tr>
+  <tr><td>Vraćanje fajlova, diskova, Linux sistema i VM-ova; pregled i preuzimanje fajlova iz slika i VM bekapa; pokretanje Proxmox replike (Pokreni repliku)</td><td>✓</td><td>✓</td><td>✓</td><td>—</td></tr>
+  <tr><td>Pravljenje, izmena i brisanje poslova; popravke posle provere podataka, nastavak retencije (Pregledano — nastavi čuvanje); zakazani izveštaji i Pošalji ovaj izveštaj emailom</td><td>✓</td><td>✓</td><td>—</td><td>—</td></tr>
   <tr><td>Ažuriranje i uklanjanje agenata</td><td>✓</td><td>✓</td><td>—</td><td>—</td></tr>
   <tr><td>Ciljna skladišta, pristupni podaci i ključevi za oporavak; dodavanje agenata i VMware proxy agenata, kodovi za oporavak, prihvatanje promenjenog VMware sertifikata (agent dobija pristupne podatke skladišta i ključ za oporavak svojih poslova)</td><td>✓</td><td>—</td><td>—</td><td>—</td></tr>
   <tr><td>Podešavanja (email, sesije, LDAP, sertifikat, ažuriranja, bekap konzole)</td><td>✓</td><td>—</td><td>—</td><td>—</td></tr>
@@ -19,7 +19,7 @@
 
 <h2>Lokalni korisnici</h2>
 <p>U <a href="/users">Korisnici</a> → <i>Novi lokalni korisnik</i> unesite korisničko ime, ulogu i lozinku od bar 10 znakova. Na stranici korisnika možete da promenite ulogu, onemogućite nalog (otvorene sesije se odmah završavaju), postavite novu lozinku ili obrišete korisnika. Nova lozinka odjavljuje korisnika svuda i opoziva njegove API tokene. Svoju lozinku menjate pod Moj nalog, gde se traži trenutna. Pravljenje korisnika i postavljanje lozinke drugom korisniku prvo traže vašu lozinku (ili trenutni kod dvofaktorske prijave; korisnici jedinstvene prijave: prijava pre manje od 10 minuta), da ukradena sesija ne bi mogla da napravi nalog čiju lozinku zna.</p>
-<p>Svaki korisnik može da promeni svoju lozinku u <a href="/account">Moj nalog</a> (kliknite svoje ime gore desno).</p>
+<p>Lokalni korisnici menjaju svoju lozinku u <a href="/account">Moj nalog</a> (kliknite svoje ime gore desno). Korisnici iz direktorijuma (LDAP) je menjaju u direktorijumu, a korisnici jedinstvene prijave kod svog provajdera identiteta.</p>
 <div class="callout"><p>Uvek ostaje bar jedan omogućen <b>lokalni administrator</b>, pa možete da se prijavite i kada direktorijum nije dostupan. Ne možete sebi da smanjite ulogu, da se onemogućite ili obrišete.</p></div>
 
 <h2>Prijava preko Active Directory-ja / LDAP-a</h2>
@@ -36,7 +36,7 @@
 <p>Korisnici iz direktorijuma pojavljuju se na listi korisnika posle prve prijave. Njihovo ime, email i uloga osvežavaju se iz direktorijuma pri svakoj prijavi. Da biste odmah blokirali korisnika iz direktorijuma, onemogućite nalog u BackupZit-u (ili u direktorijumu).</p>
 
 <h2 id="sso">Jedinstvena prijava (SAML, OpenID Connect)</h2>
-<p>Uz jedinstvenu prijavu korisnici na stranici za prijavu kliknu <b>Prijavi se preko …</b> i prijavljuju se kod vašeg provajdera identiteta — Microsoft Entra ID (Azure AD), Okta, Google Workspace, Keycloak, ADFS ili bilo kog drugog SAML 2.0 ili OpenID Connect provajdera. Podešava se u <b>Podešavanja → Jedinstvena prijava</b>:</p>
+<p>Uz jedinstvenu prijavu korisnici na stranici za prijavu kliknu <b>Prijavi se preko …</b> i prijavljuju se kod vašeg provajdera identiteta — Microsoft Entra ID (Azure AD), Okta, Google Workspace, Keycloak, ADFS ili bilo kog drugog SAML 2.0 ili OpenID Connect provajdera. <b>Tekst dugmeta</b> u podešavanjima daje dugmetu ime, npr. <i>Microsoft 365</i>; prazno prikazuje <i>Jedinstvena prijava</i>. Podešava se u <b>Podešavanja → Jedinstvena prijava</b>:</p>
 <ol>
   <li>Izaberite <b>OpenID Connect</b> (preporučeno gde je dostupno) ili <b>SAML 2.0</b>.</li>
   <li><b>OpenID Connect:</b> kod provajdera identiteta registrujte web aplikaciju sa redirect URI-jem prikazanim na stranici podešavanja (<code>https://&lt;konzola&gt;/login/sso/callback</code>) i unesite njen issuer, client ID i client secret. Neka provajder upisuje grupe korisnika u claim <code>groups</code> (Entra ID: <i>Token configuration → Add groups claim</i>, koji šalje ID-jeve grupa; Keycloak: mapper <i>Group Membership</i>; Okta: groups claim).</li>
@@ -61,15 +61,15 @@
 <p>Opciono i podrazumevano isključeno. Uključuje se u <a href="/settings/security#four-eyes">Podešavanja → Prijava i bezbednost → Odobrenje „četiri oka”</a>; traži bar dva omogućena administratora. Tada ove izmene važe tek kada ih odobri <b>drugi korisnik</b>:</p>
 <table>
   <tr><th>Izmena</th><th>Ko može da odobri</th></tr>
-  <tr><td>Brisanje ili onemogućavanje posla bekapa, skraćivanje retencije posla (bilo koje pravilo niže nego pre, ili pravila tamo gde se sve čuvalo), nastavak retencije posle sumnjivog bekapa, popravka koja briše i bekape kojima izgubljeni podaci trebaju</td><td>Korisnici koji smeju da upravljaju poslovima</td></tr>
-  <tr><td>Izmena posla ili posla za više agenata tako da manje štiti: raspored koji ređe radi (posle drugog posla ili ručno), uklonjen folder, VM, baza ili korisnik, „sve“ zamenjeno izborom, više izuzetaka. Čekaju samo ta podešavanja i zahtev ih navodi; ostatak izmene se snima odmah. Zahtev se ne izvršava ako je posao u međuvremenu ponovo izmenjen</td><td>Korisnici koji smeju da upravljaju poslovima</td></tr>
+  <tr><td>Brisanje ili onemogućavanje posla bekapa ili posla za više agenata, skraćivanje retencije posla (bilo koje pravilo niže nego pre, ili pravila tamo gde se sve čuvalo), nastavak retencije posle sumnjivog bekapa, popravka koja briše i bekape kojima izgubljeni podaci trebaju, uklanjanje iz konzole bekapa koje provera podataka nije našla na nepromenljivom skladištu</td><td>Korisnici koji smeju da upravljaju poslovima</td></tr>
+  <tr><td>Izmena posla ili posla za više agenata tako da manje štiti: raspored koji ređe radi (posle drugog posla ili ručno), uklonjen folder, VM, baza ili korisnik, „sve“ zamenjeno izborom, više izuzetaka, više diskova izostavljenih iz opcije Svi diskovi, agenti izostavljeni iz posla za više agenata. Kod posla jednog agenta čekaju samo ta podešavanja i zahtev ih navodi; ostatak izmene, npr. VSS režim ili agent koji kopira, snima se odmah. Izmena posla za više agenata čeka u celini. Zahtev se ne izvršava ako je posao u međuvremenu ponovo izmenjen</td><td>Korisnici koji smeju da upravljaju poslovima</td></tr>
   <tr><td>Uklanjanje agenta ili ESXi hosta</td><td>Korisnici koji smeju da upravljaju agentima</td></tr>
-  <tr><td>Uklanjanje skladišta</td><td>Korisnici koji smeju da upravljaju skladištima</td></tr>
+  <tr><td>Uklanjanje skladišta; brisanje tačaka vraćanja VM-a (Skladište → Bekapi VM-ova)</td><td>Korisnici koji smeju da upravljaju skladištima</td></tr>
   <tr><td>Brisanje korisnika; pravljenje korisnika koji može da odobrava (Administrator ili Operater bekapa); davanje korisniku uloge sa više prava, ili ponovno omogućavanje takvog korisnika; resetovanje lozinke ili dvofaktorske prijave takvog korisnika</td><td>Administratori</td></tr>
   <tr><td>Izmena LDAP prijave ili jedinstvene prijave (one određuju uloge korisnika iz direktorijuma)</td><td>Administratori</td></tr>
   <tr><td>Isključivanje odobrenja „četiri oka”</td><td>Administratori</td></tr>
 </table>
-<p>Zahtev se pojavljuje u <a href="/approvals">Odobrenja</a> (sa brojačem u meniju i na kontrolnoj tabli), a primaoci obaveštenja dobijaju email. Bilo koji drugi korisnik sa odgovarajućim pravom ga odobrava ili odbija; podnosilac može samo da ga otkaže. Odobrena izmena se odmah izvršava. Zahtevi ističu posle 7 dana. Kada se posao izmeni sa kraćom retencijom, ostale izmene se čuvaju odmah, a čeka samo retencija. Zahtevi, odobrenja, odbijanja i njihovi korisnici su u dnevniku revizije.</p>
+<p>Zahtev se pojavljuje u <a href="/approvals">Odobrenja</a> (sa brojačem u meniju i na kontrolnoj tabli), a primaoci obaveštenja dobijaju email. Bilo koji drugi korisnik sa odgovarajućim pravom ga odobrava ili odbija; podnosilac može samo da ga otkaže. Odobrena izmena se odmah izvršava. Zahtevi ističu posle 7 dana. Odobravanje zahteva koji briše bekape traži od odobravaoca lozinku ili dvofaktorski kod, kao i od podnosioca. Zahtevi, odobrenja, odbijanja i njihovi korisnici su u dnevniku revizije.</p>
 <p><b>O zahtevu mogu da odluče samo nalozi koji su postojali pre zahteva.</b> Zajedno sa odobravanjem novih odobravača, resetovanja lozinki i podešavanja direktorijuma, ovo sprečava da jedan administrator sam dobije drugog odobravača — na primer pravljenjem drugog administratorskog naloga, postavljanjem lozinke drugom administratoru ili mapiranjem grupe iz direktorijuma na ulogu Administrator. Dok je opcija uključena, poslednja dva omogućena administratora ne mogu da se obrišu, onemoguće ili dobiju nižu ulogu, pa se o zahtevima uvek može odlučiti. Lozinke u zahtevima čuvaju se samo kao heševi, a LDAP podešavanja i podešavanja jedinstvene prijave šifrovana ključem tajni konzole. Članstva u grupama u samom direktorijumu (Active Directory, Entra ID) su van konzole; te administratorske grupe zaštitite tamo.</p>
 <p>Ovo štiti od jednog ukradenog ili zloupotrebljenog naloga koji uklanja konfiguraciju ili pušta retenciju da obriše bekape. Ne zamenjuje nepromenljivo skladište: za to vidi <a href="/docs/ransomware">Zaštita od ransomware-a</a>.</p>
 

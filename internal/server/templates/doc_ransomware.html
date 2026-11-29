@@ -9,15 +9,15 @@
   <tr><td><b>Immutable S3</b> (Object Lock, compliance mode)</td><td>Deleting or overwriting backups — by an attacker with the keys, a rogue admin, or a mistake.</td></tr>
   <tr><td><b>Hardened repository</b></td><td>The same, on your own Linux server: files are write-once and get the filesystem immutable flag.</td></tr>
   <tr><td><b>Off-site copy</b></td><td>Fire, theft, total site loss.</td></tr>
-  <tr><td><b>Four-eyes approval</b> (optional)</td><td>One stolen or misused console account deleting jobs and storage targets or shortening retention: a second user must approve. See <a href="/docs/users">Users, roles &amp; LDAP</a>.</td></tr>
+  <tr><td><b>Four-eyes approval</b> (optional)</td><td>One stolen or misused console account deleting, disabling or weakening jobs (e.g. a shorter retention), resuming retention after a suspicious backup, removing agents, ESXi hosts or storage targets, or deleting backups: a second user must approve. See <a href="/docs/users">Users, roles &amp; LDAP</a>.</td></tr>
 </table>
 
 <h2>Automatic detection of suspicious backups</h2>
-<p>Every backup is compared with the recent history of its job. It is marked <span class="badge failed"><i></i>suspicious</span> when it shows the traces of ransomware or mass deletion:</p>
+<p>Every backup is compared with the recent history of its job; the first three backups of a job only build that history. It is marked <span class="badge failed"><i></i>suspicious</span> when it shows the traces of ransomware or mass deletion:</p>
 <ul>
-  <li>far more files changed than usual (e.g. 95 % instead of the usual 1 %),</li>
+  <li>far more files new or changed than usual (e.g. 95 % instead of the usual 1 %; at least 100 files and 30 % of all),</li>
   <li>the new data no longer compresses — encrypted files look like random data,</li>
-  <li>the number of files suddenly dropped by a third or more,</li>
+  <li>the number of files dropped by 30 % or more since the previous backup (if it had at least 100 files),</li>
   <li>a sudden jump in the amount of new data (also for disk images, Linux systems and VMs).</li>
 </ul>
 <p>Then BackupZit sends an alert email (with failure notifications on), shows the backup on the dashboard as <i>suspicious backups to review</i>, and <b>pauses the job's retention</b>: no older backup is deleted, so the last clean backups stay restorable even if the damaged backups keep coming. After checking the machine, click <i>Reviewed — resume retention</i> on the job page. Copies wait as well: until then, copy jobs that run after each backup and replication do not start, and copy jobs with their own schedule copy without removing older copies, so damaged backups cannot push the clean copies out of the other storage either. Since 0.62 the agent runs the same check before it applies the job's retention, so the suspicious backup itself removes no older backup either (its run says <i>Retention skipped</i>); agents before 0.62 may still remove the oldest backup in that one run.</p>

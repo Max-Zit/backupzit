@@ -9,15 +9,15 @@
   <tr><td><b>S3 inmutable</b> (Object Lock, modo de cumplimiento)</td><td>El borrado o sobrescritura de copias: por un atacante con las claves, un administrador malintencionado o un error.</td></tr>
   <tr><td><b>Repositorio reforzado</b></td><td>Lo mismo, en su propio servidor Linux: los archivos se escriben una sola vez y reciben el atributo de inmutabilidad del sistema de archivos.</td></tr>
   <tr><td><b>Copia externa</b></td><td>Incendio, robo, pérdida total de la sede.</td></tr>
-  <tr><td><b>Aprobación de cuatro ojos</b> (opcional)</td><td>Una cuenta de consola robada o mal usada que borra trabajos y destinos de almacenamiento o acorta la retención: un segundo usuario debe aprobarlo. Consulte <a href="/docs/users">Usuarios, roles y LDAP</a>.</td></tr>
+  <tr><td><b>Aprobación de cuatro ojos</b> (opcional)</td><td>Una cuenta de consola robada o mal usada que borra, deshabilita o debilita trabajos (p. ej., una retención más corta), reanuda la retención tras una copia sospechosa, elimina agentes, hosts ESXi o destinos de almacenamiento, o borra copias: un segundo usuario debe aprobarlo. Consulte <a href="/docs/users">Usuarios, roles y LDAP</a>.</td></tr>
 </table>
 
 <h2>Detección automática de copias sospechosas</h2>
-<p>Cada copia se compara con el historial reciente de su trabajo. Se marca como <span class="badge failed"><i></i>sospechosa</span> cuando muestra rastros de ransomware o de borrado masivo:</p>
+<p>Cada copia se compara con el historial reciente de su trabajo; las tres primeras copias de un trabajo solo forman ese historial. Se marca como <span class="badge failed"><i></i>sospechosa</span> cuando muestra rastros de ransomware o de borrado masivo:</p>
 <ul>
-  <li>cambiaron muchos más archivos de lo habitual (p. ej., 95 % en lugar del 1 % habitual),</li>
+  <li>cambiaron o aparecieron muchos más archivos de lo habitual (p. ej., 95 % en lugar del 1 % habitual; al menos 100 archivos y el 30 % de todos),</li>
   <li>los datos nuevos ya no se comprimen: los archivos cifrados parecen datos aleatorios,</li>
-  <li>el número de archivos cayó de repente en un tercio o más,</li>
+  <li>el número de archivos cayó un 30 % o más desde la copia anterior (si esta tenía al menos 100 archivos),</li>
   <li>un salto repentino en la cantidad de datos nuevos (también para imágenes de disco, sistemas Linux y VM).</li>
 </ul>
 <p>Entonces BackupZit envía un correo de alerta (con las notificaciones de fallos activadas), muestra la copia en el panel como <i>copias sospechosas por revisar</i> y <b>pausa la retención del trabajo</b>: no se borra ninguna copia anterior, de modo que las últimas copias limpias siguen siendo restaurables aunque sigan llegando copias dañadas. Tras revisar la máquina, haga clic en <i>Revisado: reanudar la retención</i> en la página del trabajo. Las copias también esperan: hasta entonces no se inician las copias secundarias tras cada copia ni la replicación, y las copias secundarias con su propia programación copian sin eliminar copias anteriores, de modo que las copias dañadas tampoco pueden desplazar a las limpias del otro almacenamiento. Desde la 0.62 el agente hace la misma comprobación antes de aplicar la retención del trabajo, así que tampoco la propia copia sospechosa elimina ninguna anterior (su ejecución indica <i>Retention skipped</i>); los agentes anteriores a la 0.62 aún pueden eliminar la copia más antigua en esa ejecución.</p>

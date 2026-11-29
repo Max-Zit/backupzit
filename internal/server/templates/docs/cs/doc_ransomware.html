@@ -9,15 +9,15 @@
   <tr><td><b>Neměnné S3</b> (Object Lock, režim compliance)</td><td>Smazáním nebo přepsáním záloh — útočníkem s klíči, nepoctivým správcem nebo omylem.</td></tr>
   <tr><td><b>Zabezpečené úložiště</b></td><td>Totéž na vašem vlastním linuxovém serveru: soubory se zapisují jen jednou a dostanou příznak neměnnosti souborového systému.</td></tr>
   <tr><td><b>Kopie mimo lokalitu</b></td><td>Požárem, krádeží, úplnou ztrátou lokality.</td></tr>
-  <tr><td><b>Schválení čtyř očí</b> (volitelné)</td><td>Jedním ukradeným nebo zneužitým účtem konzole, který maže úlohy a cílová úložiště nebo zkracuje uchovávání: musí schválit druhý uživatel. Viz <a href="/docs/users">Uživatelé, role a LDAP</a>.</td></tr>
+  <tr><td><b>Schválení čtyř očí</b> (volitelné)</td><td>Jedním ukradeným nebo zneužitým účtem konzole, který maže, zakazuje nebo oslabuje úlohy (např. kratší uchovávání), obnovuje uchovávání po podezřelé záloze, odebírá agenty, hostitele ESXi nebo cílová úložiště nebo maže zálohy: musí schválit druhý uživatel. Viz <a href="/docs/users">Uživatelé, role a LDAP</a>.</td></tr>
 </table>
 
 <h2>Automatické odhalení podezřelých záloh</h2>
-<p>Každá záloha se porovná s nedávnou historií své úlohy. Označí se jako <span class="badge failed"><i></i>podezřelá</span>, když nese stopy ransomwaru nebo hromadného mazání:</p>
+<p>Každá záloha se porovná s nedávnou historií své úlohy; první tři zálohy úlohy tuto historii teprve tvoří. Označí se jako <span class="badge failed"><i></i>podezřelá</span>, když nese stopy ransomwaru nebo hromadného mazání:</p>
 <ul>
-  <li>změnilo se mnohem více souborů než obvykle (např. 95 % místo obvyklého 1 %),</li>
+  <li>změnilo se nebo přibylo mnohem více souborů než obvykle (např. 95 % místo obvyklého 1 %; alespoň 100 souborů a 30 % všech),</li>
   <li>nová data se už nekomprimují — zašifrované soubory vypadají jako náhodná data,</li>
-  <li>počet souborů náhle klesl o třetinu nebo více,</li>
+  <li>počet souborů klesl od předchozí zálohy o 30 % nebo více (pokud jich měla alespoň 100),</li>
   <li>náhlý skok v množství nových dat (i u obrazů disků, systémů Linux a VM).</li>
 </ul>
 <p>Pak BackupZit pošle varovný e-mail (při zapnutých oznámeních o chybách), zobrazí zálohu na přehledu jako <i>podezřelé zálohy ke kontrole</i> a <b>pozastaví uchovávání úlohy</b>: žádná starší záloha se nesmaže, takže poslední čisté zálohy zůstanou obnovitelné, i když poškozené zálohy dál přicházejí. Po kontrole počítače klikněte na stránce úlohy na <i>Zkontrolováno — obnovit uchovávání</i>. Čekají i kopie: do té doby se nespouštějí kopie záloh po každé záloze ani replikace a kopie záloh s vlastním plánem kopírují bez odstraňování starších kopií, takže poškozené zálohy nemohou vytlačit čisté kopie ani z druhého úložiště. Od verze 0.62 provede agent stejnou kontrolu dřív, než použije uchovávání úlohy, takže ani samotná podezřelá záloha neodstraní žádnou starší (její běh uvádí <i>Retention skipped</i>); agenti starší než 0.62 mohou v tomto jednom běhu ještě odstranit nejstarší zálohu.</p>

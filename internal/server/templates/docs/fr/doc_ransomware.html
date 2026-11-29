@@ -9,15 +9,15 @@
   <tr><td><b>S3 immuable</b> (Object Lock, mode conformité)</td><td>La suppression ou l'écrasement des sauvegardes — par un attaquant disposant des clés, un administrateur malveillant ou une erreur.</td></tr>
   <tr><td><b>Dépôt renforcé</b></td><td>La même chose, sur votre propre serveur Linux : les fichiers sont écrits une seule fois et reçoivent l'attribut d'immuabilité du système de fichiers.</td></tr>
   <tr><td><b>Copie hors site</b></td><td>Incendie, vol, perte totale du site.</td></tr>
-  <tr><td><b>Approbation à quatre yeux</b> (facultative)</td><td>Un compte de console volé ou détourné qui supprime des tâches et des cibles de stockage ou raccourcit la rétention : un second utilisateur doit approuver. Voir <a href="/docs/users">Utilisateurs, rôles et LDAP</a>.</td></tr>
+  <tr><td><b>Approbation à quatre yeux</b> (facultative)</td><td>Un compte de console volé ou détourné qui supprime, désactive ou affaiblit des tâches (par ex. une rétention plus courte), reprend la rétention après une sauvegarde suspecte, supprime des agents, des hôtes ESXi ou des cibles de stockage, ou supprime des sauvegardes : un second utilisateur doit approuver. Voir <a href="/docs/users">Utilisateurs, rôles et LDAP</a>.</td></tr>
 </table>
 
 <h2>Détection automatique des sauvegardes suspectes</h2>
-<p>Chaque sauvegarde est comparée à l'historique récent de sa tâche. Elle est marquée <span class="badge failed"><i></i>suspecte</span> lorsqu'elle montre des traces de rançongiciel ou de suppression massive :</p>
+<p>Chaque sauvegarde est comparée à l'historique récent de sa tâche ; les trois premières sauvegardes d'une tâche ne font que constituer cet historique. Elle est marquée <span class="badge failed"><i></i>suspecte</span> lorsqu'elle montre des traces de rançongiciel ou de suppression massive :</p>
 <ul>
-  <li>beaucoup plus de fichiers modifiés que d'habitude (par ex. 95 % au lieu de 1 % habituellement),</li>
+  <li>beaucoup plus de fichiers nouveaux ou modifiés que d'habitude (par ex. 95 % au lieu de 1 % habituellement ; au moins 100 fichiers et 30 % du total),</li>
   <li>les nouvelles données ne se compressent plus — les fichiers chiffrés ressemblent à des données aléatoires,</li>
-  <li>le nombre de fichiers a soudainement chuté d'un tiers ou plus,</li>
+  <li>le nombre de fichiers a chuté de 30 % ou plus depuis la sauvegarde précédente (si elle en comptait au moins 100),</li>
   <li>un saut soudain de la quantité de nouvelles données (aussi pour les images disque, les systèmes Linux et les VM).</li>
 </ul>
 <p>BackupZit envoie alors un e-mail d'alerte (si les notifications d'échec sont activées), affiche la sauvegarde sur le tableau de bord parmi les <i>sauvegardes suspectes à examiner</i> et <b>suspend la rétention de la tâche</b> : aucune sauvegarde plus ancienne n'est supprimée, de sorte que les dernières sauvegardes saines restent restaurables même si des sauvegardes endommagées continuent d'arriver. Après avoir vérifié la machine, cliquez sur <i>Examiné — reprendre la rétention</i> sur la page de la tâche. Les copies attendent aussi : d'ici là, les copies de sauvegarde après chaque sauvegarde et la réplication ne démarrent pas, et les copies de sauvegarde avec leur propre planification copient sans supprimer de copies plus anciennes ; des sauvegardes endommagées ne peuvent donc pas non plus évincer les copies saines de l'autre stockage. Depuis la 0.62, l'agent fait la même vérification avant d'appliquer la rétention de la tâche : la sauvegarde suspecte elle-même ne supprime donc aucune sauvegarde plus ancienne (son exécution indique <i>Retention skipped</i>) ; les agents antérieurs à 0.62 peuvent encore supprimer la plus ancienne sauvegarde lors de cette exécution.</p>

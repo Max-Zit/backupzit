@@ -9,15 +9,15 @@
   <tr><td><b>Unveränderlicher S3</b> (Object Lock, Compliance-Modus)</td><td>Löschen oder Überschreiben von Sicherungen — durch einen Angreifer mit den Schlüsseln, einen böswilligen Administrator oder einen Fehler.</td></tr>
   <tr><td><b>Gehärtetes Repository</b></td><td>Dasselbe auf Ihrem eigenen Linux-Server: Dateien werden nur einmal geschrieben und erhalten das Unveränderlich-Flag des Dateisystems.</td></tr>
   <tr><td><b>Externe Kopie</b></td><td>Brand, Diebstahl, Totalverlust des Standorts.</td></tr>
-  <tr><td><b>Vier-Augen-Freigabe</b> (optional)</td><td>Ein gestohlenes oder missbrauchtes Konsolenkonto, das Aufträge und Speicherziele löscht oder die Aufbewahrung verkürzt: Ein zweiter Benutzer muss zustimmen. Siehe <a href="/docs/users">Benutzer, Rollen &amp; LDAP</a>.</td></tr>
+  <tr><td><b>Vier-Augen-Freigabe</b> (optional)</td><td>Ein gestohlenes oder missbrauchtes Konsolenkonto, das Aufträge löscht, deaktiviert oder abschwächt (z. B. kürzere Aufbewahrung), die Aufbewahrung nach einer verdächtigen Sicherung fortsetzt, Agenten, ESXi-Hosts oder Speicherziele entfernt oder Sicherungen löscht: Ein zweiter Benutzer muss zustimmen. Siehe <a href="/docs/users">Benutzer, Rollen &amp; LDAP</a>.</td></tr>
 </table>
 
 <h2>Automatische Erkennung verdächtiger Sicherungen</h2>
-<p>Jede Sicherung wird mit dem jüngsten Verlauf ihres Auftrags verglichen. Sie wird als <span class="badge failed"><i></i>verdächtig</span> markiert, wenn sie Spuren von Ransomware oder Massenlöschung zeigt:</p>
+<p>Jede Sicherung wird mit dem jüngsten Verlauf ihres Auftrags verglichen; die ersten drei Sicherungen eines Auftrags bilden erst diesen Verlauf. Sie wird als <span class="badge failed"><i></i>verdächtig</span> markiert, wenn sie Spuren von Ransomware oder Massenlöschung zeigt:</p>
 <ul>
-  <li>weit mehr Dateien geändert als üblich (z. B. 95 % statt der üblichen 1 %),</li>
+  <li>weit mehr Dateien neu oder geändert als üblich (z. B. 95 % statt der üblichen 1 %; mindestens 100 Dateien und 30 % aller),</li>
   <li>die neuen Daten lassen sich nicht mehr komprimieren — verschlüsselte Dateien sehen wie Zufallsdaten aus,</li>
-  <li>die Zahl der Dateien ist plötzlich um ein Drittel oder mehr gesunken,</li>
+  <li>die Zahl der Dateien ist seit der vorigen Sicherung um 30 % oder mehr gesunken (wenn diese mindestens 100 Dateien hatte),</li>
   <li>ein plötzlicher Sprung in der Menge neuer Daten (auch bei Festplattenabbildern, Linux-Systemen und VMs).</li>
 </ul>
 <p>Dann sendet BackupZit eine Warn-E-Mail (bei aktivierten Fehlerbenachrichtigungen), zeigt die Sicherung im Dashboard unter <i>zu prüfende verdächtige Sicherungen</i> an und <b>pausiert die Aufbewahrung des Auftrags</b>: Keine ältere Sicherung wird gelöscht, sodass die letzten sauberen Sicherungen wiederherstellbar bleiben, auch wenn weiter beschädigte Sicherungen kommen. Nachdem Sie die Maschine geprüft haben, klicken Sie auf der Auftragsseite auf <i>Geprüft – Aufbewahrung fortsetzen</i>. Auch die Kopien warten: Bis dahin starten weder Sicherungskopien nach jeder Sicherung noch die Replikation, und Sicherungskopien mit eigenem Zeitplan kopieren, ohne ältere Kopien zu entfernen, sodass beschädigte Sicherungen die sauberen Kopien auch nicht aus dem anderen Speicher verdrängen. Seit 0.62 führt der Agent dieselbe Prüfung aus, bevor er die Aufbewahrung des Auftrags anwendet, sodass auch die verdächtige Sicherung selbst keine ältere entfernt (ihr Lauf meldet <i>Retention skipped</i>); Agenten vor 0.62 können in diesem einen Lauf noch die älteste Sicherung entfernen.</p>

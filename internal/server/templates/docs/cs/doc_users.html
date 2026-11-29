@@ -6,9 +6,9 @@
 <table>
   <tr><th>Oprávnění</th><th>Správce</th><th>Operátor záloh</th><th>Operátor obnovy</th><th>Čtenář</th></tr>
   <tr><td>Zobrazení přehledu, aktivity, kalendáře, sestav, dokumentace</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
-  <tr><td>Spouštění, zastavování a rušení záloh (Spustit zálohu nyní, Zastavit běh, Zrušit vše čekající a běžící)</td><td>✓</td><td>✓</td><td>✓</td><td>—</td></tr>
-  <tr><td>Obnova souborů, disků, systémů Linux a VM; procházení a stahování souborů v obrazech a zálohách VM</td><td>✓</td><td>✓</td><td>✓</td><td>—</td></tr>
-  <tr><td>Vytváření, změna a mazání úloh; plánované sestavy</td><td>✓</td><td>✓</td><td>—</td><td>—</td></tr>
+  <tr><td>Spouštění, zastavování a rušení záloh (Spustit zálohu nyní, Zastavit běh, Zrušit vše čekající a běžící); spouštění testů obnovy a kontrol dat (Otestovat obnovu, Ověřit data)</td><td>✓</td><td>✓</td><td>✓</td><td>—</td></tr>
+  <tr><td>Obnova souborů, disků, systémů Linux a VM; procházení a stahování souborů v obrazech a zálohách VM; spuštění repliky Proxmox (Spustit repliku)</td><td>✓</td><td>✓</td><td>✓</td><td>—</td></tr>
+  <tr><td>Vytváření, změna a mazání úloh; opravy po kontrole dat, obnovení uchovávání (Zkontrolováno — obnovit uchovávání); plánované sestavy a Poslat tuto sestavu e-mailem</td><td>✓</td><td>✓</td><td>—</td><td>—</td></tr>
   <tr><td>Aktualizace a odebírání agentů</td><td>✓</td><td>✓</td><td>—</td><td>—</td></tr>
   <tr><td>Cílová úložiště, přihlašovací údaje a klíče pro obnovu; přidávání agentů a agentů proxy VMware, kódy obnovy, přijetí změněného certifikátu VMware (agent dostává přihlašovací údaje k úložišti a klíč pro obnovu svých úloh)</td><td>✓</td><td>—</td><td>—</td><td>—</td></tr>
   <tr><td>Nastavení (e-mail, relace, LDAP, certifikát, aktualizace, záloha konzole)</td><td>✓</td><td>—</td><td>—</td><td>—</td></tr>
@@ -19,7 +19,7 @@
 
 <h2>Místní uživatelé</h2>
 <p>V <a href="/users">Uživatelé</a> → <i>Nový místní uživatel</i> zadejte uživatelské jméno, roli a heslo o délce alespoň 10 znaků. Na stránce uživatele můžete změnit roli, zakázat účet (otevřené relace okamžitě skončí), nastavit nové heslo nebo uživatele smazat. Nastavení nového hesla uživatele všude odhlásí a zruší jeho tokeny API. Vlastní heslo se mění v části Můj účet, která vyžaduje současné heslo. Vytvoření uživatele a nastavení hesla jinému uživateli nejprve vyžaduje vaše vlastní heslo (nebo aktuální kód dvoufázového ověření; uživatelé jednotného přihlášení: přihlášení před méně než 10 minutami), aby ukradená relace nemohla založit účet, jehož heslo zná.</p>
-<p>Každý uživatel si může změnit vlastní heslo v <a href="/account">Můj účet</a> (klikněte na své jméno vpravo nahoře).</p>
+<p>Místní uživatelé si mění vlastní heslo v <a href="/account">Můj účet</a> (klikněte na své jméno vpravo nahoře). Uživatelé z adresáře (LDAP) jej mění v adresáři, uživatelé jednotného přihlášení u svého poskytovatele identity.</p>
 <div class="callout"><p>Vždy zůstane alespoň jeden povolený <b>místní správce</b>, takže se můžete přihlásit i tehdy, když je adresář nedostupný. Sami sobě nemůžete snížit roli, zakázat se ani se smazat.</p></div>
 
 <h2>Přihlášení přes Active Directory / LDAP</h2>
@@ -36,7 +36,7 @@
 <p>Uživatelé z adresáře se objeví v seznamu uživatelů po prvním přihlášení. Jejich jméno, e-mail a role se při každém přihlášení aktualizují z adresáře. Chcete-li uživatele z adresáře okamžitě zablokovat, zakažte účet v BackupZit (nebo v adresáři).</p>
 
 <h2 id="sso">Jednotné přihlášení (SAML, OpenID Connect)</h2>
-<p>S jednotným přihlášením uživatelé na přihlašovací stránce kliknou na <b>Přihlásit přes …</b> a přihlásí se u vašeho poskytovatele identity — Microsoft Entra ID (Azure AD), Okta, Google Workspace, Keycloak, ADFS nebo jiného poskytovatele SAML 2.0 či OpenID Connect. Nastavuje se v <b>Nastavení → Jednotné přihlášení</b>:</p>
+<p>S jednotným přihlášením uživatelé na přihlašovací stránce kliknou na <b>Přihlásit přes …</b> a přihlásí se u vašeho poskytovatele identity — Microsoft Entra ID (Azure AD), Okta, Google Workspace, Keycloak, ADFS nebo jiného poskytovatele SAML 2.0 či OpenID Connect. <b>Text tlačítka</b> v nastavení určuje popisek tlačítka, např. <i>Microsoft 365</i>; prázdný ukáže <i>Jednotné přihlášení</i>. Nastavuje se v <b>Nastavení → Jednotné přihlášení</b>:</p>
 <ol>
   <li>Zvolte <b>OpenID Connect</b> (doporučeno, kde je k dispozici) nebo <b>SAML 2.0</b>.</li>
   <li><b>OpenID Connect:</b> u poskytovatele identity zaregistrujte webovou aplikaci s URI přesměrování zobrazeným na stránce nastavení (<code>https://&lt;konzole&gt;/login/sso/callback</code>) a zadejte její issuer, ID klienta a tajný klíč klienta. Nechte poskytovatele vkládat skupiny uživatele do deklarace <code>groups</code> (Entra ID: <i>Token configuration → Add groups claim</i>, která posílá ID skupin; Keycloak: mapper <i>Group Membership</i>; Okta: groups claim).</li>
@@ -61,15 +61,15 @@
 <p>Volitelné a ve výchozím stavu vypnuté. Zapnete ho v <a href="/settings/security#four-eyes">Nastavení → Přihlášení a zabezpečení → Schválení čtyř očí</a>; vyžaduje alespoň dva povolené správce. Pak tyto změny začnou platit až po schválení <b>druhým uživatelem</b>:</p>
 <table>
   <tr><th>Změna</th><th>Kdo může schválit</th></tr>
-  <tr><td>Smazání nebo zakázání úlohy zálohování, zkrácení uchovávání úlohy (jakékoli pravidlo nižší než dříve, nebo pravidla tam, kde se uchovávalo vše), obnovení uchovávání po podezřelé záloze, oprava, která maže i zálohy potřebující ztracená data</td><td>Uživatelé, kteří smějí spravovat úlohy</td></tr>
-  <tr><td>Úprava úlohy nebo úlohy pro více agentů, která snižuje ochranu: plán, který běží méně (po jiné úloze nebo ručně), odebraná složka, VM, databáze nebo uživatel, „vše“ nahrazené výběrem, více výjimek. Čekají jen tato nastavení a žádost je jmenuje; zbytek úpravy se uloží hned. Žádost se neprovede, pokud se úloha mezitím znovu změnila</td><td>Uživatelé, kteří smějí spravovat úlohy</td></tr>
+  <tr><td>Smazání nebo zakázání úlohy zálohování nebo úlohy pro více agentů, zkrácení uchovávání úlohy (jakékoli pravidlo nižší než dříve, nebo pravidla tam, kde se uchovávalo vše), obnovení uchovávání po podezřelé záloze, oprava, která maže i zálohy potřebující ztracená data, odebrání záloh, které kontrola dat nenašla v neměnném úložišti, z konzole</td><td>Uživatelé, kteří smějí spravovat úlohy</td></tr>
+  <tr><td>Úprava úlohy nebo úlohy pro více agentů, která snižuje ochranu: plán, který běží méně (po jiné úloze nebo ručně), odebraná složka, VM, databáze nebo uživatel, „vše“ nahrazené výběrem, více výjimek, více disků vynechaných ze Všech disků, agenti vynechaní z úlohy pro více agentů. U úlohy jednoho agenta čekají jen tato nastavení a žádost je jmenuje; zbytek úpravy, např. režim VSS nebo agent, který kopíruje, se uloží hned. Úprava úlohy pro více agentů čeká celá. Žádost se neprovede, pokud se úloha mezitím znovu změnila</td><td>Uživatelé, kteří smějí spravovat úlohy</td></tr>
   <tr><td>Odebrání agenta nebo hostitele ESXi</td><td>Uživatelé, kteří smějí spravovat agenty</td></tr>
-  <tr><td>Odebrání cílového úložiště</td><td>Uživatelé, kteří smějí spravovat úložiště</td></tr>
+  <tr><td>Odebrání cílového úložiště; smazání bodů obnovy VM (Úložiště → Zálohy VM)</td><td>Uživatelé, kteří smějí spravovat úložiště</td></tr>
   <tr><td>Smazání uživatele; vytvoření uživatele, který může schvalovat (Správce nebo Operátor záloh); přidělení role s více právy, nebo opětovné povolení takového uživatele; reset hesla nebo dvoufázového přihlášení takového uživatele</td><td>Správci</td></tr>
   <tr><td>Změna přihlášení LDAP nebo jednotného přihlášení (určují role uživatelů z adresáře)</td><td>Správci</td></tr>
   <tr><td>Vypnutí schválení čtyř očí</td><td>Správci</td></tr>
 </table>
-<p>Žádost se objeví v <a href="/approvals">Schválení</a> (s počítadlem v nabídce a na přehledu) a příjemci oznámení dostanou e-mail. Kterýkoli jiný uživatel s odpovídajícím oprávněním ji schválí nebo zamítne; žadatel ji může jen zrušit. Schválená změna se provede okamžitě. Žádosti vyprší po 7 dnech. Když se úloha upraví s kratším uchováváním, její ostatní změny se uloží hned a čeká jen uchovávání. Žádosti, schválení, zamítnutí a jejich uživatelé jsou v protokolu auditu.</p>
+<p>Žádost se objeví v <a href="/approvals">Schválení</a> (s počítadlem v nabídce a na přehledu) a příjemci oznámení dostanou e-mail. Kterýkoli jiný uživatel s odpovídajícím oprávněním ji schválí nebo zamítne; žadatel ji může jen zrušit. Schválená změna se provede okamžitě. Žádosti vyprší po 7 dnech. Schválení žádosti, která maže zálohy, vyžaduje od schvalovatele heslo nebo dvoufázový kód, stejně jako od žadatele. Žádosti, schválení, zamítnutí a jejich uživatelé jsou v protokolu auditu.</p>
 <p><b>O žádosti mohou rozhodnout jen účty, které existovaly před jejím podáním.</b> Spolu se schvalováním nových schvalovatelů, resetů hesel a nastavení adresáře to brání jednomu správci, aby si sám obstaral druhého schvalovatele — například vytvořením druhého správcovského účtu, nastavením hesla jinému správci nebo přiřazením skupiny z adresáře k roli Správce. Dokud je volba zapnutá, poslední dva povolené správce nelze smazat, zakázat ani jim snížit roli, takže o žádostech lze vždy rozhodnout. Hesla v žádostech se ukládají jen jako hashe a nastavení LDAP a jednotného přihlášení šifrovaně klíčem tajemství konzole. Členství ve skupinách v samotném adresáři (Active Directory, Entra ID) je mimo konzoli; tyto skupiny správců chraňte tam.</p>
 <p>Chrání to před jedním ukradeným nebo zneužitým účtem, který odstraní konfiguraci nebo nechá uchovávání smazat zálohy. Nenahrazuje to neměnné úložiště: k tomu viz <a href="/docs/ransomware">Ochrana proti ransomwaru</a>.</p>
 

@@ -9,15 +9,15 @@
   <tr><td><b>Nepromenljivi S3</b> (Object Lock, compliance režim)</td><td>Brisanja ili prepisivanja bekapa — od strane napadača sa ključevima, nesavesnog administratora ili greškom.</td></tr>
   <tr><td><b>Ojačani repozitorijum</b></td><td>Isto, na vašem Linux serveru: fajlovi se upisuju samo jednom i dobijaju oznaku nepromenljivosti fajl-sistema.</td></tr>
   <tr><td><b>Kopija van firme</b></td><td>Požara, krađe, potpunog gubitka lokacije.</td></tr>
-  <tr><td><b>Odobrenje „četiri oka”</b> (opciono)</td><td>Jednog ukradenog ili zloupotrebljenog naloga konzole koji briše poslove i skladišta ili skraćuje retenciju: drugi korisnik mora da odobri. Vidi <a href="/docs/users">Korisnici, uloge i LDAP</a>.</td></tr>
+  <tr><td><b>Odobrenje „četiri oka”</b> (opciono)</td><td>Jednog ukradenog ili zloupotrebljenog naloga konzole koji briše, onemogućava ili slabi poslove (npr. kraća retencija), nastavlja retenciju posle sumnjivog bekapa, uklanja agente, ESXi hostove ili skladišta, ili briše bekape: drugi korisnik mora da odobri. Vidi <a href="/docs/users">Korisnici, uloge i LDAP</a>.</td></tr>
 </table>
 
 <h2>Automatsko otkrivanje sumnjivih bekapa</h2>
-<p>Svaki bekap se poredi sa skorašnjom istorijom svog posla. Označava se kao <span class="badge failed"><i></i>sumnjivo</span> kada pokazuje tragove ransomware-a ili masovnog brisanja:</p>
+<p>Svaki bekap se poredi sa skorašnjom istorijom svog posla; prva tri bekapa posla tu istoriju tek stvaraju. Označava se kao <span class="badge failed"><i></i>sumnjivo</span> kada pokazuje tragove ransomware-a ili masovnog brisanja:</p>
 <ul>
-  <li>promenilo se mnogo više fajlova nego obično (npr. 95 % umesto uobičajenog 1 %),</li>
+  <li>promenilo se ili dodalo mnogo više fajlova nego obično (npr. 95 % umesto uobičajenog 1 %; najmanje 100 fajlova i 30 % svih),</li>
   <li>novi podaci se više ne kompresuju — šifrovani fajlovi izgledaju kao nasumični podaci,</li>
-  <li>broj fajlova je naglo pao za trećinu ili više,</li>
+  <li>broj fajlova je pao za 30 % ili više od prethodnog bekapa (ako je on imao bar 100 fajlova),</li>
   <li>nagli skok količine novih podataka (i za slike diskova, Linux sisteme i virtuelne mašine).</li>
 </ul>
 <p>Tada BackupZit šalje email upozorenje (uz uključena obaveštenja o neuspesima), prikazuje bekap na kontrolnoj tabli kao <i>sumnjivih bekapa za pregled</i> i <b>pauzira retenciju posla</b>: nijedan stariji bekap se ne briše, pa poslednji čisti bekapi ostaju vraćljivi čak i ako oštećeni bekapi nastave da stižu. Pošto proverite mašinu, kliknite <i>Pregledano — nastavi čuvanje</i> na stranici posla. Kopije takođe čekaju: do tada se ne pokreću ni kopije bekapa posle svakog bekapa ni replikacija, a kopije bekapa sa sopstvenim rasporedom kopiraju bez brisanja starijih kopija, pa oštećeni bekapi ne mogu da istisnu čiste kopije ni iz drugog skladišta. Od verzije 0.62 agent radi istu proveru pre nego što primeni čuvanje posla, pa ni sam sumnjivi bekap ne briše nijedan stariji (njegovo pokretanje kaže <i>Retention skipped</i>); agenti stariji od 0.62 u tom jednom pokretanju još mogu da obrišu najstariji bekap.</p>
