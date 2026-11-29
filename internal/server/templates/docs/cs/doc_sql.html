@@ -8,7 +8,7 @@
   <li><b>Databázový server</b>: Microsoft SQL Server, PostgreSQL nebo MySQL/MariaDB. Později ho nelze změnit.</li>
   <li><b>Instance nebo port</b>: instance SQL Serveru (prázdné pro výchozí instanci, např. <code>SQLEXPRESS</code>) nebo port PostgreSQL (prázdné pro 5432). K MySQL/MariaDB se agent připojuje přes místní socket.</li>
   <li><b>Databáze</b>: jeden název na řádek, nebo prázdné pro všechny uživatelské databáze — později vytvořené databáze se zahrnou automaticky.</li>
-  <li><b>Zálohovat protokoly každých … minut</b>: např. 15 — transakční protokoly (SQL Server), archivovaný WAL (PostgreSQL) nebo binární protokoly (MySQL). Nechte prázdné, pokud stačí obnova k času úplné zálohy.</li>
+  <li><b>Zálohovat protokoly každých … minut</b>: 5 až 1440, např. 15 — transakční protokoly (SQL Server), archivovaný WAL (PostgreSQL) nebo binární protokoly (MySQL). Nechte prázdné, pokud stačí obnova k času úplné zálohy.</li>
   <li><b>Plán</b> je plánem úplných záloh, např. denně ve 22:00.</li>
 </ul>
 <p>Zálohy jsou deduplikované — nezměněná data se znovu neodesílají — a šifrované jako každá záloha. Uchovávání počítá úplné zálohy; zálohy protokolů se uchovávají, dokud existuje úplná záloha, na kterou navazují. Stránka běhu vypisuje, co každá záloha obsahuje. Pokud v úplné záloze chybí databáze (už neexistuje, je offline nebo ji nešlo vyexportovat), běh skončí s varováním a uchovávání úlohy se nespustí, takže starší zálohy, které ji obsahují, zůstanou.</p>
@@ -50,7 +50,7 @@ expire_logs_days = 7</pre>
 </ul>
 
 <h2>Obnova</h2>
-<p>Otevřete běh úplné zálohy (nebo použijte <a href="/restore">průvodce obnovou</a> → <i>Databáze</i>) a zvolte databázi, počítač pro obnovu (stejný server nebo jiný se stejným databázovým serverem) a:</p>
+<p>Otevřete běh úplné zálohy (nebo použijte <a href="/restore">průvodce obnovou</a> → <i>Databáze</i>) a zvolte databázi, počítač pro obnovu (stejný server nebo jiný se stejným databázovým serverem), u SQL Serveru <b>Instance</b>, do které se obnovuje (prázdné: výchozí instance), nebo u PostgreSQL <b>Port</b> serveru (prázdné: 5432), obojí předvyplněné z úlohy, a:</p>
 <ul>
   <li><b>Jako novou databázi</b> pojmenovanou např. <code>sales_restored</code> — originál zůstane nedotčený a řádky můžete zkopírovat zpět — nebo <b>pod původním názvem</b>; zaškrtněte <i>nahradit ji</i> a přepíšete existující databázi (její uživatelé se nejprve odpojí).</li>
   <li><b>Stav</b>: stav úplné zálohy; nejnovější stav (úplná záloha a každá záloha protokolů po ní); nebo <b>určitý okamžik</b> mezi úplnou zálohou a nejnovější použitelnou zálohou protokolů, jak ukazuje tabulka. Zadejte čas tak, jak ho ukazuje konzole, v časovém pásmu serveru konzole (viz <a href="/docs/install#setup-menu">Časové pásmo</a>); agent ho převede do časového pásma databázového serveru.</li>

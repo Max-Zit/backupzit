@@ -8,7 +8,7 @@
   <li><b>Servidor de base de datos</b>: Microsoft SQL Server, PostgreSQL o MySQL/MariaDB. No se puede cambiar después.</li>
   <li><b>Instancia o puerto</b>: la instancia de SQL Server (vacío para la instancia predeterminada, p. ej. <code>SQLEXPRESS</code>) o el puerto de PostgreSQL (vacío para 5432). A MySQL/MariaDB se accede por el socket local.</li>
   <li><b>Bases de datos</b>: un nombre por línea, o vacío para todas las bases de usuario; las bases creadas más tarde se incluyen automáticamente.</li>
-  <li><b>Copiar los registros cada … minutos</b>: p. ej. 15: registros de transacciones (SQL Server), WAL archivado (PostgreSQL) o registros binarios (MySQL). Déjelo vacío si basta con restaurar a la hora de una copia completa.</li>
+  <li><b>Copiar los registros cada … minutos</b>: de 5 a 1440, p. ej. 15: registros de transacciones (SQL Server), WAL archivado (PostgreSQL) o registros binarios (MySQL). Déjelo vacío si basta con restaurar a la hora de una copia completa.</li>
   <li>La <b>programación</b> es la de las copias completas, p. ej. a diario a las 22:00.</li>
 </ul>
 <p>Las copias se deduplican (los datos sin cambios no se vuelven a enviar) y se cifran como cualquier copia. La retención cuenta las copias completas; las copias de registros se conservan mientras exista la copia completa en la que se basan. La página de la ejecución muestra qué contiene cada copia. Si a una copia completa le falta una base de datos (ya no existe, está sin conexión o no se pudo volcar), la ejecución termina con una advertencia y la retención del trabajo no se aplica, de modo que se conservan las copias anteriores que la contienen.</p>
@@ -50,7 +50,7 @@ expire_logs_days = 7</pre>
 </ul>
 
 <h2>Restaurar</h2>
-<p>Abra una ejecución de copia completa (o use el <a href="/restore">asistente de restauración</a> → <i>Base de datos</i>) y elija la base, la máquina donde restaurar (el mismo servidor u otro con el mismo servidor de base de datos) y:</p>
+<p>Abra una ejecución de copia completa (o use el <a href="/restore">asistente de restauración</a> → <i>Base de datos</i>) y elija la base, la máquina donde restaurar (el mismo servidor u otro con el mismo servidor de base de datos), en SQL Server la <b>Instancia</b> donde restaurar (vacío: la instancia predeterminada) o en PostgreSQL el <b>Puerto</b> del servidor (vacío: 5432), ambos rellenados con los del trabajo, y:</p>
 <ul>
   <li><b>Como base de datos nueva</b> llamada p. ej. <code>sales_restored</code> (el original queda intacto y puede copiar filas de vuelta) o <b>con su nombre original</b>; marque <i>sustituirla</i> para sobrescribir una base existente (antes se desconectan sus usuarios).</li>
   <li><b>Estado</b>: el de la copia completa; el estado más reciente (la copia completa y cada copia de registros posterior); o un <b>momento concreto</b> entre la copia completa y la copia de registros utilizable más reciente, como muestra la tabla. Escriba la hora tal como la muestra la consola, en la zona horaria del servidor de la consola (consulte <a href="/docs/install#setup-menu">Zona horaria</a>); el agente la convierte a la zona horaria del servidor de base de datos.</li>

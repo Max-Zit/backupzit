@@ -8,7 +8,7 @@
   <li><b>Server di database</b>: Microsoft SQL Server, PostgreSQL o MySQL/MariaDB. Non può essere cambiato in seguito.</li>
   <li><b>Istanza o porta</b>: l'istanza SQL Server (vuoto per l'istanza predefinita, ad es. <code>SQLEXPRESS</code>) o la porta PostgreSQL (vuoto per 5432). MySQL/MariaDB si raggiunge tramite il socket locale.</li>
   <li><b>Database</b>: un nome per riga, o vuoto per tutti i database utente — i database creati in seguito sono inclusi automaticamente.</li>
-  <li><b>Esegui il backup dei log ogni … minuti</b>: ad es. 15 — log delle transazioni (SQL Server), WAL archiviati (PostgreSQL) o log binari (MySQL). Lascia vuoto se basta ripristinare all'ora di un backup completo.</li>
+  <li><b>Esegui il backup dei log ogni … minuti</b>: da 5 a 1440, ad es. 15 — log delle transazioni (SQL Server), WAL archiviati (PostgreSQL) o log binari (MySQL). Lascia vuoto se basta ripristinare all'ora di un backup completo.</li>
   <li>La <b>pianificazione</b> è quella dei backup completi, ad es. ogni giorno alle 22:00.</li>
 </ul>
 <p>I backup sono deduplicati — i dati invariati non vengono ricaricati — e cifrati come ogni backup. La conservazione conta i backup completi; i backup dei log vengono mantenuti finché esiste il backup completo su cui si basano. La pagina dell'esecuzione elenca cosa contiene ogni backup. Se in un backup completo manca un database (non esiste più, è offline o non è stato possibile esportarlo), l'esecuzione termina con un avviso e la conservazione del job non viene applicata, così i backup precedenti che lo contengono restano.</p>
@@ -50,7 +50,7 @@ expire_logs_days = 7</pre>
 </ul>
 
 <h2>Ripristino</h2>
-<p>Apri un'esecuzione di backup completo (o usa la <a href="/restore">procedura guidata di ripristino</a> → <i>Database</i>) e scegli il database, la macchina su cui ripristinare (lo stesso server o un altro con lo stesso server di database) e:</p>
+<p>Apri un'esecuzione di backup completo (o usa la <a href="/restore">procedura guidata di ripristino</a> → <i>Database</i>) e scegli il database, la macchina su cui ripristinare (lo stesso server o un altro con lo stesso server di database), per SQL Server l'<b>Istanza</b> in cui ripristinare (vuoto: l'istanza predefinita) o per PostgreSQL la <b>Porta</b> del server (vuoto: 5432), entrambe precompilate con quelle del job, e:</p>
 <ul>
   <li><b>Come nuovo database</b> chiamato ad es. <code>sales_restored</code> — l'originale resta intatto e puoi ricopiare le righe — oppure <b>con il nome originale</b>; seleziona <i>sostituirlo</i> per sovrascrivere un database esistente (i suoi utenti vengono prima disconnessi).</li>
   <li><b>Stato</b>: quello del backup completo; lo stato più recente (il backup completo e ogni backup dei log successivo); oppure un <b>momento preciso</b> tra il backup completo e il backup dei log utilizzabile più recente, come mostra la tabella. Inserisci l'ora come la mostra la console, nel fuso orario del server della console (vedi <a href="/docs/install#setup-menu">Fuso orario</a>); l'agente la converte nel fuso orario del server di database.</li>

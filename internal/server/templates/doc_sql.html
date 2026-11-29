@@ -8,7 +8,7 @@
   <li><b>Database server</b>: Microsoft SQL Server, PostgreSQL or MySQL/MariaDB. It cannot be changed later.</li>
   <li><b>Instance or port</b>: the SQL Server instance (empty for the default instance, e.g. <code>SQLEXPRESS</code>) or the PostgreSQL port (empty for 5432). MySQL/MariaDB is reached over the local socket.</li>
   <li><b>Databases</b>: one name per line, or empty for all user databases — databases created later are included automatically.</li>
-  <li><b>Back up the logs every … minutes</b>: e.g. 15 — transaction logs (SQL Server), archived WAL (PostgreSQL) or binary logs (MySQL). Leave empty if restoring to the time of a full backup is enough.</li>
+  <li><b>Back up the logs every … minutes</b>: 5 to 1440, e.g. 15 — transaction logs (SQL Server), archived WAL (PostgreSQL) or binary logs (MySQL). Leave empty if restoring to the time of a full backup is enough.</li>
   <li>The <b>schedule</b> is that of the full backups, e.g. daily at 22:00.</li>
 </ul>
 <p>Backups are deduplicated — unchanged data is not uploaded again — and encrypted like every backup. Retention counts the full backups; log backups are kept as long as the full backup they build on. The run page lists what each backup holds. If a database is missing from a full backup (it no longer exists, is offline or could not be dumped), the run ends with a warning and the job's retention does not run, so the older backups that hold it stay.</p>
@@ -50,7 +50,7 @@ expire_logs_days = 7</pre>
 </ul>
 
 <h2>Restoring</h2>
-<p>Open a full backup run (or use the <a href="/restore">restore wizard</a> → <i>Database</i>) and choose the database, the machine to restore on (the same server or another one with the same database server) and:</p>
+<p>Open a full backup run (or use the <a href="/restore">restore wizard</a> → <i>Database</i>) and choose the database, the machine to restore on (the same server or another one with the same database server), for SQL Server the <b>Instance</b> to restore into (empty: the default instance) or for PostgreSQL the server's <b>Port</b> (empty: 5432), both filled in from the job, and:</p>
 <ul>
   <li><b>As a new database</b> named e.g. <code>sales_restored</code> — the original stays untouched and you can copy rows back — or <b>under its original name</b>; tick <i>replace it</i> to overwrite an existing database (its users are disconnected first).</li>
   <li><b>State</b>: as of the full backup; the latest state (the full backup and every log backup after it); or a <b>point in time</b> between the full backup and the newest usable log backup, as the table shows. Enter the time as shown in the console, in the console server's time zone (see <a href="/docs/install#setup-menu">Time zone</a>); the agent converts it to the database server's time zone.</li>

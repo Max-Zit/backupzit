@@ -16,7 +16,7 @@
 <h2 id="job">2. Create the job</h2>
 <p>Under <a href="/jobs">Backup jobs</a> create a job of the kind <b>Microsoft 365</b>:</p>
 <ul>
-  <li><b>Agent</b>: the agent that downloads (Windows or Linux, version 0.34.0 or newer; 0.35.0 for calendars, contacts and SharePoint). It needs HTTPS access to <code>login.microsoftonline.com</code>, <code>graph.microsoft.com</code> and, for OneDrive and SharePoint files, <code>*.sharepoint.com</code>.</li>
+  <li><b>Agent</b>: the agent that downloads (Windows, Linux or macOS, version 0.34.0 or newer; 0.35.0 for calendars, contacts and SharePoint). It needs HTTPS access to <code>login.microsoftonline.com</code>, <code>graph.microsoft.com</code> and, for OneDrive and SharePoint files, <code>*.sharepoint.com</code>.</li>
   <li><b>Directory (tenant) ID</b>, <b>Application (client) ID</b> and <b>Client secret</b> from step 1. The secret is stored encrypted.</li>
   <li>What to back up: <b>Mail</b>, <b>OneDrive</b>, <b>Calendars and contacts</b>, <b>SharePoint sites</b> — any combination.</li>
   <li><b>Accounts</b>: <b>All accounts with a mailbox or OneDrive</b> — accounts added later are included automatically; accounts to leave out go under <b>Except</b>, one address per line. Or <b>Only these accounts</b>, one address per line. Accounts without a license are skipped.</li>

@@ -8,7 +8,7 @@
   <li><b>Datenbankserver</b>: Microsoft SQL Server, PostgreSQL oder MySQL/MariaDB. Kann später nicht geändert werden.</li>
   <li><b>Instanz oder Port</b>: die SQL-Server-Instanz (leer für die Standardinstanz, z. B. <code>SQLEXPRESS</code>) oder der PostgreSQL-Port (leer für 5432). MySQL/MariaDB wird über den lokalen Socket erreicht.</li>
   <li><b>Datenbanken</b>: ein Name pro Zeile, oder leer für alle Benutzerdatenbanken — später erstellte Datenbanken werden automatisch einbezogen.</li>
-  <li><b>Logs alle … Minuten sichern</b>: z. B. 15 — Transaktionslogs (SQL Server), archiviertes WAL (PostgreSQL) oder Binärlogs (MySQL). Leer lassen, wenn die Wiederherstellung auf den Zeitpunkt einer Vollsicherung genügt.</li>
+  <li><b>Logs alle … Minuten sichern</b>: 5 bis 1440, z. B. 15 — Transaktionslogs (SQL Server), archiviertes WAL (PostgreSQL) oder Binärlogs (MySQL). Leer lassen, wenn die Wiederherstellung auf den Zeitpunkt einer Vollsicherung genügt.</li>
   <li>Der <b>Zeitplan</b> ist der der Vollsicherungen, z. B. täglich um 22:00.</li>
 </ul>
 <p>Sicherungen werden dedupliziert — unveränderte Daten werden nicht erneut hochgeladen — und wie jede Sicherung verschlüsselt. Die Aufbewahrung zählt die Vollsicherungen; Log-Sicherungen werden so lange behalten wie die Vollsicherung, auf der sie aufbauen. Die Laufseite listet auf, was jede Sicherung enthält. Fehlt in einer Vollsicherung eine Datenbank (sie existiert nicht mehr, ist offline oder konnte nicht exportiert werden), endet der Lauf mit einer Warnung und die Aufbewahrung des Auftrags läuft nicht, sodass die älteren Sicherungen mit dieser Datenbank erhalten bleiben.</p>
@@ -50,7 +50,7 @@ expire_logs_days = 7</pre>
 </ul>
 
 <h2>Wiederherstellen</h2>
-<p>Öffnen Sie einen Lauf einer Vollsicherung (oder verwenden Sie den <a href="/restore">Wiederherstellungsassistenten</a> → <i>Datenbank</i>) und wählen Sie die Datenbank, die Maschine für die Wiederherstellung (derselbe Server oder ein anderer mit demselben Datenbankserver) und:</p>
+<p>Öffnen Sie einen Lauf einer Vollsicherung (oder verwenden Sie den <a href="/restore">Wiederherstellungsassistenten</a> → <i>Datenbank</i>) und wählen Sie die Datenbank, die Maschine für die Wiederherstellung (derselbe Server oder ein anderer mit demselben Datenbankserver), bei SQL Server die <b>Instanz</b>, in die wiederhergestellt wird (leer: Standardinstanz), oder bei PostgreSQL den <b>Port</b> des Servers (leer: 5432), beide mit dem Wert des Auftrags vorbelegt, und:</p>
 <ul>
   <li><b>Als neue Datenbank</b> mit z. B. dem Namen <code>sales_restored</code> — das Original bleibt unberührt, und Sie können Zeilen zurückkopieren — oder <b>unter ihrem ursprünglichen Namen</b>; aktivieren Sie <i>ersetzen</i>, um eine vorhandene Datenbank zu überschreiben (ihre Benutzer werden zuerst getrennt).</li>
   <li><b>Zustand</b>: Stand der Vollsicherung; der neueste Stand (die Vollsicherung und jede Log-Sicherung danach); oder ein <b>Zeitpunkt</b> zwischen der Vollsicherung und der neuesten verwendbaren Log-Sicherung, wie die Tabelle zeigt. Geben Sie die Zeit so ein, wie die Konsole sie anzeigt, in der Zeitzone des Konsolenservers (siehe <a href="/docs/install#setup-menu">Zeitzone</a>); der Agent rechnet sie in die Zeitzone des Datenbankservers um.</li>

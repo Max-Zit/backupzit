@@ -8,7 +8,7 @@
   <li><b>Serwer bazy danych</b>: Microsoft SQL Server, PostgreSQL lub MySQL/MariaDB. Nie można go później zmienić.</li>
   <li><b>Instancja lub port</b>: instancja SQL Server (puste dla instancji domyślnej, np. <code>SQLEXPRESS</code>) lub port PostgreSQL (puste dla 5432). Z MySQL/MariaDB agent łączy się przez lokalne gniazdo.</li>
   <li><b>Bazy danych</b>: jedna nazwa w wierszu albo puste dla wszystkich baz użytkownika — bazy utworzone później są dołączane automatycznie.</li>
-  <li><b>Kopiuj dzienniki co … minut</b>: np. 15 — dzienniki transakcji (SQL Server), zarchiwizowany WAL (PostgreSQL) lub dzienniki binarne (MySQL). Pozostaw puste, jeśli wystarczy przywracanie na czas pełnej kopii.</li>
+  <li><b>Kopiuj dzienniki co … minut</b>: od 5 do 1440, np. 15 — dzienniki transakcji (SQL Server), zarchiwizowany WAL (PostgreSQL) lub dzienniki binarne (MySQL). Pozostaw puste, jeśli wystarczy przywracanie na czas pełnej kopii.</li>
   <li><b>Harmonogram</b> dotyczy pełnych kopii, np. codziennie o 22:00.</li>
 </ul>
 <p>Kopie są deduplikowane — niezmienione dane nie są wysyłane ponownie — i szyfrowane jak każda kopia. Przechowywanie liczy pełne kopie; kopie dzienników są przechowywane tak długo jak pełna kopia, na której się opierają. Strona uruchomienia pokazuje, co zawiera każda kopia. Jeśli w pełnej kopii brakuje bazy danych (już nie istnieje, jest offline lub nie udało się jej zrzucić), uruchomienie kończy się ostrzeżeniem, a przechowywanie zadania nie jest stosowane, więc starsze kopie zawierające tę bazę zostają.</p>
@@ -50,7 +50,7 @@ expire_logs_days = 7</pre>
 </ul>
 
 <h2>Przywracanie</h2>
-<p>Otwórz uruchomienie pełnej kopii (lub użyj <a href="/restore">kreatora przywracania</a> → <i>Baza danych</i>) i wybierz bazę, maszynę docelową (ten sam serwer lub inny z tym samym serwerem bazy) oraz:</p>
+<p>Otwórz uruchomienie pełnej kopii (lub użyj <a href="/restore">kreatora przywracania</a> → <i>Baza danych</i>) i wybierz bazę, maszynę docelową (ten sam serwer lub inny z tym samym serwerem bazy), dla SQL Server pole <b>Instancja</b> (instancja, do której przywrócić; puste: domyślna), a dla PostgreSQL pole <b>Port</b> serwera (puste: 5432) — oba wypełnione wartością zadania — oraz:</p>
 <ul>
   <li><b>Jako nowa baza</b> o nazwie np. <code>sales_restored</code> — oryginał pozostaje nietknięty i możesz skopiować wiersze z powrotem — lub <b>pod oryginalną nazwą</b>; zaznacz <i>zastąp ją</i>, aby nadpisać istniejącą bazę (jej użytkownicy są najpierw rozłączani).</li>
   <li><b>Stan</b>: stan pełnej kopii; najnowszy stan (pełna kopia i każda kopia dzienników po niej); lub <b>określona chwila</b> między pełną kopią a najnowszą użyteczną kopią dzienników, jak pokazuje tabela. Wpisz czas tak, jak wyświetla go konsola, w strefie czasowej serwera konsoli (zobacz <a href="/docs/install#setup-menu">Strefa czasowa</a>); agent przelicza go na strefę czasową serwera bazy.</li>
