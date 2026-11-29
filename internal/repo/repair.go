@@ -6,7 +6,8 @@ import (
 	"strings"
 )
 
-// RepairResult is what DropDamagedPacks did.
+// RepairResult is what DropDamagedPacks did (or, from AffectedByPacks,
+// would do).
 type RepairResult struct {
 	// Packs taken out of the index, and the blobs they held. Their files
 	// stay until the next cleanup (prune) removes them as unreferenced.
@@ -145,39 +146,21 @@ func (r *Repository) needsLost(ctx context.Context, sn *Snapshot, lost map[BlobH
 	return false, nil
 }
 
-// DropDamagedPacks takes damaged packs (from a data check) out of the
-// index, so that later backups no longer reuse their blobs but store the
-// data again, and lists the snapshots that referenced them. The caller
-// holds the exclusive lock. Without this, a damaged pack stays indexed and
-// every new backup keeps deduplicating against its lost data.
-func (r *Repository) DropDamagedPacks(ctx context.Context, packs []ID) (*RepairResult, error) {
+// AffectedByPacks tells what taking packs out of the index would do: the
+// indexed packs and blobs it would take out and the snapshots that need
+// their data. It only reads; repair --dry-run shows it, DropDamagedPacks
+// acts on it.
+func (r *Repository) AffectedByPacks(ctx context.Context, packs []ID) (*RepairResult, error) {
 	res := &RepairResult{}
 	drop := map[ID]bool{}
 	for _, p := range packs {
 		drop[p] = true
 	}
-	if len(drop) == 0 {
-		return res, nil
-	}
-	// The new index would list the recovered, unverified packs as well.
-	if err := r.errDamagedIndexFiles(); err != nil {
-		return nil, err
-	}
-	if err := r.Flush(ctx); err != nil {
-		return nil, err
-	}
-	oldIndexes, err := r.be.List(ctx, "index")
-	if err != nil {
-		return nil, fmt.Errorf("list index: %w", err)
-	}
-	keep := map[ID][]PackedBlob{}
 	lost := map[BlobHandle]bool{}
 	r.idx.Each(func(h BlobHandle, l Location) {
 		if drop[l.Pack] {
 			lost[h] = true
-			return
 		}
-		keep[l.Pack] = append(keep[l.Pack], PackedBlob{Type: h.Type, ID: h.ID, Offset: l.Offset, Length: l.Length, Raw: l.Raw})
 	})
 	for p := range drop {
 		if _, ok := r.idx.Packs()[p]; ok {
@@ -188,9 +171,8 @@ func (r *Repository) DropDamagedPacks(ctx context.Context, packs []ID) (*RepairR
 	if res.Packs == 0 {
 		return res, nil
 	}
-
-	// Snapshots that need lost blobs, found before the index changes (the
-	// trees may live in a dropped pack: then the snapshot is affected too).
+	// The trees may live in a dropped pack: then the snapshot is affected
+	// too.
 	sns, err := r.ListSnapshots(ctx)
 	if err != nil {
 		return nil, err
@@ -209,6 +191,44 @@ func (r *Repository) DropDamagedPacks(ctx context.Context, packs []ID) (*RepairR
 			res.Snapshots = append(res.Snapshots, sn)
 		}
 	}
+	return res, nil
+}
+
+// DropDamagedPacks takes damaged packs (from a data check) out of the
+// index, so that later backups no longer reuse their blobs but store the
+// data again, and lists the snapshots that referenced them. The caller
+// holds the exclusive lock. Without this, a damaged pack stays indexed and
+// every new backup keeps deduplicating against its lost data.
+func (r *Repository) DropDamagedPacks(ctx context.Context, packs []ID) (*RepairResult, error) {
+	if len(packs) == 0 {
+		return &RepairResult{}, nil
+	}
+	// The new index would list the recovered, unverified packs as well.
+	if err := r.errDamagedIndexFiles(); err != nil {
+		return nil, err
+	}
+	if err := r.Flush(ctx); err != nil {
+		return nil, err
+	}
+	oldIndexes, err := r.be.List(ctx, "index")
+	if err != nil {
+		return nil, fmt.Errorf("list index: %w", err)
+	}
+	// Snapshots that need lost blobs, found before the index changes.
+	res, err := r.AffectedByPacks(ctx, packs)
+	if err != nil || res.Packs == 0 {
+		return res, err
+	}
+	drop := map[ID]bool{}
+	for _, p := range packs {
+		drop[p] = true
+	}
+	keep := map[ID][]PackedBlob{}
+	r.idx.Each(func(h BlobHandle, l Location) {
+		if !drop[l.Pack] {
+			keep[l.Pack] = append(keep[l.Pack], PackedBlob{Type: h.Type, ID: h.ID, Offset: l.Offset, Length: l.Length, Raw: l.Raw})
+		}
+	})
 
 	// New index without the dropped packs, then the old index files go.
 	list := make([]indexPack, 0, len(keep))
