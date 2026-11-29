@@ -52,5 +52,10 @@ func (s *Server) failOrphanedRuns(ctx context.Context, a Agent, active []int64) 
 		}
 		s.log.Warn("run failed: the agent is no longer running it", "run", id, "agent", a.Hostname)
 		s.chainAfterRun(ctx, id)
+		if rid, err := s.store.catchUpInterrupted(ctx, id, time.Now()); err != nil {
+			s.log.Error("queue the interrupted backup again", "run", id, "err", err)
+		} else if rid != 0 {
+			s.log.Info("interrupted backup queued again", "run", id, "new", rid)
+		}
 	}
 }

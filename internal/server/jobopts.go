@@ -107,6 +107,10 @@ type JobOptions struct {
 	Window     bool `json:"window,omitempty"`
 	WindowFrom int  `json:"window_from,omitempty"`
 	WindowTo   int  `json:"window_to,omitempty"`
+	// CatchUp queues a backup that was cut off (the machine was shut down
+	// or the agent stopped during it) once more, to start when the agent is
+	// back, unless the next scheduled backup is within an hour (#91).
+	CatchUp bool `json:"catch_up,omitempty"`
 	// BootChecks run inside the VMs of a Proxmox job's boot test (pve.Check,
 	// one per line); BootOldest also boot-tests the oldest backup the job keeps
 	// (0.61). Both only act when the boot test is on (Settings → Restore tests).
@@ -342,6 +346,7 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 		o.BootChecks = old.BootChecks
 	}
 	o.BootOldest = r.FormValue("boot_oldest") == "on"
+	o.CatchUp = r.FormValue("catch_up") == "on"
 	o.SQLEngine = r.FormValue("sql_engine")
 	o.SQLInstance = strings.TrimSpace(r.FormValue("sql_instance"))
 	o.SQLSystem = r.FormValue("sql_system") == "on"
