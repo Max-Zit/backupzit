@@ -89,7 +89,7 @@
 </ul>
 
 <h2>Een VM herstellen</h2>
-<p>Gebruik de <a href="/restore">herstelwizard</a> (<i>Volledige virtuele machine</i>) of de pagina van de back-up in Activiteit. Kies:</p>
+<p>Gebruik de <a href="/restore">herstelwizard</a> (<i>Volledige VM of container</i>) of de pagina van de back-up in Activiteit. Kies:</p>
 <ul>
   <li><b>Als nieuwe VM naast het origineel:</b> een kopie met een nieuwe naam, UUID en MAC-adressen. De standaardnaam is die van het origineel plus <code>-restored-</code> en de datum. Netwerkinstellingen in de gast die aan de oude MAC-adressen gebonden zijn, zoals netplan <code>match: macaddress</code> in cloud-images, gelden niet voor de kopie.</li>
   <li><b>In plaats van de originele VM:</b> met <i>uitschakelen en de schijven vervangen</i> zal BackupZit:
@@ -114,14 +114,14 @@
 <p>De agent beantwoordt NFS op poort 2049 (en registreert het bij de rpcbind van de machine op poort 111, of beantwoordt poort 111 zelf) alleen voor het adres van de ESXi-host; open deze poorten van de host naar de agent als er een firewall tussen zit. Wanneer de laatste directe VM is voltooid of verworpen, wordt de datastore verwijderd en stopt de NFS-server.</p>
 
 <h3>Losse bestanden</h3>
-<p><b>Bestanden bladeren</b> op de pagina van de back-up (of <i>Bestanden uit een virtuele machine</i> in de herstelwizard) opent de schijven van de VM. U kunt NTFS, ext2/3/4, XFS en btrfs bladeren, ook op LVM, en bestanden downloaden of naar elke agent herstellen.</p>
+<p><b>Bestanden bladeren</b> op de pagina van de back-up (of <i>Bestanden uit een VM of container</i> in de herstelwizard) opent de schijven van de VM. U kunt NTFS, ext2/3/4, XFS en btrfs bladeren, ook op LVM, en bestanden downloaden of naar elke agent herstellen.</p>
 
 <h2>Opdrachtregel</h2>
 <p>Deze opdrachten draaien op elke agent. Zet het ESXi-wachtwoord in <code>BACKUPZIT_VMWARE_PASSWORD</code>:</p>
 <pre>backupzit-agent vmware list    --host 192.168.1.20 [--user root]
-backupzit-agent vmware backup  --host … --repo … [--vmid N,N]
+backupzit-agent vmware backup  --host … --repo … [--vmid N,N] [--hot-add]
 backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NAME] [--datastore DS] [--overwrite] [--start] SNAPSHOT|latest</pre>
-<p><code>vmware list</code> toont de vingerafdrukken van het certificaat en de SSH-sleutel van de host. Geef ze mee met <code>--thumbprint</code> en <code>--ssh-host-key</code> om ze ook op de opdrachtregel te pinnen.</p>
+<p><code>vmware list</code> toont de vingerafdrukken van het certificaat en de SSH-sleutel van de host. Geef ze mee met <code>--thumbprint</code> en <code>--ssh-host-key</code> om ze ook op de opdrachtregel te pinnen. Met <code>--hot-add</code> leest <code>vmware backup</code> de schijven van draaiende VM's via de eigen VM van deze agent in plaats van ze op de datastore te kopiëren (zie <a href="#hot-add">Hot-add</a>).</p>
 
 <h2>Nog niet inbegrepen</h2>
 <ul>

@@ -22,7 +22,7 @@ func cmdBootRepair(ctx context.Context, args []string) error {
 	mbr := fs.Bool("mbr", false, "also write the Windows boot code to the MBR (MBR disks; needs bootsect.exe)")
 	active := fs.Bool("active", false, "also mark the system partition active (MBR disks)")
 	drivers := fs.Bool("boot-drivers", false, "also set the disk controller drivers to start at boot")
-	backup := fs.String("backup-dir", "", "where to save sector 0 and the BCD store first (default: current folder)")
+	backup := fs.String("backup-dir", "", "where to save sector 0 and the BCD store first (default: \\backupzit on another drive, never X: or the disk being repaired)")
 	asJSON := fs.Bool("json", false, "print JSON")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: backupzit-agent boot-repair [--list] [--disk N --partition M] [options]")

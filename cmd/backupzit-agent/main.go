@@ -71,6 +71,8 @@ Linux system (bare-metal restore, P2V):
 
 Proxmox VE (agent on the Proxmox host):
   pve            list | backup | show | restore — VMs and containers
+                 ls | extract — files of a guest disk (also of Hyper-V backups)
+                 instant | instant-finish | instant-discard — instant recovery
 
 Hyper-V (agent on the Hyper-V host):
   hyperv         list | backup | restore — VMs without agents inside
@@ -101,7 +103,7 @@ Repository options (all commands):
   --password       Recovery key of an encrypted repository (env BACKUPZIT_PASSWORD);
                    init with a password creates an encrypted repository
   --sftp-password  SFTP password (env BACKUPZIT_SFTP_PASSWORD)
-  --sftp-key       Path to an SSH private key
+  --sftp-key       Path to an SSH private key (env BACKUPZIT_SFTP_KEY)
   --sftp-hostkey   Expected server host key fingerprint "SHA256:..." (env BACKUPZIT_SFTP_HOSTKEY)
   --s3-access-key, --s3-secret-key, --s3-region  (env BACKUPZIT_S3_ACCESS_KEY, _SECRET_KEY, _REGION)
   --s3-lock-days   Write objects immutable (S3 Object Lock) for this many days

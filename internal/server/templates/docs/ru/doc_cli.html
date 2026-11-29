@@ -3,11 +3,11 @@
 <p class="lead">Агент работает и самостоятельно из командной строки — для скриптов, для восстановления без консоли и в аварийных ситуациях. Запустите <code>backupzit-agent</code> без аргументов для обзора и <code>backupzit-agent &lt;command&gt; -h</code> для параметров команды.</p>
 
 <h2>Репозиторий и учётные данные</h2>
-<p>Каждая команда, которая читает или записывает копии, принимает <code>--repo</code> (или <code>BACKUPZIT_REPO</code>); <code>list</code>, <code>status</code>, <code>enroll</code>, <code>service</code> и <code>disks</code> его не принимают. Для секретов лучше использовать переменные окружения. Репозиторий агента — <code>&lt;место хранения&gt;/&lt;hostname&gt;_&lt;id&gt;</code>: см. поле <b>Репозиторий</b> на странице запуска или лист восстановления.</p>
+<p>Каждая команда, которая читает или записывает копии, принимает <code>--repo</code> (или <code>BACKUPZIT_REPO</code>); команды раздела <i>Управляемый режим</i>, средства восстановления Windows, кроме <code>access-package create</code>, а также <code>disks</code>, <code>prepare-hardware</code> и подкоманды <code>list</code> его не принимают. Для секретов лучше использовать переменные окружения. Репозиторий агента — <code>&lt;место хранения&gt;/&lt;hostname&gt;_&lt;id&gt;</code>: см. поле <b>Репозиторий</b> на странице запуска или лист восстановления.</p>
 <table>
   <tr><th>Расположение</th><th>Учётные данные</th></tr>
   <tr><td><code>D:\Backups\pc1</code>, <code>/mnt/backup/pc1</code></td><td>—</td></tr>
-  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> или <code>--sftp-key file</code>; <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
+  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> или <code>--sftp-key file</code> (<code>BACKUPZIT_SFTP_KEY</code>); <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
   <tr><td><code>s3://endpoint/bucket/prefix</code> (<code>?tls=false</code> для HTTP)</td><td><code>BACKUPZIT_S3_ACCESS_KEY</code>, <code>BACKUPZIT_S3_SECRET_KEY</code>, <code>--s3-region</code>; <code>--s3-lock-days N</code> пишет с Object Lock</td></tr>
   <tr><td><code>smb://[domain;]user@host/share/path</code></td><td><code>BACKUPZIT_SMB_PASSWORD</code>, <code>--smb-domain</code></td></tr>
   <tr><td><code>azure://account/container/path</code> (<code>?endpoint=URL</code> для суверенных облаков, Azure Stack, Azurite)</td><td><code>BACKUPZIT_AZURE_KEY</code> или <code>BACKUPZIT_AZURE_SAS</code></td></tr>
@@ -21,7 +21,7 @@
 <table>
   <tr><th>Команда</th><th>Что делает</th></tr>
   <tr><td><code>init</code></td><td>Создаёт новый репозиторий (зашифрованный, если указан пароль).</td></tr>
-  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Копирует файлы и папки. <code>--vss</code> читает из теневой копии тома (Windows, администратор); <code>--force</code> читает все файлы, даже неизменённые.</td></tr>
+  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Копирует файлы и папки. <code>--vss</code> читает из теневой копии тома (Windows, администратор) или из локального снимка APFS (macOS, root); <code>--force</code> читает все файлы, даже неизменённые.</td></tr>
   <tr><td><code>snapshots</code></td><td>Выводит снимки со временем, хостом, размером и путями.</td></tr>
   <tr><td><code>ls SNAPSHOT|latest</code></td><td>Выводит все файлы в снимке.</td></tr>
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Восстанавливает файлы в DIR (исходная структура папок воссоздаётся). <code>--original</code> вместо этого записывает их в исходное место, перезаписывая существующие файлы.</td></tr>
@@ -49,7 +49,7 @@
   <tr><th>Команда</th><th>Что делает</th></tr>
   <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>Копирует все локальные файловые системы и разметку дисков. См. <a href="/docs/linux-system">Копирование системы Linux</a>.</td></tr>
   <tr><td><code>system-show SNAPSHOT|latest</code></td><td>Показывает разметку дисков в копии системы.</td></tr>
-  <tr><td><code>system-restore --target DEVICE [--new-hardware] [--rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Воссоздаёт систему на пустом диске, логическом томе или в файле образа.</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Воссоздаёт систему на пустом диске, логическом томе или в файле образа. <code>--disk</code> выбирает скопированный диск системы на нескольких дисках (по умолчанию — системный диск); <code>--new-hardware</code> приспосабливает её к другой машине (сетевые настройки, привязанные к MAC-адресам, initramfs), <code>--rebuild-initramfs</code> только пересобирает initramfs (dracut).</td></tr>
 </table>
 <h2>Windows: другое оборудование</h2>
 <table>
@@ -70,7 +70,7 @@
 <table>
   <tr><th>Команда</th><th>Что делает</th></tr>
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Показывает ВМ хоста, режим лицензии, отпечатки сертификата и ключа SSH, а также хранилища данных.</td></tr>
-  <tr><td><code>vmware backup --host H [--vmid N,N]</code></td><td>Копирует ВМ (по умолчанию все) из снимков; с Changed Block Tracking читаются только изменённые блоки.</td></tr>
+  <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Копирует ВМ (по умолчанию все) из снимков; с Changed Block Tracking читаются только изменённые блоки. <code>--hot-add</code> читает диски работающих ВМ через собственную ВМ этого агента, а не копирует их в хранилище данных (см. <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Восстанавливает ВМ на месте (по умолчанию) или как новую ВМ с <code>--new</code>. <code>--overwrite</code> заменяет диски существующей ВМ; старые сохраняются под другим именем. См. <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>Отдаёт мгновенные ВМ хостам ESXi по NFS из <code>/var/lib/backupzit/instant-esxi</code> (Linux; запускается мгновенным восстановлением как unit systemd <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
@@ -128,7 +128,7 @@
   <tr><td><code>set-server https://address:8443</code></td><td>Перенаправляет зарегистрированного агента на новый адрес консоли (тот же сертификат); затем перезапустите службу агента. См. <a href="/docs/agents#new-address">Агенты</a>.</td></tr>
   <tr><td><code>status</code></td><td>Показывает, что делает запущенный агент, и его задания копирования (значок в области уведомлений Windows показывает то же). На Mac также показывает <code>full disk access: granted</code> или <code>denied</code>, в том числе для обычного пользователя.</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>Управляет службой агента (это делают установщики). На Mac служба — это LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code>, а программа — <code>/Library/BackupZit/bin/backupzit-agent</code>, которой нет в <code>PATH</code>; см. <a href="/docs/macos">Агенты macOS</a>.</td></tr>
-  <tr><td><code>recovery</code></td><td>Режим восстановления, автоматически запускается с ISO восстановления; в любой live-системе Linux: <code>sudo backupzit-agent recovery --server URL --token CODE</code>.</td></tr>
+  <tr><td><code>recovery</code></td><td>Режим восстановления, автоматически запускается с ISO восстановления; в любой live-системе Linux: <code>sudo backupzit-agent recovery --server URL --token CODE</code>. <code>--fingerprint SHA256:…</code> закрепляет сертификат консоли; без этого параметра агент показывает отпечаток, предъявленный консолью, и спрашивает, совпадает ли он с отпечатком в консоли.</td></tr>
   <tr><td><code>version</code></td><td>Выводит версию.</td></tr>
   <tr><td><code>forget</code></td><td>Откладывает регистрацию (переименовывает, не удаляет); его запускают деинсталляторы, поэтому новая установка снова запрашивает код регистрации.</td></tr>
 </table>

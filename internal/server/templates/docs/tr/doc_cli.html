@@ -3,11 +3,11 @@
 <p class="lead">Aracı komut satırından tek başına da çalışır — betikler için, konsol olmadan geri yükleme için ve acil durumlar için. Genel bakış için <code>backupzit-agent</code> komutunu argümansız, bir komutun seçenekleri için <code>backupzit-agent &lt;command&gt; -h</code> komutunu çalıştırın.</p>
 
 <h2>Depo ve kimlik bilgileri</h2>
-<p>Yedek okuyan veya yazan her komut <code>--repo</code> (veya <code>BACKUPZIT_REPO</code>) alır; <code>list</code>, <code>status</code>, <code>enroll</code>, <code>service</code> ve <code>disks</code> almaz. Gizli bilgiler için ortam değişkenlerini tercih edin. Bir aracının deposu <code>&lt;depolama konumu&gt;/&lt;hostname&gt;_&lt;id&gt;</code> şeklindedir — çalıştırma sayfasındaki <b>Depo</b> alanına veya kurtarma sayfasına bakın.</p>
+<p>Yedek okuyan veya yazan her komut <code>--repo</code> (veya <code>BACKUPZIT_REPO</code>) alır; <i>Yönetilen mod</i> komutları, <code>access-package create</code> dışındaki Windows kurtarma araçları, <code>disks</code>, <code>prepare-hardware</code> ve <code>list</code> alt komutları almaz. Gizli bilgiler için ortam değişkenlerini tercih edin. Bir aracının deposu <code>&lt;depolama konumu&gt;/&lt;hostname&gt;_&lt;id&gt;</code> şeklindedir — çalıştırma sayfasındaki <b>Depo</b> alanına veya kurtarma sayfasına bakın.</p>
 <table>
   <tr><th>Konum</th><th>Kimlik bilgileri</th></tr>
   <tr><td><code>D:\Backups\pc1</code>, <code>/mnt/backup/pc1</code></td><td>—</td></tr>
-  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> veya <code>--sftp-key file</code>; <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
+  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> veya <code>--sftp-key file</code> (<code>BACKUPZIT_SFTP_KEY</code>); <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
   <tr><td><code>s3://endpoint/bucket/prefix</code> (HTTP için <code>?tls=false</code>)</td><td><code>BACKUPZIT_S3_ACCESS_KEY</code>, <code>BACKUPZIT_S3_SECRET_KEY</code>, <code>--s3-region</code>; <code>--s3-lock-days N</code> Object Lock ile yazar</td></tr>
   <tr><td><code>smb://[domain;]user@host/share/path</code></td><td><code>BACKUPZIT_SMB_PASSWORD</code>, <code>--smb-domain</code></td></tr>
   <tr><td><code>azure://account/container/path</code> (egemen bulutlar, Azure Stack, Azurite için <code>?endpoint=URL</code>)</td><td><code>BACKUPZIT_AZURE_KEY</code> veya <code>BACKUPZIT_AZURE_SAS</code></td></tr>
@@ -21,7 +21,7 @@
 <table>
   <tr><th>Komut</th><th>Ne yapar</th></tr>
   <tr><td><code>init</code></td><td>Yeni bir depo oluşturur (parola verilirse şifreli).</td></tr>
-  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Dosya ve klasörleri yedekler. <code>--vss</code> bir birim gölge kopyasından okur (Windows, yönetici); <code>--force</code> değişmemiş olanlar dahil tüm dosyaları okur.</td></tr>
+  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Dosya ve klasörleri yedekler. <code>--vss</code> bir birim gölge kopyasından (Windows, yönetici) veya yerel bir APFS anlık görüntüsünden (macOS, root) okur; <code>--force</code> değişmemiş olanlar dahil tüm dosyaları okur.</td></tr>
   <tr><td><code>snapshots</code></td><td>Anlık görüntüleri zaman, ana bilgisayar, boyut ve yollarla listeler.</td></tr>
   <tr><td><code>ls SNAPSHOT|latest</code></td><td>Bir anlık görüntüdeki tüm dosyaları listeler.</td></tr>
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Dosyaları DIR altına geri yükler (özgün klasör yapısı yeniden oluşturulur). <code>--original</code> bunun yerine dosyaları özgün konumlarına yazar ve mevcut dosyaların üzerine yazar.</td></tr>
@@ -49,7 +49,7 @@
   <tr><th>Komut</th><th>Ne yapar</th></tr>
   <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>Tüm yerel dosya sistemlerini ve disk düzenini yedekler. Bkz. <a href="/docs/linux-system">Linux sistem yedeği</a>.</td></tr>
   <tr><td><code>system-show SNAPSHOT|latest</code></td><td>Bir sistem yedeğindeki disk düzenini gösterir.</td></tr>
-  <tr><td><code>system-restore --target DEVICE [--new-hardware] [--rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Sistemi boş bir diske, mantıksal birime veya görüntü dosyasına yeniden oluşturur.</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Sistemi boş bir diske, mantıksal birime veya görüntü dosyasına yeniden oluşturur. <code>--disk</code> birden çok diske yayılan bir sistemde yedeklenen diski seçer (varsayılan: sistem diski); <code>--new-hardware</code> sistemi başka bir makineye uyarlar (MAC adreslerine bağlı ağ ayarları, initramfs), <code>--rebuild-initramfs</code> yalnızca initramfs'i yeniden oluşturur (dracut).</td></tr>
 </table>
 <h2>Windows: farklı donanım</h2>
 <table>
@@ -70,7 +70,7 @@
 <table>
   <tr><th>Komut</th><th>Ne yapar</th></tr>
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Ana bilgisayarın VM'lerini, lisans modunu, sertifika ve SSH anahtarı parmak izlerini ve veri depolarını gösterir.</td></tr>
-  <tr><td><code>vmware backup --host H [--vmid N,N]</code></td><td>VM'leri (varsayılan: tümü) anlık görüntülerden yedekler; Changed Block Tracking ile yalnızca değişen bloklar okunur.</td></tr>
+  <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>VM'leri (varsayılan: tümü) anlık görüntülerden yedekler; Changed Block Tracking ile yalnızca değişen bloklar okunur. <code>--hot-add</code>, çalışan VM'lerin disklerini datastore üzerinde kopyalamak yerine bu aracının kendi VM'i üzerinden okur (bkz. <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Bir VM'yi yerinde (varsayılan) veya <code>--new</code> ile yeni VM olarak geri yükler. <code>--overwrite</code> mevcut bir VM'nin disklerini değiştirir; eskileri yeniden adlandırılarak saklanır. Bkz. <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>Anında VM'leri ESXi ana bilgisayarlarına NFS üzerinden <code>/var/lib/backupzit/instant-esxi</code> konumundan sunar (Linux; anında kurtarma tarafından <code>backupzit-esxi-nfs</code> systemd birimi olarak başlatılır).</td></tr>
 </table>
@@ -128,7 +128,7 @@
   <tr><td><code>set-server https://address:8443</code></td><td>Kayıtlı bir aracıyı konsolun yeni adresine yönlendirir (aynı sertifika); ardından aracı hizmetini yeniden başlatın. Bkz. <a href="/docs/agents#new-address">Aracılar</a>.</td></tr>
   <tr><td><code>status</code></td><td>Çalışan aracının ne yaptığını ve yedekleme işlerini gösterir (Windows tepsi simgesi de aynısını gösterir). Bir Mac'te normal bir kullanıcı için de <code>full disk access: granted</code> veya <code>denied</code> bilgisini gösterir.</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>Aracı hizmetini yönetir (yükleyiciler bunu yapar). Bir Mac'te hizmet <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code> LaunchDaemon'ıdır ve program, <code>PATH</code>'te olmayan <code>/Library/BackupZit/bin/backupzit-agent</code>'tır; bkz. <a href="/docs/macos">macOS aracıları</a>.</td></tr>
-  <tr><td><code>recovery</code></td><td>Kurtarma modu, kurtarma ISO'ları tarafından otomatik başlatılır; herhangi bir canlı Linux sisteminde: <code>sudo backupzit-agent recovery --server URL --token CODE</code>.</td></tr>
+  <tr><td><code>recovery</code></td><td>Kurtarma modu, kurtarma ISO'ları tarafından otomatik başlatılır; herhangi bir canlı Linux sisteminde: <code>sudo backupzit-agent recovery --server URL --token CODE</code>. <code>--fingerprint SHA256:…</code> konsolun sertifikasını sabitler; bu seçenek olmadan aracı konsolun sunduğu parmak izini gösterir ve konsolda gösterilenle eşleşip eşleşmediğini sorar.</td></tr>
   <tr><td><code>version</code></td><td>Sürümü yazdırır.</td></tr>
   <tr><td><code>forget</code></td><td>Kaydı kenara koyar (yeniden adlandırır, silmez); kaldırıcılar çalıştırır, böylece yeni bir kurulum yeniden kayıt kodu ister.</td></tr>
 </table>

@@ -89,7 +89,7 @@
 </ul>
 
 <h2>Restaurer une VM</h2>
-<p>Utilisez l'<a href="/restore">assistant de restauration</a> (<i>Machine virtuelle complète</i>) ou la page de la sauvegarde dans Activité. Choisissez :</p>
+<p>Utilisez l'<a href="/restore">assistant de restauration</a> (<i>VM ou conteneur complet</i>) ou la page de la sauvegarde dans Activité. Choisissez :</p>
 <ul>
   <li><b>En tant que nouvelle VM à côté de l'original :</b> une copie avec un nouveau nom, un nouvel UUID et de nouvelles adresses MAC. Le nom par défaut est celui de l'original suivi de <code>-restored-</code> et de la date. Les paramètres réseau de l'invité liés aux anciennes adresses MAC, comme netplan <code>match: macaddress</code> dans les images cloud, ne s'appliquent pas à la copie.</li>
   <li><b>À la place de la VM d'origine :</b> avec <i>l'arrêter et remplacer ses disques</i>, BackupZit :
@@ -114,14 +114,14 @@
 <p>L'agent répond en NFS sur le port 2049 (et l'enregistre auprès du rpcbind de la machine sur le port 111, ou répond lui-même sur le port 111) uniquement pour l'adresse de l'hôte ESXi ; ouvrez ces ports de l'hôte vers l'agent si un pare-feu se trouve entre les deux. Lorsque la dernière VM instantanée est terminée ou abandonnée, le datastore est supprimé et le serveur NFS s'arrête.</p>
 
 <h3>Fichiers individuels</h3>
-<p><b>Parcourir les fichiers</b> sur la page de la sauvegarde (ou <i>Fichiers d’une machine virtuelle</i> dans l'assistant de restauration) ouvre les disques de la VM. Vous pouvez parcourir NTFS, ext2/3/4, XFS et btrfs, y compris sur LVM, et télécharger des fichiers ou les restaurer sur n'importe quel agent.</p>
+<p><b>Parcourir les fichiers</b> sur la page de la sauvegarde (ou <i>Fichiers d’une VM ou d’un conteneur</i> dans l'assistant de restauration) ouvre les disques de la VM. Vous pouvez parcourir NTFS, ext2/3/4, XFS et btrfs, y compris sur LVM, et télécharger des fichiers ou les restaurer sur n'importe quel agent.</p>
 
 <h2>Ligne de commande</h2>
 <p>Ces commandes s'exécutent sur n'importe quel agent. Définissez le mot de passe ESXi dans <code>BACKUPZIT_VMWARE_PASSWORD</code> :</p>
 <pre>backupzit-agent vmware list    --host 192.168.1.20 [--user root]
-backupzit-agent vmware backup  --host … --repo … [--vmid N,N]
+backupzit-agent vmware backup  --host … --repo … [--vmid N,N] [--hot-add]
 backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NAME] [--datastore DS] [--overwrite] [--start] SNAPSHOT|latest</pre>
-<p><code>vmware list</code> affiche les empreintes du certificat et de la clé SSH de l'hôte. Passez-les avec <code>--thumbprint</code> et <code>--ssh-host-key</code> pour les épingler aussi en ligne de commande.</p>
+<p><code>vmware list</code> affiche les empreintes du certificat et de la clé SSH de l'hôte. Passez-les avec <code>--thumbprint</code> et <code>--ssh-host-key</code> pour les épingler aussi en ligne de commande. Avec <code>--hot-add</code>, <code>vmware backup</code> lit les disques des VM en cours d'exécution par la VM de cet agent au lieu de les copier sur le datastore (voir <a href="#hot-add">Hot-add</a>).</p>
 
 <h2>Pas encore inclus</h2>
 <ul>

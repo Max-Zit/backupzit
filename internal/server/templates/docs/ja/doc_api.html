@@ -5,10 +5,10 @@
 <h2>トークン</h2>
 <p><a href="/account#tokens">マイ アカウント → API トークン</a> でトークンを作成します。必要最小限のロールを付与してください — 監視には <b>閲覧者</b>、バックアップや復元テストも開始するなら <b>復元オペレーター</b>。トークンは一度だけ表示されます。すべてのリクエストで送信してください:</p>
 <pre>Authorization: Bearer bzt_...</pre>
-<p>トークンには有効期限を設定でき、所有者または管理者が失効させることができ（<a href="/users">ユーザー</a>）、所有者が無効化されると使えなくなります。トークンで行った操作は、トークン名とともに監査ログに記録されます。管理者が新しいパスワードを設定すると、所有者のトークンも失効します。 トークンの作成には、ユーザーの作成と同様に、パスワードまたは 2 要素コードが必要です（シングル サインオンのユーザーは 10 分以内のサインイン）。LDAP とシングル サインオンのユーザーのトークンは 365 日以内に期限切れにする必要があります。これらのアカウントは、トークンの使用時にディレクトリで確認されないためです。 0.62 以降、LDAP ユーザーのトークンは使用時にディレクトリでも確認されます（最大 15 分ごと）。ディレクトリで削除されたアカウント、またはどの BackupZit グループにも属さないアカウントのトークンは停止され、ディレクトリでのロールが下がればトークンも下がります。ディレクトリに接続できない間は、最後の応答が 1 日有効です。</p>
+<p>トークンには有効期限を設定でき、所有者または管理者が失効させることができ（<a href="/users">ユーザー</a>）、所有者が無効化されると使えなくなります。トークンで行った操作は、トークン名とともに監査ログに記録されます。管理者が新しいパスワードを設定すると、所有者のトークンも失効します。 トークンの作成には、ユーザーの作成と同様に、パスワードまたは 2 要素コードが必要です（シングル サインオンのユーザーは 10 分以内のサインイン）。LDAP とシングル サインオンのユーザーのトークンは 365 日以内に期限切れにする必要があります。シングル サインオンのアカウントは、トークンの使用時に ID プロバイダーで確認されません。 0.62 以降、LDAP ユーザーのトークンは使用時にディレクトリでも確認されます（最大 15 分ごと）。ディレクトリで削除されたアカウント、またはどの BackupZit グループにも属さないアカウントのトークンは停止され、ディレクトリでのロールが下がればトークンも下がります。ディレクトリに接続できない間は、最後の応答が 1 日有効です。</p>
 
 <h2>エンドポイント</h2>
-<p>すべての応答は JSON です。ベース URL: <code>https://&lt;コンソール&gt;:8443</code>。</p>
+<p>すべての応答は JSON です。ベース URL: <code>https://&lt;コンソール&gt;:8443</code>。<i>ポート 8443 はエージェント専用</i>（<a href="/docs/security#web-access">Web コンソールへのアクセス</a>を参照）がオンの場合、API（<code>/api/v1/metrics</code> と <code>openapi.json</code> を含む）は Web ポート（通常 443）でのみ応答します。<i>許可するアドレス</i>を設定している場合はそのアドレスにのみ応答するため、監視ホストもそこに追加してください。</p>
 <table>
   <tr><th>メソッドとパス</th><th>ロール</th><th>返す内容</th></tr>
   <tr><td><code>GET /api/v1/status</code></td><td>閲覧者</td><td>全体の状態: オンラインのエージェント、24 時間以内の失敗と警告、実行中の処理、未確認の不審なバックアップ、<code>"ok": true|false</code></td></tr>
@@ -17,7 +17,7 @@
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>復元オペレーター</td><td>ジョブを今すぐ開始: <code>{"run_id": 123}</code>（202）、すでに実行中なら 409</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>復元オペレーター</td><td>ジョブの最新バックアップの復元テストを開始</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>復元オペレーター</td><td>ジョブのバックアップがあるストレージのデータ確認を開始します。保存されたすべてのデータを読み取って検証します。<code>{"run_id": 123}</code> (202)。ジョブにまだバックアップがない場合や、そのストレージの確認がすでに待機中または実行中の場合は 409</td></tr>
-  <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>閲覧者</td><td>最近の実行、新しい順（既定 100、最大 1000）</td></tr>
+  <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>閲覧者</td><td>最近の実行、新しい順: ジョブまたはエージェントの最新の <code>limit</code> 件（1～1000、それ以外は 100）。<code>status</code> はその中からその状態の実行だけを残すため、<code>status=failed</code> はそれらのうち失敗した実行を返します</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>閲覧者</td><td>メッセージ、エラー、統計を含む 1 件の実行</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>閲覧者</td><td>期間の<a href="/docs/monitoring">レポート</a>: 合計、成功率、ジョブごとの詳細</td></tr>
   <tr><td><code>GET /api/v1/targets</code></td><td>閲覧者</td><td>ストレージ先（資格情報を除く）。<code>agents_only</code> はエージェントのみ到達可能なストレージを示します</td></tr>
@@ -28,10 +28,10 @@
   <tr><td><code>POST /api/v1/jobs/{id}/enable</code>, <code>/disable</code></td><td>バックアップ オペレーター</td><td>ジョブのスケジュールをオンまたはオフにします。4 つの目の承認がオンの場合、無効化はコンソールでのみ可能です（409）</td></tr>
   <tr><td><code>GET /api/v1/storage</code></td><td>閲覧者</td><td>ストレージ先ごとの使用容量、分かる場合は容量と空き容量、1 日あたりの増加量、満杯までの日数</td></tr>
   <tr><td><code>GET /api/v1/metrics</code></td><td>閲覧者</td><td>Prometheus テキスト形式のメトリクス（下記参照）</td></tr>
-  <tr><td><code>POST /api/v1/runs/{id}/restore</code></td><td>復元オペレーター</td><td>エージェントでバックアップのファイルを復元します。本文は <code>{"target": "D:/Restore"}</code> または <code>{"original": true}</code>、任意で <code>"paths"</code>、<code>"agent_id"</code>、<code>"verify": true</code>。<code>{"run_id": 125}</code> を返します</td></tr>
+  <tr><td><code>POST /api/v1/runs/{id}/restore</code></td><td>復元オペレーター</td><td>エージェントでバックアップのファイルを復元します。本文は <code>{"target": "D:/Restore"}</code> または <code>{"original": true}</code>、任意で <code>"paths"</code>、<code>"agent_id"</code>、<code>"verify": true</code>。<code>{"run_id": 125}</code> を返します。対象は、ファイル、NAS 共有、Microsoft 365、Linux システムのジョブのバックアップ、ファイル、NAS、Microsoft 365 のバックアップのコピー、および Proxmox コンテナーのファイルです。Microsoft 365 とコンテナーのファイルはフォルダーにのみ復元します。ディスク イメージ、VM、データベースはコンソールで復元します（409）</td></tr>
   <tr><td><code>GET /api/v1/openapi.json</code></td><td>トークン不要</td><td>この API の OpenAPI 3 仕様（ツールやクライアント生成用。リポジトリの <code>internal/server/openapi.json</code> にもあります）</td></tr>
 </table>
-<p>期間: <code>today</code>、<code>yesterday</code>、<code>last7</code>、<code>last30</code>、<code>last90</code>、<code>thisweek</code>、<code>lastweek</code>、<code>thismonth</code>、<code>lastmonth</code>、または <code>custom</code> と <code>from=2026-09-01&amp;to=2026-09-30</code>。</p>
+<p>期間: <code>today</code>、<code>yesterday</code>、<code>last7</code>、<code>last30</code>、<code>last90</code>、<code>thisweek</code>、<code>lastweek</code>、<code>thismonth</code>、<code>lastmonth</code>、または <code>custom</code> と <code>from=2026-09-01&amp;to=2026-09-30</code>。期間を指定しない場合、レポートは前日が対象です。</p>
 <p>エラーは <code>{"error": "..."}</code> を返し、ステータスは 400（不正なリクエスト）、401（トークンがない、無効、または期限切れ）、403（ロールの権限不足）、404（見つからない）、409（現在は実行できない: ジョブがすでに実行中、エージェントがこの要求には古すぎる、または 4 つの目の承認がオン）、429（そのアドレスからのトークンの失敗が多すぎる。ブロックが終わるまで待つ）、500（内部エラー。コンソールのログを参照）です。</p>
 
 <h2>例</h2>
@@ -45,11 +45,11 @@ if (-not $s.ok) { Write-Warning "BackupZit needs attention: $($s.failed_24h) fai
 <p><code>-k</code> / <code>-SkipCertificateCheck</code> は、信頼できるネットワークでコンソールの自己署名証明書を使う場合にのみ使用するか、監視ホストにコンソールの証明書をインストールしてください。</p>
 <h3>監視チェック</h3>
 <p>数分ごとに <code>/api/v1/status</code> をポーリングし、<code>ok</code> が false のときにアラートを出します。ジョブ単位のチェックには <code>/api/v1/jobs</code> を使い、<code>last_status</code> が <code>failed</code> のとき、または <code>last_finished</code> が想定より古いときにアラートを出します。</p>
-<p>過去 24 時間に失敗した実行がある、疑わしいバックアップが確認待ち、またはエージェントが不在とみなされる場合、<code>ok</code> は false です。<code>agents_missing</code> は、独自のしきい値 (既定は 15 分。常時稼働ではないコンピューターでは時間数、日数、またはなし。<a href="/docs/agents#missing">エージェント</a> を参照) より長く接続のないエージェントの数、<code>agents_online</code> は過去 3 分間に接続したエージェントの数です。各エージェントは <code>missing</code> と <code>missing_after_minutes</code> (0: 不在とみなさない) を返します。メトリクスでは、ラベル <code>always_on="false"</code> がこのようなしきい値を持つエージェントとリカバリー エージェントを示すため、<code>backupzit_agent_online{always_on="true"} == 0</code> はそれ以外のエージェントについてのみアラートを出します。このラベルは 0.64 で追加されました。更新後、これら 2 つのメトリクスは新しい時系列として続きます。</p>
+<p>過去 24 時間に失敗した実行（復元テスト、データ確認、接続テストを含むあらゆる種類）がある、疑わしいバックアップが確認待ち、またはエージェントが不在とみなされる場合、<code>ok</code> は false です。<code>agents_missing</code> は、独自のしきい値 (既定は 15 分。常時稼働ではないコンピューターでは時間数、日数、またはなし。<a href="/docs/agents#missing">エージェント</a> を参照) より長く接続のないエージェントの数、<code>agents_online</code> は過去 3 分間に接続したエージェントの数です。各エージェントは <code>missing</code> と <code>missing_after_minutes</code> (0: 不在とみなさない) を返します。メトリクスでは、ラベル <code>always_on="false"</code> がこのようなしきい値を持つエージェントとリカバリー エージェントを示すため、<code>backupzit_agent_online{always_on="true"} == 0</code> はそれ以外のエージェントについてのみアラートを出します。このラベルは 0.64 で追加されました。更新後、これら 2 つのメトリクスは新しい時系列として続きます。</p>
 <p>RPO を設定したジョブは <code>rpo_hours</code>、<code>rpo_met</code>、<code>last_good_backup</code> も返し、エージェントは <code>max_runs</code>（同時ジョブ数）を返します。メトリクス <code>backupzit_job_rpo_met</code> は RPO 内のジョブで 1、達成できなかったジョブで 0 です。</p>
 <p><code>retention_paused</code> は、疑わしいバックアップの後でジョブの保持が一時停止している間 <code>true</code> です (<a href="/docs/ransomware">ランサムウェア対策</a> を参照)。バックアップ コピー ジョブでは、ソース ジョブの保持が一時停止している間も <code>true</code> です。その間に終了し、何も削除しなかったバックアップのメッセージの末尾には <i>Retention paused after a suspicious backup</i> が付きます。</p>
 <h3>Prometheus と Grafana</h3>
-<p><code>/api/v1/metrics</code> は状態を Prometheus テキスト形式で返します: オンラインのエージェント、実行中のジョブ、過去 24 時間の失敗と警告、疑わしいバックアップ、さらにエージェント、ジョブ、ストレージ先ごとの <code>backupzit_agent_online</code>、<code>backupzit_job_last_status</code>（0 成功、1 警告、2 失敗）、<code>backupzit_job_last_success_timestamp_seconds</code>、<code>backupzit_storage_used_bytes</code>、<code>backupzit_storage_free_bytes</code>。閲覧者トークンを使うスクレイプ ジョブ:</p>
+<p><code>/api/v1/metrics</code> は状態を Prometheus テキスト形式で返します: オンラインのエージェント、実行中のジョブ、過去 24 時間の失敗と警告、疑わしいバックアップ、さらにエージェント、ジョブ、ストレージ先ごとの <code>backupzit_agent_online</code>、<code>backupzit_job_last_status</code>（0 成功、1 警告、2 失敗）、<code>backupzit_job_last_success_timestamp_seconds</code>、<code>backupzit_storage_used_bytes</code>、<code>backupzit_storage_free_bytes</code>。閲覧者トークンを使うスクレイプ ジョブ（<i>ポート 8443 はエージェント専用</i>の場合は、代わりに Web ポートのアドレスを使います）:</p>
 <pre>- job_name: backupzit
   scheme: https
   metrics_path: /api/v1/metrics
@@ -73,6 +73,6 @@ if (-not $s.ok) { Write-Warning "BackupZit needs attention: $($s.failed_24h) fai
   <tr><td><code>backupzit_storage_used_bytes</code></td><td><code>target_id</code>、<code>target</code></td><td>リポジトリが使用している容量</td></tr>
   <tr><td><code>backupzit_storage_free_bytes</code></td><td><code>target_id</code>、<code>target</code></td><td>空き容量（ストレージが報告する場合）</td></tr>
 </table>
-<p>たとえば <code>time() - backupzit_job_last_success_timestamp_seconds &gt; 2*86400</code>（2 日間正常なバックアップがない）のときに通知します。</p>
+<p>たとえば <code>time() - backupzit_job_last_success_timestamp_seconds &gt; 2*86400</code>（2 日間正常なバックアップがない）のときに通知します。ラベル <code>agent</code> は、<code>backupzit_agent_online</code> と <code>backupzit_agent_last_seen_timestamp_seconds</code> ではコンピューターが報告するホスト名、ジョブのメトリクスではエージェントの<i>コンソールに表示する名前</i>（設定されていない場合はホスト名）です。</p>
 {{template "docpager" .}}
 </article></div>{{end}}

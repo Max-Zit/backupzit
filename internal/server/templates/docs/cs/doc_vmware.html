@@ -89,7 +89,7 @@
 </ul>
 
 <h2>Obnova VM</h2>
-<p>Použijte <a href="/restore">průvodce obnovou</a> (<i>Celý virtuální počítač</i>) nebo stránku zálohy v Aktivita. Zvolte:</p>
+<p>Použijte <a href="/restore">průvodce obnovou</a> (<i>Celý VM nebo kontejner</i>) nebo stránku zálohy v Aktivita. Zvolte:</p>
 <ul>
   <li><b>Jako nový VM vedle originálu:</b> kopie s novým názvem, UUID a MAC adresami. Výchozí název je název originálu plus <code>-restored-</code> a datum. Síťová nastavení hosta vázaná na staré MAC adresy, například netplan <code>match: macaddress</code> v cloudových obrazech, se na kopii nevztahují.</li>
   <li><b>Místo původního VM:</b> s volbou <i>vypnout ho a nahradit jeho disky</i> BackupZit:
@@ -114,14 +114,14 @@
 <p>Agent odpovídá na NFS na portu 2049 (a registruje ho v rpcbind počítače na portu 111, nebo sám odpovídá na portu 111) jen pro adresu hostitele ESXi; pokud je mezi nimi firewall, otevřete tyto porty od hostitele k agentovi. Když se poslední okamžitý VM dokončí nebo zahodí, datastore se odstraní a server NFS se zastaví.</p>
 
 <h3>Jednotlivé soubory</h3>
-<p><b>Procházet soubory</b> na stránce zálohy (nebo <i>Soubory z virtuálního počítače</i> v průvodci obnovou) otevře disky VM. Procházet lze NTFS, ext2/3/4, XFS a btrfs, i na LVM, a soubory stáhnout nebo obnovit na libovolného agenta.</p>
+<p><b>Procházet soubory</b> na stránce zálohy (nebo <i>Soubory z VM nebo kontejneru</i> v průvodci obnovou) otevře disky VM. Procházet lze NTFS, ext2/3/4, XFS a btrfs, i na LVM, a soubory stáhnout nebo obnovit na libovolného agenta.</p>
 
 <h2>Příkazový řádek</h2>
 <p>Tyto příkazy běží na libovolném agentovi. Heslo ESXi nastavte v <code>BACKUPZIT_VMWARE_PASSWORD</code>:</p>
 <pre>backupzit-agent vmware list    --host 192.168.1.20 [--user root]
-backupzit-agent vmware backup  --host … --repo … [--vmid N,N]
+backupzit-agent vmware backup  --host … --repo … [--vmid N,N] [--hot-add]
 backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NAME] [--datastore DS] [--overwrite] [--start] SNAPSHOT|latest</pre>
-<p><code>vmware list</code> ukazuje otisky certifikátu a SSH klíče hostitele. Předejte je pomocí <code>--thumbprint</code> a <code>--ssh-host-key</code>, abyste je připnuli i na příkazovém řádku.</p>
+<p><code>vmware list</code> ukazuje otisky certifikátu a SSH klíče hostitele. Předejte je pomocí <code>--thumbprint</code> a <code>--ssh-host-key</code>, abyste je připnuli i na příkazovém řádku. S <code>--hot-add</code> čte <code>vmware backup</code> disky běžících VM přes vlastní VM tohoto agenta, místo aby je kopíroval na datastoru (viz <a href="#hot-add">Hot-add</a>).</p>
 
 <h2>Zatím nezahrnuto</h2>
 <ul>

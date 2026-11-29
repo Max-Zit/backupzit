@@ -89,7 +89,7 @@
 </ul>
 
 <h2>Restaurar uma VM</h2>
-<p>Use o <a href="/restore">assistente de restauração</a> (<i>Máquina virtual inteira</i>) ou a página do backup em Atividade. Escolha:</p>
+<p>Use o <a href="/restore">assistente de restauração</a> (<i>VM ou contêiner inteiro</i>) ou a página do backup em Atividade. Escolha:</p>
 <ul>
   <li><b>Como nova VM ao lado da original:</b> uma cópia com novo nome, UUID e endereços MAC. O nome padrão é o do original mais <code>-restored-</code> e a data. Configurações de rede do convidado vinculadas aos endereços MAC antigos, como netplan <code>match: macaddress</code> em imagens de nuvem, não se aplicam à cópia.</li>
   <li><b>No lugar da VM original:</b> com <i>desligá-la e substituir seus discos</i>, o BackupZit:
@@ -114,14 +114,14 @@
 <p>O agente responde NFS na porta 2049 (e o registra no rpcbind da máquina na porta 111, ou responde ele mesmo na porta 111) apenas para o endereço do host ESXi; abra essas portas do host para o agente se houver um firewall no meio. Quando a última VM instantânea é concluída ou descartada, o datastore é removido e o servidor NFS para.</p>
 
 <h3>Arquivos avulsos</h3>
-<p><b>Navegar pelos arquivos</b> na página do backup (ou <i>Arquivos de uma máquina virtual</i> no assistente de restauração) abre os discos da VM. Você pode navegar em NTFS, ext2/3/4, XFS e btrfs, também sobre LVM, e baixar arquivos ou restaurá-los em qualquer agente.</p>
+<p><b>Navegar pelos arquivos</b> na página do backup (ou <i>Arquivos de uma VM ou contêiner</i> no assistente de restauração) abre os discos da VM. Você pode navegar em NTFS, ext2/3/4, XFS e btrfs, também sobre LVM, e baixar arquivos ou restaurá-los em qualquer agente.</p>
 
 <h2>Linha de comando</h2>
 <p>Estes comandos rodam em qualquer agente. Defina a senha do ESXi em <code>BACKUPZIT_VMWARE_PASSWORD</code>:</p>
 <pre>backupzit-agent vmware list    --host 192.168.1.20 [--user root]
-backupzit-agent vmware backup  --host … --repo … [--vmid N,N]
+backupzit-agent vmware backup  --host … --repo … [--vmid N,N] [--hot-add]
 backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NAME] [--datastore DS] [--overwrite] [--start] SNAPSHOT|latest</pre>
-<p><code>vmware list</code> mostra as impressões digitais do certificado e da chave SSH do host. Passe-as com <code>--thumbprint</code> e <code>--ssh-host-key</code> para fixá-las também na linha de comando.</p>
+<p><code>vmware list</code> mostra as impressões digitais do certificado e da chave SSH do host. Passe-as com <code>--thumbprint</code> e <code>--ssh-host-key</code> para fixá-las também na linha de comando. Com <code>--hot-add</code>, <code>vmware backup</code> lê os discos das VMs em execução pela própria VM deste agente, em vez de copiá-los no datastore (veja <a href="#hot-add">Hot-add</a>).</p>
 
 <h2>Ainda não incluído</h2>
 <ul>

@@ -3,11 +3,11 @@
 <p class="lead">エージェントはコマンドラインから単独でも動作します。スクリプト、コンソールなしでの復元、緊急時に使えます。概要は引数なしで <code>backupzit-agent</code> を、コマンドのオプションは <code>backupzit-agent &lt;command&gt; -h</code> を実行してください。</p>
 
 <h2>リポジトリと資格情報</h2>
-<p>バックアップを読み書きするコマンドはすべて <code>--repo</code>（または <code>BACKUPZIT_REPO</code>）を受け取ります。<code>list</code>、<code>status</code>、<code>enroll</code>、<code>service</code>、<code>disks</code> は受け取りません。シークレットには環境変数を使うことをお勧めします。エージェントのリポジトリは <code>&lt;ストレージの場所&gt;/&lt;hostname&gt;_&lt;id&gt;</code> です。実行ページの <b>リポジトリ</b> フィールドか、復旧シートを参照してください。</p>
+<p>バックアップを読み書きするコマンドはすべて <code>--repo</code>（または <code>BACKUPZIT_REPO</code>）を受け取ります。<i>管理モード</i>のコマンド、Windows 回復ツール（<code>access-package create</code> を除く）、<code>disks</code>、<code>prepare-hardware</code>、<code>list</code> サブコマンドは受け取りません。シークレットには環境変数を使うことをお勧めします。エージェントのリポジトリは <code>&lt;ストレージの場所&gt;/&lt;hostname&gt;_&lt;id&gt;</code> です。実行ページの <b>リポジトリ</b> フィールドか、復旧シートを参照してください。</p>
 <table>
   <tr><th>場所</th><th>資格情報</th></tr>
   <tr><td><code>D:\Backups\pc1</code>, <code>/mnt/backup/pc1</code></td><td>—</td></tr>
-  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> または <code>--sftp-key file</code>、<code>--sftp-hostkey SHA256:…</code>（<code>BACKUPZIT_SFTP_HOSTKEY</code>）</td></tr>
+  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> または <code>--sftp-key file</code>（<code>BACKUPZIT_SFTP_KEY</code>）、<code>--sftp-hostkey SHA256:…</code>（<code>BACKUPZIT_SFTP_HOSTKEY</code>）</td></tr>
   <tr><td><code>s3://endpoint/bucket/prefix</code>（HTTP の場合は <code>?tls=false</code>）</td><td><code>BACKUPZIT_S3_ACCESS_KEY</code>、<code>BACKUPZIT_S3_SECRET_KEY</code>、<code>--s3-region</code>。<code>--s3-lock-days N</code> は Object Lock 付きで書き込みます</td></tr>
   <tr><td><code>smb://[domain;]user@host/share/path</code></td><td><code>BACKUPZIT_SMB_PASSWORD</code>、<code>--smb-domain</code></td></tr>
   <tr><td><code>azure://account/container/path</code>（ソブリン クラウド、Azure Stack、Azurite には <code>?endpoint=URL</code>）</td><td><code>BACKUPZIT_AZURE_KEY</code> または <code>BACKUPZIT_AZURE_SAS</code></td></tr>
@@ -21,7 +21,7 @@
 <table>
   <tr><th>コマンド</th><th>機能</th></tr>
   <tr><td><code>init</code></td><td>新しいリポジトリを作成します（パスワードを指定すると暗号化）。</td></tr>
-  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>ファイルとフォルダーをバックアップします。<code>--vss</code> はボリューム シャドウ コピーから読み取ります（Windows、管理者）。<code>--force</code> は変更のないファイルも含めすべて読み取ります。</td></tr>
+  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>ファイルとフォルダーをバックアップします。<code>--vss</code> はボリューム シャドウ コピー（Windows、管理者）または APFS ローカル スナップショット（macOS、root）から読み取ります。<code>--force</code> は変更のないファイルも含めすべて読み取ります。</td></tr>
   <tr><td><code>snapshots</code></td><td>スナップショットを時刻、ホスト、サイズ、パスとともに一覧表示します。</td></tr>
   <tr><td><code>ls SNAPSHOT|latest</code></td><td>スナップショット内のすべてのファイルを一覧表示します。</td></tr>
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>ファイルを DIR の下に復元します（元のフォルダー構造が再作成されます）。<code>--original</code> では代わりに元の場所に書き戻し、既存のファイルを上書きします。</td></tr>
@@ -49,7 +49,7 @@
   <tr><th>コマンド</th><th>機能</th></tr>
   <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>すべてのローカル ファイル システムとディスク レイアウトをバックアップします。<a href="/docs/linux-system">Linux システム バックアップ</a>を参照してください。</td></tr>
   <tr><td><code>system-show SNAPSHOT|latest</code></td><td>システム バックアップのディスク レイアウトを表示します。</td></tr>
-  <tr><td><code>system-restore --target DEVICE [--new-hardware] [--rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>空のディスク、論理ボリューム、またはイメージ ファイル上にシステムを再作成します。</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>空のディスク、論理ボリューム、またはイメージ ファイル上にシステムを再作成します。<code>--disk</code> は複数のディスクにまたがるシステムで、バックアップされたディスクを選びます（既定: システム ディスク）。<code>--new-hardware</code> は別のマシンに合わせて調整し（MAC アドレスに結び付いたネットワーク設定、initramfs）、<code>--rebuild-initramfs</code> は initramfs だけを再構築します（dracut）。</td></tr>
 </table>
 <h2>Windows: 異なるハードウェア</h2>
 <table>
@@ -70,7 +70,7 @@
 <table>
   <tr><th>コマンド</th><th>機能</th></tr>
   <tr><td><code>vmware list --host H [--user root]</code></td><td>ホストの VM、ライセンス モード、証明書と SSH キーのフィンガープリント、データストアを表示します。</td></tr>
-  <tr><td><code>vmware backup --host H [--vmid N,N]</code></td><td>スナップショットから VM（既定: すべて）をバックアップします。Changed Block Tracking では変更されたブロックのみ読み取ります。</td></tr>
+  <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>スナップショットから VM（既定: すべて）をバックアップします。Changed Block Tracking では変更されたブロックのみ読み取ります。<code>--hot-add</code> は、実行中の VM のディスクをデータストア上でコピーせず、このエージェント自身の VM を通して読み取ります（<a href="/docs/vmware#hot-add">ホットアド</a>を参照）。</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>VM をその場（既定）または <code>--new</code> で新しい VM として復元します。<code>--overwrite</code> は既存 VM のディスクを置き換え、古いものは名前を変えて保持します。<a href="/docs/vmware">VMware ESXi</a> を参照してください。</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td><code>/var/lib/backupzit/instant-esxi</code> から NFS 経由で ESXi ホストにインスタント VM を提供します（Linux。インスタント リカバリが systemd ユニット <code>backupzit-esxi-nfs</code> として起動）。</td></tr>
 </table>
@@ -128,7 +128,7 @@
   <tr><td><code>set-server https://address:8443</code></td><td>登録済みエージェントをコンソールの新しいアドレス（同じ証明書）に向けます。その後エージェント サービスを再起動してください。<a href="/docs/agents#new-address">エージェント</a>を参照してください。</td></tr>
   <tr><td><code>status</code></td><td>実行中のエージェントの処理内容とバックアップ ジョブを表示します（Windows のトレイ アイコンも同じ内容を表示します）。Mac では <code>full disk access: granted</code> または <code>denied</code> も表示し、通常のユーザーでも動作します。</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>エージェント サービスを管理します（インストーラーが行います）。Mac ではサービスは LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code> で、プログラムは <code>PATH</code> にない <code>/Library/BackupZit/bin/backupzit-agent</code> です。<a href="/docs/macos">macOS エージェント</a>を参照してください。</td></tr>
-  <tr><td><code>recovery</code></td><td>復旧モード。復旧 ISO が自動的に起動します。任意の Linux ライブ システムでは: <code>sudo backupzit-agent recovery --server URL --token CODE</code>。</td></tr>
+  <tr><td><code>recovery</code></td><td>復旧モード。復旧 ISO が自動的に起動します。任意の Linux ライブ システムでは: <code>sudo backupzit-agent recovery --server URL --token CODE</code>。<code>--fingerprint SHA256:…</code> でコンソールの証明書をピン留めします。指定しない場合、エージェントはコンソールが提示したフィンガープリントを表示し、コンソールに表示されているものと一致するか確認を求めます。</td></tr>
   <tr><td><code>version</code></td><td>バージョンを表示します。</td></tr>
   <tr><td><code>forget</code></td><td>登録を退避します（削除せず名前を変更）。アンインストーラーが実行するため、新しいインストールでは再び登録コードを求められます。</td></tr>
 </table>
