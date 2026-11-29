@@ -21,6 +21,7 @@
   <li><b>Dejar el disco sin conexión después</b>: márquelo cuando el disco original esté en la misma máquina, para que Windows no cambie los identificadores de disco de la copia.</li>
 </ul>
 <p>Se admiten discos GPT y MBR, y arranque EFI y BIOS. La disposición de particiones y los identificadores se recrean, así que el disco restaurado arranca como antes.</p>
+<p id="bitlocker"><b>BitLocker.</b> Un volumen BitLocker se lee desbloqueado desde la instantánea VSS, por lo que la imagen lo contiene sin cifrar y la partición restaurada no está cifrada. La copia registra qué particiones eran volúmenes BitLocker: el resultado de la restauración las indica, y también el <a href="/docs/restore#recovery-iso">programa de recuperación</a> antes y después de escribir (para copias de agentes antiguos muestra una nota general). Después, vuelva a activar BitLocker en Windows y guarde la nueva clave de recuperación. Un volumen que no se pudo leer mediante VSS se copia tal como está en el disco, cifrado: conserva BitLocker, solo se puede mover, no cambiar de tamaño, y necesita su clave de recuperación tras la restauración.</p>
 
 <h2>Recuperación bare-metal con la ISO de recuperación</h2>
 <ol>

@@ -264,6 +264,12 @@ func imagePartition(ctx context.Context, r *repo.Repository, disk *os.File, p Pa
 		}
 	}
 	if volH != 0 {
+		// The shadow copy of a BitLocker volume reads unencrypted, so the
+		// restored partition is not encrypted; the snapshot says so for
+		// the recovery program (#31). Not known when the disk cannot be read.
+		if on, err := bitLockerOnDisk(io.NewSectionReader(disk, int64(p.Offset), int64(p.Length))); err == nil { // #nosec G115 -- offset and length of a partition
+			pi.BitLocker = &on
+		}
 		_, _ = ioctl(volH, fsctlAllowExtendedDasdIO, nil, 0)
 		f := os.NewFile(uintptr(volH), "volume")
 		defer f.Close()

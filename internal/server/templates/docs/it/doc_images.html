@@ -21,6 +21,7 @@
   <li><b>Lascia poi il disco offline</b> — selezionalo quando il disco originale è nella stessa macchina, così Windows non cambia gli ID disco della copia.</li>
 </ul>
 <p>Sono supportati dischi GPT e MBR, avvio EFI e BIOS. Il layout delle partizioni e gli ID vengono ricreati, quindi il disco ripristinato si avvia come prima.</p>
+<p id="bitlocker"><b>BitLocker.</b> Un volume BitLocker viene letto sbloccato dallo snapshot VSS, quindi l’immagine lo contiene non cifrato e la partizione ripristinata non è cifrata. Il backup registra quali partizioni erano volumi BitLocker: il risultato del ripristino le indica, e così il <a href="/docs/restore#recovery-iso">programma di ripristino</a> prima e dopo la scrittura (per i backup di agent meno recenti mostra una nota generale). Riattiva poi BitLocker in Windows e conserva la nuova chiave di ripristino. Un volume che non è stato possibile leggere tramite VSS viene salvato così com’è sul disco, cifrato: mantiene BitLocker, può solo essere spostato, non ridimensionato, e dopo il ripristino richiede la sua chiave di ripristino.</p>
 
 <h2>Ripristino bare-metal con la ISO di ripristino</h2>
 <ol>

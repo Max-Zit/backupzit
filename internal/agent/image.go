@@ -9,6 +9,7 @@ import (
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/imaging"
+	"github.com/max-zit/backupzit/internal/recovery"
 	"github.com/max-zit/backupzit/internal/runinfo"
 )
 
@@ -99,6 +100,15 @@ func (a *Agent) imageRestore(ctx context.Context, run api.Run) api.RunResult {
 		msg += " (left offline)"
 	}
 	res := api.RunResult{Status: api.StatusSuccess, Stats: stats, Message: msg}
+	// BitLocker volumes backed up through a shadow copy are restored
+	// unencrypted (#31).
+	if run.ImageIndex >= 0 && run.ImageIndex < len(sn.Images) {
+		on, _ := recovery.BitLockerOrigin(&sn.Images[run.ImageIndex], nil)
+		for _, n := range on {
+			res.Status = api.StatusWarning
+			res.Errors = append(res.Errors, fmt.Sprintf(recovery.WarnBitLockerOff, n))
+		}
+	}
 	if run.NewHardware && !run.KeepOffline {
 		dirs := imaging.RecoveryDriverDirs()
 		for _, d := range strings.Split(run.DriverPath, ";") {

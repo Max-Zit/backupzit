@@ -21,6 +21,7 @@
   <li><b>Diski sonra çevrimdışı bırak</b> — orijinal disk aynı makinedeyse işaretleyin, böylece Windows kopyanın disk kimliklerini değiştirmez.</li>
 </ul>
 <p>GPT ve MBR diskler, EFI ve BIOS önyükleme desteklenir. Bölüm düzeni ve kimlikler yeniden oluşturulur, böylece geri yüklenen disk önceki gibi önyüklenir.</p>
+<p id="bitlocker"><b>BitLocker.</b> Bir BitLocker birimi VSS anlık görüntüsünden kilidi açık olarak okunur; bu yüzden imaj onu şifresiz içerir ve geri yüklenen bölüm şifreli değildir. Yedek, hangi bölümlerin BitLocker birimi olduğunu kaydeder: geri yükleme sonucu bunları belirtir, <a href="/docs/restore#recovery-iso">kurtarma programı</a> da yazmadan önce ve sonra gösterir (eski agent’ların yedeklerinde genel bir not gösterir). Ardından BitLocker’ı Windows’ta yeniden açın ve yeni kurtarma anahtarını saklayın. VSS üzerinden okunamayan bir birim diskte olduğu gibi, yani şifreli yedeklenir: BitLocker’ı korur, yalnızca taşınabilir, boyutu değiştirilemez ve geri yüklemeden sonra kurtarma anahtarı gerekir.</p>
 
 <h2>Kurtarma ISO'su ile çıplak donanıma kurtarma</h2>
 <ol>

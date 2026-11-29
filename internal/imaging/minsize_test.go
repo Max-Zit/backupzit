@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -259,5 +260,38 @@ func TestShrinkLimitsOfAnUncleanVolumeSayWhy(t *testing.T) {
 		if lim.MinSize <= u.MinSize || lim.MinSize > length {
 			t.Errorf("%s: minimum %d, want the size of the volume (used area ends at %d, partition %d)", source, lim.MinSize, u.MinSize, length)
 		}
+	}
+}
+
+// sectorDisk is a raw disk: it reads only whole 4096 byte sectors, as a
+// disk with 4K sectors does.
+type sectorDisk struct{ b []byte }
+
+func (d sectorDisk) ReadAt(p []byte, off int64) (int, error) {
+	if len(p)%4096 != 0 || off%4096 != 0 {
+		return 0, errors.New("the parameter is incorrect")
+	}
+	return bytes.NewReader(d.b).ReadAt(p, off)
+}
+
+// A BitLocker volume read through a shadow copy reads as NTFS; the disk
+// under it still starts with the BitLocker header, which the backup
+// records (#31).
+func TestBitLockerOnDisk(t *testing.T) {
+	disk := make([]byte, 3<<20)
+	fve := bootSector(512, 8, 1000)
+	copy(fve[3:], "-FVE-FS-")
+	copy(disk[1<<20:], fve)
+	copy(disk[2<<20:], bootSector(512, 8, 1000))
+	on, err := bitLockerOnDisk(io.NewSectionReader(sectorDisk{disk}, 1<<20, 1<<20))
+	if err != nil || !on {
+		t.Errorf("BitLocker volume: %v, %v", on, err)
+	}
+	on, err = bitLockerOnDisk(io.NewSectionReader(sectorDisk{disk}, 2<<20, 1<<20))
+	if err != nil || on {
+		t.Errorf("NTFS volume: %v, %v", on, err)
+	}
+	if _, err := bitLockerOnDisk(io.NewSectionReader(sectorDisk{disk}, 3<<20, 1<<20)); err == nil {
+		t.Error("a read past the disk: no error")
 	}
 }

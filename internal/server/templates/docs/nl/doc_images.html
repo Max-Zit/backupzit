@@ -21,6 +21,7 @@
   <li><b>Schijf daarna offline laten</b> — vink dit aan als de originele schijf in dezelfde machine zit, zodat Windows de schijf-ID's van de kopie niet wijzigt.</li>
 </ul>
 <p>GPT- en MBR-schijven, EFI- en BIOS-opstart worden ondersteund. De partitie-indeling en ID's worden opnieuw gemaakt, zodat de herstelde schijf opstart zoals voorheen.</p>
+<p id="bitlocker"><b>BitLocker.</b> Een BitLocker-volume wordt ontgrendeld uit de VSS-snapshot gelezen, dus de image bevat het onversleuteld en de herstelde partitie is niet versleuteld. De back-up legt vast welke partities BitLocker-volumes waren: het resultaat van het herstel noemt ze, en het <a href="/docs/restore#recovery-iso">herstelprogramma</a> ook, voor en na het schrijven (bij back-ups van oudere agents toont het een algemene opmerking). Schakel BitLocker daarna in Windows weer in en bewaar de nieuwe herstelsleutel. Een volume dat niet via VSS gelezen kon worden, wordt geback-upt zoals het op de schijf staat, versleuteld: het houdt BitLocker, kan alleen worden verplaatst, niet van grootte veranderd, en heeft na het herstel zijn herstelsleutel nodig.</p>
 
 <h2>Bare-metal-herstel met de herstel-ISO</h2>
 <ol>

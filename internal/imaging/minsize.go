@@ -1,6 +1,7 @@
 package imaging
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -246,4 +247,16 @@ func HasWindows(ctx context.Context, r *repo.Repository, p *repo.PartitionImage)
 	}
 	_, err = v.Stat(`\Windows\System32\config\SYSTEM`)
 	return err == nil
+}
+
+// bitLockerOnDisk tells whether a partition, read raw from the disk, is a
+// BitLocker volume. Its first sector keeps the BitLocker header while the
+// volume is unlocked, also when its protection is suspended; a shadow copy
+// of it reads as the file system. The disk is read in whole sectors.
+func bitLockerOnDisk(part io.ReaderAt) (bool, error) {
+	sec := make([]byte, 4096)
+	if _, err := part.ReadAt(sec, 0); err != nil {
+		return false, err
+	}
+	return IsBitLockerRaw(bytes.NewReader(sec)), nil
 }
