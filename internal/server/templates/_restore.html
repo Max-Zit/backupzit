@@ -6,7 +6,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
 <form method="post" action="/runs/{{.Data.Run.ID}}/restore" class="stack">
   {{template "restore_back" .}}
   <label>{{T "Restore on agent"}}
-    <select name="agent_id">{{range .Data.Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.Run.AgentID}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+    <select name="agent_id">{{range .Data.Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.RestoreAgent}}selected{{end}}>{{.Label}}</option>{{end}}</select>
   </label>
   <label class="check"><input type="radio" name="mode" value="folder" checked> {{T "Restore into a folder"}}</label>
   <label>{{T "Folder"}} <small>{{T "the original path structure is recreated below it, e.g. D:\\Restore\\C\\Users\\..."}}</small><input name="target" placeholder="{{T "C:\\Restore"}}"></label>
@@ -103,7 +103,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
       <select name="vmid">{{range .Data.VM.Guests}}<option value="{{.VMID}}" {{if eq .VMID $.Data.SelectedVMID}}selected{{end}}>{{.Name}}</option>{{end}}</select>
     </label>
     <label>{{T "Restore on Hyper-V host"}}
-      <select name="agent_id">{{range .Data.VMAgents}}<option value="{{.ID}}" {{if eq .ID $.Data.Run.AgentID}}selected{{end}}>{{.Inv.Node}}</option>{{end}}</select>
+      <select name="agent_id">{{range .Data.VMAgents}}<option value="{{.ID}}" {{if eq .ID $.Data.RestoreAgent}}selected{{end}}>{{.Inv.Node}}</option>{{end}}</select>
     </label>
   </div>
   <label class="check"><input type="radio" name="id_mode" value="next" checked> {{T "As a new VM next to the original"}} <small>{{T "new name (default: original name + \"restored\" and the date) and new MAC addresses"}}</small></label>
@@ -129,7 +129,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
       <select name="vmid">{{with .Data.VM.VMs}}<optgroup label="{{T "Virtual machines (QEMU)"}}">{{range .}}<option value="{{.VMID}}" data-type="qemu" {{if eq .VMID $.Data.SelectedVMID}}selected{{end}}>{{.VMID}} — {{.Name}}</option>{{end}}</optgroup>{{end}}{{with .Data.VM.Containers}}<optgroup label="{{T "Containers (LXC)"}}">{{range .}}<option value="{{.VMID}}" data-type="lxc" {{if .Files}}data-files{{end}} {{if eq .VMID $.Data.SelectedVMID}}selected{{end}}>{{.VMID}} — {{.Name}}</option>{{end}}</optgroup>{{end}}</select>
     </label>
     <label>{{T "Restore on Proxmox node"}}
-      <select name="agent_id">{{range .Data.VMAgents}}<option value="{{.ID}}" {{if eq .ID $.Data.Run.AgentID}}selected{{end}}>{{.Inv.Node}}{{if ne .Inv.Node .Hostname}} ({{.Hostname}}){{end}}</option>{{end}}</select>
+      <select name="agent_id">{{range .Data.VMAgents}}<option value="{{.ID}}" {{if eq .ID $.Data.RestoreAgent}}selected{{end}}>{{.Inv.Node}}{{if ne .Inv.Node .Hostname}} ({{.Hostname}}){{end}}</option>{{end}}</select>
     </label>
   </div>
   <label class="check"><input type="radio" name="id_mode" value="next" checked> {{T "As a new guest with the next free ID"}} <small>{{T "the original keeps running; network cards get new MAC addresses"}}</small></label>
@@ -159,7 +159,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
   {{template "restore_back" .}}
   <input type="hidden" name="kind" value="image">
   <label>{{T "Restore on agent"}}
-    <select name="agent_id" id="restore_agent">{{range .Data.Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.Run.AgentID}}selected{{end}}>{{.Label}}{{if .Recovery}} {{T "(recovery)"}}{{end}}</option>{{end}}</select>
+    <select name="agent_id" id="restore_agent">{{range .Data.Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.RestoreAgent}}selected{{end}}>{{.Label}}{{if .Recovery}} {{T "(recovery)"}}{{end}}</option>{{end}}</select>
   </label>
   {{if gt (len .Data.Image) 1}}
   <label>{{T "Disk of the backup"}} <small>{{T "this backup holds several disks; restore them one by one, each onto its own disk"}}</small>
@@ -186,7 +186,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
       <select name="database">{{range $d.SQLPoints}}<option value="{{.Name}}" {{if eq .Name $d.SelectedDB}}selected{{end}}>{{if eq .Name "(cluster)"}}{{T "Whole PostgreSQL cluster — as a separate instance on a free port"}}{{else}}{{.Name}}{{end}}</option>{{end}}</select>
     </label>
     <label>{{T "Restore on"}}
-      <select name="agent_id">{{range $d.WindowsAgents}}<option value="{{.ID}}" {{if eq .ID $d.Run.AgentID}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+      <select name="agent_id">{{range $d.WindowsAgents}}<option value="{{.ID}}" {{if eq .ID $d.RestoreAgent}}selected{{end}}>{{.Label}}</option>{{end}}</select>
     </label>
     {{if ne $d.SQL.Engine "mysql"}}<label>{{if eq $d.SQL.Engine "postgres"}}{{T "Port"}} <small>{{T "of the PostgreSQL server to restore into; empty: 5432"}}</small>{{else}}{{T "Instance"}} <small>{{T "empty: default instance"}}</small>{{end}}<input name="instance" value="{{$d.SQLInstance}}"></label>{{end}}
   </div>

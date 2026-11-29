@@ -117,6 +117,10 @@ type JobOptions struct {
 	// warning; api.VSSRequired fails the backup instead; api.VSSDisabled
 	// reads without a snapshot and without a warning. Needs agent 0.64.
 	VSSMode string `json:"vss_mode,omitempty"`
+	// CopyAgentID: the agent that runs a copy job (#82); 0 is the agent of
+	// the source job, as before 0.64. Another agent gets the source
+	// storage's credentials and recovery key for each run.
+	CopyAgentID int64 `json:"copy_agent,omitempty"`
 }
 
 func (o JobOptions) Validate() error {
@@ -236,13 +240,23 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) error {
 	}
 	if j.Kind == JobCopy {
 		j.Options.PreCommand, j.Options.PostCommand = "", ""
+		// On network storage the copies stay in the same repository (one
+		// per source), so another agent can take over; on a disk of the
+		// agent's computer it cannot (#82).
+		if j.Options.CopyAgentID != old.Options.CopyAgentID {
+			if why := s.copyAgentFixed(ctx, old); why != "" {
+				return errors.New(why)
+			}
+		}
 	}
 	if err := s.checkJob(ctx, &j); err != nil {
 		return err
 	}
+	// A copy job's agent follows its options (#82); other jobs keep theirs.
 	_, err = s.db.Exec(ctx, `UPDATE jobs SET name=$2, paths=$3, excludes=$4, schedule=$5, retention=$6, options=$7,
+		agent_id=CASE WHEN kind='copy' THEN $8 ELSE agent_id END,
 		last_scheduled_at=CASE WHEN schedule IS DISTINCT FROM $5 THEN now() ELSE last_scheduled_at END WHERE id=$1`,
-		j.ID, j.Name, j.Paths, j.Excludes, j.Schedule, j.Retention, j.Options)
+		j.ID, j.Name, j.Paths, j.Excludes, j.Schedule, j.Retention, j.Options, j.AgentID)
 	return err
 }
 
@@ -274,6 +288,10 @@ type jobForm struct {
 	// Windows: an edited files job of a Windows agent, or a files job for
 	// several agents that may include Windows ones (the VSS choice, #90).
 	Windows bool
+	// CopyAgents are the agents that can run a copy job (#82);
+	// CopyAgentFixed says why an edited copy job keeps its agent.
+	CopyAgents     []Agent
+	CopyAgentFixed string
 }
 
 // newJobForm prepares the form for job j (a new job: defaults).
@@ -366,6 +384,11 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 	// Only files jobs of Windows agents show the choice; other forms keep
 	// Automatic.
 	o.VSSMode = r.FormValue("vss_mode")
+	// The agent that copies (copy jobs); a form without the field keeps it.
+	o.CopyAgentID = old.CopyAgentID
+	if _, ok := r.Form["copy_agent"]; ok {
+		o.CopyAgentID = formID(r, "copy_agent")
+	}
 	if r.FormValue("replicate") == "on" {
 		o.ReplicaAgentID, o.ReplicaStorage = formID(r, "replica_agent"), r.FormValue("replica_storage")
 	}
@@ -498,7 +521,11 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 		redirectErr(w, r, back+"/edit", err)
 		return
 	}
-	s.audit(r, "job.update", "#%d %s%s", id, j.Name, commandsAudit(old.Options, j.Options))
+	copyNote := ""
+	if saved, err := s.store.GetJob(r.Context(), id); err == nil {
+		copyNote = s.store.copyAgentAudit(r.Context(), &old, saved)
+	}
+	s.audit(r, "job.update", "#%d %s%s%s", id, j.Name, commandsAudit(old.Options, j.Options), copyNote)
 	if held && s.needsApproval(w, r, back, "job.update", id, j.Name, change) {
 		return
 	}
@@ -551,6 +578,16 @@ func (s *Server) jobForm(r *http.Request, j Job, edit bool, agents []Agent) jobF
 			if a.ID == j.AgentID && agentPlatform(a) == GroupWindows {
 				f.Windows = true
 			}
+		}
+	}
+	if !edit || j.Kind == JobCopy {
+		for _, a := range agents {
+			if !a.Recovery {
+				f.CopyAgents = append(f.CopyAgents, a)
+			}
+		}
+		if edit {
+			f.CopyAgentFixed = s.store.copyAgentFixed(r.Context(), j)
 		}
 	}
 	if jobs, err := s.store.ListJobs(r.Context()); err == nil {

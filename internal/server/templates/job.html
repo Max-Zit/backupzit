@@ -19,7 +19,7 @@
 </div>
 <div class="panel">
   <dl class="kv">
-    {{if .VMwareHostName}}<dt>{{T "VMware host"}}</dt><dd>{{deref .VMwareHostName}} <span class="muted">{{T "(ESXi; disks read and written by the proxy agent"}} {{.Hostname}})</span></dd>{{else}}<dt>{{T "Agent"}}</dt><dd>{{.Hostname}}</dd>{{end}}
+    {{if .VMwareHostName}}<dt>{{T "VMware host"}}</dt><dd>{{deref .VMwareHostName}} <span class="muted">{{T "(ESXi; disks read and written by the proxy agent"}} {{.Hostname}})</span></dd>{{else if eq .Kind "copy"}}<dt>{{T "Agent that copies"}}</dt><dd>{{.Hostname}}{{if not .Options.CopyAgentID}} <span class="muted">{{T "(the agent of the source job)"}}</span>{{end}}</dd>{{else}}<dt>{{T "Agent"}}</dt><dd>{{.Hostname}}</dd>{{end}}
     <dt>{{T "Storage"}}</dt><dd>{{.TargetName}}</dd>
     {{if eq .Kind "copy"}}
     <dt>{{T "Copies"}}</dt><dd>{{T "backups of"}} <a href="/jobs/{{.SourceJobID}}">{{deref .SourceJobName}}</a></dd>

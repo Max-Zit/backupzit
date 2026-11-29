@@ -24,9 +24,10 @@
     {{if not $.Data.Guests}}<p class="muted">{{T "The host has not reported its VMs yet."}}</p>{{end}}</div>
     {{else if eq .Kind "image"}}
     <p class="muted small">{{T "The disk and partitions of an image job cannot be changed; create a new job for another disk."}}</p>
+    {{else if eq .Kind "copy"}}{{template "copy_agent" $.Data.Form}}
     {{end}}
     {{template "job_common" $.Data.Form}}
-    <p class="muted small">{{T "The agent and the storage cannot be changed: backups stay where they are. To move a job, create a new one (and a copy job to bring older backups along)."}}</p>
+    {{if eq .Kind "copy"}}<p class="muted small">{{T "The source job and the storage cannot be changed: the copies stay where they are."}}</p>{{else}}<p class="muted small">{{T "The agent and the storage cannot be changed: backups stay where they are. To move a job, create a new one (and a copy job to bring older backups along)."}}</p>{{end}}
     <div class="actions"><button>{{T "Save changes"}}</button> <a class="btn secondary-link" href="/jobs/{{.ID}}">{{T "Cancel"}}</a></div>
   </form>
 </div>

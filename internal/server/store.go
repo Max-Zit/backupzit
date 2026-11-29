@@ -616,7 +616,9 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 		if src.TargetID == j.TargetID {
 			return errors.New("the copy must go to a different storage target than the source job")
 		}
-		j.AgentID = src.AgentID
+		if err := s.setCopyAgent(ctx, j, src); err != nil {
+			return err
+		}
 		j.Paths, j.ImageDisk, j.ImagePartitions = []string{}, nil, nil
 	default:
 		return fmt.Errorf("unknown job kind %q", j.Kind)
@@ -660,6 +662,9 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 	}
 	if j.Kind != JobSQL {
 		j.Options.SQLInstance, j.Options.SQLSystem, j.Options.SQLLogMinutes = "", false, 0
+	}
+	if j.Kind != JobCopy {
+		j.Options.CopyAgentID = 0
 	}
 	if j.Kind != JobM365 {
 		j.Options.clearM365()

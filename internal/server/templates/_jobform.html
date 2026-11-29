@@ -226,3 +226,11 @@
 </div>
 {{end}}
 {{define "userfolders"}}<p class="small muted userfolders">{{T "For every user of the computer:"}} <button type="button" class="link" data-userpath="{users}/Desktop">{{T "Desktop"}}</button> · <button type="button" class="link" data-userpath="{users}/Documents">{{T "Documents"}}</button> · <button type="button" class="link" data-userpath="{users}/Downloads">{{T "Downloads"}}</button> · <button type="button" class="link" data-userpath="{users}/Pictures">{{T "Pictures"}}</button> · <button type="button" class="link" data-userpath="{users}">{{T "Whole user profile"}}</button> · <a href="/docs/jobs#users">{{T "help"}}</a></p>{{end}}
+{{/* The agent that runs a copy job (#82); the dot is a jobForm. */}}
+{{define "copy_agent"}}{{$c := .J.Options.CopyAgentID}}
+<label>{{T "Agent that copies"}}
+  {{if .CopyAgentFixed}}<span>{{if $c}}{{.J.Hostname}}{{else}}{{T "The agent of the source job (default)"}}{{end}}</span> <small>{{T .CopyAgentFixed}}</small>
+  {{else}}<select name="copy_agent"><option value="0" {{if not $c}}selected{{end}}>{{T "The agent of the source job (default)"}}</option>{{range .CopyAgents}}<option value="{{.ID}}" {{if eq .ID $c}}selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
+</label>
+<p class="callout warn small">{{T "Another agent copies with the credentials of the source job's storage and its recovery key: it can then read, and where the storage allows it change, everything on that storage that the source job's agent can. Choose only an agent you trust as much as the source computer, for example the agent on the BackupZit server, so that a copy between two disks of the server stays on the server. It must reach both storages; a local or USB disk as destination is a disk of the agent that copies. The choice is recorded in the audit log."}} <a href="/docs/jobs#copy-agent">{{T "help"}}</a></p>
+{{end}}

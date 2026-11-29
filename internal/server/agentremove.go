@@ -111,7 +111,9 @@ func (s *Store) softRemoveAgent(ctx context.Context, id int64) ([]int64, error) 
 		return nil, err
 	}
 	for _, q := range []string{
-		`UPDATE runs r SET job_name=j.name FROM jobs j WHERE r.job_id=j.id AND r.agent_id=$1`,
+		// Copy jobs of its jobs go too (also when another agent copies, #82).
+		`UPDATE runs r SET job_name=j.name FROM jobs j WHERE r.job_id=j.id AND (r.agent_id=$1 OR j.agent_id=$1
+			OR j.source_job_id IN (SELECT id FROM jobs WHERE agent_id=$1))`,
 		`DELETE FROM runs WHERE agent_id=$1 AND status='queued'`,
 		`UPDATE vmware_hosts SET proxy_agent_id=NULL WHERE proxy_agent_id=$1`,
 		`DELETE FROM jobs WHERE agent_id=$1`,
@@ -123,6 +125,16 @@ func (s *Store) softRemoveAgent(ctx context.Context, id int64) ([]int64, error) 
 		}
 	}
 	return ended, tx.Commit(ctx)
+}
+
+// hasCopyPoints tells whether the agent made copies (copy jobs) that are
+// still restore points: removing it must not take them out of the console,
+// as the copies on the other storage are kept.
+func (s *Store) hasCopyPoints(ctx context.Context, agentID int64) bool {
+	var ok bool
+	_ = s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE agent_id=$1 AND kind='copy'
+		AND status IN ('success','warning') AND snapshot_id<>'' AND NOT expired)`, agentID).Scan(&ok)
+	return ok
 }
 
 // hasConnectionParts tells whether the agent backed up parts of a split
@@ -304,6 +316,9 @@ type agentRemoveData struct {
 	// SharedWith are the other agents with restore points in its repositories:
 	// deleting its backups deletes theirs the same way (HIGH 3).
 	SharedWith []string
+	// CopyJobs are the copy jobs deleted with the agent although another
+	// agent copies for them or they copy another agent's backups (#82).
+	CopyJobs []string
 }
 
 func (s *Server) handleAgentRemovePage(w http.ResponseWriter, r *http.Request, user string) {
@@ -321,9 +336,16 @@ func (s *Server) handleAgentRemovePage(w http.ResponseWriter, r *http.Request, u
 	d := agentRemoveData{Agent: a, Repos: repos, CanUninstall: canUninstall(a)}
 	_, _, _, d.Pending = s.store.agentRemoval(r.Context(), id)
 	if jobs, err := s.store.ListJobs(r.Context()); err == nil {
+		agentOf := map[int64]int64{}
+		for _, j := range jobs {
+			agentOf[j.ID] = j.AgentID
+		}
 		for _, j := range jobs {
 			if j.AgentID == id && (j.Kind == JobVM || j.Kind == JobM365 || j.Kind == JobNAS) {
 				d.ProxyJobs = append(d.ProxyJobs, j.Name)
+			}
+			if j.Kind == JobCopy && j.SourceJobID != nil && (j.AgentID == id) != (agentOf[*j.SourceJobID] == id) {
+				d.CopyJobs = append(d.CopyJobs, j.Name)
 			}
 		}
 	}
@@ -455,7 +477,9 @@ func (s *Server) completeAgentRemoval(ctx context.Context, a Agent, backups, by,
 	// The parts a further VMware proxy backed up belong to the connection
 	// and stay restorable: such an agent is always kept as history (runs
 	// go with the agent row).
-	if (backups == removeAllBackups || len(repos) == 0) && !s.store.hasConnectionParts(ctx, a.ID) {
+	// Copies it made for copy jobs are kept too, also when it copied for
+	// another agent's job (#82): it stays as their history as well.
+	if (backups == removeAllBackups || len(repos) == 0) && !s.store.hasConnectionParts(ctx, a.ID) && !s.store.hasCopyPoints(ctx, a.ID) {
 		err = s.store.DeleteAgent(ctx, a.ID)
 	} else {
 		var ended []int64

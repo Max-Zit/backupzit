@@ -28,7 +28,7 @@
     {{range .Data.Jobs}}{{$c := index $.Data.Coverage .ID}}
     <tr data-kind="{{.Kind}}{{if .LastStatus}}{{if eq (deref .LastStatus) "failed"}} failed{{end}}{{end}}">
       <td><a href="/jobs/{{.ID}}" class="strong">{{.Name}}</a>{{if not .Enabled}} <span class="badge">{{T "disabled"}}</span>{{end}}<br><span class="badge kind-badge kind-{{.Kind}}">{{jobkind .Kind}}</span>{{if .GroupID}} <a class="badge info-badge" href="/job-groups/{{derefID .GroupID}}" title="{{T "Part of the job for several agents"}}">{{T "several agents"}}</a>{{end}}</td>
-      <td class="nowrap">{{if .VMwareHostName}}{{deref .VMwareHostName}} <span class="muted small">{{T "ESXi, via"}} {{.Hostname}}</span>{{else}}{{.Hostname}}{{end}}</td>
+      <td class="nowrap">{{if .VMwareHostName}}{{deref .VMwareHostName}} <span class="muted small">{{T "ESXi, via"}} {{.Hostname}}</span>{{else}}{{.Hostname}}{{if and (eq .Kind "copy") .Options.CopyAgentID}} <span class="muted small">{{T "(copies)"}}</span>{{end}}{{end}}</td>
       <td>{{if eq .Kind "copy"}}<span class="badge info-badge">{{T "copy"}}</span> {{T "of"}} {{deref .SourceJobName}}{{else if eq .Kind "image"}}{{imagesel .ImageDisk .ImagePartitions}}{{else if eq .Kind "vm"}}{{if and $c $c.Count}}<span title="{{vmsel .Paths .Excludes}}">{{coverage $c}}</span>{{else}}{{vmsel .Paths .Excludes}}{{end}}{{else if eq .Kind "nas"}}<span class="mono">{{.Options.NASText}}</span>{{with .Paths}}: <span class="mono">{{join . ", "}}</span>{{end}}{{else if eq .Kind "m365"}}{{T "Microsoft 365"}} {{range $i, $p := .Options.M365Items}}{{if $i}} + {{end}}{{T $p}}{{end}}:{{if .Options.M365Accounts}} {{if .Paths}}<span class="mono">{{join .Paths ", "}}</span>{{else}}{{T "all accounts"}}{{end}}{{end}}{{if .Options.M365SharePoint}}{{if .Options.M365Accounts}};{{end}} SharePoint {{if .Options.M365Sites}}<span class="mono">{{join .Options.M365Sites ", "}}</span>{{else}}{{T "all sites"}}{{end}}{{end}}{{else if eq .Kind "system"}}{{T "Whole Linux system"}}{{else if eq .Kind "sql"}}{{if eq .Options.SQLEngine "postgres"}}{{T "PostgreSQL"}}{{else if eq .Options.SQLEngine "mysql"}}{{T "MySQL/MariaDB"}}{{else}}{{T "SQL Server"}}{{with .Options.SQLInstance}} {{.}}{{end}}{{end}}: {{if and $c $c.Count}}{{coverage $c}}{{else if .Paths}}{{join .Paths ", "}}{{else}}{{T "all databases"}}{{end}}{{else}}<span class="mono">{{join .Paths ", "}}</span>{{end}}</td>
       <td>{{.TargetName}}</td>
       <td>{{schedule .Schedule}}</td>
@@ -82,7 +82,8 @@
       <label>{{T "Copy the backups of"}}
         <select name="source_job" required>{{range .Data.SourceJobs}}<option value="{{.ID}}">{{.Name}} — {{.Hostname}} → {{.TargetName}}</option>{{end}}</select>
       </label>
-      <p class="muted">{{T "The agent of that job copies new backups from its storage to the storage target selected above. Only data that is not there yet is transferred, and the copy keeps its own retention below — for example 7 daily on the NAS and 12 monthly in the cloud."}}</p>
+      <p class="muted">{{T "New backups of that job are copied from its storage to the storage target selected above. Only data that is not there yet is transferred, and the copy keeps its own retention below — for example 7 daily on the NAS and 12 monthly in the cloud."}}</p>
+      {{template "copy_agent" .Data.Form}}
     </div>
     <div data-jobkind="image" hidden>
       <p class="muted" id="group-image-note" hidden>{{T "Disk image"}} — {{T "all internal disks of every Windows agent"}}</p>

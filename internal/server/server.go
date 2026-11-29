@@ -1264,7 +1264,11 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request, _ strin
 		redirectErr(w, r, "/jobs", err)
 		return
 	}
-	s.audit(r, "job.create", "#%d %s%s", id, job.Name, commandsAudit(JobOptions{}, job.Options))
+	copyNote := ""
+	if saved, err := s.store.GetJob(r.Context(), id); err == nil {
+		copyNote = s.store.copyAgentAudit(r.Context(), nil, saved)
+	}
+	s.audit(r, "job.create", "#%d %s%s%s", id, job.Name, commandsAudit(JobOptions{}, job.Options), copyNote)
 	redirectMsg(w, r, fmt.Sprintf("/jobs/%d", id), joinNote(requestLanguage(r), "Job created.", note))
 }
 
@@ -1501,7 +1505,7 @@ func (s *Server) restoreFormData(ctx context.Context, run Run) (map[string]any, 
 		"System": sysDetails(run), "LinuxAgents": linuxAgents(agents), "SelectedVMID": 0,
 		"SQL": sqlDetails(run), "SQLPoints": s.store.sqlRestorePoints(ctx, run), "WindowsAgents": sqlRestoreAgents(agents, sqlDetails(run)),
 		"SQLInstance": s.store.jobSQLInstance(ctx, run), "SelectedDB": "", "SQLRestore": sqlRestoreOptions(run),
-		"M365": s.store.isM365Run(ctx, run), "Containers": containerFiles(run),
+		"M365": s.store.isM365Run(ctx, run), "Containers": containerFiles(run), "RestoreAgent": s.store.restoreAgent(ctx, run),
 	}, nil
 }
 

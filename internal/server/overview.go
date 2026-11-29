@@ -405,7 +405,8 @@ func previousRun(sc Schedule, now time.Time, n int) (time.Time, bool) {
 func unprotectedAgents(agents []Agent, jobs []Job, now time.Time) []Agent {
 	covered := map[int64]bool{}
 	for _, j := range jobs {
-		if j.Enabled {
+		// A copy job backs up nothing of the agent that copies (#82).
+		if j.Enabled && j.Kind != JobCopy {
 			covered[j.AgentID] = true
 		}
 	}
