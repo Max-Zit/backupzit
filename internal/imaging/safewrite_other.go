@@ -46,3 +46,7 @@ func openDir(root *os.Root, rel string) (*os.File, error) {
 	defer r.Close() //nolint:errcheck // the handle below stays open
 	return r.Open(".")
 }
+
+// setAttrs: the DOS attributes exist only on Windows (SetAttrs does not
+// call it elsewhere).
+func setAttrs(*os.Root, string, uint32) error { return nil }

@@ -84,30 +84,47 @@ func Extract(ctx context.Context, fsys FS, paths []string, target string) (*Extr
 	}
 	defer tg.Close() //nolint:errcheck // the folder handle
 	var seen Visited
-	var walk func(e Entry, depth int) error
-	walk = func(e Entry, depth int) error {
+	var links []string
+	// setAttrs sets the NTFS attributes of the restored entry (Windows).
+	setAttrs := func(e Entry, dst string) {
+		if e.Stream != "" || e.Attrs&imaging.DOSAttrs == 0 {
+			return
+		}
+		if err := tg.SetAttrs(dst, e.Attrs); err != nil {
+			st.Errors = append(st.Errors, fmt.Sprintf("%s: set the attributes: %v", e.Path, err))
+		}
+	}
+	// written is a restored file whose attributes are set later.
+	type written struct {
+		e   Entry
+		dst string
+	}
+	var top []written
+	// walk restores e and reports where and whether it was written.
+	var walk func(e Entry, depth int) (string, bool, error)
+	walk = func(e Entry, depth int) (string, bool, error) {
 		if err := ctx.Err(); err != nil {
-			return err
+			return "", false, err
 		}
 		if depth > MaxDepth {
 			st.Errors = append(st.Errors, fmt.Sprintf("%s: more than %d folders deep (damaged file system?), skipped", e.Path, MaxDepth))
-			return nil
+			return "", false, nil
 		}
 		dst := filepath.Join(target, filepath.FromSlash(strings.TrimPrefix(e.Path, "/")))
 		if !Within(target, dst) {
 			st.Errors = append(st.Errors, fmt.Sprintf("%s: outside the restore folder, skipped", e.Path))
-			return nil
+			return "", false, nil
 		}
 		// An ext4/XFS name with ':' would become a stream of another file on
 		// Windows; NTFS streams (e.Stream) are written as streams.
 		if runtime.GOOS == "windows" && !imaging.WindowsName(e.Path, e.Stream) {
 			st.Errors = append(st.Errors, imaging.ColonMessage(e.Path))
-			return nil
+			return "", false, nil
 		}
 		if e.IsDir {
 			if !seen.Enter(e.ID) {
 				st.Errors = append(st.Errors, LoopMessage(e.Path))
-				return nil
+				return "", false, nil
 			}
 			// A folder with permissions of its own is created private and
 			// gets them once its contents are written (MED 17).
@@ -117,7 +134,7 @@ func Extract(ctx context.Context, fsys FS, paths []string, target string) (*Extr
 			}
 			if err := mkdir(dst); err != nil {
 				st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
-				return nil
+				return "", false, nil
 			}
 			// The folder's own permissions (e.g. /root or ~/.ssh stay
 			// private) once its contents are written: a read-only folder
@@ -125,27 +142,44 @@ func Extract(ctx context.Context, fsys FS, paths []string, target string) (*Extr
 			if e.Perm != 0 {
 				defer tg.Chmod(dst, e.Perm) //nolint:errcheck // as before: the files are written
 			}
+			if e.IsLink() {
+				links = append(links, e.Path)
+			}
 			st.Dirs++
 			children, err := fsys.List(e.Path)
 			if err != nil {
 				st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
-				return nil
+				return dst, true, nil
 			}
+			var files []written
 			for _, c := range children {
-				if err := walk(c, depth+1); err != nil {
-					return err
+				cdst, ok, err := walk(c, depth+1)
+				if err != nil {
+					return "", false, err
+				}
+				if ok && !c.IsDir {
+					files = append(files, written{c, cdst})
 				}
 			}
-			return nil
+			// NTFS attributes once the folder is written: a read-only file
+			// would refuse the streams that follow it.
+			for _, f := range files {
+				setAttrs(f.e, f.dst)
+			}
+			setAttrs(e, dst)
+			return dst, true, nil
 		}
 		n, err := extractFile(fsys, e, tg, dst)
 		if err != nil {
 			st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
-			return nil
+			return "", false, nil
+		}
+		if e.IsLink() && e.Stream == "" {
+			links = append(links, e.Path)
 		}
 		st.Files++
 		st.Bytes += uint64(n) // #nosec G115 -- a value from a damaged disk that does not fit makes the following read fail
-		return nil
+		return dst, true, nil
 	}
 	for _, p := range paths {
 		e, err := fsys.Stat(p)
@@ -159,9 +193,20 @@ func Extract(ctx context.Context, fsys FS, paths []string, target string) (*Extr
 		// Per selected path: one selected inside another is copied again,
 		// as before, instead of being reported as a loop.
 		seen = Visited{}
-		if err := walk(e, 0); err != nil {
+		dst, ok, err := walk(e, 0)
+		if err != nil {
 			return st, err
 		}
+		if ok && !e.IsDir {
+			top = append(top, written{e, dst})
+		}
+	}
+	// Selected files after all selected streams, which may be theirs.
+	for _, f := range top {
+		setAttrs(f.e, f.dst)
+	}
+	if len(links) > 0 {
+		st.Errors = append(st.Errors, imaging.LinksMessage(links))
 	}
 	return st, nil
 }
@@ -182,6 +227,7 @@ func extractFile(fsys FS, e Entry, tg *imaging.Target, dst string) (int64, error
 	if perm == 0 {
 		perm = 0o600
 	}
+	perm = imaging.ReadOnlyPerm(perm, e.Attrs) // NTFS read-only, outside Windows
 	f, err := tg.Create(tmp)
 	if err != nil {
 		return 0, err

@@ -35,7 +35,15 @@ type Entry struct {
 	// Stream names the NTFS alternate data stream the entry is ("" for
 	// main data and for ext4/XFS, where ':' is part of the name).
 	Stream string `json:"-"`
+	// Attrs and ReparseTag are those of imaging.Entry (NTFS only, 0
+	// elsewhere): the DOS attributes and the kind of reparse point.
+	Attrs      uint32 `json:"-"`
+	ReparseTag uint32 `json:"-"`
 }
+
+// IsLink reports whether the entry is an NTFS symbolic link or junction
+// (imaging.Entry.IsLink). ext4, XFS and btrfs links are followed instead.
+func (e Entry) IsLink() bool { return imaging.Entry{ReparseTag: e.ReparseTag}.IsLink() }
 
 // FS is a read-only file system inside a backed up disk.
 type FS interface {
@@ -98,7 +106,8 @@ type ntfsFS struct{ v *imaging.Volume }
 func toWin(p string) string { return strings.ReplaceAll(Clean(p), "/", `\`) }
 
 func fromNTFS(e imaging.Entry) Entry {
-	return Entry{Name: e.Name, Path: Clean(e.Path), IsDir: e.IsDir, Size: e.Size, ModTime: e.ModTime, ID: e.ID, Stream: e.Stream}
+	return Entry{Name: e.Name, Path: Clean(e.Path), IsDir: e.IsDir, Size: e.Size, ModTime: e.ModTime, ID: e.ID, Stream: e.Stream,
+		Attrs: e.Attrs, ReparseTag: e.ReparseTag}
 }
 
 func (n ntfsFS) List(dir string) ([]Entry, error) {

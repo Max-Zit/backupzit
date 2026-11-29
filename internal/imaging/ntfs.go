@@ -3,6 +3,7 @@ package imaging
 import (
 	"container/list"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -141,6 +142,50 @@ type Entry struct {
 	// and Path end in ":" + Stream); "" for a file's main data. Restores to
 	// Windows rely on it to tell a stream from a ':' in a name (WindowsName).
 	Stream string `json:"-"`
+	// Attrs are the file's DOS attributes from $STANDARD_INFORMATION
+	// (AttrReadOnly, AttrHidden, AttrSystem, ...); a stream has those of its
+	// file. 0 when unknown.
+	Attrs uint32 `json:"-"`
+	// ReparseTag is the tag of the file's reparse point ($REPARSE_POINT):
+	// TagSymlink, TagMountPoint or another kind; 0 for none.
+	ReparseTag uint32 `json:"-"`
+}
+
+// DOS attributes of an Entry (Attrs), as Windows numbers them.
+const (
+	AttrReadOnly = 0x1
+	AttrHidden   = 0x2
+	AttrSystem   = 0x4
+)
+
+// Reparse tags of links (Entry.ReparseTag).
+const (
+	TagMountPoint = 0xA0000003 // a junction (or a volume mount point)
+	TagSymlink    = 0xA000000C // a symbolic link to a file or folder
+)
+
+// IsLink reports whether the entry is a symbolic link or a junction.
+// Restores write it as an empty file or folder (its own data or index):
+// the link itself is not restored, and nothing is written through it.
+func (e Entry) IsLink() bool { return e.ReparseTag == TagSymlink || e.ReparseTag == TagMountPoint }
+
+// attrTypeReparsePoint is the attribute type of $REPARSE_POINT.
+const attrTypeReparsePoint = 0xC0
+
+// fileMeta reads the DOS attributes and the reparse tag of a file.
+func fileMeta(c *ntfs.NTFSContext, mft *ntfs.MFT_ENTRY) (attrs, tag uint32) {
+	for _, attr := range mft.EnumerateAttributes(c) {
+		switch attr.Type().Value {
+		case ntfs.ATTR_TYPE_STANDARD_INFORMATION:
+			attrs = uint32(c.Profile.STANDARD_INFORMATION(attr.Data(c), 0).Flags().Value) // #nosec G115 -- read from a 32 bit field
+		case attrTypeReparsePoint:
+			var b [4]byte
+			if n, _ := attr.Data(c).ReadAt(b[:], 0); n == len(b) {
+				tag = binary.LittleEndian.Uint32(b[:])
+			}
+		}
+	}
+	return attrs, tag
 }
 
 // ErrNotNTFS is returned for partitions without an NTFS file system.
@@ -222,6 +267,8 @@ func (v *Volume) List(dir string) ([]Entry, error) {
 	// further hard links were missing or showed a name of another folder.
 	dirRef := uint64(e.Record_number())
 	stats := map[uint64][]*ntfs.FileInfo{}
+	type meta struct{ attrs, tag uint32 }
+	metas := map[uint64]meta{}
 	seen := map[string]bool{}
 	var out []Entry
 	for _, idx := range e.Dir(v.ctx) {
@@ -247,6 +294,9 @@ func (v *Volume) List(dir string) ([]Entry, error) {
 			// directory count.
 			if mft, err := v.ctx.GetMFT(int64(ref)); err == nil && hasFileName(v.ctx, mft, name, dirRef) { // #nosec G115 -- MFT references are 48 bit
 				infos = ntfs.Stat(v.ctx, mft)
+				var m meta
+				m.attrs, m.tag = fileMeta(v.ctx, mft)
+				metas[ref] = m
 			}
 			if len(infos) == 0 {
 				continue
@@ -280,7 +330,9 @@ func (v *Volume) List(dir string) ([]Entry, error) {
 				continue
 			}
 			streams[stream] = true
-			out = append(out, Entry{Name: name + stream, Path: p + stream, IsDir: fi.IsDir && stream == "", Size: fi.Size, ModTime: fi.Mtime, ID: ref, Stream: sname})
+			m := metas[ref]
+			out = append(out, Entry{Name: name + stream, Path: p + stream, IsDir: fi.IsDir && stream == "", Size: fi.Size, ModTime: fi.Mtime, ID: ref, Stream: sname,
+				Attrs: m.attrs, ReparseTag: m.tag})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -380,56 +432,76 @@ func (v *Volume) ExtractBelow(ctx context.Context, paths []string, root string, 
 	defer tg.Close() //nolint:errcheck // the folder handle
 	start := time.Now()
 	var seen Visited
-	var walk func(e Entry, depth int) error
-	walk = func(e Entry, depth int) error {
+	var links []string
+	var top []Entry // selected files, whose attributes are set last
+	// walk restores e and reports whether it was written.
+	var walk func(e Entry, depth int) (bool, error)
+	walk = func(e Entry, depth int) (bool, error) {
 		if err := ctx.Err(); err != nil {
-			return err
+			return false, err
 		}
 		if depth > MaxDepth {
 			st.Errors = append(st.Errors, fmt.Sprintf("%s: more than %d folders deep (damaged file system?), skipped", e.Path, MaxDepth))
-			return nil
+			return false, nil
 		}
 		if runtime.GOOS == "windows" && !WindowsName(e.Path, e.Stream) {
 			st.Errors = append(st.Errors, ColonMessage(e.Path))
-			return nil
+			return false, nil
 		}
 		target := dest(e.Path)
 		if e.IsDir {
 			if !seen.Enter(e.ID) {
 				st.Errors = append(st.Errors, LoopMessage(e.Path))
-				return nil
+				return false, nil
 			}
 			if err := tg.Mkdir(target); err != nil {
 				st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
-				return nil
+				return false, nil
+			}
+			if e.IsLink() {
+				links = append(links, e.Path)
 			}
 			children, err := v.List(e.Path)
 			if err != nil {
 				st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
-				return nil
+				return true, nil
 			}
+			var files []Entry
 			for _, c := range children {
-				if err := walk(c, depth+1); err != nil {
-					return err
+				ok, err := walk(c, depth+1)
+				if err != nil {
+					return false, err
 				}
+				if ok && !c.IsDir {
+					files = append(files, c)
+				}
+			}
+			// The files' attributes once the folder is written: a
+			// read-only file would refuse the streams that follow it.
+			for _, c := range files {
+				st.Errors = appendAttrErr(st.Errors, tg, c, dest(c.Path))
 			}
 			st.Dirs++
 			if !e.ModTime.IsZero() {
 				_ = tg.Chtimes(target, e.ModTime, e.ModTime)
 			}
-			return nil
+			st.Errors = appendAttrErr(st.Errors, tg, e, target)
+			return true, nil
 		}
 		n, err := v.extractFile(e, tg, target)
 		if err != nil {
 			st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
-			return nil
+			return false, nil
+		}
+		if e.IsLink() && e.Stream == "" {
+			links = append(links, e.Path)
 		}
 		st.Files++
 		st.Bytes += uint64(n) // #nosec G115 -- disk offsets, sizes and partition numbers are within range
 		if progress != nil {
 			progress(st)
 		}
-		return nil
+		return true, nil
 	}
 	for _, p := range paths {
 		e, err := v.Stat(p)
@@ -440,9 +512,20 @@ func (v *Volume) ExtractBelow(ctx context.Context, paths []string, root string, 
 		// Per selected path: one selected inside another is copied again,
 		// as before, instead of being reported as a loop.
 		seen = Visited{}
-		if err := walk(e, 0); err != nil {
+		ok, err := walk(e, 0)
+		if err != nil {
 			return st, err
 		}
+		if ok && !e.IsDir {
+			top = append(top, e)
+		}
+	}
+	// Selected files after all selected streams, which may be theirs.
+	for _, e := range top {
+		st.Errors = appendAttrErr(st.Errors, tg, e, dest(e.Path))
+	}
+	if len(links) > 0 {
+		st.Errors = append(st.Errors, LinksMessage(links))
 	}
 	st.Duration = time.Since(start)
 	return st, nil
@@ -491,6 +574,9 @@ func (v *Volume) extractFile(e Entry, tg *Target, target string) (int64, error) 
 	}
 	if tmp != target && !e.ModTime.IsZero() {
 		_ = fsutil.SetTimes(f, e.ModTime) // through the handle, before it gets its name
+	}
+	if perm := ReadOnlyPerm(0o600, e.Attrs); tmp != target && perm != 0o600 {
+		_ = f.Chmod(perm) // read-only outside Windows, through the handle too
 	}
 	if err := f.Close(); err != nil {
 		_ = tg.Remove(tmp)
