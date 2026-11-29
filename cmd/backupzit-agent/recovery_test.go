@@ -2,8 +2,12 @@ package main
 
 import (
 	"bufio"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/max-zit/backupzit/internal/uilang"
+	"github.com/max-zit/backupzit/internal/uilang/uilangtest"
 )
 
 func TestPromptStopsAtEndOfInput(t *testing.T) {
@@ -21,4 +25,72 @@ func TestPromptStopsAtEndOfInput(t *testing.T) {
 	if s, err := prompt(in, "OK? "); err != nil || s != "y" {
 		t.Fatalf("last line: %q, %v", s, err)
 	}
+}
+
+// withLang switches the console mode texts to language l for the rest of
+// the test.
+func withLang(t *testing.T, l string) {
+	t.Helper()
+	old := lang
+	lang = l
+	t.Cleanup(func() { lang = old })
+}
+
+// The console mode speaks the language of the recovery program: the one
+// it passes on (--lang), else the one the medium was built with
+// (BACKUPZIT_LANG), else the display language.
+func TestRecoveryLang(t *testing.T) {
+	sys := func(l string) func() string { return func() string { return l } }
+	for _, c := range []struct {
+		name, flag, env, system, want string
+	}{
+		{"the program's language wins", "fr", "de-DE", "ja-JP", "fr"},
+		{"then the language of the medium", "", "de-DE", "en-US", "de"},
+		{"then the display language", "", "", "pl-PL", "pl"},
+		{"an unknown language is passed over", "xx", "sr-Latn-RS", "", "sr"},
+		{"English when nothing fits", "", "", "ko-KR", "en"},
+	} {
+		if got := recoveryLang(c.flag, c.env, sys(c.system)); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// BACKUPZIT_LANG alone is enough for a translated console mode: the agent
+// started by startnet.cmd gets no --lang.
+func TestRecoveryTextsFollowBackupzitLang(t *testing.T) {
+	t.Setenv("BACKUPZIT_LANG", "de-DE")
+	withLang(t, recoveryLang("", os.Getenv("BACKUPZIT_LANG"), func() string { return "" }))
+	if got := waitingText(); !strings.Contains(got, "Wiederherstellung") {
+		t.Errorf("de: %q", got)
+	}
+	for _, l := range uilang.Languages {
+		withLang(t, l)
+		got := waitingText()
+		if (l == "en") != strings.Contains(got, "Waiting for a restore") {
+			t.Errorf("%s: %q", l, got)
+		}
+	}
+}
+
+// The answer to the fingerprint question: "y" in every language, and the
+// language's own word for yes.
+func TestConfirmed(t *testing.T) {
+	withLang(t, "de")
+	for a, want := range map[string]bool{"y": true, "Y": true, "j": true, "J": true, "ja": true, "": false, "n": false, "x": false} {
+		if got := confirmed(a); got != want {
+			t.Errorf("de: confirmed(%q) = %v", a, got)
+		}
+	}
+	withLang(t, "en")
+	if confirmed("j") || !confirmed("yes") {
+		t.Error("en: only y/yes")
+	}
+}
+
+// TestRecoveryTextsAreTranslated checks the console mode texts against
+// their translations, as the recovery program does: every language has
+// every text with the format verbs of the English one.
+func TestRecoveryTextsAreTranslated(t *testing.T) {
+	uilangtest.CheckCatalog(t, ".", recoveryTexts, 15)
 }

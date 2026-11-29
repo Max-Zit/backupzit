@@ -11,66 +11,20 @@ import (
 	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/recovery"
 	"github.com/max-zit/backupzit/internal/repo"
+	"github.com/max-zit/backupzit/internal/uilang"
 )
 
-// languages are the languages of the program: the 14 of the console
-// (internal/server/i18n). German and English are written next to each
-// other where a text is used (t("Deutsch", "English")), so the code still
-// reads in both; the other twelve are in translations at the end of this
-// file, looked up by the English text like the console's catalogs.
-var languages = []string{"en", "cs", "de", "es", "fr", "it", "ja", "nl", "pl", "pt", "ru", "sr", "tr", "zh"}
-
-// lang is the language of the texts, one of languages.
-var lang = detectLang(os.Args[1:], os.Getenv("BACKUPZIT_LANG"), systemLang)
-
-// detectLang picks the language: --lang=xx on the command line, then
-// BACKUPZIT_LANG (startnet.cmd sets it from the -Language the medium was
-// built with, so the program follows the build even when Windows PE has
-// no language pack for it), then the display language of Windows (PE).
-// It is English when the program has no texts in any of them.
-func detectLang(args []string, env string, system func() string) string {
-	for _, a := range args {
-		if v, ok := strings.CutPrefix(a, "--lang="); ok {
-			if l := normLang(v); l != "" {
-				return l
-			}
-		}
-	}
-	if l := normLang(env); l != "" {
-		return l
-	}
-	if l := normLang(system()); l != "" {
-		return l
-	}
-	return "en"
-}
-
-// normLang turns a language tag such as "de-DE", "sr-Latn-RS", "pt_BR"
-// or "zh" into one of languages, or "" when the program has no texts in
-// that language (e.g. "hr-HR": English is the neutral choice there).
-func normLang(tag string) string {
-	base, _, _ := strings.Cut(strings.ReplaceAll(strings.ToLower(strings.TrimSpace(tag)), "_", "-"), "-")
-	if slices.Contains(languages, base) {
-		return base
-	}
-	return ""
-}
+// lang is the language of the texts, one of uilang.Languages: --lang=xx,
+// then BACKUPZIT_LANG, then the display language of Windows (PE). The
+// console mode of the agent gets it passed on (startConsoleMode).
+var lang = uilang.Detect(os.Args[1:], os.Getenv(uilang.Env), uilang.System)
 
 // t picks the text in the current language: German and English from the
-// call, the others from translations. A text without a translation stays
-// English (TestEveryTextIsTranslated lists such texts).
-func t(de, en string) string {
-	switch lang {
-	case "de":
-		return de
-	case "en":
-		return en
-	}
-	if s := translations[lang][en]; s != "" {
-		return s
-	}
-	return en
-}
+// call, the others from translations. German and English are written next
+// to each other where a text is used, so the code still reads in both. A
+// text without a translation stays English (TestEveryTextIsTranslated
+// lists such texts).
+func t(de, en string) string { return translations.Text(lang, de, en) }
 
 // tf is t with fmt.Sprintf. Translations keep the verbs of the English
 // text in their order, or name the argument (%[2]s) where the sentence
@@ -369,7 +323,7 @@ func problemText(p string) string {
 // texts of the t and tf calls exactly; TestEveryTextIsTranslated checks
 // that every language has every text with the same format verbs, and
 // that no entry is left over when a text changes.
-var translations = map[string]map[string]string{
+var translations = uilang.Catalog{
 	"cs": { // #nosec G101 -- interface texts; "password" and "key" in them are field labels
 		"Choose what you want to do.": "Vyberte, co chcete udělat.",
 		"Restore an image":            "Obnovit obraz disku",
