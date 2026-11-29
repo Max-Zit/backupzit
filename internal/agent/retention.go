@@ -113,7 +113,7 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 	if err != nil {
 		return forgotten, fmt.Sprintf("removed %s; freeing space failed: %v", count(len(forgotten), "old backup", "old backups"), err), true
 	}
-	msg := fmt.Sprintf("removed %s, freed %s", count(len(forgotten), "old backup", "old backups"), humanSize(st.BytesFreed))
+	msg := fmt.Sprintf("removed %s, %s", count(len(forgotten), "old backup", "old backups"), backend.FreedText(run.Repository.URL, run.Repository.S3LockDays, humanSize(st.BytesFreed)))
 	if st.PacksSkipped > 0 {
 		return forgotten, msg + fmt.Sprintf("; %s could not be read and stay as they are, the next run tries again (%s)", count(st.PacksSkipped, "pack", "packs"), st.SkipReason), true
 	}

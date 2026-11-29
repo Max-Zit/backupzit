@@ -14,7 +14,7 @@
   <tr><th>Mesajda geçen</th><th>Çözüm</th></tr>
   <tr><td>host key mismatch / fingerprint</td><td>SFTP sunucusunun anahtarı değişti veya parmak izi yanlış girildi. Sunucuda <code>ssh-keygen -lf</code> ile denetleyin.</td></tr>
   <tr><td>permission denied / access denied</td><td>Depolama kimlik bilgileri veya klasör izinleri. Oturum açmayı bir SFTP/SMB istemcisiyle deneyin.</td></tr>
-  <tr><td>no space left / quota</td><td>Depolama dolu. Saklama süresini azaltın veya alan ekleyin; süresi dolan yedekler bir sonraki çalıştırmadan sonra alan açar.</td></tr>
+  <tr><td>no space left / quota</td><td>Depolama dolu. Saklama süresini azaltın veya alan ekleyin; süresi dolan yedekler bir sonraki çalıştırmadan sonra alan açar. Değiştirilemez depolamada (Object Lock, sağlamlaştırılmış depo) bu alan ancak kilitlerin süresi dolduğunda boşalır. Bir VM işi, yükleme başarısız olduktan sonra başka VM başlatmaz; bu VM'ler <i>not started: an earlier upload failed</i> olarak listelenir.</td></tr>
   <tr><td>repository is locked</td><td>Aynı depoda başka bir işlem (ör. temizleme) çalışıyor; çalıştırma 30 dakika boyunca yeniden dener. Eskimiş kilitler otomatik olarak sona erer.</td></tr>
   <tr><td>wrong password / recovery key</td><td>Depo farklı bir anahtarla oluşturulmuş — işin doğru depolama hedefini kullandığını denetleyin.</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>Object Lock olmadan oluşturulmuş bir kovada değiştirilemezlik istendi. Object Lock ile yeni bir kova oluşturun.</td></tr>

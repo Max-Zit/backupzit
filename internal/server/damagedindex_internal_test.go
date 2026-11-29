@@ -63,7 +63,7 @@ func requireBackupsKept(t *testing.T, repoDir string, sns []*repo.Snapshot) {
 // index has damaged files.
 func TestAgentRemovalKeepsBackupsWhileIndexIsDamaged(t *testing.T) {
 	r, repoDir, sns := damagedIndexAfterOpen(t, "job:1")
-	msg, ids := keepNewestBackups(context.Background(), r)
+	msg, ids := keepNewestBackups(context.Background(), r, repoDir, 0)
 	if len(ids) != 0 || !strings.Contains(msg, "kept until repair has run") {
 		t.Fatalf("message %q, removed %v", msg, ids)
 	}

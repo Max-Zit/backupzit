@@ -14,7 +14,7 @@
   <tr><th>Komunikat zawiera</th><th>Rozwiązanie</th></tr>
   <tr><td>host key mismatch / fingerprint</td><td>Klucz serwera SFTP się zmienił lub odcisk wpisano błędnie. Sprawdź poleceniem <code>ssh-keygen -lf</code> na serwerze.</td></tr>
   <tr><td>permission denied / access denied</td><td>Dane logowania magazynu lub uprawnienia do folderu. Przetestuj logowanie klientem SFTP/SMB.</td></tr>
-  <tr><td>no space left / quota</td><td>Magazyn jest pełny. Skróć przechowywanie lub dodaj miejsce; wygasłe kopie zwalniają miejsce po następnym uruchomieniu.</td></tr>
+  <tr><td>no space left / quota</td><td>Magazyn jest pełny. Skróć przechowywanie lub dodaj miejsce; wygasłe kopie zwalniają miejsce po następnym uruchomieniu. W magazynie niezmiennym (Object Lock, repozytorium utwardzone) to miejsce zwalnia się dopiero po wygaśnięciu blokad. Zadanie maszyn wirtualnych po nieudanym przesłaniu nie uruchamia kolejnych maszyn; są one wymienione jako <i>not started: an earlier upload failed</i>.</td></tr>
   <tr><td>repository is locked</td><td>Inna operacja (np. czyszczenie) działa na tym samym repozytorium; uruchomienie ponawia próby przez 30 minut. Przestarzałe blokady wygasają automatycznie.</td></tr>
   <tr><td>wrong password / recovery key</td><td>Repozytorium utworzono innym kluczem — sprawdź, czy zadanie używa właściwego magazynu.</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>Zażądano niezmienności dla bucketu utworzonego bez Object Lock. Utwórz nowy bucket z Object Lock.</td></tr>

@@ -120,7 +120,21 @@ func (c *Client) Backup(ctx context.Context, r *repo.Repository, opts BackupOpti
 	if haErr != nil {
 		addErr("hot-add", fmt.Errorf("%w; the disks of running VMs were copied on the datastore instead", haErr))
 	}
-	for _, v := range sel {
+	for i, v := range sel {
+		if r.UploadErr() != nil {
+			// A pack upload failed (a full storage): nothing more can be
+			// saved, and the next VM would only fail with that error after
+			// its snapshot and reads (#86). The error stays with the VM
+			// that met it.
+			if ctx.Err() != nil {
+				return nil, leftover.CancelError(ctx.Err(), stats.Errors)
+			}
+			for _, rest := range sel[i:] {
+				addErr(rest.Name, repo.ErrNotStarted)
+				stats.Failed = append(stats.Failed, rest.Name)
+			}
+			break
+		}
 		opts.Log("backing up VM", "name", v.Name, "uuid", v.UUID)
 		if opts.VMStarted != nil {
 			opts.VMStarted(v.Name, len(sel))

@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -273,6 +274,9 @@ type Agent struct {
 	LogPath string
 	// cancels stops a running run when the console cancels it.
 	cancels map[int64]context.CancelFunc
+	// userCancelled are the runs among them that a user cancelled (not the
+	// job's time limit), for the log's "run finished" line.
+	userCancelled map[int64]bool
 	// inventoryAt is when the disk inventory was last sent.
 	inventoryAt time.Time
 	// relaying is true while the agent reads storage for the console (relay.go).
@@ -372,15 +376,7 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 		a.mu.Unlock()
 		a.pollSoon()
 	}
-	for _, id := range resp.Cancel {
-		a.mu.Lock()
-		stop := a.cancels[id]
-		a.mu.Unlock()
-		if stop != nil {
-			a.log.Info("run cancelled in the console", "run", id)
-			stop()
-		}
-	}
+	a.cancelRuns(resp.Cancel, resp.CancelledByUser)
 	if resp.Run != nil {
 		a.mu.Lock()
 		a.running++
@@ -411,6 +407,27 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 		iv = 30 * time.Second
 	}
 	return iv, nil
+}
+
+// cancelRuns stops the running runs the console lists, remembering which a
+// user cancelled (byUser; the others are over their job's time limit, and
+// a console before 0.64 tells none).
+func (a *Agent) cancelRuns(ids, byUser []int64) {
+	for _, id := range ids {
+		a.mu.Lock()
+		stop := a.cancels[id]
+		if stop != nil && slices.Contains(byUser, id) {
+			if a.userCancelled == nil {
+				a.userCancelled = map[int64]bool{}
+			}
+			a.userCancelled[id] = true
+		}
+		a.mu.Unlock()
+		if stop != nil {
+			a.log.Info("run cancelled in the console", "run", id)
+			stop()
+		}
+	}
 }
 
 // Wait blocks until running work has finished.
@@ -465,6 +482,7 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 	defer func() {
 		a.mu.Lock()
 		delete(a.cancels, run.ID)
+		delete(a.userCancelled, run.ID)
 		a.mu.Unlock()
 	}()
 	var res api.RunResult
@@ -582,7 +600,23 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 	if res.Status == api.StatusFailed && parent.Err() != nil && strings.Contains(res.Message, context.Canceled.Error()) {
 		res.Message = agentStoppedMessage
 	}
-	a.log.Info("run finished", "run", run.ID, "status", res.Status, "message", res.Message, "errors", len(res.Errors))
+	logStatus := res.Status
+	a.mu.Lock()
+	byUser := a.userCancelled[run.ID]
+	a.mu.Unlock()
+	if res.Status == api.StatusFailed && ctx.Err() != nil && parent.Err() == nil && byUser {
+		// Cancelled by a user in the console, which shows it so (#86). The
+		// result stays failed: the console sets cancelled itself, older
+		// consoles included. A stop for the job's time limit stays failed,
+		// as in the console.
+		logStatus = api.StatusCancelled
+	}
+	a.log.Info("run finished", "run", run.ID, "status", logStatus, "message", res.Message, "errors", len(res.Errors))
+	// The errors of the run, as many as the console gets: a warning such as
+	// a VM's checkpoint was in the console but not in the log (#86).
+	for _, e := range trimResult(res).Errors {
+		a.log.Warn("run error", "run", run.ID, "error", e)
+	}
 	a.runFinished(run.ID, res)
 	a.report(parent, run, res, after)
 }

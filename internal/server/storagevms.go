@@ -32,7 +32,8 @@ import (
 // two-factor code, waits for a
 // second user with four-eyes approval on, and runs on the console like
 // the clean-up of a removed agent's backups (audit log entry with the
-// result; immutable storage refuses what is still locked).
+// result; on immutable storage deleting only marks the data for deletion
+// until the locks end).
 
 // storedPoint is one restore point of a VM on a target.
 type storedPoint struct {
@@ -509,7 +510,7 @@ func (s *Server) deleteSnapshots(ctx context.Context, t Target, url string, ids 
 	if err != nil {
 		return fmt.Sprintf("deleted %d restore points; freeing the space failed: %v", len(removed), err), removed, false
 	}
-	return fmt.Sprintf("deleted %d restore points, freed %s", len(removed), humanBytes(st.BytesFreed)), removed, false
+	return fmt.Sprintf("deleted %d restore points, %s", len(removed), backend.FreedText(url, t.S3LockDays, humanBytes(st.BytesFreed))), removed, false
 }
 
 // goneRepository handles a deletion in a repository that is no longer

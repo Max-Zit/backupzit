@@ -14,7 +14,7 @@
   <tr><th>消息包含</th><th>解决方法</th></tr>
   <tr><td>host key mismatch / fingerprint</td><td>SFTP 服务器的密钥已更改，或指纹输入错误。在服务器上用 <code>ssh-keygen -lf</code> 检查。</td></tr>
   <tr><td>permission denied / access denied</td><td>存储凭据或文件夹权限问题。用 SFTP/SMB 客户端测试登录。</td></tr>
-  <tr><td>no space left / quota</td><td>存储已满。缩短保留期或增加空间；过期的备份会在下一次运行后释放空间。</td></tr>
+  <tr><td>no space left / quota</td><td>存储已满。缩短保留期或增加空间；过期的备份会在下一次运行后释放空间。在不可变存储（Object Lock、加固存储库）上，这些空间要到锁定到期后才会释放。上传失败后，VM 作业不再启动后面的 VM；这些 VM 显示为 <i>not started: an earlier upload failed</i>。</td></tr>
   <tr><td>repository is locked</td><td>同一存储库上正在运行其他操作（例如清理）；该运行会在 30 分钟内重试。过期的锁会自动失效。</td></tr>
   <tr><td>wrong password / recovery key</td><td>存储库是用另一个密钥创建的 —— 请检查作业是否使用了正确的存储目标。</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>在未启用 Object Lock 的存储桶上请求了不可变性。请创建启用 Object Lock 的新存储桶。</td></tr>

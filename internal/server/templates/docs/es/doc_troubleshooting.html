@@ -14,7 +14,7 @@
   <tr><th>El mensaje contiene</th><th>Solución</th></tr>
   <tr><td>host key mismatch / fingerprint</td><td>La clave del servidor SFTP cambió o la huella se introdujo mal. Compruébelo con <code>ssh-keygen -lf</code> en el servidor.</td></tr>
   <tr><td>permission denied / access denied</td><td>Credenciales del almacenamiento o permisos de la carpeta. Pruebe el inicio de sesión con un cliente SFTP/SMB.</td></tr>
-  <tr><td>no space left / quota</td><td>El almacenamiento está lleno. Reduzca la retención o añada espacio; las copias caducadas liberan espacio tras la siguiente ejecución.</td></tr>
+  <tr><td>no space left / quota</td><td>El almacenamiento está lleno. Reduzca la retención o añada espacio; las copias caducadas liberan espacio tras la siguiente ejecución. En el almacenamiento inmutable (Object Lock, repositorio reforzado) ese espacio solo queda libre cuando caducan los bloqueos. Un trabajo de VM no inicia ninguna VM más después de la subida fallida; esas VM aparecen como <i>not started: an earlier upload failed</i>.</td></tr>
   <tr><td>repository is locked</td><td>Otra operación (p. ej. una limpieza) se está ejecutando en el mismo repositorio; la ejecución lo reintenta durante 30 minutos. Los bloqueos obsoletos caducan automáticamente.</td></tr>
   <tr><td>wrong password / recovery key</td><td>El repositorio se creó con otra clave: compruebe que el trabajo usa el destino de almacenamiento correcto.</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>Se pidió inmutabilidad en un bucket creado sin Object Lock. Cree un bucket nuevo con Object Lock.</td></tr>

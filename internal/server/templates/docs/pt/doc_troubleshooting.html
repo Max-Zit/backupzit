@@ -14,7 +14,7 @@
   <tr><th>A mensagem contém</th><th>Solução</th></tr>
   <tr><td>host key mismatch / fingerprint</td><td>A chave do servidor SFTP mudou ou a impressão digital foi digitada errada. Confira com <code>ssh-keygen -lf</code> no servidor.</td></tr>
   <tr><td>permission denied / access denied</td><td>Credenciais do armazenamento ou permissões da pasta. Teste o login com um cliente SFTP/SMB.</td></tr>
-  <tr><td>no space left / quota</td><td>O armazenamento está cheio. Reduza a retenção ou adicione espaço; backups expirados liberam espaço após a próxima execução.</td></tr>
+  <tr><td>no space left / quota</td><td>O armazenamento está cheio. Reduza a retenção ou adicione espaço; backups expirados liberam espaço após a próxima execução. No armazenamento imutável (Object Lock, repositório protegido), esse espaço só fica livre quando os bloqueios expiram. Um trabalho de VM não inicia mais nenhuma VM depois do envio que falhou; essas VMs aparecem como <i>not started: an earlier upload failed</i>.</td></tr>
   <tr><td>repository is locked</td><td>Outra operação (por ex. uma limpeza) está rodando no mesmo repositório; a execução tenta de novo por 30 minutos. Bloqueios antigos expiram automaticamente.</td></tr>
   <tr><td>wrong password / recovery key</td><td>O repositório foi criado com outra chave — verifique se a tarefa usa o destino de armazenamento correto.</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>Foi solicitada imutabilidade em um bucket criado sem Object Lock. Crie um novo bucket com Object Lock.</td></tr>

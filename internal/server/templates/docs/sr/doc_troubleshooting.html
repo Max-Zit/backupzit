@@ -14,7 +14,7 @@
   <tr><th>Poruka sadrži</th><th>Rešenje</th></tr>
   <tr><td>host key mismatch / fingerprint</td><td>Ključ SFTP servera se promenio ili je otisak pogrešno unet. Proverite sa <code>ssh-keygen -lf</code> na serveru.</td></tr>
   <tr><td>permission denied / access denied</td><td>Pristupni podaci skladišta ili prava na folderu. Testirajte prijavu SFTP/SMB klijentom.</td></tr>
-  <tr><td>no space left / quota</td><td>Skladište je puno. Smanjite retenciju ili dodajte prostor; istekli bekapi oslobađaju prostor posle sledećeg pokretanja.</td></tr>
+  <tr><td>no space left / quota</td><td>Skladište je puno. Smanjite retenciju ili dodajte prostor; istekli bekapi oslobađaju prostor posle sledećeg pokretanja. Na nepromenljivom skladištu (Object Lock, hardened repozitorijum) taj prostor se oslobađa tek kada zaključavanja isteknu. Posao virtuelnih mašina posle neuspelog otpremanja ne pokreće nijednu sledeću VM; te VM su navedene kao <i>not started: an earlier upload failed</i>.</td></tr>
   <tr><td>repository is locked</td><td>Druga operacija (npr. čišćenje) radi na istom repozitorijumu; pokretanje pokušava ponovo 30 minuta. Zastarela zaključavanja ističu automatski.</td></tr>
   <tr><td>wrong password / recovery key</td><td>Repozitorijum je napravljen drugim ključem — proverite da posao koristi pravo skladište.</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>Nepromenljivost je zatražena na bucket-u napravljenom bez Object Lock-a. Napravite nov bucket sa Object Lock-om.</td></tr>

@@ -14,7 +14,7 @@
   <tr><th>Melding bevat</th><th>Oplossing</th></tr>
   <tr><td>host key mismatch / fingerprint</td><td>De sleutel van de SFTP-server is gewijzigd of de vingerafdruk is verkeerd ingevoerd. Controleer met <code>ssh-keygen -lf</code> op de server.</td></tr>
   <tr><td>permission denied / access denied</td><td>Inloggegevens van de opslag of maprechten. Test de aanmelding met een SFTP/SMB-client.</td></tr>
-  <tr><td>no space left / quota</td><td>De opslag is vol. Verkort het bewaarbeleid of voeg ruimte toe; verlopen back-ups maken na de volgende run ruimte vrij.</td></tr>
+  <tr><td>no space left / quota</td><td>De opslag is vol. Verkort het bewaarbeleid of voeg ruimte toe; verlopen back-ups maken na de volgende run ruimte vrij. Op onveranderlijke opslag (Object Lock, geharde repository) komt die ruimte pas vrij wanneer de vergrendelingen verlopen. Een VM-taak start na de mislukte upload geen volgende VM meer; die VM's staan vermeld als <i>not started: an earlier upload failed</i>.</td></tr>
   <tr><td>repository is locked</td><td>Een andere bewerking (bijv. opschonen) draait op dezelfde repository; de run probeert het 30 minuten lang opnieuw. Verouderde vergrendelingen verlopen automatisch.</td></tr>
   <tr><td>wrong password / recovery key</td><td>De repository is met een andere sleutel aangemaakt — controleer of de taak het juiste opslagdoel gebruikt.</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>Er is onveranderlijkheid gevraagd voor een bucket zonder Object Lock. Maak een nieuwe bucket met Object Lock.</td></tr>

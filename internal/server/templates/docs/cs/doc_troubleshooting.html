@@ -14,7 +14,7 @@
   <tr><th>Zpráva obsahuje</th><th>Řešení</th></tr>
   <tr><td>host key mismatch / fingerprint</td><td>Klíč serveru SFTP se změnil nebo byl otisk zadán špatně. Ověřte příkazem <code>ssh-keygen -lf</code> na serveru.</td></tr>
   <tr><td>permission denied / access denied</td><td>Přihlašovací údaje úložiště nebo oprávnění ke složce. Vyzkoušejte přihlášení klientem SFTP/SMB.</td></tr>
-  <tr><td>no space left / quota</td><td>Úložiště je plné. Zkraťte uchovávání nebo přidejte místo; vypršené zálohy uvolní místo po dalším běhu.</td></tr>
+  <tr><td>no space left / quota</td><td>Úložiště je plné. Zkraťte uchovávání nebo přidejte místo; vypršené zálohy uvolní místo po dalším běhu. Na neměnném úložišti (Object Lock, zabezpečený repozitář) se toto místo uvolní až po vypršení zámků. Úloha virtuálních počítačů po neúspěšném nahrání nespustí žádný další VM; tyto VM jsou uvedeny jako <i>not started: an earlier upload failed</i>.</td></tr>
   <tr><td>repository is locked</td><td>Na stejném úložišti běží jiná operace (např. úklid); běh to zkouší znovu 30 minut. Zastaralé zámky vyprší automaticky.</td></tr>
   <tr><td>wrong password / recovery key</td><td>Úložiště bylo vytvořeno jiným klíčem — ověřte, že úloha používá správné cílové úložiště.</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>Neměnnost byla požadována u bucketu vytvořeného bez Object Lock. Vytvořte nový bucket s Object Lock.</td></tr>

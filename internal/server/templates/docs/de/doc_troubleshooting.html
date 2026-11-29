@@ -14,7 +14,7 @@
   <tr><th>Meldung enthält</th><th>Lösung</th></tr>
   <tr><td>host key mismatch / fingerprint</td><td>Der Schlüssel des SFTP-Servers hat sich geändert oder der Fingerabdruck wurde falsch eingegeben. Prüfen Sie mit <code>ssh-keygen -lf</code> auf dem Server.</td></tr>
   <tr><td>permission denied / access denied</td><td>Zugangsdaten des Speichers oder Ordnerberechtigungen. Testen Sie die Anmeldung mit einem SFTP-/SMB-Client.</td></tr>
-  <tr><td>no space left / quota</td><td>Der Speicher ist voll. Verkürzen Sie die Aufbewahrung oder fügen Sie Platz hinzu; abgelaufene Sicherungen geben nach dem nächsten Lauf Platz frei.</td></tr>
+  <tr><td>no space left / quota</td><td>Der Speicher ist voll. Verkürzen Sie die Aufbewahrung oder fügen Sie Platz hinzu; abgelaufene Sicherungen geben nach dem nächsten Lauf Platz frei. Auf unveränderlichem Speicher (Object Lock, gehärtetes Repository) wird dieser Platz erst frei, wenn die Sperren ablaufen. Ein VM-Auftrag startet nach dem fehlgeschlagenen Hochladen keine weitere VM; diese VMs stehen als <i>not started: an earlier upload failed</i> in der Liste.</td></tr>
   <tr><td>repository is locked</td><td>Ein anderer Vorgang (z. B. Bereinigung) läuft auf demselben Repository; der Lauf versucht es 30 Minuten lang erneut. Veraltete Sperren laufen automatisch ab.</td></tr>
   <tr><td>wrong password / recovery key</td><td>Das Repository wurde mit einem anderen Schlüssel angelegt — prüfen Sie, ob der Auftrag das richtige Speicherziel verwendet.</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>Unveränderlichkeit wurde für einen Bucket ohne Object Lock angefordert. Erstellen Sie einen neuen Bucket mit Object Lock.</td></tr>

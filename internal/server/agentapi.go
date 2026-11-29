@@ -122,7 +122,7 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 	// (MaxRuns); agent updates and uninstalls wait until it is idle.
 	free := !req.Busy || (req.Parallel && req.Running < max(a.MaxRuns, 1) && !held)
 	if req.Busy {
-		resp.Cancel = s.store.cancelRequests(r.Context(), a.ID)
+		resp.Cancel, resp.CancelledByUser = s.store.cancelRequests(r.Context(), a.ID)
 	}
 	if !free && req.Parallel && !held {
 		// A check of a VMware host or a storage connection test takes

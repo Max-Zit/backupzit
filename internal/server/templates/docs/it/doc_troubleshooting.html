@@ -14,7 +14,7 @@
   <tr><th>Il messaggio contiene</th><th>Soluzione</th></tr>
   <tr><td>host key mismatch / fingerprint</td><td>La chiave del server SFTP è cambiata o l'impronta è stata inserita male. Verifica con <code>ssh-keygen -lf</code> sul server.</td></tr>
   <tr><td>permission denied / access denied</td><td>Credenziali dello storage o permessi della cartella. Prova l'accesso con un client SFTP/SMB.</td></tr>
-  <tr><td>no space left / quota</td><td>Lo storage è pieno. Riduci la conservazione o aggiungi spazio; i backup scaduti liberano spazio dopo l'esecuzione successiva.</td></tr>
+  <tr><td>no space left / quota</td><td>Lo storage è pieno. Riduci la conservazione o aggiungi spazio; i backup scaduti liberano spazio dopo l'esecuzione successiva. Sullo storage immutabile (Object Lock, repository protetto) quello spazio si libera solo quando i blocchi scadono. Un job di VM non avvia altre VM dopo il caricamento fallito; quelle VM sono elencate come <i>not started: an earlier upload failed</i>.</td></tr>
   <tr><td>repository is locked</td><td>Un'altra operazione (ad es. una pulizia) è in corso sullo stesso repository; l'esecuzione riprova per 30 minuti. I lock obsoleti scadono automaticamente.</td></tr>
   <tr><td>wrong password / recovery key</td><td>Il repository è stato creato con un'altra chiave — verifica che il job usi la destinazione di archiviazione corretta.</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>È stata richiesta l'immutabilità su un bucket creato senza Object Lock. Crea un nuovo bucket con Object Lock.</td></tr>

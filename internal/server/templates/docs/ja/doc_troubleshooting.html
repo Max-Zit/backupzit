@@ -14,7 +14,7 @@
   <tr><th>メッセージに含まれる語</th><th>対処</th></tr>
   <tr><td>host key mismatch / fingerprint</td><td>SFTP サーバーのキーが変わったか、フィンガープリントの入力が誤っています。サーバーで <code>ssh-keygen -lf</code> を使って確認してください。</td></tr>
   <tr><td>permission denied / access denied</td><td>ストレージの資格情報またはフォルダーの権限です。SFTP/SMB クライアントでログインを試してください。</td></tr>
-  <tr><td>no space left / quota</td><td>ストレージがいっぱいです。保持期間を短くするか容量を追加してください。期限切れのバックアップは次の実行後に領域を解放します。</td></tr>
+  <tr><td>no space left / quota</td><td>ストレージがいっぱいです。保持期間を短くするか容量を追加してください。期限切れのバックアップは次の実行後に領域を解放します。変更不可のストレージ（Object Lock、強化リポジトリ）では、ロックが期限切れになるまでその領域は解放されません。VM ジョブはアップロードが失敗した後、それ以降の VM を開始しません。それらの VM は <i>not started: an earlier upload failed</i> と表示されます。</td></tr>
   <tr><td>repository is locked</td><td>同じリポジトリで別の処理（例: クリーンアップ）が実行中です。実行は 30 分間再試行します。古いロックは自動的に解除されます。</td></tr>
   <tr><td>wrong password / recovery key</td><td>リポジトリが別のキーで作成されています — ジョブが正しいストレージ先を使っているか確認してください。</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>Object Lock なしで作成されたバケットに変更不可が要求されました。Object Lock を有効にした新しいバケットを作成してください。</td></tr>

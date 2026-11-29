@@ -14,7 +14,7 @@
   <tr><th>Le message contient</th><th>Solution</th></tr>
   <tr><td>host key mismatch / fingerprint</td><td>La clé du serveur SFTP a changé ou l'empreinte a été mal saisie. Vérifiez avec <code>ssh-keygen -lf</code> sur le serveur.</td></tr>
   <tr><td>permission denied / access denied</td><td>Identifiants du stockage ou droits sur le dossier. Testez la connexion avec un client SFTP/SMB.</td></tr>
-  <tr><td>no space left / quota</td><td>Le stockage est plein. Réduisez la rétention ou ajoutez de l'espace ; les sauvegardes expirées libèrent de l'espace après l'exécution suivante.</td></tr>
+  <tr><td>no space left / quota</td><td>Le stockage est plein. Réduisez la rétention ou ajoutez de l'espace ; les sauvegardes expirées libèrent de l'espace après l'exécution suivante. Sur un stockage immuable (Object Lock, dépôt renforcé), cet espace n'est libéré qu'à l'expiration des verrous. Une tâche de VM ne démarre plus aucune VM après l'échec de l'envoi ; ces VM sont listées comme <i>not started: an earlier upload failed</i>.</td></tr>
   <tr><td>repository is locked</td><td>Une autre opération (par ex. un nettoyage) tourne sur le même dépôt ; l'exécution réessaie pendant 30 minutes. Les verrous obsolètes expirent automatiquement.</td></tr>
   <tr><td>wrong password / recovery key</td><td>Le dépôt a été créé avec une autre clé — vérifiez que la tâche utilise la bonne cible de stockage.</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>L'immuabilité a été demandée sur un bucket créé sans Object Lock. Créez un nouveau bucket avec Object Lock.</td></tr>
