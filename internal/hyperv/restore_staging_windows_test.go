@@ -53,7 +53,10 @@ func TestRestorePreparationFailure(t *testing.T) {
 					if err != nil || len(paths) != 1 {
 						t.Fatalf("expected unique staging directory: %v, %v", paths, err)
 					}
-					if err := os.WriteFile(filepath.Join(paths[0], "scsi0-0.vhdx"), []byte("partial or invalid VHD"), 0o600); err != nil {
+					if file := newVHDPath(t, script); !strings.EqualFold(filepath.Dir(file), paths[0]) {
+						t.Fatalf("New-VHD outside the staging directory: %s", file)
+					}
+					if err := os.WriteFile(newVHDPath(t, script), []byte("partial or invalid VHD"), 0o600); err != nil {
 						t.Fatal(err)
 					}
 					if scenario == "canceled" {

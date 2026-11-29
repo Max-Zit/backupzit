@@ -112,7 +112,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
   <div class="row">
     <label>{{T "Name"}} <small>{{T "optional"}}</small><input name="name" maxlength="100"></label>
     <label>{{T "Folder for the virtual disks"}}
-      <select name="storage"><option value="">{{T "Host default (in place: next to the original disks)"}}</option>{{range .Data.VMAgents}}<optgroup label="{{.Inv.Node}}">{{range .Inv.Storage}}<option value="{{.}}">{{.}}</option>{{end}}</optgroup>{{end}}</select>
+      <select name="storage"><option value="">{{T "Original folders (a new VM: the host's default)"}}</option>{{range .Data.VMAgents}}<optgroup label="{{.Inv.Node}}">{{range .Inv.Storage}}<option value="{{.}}">{{.}}</option>{{end}}</optgroup>{{end}}</select>
     </label>
   </div>
   <label class="check"><input type="checkbox" name="start"> {{T "Start the VM after the restore"}}</label>

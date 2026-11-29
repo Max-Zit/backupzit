@@ -134,6 +134,10 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		}
 	}
 	folder := strings.TrimSpace(opts.Folder)
+	// #97: a VM recreated without a chosen folder gets each disk back in the
+	// folder it was backed up from, under its own file name, so that the
+	// VM's layout on the host is what it was.
+	original := folder == "" && !opts.AsNew && !inPlace
 	if folder == "" {
 		out, err := ps(ctx, `(Get-VMHost).VirtualHardDiskPath`)
 		if err != nil {
@@ -162,30 +166,118 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		_ = pinned.Close()
 	}
 	defer releaseFolders()
-	private := !isShare(folder)
-	removeDir := false // our own folder, removed again if the restore fails early
-	var vf *fsutil.Pinned
-	if inPlace {
-		vf, err = stagingFolder(pinned, private)
-		removeDir = true
-	} else {
-		created := false
-		vf, created, err = pinned.Sub(strings.TrimSpace(unsafeName.ReplaceAllString(name, "_")), true, private)
-		if err == nil && !created && private && vf.OthersMayChange() {
-			// An existing folder (of a VM removed earlier, say) that others
-			// may change: the disks go into a folder of ours inside it.
-			vmFolders = append(vmFolders, vf)
-			if vf, err = stagingFolder(vf, true); err == nil {
-				removeDir = true
-				res.Notes = append(res.Notes, fmt.Sprintf("other users may change %s: the disks are in %s", vmFolders[0].Path(), vf.Path()))
+	// ownDirs are folders this restore created, removed again (when empty)
+	// if it fails early; parents come before their subfolders.
+	var ownDirs []string
+	// defaultDir is the folder for disks without an original folder: a
+	// staging folder next to the disks of a VM restored in place, else a
+	// folder named after the VM in the chosen or default folder.
+	defaultPath := ""
+	defaultDir := func() (string, error) {
+		if defaultPath != "" {
+			return defaultPath, nil
+		}
+		private := !isShare(folder)
+		var vf *fsutil.Pinned
+		var err error
+		if inPlace {
+			if vf, err = stagingFolder(pinned, private); err == nil {
+				ownDirs = append(ownDirs, vf.Path())
+			}
+		} else {
+			created := false
+			vf, created, err = pinned.Sub(strings.TrimSpace(unsafeName.ReplaceAllString(name, "_")), true, private)
+			if err == nil && created {
+				ownDirs = append(ownDirs, vf.Path())
+			}
+			if err == nil && !created && private && vf.OthersMayChange() {
+				// An existing folder (of a VM removed earlier, say) that others
+				// may change: the disks go into a folder of ours inside it.
+				vmFolders = append(vmFolders, vf)
+				outer := vf.Path()
+				if vf, err = stagingFolder(vf, true); err == nil {
+					ownDirs = append(ownDirs, vf.Path())
+					res.Notes = append(res.Notes, fmt.Sprintf("other users may change %s: the disks are in %s", outer, vf.Path()))
+				}
 			}
 		}
+		if err != nil {
+			return "", fmt.Errorf("create the folder for the disks in %s: %w", folder, err)
+		}
+		vmFolders = append(vmFolders, vf)
+		defaultPath = vf.Path()
+		return defaultPath, nil
 	}
-	if err != nil {
-		return nil, fmt.Errorf("create the folder for the disks in %s: %w", folder, err)
+	if inPlace {
+		// The staging folder is made before anything is written.
+		if _, err := defaultDir(); err != nil {
+			return nil, err
+		}
 	}
-	vmFolders = append(vmFolders, vf)
-	dir := vf.Path()
+	// vmFolder makes a folder of the recreated VM (its configuration,
+	// checkpoints or smart paging file) usable at its original place p and
+	// holds it like the disks' folders. Hyper-V writes there itself, so a
+	// folder others may change is not used: the VM keeps the host's default.
+	vmFolder := func(p, what string) (string, bool) {
+		if !filepath.IsAbs(p) {
+			return "", false
+		}
+		missing := missingFolders(p)
+		pin, err := fsutil.PinFolder(p, true)
+		if err != nil {
+			res.Notes = append(res.Notes, fmt.Sprintf("the original folder for the VM's %s, %s, cannot be used (%s): the host's default is used", what, p, lastLine(err.Error())))
+			return "", false
+		}
+		vmFolders = append(vmFolders, pin)
+		if !isShare(p) && pin.OthersMayChange() {
+			_ = pin.Close()
+			for i := len(missing) - 1; i >= 0; i-- {
+				_ = os.Remove(missing[i])
+			}
+			res.Notes = append(res.Notes, fmt.Sprintf("other users may change %s: the VM's %s is in the host's default folder", p, what))
+			return "", false
+		}
+		ownDirs = append(ownDirs, missing...)
+		return pin.Path(), true
+	}
+	originalDirs := map[string]string{}
+	// diskDir is the folder a disk backed up from orig is written to.
+	diskDir := func(orig string) (string, error) {
+		od := dirOf(orig)
+		if !original || od == "" || !filepath.IsAbs(od) {
+			return defaultDir()
+		}
+		if d, ok := originalDirs[strings.ToLower(od)]; ok {
+			return d, nil
+		}
+		missing := missingFolders(od)
+		p, err := fsutil.PinFolder(od, true)
+		if err != nil {
+			d, derr := defaultDir()
+			if derr != nil {
+				return "", derr
+			}
+			res.Notes = append(res.Notes, fmt.Sprintf("the disk's original folder %s cannot be used (%s): the disk is in %s", od, lastLine(err.Error()), d))
+			originalDirs[strings.ToLower(od)] = d
+			return d, nil
+		}
+		ownDirs = append(ownDirs, missing...)
+		vmFolders = append(vmFolders, p)
+		d := p.Path()
+		if !isShare(od) && p.OthersMayChange() {
+			// Like the VM's folder above: the disks go into a folder of ours.
+			sf, err := stagingFolder(p, true)
+			if err != nil {
+				return "", fmt.Errorf("create the folder for the disks in %s: %w", od, err)
+			}
+			vmFolders = append(vmFolders, sf)
+			ownDirs = append(ownDirs, sf.Path())
+			res.Notes = append(res.Notes, fmt.Sprintf("other users may change %s: the disks are in %s", od, sf.Path()))
+			d = sf.Path()
+		}
+		originalDirs[strings.ToLower(od)] = d
+		return d, nil
+	}
 
 	var total, done uint64
 	for _, d := range g.Disks {
@@ -207,9 +299,9 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 			for _, f := range created {
 				_ = os.Remove(f)
 			}
-			if removeDir {
-				releaseFolders()   // our handle would keep it
-				_ = os.Remove(dir) // only our own folder, and only when empty
+			releaseFolders() // our handles would keep them
+			for i := len(ownDirs) - 1; i >= 0; i-- {
+				_ = os.Remove(ownDirs[i]) // only our own folders, and only when empty
 			}
 		}
 	}()
@@ -218,6 +310,8 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		path string
 	}
 	var disks []placed
+	dir := "" // the VM's folder
+	used := map[string]bool{}
 	for _, d := range g.Disks {
 		if d.Image < 0 || d.Image >= len(sn.Images) {
 			return nil, fmt.Errorf("%s: disk image missing in the backup", d.Key)
@@ -228,10 +322,27 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 			vd.Number, _ = strconv.Atoi(m[2])
 			vd.Location, _ = strconv.Atoi(m[3])
 		}
-		file := filepath.Join(dir, strings.ReplaceAll(d.Key, ":", "-")+".vhdx")
-		if _, err := os.Stat(file); err == nil {
-			file = filepath.Join(dir, strings.ReplaceAll(d.Key, ":", "-")+"-"+strconv.FormatInt(time.Now().Unix(), 10)+".vhdx")
+		orig := originalDiskPath(d.Key, d.Volume, cfg.Disks)
+		ddir, err := diskDir(orig)
+		if err != nil {
+			return nil, err
 		}
+		if dir == "" {
+			dir = ddir // the VM's folder: the first disk's
+		}
+		base := diskFileName(d.Key, orig)
+		file := filepath.Join(ddir, base)
+		if _, err := os.Stat(file); err == nil || used[strings.ToLower(file)] {
+			stem := strings.TrimSuffix(base, ".vhdx")
+			file = filepath.Join(ddir, stem+"-"+strconv.FormatInt(time.Now().Unix(), 10)+".vhdx")
+			for i := 2; used[strings.ToLower(file)]; i++ {
+				file = filepath.Join(ddir, stem+"-"+strconv.FormatInt(time.Now().Unix(), 10)+"-"+strconv.Itoa(i)+".vhdx")
+			}
+			if original && err == nil {
+				res.Notes = append(res.Notes, fmt.Sprintf("%s exists already and is kept: disk %s is restored as %s", filepath.Join(ddir, base), d.Key, file))
+			}
+		}
+		used[strings.ToLower(file)] = true
 		opts.Log("writing disk", "key", d.Key, "file", file)
 		if inPlace {
 			created = append(created, file) // our unique directory, including partial New-VHD failures
@@ -242,7 +353,7 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		if !inPlace {
 			created = append(created, file)
 		}
-		if err := writeVHD(ctx, r, &sn.Images[d.Image], file, progress); err != nil {
+		if err := writeDisk(ctx, r, &sn.Images[d.Image], file, progress); err != nil {
 			return nil, fmt.Errorf("%s: %w", d.Key, err)
 		}
 		disks = append(disks, placed{vd, file})
@@ -291,6 +402,15 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 			// A cluster role needs the VM's configuration on shared storage
 			// too: it goes next to the disks.
 			path = " -Path " + psq(folder)
+		}
+		// #97: a recreated VM keeps its configuration where it was. New-VM
+		// -Path puts it into a folder named after the VM below that path, so
+		// only a configuration in such a folder can be placed again; one in
+		// the host's default folder goes there anyway.
+		if original && cfg.ConfigPath != "" && strings.EqualFold(filepath.Base(cfg.ConfigPath), name) {
+			if p, ok := vmFolder(filepath.Dir(cfg.ConfigPath), "configuration"); ok {
+				path = " -Path " + psq(p)
+			}
 		}
 		fmt.Fprintf(&s, `$vm = New-VM -Name %s -Generation %d -MemoryStartupBytes %d -NoVHD%s; `, psq(name), gen, max(cfg.Memory, 512<<20), path)
 		// Windows turns automatic checkpoints on for new VMs; every start
@@ -364,6 +484,18 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	if cfg.Checkpoint != "" {
 		fmt.Fprintf(&s, `Set-VM -VM $vm -CheckpointType %s; `, psq(cfg.Checkpoint))
 	}
+	if original {
+		if cfg.SnapshotPath != "" {
+			if p, ok := vmFolder(cfg.SnapshotPath, "checkpoints"); ok {
+				fmt.Fprintf(&s, `Set-VM -VM $vm -SnapshotFileLocation %s; `, psq(p))
+			}
+		}
+		if cfg.PagingPath != "" {
+			if p, ok := vmFolder(cfg.PagingPath, "smart paging file"); ok {
+				fmt.Fprintf(&s, `Set-VM -VM $vm -SmartPagingFilePath %s; `, psq(p))
+			}
+		}
+	}
 	s.WriteString(tpmFinish)
 	fmt.Fprintf(&s, `Set-VM -VM $vm -Notes %s; 'ID:' + $vm.Id.Guid`, psq(strings.TrimSpace(cfg.Notes+"\nRestored by BackupZit from the backup of "+sn.Time.Local().Format("2006-01-02 15:04"))))
 	out, err := ps(ctx, s.String())
@@ -421,6 +553,9 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	return res, nil
 }
 
+// writeDisk writes a restored disk (a variable for tests).
+var writeDisk = writeVHD
+
 // writeVHD writes a disk image into a new virtual disk file.
 func writeVHD(ctx context.Context, r *repo.Repository, img *repo.DiskImage, file string, progress func(uint64)) error {
 	ad, err := attachVHD(file, false)
@@ -454,6 +589,35 @@ func findByName(ctx context.Context, name string) *vmInfo {
 		return nil
 	}
 	return vm
+}
+
+// originalDiskPath is the path of the disk file at backup time: from the
+// VM's settings in the backup, else from the disk's record.
+func originalDiskPath(key, volume string, cfgDisks []vmDisk) string {
+	for _, d := range cfgDisks {
+		if strings.EqualFold(d.key(), key) && d.Path != "" {
+			return d.Path
+		}
+	}
+	return volume
+}
+
+// missingFolders lists the folders of path that do not exist yet, the
+// outermost first.
+func missingFolders(path string) []string {
+	var m []string
+	for p := filepath.Clean(path); ; {
+		if _, err := os.Lstat(p); err == nil || !errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		m = append([]string{p}, m...)
+		parent := filepath.Dir(p)
+		if parent == p {
+			break
+		}
+		p = parent
+	}
+	return m
 }
 
 // psClusterResource is the PowerShell expression for the cluster resource

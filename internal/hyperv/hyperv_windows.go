@@ -79,6 +79,11 @@ type vmInfo struct {
 	// Replication is the VM's Hyper-V Replica mode (None, Primary, Replica,
 	// ExtendedReplica, TestReplica).
 	Replication string `json:"replication,omitempty"`
+	// Where the VM keeps its configuration, checkpoints and smart paging
+	// file (0.64): a VM recreated from the backup gets them there again.
+	ConfigPath   string `json:"configpath,omitempty"`
+	SnapshotPath string `json:"snapshotpath,omitempty"`
+	PagingPath   string `json:"smartpagingpath,omitempty"`
 }
 
 type vmNIC struct {
@@ -108,6 +113,7 @@ const psVMInfo = `[pscustomobject]@{
  template=$(if ($vm.Generation -eq 2) { "$((Get-VMFirmware -VM $vm).SecureBootTemplate)" } else { "" });
  tpm=$(try { [bool](Get-VMSecurity -VM $vm).TpmEnabled } catch { $false });
  notes="$($vm.Notes)"; checkpointtype="$($vm.CheckpointType)"; clustered=[bool]$vm.IsClustered; replication="$($vm.ReplicationMode)";
+ configpath="$($vm.ConfigurationLocation)"; snapshotpath="$($vm.SnapshotFileLocation)"; smartpagingpath="$($vm.SmartPagingFilePath)";
  nics=@(Get-VMNetworkAdapter -VM $vm | ForEach-Object { [pscustomobject]@{ switch="$($_.SwitchName)"; mac=$_.MacAddress; dynamicmac=$_.DynamicMacAddressEnabled; vlan=[int](Get-VMNetworkAdapterVlan -VMNetworkAdapter $_).AccessVlanId } });
  disks=@(Get-VMHardDiskDrive -VM $vm | ForEach-Object { [pscustomobject]@{ type="$($_.ControllerType)"; num=$_.ControllerNumber; loc=$_.ControllerLocation; path=$_.Path; size=$(try { (Get-VHD -Path $_.Path).Size } catch { 0 }) } });
  disksize=[uint64]((Get-VMHardDiskDrive -VM $vm | ForEach-Object { try { (Get-VHD -Path $_.Path).Size } catch { 0 } } | Measure-Object -Sum).Sum)
