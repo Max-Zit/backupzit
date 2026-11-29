@@ -870,6 +870,9 @@ func (w *wizard) buildRows() {
 			default:
 				info = limitsInfo(lim, src)
 			}
+			if src.Included && src.BitLocker != nil && *src.BitLocker {
+				info = joinText(info, "; ", bitLockerRowText())
+			}
 		}
 		var cb *walk.CheckBox
 		var ne *walk.NumberEdit
@@ -897,21 +900,39 @@ func (w *wizard) buildRows() {
 			_ = w.layoutErr.SetText(err.Error())
 		}
 	}
-	if isWinBitLockerVSS(img) {
-		_ = w.layoutErr.SetText(t("Hinweis: War eine Partition mit BitLocker verschlüsselt und wurde über VSS gesichert, ist sie nach dem Restore unverschlüsselt. BitLocker danach in Windows wieder einschalten.",
-			"Note: a partition encrypted with BitLocker and backed up through VSS is unencrypted after the restore. Turn BitLocker on again in Windows afterwards."))
-	}
 }
 
-// isWinBitLockerVSS: the image cannot tell whether a plain NTFS partition
-// was BitLocker-encrypted; the general note is shown for Windows images.
-func isWinBitLockerVSS(img *repo.DiskImage) bool {
-	for _, p := range img.Partitions {
-		if p.Source == "vss" && strings.EqualFold(p.FileSystem, "NTFS") {
-			return true
+// bitLockerNote is the note about BitLocker for the partitions the restore
+// writes as now chosen (#94), "" when none needs it. validate and
+// singleSizeChanged show it after their error: they run after every change
+// (a note set in buildRows was cleared by validate at once).
+func (w *wizard) bitLockerNote() string {
+	var only []int
+	switch {
+	case w.single():
+		if w.singleSource == 0 {
+			return ""
 		}
+		only = []int{w.singleSource}
+	case w.layout != nil:
+		only = []int{}
+		for _, lp := range w.layout.Partitions {
+			if lp.Restore && lp.Source > 0 {
+				only = append(only, lp.Source)
+			}
+		}
+	default:
+		return ""
 	}
-	return false
+	return bitLockerNoteText(recovery.BitLockerOrigin(w.img(), only))
+}
+
+// joinText joins two texts with sep, leaving out an empty one.
+func joinText(a, sep, b string) string {
+	if a == "" || b == "" {
+		return a + b
+	}
+	return a + sep + b
 }
 
 func (w *wizard) included(num int) bool {
@@ -949,6 +970,8 @@ func (w *wizard) buildSingle() {
 		if !ok || k < 0 || k >= len(nums) {
 			w.singleSource = 0
 			_ = w.singleInfo.SetText(t("Keine Partition aus dem Backup gewählt.", "No partition of the backup chosen."))
+			// No note left over for a partition chosen before (#94).
+			_ = w.layoutErr.SetText("")
 			return
 		}
 		src = nums[k]
@@ -989,7 +1012,7 @@ func (w *wizard) singleSizeChanged() {
 			}
 		}
 	}
-	_ = w.layoutErr.SetText(msg)
+	_ = w.layoutErr.SetText(joinText(msg, "\r\n\r\n", w.bitLockerNote()))
 	_ = w.view.Invalidate()
 }
 
@@ -1011,12 +1034,13 @@ func (w *wizard) checkSingle() error {
 }
 
 func (w *wizard) validate() {
-	_ = w.layoutErr.SetText("")
+	msg := ""
 	if w.layout != nil {
 		if err := w.layout.Validate(w.img(), w.limits); err != nil {
-			_ = w.layoutErr.SetText(layoutErrText(err))
+			msg = layoutErrText(err)
 		}
 	}
+	_ = w.layoutErr.SetText(joinText(msg, "\r\n\r\n", w.bitLockerNote()))
 	_ = w.view.Invalidate()
 }
 
@@ -1144,6 +1168,9 @@ func (w *wizard) checkOptions() error {
 	}
 	if w.sourceDisk >= 0 && !j.KeepOffline {
 		b.WriteString("\r\n" + sourceDiskText(w.sourceDisk) + "\r\n")
+	}
+	if note := bitLockerNoteText(j.BitLocker()); note != "" {
+		b.WriteString("\r\n" + note + "\r\n")
 	}
 	_ = w.summary.SetText(b.String())
 	_ = w.confirm.SetText("")

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -242,6 +243,50 @@ func (j Job) SourceDiskPresent(disks []imaging.Disk) (int, bool) {
 // recovery program translates it by this text.
 const WarnShrunk = "partitions were restored smaller: Windows checks their file systems (chkdsk) once at the next start"
 
+// WarnBitLockerOff is the warning after restoring a partition that was a
+// BitLocker volume backed up through a shadow copy (unencrypted); %d is its
+// number in the backup. The recovery program translates it by this text.
+const WarnBitLockerOff = "partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows"
+
+// BitLockerOrigin returns the partitions of img a restore writes (only, nil
+// for every backed up one) that were BitLocker volumes read through a
+// shadow copy: the image holds them unencrypted. unknown tells whether
+// another one may have been such a volume: an NTFS partition read through
+// a shadow copy by an agent that did not record it (before #94).
+func BitLockerOrigin(img *repo.DiskImage, only []int) (on []int, unknown bool) {
+	for _, p := range img.Partitions {
+		if !p.Included || only != nil && !slices.Contains(only, p.Number) {
+			continue
+		}
+		switch {
+		case p.BitLocker != nil && *p.BitLocker:
+			on = append(on, p.Number)
+		case p.BitLocker == nil && p.Source == "vss" && strings.EqualFold(p.FileSystem, "NTFS"):
+			unknown = true
+		}
+	}
+	return on, unknown
+}
+
+// BitLocker is BitLockerOrigin for the partitions the job writes.
+func (j Job) BitLocker() (on []int, unknown bool) {
+	if j.Snapshot == nil || j.Image < 0 || j.Image >= len(j.Snapshot.Images) {
+		return nil, false
+	}
+	return BitLockerOrigin(&j.Snapshot.Images[j.Image], j.restoredPartitions())
+}
+
+// bitLockerWarnings are the warnings for the partitions the job writes
+// that are no longer encrypted (WarnBitLockerOff).
+func (j Job) bitLockerWarnings() []string {
+	on, _ := j.BitLocker()
+	var out []string
+	for _, n := range on {
+		out = append(out, fmt.Sprintf(WarnBitLockerOff, n))
+	}
+	return out
+}
+
 // Progress reports a phase ("verify", "write", "hardware") and bytes.
 type Progress func(phase string, done, total uint64)
 
@@ -467,6 +512,7 @@ func Run(ctx context.Context, s *Session, j Job, progress Progress, log *Logger)
 			res.Warnings = append(res.Warnings, "the disk has no EFI system partition, so the restored Windows was not made startable from it; its files can be used as they are")
 		}
 	}
+	res.Warnings = append(res.Warnings, j.bitLockerWarnings()...)
 	if len(st.Shrunk) > 0 {
 		res.Warnings = append(res.Warnings, WarnShrunk)
 		for _, sh := range st.Shrunk {

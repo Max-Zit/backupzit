@@ -21,6 +21,7 @@
   <li><b>Pozostaw potem dysk offline</b> — zaznacz, gdy oryginalny dysk jest w tej samej maszynie, aby Windows nie zmienił identyfikatorów dysku kopii.</li>
 </ul>
 <p>Obsługiwane są dyski GPT i MBR oraz rozruch EFI i BIOS. Układ partycji i identyfikatory są odtwarzane, więc przywrócony dysk uruchamia się jak wcześniej.</p>
+<p id="bitlocker"><b>BitLocker.</b> Wolumin BitLocker jest odczytywany odblokowany z migawki VSS, więc obraz zawiera go niezaszyfrowany, a przywrócona partycja nie jest zaszyfrowana. Kopie agentów 0.64 i nowszych zapisują, które partycje były woluminami BitLocker: wynik przywracania je wymienia, podobnie jak <a href="/docs/restore#recovery-iso">program odzyskiwania</a> przed zapisem i po nim (dla starszych kopii pokazuje ogólną uwagę). Potem włącz ponownie funkcję BitLocker w systemie Windows i zachowaj nowy klucz odzyskiwania. Wolumin, którego nie dało się odczytać przez VSS, jest kopiowany tak, jak leży na dysku, czyli zaszyfrowany: zachowuje BitLocker, można go tylko przenieść, nie zmienić rozmiaru, a po przywróceniu wymaga swojego klucza odzyskiwania.</p>
 
 <h2>Odtwarzanie bare-metal z ISO odzyskiwania</h2>
 <ol>

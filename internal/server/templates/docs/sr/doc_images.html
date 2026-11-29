@@ -21,6 +21,7 @@
   <li><b>Posle toga ostavi disk offline</b> — označite ovo kada je originalni disk u istoj mašini, da Windows ne bi promenio ID-jeve diska kopije.</li>
 </ul>
 <p>Podržani su GPT i MBR diskovi, EFI i BIOS pokretanje. Raspored particija i ID-jevi se ponovo prave, pa se vraćeni disk pokreće kao ranije.</p>
+<p id="bitlocker"><b>BitLocker.</b> BitLocker volumen se čita otključan iz VSS snimka, pa ga slika diska sadrži nešifrovanog, a vraćena particija nije šifrovana. Bekapi agenata 0.64 i novijih beleže koje su particije bile BitLocker volumeni: rezultat vraćanja ih navodi, kao i <a href="/docs/restore#recovery-iso">program za oporavak</a> pre i posle upisa (za starije bekape prikazuje opštu napomenu). Posle toga ponovo uključite BitLocker u Windows-u i sačuvajte novi ključ za oporavak. Volumen koji nije mogao da se pročita preko VSS-a čuva se onakav kakav je na disku, šifrovan: zadržava BitLocker, može samo da se pomeri, ne i da mu se promeni veličina, i posle vraćanja traži svoj ključ za oporavak.</p>
 
 <h2>Oporavak na „goli metal“ pomoću ISO-a za oporavak</h2>
 <ol>

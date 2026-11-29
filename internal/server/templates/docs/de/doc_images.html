@@ -21,6 +21,7 @@
   <li><b>Festplatte danach offline lassen</b> — aktivieren Sie dies, wenn sich die Originalfestplatte in derselben Maschine befindet, damit Windows die Datenträger-IDs der Kopie nicht ändert.</li>
 </ul>
 <p>GPT- und MBR-Festplatten, EFI- und BIOS-Boot werden unterstützt. Partitionslayout und IDs werden neu erstellt, sodass die wiederhergestellte Festplatte wie zuvor startet.</p>
+<p id="bitlocker"><b>BitLocker.</b> Ein BitLocker-Volume wird entsperrt aus dem VSS-Snapshot gelesen; das Image enthält es daher unverschlüsselt, und die wiederhergestellte Partition ist nicht verschlüsselt. Sicherungen von Agents ab 0.64 vermerken, welche Partitionen BitLocker-Volumes waren: Das Ergebnis der Wiederherstellung nennt sie, ebenso das <a href="/docs/restore#recovery-iso">Wiederherstellungsprogramm</a> vor und nach dem Schreiben (bei älteren Sicherungen zeigt es einen allgemeinen Hinweis). BitLocker danach in Windows wieder einschalten und den neuen Wiederherstellungsschlüssel aufbewahren. Ein Volume, das nicht über VSS gelesen werden konnte, wird so gesichert, wie es auf der Festplatte liegt, also verschlüsselt: Es behält BitLocker, lässt sich nur verschieben, nicht in der Größe ändern, und braucht nach der Wiederherstellung seinen Wiederherstellungsschlüssel.</p>
 
 <h2>Bare-Metal-Wiederherstellung mit dem Wiederherstellungs-ISO</h2>
 <ol>

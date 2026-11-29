@@ -21,6 +21,7 @@
   <li><b>Laisser ensuite le disque hors ligne</b> — cochez cette option lorsque le disque d'origine se trouve dans la même machine, afin que Windows ne modifie pas les identifiants de disque de la copie.</li>
 </ul>
 <p>Les disques GPT et MBR, l'amorçage EFI et BIOS sont pris en charge. La disposition des partitions et les identifiants sont recréés, donc le disque restauré démarre comme avant.</p>
+<p id="bitlocker"><b>BitLocker.</b> Un volume BitLocker est lu déverrouillé depuis l’instantané VSS : l’image le contient donc en clair et la partition restaurée n’est pas chiffrée. Les sauvegardes des agents 0.64 et suivants notent quelles partitions étaient des volumes BitLocker : le résultat de la restauration les cite, de même que le <a href="/docs/restore#recovery-iso">programme de récupération</a> avant et après l’écriture (pour les sauvegardes plus anciennes, il affiche une remarque générale). Réactivez ensuite BitLocker dans Windows et conservez la nouvelle clé de récupération. Un volume qui n’a pas pu être lu via VSS est sauvegardé tel qu’il se trouve sur le disque, chiffré : il garde BitLocker, ne peut être que déplacé, pas redimensionné, et demande sa clé de récupération après la restauration.</p>
 
 <h2>Restauration bare-metal avec l'ISO de récupération</h2>
 <ol>

@@ -3,6 +3,7 @@ package repo_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"testing"
 
@@ -98,5 +99,42 @@ func TestImageSnapshotRoundTrip(t *testing.T) {
 	bad.Blocks++
 	if _, err := r2.LoadBlockMap(ctx, &bad); err == nil {
 		t.Error("block count mismatch not detected")
+	}
+}
+
+// The BitLocker origin of a partition survives a round trip as on, off or
+// not known, and a snapshot written before the field existed reads as not
+// known, so the recovery program keeps its general note for it (#94).
+func TestPartitionImageBitLockerJSON(t *testing.T) {
+	on, off := true, false
+	for _, tc := range []struct {
+		in   *bool
+		json string
+	}{
+		{&on, `"bitlocker":true`},
+		{&off, `"bitlocker":false`},
+		{nil, ""},
+	} {
+		b, err := json.Marshal(repo.PartitionImage{Number: 3, BitLocker: tc.in})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.json == "" && bytes.Contains(b, []byte("bitlocker")) || tc.json != "" && !bytes.Contains(b, []byte(tc.json)) {
+			t.Errorf("%v: encoded as %s", tc.in, b)
+		}
+		var got repo.PartitionImage
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatal(err)
+		}
+		if (got.BitLocker == nil) != (tc.in == nil) || got.BitLocker != nil && *got.BitLocker != *tc.in {
+			t.Errorf("%v: decoded as %v", tc.in, got.BitLocker)
+		}
+	}
+	var old repo.PartitionImage
+	if err := json.Unmarshal([]byte(`{"number":3,"offset":1048576,"length":1073741824,"file_system":"NTFS","included":true,"source":"vss"}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	if old.BitLocker != nil {
+		t.Errorf("old snapshot: BitLocker %v, want not known", *old.BitLocker)
 	}
 }

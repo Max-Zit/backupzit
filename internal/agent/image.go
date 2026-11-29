@@ -9,6 +9,8 @@ import (
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/imaging"
+	"github.com/max-zit/backupzit/internal/recovery"
+	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/runinfo"
 )
 
@@ -99,6 +101,7 @@ func (a *Agent) imageRestore(ctx context.Context, run api.Run) api.RunResult {
 		msg += " (left offline)"
 	}
 	res := api.RunResult{Status: api.StatusSuccess, Stats: stats, Message: msg}
+	warnBitLockerOff(&res, sn, run.ImageIndex)
 	if run.NewHardware && !run.KeepOffline {
 		dirs := imaging.RecoveryDriverDirs()
 		for _, d := range strings.Split(run.DriverPath, ";") {
@@ -123,6 +126,22 @@ func (a *Agent) imageRestore(ctx context.Context, run api.Run) api.RunResult {
 		}
 	}
 	return res
+}
+
+// warnBitLockerOff adds a warning for each partition of image idx that was
+// a BitLocker volume backed up through a shadow copy: a restore started
+// from the console writes every backed up partition, and those are not
+// encrypted afterwards (#94). A snapshot that does not record it (older
+// agents) gets none, as before.
+func warnBitLockerOff(res *api.RunResult, sn *repo.Snapshot, idx int) {
+	if idx < 0 || idx >= len(sn.Images) {
+		return
+	}
+	on, _ := recovery.BitLockerOrigin(&sn.Images[idx], nil)
+	for _, n := range on {
+		res.Status = api.StatusWarning
+		res.Errors = append(res.Errors, fmt.Sprintf(recovery.WarnBitLockerOff, n))
+	}
 }
 
 func (a *Agent) imageFileRestore(ctx context.Context, run api.Run) api.RunResult {

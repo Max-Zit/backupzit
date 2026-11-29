@@ -616,3 +616,60 @@ func TestPercentText(t *testing.T) {
 		}
 	}
 }
+
+// #94: the note before a restore names the partitions that were BitLocker
+// volumes; for a snapshot that does not tell, the general note stays; a
+// snapshot that says none was shows nothing.
+func TestBitLockerNoteText(t *testing.T) {
+	withLang(t, "de")
+	for _, tc := range []struct {
+		on      []int
+		unknown bool
+		want    string
+	}{
+		{[]int{2}, false, "Hinweis: Partition 2 war beim Backup mit BitLocker verschlüsselt"},
+		{[]int{2, 3}, true, "Hinweis: Die Partitionen 2, 3 waren beim Backup mit BitLocker verschlüsselt"},
+		{nil, true, "Hinweis: War eine Partition mit BitLocker verschlüsselt und wurde über VSS gesichert"},
+	} {
+		if got := bitLockerNoteText(tc.on, tc.unknown); !strings.HasPrefix(got, tc.want) {
+			t.Errorf("%v %v: %q", tc.on, tc.unknown, got)
+		}
+	}
+	for _, l := range languages {
+		withLang(t, l)
+		if got := bitLockerNoteText(nil, false); got != "" {
+			t.Errorf("%s: no BitLocker partition: %q", l, got)
+		}
+		general := bitLockerNoteText(nil, true)
+		for _, on := range [][]int{{7}, {7, 8}} {
+			got := bitLockerNoteText(on, false)
+			if got == general || !strings.Contains(got, "7") || !strings.Contains(got, "BitLocker") {
+				t.Errorf("%s: %v: %q", l, on, got)
+			}
+		}
+		if got := bitLockerNoteText([]int{7, 8}, false); !strings.Contains(got, "8") {
+			t.Errorf("%s: second partition missing: %q", l, got)
+		}
+	}
+}
+
+func TestBitLockerWarningText(t *testing.T) {
+	w := fmt.Sprintf(recovery.WarnBitLockerOff, 4)
+	withLang(t, "en")
+	if got := warningText(w); got != w {
+		t.Errorf("en: %q", got)
+	}
+	for _, l := range languages {
+		if l == "en" {
+			continue
+		}
+		withLang(t, l)
+		if got := warningText(w); got == w || !strings.Contains(got, "4") || !strings.Contains(got, "BitLocker") {
+			t.Errorf("%s: %q", l, got)
+		}
+	}
+	withLang(t, "de")
+	if got := logText("warning: " + w); got != "Hinweis: Partition 4 des Backups war mit BitLocker verschlüsselt und ist nach dem Restore unverschlüsselt: BitLocker in Windows wieder einschalten" {
+		t.Errorf("log line: %q", got)
+	}
+}
