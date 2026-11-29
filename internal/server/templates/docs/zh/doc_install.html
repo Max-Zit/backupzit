@@ -161,7 +161,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
 <p>控制台还会自行连接存储，以便测试存储、在其中查找备份，以及让您浏览磁盘映像和虚拟机备份中的文件（并下载），因此它需要与代理相同的存储访问权限。只有代理能访问的存储（例如控制台运行在别处时客户网络中的 NAS）可以标记为<a href="/docs/storage#agents-only">仅代理可访问</a>：此时由代理测试和搜索它，控制台从不连接它。</p>
 
 <h2>更新 BackupZit</h2>
-<p>默认情况下，控制台从 GitHub 上的 BackupZit 官方发布获取更新（<code>https://github.com/Max-Zit/backupzit/releases</code>）。在 <a href="/settings/updates">设置 → 更新</a> 下，您可以改为输入另一个<b>更新源</b>——您自己的 HTTPS 镜像或服务器上的文件夹。无论来源如何，每个版本都必须带有有效的 BackupZit 签名。控制台每天检查新版本，有可用版本时会向管理员发送电子邮件。要安装它，请点击<b>安装</b>：</p>
+<p>默认情况下，控制台从 GitHub 上的 BackupZit 官方发布获取更新（<code>https://github.com/Max-Zit/backupzit/releases</code>）。在 <a href="/settings/updates">设置 → 更新</a> 下，您可以改为输入另一个<b>更新源</b>——您自己的 HTTPS 镜像或服务器上的文件夹。无论来源如何，每个版本都必须带有有效的 BackupZit 签名。控制台每 6 小时检查一次新版本，每个新版本只向管理员发送一次电子邮件。要安装它，请点击<b>安装</b>：</p>
 <p><b>候选版本：</b>每个版本都会先作为<i>预发布版</i>发布并测试，之后才以相同的文件成为正式版本。更新源 <code>https://github.com/Max-Zit/backupzit/releases/download/testing</code> 始终包含最新的候选版本——请仅在测试控制台上使用，因为候选版本仍可能被修正后的版本替换。使用默认更新源的控制台只会获得已批准的版本。从 0.60 起，<b>安装</b>会先再次询问更新源：如果它此时提供了另一个版本（更新的候选版本），会显示该版本及其说明，而不是下载失败。</p>
 <ol>
   <li>控制台检查版本签名和软件包校验和；有备份或还原正在运行时，控制台会拒绝开始更新，请在它们完成后再安装。</li>

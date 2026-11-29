@@ -337,7 +337,7 @@ Snapshots and checkpoints a backup creates on a hypervisor are recorded before t
 
 ## Updating
 
-**Console.** It checks the official releases every day; *Settings → Updates → Install* updates it:
+**Console.** It checks the official releases every 6 hours; *Settings → Updates → Install* updates it:
 - every release is signed, and the console verifies the signature;
 - the database is backed up first;
 - if the new version does not start, the previous version and database are restored automatically.

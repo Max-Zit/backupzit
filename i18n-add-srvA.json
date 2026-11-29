@@ -1,0 +1,22 @@
+{
+  "add": {
+    "checked every 6 hours": {
+      "cs": "kontrolováno každých 6 hodin",
+      "de": "alle 6 Stunden geprüft",
+      "es": "se comprueba cada 6 horas",
+      "fr": "vérifié toutes les 6 heures",
+      "it": "controllato ogni 6 ore",
+      "ja": "6 時間ごとに確認",
+      "nl": "elke 6 uur gecontroleerd",
+      "pl": "sprawdzane co 6 godzin",
+      "pt": "verificado a cada 6 horas",
+      "ru": "проверяется каждые 6 часов",
+      "sr": "proverava se na svakih 6 sati",
+      "tr": "6 saatte bir denetlenir",
+      "zh": "每 6 小时检查一次"
+    }
+  },
+  "remove": [
+    "checked daily"
+  ]
+}
