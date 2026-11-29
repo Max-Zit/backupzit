@@ -16,6 +16,7 @@
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>查看者</td><td>作业及其计划、下次运行和上次结果</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>还原操作员</td><td>立即启动作业：<code>{"run_id": 123}</code>（202），如已有运行在进行则返回 409</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>还原操作员</td><td>对作业的最新备份启动还原测试</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>还原操作员</td><td>对存放作业备份的存储启动数据检查：读取并校验所有已存储的数据。<code>{"run_id": 123}</code> (202)；如果作业还没有备份，或该存储的检查已在队列中或正在运行，则返回 409</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>查看者</td><td>最近的运行，最新的在前（默认 100，最多 1000）</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>查看者</td><td>单次运行及其消息、错误和统计信息</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>查看者</td><td>某个时段的<a href="/docs/monitoring">报告</a>：合计、成功率和每个作业的详情</td></tr>
@@ -46,6 +47,7 @@ if (-not $s.ok) { Write-Warning "BackupZit needs attention: $($s.failed_24h) fai
 <p>每隔几分钟轮询一次 <code>/api/v1/status</code>，当 <code>ok</code> 为 false 时发出警报。若要按作业检查，请使用 <code>/api/v1/jobs</code>，当 <code>last_status</code> 为 <code>failed</code> 或 <code>last_finished</code> 早于预期时发出警报。</p>
 <p>过去 24 小时内有运行失败、有可疑备份等待审查或有代理视为失联时，<code>ok</code> 为 false。<code>agents_missing</code> 统计未联系时间超过自身阈值的代理（默认 15 分钟；并非始终开机的计算机可设为若干小时、若干天或从不，参见 <a href="/docs/agents#missing">代理</a>）；<code>agents_online</code> 统计过去 3 分钟内联系过的代理。每个代理返回 <code>missing</code> 和 <code>missing_after_minutes</code>（0：从不）。在指标中，标签 <code>always_on="false"</code> 标记具有此类阈值的代理和恢复代理，因此 <code>backupzit_agent_online{always_on="true"} == 0</code> 只对其他代理告警。该标签随 0.64 引入；更新后这两个指标以新的时间序列继续。</p>
 <p>设置了 RPO 的作业还会返回 <code>rpo_hours</code>、<code>rpo_met</code> 和 <code>last_good_backup</code>；代理会返回 <code>max_runs</code>（同时作业数）。指标 <code>backupzit_job_rpo_met</code> 对符合 RPO 的作业为 1，对未达成的作业为 0。</p>
+<p>作业的保留在可疑备份后暂停期间，<code>retention_paused</code> 为 <code>true</code>（参见 <a href="/docs/ransomware">勒索软件防护</a>）；对于备份副本作业，其源作业的保留暂停期间也是如此。在此期间结束且未删除任何内容的备份，其消息以 <i>Retention paused after a suspicious backup</i> 结尾。</p>
 <h3>Prometheus 和 Grafana</h3>
 <p><code>/api/v1/metrics</code> 以 Prometheus 文本格式返回状态：在线代理、活动运行、最近 24 小时的失败和警告、可疑备份，以及每个代理、作业和存储目标的 <code>backupzit_agent_online</code>、<code>backupzit_job_last_status</code>（0 成功，1 警告，2 失败）、<code>backupzit_job_last_success_timestamp_seconds</code>、<code>backupzit_storage_used_bytes</code> 和 <code>backupzit_storage_free_bytes</code>。使用查看者令牌的抓取作业：</p>
 <pre>- job_name: backupzit

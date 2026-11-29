@@ -1140,6 +1140,14 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 			return failChained, err
 		}
 	}
+	// While retention is paused the job's backups get no retention rule:
+	// their message says so (before checkAnomaly, which may pause it now
+	// because of this very run). Only a note: it never fails the report.
+	if res.Status != api.StatusFailed && len(res.Forgotten) == 0 {
+		if err := s.noteRetentionHold(ctx, runID); err != nil {
+			slog.Warn("note paused retention", "run", runID, "err", err)
+		}
+	}
 	if a, err := s.checkAnomaly(ctx, runID); err == nil && a != "" {
 		slog.Warn("suspicious backup: possible ransomware or mass deletion", "run", runID, "why", a)
 	}
