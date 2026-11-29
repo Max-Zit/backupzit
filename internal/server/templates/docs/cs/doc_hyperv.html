@@ -70,6 +70,7 @@
 <ul>
   <li>Virtuální přepínače se připojí podle názvu. Pokud přepínač na hostiteli neexistuje, adaptér zůstane odpojený.</li>
   <li>Každý obnovený VM dostane nové ID generace, aby řadiče domény Active Directory obnovu bezpečně rozpoznaly.</li>
+  <li id="restore-disk-names">Každý disk si ponechá název souboru i svou podsložku ve složce VM (kde Hyper-V uchovával konfiguraci VM, nebo složka pojmenovaná podle VM), i ze starších záloh: <code>…\Win-VM1\Virtual Hard Disks\Win-VM1.vhdx</code> se obnoví jako <code>Virtual Hard Disks\Win-VM1.vhdx</code> ve složce obnovené VM (pojmenované podle obnovené VM, ve složce pro virtuální disky). Disk, který byl mimo složku VM, se do ní uloží pod svým vlastním názvem. Pokud soubor s tímto názvem už existuje (například z dříve odebrané VM), zůstane beze změny a obnovený disk dostane nový název s číslem na konci. Obnovené disky jsou soubory VHDX: <code>disk.vhd</code> se vrátí jako <code>disk.vhdx</code>, disk s kontrolními body (<code>Win-VM1_&lt;ID&gt;.avhdx</code>) jako <code>Win-VM1.vhdx</code>. Obnova na místo uloží disky do své podsložky <code>backupzit-restore-…</code> pod názvy podle jejich umístění na řadiči (<code>scsi0-0.vhdx</code>); takový název dostanou i disky, jejichž názvy nejsou prosté názvy souborů (například <code>CON.vhdx</code>), a agenti starší než 0.64 takto pojmenují každý obnovený disk.</li>
 </ul>
 
 <h2 id="cluster">Clustery s převzetím služeb</h2>

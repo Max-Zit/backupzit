@@ -70,6 +70,7 @@
 <ul>
   <li>Przełączniki wirtualne są łączone według nazwy. Jeśli przełącznik nie istnieje na hoście, karta pozostaje odłączona.</li>
   <li>Każda przywrócona maszyna otrzymuje nowy identyfikator generacji, aby kontrolery domeny Active Directory bezpiecznie wykryły przywrócenie.</li>
+  <li id="restore-disk-names">Każdy dysk zachowuje nazwę pliku i swój podfolder w folderze maszyny (tam, gdzie Hyper-V trzymał konfigurację maszyny, albo w folderze nazwanym jak maszyna), także z wcześniejszych kopii: <code>…\Win-VM1\Virtual Hard Disks\Win-VM1.vhdx</code> zostaje odtworzony jako <code>Virtual Hard Disks\Win-VM1.vhdx</code> w folderze odtworzonej maszyny (nazwanym jak odtworzona maszyna, w folderze na dyski wirtualne). Dysk, który był poza folderem maszyny, trafia do niego pod własną nazwą. Jeśli plik o tej nazwie już istnieje (na przykład po wcześniej usuniętej maszynie), pozostaje nietknięty, a odtworzony dysk dostaje nową nazwę z liczbą na końcu. Odtworzone dyski są plikami VHDX: <code>disk.vhd</code> wraca jako <code>disk.vhdx</code>, a dysk z punktami kontrolnymi (<code>Win-VM1_&lt;ID&gt;.avhdx</code>) jako <code>Win-VM1.vhdx</code>. Przywracanie w miejscu umieszcza dyski w swoim podfolderze <code>backupzit-restore-…</code> pod nazwami od ich miejsca na kontrolerze (<code>scsi0-0.vhdx</code>); taką nazwę dostają też dyski, których nazwy nie są zwykłymi nazwami plików (na przykład <code>CON.vhdx</code>), a agenci starsi niż 0.64 tak nazywają każdy odtwarzany dysk.</li>
 </ul>
 
 <h2 id="cluster">Klastry pracy awaryjnej</h2>

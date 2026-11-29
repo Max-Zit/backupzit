@@ -70,6 +70,7 @@
 <ul>
   <li>Virtual switches are connected by name. If a switch doesn't exist on the host, the adapter stays disconnected.</li>
   <li>Every restored VM gets a new generation ID, so Active Directory domain controllers detect the restore safely.</li>
+  <li id="restore-disk-names">Each disk keeps its file name and its subfolder of the VM's folder (where Hyper-V kept the VM's configuration, or the folder named after the VM), also from older backups: <code>…\Win-VM1\Virtual Hard Disks\Win-VM1.vhdx</code> is restored as <code>Virtual Hard Disks\Win-VM1.vhdx</code> in the restored VM's folder (named after the restored VM, in the folder for the virtual disks). A disk that was outside the VM's folder goes into it under its own name. If a file with that name exists (of a VM removed earlier, say), it is left alone and the restored disk gets a new name with a number at the end. Restored disks are VHDX files: <code>disk.vhd</code> comes back as <code>disk.vhdx</code>, a disk with checkpoints (<code>Win-VM1_&lt;ID&gt;.avhdx</code>) as <code>Win-VM1.vhdx</code>. A restore in place puts the disks into its <code>backupzit-restore-…</code> subfolder under the names of their controller locations (<code>scsi0-0.vhdx</code>); disks whose names are not plain file names (such as <code>CON.vhdx</code>) get such a name too, and agents older than 0.64 name every restored disk that way.</li>
 </ul>
 
 <h2 id="cluster">Failover clusters</h2>
