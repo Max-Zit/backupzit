@@ -36,7 +36,9 @@ type Options struct {
 	// node_modules); a pattern with a path separator is matched against the
 	// full path (/srv/data/cache, C:\Data\Temp\*).
 	Excludes []string
-	// Progress, if set, is called for each file processed.
+	// Progress, if set, is called for each file processed, and about every
+	// 500 ms while one file is read. Files and Bytes count the files done;
+	// BytesRead and Bytes include what was read of the file in progress.
 	Progress func(path string, s *repo.SnapshotStats)
 	// Warn, if set, gets problems that do not stop the backup and are not
 	// about one file (the previous backup could not be read).
@@ -93,6 +95,37 @@ type Archiver struct {
 	roots []string
 	// links maps hard link keys to the first stored node.
 	links map[string]*repo.Node
+	// cur is the file being read and lastProgress the time of the last
+	// Progress call: the progress moves inside a large file too (#88).
+	cur          curFile
+	lastProgress time.Time
+}
+
+// curFile is the file archiveFile works on, with the bytes read of it.
+type curFile struct {
+	active     bool
+	size, read uint64
+}
+
+// progressEvery is how often Progress is called while one file is read
+// (a variable so that tests can shorten it).
+var progressEvery = 500 * time.Millisecond
+
+// progress calls opts.Progress with the stats so far. The file being read
+// counts with the bytes read of it, not as a whole file yet: one 50 GB file
+// would otherwise count as done when it starts and then show nothing until
+// it ends (#88). The numbers never go down.
+func (a *Archiver) progress(p string) {
+	if a.opts.Progress == nil {
+		return
+	}
+	a.lastProgress = time.Now()
+	st := a.stats
+	if a.cur.active {
+		st.Files--
+		st.Bytes = st.Bytes - a.cur.size + min(a.cur.read, a.cur.size)
+	}
+	a.opts.Progress(p, &st)
 }
 
 // snapshotSet is a point-in-time view of the sources' volumes: VSS
@@ -649,9 +682,9 @@ func (a *Archiver) archiveFile(ctx context.Context, p string, fi fs.FileInfo, n 
 	n.Size = size
 	a.stats.Files++
 	a.stats.Bytes += size
-	if a.opts.Progress != nil {
-		a.opts.Progress(p, &a.stats)
-	}
+	a.cur = curFile{active: true, size: size}
+	defer func() { a.cur = curFile{} }()
+	a.progress(p)
 
 	// Further hard links of a file already stored share its content.
 	if n.Unix != nil && n.Unix.LinkKey != "" {
@@ -739,6 +772,13 @@ func (a *Archiver) archiveFile(ctx context.Context, p string, fi fs.FileInfo, n 
 			return err
 		}
 		read += uint64(c.Length)
+		// Counted as it is read, also when the file fails later: the
+		// progress of a large file moves, at most every progressEvery.
+		a.stats.BytesRead += uint64(c.Length)
+		a.cur.read = read
+		if a.opts.Progress != nil && time.Since(a.lastProgress) >= progressEvery {
+			a.progress(p)
+		}
 		ch := &chunk{data: append([]byte(nil), c.Data...), done: make(chan struct{})}
 		go func() {
 			ch.id = repo.Hash(ch.data)
@@ -756,7 +796,6 @@ func (a *Archiver) archiveFile(ctx context.Context, p string, fi fs.FileInfo, n 
 			return err
 		}
 	}
-	a.stats.BytesRead += read
 	if read != size {
 		// File changed while reading; the stored content is what we read.
 		n.Size = read
