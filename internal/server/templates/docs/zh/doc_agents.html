@@ -34,7 +34,7 @@ systemctl enable --now backupzit-agent</pre>
 <h2>从控制台安装代理</h2>
 <p>无需把安装程序复制到每台机器，可以让控制台安装代理：在 <a href="/agents">Agent</a> 页面打开<b>从此处安装到机器</b>，选择 Linux 或 Windows，输入机器地址和管理员帐户。</p>
 <ul>
-  <li><b>Linux</b>（Debian、Ubuntu、AlmaLinux、Rocky Linux；64 位）：控制台通过 <b>SSH</b> 以 root 身份或具有 <code>sudo</code> 权限的用户身份连接。可使用密码或私钥（密钥的密码短语填在<b>密钥密码短语</b>中，只用于打开密钥）。控制台先在不提供密码的情况下尝试 sudo（<code>sudo -n</code>）；只有当 sudo 要求密码时才把密码交给它——用户的密码，或在不同或使用密钥时填写的 <b>sudo 密码</b>——密码从不会成为安装脚本的一部分。安装日志中的密码和密码短语都会被隐藏。输入机器的 <b>SSH 主机密钥指纹</b>（在机器上运行 <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>），以确保控制台连接的是正确的机器；不输入时，指纹会显示在安装日志中。</li>
+  <li><b>Linux</b>（Debian、Ubuntu、AlmaLinux、Rocky Linux；64 位）：控制台通过 <b>SSH</b> 以 root 身份或具有 <code>sudo</code> 权限的用户身份连接。可使用密码或私钥（密钥的密码短语填在<b>密钥密码短语</b>中，只用于打开密钥）。控制台先在不提供密码的情况下尝试 sudo（<code>sudo -n</code>）；只有当 sudo 要求密码时才把密码交给它——用户的密码，或在不同或使用密钥时填写的 <b>sudo 密码</b>——密码从不会成为安装脚本的一部分。安装日志中的密码和密码短语都会被隐藏。在<b>主机密钥或证书指纹</b>中输入机器的 SSH 主机密钥指纹（在机器上运行 <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>），以确保控制台连接的是正确的机器；不输入时，指纹会显示在安装日志中。</li>
   <li><b>Windows</b>（64 位）：控制台通过 <b>WinRM</b>（端口 5985，消息使用 NTLM 加密；HTTPS 侦听器为 5986）以本地或域管理员身份连接。Windows Server 默认启用 WinRM；在 Windows 10/11 上以管理员身份运行一次 <code>winrm quickconfig</code>。内置 Administrator 以外的本地帐户需要远程管理权限（<code>LocalAccountTokenFilterPolicy</code>）——或使用域帐户。旧系统（Windows 7、Server 2008 R2/2012 R2）会获得 legacy MSI。</li>
 </ul>
 <p id="install-identity">如果表单中没有主机密钥或证书指纹，控制台会先在不登录的情况下读取 SSH 主机密钥（Linux）或 WinRM HTTPS 侦听器的证书（Windows，端口 5986），将其显示出来，并只在您确认后才发送密码；之后安装只接受该密钥或证书。请将其与机器上的进行比较（Linux 上为 <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>）。通过 HTTP（端口 5985）的 WinRM 没有可检查的证书；如果控制台与机器之间的网络不可信，请使用 HTTPS 侦听器。</p>
@@ -49,6 +49,8 @@ systemctl enable --now backupzit-agent</pre>
   <li><b>时钟偏差</b> — 该计算机的时钟与控制台相差 2 分钟或更多（0.44.0 及更新版本的代理在每次轮询时报告其时间）；仪表板也会发出警告。请在该计算机上开启时间同步：相差 15 分钟起，S3 和 Azure 存储会拒绝它的备份（参见<a href="/docs/troubleshooting#clock">故障排除</a>）。如果所有代理都显示此提示，则是控制台自身的时钟不对。</li>
   <li><b>刷新</b> 会让代理在下次轮询时发送其磁盘和虚拟机（Proxmox VE、Hyper-V），例如在主机上添加存储或客户机之后。否则，代理在空闲时每 15 分钟发送一次，并在每次虚拟机运行后发送（代理 0.54.1 及更高版本）。</li>
   <li><b>无备份作业</b> — 没有已启用的备份作业备份此计算机（作为其代理或 VMware 作业的代理），注册一小时后开始计算；仪表板会在 <b>需要关注</b> 下列出这些代理。请将该计算机加入作业，例如 <a href="/docs/jobs#groups">多代理作业</a>。</li>
+  <li><b>群集 <i>名称</i></b> — 该计算机是 Hyper-V 故障转移群集的节点：请用一个针对整个群集的作业备份其虚拟机（参见 <a href="/docs/hyperv#cluster">Hyper-V</a>）。</li>
+  <li><b>缺少完全磁盘访问权限</b> — 此 Mac 的代理没有完全磁盘访问权限：在 Mac 用户重新授予之前，其备份会跳过 macOS 保护的文件夹；权限丢失时管理员会收到电子邮件（参见 <a href="/docs/macos#permissions">macOS 代理</a>）。</li>
 </ul>
 <p><b>IP 地址</b>列显示代理最近一次报告的机器自身地址。<i>来源地址</i>是其连接到达的地址：在局域网中是同一地址，对于 NAT 后面的机器（例如家里的笔记本电脑）是路由器的公网地址。控制台不会为此查询任何外部服务。</p>
 

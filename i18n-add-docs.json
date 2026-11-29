@@ -15,6 +15,36 @@
       "tr": "Çalınan veya kötüye kullanılan bir hesaba karşı korur: işlerin (birden çok ajan için işler dahil) silinmesi veya devre dışı bırakılması, bir işin daha az koruyacak şekilde değiştirilmesi (ör. daha kısa saklama, daha az klasör veya daha fazla hariç tutma), şüpheli bir yedeklemeden sonra saklamanın sürdürülmesi, ajanların, ESXi ana bilgisayarlarının ve depolama hedeflerinin kaldırılması, bir VM'nin geri yükleme noktalarının silinmesi, yedekleri kaldıran onarımlar, değiştirilemez depolamada eksik olan yedeklerin konsoldan kaldırılması, kullanıcıların silinmesi ve bu seçeneğin kapatılması ancak aynı izne sahip ikinci bir kullanıcı onayladığında geçerli olur:",
       "zh": "防止被盗或滥用的帐户：删除或禁用作业（包括多代理作业）、降低作业保护的更改（例如缩短保留期、减少文件夹或增加排除项）、在可疑备份后恢复保留、删除代理、ESXi 主机和存储目标、删除虚拟机的还原点、会删除备份的修复、从控制台移除不可变存储中缺失的备份、删除用户以及关闭此选项，只有在具有相同权限的第二个用户批准后才生效，位置："
     },
+    "The agent is offline, so it cannot uninstall itself: it is removed here only. Uninstall it on the computer (Windows: Settings → Apps → BackupZit Agent; Linux: remove the backupzit-agent package; macOS: sudo /Library/BackupZit/uninstall.sh).": {
+      "cs": "Agent je offline, a proto se nemůže sám odinstalovat: odebere se jen zde. Odinstalujte ho na počítači (Windows: Nastavení → Aplikace → BackupZit Agent; Linux: odeberte balíček backupzit-agent; macOS: sudo /Library/BackupZit/uninstall.sh).",
+      "de": "Der Agent ist offline und kann sich nicht selbst deinstallieren: Er wird nur hier entfernt. Deinstallieren Sie ihn auf dem Computer (Windows: Einstellungen → Apps → BackupZit Agent; Linux: Paket backupzit-agent entfernen; macOS: sudo /Library/BackupZit/uninstall.sh).",
+      "es": "El agente está desconectado y no puede desinstalarse: solo se quita aquí. Desinstálelo en el equipo (Windows: Configuración → Aplicaciones → BackupZit Agent; Linux: quite el paquete backupzit-agent; macOS: sudo /Library/BackupZit/uninstall.sh).",
+      "fr": "L’agent est hors ligne et ne peut pas se désinstaller : il est supprimé ici seulement. Désinstallez-le sur l’ordinateur (Windows : Paramètres → Applications → BackupZit Agent ; Linux : supprimez le paquet backupzit-agent ; macOS : sudo /Library/BackupZit/uninstall.sh).",
+      "it": "L’agente è offline e non può disinstallarsi: viene rimosso solo qui. Disinstallalo sul computer (Windows: Impostazioni → App → BackupZit Agent; Linux: rimuovi il pacchetto backupzit-agent; macOS: sudo /Library/BackupZit/uninstall.sh).",
+      "ja": "エージェントがオフラインのため自身をアンインストールできません。ここからのみ削除されます。コンピューターでアンインストールしてください（Windows: 設定 → アプリ → BackupZit Agent、Linux: backupzit-agent パッケージを削除、macOS: sudo /Library/BackupZit/uninstall.sh）。",
+      "nl": "De agent is offline en kan zichzelf niet deïnstalleren: hij wordt alleen hier verwijderd. Deïnstalleer hem op de computer (Windows: Instellingen → Apps → BackupZit Agent; Linux: verwijder het pakket backupzit-agent; macOS: sudo /Library/BackupZit/uninstall.sh).",
+      "pl": "Agent jest offline, więc nie może się odinstalować: zostanie usunięty tylko tutaj. Odinstaluj go na komputerze (Windows: Ustawienia → Aplikacje → BackupZit Agent; Linux: usuń pakiet backupzit-agent; macOS: sudo /Library/BackupZit/uninstall.sh).",
+      "pt": "O agente está offline e não pode se desinstalar: é removido só aqui. Desinstale-o no computador (Windows: Configurações → Aplicativos → BackupZit Agent; Linux: remova o pacote backupzit-agent; macOS: sudo /Library/BackupZit/uninstall.sh).",
+      "ru": "Агент не в сети и не может деинсталлироваться: он удаляется только здесь. Деинсталлируйте его на компьютере (Windows: «Параметры → Приложения → BackupZit Agent»; Linux: удалите пакет backupzit-agent; macOS: sudo /Library/BackupZit/uninstall.sh).",
+      "sr": "Agent nije na mreži, pa ne može sam da se deinstalira: uklanja se samo ovde. Deinstalirajte ga na računaru (Windows: Postavke → Aplikacije → BackupZit Agent; Linux: uklonite paket backupzit-agent; macOS: sudo /Library/BackupZit/uninstall.sh).",
+      "tr": "Aracı çevrimdışı olduğundan kendini kaldıramaz: yalnızca burada kaldırılır. Bilgisayarda kaldırın (Windows: Ayarlar → Uygulamalar → BackupZit Agent; Linux: backupzit-agent paketini kaldırın; macOS: sudo /Library/BackupZit/uninstall.sh).",
+      "zh": "代理离线，无法自行卸载：仅在此处移除。请在计算机上卸载（Windows：设置 → 应用 → BackupZit Agent；Linux：移除 backupzit-agent 软件包；macOS：sudo /Library/BackupZit/uninstall.sh）。"
+    },
+    "The agent reports to the console, then uninstalls itself (Windows: its MSI, as in Settings → Apps; Linux: the deb or rpm package; macOS: the .pkg with the menu bar app). After that it is removed here.": {
+      "cs": "Agent se ohlásí konzoli a pak se sám odinstaluje (Windows: jeho MSI, jako v Nastavení → Aplikace; Linux: balíček deb nebo rpm; macOS: balíček .pkg s aplikací v řádku nabídek). Poté je odebrán i zde.",
+      "de": "Der Agent meldet sich bei der Konsole und deinstalliert sich dann selbst (Windows: sein MSI wie unter Einstellungen → Apps; Linux: das deb- oder rpm-Paket; macOS: das .pkg mit der Menüleisten-App). Danach wird er hier entfernt.",
+      "es": "El agente informa a la consola y luego se desinstala (Windows: su MSI, como en Configuración → Aplicaciones; Linux: el paquete deb o rpm; macOS: el .pkg con la app de la barra de menús). Después se quita aquí.",
+      "fr": "L’agent informe la console, puis se désinstalle (Windows : son MSI, comme dans Paramètres → Applications ; Linux : le paquet deb ou rpm ; macOS : le .pkg avec l’app de la barre des menus). Il est ensuite supprimé ici.",
+      "it": "L’agente avvisa la console, poi si disinstalla (Windows: il suo MSI, come in Impostazioni → App; Linux: il pacchetto deb o rpm; macOS: il .pkg con l’app della barra dei menu). Dopo viene rimosso qui.",
+      "ja": "エージェントはコンソールに報告してから自身をアンインストールします（Windows: 設定 → アプリと同じく MSI、Linux: deb または rpm パッケージ、macOS: メニューバー アプリを含む .pkg）。その後ここから削除されます。",
+      "nl": "De agent meldt zich bij de console en deïnstalleert zichzelf (Windows: zijn MSI, zoals in Instellingen → Apps; Linux: het deb- of rpm-pakket; macOS: het .pkg met de menubalk-app). Daarna wordt hij hier verwijderd.",
+      "pl": "Agent zgłasza się do konsoli, a potem sam się odinstalowuje (Windows: jego MSI, jak w Ustawienia → Aplikacje; Linux: pakiet deb lub rpm; macOS: pakiet .pkg z aplikacją na pasku menu). Następnie jest usuwany tutaj.",
+      "pt": "O agente avisa o console e depois se desinstala (Windows: o seu MSI, como em Configurações → Aplicativos; Linux: o pacote deb ou rpm; macOS: o .pkg com o app da barra de menus). Depois é removido aqui.",
+      "ru": "Агент сообщает консоли, затем сам деинсталлируется (Windows: его MSI, как в «Параметры → Приложения»; Linux: пакет deb или rpm; macOS: пакет .pkg с приложением в строке меню). После этого он удаляется здесь.",
+      "sr": "Agent se javi konzoli, pa se sam deinstalira (Windows: njegov MSI, kao u Postavke → Aplikacije; Linux: deb ili rpm paket; macOS: .pkg paket sa aplikacijom u traci menija). Posle toga se uklanja i ovde.",
+      "tr": "Aracı konsola bildirir, ardından kendini kaldırır (Windows: Ayarlar → Uygulamalar'daki gibi MSI'si; Linux: deb veya rpm paketi; macOS: menü çubuğu uygulamasıyla birlikte .pkg). Sonra burada da kaldırılır.",
+      "zh": "代理先向控制台报告，然后自行卸载（Windows：其 MSI，与“设置 → 应用”相同；Linux：deb 或 rpm 软件包；macOS：带菜单栏应用的 .pkg）。之后在此处移除。"
+    },
     "The guide is searched in the language of the console (pages without a translation in English).": {
       "cs": "Příručka se prohledává v jazyce konzole (stránky bez překladu v angličtině).",
       "de": "Das Handbuch wird in der Sprache der Konsole durchsucht (Seiten ohne Übersetzung auf Englisch).",
@@ -33,6 +63,8 @@
   },
   "remove": [
     "Protects against a stolen or misused account: deleting jobs, agents, ESXi hosts, storage targets and users, disabling a job, shortening a job's retention, resuming retention after a suspicious backup and turning this option off take effect only when a second user with the same permission approves them under",
-    "The guide is in English; search with English words."
+    "The guide is in English; search with English words.",
+    "The agent reports to the console, then uninstalls itself (Windows: its MSI, as in Settings → Apps; Linux: the deb or rpm package). After that it is removed here.",
+    "The agent is offline, so it cannot uninstall itself: it is removed here only. Uninstall it on the computer (Windows: Settings → Apps → BackupZit Agent; Linux: remove the backupzit-agent package)."
   ]
 }
