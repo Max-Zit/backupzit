@@ -9,5 +9,7 @@
   "VMs (count)": "VMs",
   "also holds %d other VMs: removed with the job's retention": "also holds %d other VM: removed with the job's retention|also holds %d other VMs: removed with the job's retention",
   "backups of %d VMs belong to no job (restore points: %d): %s": "backups of %d VM belong to no job (restore points: %d): %s|backups of %d VMs belong to no job (restore points: %d): %s",
-  "removing it failed %d times: %s": "removing it failed %d time: %s|removing it failed %d times: %s"
+  "missing after %d days": "missing after %d day|missing after %d days",
+  "missing after %d hours": "missing after %d hour|missing after %d hours",
+  "removing it failed %d times: %s":"removing it failed %d time: %s|removing it failed %d times: %s"
 }
