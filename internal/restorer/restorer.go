@@ -233,46 +233,32 @@ func (rs *restorer) meta(n *repo.Node) *repo.Node {
 // (the folder of prefix). dir is nil only above the volumes on Windows at
 // the original location (no folder holds "C" or "UNC").
 func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []string, dir *fsutil.Dir) error {
-	// A folder never holds two entries of one name. A tampered snapshot
-	// could pair a symlink with a folder of the same name, so that the
-	// folder's files are written where the link points: skip duplicates.
-	seen := make(map[string]bool, len(t.Nodes))
-	for i := range t.Nodes {
+	entries := rs.entries(t, prefix, dir)
+	// The files between two folders are read as one run (fileRun): while
+	// one is written, the data of the next ones is on its way.
+	var run *fileRun
+	defer func() { run.close() }()
+	for i := range entries {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		n := &t.Nodes[i]
-		if !validName(n.Name) {
-			rs.addError(strings.Join(prefix, "/")+"/"+n.Name, errors.New("invalid name in snapshot, skipped"))
+		e := &entries[i]
+		if e.skip != nil {
+			rs.addError(e.skipPath, e.skip)
 			continue
 		}
-		key := n.Name
-		if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
-			key = strings.ToLower(key) // case-insensitive file systems
-		}
-		if seen[key] {
-			rs.addError(strings.Join(prefix, "/")+"/"+n.Name, errors.New("duplicate name in snapshot, skipped"))
+		if e.ignore {
 			continue
 		}
-		seen[key] = true
-		if rs.dir && len(prefix) == 0 && n.Name == ".zfs" {
-			// The snapshot folder of a ZFS file system: writing there would
-			// create or remove ZFS snapshots, never files.
-			rs.addError(n.Name, errors.New("ZFS snapshot folder in the backup, skipped"))
-			continue
-		}
+		n, selected := e.n, e.selected
 		comps := append(append([]string(nil), prefix...), n.Name)
-		selected, descend := rs.match(comps)
-		if !selected && !descend {
-			continue
-		}
 		dst := rs.dest(comps)
-		if n.Type != repo.NodeDir && dir == nil {
-			rs.addError(dst, errors.New("not inside a folder, skipped"))
-			continue
-		}
 		switch n.Type {
 		case repo.NodeDir:
+			// The run before the folder is done: the folder's files have
+			// runs of their own, so only one run reads at a time.
+			run.close()
+			run = nil
 			sub, err := rs.openSub(dir, comps, dst, selected)
 			if err != nil {
 				rs.addError(dst, err)
@@ -328,7 +314,11 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 					// Fall back to a copy (e.g. across file systems).
 				}
 			}
-			id, err := rs.restoreFile(ctx, dir, n.Name, dst, n)
+			if run == nil || i >= run.end {
+				run.close()
+				run = rs.newRun(ctx, entries, i)
+			}
+			id, err := rs.restoreFile(ctx, dir, n.Name, dst, n, run.loader(i))
 			if err != nil {
 				rs.addError(dst, err)
 				continue
@@ -482,8 +472,9 @@ func validName(n string) bool {
 }
 
 // restoreFile writes the file name in dir and returns its identity (for hard
-// links to it).
-func (rs *restorer) restoreFile(ctx context.Context, dir *fsutil.Dir, name, dst string, n *repo.Node) (fsutil.FileID, error) {
+// links to it). load, if not nil, returns the file's chunk i (from the run
+// of files it belongs to).
+func (rs *restorer) restoreFile(ctx context.Context, dir *fsutil.Dir, name, dst string, n *repo.Node, load func(i int) ([]byte, error)) (fsutil.FileID, error) {
 	dir.ClearReadOnly(name)
 	tmp := name + ".bzpart"
 	// Created exclusively in the opened folder: a file or link left at the
@@ -506,14 +497,16 @@ func (rs *restorer) restoreFile(ctx context.Context, dir *fsutil.Dir, name, dst 
 	// restored before).
 	marked := n.WinAttrs&fsutil.AttrSparse == 0 // true: nothing to mark
 	var holes []fsutil.Hole
-	// The chunks of a larger file are read a few at a time (on shares and
-	// object stores a read waits mostly on the network, #71); a file of one
-	// chunk is read as before.
-	load := func(i int) ([]byte, error) { return rs.r.LoadBlob(ctx, repo.DataBlob, n.Content[i]) }
-	if len(n.Content) > 1 {
-		ra := rs.r.ReadAhead(ctx, n.Content, func(int) bool { return true })
-		defer ra.Close()
-		load = ra.Get
+	// Outside a run, the chunks of a larger file are read a few at a time
+	// (on shares and object stores a read waits mostly on the network,
+	// #71); a file of one chunk is read as before.
+	if load == nil {
+		load = func(i int) ([]byte, error) { return rs.r.LoadBlob(ctx, repo.DataBlob, n.Content[i]) }
+		if len(n.Content) > 1 {
+			ra := rs.r.ReadAhead(ctx, n.Content, func(int) bool { return true })
+			defer ra.Close()
+			load = ra.Get
+		}
 	}
 	for i, id := range n.Content {
 		data, err := load(i)
