@@ -49,8 +49,8 @@ services:
       net.ipv4.ip_unprivileged_port_start: "0"
     volumes:
       - data:/var/lib/backupzit
-    # Local disk targets: mount a host folder and use its path in the console, e.g.
-    # - /srv/backups:/backups
+    # Local / mounted path targets are folders on the agent machine: the console
+    # never reads them, so nothing needs to be mounted here for them.
 
 volumes:
   db:

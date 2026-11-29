@@ -289,7 +289,7 @@ Open `https://<host>:8443` and sign in as `admin`. To update: `docker compose pu
 5. Optionally:
    - email notifications under *Settings → Email*;
    - a trusted HTTPS certificate under *Settings → Certificate* (upload or Let's Encrypt);
-   - the time zone under *Settings → Network*.
+   - the time zone under *Settings → Network* (on the appliance; other servers use their own time zone, Docker the `TZ` in `.env`).
 
 The complete guide (all job kinds, restores, bare-metal recovery, security, troubleshooting) is built into the console under **Documentation**.
 

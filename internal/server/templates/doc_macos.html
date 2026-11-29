@@ -118,6 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><td>The run says the files were read "without a snapshot"</td><td>"No APFS local snapshot … was taken": grant Full Disk Access. "Not on the startup disk's data volume": the path is on an external disk or a share, which APFS local snapshots do not cover; it is backed up all the same. Any other reason is in the message.</td></tr>
   <tr><td>An update run failed</td><td>The run shows the reason, e.g. launchd's refusal of the installer job. The installer's output is in <code>/Library/Application Support/BackupZit/updates</code> (<b>Get log</b> on the Agents page includes it). Installing the newer <code>.pkg</code> by hand also works; the enrollment is kept.</td></tr>
   <tr><td>A system job for the Mac is refused</td><td>Expected: see <a href="#limits">What a Mac agent cannot do</a>.</td></tr>
+  <tr><td>A NAS job fails: "mount.cifs is missing on this machine; install cifs-utils" (or <i>mount.nfs is missing</i>)</td><td>The Mac agent does not mount shares yet; the message is meant for Linux. The console still accepts a NAS job for a Mac: run it on a Windows or Linux agent instead (see <a href="#limits">What a Mac agent cannot do</a>).</td></tr>
   <tr><td>"… are in iCloud Drive but not downloaded on this Mac"</td><td>Their content is only in iCloud (Optimize Mac Storage). Download them on the Mac or turn the option off: see <a href="#icloud">Files in iCloud Drive</a>.</td></tr>
 </table>
 <h3 id="logs">Logs</h3>

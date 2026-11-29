@@ -75,7 +75,7 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
   <tr><td>0 Command line</td><td>メニューを終了します。<code>sudo backupzit-server --setup</code> で再度開けます（SSH 経由でも可）。</td></tr>
 </table>
 <p>同じネットワーク、サーバー名、SSH、タイムゾーンの設定は、Web コンソールの<b>設定 → ネットワーク</b>にもあります（管理者のみ）。そこでは、ゲートウェイが 30 秒以内に応答しない静的アドレスは自動的に元に戻されるため、入力ミスでアプライアンスがネットワークから切り離されることはありません。それでもコンソールに到達できない場合は、SSH がオフでも使えるサーバー画面のメニューを使ってください。</p>
-<p>エージェントが記憶するのはコンソールのアドレスではなく証明書です。エージェントが IP アドレスでコンソールに接続していてアドレスが変わった場合は、<code>backupzit-agent set-server</code> で新しいアドレスに向けてください（<a href="/docs/agents#new-address">エージェント</a>を参照）。または最初から DNS 名を使ってください。DHCP を使う場合は、アドレスが変わらないよう DHCP サーバーでアプライアンスのアドレスを予約してください。</p>
+<p>エージェントはコンソールを証明書で信頼しますが、接続先は登録時のアドレスです。エージェントが IP アドレスでコンソールに接続していてアドレスが変わった場合は、<code>backupzit-agent set-server</code> で新しいアドレスに向けてください（<a href="/docs/agents#new-address">エージェント</a>を参照）。または最初から DNS 名を使ってください。DHCP を使う場合は、アドレスが変わらないよう DHCP サーバーでアプライアンスのアドレスを予約してください。</p>
 <p>アプライアンスの SSH サーバーは AES-GCM/CTR 暗号と SHA-2 MAC のみを提供します（脆弱性スキャナーが弱いと報告する chacha20-poly1305 や 64 ビット MAC は提供しません）。 アプライアンスを経由するトンネル（ポート、エージェント、X11 のフォワーディング）は許可されず、パスワードの試行は 1 接続につき 3 回までです。</p>
 
 <h2>3. インストール スクリプト</h2>
@@ -85,6 +85,7 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
 <table>
   <tr><th>オプション</th><th>効果</th></tr>
   <tr><td><code>--version 0.32.0</code></td><td>最新ではなくこのリリースをインストール</td></tr>
+  <tr><td><code>--source URL</code></td><td><code>https://github.com/Max-Zit/backupzit/releases</code>（既定）と同じ構成のミラー、またはリリース ファイルを置いたローカル フォルダーからダウンロード</td></tr>
   <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>ローカルではなく既存の PostgreSQL データベースを使用</td></tr>
   <tr><td><code>--hosts backup.example.local,10.0.0.10</code></td><td>コンソールの証明書に使う名前とアドレス（既定: サーバーのアドレスと名前）</td></tr>
   <tr><td><code>--no-auto-updates</code></td><td>自動セキュリティ更新の設定を変更しない</td></tr>
@@ -113,7 +114,7 @@ BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
 <p>コンソールはコンテナー イメージ <code>ghcr.io/max-zit/backupzit</code> としても提供されます。ほかの方法と同じ署名済みサーバー パッケージから作られ、Docker Compose で PostgreSQL と一緒に動かします。<a href="https://github.com/Max-Zit/backupzit/tree/main/packaging/docker">docker-compose.yml と .env.example</a> をフォルダーにダウンロードし、<code>.env.example</code> を <code>.env</code> にコピーして、データベースのパスワード（英数字）とコンソールのアドレスを設定してから:</p>
 <pre>docker compose up -d
 docker compose exec backupzit backupzit-server --initial-password</pre>
-<p><code>https://&lt;ホスト&gt;:8443</code> を開き、そのパスワードで <code>admin</code> としてサインインします。データベースとコンソールのデータ（シークレット キー、証明書、エージェントのインストーラー）はボリューム <code>db</code> と <code>data</code> にあります。両方をバックアップするか、<a href="#console-backup">コンソールのバックアップ</a>を使ってください。エージェントはいつもどおりコンピューターにインストールし、ホストのポート 8443 に接続します。ローカル ディスクをバックアップ先にする場合は、ホストのフォルダーをコンテナーにマウントし（ファイル内のコメント参照）、コンテナー内のパスを使います。</p>
+<p><code>https://&lt;ホスト&gt;:8443</code> を開き、そのパスワードで <code>admin</code> としてサインインします。データベースとコンソールのデータ（シークレット キー、証明書、エージェントのインストーラー）はボリューム <code>db</code> と <code>data</code> にあります。両方をバックアップするか、<a href="#console-backup">コンソールのバックアップ</a>を使ってください。エージェントはいつもどおりコンピューターにインストールし、ホストのポート 8443 に接続します。コンソールは、タイムゾーン <code>TZ</code>（<code>.env</code> で設定、既定は UTC）で時刻を表示し、スケジュールを実行します。設定 → ネットワークはアプライアンスでのみ管理できます。設定 → 証明書で信頼された証明書を使う場合は、ポート 80 と 443 も公開してください。<code>80:80</code> と <code>443:443</code> のコメントを <code>docker-compose.yml</code> で外します。<i>ローカル / マウント済みパス</i> のバックアップ先はエージェントのマシン上のフォルダーで、コンソールのコンテナーからアクセスする必要はありません。</p>
 <p><b>更新:</b> コンソールは新しいバージョンを確認し、設定 → 更新 に、ファイルのあるフォルダーで実行するコマンドとともに表示します: <code>docker compose pull</code> と <code>docker compose up -d</code>（タグ <code>latest</code> は正式版、<code>testing</code> はリリース候補に追従します。1 つのバージョンにとどめるには <code>.env</code> で <code>BACKUPZIT_TAG</code> を設定します）。新しいバージョンがデータベースを変更する前に、コンソールのコピーをデータ ボリュームの <code>pre-upgrade</code> に保存します（最新 3 つ）。戻すには: <code>BACKUPZIT_TAG</code> を前のバージョンにし、コピーのフォルダーを指定して <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;フォルダー&gt;</code> を実行してから <code>docker compose up -d</code> を実行します。エージェントはこれまでどおりコンソールから更新します。コンテナーではアプライアンスの設定（ネットワーク、OS の更新、SSH）は表示されません。それらは Docker ホストの管理対象です。</p>
 <p id="docker-logs"><b>ログ:</b> <code>docker compose logs -f backupzit</code> でコンソールのログを表示します。同じログはデータ ボリュームに <code>logs/server.log</code> として保存され、<a href="/settings/diagnostics">設定 → 診断</a>でダウンロードするファイルにも含まれます。イメージにはシェルがありません。<code>docker compose run --rm backupzit --restore-pre-upgrade list</code> で、更新前に作成されたコピーを新しい順に表示します。</p>
 
@@ -129,7 +130,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
 <h3>ブラウザー用の信頼された証明書</h3>
 <p>ブラウザーの警告を避けるには、<a href="/settings/certificate">設定 → 証明書</a>を開きます。するとコンソールは、信頼された証明書を使って DNS 名（例: ポート 443 の <code>https://backup.example.com</code>）でも応答します。エージェントは引き続きポート 8443 と固定された証明書を使うため、影響を受けません。</p>
 <ul>
-  <li>社内 CA または公的 CA の<b>証明書をアップロード</b>します。<code>*.example.com</code> のようなワイルドカード証明書も使えます。証明書（中間証明書を含む）と秘密キーを PEM で貼り付けるか、ファイルを選択します。コンソールは、キーが証明書と一致すること、証明書が現在有効であること、DNS 名をカバーしていることを確認します。社内 DNS がない場合は、代わりにコンソールの IP アドレスを入力し、その IP アドレス向けに発行された証明書（サブジェクト代替名 <code>IP:192.168.1.20</code>）を使ってください。その場合はコンソールに固定アドレスを割り当ててください。有効期限の 21 日前にメールが届きます。</li>
+  <li>社内 CA または公的 CA の<b>証明書をアップロード</b>します。<code>*.example.com</code> のようなワイルドカード証明書も使えます。証明書（中間証明書を含む）と秘密キーを PEM で貼り付けるか、ファイルを選択します。コンソールは、キーが証明書と一致すること、証明書が現在有効であること、DNS 名をカバーしていることを確認します。社内 DNS がない場合は、代わりにコンソールの IP アドレスを入力し、その IP アドレス向けに発行された証明書（サブジェクト代替名 <code>IP:192.168.1.20</code>）を使ってください。その場合はコンソールに固定アドレスを割り当ててください。有効期限の 21 日前から、証明書を置き換えるまで 12 時間ごと（およびコンソールの再起動のたび）に通知の受信者へメールが届きます。</li>
   <li><b>Let's Encrypt</b>: 無料の証明書で、有効期限の 30 日前に自動更新されます。Let's Encrypt は、次の 2 つの方法のいずれかで名前の管理権を確認する必要があります:
     <ul>
       <li><b>Cloudflare による DNS 確認</b>。インターネットから到達できないコンソールにはこちらをお勧めします。BackupZit は Cloudflare API トークンを使って一時的な TXT レコードを作成します。Cloudflare で My Profile → API Tokens → Create Token に進み、テンプレート <i>Edit zone DNS</i> を使い、対象をお使いのゾーンに限定してください。</li>
@@ -152,6 +153,10 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <tr><td>443/tcp</td><td>エージェント、コンソール</td><td>Azure / クラウド ストレージ</td><td>Azure Blob、AWS、Wasabi、Google Cloud …</td></tr>
   <tr><td>636/tcp（StartTLS の場合は 389）</td><td>コンソール</td><td>ドメイン コントローラー</td><td>LDAP / Active Directory によるサインイン</td></tr>
   <tr><td>587/465/25</td><td>コンソール</td><td>メール サーバー</td><td>メール通知</td></tr>
+  <tr><td>443/tcp、または URL のポート</td><td>コンソール</td><td>Slack、Microsoft Teams、Webhook の受信先</td><td>任意: チャットと Webhook の通知</td></tr>
+  <tr><td>443/tcp</td><td>コンソール</td><td>acme-v02.api.letsencrypt.org, api.cloudflare.com</td><td>任意: ブラウザー向けの Let's Encrypt 証明書（DNS 確認には Cloudflare。HTTP 確認ではコンソールのポート 80 にインターネットから到達できる必要があります）</td></tr>
+  <tr><td>443/tcp</td><td>コンソール</td><td>ID プロバイダー</td><td>任意: シングルサインオン（OpenID Connect、SAML メタデータ URL）</td></tr>
+  <tr><td>22/tcp（Linux）、5985 または 5986/tcp（Windows）</td><td>コンソール</td><td>インストール先のマシン</td><td>任意: エージェント ページの <i>ここからマシンにインストール</i>（SSH、WinRM。または入力したポート）</td></tr>
   <tr><td>443/tcp（無償ライセンスでは 22/tcp）</td><td>コンソール、プロキシ エージェント</td><td>ESXi ホスト、vCenter</td><td>VMware: インベントリ、スナップショット、ディスクの読み取りと復元</td></tr>
   <tr><td>2049/tcp, 111/tcp+udp</td><td>ESXi ホスト</td><td>プロキシ エージェント</td><td>VMware のインスタント リカバリー（エージェントがバックアップを NFS データストアとして提供）</td></tr>
   <tr><td>443/tcp</td><td>Microsoft 365 ジョブのエージェント</td><td>graph.microsoft.com、login.microsoftonline.com</td><td>Microsoft 365 のバックアップ</td></tr>

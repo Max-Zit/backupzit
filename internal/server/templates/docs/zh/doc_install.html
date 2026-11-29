@@ -75,7 +75,7 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
   <tr><td>0 Command line</td><td>退出菜单。可使用 <code>sudo backupzit-server --setup</code> 再次打开（也可通过 SSH）。</td></tr>
 </table>
 <p>相同的网络、服务器名称、SSH 和时区设置也位于 Web 控制台的<b>设置 → 网络</b>下（仅管理员）。在那里，如果静态地址的网关在半分钟内没有响应，设置会自动撤销，因此输入错误不会使设备断网；如果仍无法访问控制台，请使用服务器屏幕上的菜单，即使关闭了 SSH 也能使用。</p>
-<p>代理记住的是控制台的证书，而不是其地址。如果代理通过 IP 地址访问控制台且地址发生变化，请使用 <code>backupzit-agent set-server</code> 将其指向新地址（参见 <a href="/docs/agents#new-address">Agent</a>），或从一开始就使用 DNS 名称。使用 DHCP 时，请在 DHCP 服务器中为设备保留地址，使其不会变化。</p>
+<p>代理通过控制台的证书信任它，但会连接到注册时使用的地址。如果代理通过 IP 地址访问控制台且地址发生变化，请使用 <code>backupzit-agent set-server</code> 将其指向新地址（参见 <a href="/docs/agents#new-address">Agent</a>），或从一开始就使用 DNS 名称。使用 DHCP 时，请在 DHCP 服务器中为设备保留地址，使其不会变化。</p>
 <p>设备的 SSH 服务器仅提供 AES-GCM/CTR 加密算法和 SHA-2 MAC（不提供漏洞扫描器报告为弱的 chacha20-poly1305 和 64 位 MAC）。 它不允许通过设备建立隧道（端口、代理或 X11 转发），每个连接最多尝试三次密码。</p>
 
 <h2>3. 安装脚本</h2>
@@ -85,6 +85,7 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
 <table>
   <tr><th>选项</th><th>效果</th></tr>
   <tr><td><code>--version 0.32.0</code></td><td>安装此版本而非最新版本</td></tr>
+  <tr><td><code>--source URL</code></td><td>从与 <code>https://github.com/Max-Zit/backupzit/releases</code>（默认）结构相同的镜像，或从包含发布文件的本地文件夹下载</td></tr>
   <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>使用现有 PostgreSQL 数据库而非本地数据库</td></tr>
   <tr><td><code>--hosts backup.example.local,10.0.0.10</code></td><td>控制台证书使用的名称和地址（默认：服务器的地址和名称）</td></tr>
   <tr><td><code>--no-auto-updates</code></td><td>保持自动安全更新的现状</td></tr>
@@ -113,7 +114,7 @@ BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
 <p>控制台也提供容器镜像 <code>ghcr.io/max-zit/backupzit</code>，由与其他方式相同的已签名服务器软件包构建，并通过 Docker Compose 与 PostgreSQL 一起运行。将 <a href="https://github.com/Max-Zit/backupzit/tree/main/packaging/docker">docker-compose.yml 和 .env.example</a> 下载到一个文件夹，把 <code>.env.example</code> 复制为 <code>.env</code>，设置数据库密码（字母和数字）和控制台地址，然后：</p>
 <pre>docker compose up -d
 docker compose exec backupzit backupzit-server --initial-password</pre>
-<p>打开 <code>https://&lt;主机&gt;:8443</code>，使用该密码以 <code>admin</code> 登录。数据库和控制台数据（密钥、证书、代理安装程序）位于卷 <code>db</code> 和 <code>data</code> 中；请备份两者，或使用 <a href="#console-backup">控制台备份</a>。代理照常安装在计算机上，并连接到主机的 8443 端口。若使用本地磁盘作为存储目标，请将主机文件夹挂载到容器中（见文件中的注释），并使用容器内的路径。</p>
+<p>打开 <code>https://&lt;主机&gt;:8443</code>，使用该密码以 <code>admin</code> 登录。数据库和控制台数据（密钥、证书、代理安装程序）位于卷 <code>db</code> 和 <code>data</code> 中；请备份两者，或使用 <a href="#console-backup">控制台备份</a>。代理照常安装在计算机上，并连接到主机的 8443 端口。控制台按 <code>TZ</code> 时区（在 <code>.env</code> 中设置，默认 UTC）显示时间并运行计划：设置 → 网络只在设备上管理。若要在设置 → 证书下使用受信任的证书，还需发布 80 和 443 端口：取消注释 <code>80:80</code> 和 <code>443:443</code>（在 <code>docker-compose.yml</code> 中）。<i>本地 / 挂载路径</i> 类型的存储目标是 agent 机器上的文件夹，控制台容器无需访问它们。</p>
 <p><b>更新：</b>控制台会检查新版本，并在 设置 → 更新 下显示，附带在该文件所在文件夹中运行的命令：<code>docker compose pull</code> 和 <code>docker compose up -d</code>（标签 <code>latest</code> 跟随正式版本，<code>testing</code> 跟随候选版本；在 <code>.env</code> 中设置 <code>BACKUPZIT_TAG</code> 可固定在某一版本）。新版本修改数据库之前，会在数据卷的 <code>pre-upgrade</code> 中保留控制台副本（最近三个）。如需回退：将 <code>BACKUPZIT_TAG</code> 设为上一版本，使用副本文件夹运行 <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;文件夹&gt;</code>，然后运行 <code>docker compose up -d</code>。代理仍照常从控制台更新。在容器中不显示设备的设置（网络、操作系统更新、SSH）：这些属于 Docker 主机。</p>
 <p id="docker-logs"><b>日志：</b><code>docker compose logs -f backupzit</code> 显示控制台的日志。同一日志以 <code>logs/server.log</code> 保存在数据卷中，并包含在 <a href="/settings/diagnostics">设置 → 诊断</a> 下的下载内容中。该镜像不含 shell；<code>docker compose run --rm backupzit --restore-pre-upgrade list</code> 显示更新前创建的副本，最新的在前。</p>
 
@@ -129,7 +130,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
 <h3>供浏览器使用的受信任证书</h3>
 <p>要避免浏览器警告，请打开 <a href="/settings/certificate">设置 → 证书</a>。控制台随后还会在某个 DNS 名称上（例如 443 端口上的 <code>https://backup.example.com</code>）使用受信任的证书进行响应。代理继续使用 8443 端口和固定的证书，因此不受影响。</p>
 <ul>
-  <li><b>上传证书</b>，来自您公司的 CA 或公共 CA，也可以是通配符证书，例如 <code>*.example.com</code>。以 PEM 格式粘贴证书（含中间证书）和私钥，或选择文件。控制台会检查密钥与证书匹配、证书当前有效且涵盖该 DNS 名称。没有内部 DNS 时，请改为输入控制台的 IP 地址，并使用为该 IP 地址颁发的证书（使用者可选名称 <code>IP:192.168.1.20</code>）；此时请为控制台分配固定地址。证书到期前 21 天您会收到电子邮件。</li>
+  <li><b>上传证书</b>，来自您公司的 CA 或公共 CA，也可以是通配符证书，例如 <code>*.example.com</code>。以 PEM 格式粘贴证书（含中间证书）和私钥，或选择文件。控制台会检查密钥与证书匹配、证书当前有效且涵盖该 DNS 名称。没有内部 DNS 时，请改为输入控制台的 IP 地址，并使用为该 IP 地址颁发的证书（使用者可选名称 <code>IP:192.168.1.20</code>）；此时请为控制台分配固定地址。从到期前 21 天起，通知收件人每 12 小时（以及控制台每次重启后）都会收到一封电子邮件，直到您替换证书为止。</li>
   <li><b>Let's Encrypt</b>：免费证书，在到期前 30 天自动续订。Let's Encrypt 需要通过以下两种方式之一验证您控制该名称：
     <ul>
       <li><b>通过 Cloudflare 进行 DNS 验证</b>，推荐用于无法从互联网访问的控制台。BackupZit 使用 Cloudflare API 令牌创建临时 TXT 记录。在 Cloudflare 中，转到 My Profile → API Tokens → Create Token，使用模板 <i>Edit zone DNS</i> 并将其限制在您的区域。</li>
@@ -152,6 +153,10 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <tr><td>443/tcp</td><td>代理、控制台</td><td>Azure / 云存储</td><td>Azure Blob、AWS、Wasabi、Google Cloud …</td></tr>
   <tr><td>636/tcp（使用 StartTLS 时为 389）</td><td>控制台</td><td>域控制器</td><td>LDAP / Active Directory 登录</td></tr>
   <tr><td>587/465/25</td><td>控制台</td><td>邮件服务器</td><td>电子邮件通知</td></tr>
+  <tr><td>443/tcp，或 URL 中的端口</td><td>控制台</td><td>Slack、Microsoft Teams、Webhook 接收方</td><td>可选：聊天和 Webhook 通知</td></tr>
+  <tr><td>443/tcp</td><td>控制台</td><td>acme-v02.api.letsencrypt.org, api.cloudflare.com</td><td>可选：用于浏览器的 Let's Encrypt 证书（DNS 验证使用 Cloudflare；HTTP 验证需要控制台的 80 端口可从互联网访问）</td></tr>
+  <tr><td>443/tcp</td><td>控制台</td><td>身份提供商</td><td>可选：单点登录（OpenID Connect、SAML 元数据 URL）</td></tr>
+  <tr><td>22/tcp（Linux）、5985 或 5986/tcp（Windows）</td><td>控制台</td><td>要安装的机器</td><td>可选：代理页面上的 <i>从此处安装到机器</i>（SSH、WinRM；或您输入的端口）</td></tr>
   <tr><td>443/tcp（免费许可证时为 22/tcp）</td><td>控制台、代理（proxy）</td><td>ESXi 主机、vCenter</td><td>VMware：清单、快照、磁盘读取和还原</td></tr>
   <tr><td>2049/tcp, 111/tcp+udp</td><td>ESXi 主机</td><td>代理（proxy）</td><td>VMware 即时恢复（代理将备份作为 NFS 数据存储提供）</td></tr>
   <tr><td>443/tcp</td><td>Microsoft 365 作业的代理</td><td>graph.microsoft.com、login.microsoftonline.com</td><td>Microsoft 365 备份</td></tr>

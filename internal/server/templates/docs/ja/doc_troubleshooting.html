@@ -62,7 +62,7 @@
   <tr><td>VMware: 「The session is not authenticated」または「401 Unauthorized」</td><td>実行中に vSphere セッションが終了しました。原因は、0.55 より前のエージェントでの長いディスク読み取り、またはホストの管理サービスの再起動です。エージェント 0.57 は再度サインインし、次の VM とスナップショットの削除を続けます。古いエージェントは更新してください。残ったスナップショットは、ダッシュボードに<b>今すぐ削除</b>とともに表示されます。</td></tr>
   <tr id="leftovers"><td>ダッシュボード: 「バックアップ スナップショット … が … に … 残っています」、「バックアップ チェックポイント …」、「一時ディスク コピー …」または「バックアップ ロック」</td><td>バックアップが、ハイパーバイザー上に作成したものを削除できませんでした（エージェントが途中で停止したか、削除に失敗しました）。残っている間は VM のディスクが大きくなり続け、ロックの場合はゲストを起動できません。エージェントは自動的に再試行します（Proxmox VE と Hyper-V は 15 分ごと、VMware は接続の次回のバックアップ時）。すぐに試行させるには <b>今すぐ削除</b> をクリックします。アクティビティ ページのクリーンアップの実行に、削除されたものと残りが失敗した理由（データストアやストレージがビジー、別のプログラムがファイルをロックしているなど）が表示されます。失敗が続く場合は、ハイパーバイザー自身のツールで削除してください: vSphere Client（Snapshots → Delete の後 Consolidate）、Proxmox VE（<code>qm delsnapshot ID NAME --force</code>、<code>qm unlock ID</code>）、Hyper-V マネージャー（Checkpoints → Delete）。<a href="/docs/vmware#leftovers">VMware</a>、<a href="/docs/proxmox#leftovers">Proxmox VE</a>、<a href="/docs/hyperv#leftovers">Hyper-V</a> を参照してください。</td></tr>
   <tr><td>Proxmox: 「guest … already has the backup lock」</td><td>ゲストの別のバックアップ（BackupZit または vzdump）が実行中か、中断された実行がロックを残しています。エージェントは自分で設定したロックを 15 分以内に削除します。それ以外のロックは、バックアップが実行されていないときに <code>qm unlock ID</code>（コンテナー: <code>pct unlock ID</code>）で削除します。</td></tr>
-  <tr><td>VMware: 「the ESXi certificate changed」</td><td>ホストが再インストールされたか、別のマシンがそのアドレスで応答しています。想定どおりであれば、フィンガープリントを確認し、エージェント ページでホストの横にある <b>新しい証明書を受け入れる</b> をクリックしてください。</td></tr>
+  <tr><td>VMware: 「the host's certificate changed」</td><td>ホストが再インストールされたか、別のマシンがそのアドレスで応答しています。想定どおりであれば、フィンガープリントを確認し、エージェント ページでホストの横にある <b>新しい証明書を受け入れる</b> をクリックしてください。</td></tr>
   <tr><td>VMware: VM ディスクの横に <code>*.replaced-DATE.vmdk</code> ファイルがある</td><td>元の場所に復元した VM の古いディスクです。復元した VM が動作したら、データストア ブラウザーで削除してください。</td></tr>
   <tr><td>Hyper-V: 元の場所への復元後に古い VHDX ファイルが残る</td><td>復元では VM の古いディスクが切り離され、元の場所に残されます（実行には各ディスクが <i>old disk kept at …</i> と表示されます）。復元されたディスクは <code>backupzit-restore-…</code> サブフォルダーにあります。復元した VM が動作したら古いファイルを削除してください。</td></tr>
   <tr><td>Proxmox のインスタント リカバリー: VM が起動しない、またはハングする</td><td>ディスク サーバーを確認してください: ノードで <code>systemctl status backupzit-instant-ID</code> と <code>journalctl -u backupzit-instant-ID</code>。バックアップ ストレージに到達できる状態を保つ必要があります。リポジトリを読み取れないと、VM のディスク読み取りが止まります。</td></tr>
@@ -79,6 +79,7 @@
   <tr><td>エージェントの更新が完了しない</td><td><code>C:\ProgramData\backupzit\updates</code>、<code>/var/lib/backupzit-agent/updates</code>、または <code>/Library/Application Support/BackupZit/updates</code>（macOS）のインストーラーのログを確認してください。0.21 より前のエージェントは一度手動で更新する必要があります。</td></tr>
   <tr><td>Mac: 「Full Disk Access is not granted」、ファイルが「without a snapshot」で読み取られる、更新後にフルディスクアクセスがなくなった</td><td><a href="/docs/macos#troubleshooting">macOS エージェント</a>を参照してください: フルディスクアクセスを許可できるのは Mac のユーザーだけで、署名されていないパッケージは更新のたびにそれを失います。</td></tr>
   <tr><td>「… is a Mac: back it up with a files job」</td><td>Mac はシステムとしてはバックアップできません。ファイル ジョブを使ってください（<a href="/docs/macos#limits">macOS エージェント</a>）。</td></tr>
+  <tr><td>Mac の NAS ジョブ: 「mount.cifs is missing on this machine; install cifs-utils」（または <i>mount.nfs is missing</i>）</td><td>Mac エージェントはまだ共有をマウントできず、このメッセージは Linux 向けのものです。それでもコンソールはこのようなジョブを受け付けます。NAS ジョブは Windows または Linux のエージェントで実行してください（<a href="/docs/macos#limits">macOS エージェント</a>）。</td></tr>
   <tr><td>トレイ アイコンが表示されない</td><td>時計の横の <b>^</b> 矢印をクリックして BackupZit のアイコンをタスク バーにドラッグするか、スタート メニューから <i>BackupZit Agent</i> を起動してください。</td></tr>
 </table>
 
@@ -108,7 +109,7 @@
   <tr><td>強化リポジトリ</td><td><code>journalctl -u backupzit-repo</code></td></tr>
   <tr><td>誰が何を変更したか</td><td><a href="/audit">監査ログ</a>（syslog サーバーにも送信可能）</td></tr>
 </table>
-<p>サポートを依頼するときは、<a href="/settings/diagnostics">設定 → 診断</a> の <b>診断をダウンロード</b> で、コンソールのログ、バージョン、エージェント、ジョブ、過去 30 日間に失敗した実行、監査ログを含む zip を取得できます。パスワード、キー、ストレージの認証情報は含まれません。リカバリ システムはログを画面に表示します。 不具合を報告するには、メニュー下部の<b>不具合を報告</b>をクリックします。コンソールのバージョンが入力済みの GitHub の不具合報告フォームが開きます。サポート契約は不要です。役立つ場合は診断 zip を添付してください。 MaxZit のサポートプランがある場合、<b>サポートに問い合わせる</b>（上の金色のボタン）で、製品とバージョンが入力済みの新しいチケットがカスタマーポータル portal.maxzit.com で開きます。</p>
+<p>サポートを依頼するときは、<a href="/settings/diagnostics">設定 → 診断</a> の <b>診断をダウンロード</b> で、コンソールのログ、バージョン、エージェント、ジョブ、過去 30 日間に失敗した実行と警告付きの実行、監査ログを含む zip を取得できます。パスワード、キー、ストレージの認証情報は含まれません。リカバリ システムはログを画面に表示します。 不具合を報告するには、メニュー下部の<b>不具合を報告</b>をクリックします。コンソールのバージョンが入力済みの GitHub の不具合報告フォームが開きます。サポート契約は不要です。役立つ場合は診断 zip を添付してください。 MaxZit のサポートプランがある場合、<b>サポートに問い合わせる</b>（上の金色のボタン）で、製品とバージョンが入力済みの新しいチケットがカスタマーポータル portal.maxzit.com で開きます。</p>
 
 <h2>FAQ</h2>
 <h3>NFS は使えますか？</h3>

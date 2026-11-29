@@ -14,9 +14,25 @@
       "sr": "Štiti od ukradenog ili zloupotrebljenog naloga: brisanje ili gašenje poslova (i poslova za više agenata), izmena posla posle koje manje štiti (npr. kraća retencija, manje foldera ili više izuzetaka), nastavak retencije posle sumnjivog bekapa, uklanjanje agenata, ESXi hostova i skladišta, brisanje tačaka vraćanja VM-a, popravke koje brišu bekape, uklanjanje iz konzole bekapa koji nedostaju na nepromenljivom skladištu, brisanje korisnika i isključivanje ove opcije važe tek kada ih odobri drugi korisnik sa istim pravom u",
       "tr": "Çalınan veya kötüye kullanılan bir hesaba karşı korur: işlerin (birden çok ajan için işler dahil) silinmesi veya devre dışı bırakılması, bir işin daha az koruyacak şekilde değiştirilmesi (ör. daha kısa saklama, daha az klasör veya daha fazla hariç tutma), şüpheli bir yedeklemeden sonra saklamanın sürdürülmesi, ajanların, ESXi ana bilgisayarlarının ve depolama hedeflerinin kaldırılması, bir VM'nin geri yükleme noktalarının silinmesi, yedekleri kaldıran onarımlar, değiştirilemez depolamada eksik olan yedeklerin konsoldan kaldırılması, kullanıcıların silinmesi ve bu seçeneğin kapatılması ancak aynı izne sahip ikinci bir kullanıcı onayladığında geçerli olur:",
       "zh": "防止被盗或滥用的帐户：删除或禁用作业（包括多代理作业）、降低作业保护的更改（例如缩短保留期、减少文件夹或增加排除项）、在可疑备份后恢复保留、删除代理、ESXi 主机和存储目标、删除虚拟机的还原点、会删除备份的修复、从控制台移除不可变存储中缺失的备份、删除用户以及关闭此选项，只有在具有相同权限的第二个用户批准后才生效，位置："
+    },
+    "The guide is searched in the language of the console (pages without a translation in English).": {
+      "cs": "Příručka se prohledává v jazyce konzole (stránky bez překladu v angličtině).",
+      "de": "Das Handbuch wird in der Sprache der Konsole durchsucht (Seiten ohne Übersetzung auf Englisch).",
+      "es": "La guía se busca en el idioma de la consola (las páginas sin traducción, en inglés).",
+      "fr": "La recherche porte sur le guide dans la langue de la console (les pages sans traduction en anglais).",
+      "it": "La guida viene cercata nella lingua della console (le pagine senza traduzione in inglese).",
+      "ja": "ガイドはコンソールの言語で検索されます（翻訳のないページは英語で検索されます）。",
+      "nl": "De handleiding wordt doorzocht in de taal van de console (pagina's zonder vertaling in het Engels).",
+      "pl": "Podręcznik jest przeszukiwany w języku konsoli (strony bez tłumaczenia po angielsku).",
+      "pt": "O guia é pesquisado no idioma do console (páginas sem tradução, em inglês).",
+      "ru": "Поиск по руководству идёт на языке консоли (страницы без перевода — на английском).",
+      "sr": "Uputstvo se pretražuje na jeziku konzole (stranice bez prevoda na engleskom).",
+      "tr": "Kılavuz, konsolun dilinde aranır (çevirisi olmayan sayfalar İngilizce).",
+      "zh": "将以控制台的语言搜索指南（没有翻译的页面以英文搜索）。"
     }
   },
   "remove": [
-    "Protects against a stolen or misused account: deleting jobs, agents, ESXi hosts, storage targets and users, disabling a job, shortening a job's retention, resuming retention after a suspicious backup and turning this option off take effect only when a second user with the same permission approves them under"
+    "Protects against a stolen or misused account: deleting jobs, agents, ESXi hosts, storage targets and users, disabling a job, shortening a job's retention, resuming retention after a suspicious backup and turning this option off take effect only when a second user with the same permission approves them under",
+    "The guide is in English; search with English words."
   ]
 }

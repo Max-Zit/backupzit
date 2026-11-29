@@ -118,6 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><td>Běh uvádí, že soubory byly přečteny „without a snapshot“</td><td>„No APFS local snapshot … was taken“: udělte plný přístup k disku. „Not on the startup disk's data volume“: cesta je na externím disku nebo sdílené složce, které lokální snímky APFS nepokrývají; zálohuje se i tak. Jakýkoli jiný důvod je ve zprávě.</td></tr>
   <tr><td>Běh aktualizace selhal</td><td>Běh ukáže důvod, např. odmítnutí úlohy instalátoru službou launchd. Výstup instalátoru je v <code>/Library/Application Support/BackupZit/updates</code> (<b>Získat protokol</b> na stránce Agenti ho obsahuje). Funguje i ruční instalace novějšího <code>.pkg</code>; registrace se zachová.</td></tr>
   <tr><td>Systémová úloha pro Mac je odmítnuta</td><td>Očekávané: viz <a href="#limits">Co agent na Macu neumí</a>.</td></tr>
+  <tr><td>Úloha NAS selže: „mount.cifs is missing on this machine; install cifs-utils“ (nebo <i>mount.nfs is missing</i>)</td><td>Agent pro Mac zatím nepřipojuje sdílené složky; zpráva je určena pro Linux. Konzole úlohu NAS pro Mac přesto přijme: spusťte ji místo toho na agentovi s Windows nebo Linuxem (viz <a href="#limits">Co agent na Macu neumí</a>).</td></tr>
   <tr><td>„… are in iCloud Drive but not downloaded on this Mac“</td><td>Jejich obsah je jen na iCloudu (Optimalizovat úložiště Macu). Stáhněte je na Mac nebo tuto volbu vypněte: viz <a href="#icloud">Soubory na iCloud Drive</a>.</td></tr>
 </table>
 <h3 id="logs">Protokoly</h3>

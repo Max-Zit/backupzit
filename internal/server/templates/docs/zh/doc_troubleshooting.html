@@ -62,7 +62,7 @@
   <tr><td>VMware：“The session is not authenticated” 或 “401 Unauthorized”</td><td>vSphere 会话在运行期间结束：0.55 之前的代理在长时间读取磁盘后会出现这种情况，主机的管理服务重启时也会出现。0.57 版代理会重新登录，并继续处理下一个虚拟机和快照删除；请更新旧版代理。遗留的快照会在仪表板上列出，并带有<b>立即移除</b>。</td></tr>
   <tr id="leftovers"><td>仪表板：“备份快照 … 已在 … 上遗留 …”、“备份检查点 …”、“临时磁盘副本 …”或“备份锁”</td><td>备份未能删除它在虚拟机管理程序上创建的内容（代理中途被停止，或删除失败）；只要它还在，虚拟机的磁盘就会不断增长，或者在有锁的情况下来宾无法启动。代理会自行重试（Proxmox VE 和 Hyper-V 每 15 分钟一次，VMware 在该连接的下一次备份时）。单击<b>立即移除</b>可让它立即尝试；活动页面上的清理运行会显示删除了什么以及其余部分失败的原因（例如数据存储或存储繁忙、文件被其他程序锁定）。如果仍然失败，请使用虚拟机管理程序自己的工具删除：vSphere Client（Snapshots → Delete，然后 Consolidate）、Proxmox VE（<code>qm delsnapshot ID NAME --force</code>、<code>qm unlock ID</code>）、Hyper-V 管理器（Checkpoints → Delete）。请参阅 <a href="/docs/vmware#leftovers">VMware</a>、<a href="/docs/proxmox#leftovers">Proxmox VE</a> 和 <a href="/docs/hyperv#leftovers">Hyper-V</a>。</td></tr>
   <tr><td>Proxmox：“guest … already has the backup lock”</td><td>该来宾的另一个备份正在运行（BackupZit 或 vzdump），或者中断的运行留下了锁。代理会在 15 分钟内删除它自己设置的锁；其他任何锁，在没有备份运行时，可用 <code>qm unlock ID</code> 删除（容器：<code>pct unlock ID</code>）。</td></tr>
-  <tr><td>VMware：“the ESXi certificate changed”</td><td>主机已重新安装，或其他机器在其地址上响应。如果这是预期情况，请核对指纹，然后在 Agent 页面上该主机旁单击<b>接受新证书</b>。</td></tr>
+  <tr><td>VMware：“the host's certificate changed”</td><td>主机已重新安装，或其他机器在其地址上响应。如果这是预期情况，请核对指纹，然后在 Agent 页面上该主机旁单击<b>接受新证书</b>。</td></tr>
   <tr><td>VMware：虚拟机磁盘旁出现 <code>*.replaced-DATE.vmdk</code> 文件</td><td>原位还原的虚拟机的旧磁盘。确认还原的虚拟机工作正常后，在数据存储浏览器中删除它们。</td></tr>
   <tr><td>Hyper-V：原位还原后留下的旧 VHDX 文件</td><td>还原会分离虚拟机的旧磁盘并将其保留在原处（运行会逐一列出：<i>old disk kept at …</i>）；还原的磁盘位于 <code>backupzit-restore-…</code> 子文件夹中。确认还原的虚拟机工作正常后删除旧文件。</td></tr>
   <tr><td>Proxmox 即时恢复：虚拟机无法启动或卡住</td><td>检查磁盘服务器：在节点上运行 <code>systemctl status backupzit-instant-ID</code> 和 <code>journalctl -u backupzit-instant-ID</code>。备份存储必须保持可访问；无法读取存储库时，虚拟机的磁盘读取会停滞。</td></tr>
@@ -79,6 +79,7 @@
   <tr><td>代理更新无法完成</td><td>查看 <code>C:\ProgramData\backupzit\updates</code>、<code>/var/lib/backupzit-agent/updates</code> 或 <code>/Library/Application Support/BackupZit/updates</code>（macOS）中的安装程序日志；0.21 之前的代理需要手动更新一次。</td></tr>
   <tr><td>Mac：“Full Disk Access is not granted”，文件“without a snapshot”读取，更新后完全磁盘访问权限丢失</td><td>参见 <a href="/docs/macos#troubleshooting">macOS 代理</a>：只有 Mac 的用户才能授予完全磁盘访问权限，未签名的安装包每次更新都会失去该权限。</td></tr>
   <tr><td>“… is a Mac: back it up with a files job”</td><td>Mac 不能作为系统进行备份；请使用文件作业（<a href="/docs/macos#limits">macOS 代理</a>）。</td></tr>
+  <tr><td>Mac 上的 NAS 作业：“mount.cifs is missing on this machine; install cifs-utils”（或 <i>mount.nfs is missing</i>）</td><td>Mac 代理目前还不能挂载共享，该消息是针对 Linux 的；但控制台仍会接受这样的作业。请在 Windows 或 Linux 代理上运行 NAS 作业（<a href="/docs/macos#limits">macOS 代理</a>）。</td></tr>
   <tr><td>托盘图标不见了</td><td>点击时钟旁边的 <b>^</b> 箭头，把 BackupZit 图标拖到任务栏上，或从开始菜单启动 <i>BackupZit Agent</i>。</td></tr>
 </table>
 
@@ -108,7 +109,7 @@
   <tr><td>加固存储库</td><td><code>journalctl -u backupzit-repo</code></td></tr>
   <tr><td>谁更改了什么</td><td><a href="/audit">审计日志</a>，也可以发送到 syslog 服务器</td></tr>
 </table>
-<p>如需支持，<a href="/settings/diagnostics">设置 → 诊断</a> 中的 <b>下载诊断信息</b> 会生成一个 zip，其中包含控制台日志、版本、代理、作业、最近 30 天失败的运行和审计日志——不含密码、密钥或存储凭据。恢复系统会在屏幕上显示其日志。 要报告错误，请点击菜单底部的<b>报告错误</b>：将在 GitHub 上打开已填好控制台版本的错误报告表单——无需支持合同。如有帮助，请附上诊断 zip 文件。 拥有 MaxZit 支持计划时，<b>联系支持</b>（上方的金色按钮）会在客户门户 portal.maxzit.com 中打开新工单，并已填好产品和版本。</p>
+<p>如需支持，<a href="/settings/diagnostics">设置 → 诊断</a> 中的 <b>下载诊断信息</b> 会生成一个 zip，其中包含控制台日志、版本、代理、作业、最近 30 天失败的运行和有警告的运行以及审计日志——不含密码、密钥或存储凭据。恢复系统会在屏幕上显示其日志。 要报告错误，请点击菜单底部的<b>报告错误</b>：将在 GitHub 上打开已填好控制台版本的错误报告表单——无需支持合同。如有帮助，请附上诊断 zip 文件。 拥有 MaxZit 支持计划时，<b>联系支持</b>（上方的金色按钮）会在客户门户 portal.maxzit.com 中打开新工单，并已填好产品和版本。</p>
 
 <h2>常见问题</h2>
 <h3>可以使用 NFS 吗？</h3>
