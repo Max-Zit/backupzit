@@ -449,6 +449,37 @@
             "description": "A backup or copy of a job whose retention is paused (Job.retention_paused) ends with \"Retention paused after a suspicious backup\": it removed no older backups.",
             "type": "string"
           },
+          "progress": {
+            "description": "Running runs whose agent reported progress: bytes and files done, the total when known, the percentage (-1 if not known; estimated for file backups from the job's previous backup), the speed over the last minutes (missing until measured; 0 when nothing went forward) and the estimated seconds left.",
+            "properties": {
+              "bytes_per_sec": {
+                "type": "integer"
+              },
+              "done": {
+                "type": "integer"
+              },
+              "estimated": {
+                "type": "boolean"
+              },
+              "eta_s": {
+                "type": "integer"
+              },
+              "files": {
+                "type": "integer"
+              },
+              "percent": {
+                "type": "integer"
+              },
+              "reported_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
           "queued_at": {
             "format": "date-time",
             "type": "string"

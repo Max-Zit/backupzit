@@ -277,6 +277,8 @@ type apiRun struct {
 	Expired    bool            `json:"expired"`
 	// Commands: outcome and output of the commands before and after a backup.
 	Commands json.RawMessage `json:"commands,omitempty"`
+	// Progress of a running run as its agent reports it.
+	Progress *apiRunProgress `json:"progress,omitempty"`
 }
 
 func toAPIAgent(a Agent) apiAgent {
@@ -437,7 +439,9 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 		list, err := s.store.ListRuns(r.Context(), RunFilter{JobID: job, AgentID: agent, Status: st, Limit: limit})
 		out := []apiRun{}
 		for _, x := range list {
-			out = append(out, toAPIRunJSON(x))
+			j := toAPIRunJSON(x)
+			j.Progress = s.apiProgress(r.Context(), x)
+			out = append(out, j)
 		}
 		return out, err
 	}))
@@ -450,7 +454,9 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 		if err != nil {
 			return nil, err
 		}
-		return toAPIRunJSON(x), nil
+		j := toAPIRunJSON(x)
+		j.Progress = s.apiProgress(r.Context(), x)
+		return j, nil
 	}))
 	mux.HandleFunc("POST /api/v1/runs/{id}/cancel", s.api(PermRun, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := pathInt(r, "id")

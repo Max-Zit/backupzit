@@ -44,10 +44,22 @@ func TestRunProgress(t *testing.T) {
 		}
 	}
 
+	// The REST API gives the same progress to the Unirea portal (fork).
+	tok := apiToken(t, x.admin, "viewer")
+	for _, path := range []string{"/api/v1/runs", fmt.Sprint("/api/v1/runs/", runID)} {
+		code, body := apiCall(t, x.e, tok, "GET", path)
+		if code != 200 || !strings.Contains(body, `"progress":{"done":419430400,"total":1048576000,"percent":40,`) {
+			t.Fatalf("%s: %d %s", path, code, body)
+		}
+	}
+
 	// File backup: estimated from the 10 files of the previous backup.
 	poll(api.RunProgress{Done: 1 << 20, Files: 4})
 	if b := page("/runs"); !strings.Contains(b, `value="40"`) || !strings.Contains(b, "<b>≈40%</b>") || !strings.Contains(b, "4 files") {
 		t.Fatal("no estimated progress")
+	}
+	if code, body := apiCall(t, x.e, tok, "GET", fmt.Sprint("/api/v1/runs/", runID)); code != 200 || !strings.Contains(body, `"files":4,"percent":40,"estimated":true`) {
+		t.Fatalf("API estimate: %d %s", code, body)
 	}
 	// More files than last time: no percentage, only the counts.
 	poll(api.RunProgress{Done: 2 << 20, Files: 25})
@@ -83,5 +95,8 @@ func TestRunProgress(t *testing.T) {
 	}
 	if strings.Contains(page("/runs"), "<progress") {
 		t.Fatal("progress shown for a finished run")
+	}
+	if code, body := apiCall(t, x.e, tok, "GET", fmt.Sprint("/api/v1/runs/", runID)); code != 200 || strings.Contains(body, `"progress"`) {
+		t.Fatalf("API progress of a finished run: %d %s", code, body)
 	}
 }

@@ -166,3 +166,60 @@ func TestFileBackupProgressShowsTheSpeed(t *testing.T) {
 		t.Errorf("a speed in the step after the data: %s", got)
 	}
 }
+
+// The speed is measured over the last few minutes of reports, from the
+// same agent only, and needs at least 20 seconds of them (the REST API's
+// progress, ported from the Unirea fork).
+func TestProgressRate(t *testing.T) {
+	var p liveProgress
+	t0 := time.Date(2026, 11, 30, 22, 0, 0, 0, time.UTC)
+	report := func(agent int64, done uint64, at time.Duration) {
+		p.set(agent, []api.RunProgress{{RunID: 6, Done: done, Total: 1000 << 20}}, t0.Add(at))
+	}
+	rate := func(agent, run int64) (uint64, bool) {
+		e, ok := p.get(agent, run)
+		if !ok {
+			return 0, false
+		}
+		return e.restRate()
+	}
+	report(1, 0, 0)
+	report(1, 50<<20, 10*time.Second)
+	if _, known := rate(1, 6); known {
+		t.Fatal("rate after 10 s")
+	}
+	report(1, 120<<20, 30*time.Second)
+	if r, known := rate(1, 6); !known || r != 4<<20 {
+		t.Fatalf("rate: %d, want 4 MiB/s", r)
+	}
+	// Samples older than the window are left out; the first one (0 B) is
+	// cut, so the speed is that of the kept ones.
+	report(1, 50<<20+600<<20, 310*time.Second)
+	if r, known := rate(1, 6); !known || r != 2<<20 {
+		t.Fatalf("rate over the window: %d, want 2 MiB/s", r)
+	}
+	if _, ok := rate(2, 6); ok {
+		t.Fatal("another agent's run is shown")
+	}
+	// Going back (the run started again) starts the history again.
+	report(1, 10<<20, 320*time.Second)
+	if _, known := rate(1, 6); known {
+		t.Fatal("rate after going back")
+	}
+}
+
+// A run that reports the same numbers for minutes keeps a known speed of
+// 0: nothing went forward.
+func TestProgressStalledRate(t *testing.T) {
+	var p liveProgress
+	t0 := time.Date(2026, 11, 30, 22, 0, 0, 0, time.UTC)
+	p.set(1, []api.RunProgress{{RunID: 7, Done: 5 << 20, Total: 100 << 20}}, t0)
+	p.set(1, []api.RunProgress{{RunID: 7, Done: 5 << 20, Total: 100 << 20}}, t0.Add(time.Minute))
+	e, ok := p.get(1, 7)
+	if !ok {
+		t.Fatal("no entry")
+	}
+	if r, known := e.restRate(); !known || r != 0 {
+		t.Fatalf("stalled run: known %v rate %d", known, r)
+	}
+}

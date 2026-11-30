@@ -98,6 +98,68 @@ func (e progressEntry) rate() float64 {
 	return float64(last.done-first.done) / secs
 }
 
+// restRate is the rate of the samples and whether the speed is known:
+// less than 20 seconds of samples is not known yet, and a known rate can
+// be 0 (nothing went forward).
+func (e progressEntry) restRate() (uint64, bool) {
+	if len(e.samples) < 2 {
+		return 0, false
+	}
+	first, last := e.samples[0], e.samples[len(e.samples)-1]
+	secs := last.at.Sub(first.at).Seconds()
+	if secs < 20 || last.done < first.done {
+		return 0, false
+	}
+	return uint64(float64(last.done-first.done) / secs), true // #nosec G115 -- bytes per second, far below the limit
+}
+
+// apiRunProgress is how far a running run is, for the REST API: bytes and
+// files done, the total when known, the speed and an estimate of the time
+// left.
+type apiRunProgress struct {
+	Done    uint64 `json:"done"`
+	Total   uint64 `json:"total,omitempty"`
+	Files   uint64 `json:"files,omitempty"`
+	Percent int    `json:"percent"` // -1 if not known
+	// Estimated: a file backup's percentage, from the job's previous backup.
+	Estimated bool `json:"estimated,omitempty"`
+	// BytesPerSec is missing while the speed is not known yet; 0 means
+	// nothing went forward over the last minutes.
+	BytesPerSec *uint64   `json:"bytes_per_sec,omitempty"`
+	ETASeconds  int64     `json:"eta_s,omitempty"`
+	ReportedAt  time.Time `json:"reported_at"`
+}
+
+// apiProgress is the progress of a running run, nil when its agent has not
+// reported any.
+func (s *Server) apiProgress(ctx context.Context, r Run) *apiRunProgress {
+	if r.Status != "running" {
+		return nil
+	}
+	e, ok := s.live.get(r.AgentID, r.ID)
+	if !ok || (e.Done == 0 && e.Total == 0 && e.Files == 0) {
+		return nil
+	}
+	rate, known := e.restRate()
+	p := &apiRunProgress{Done: e.Done, Total: e.Total, Files: e.Files, Percent: -1, ReportedAt: e.at.UTC()}
+	if known {
+		p.BytesPerSec = &rate
+	}
+	switch {
+	case e.Total > 0:
+		p.Percent = int(min(e.Done*100/e.Total, 100)) // #nosec G115 -- 0..100
+		if rate > 0 && e.Total > e.Done {
+			p.ETASeconds = int64((e.Total - e.Done) / rate) // #nosec G115 -- seconds, far below the limit
+		}
+	case e.Files > 0 && r.JobID != nil && (r.Kind == api.KindBackup || r.Kind == api.KindSystemBackup):
+		files, bytes := s.store.lastBackupSize(ctx, *r.JobID, r.ID)
+		if pc, ok := estimatePercent(e.Files, files, e.Scanned, bytes); ok {
+			p.Percent, p.Estimated = pc, true
+		}
+	}
+	return p
+}
+
 // runProgress is the progress of a running run for the pages.
 type runProgress struct {
 	// Percent is 0–100, or -1 when the size is not known yet.
