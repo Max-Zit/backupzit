@@ -116,6 +116,16 @@ func TestShortDownloadIsNotDamage(t *testing.T) {
 	if len(res.Damaged) != 1 || res.Damaged[0] != packs[0] || len(res.Unreadable) != 0 {
 		t.Fatalf("pack short on the storage: damaged %v, unreadable %v, errors %v", res.Damaged, res.Unreadable, res.Errors)
 	}
+	// The check without reading the data says it plainly, naming the pack
+	// once (test round 4, #04: not "pack header: invalid character ...").
+	res, err = checker.Run(ctx, r3, checker.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "pack " + packs[0].Short() + " is damaged: its header cannot be read (the file is cut short or overwritten)"
+	if len(res.Errors) != 1 || res.Errors[0] != want {
+		t.Errorf("check of the short pack: errors %q, want %q", res.Errors, want)
+	}
 }
 
 // down fails every read of a data pack, like a storage that stopped

@@ -8,7 +8,7 @@
   <li><b>Server baze</b>: Microsoft SQL Server, PostgreSQL ili MySQL/MariaDB. Kasnije ne može da se promeni.</li>
   <li><b>Instanca ili port</b>: SQL Server instanca (prazno za podrazumevanu instancu, npr. <code>SQLEXPRESS</code>) ili PostgreSQL port (prazno za 5432). Do MySQL/MariaDB-a se stiže preko lokalnog socketa.</li>
   <li><b>Baze podataka</b>: jedno ime po redu, ili prazno za sve korisničke baze — baze napravljene kasnije uključuju se automatski.</li>
-  <li><b>Bekap logova na svakih … minuta</b>: npr. 15 — transakcioni logovi (SQL Server), arhivirani WAL (PostgreSQL) ili binarni logovi (MySQL). Ostavite prazno ako je dovoljno vraćanje na vreme punog bekapa.</li>
+  <li><b>Bekap logova na svakih … minuta</b>: od 5 do 1440, npr. 15 — transakcioni logovi (SQL Server), arhivirani WAL (PostgreSQL) ili binarni logovi (MySQL). Ostavite prazno ako je dovoljno vraćanje na vreme punog bekapa.</li>
   <li><b>Raspored</b> je raspored punih bekapa, npr. svakog dana u 22:00.</li>
 </ul>
 <p>Bekapi su deduplicirani — nepromenjeni podaci se ne šalju ponovo — i šifrovani kao svaki bekap. Retencija broji pune bekape; bekapi logova se čuvaju dok postoji puni bekap na koji se nastavljaju. Stranica pokretanja navodi šta svaki bekap sadrži. Ako u punom bekapu nedostaje baza (više ne postoji, offline je ili nije mogla da se izveze), pokretanje se završava upozorenjem i retencija posla se ne primenjuje, pa stariji bekapi koji je sadrže ostaju.</p>
@@ -50,7 +50,7 @@ expire_logs_days = 7</pre>
 </ul>
 
 <h2>Vraćanje</h2>
-<p>Otvorite pokretanje punog bekapa (ili koristite <a href="/restore">čarobnjak za vraćanje</a> → <i>Baza</i>) i izaberite bazu, mašinu na koju se vraća (isti server ili drugi sa istim serverom baze) i:</p>
+<p>Otvorite pokretanje punog bekapa (ili koristite <a href="/restore">čarobnjak za vraćanje</a> → <i>Baza</i>) i izaberite bazu, mašinu na koju se vraća (isti server ili drugi sa istim serverom baze), za SQL Server polje <b>Instanca</b> (instanca u koju se vraća; prazno: podrazumevana) ili za PostgreSQL polje <b>Port</b> servera (prazno: 5432), oba unapred popunjena iz posla, i:</p>
 <ul>
   <li><b>Kao nova baza pod nazivom</b> npr. <code>sales_restored</code> — original ostaje netaknut i redove možete da kopirate nazad — ili <b>pod originalnim nazivom</b>; označite <i>zameni ga</i> da biste prepisali postojeću bazu (njeni korisnici se prvo isključuju).</li>
   <li><b>Stanje</b>: stanje iz punog bekapa; najnovije stanje (puni bekap i svaki bekap logova posle njega); ili <b>određeni trenutak</b> između punog bekapa i najnovijeg upotrebljivog bekapa logova, kako tabela prikazuje. Unesite vreme kako ga prikazuje konzola, u vremenskoj zoni servera konzole (vidi <a href="/docs/install#setup-menu">Vremenska zona</a>); agent ga pretvara u vremensku zonu servera baze.</li>

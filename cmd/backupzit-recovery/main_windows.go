@@ -28,17 +28,6 @@ import (
 
 var version = "dev"
 
-// systemLang is the display language of Windows (PE), e.g. "de-DE", or ""
-// when it cannot be read. In Windows PE it is the language the medium was
-// built with (build-winpe.ps1 -Language, set by DISM /Set-AllIntl).
-func systemLang() string {
-	l, err := windows.GetUserPreferredUILanguages(windows.MUI_LANGUAGE_NAME)
-	if err != nil || len(l) == 0 {
-		return ""
-	}
-	return l[0]
-}
-
 // app is the main window.
 type app struct {
 	mw     *walk.MainWindow
@@ -226,14 +215,21 @@ func startDetached(name string, args ...string) {
 	_ = windows.CloseHandle(pi.Process)
 }
 
-// startConsoleMode opens the console mode of the agent in its own window.
+// startConsoleMode opens the console mode of the agent in its own window,
+// in the language of the program.
 func startConsoleMode(owner walk.Form) {
 	exe := "backupzit-agent.exe"
 	if _, err := exec.LookPath(exe); err != nil {
 		walk.MsgBox(owner, "BackupZit", t("backupzit-agent.exe wurde nicht gefunden.", "backupzit-agent.exe was not found."), walk.MsgBoxIconError)
 		return
 	}
-	startDetached("cmd.exe", "/k", exe, "recovery")
+	startDetached("cmd.exe", consoleModeArgs(exe)...)
+}
+
+// consoleModeArgs are the arguments of cmd.exe for the console mode: the
+// agent gets the language of the program with --lang (#95).
+func consoleModeArgs(exe string) []string {
+	return []string{"/k", exe, "recovery", "--lang=" + lang}
 }
 
 // powerOff restarts or shuts down the computer after asking.

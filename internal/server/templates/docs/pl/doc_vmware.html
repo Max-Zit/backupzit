@@ -89,7 +89,7 @@
 </ul>
 
 <h2>Przywracanie maszyny</h2>
-<p>Użyj <a href="/restore">kreatora przywracania</a> (<i>Cała maszyna wirtualna</i>) lub strony kopii w Aktywność. Wybierz:</p>
+<p>Użyj <a href="/restore">kreatora przywracania</a> (<i>Cała VM lub cały kontener</i>) lub strony kopii w Aktywność. Wybierz:</p>
 <ul>
   <li><b>Jako nowa maszyna obok oryginału:</b> kopia z nową nazwą, UUID i adresami MAC. Domyślna nazwa to nazwa oryginału plus <code>-restored-</code> i data. Ustawienia sieci gościa powiązane ze starymi adresami MAC, np. netplan <code>match: macaddress</code> w obrazach chmurowych, nie dotyczą kopii.</li>
   <li><b>W miejsce oryginalnej maszyny:</b> z opcją <i>wyłącz ją i zastąp jej dyski</i> BackupZit:
@@ -114,14 +114,14 @@
 <p>Agent odpowiada na NFS na porcie 2049 (i rejestruje go w rpcbind maszyny na porcie 111 albo sam odpowiada na porcie 111) tylko dla adresu hosta ESXi; jeśli po drodze jest zapora, otwórz te porty od hosta do agenta. Gdy ostatnia natychmiastowa maszyna zostanie zakończona lub odrzucona, datastore jest usuwany, a serwer NFS się zatrzymuje.</p>
 
 <h3>Pojedyncze pliki</h3>
-<p><b>Przeglądaj pliki</b> na stronie kopii (lub <i>Pliki z maszyny wirtualnej</i> w kreatorze przywracania) otwiera dyski maszyny. Możesz przeglądać NTFS, ext2/3/4, XFS i btrfs, także na LVM, oraz pobierać pliki lub przywracać je na dowolnego agenta.</p>
+<p><b>Przeglądaj pliki</b> na stronie kopii (lub <i>Pliki z VM lub kontenera</i> w kreatorze przywracania) otwiera dyski maszyny. Możesz przeglądać NTFS, ext2/3/4, XFS i btrfs, także na LVM, oraz pobierać pliki lub przywracać je na dowolnego agenta.</p>
 
 <h2>Wiersz poleceń</h2>
 <p>Te polecenia działają na dowolnym agencie. Ustaw hasło ESXi w <code>BACKUPZIT_VMWARE_PASSWORD</code>:</p>
 <pre>backupzit-agent vmware list    --host 192.168.1.20 [--user root]
-backupzit-agent vmware backup  --host … --repo … [--vmid N,N]
+backupzit-agent vmware backup  --host … --repo … [--vmid N,N] [--hot-add]
 backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NAME] [--datastore DS] [--overwrite] [--start] SNAPSHOT|latest</pre>
-<p><code>vmware list</code> pokazuje odciski certyfikatu i klucza SSH hosta. Przekaż je przez <code>--thumbprint</code> i <code>--ssh-host-key</code>, aby przypiąć je również w wierszu poleceń.</p>
+<p><code>vmware list</code> pokazuje odciski certyfikatu i klucza SSH hosta. Przekaż je przez <code>--thumbprint</code> i <code>--ssh-host-key</code>, aby przypiąć je również w wierszu poleceń. Z <code>--hot-add</code> polecenie <code>vmware backup</code> czyta dyski działających maszyn przez własną maszynę wirtualną tego agenta zamiast kopiować je w datastore (zobacz <a href="#hot-add">Hot-add</a>).</p>
 
 <h2>Jeszcze nieobsługiwane</h2>
 <ul>

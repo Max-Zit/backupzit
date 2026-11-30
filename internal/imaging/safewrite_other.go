@@ -46,3 +46,14 @@ func openDir(root *os.Root, rel string) (*os.File, error) {
 	defer r.Close() //nolint:errcheck // the handle below stays open
 	return r.Open(".")
 }
+
+// FileKey identifies a file on Windows only, where restores set attributes
+// (SetAttrs).
+type FileKey struct{}
+
+// keyOf: see FileKey.
+func keyOf(*os.File) FileKey { return FileKey{} }
+
+// setAttrs: the DOS attributes exist only on Windows (SetAttrs does not
+// call it elsewhere).
+func setAttrs(*os.Root, string, uint32, FileKey) error { return nil }

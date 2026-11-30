@@ -3,20 +3,16 @@ package main
 import (
 	"errors"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"go/types"
 	"os"
 	"path/filepath"
-	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/recovery"
 	"github.com/max-zit/backupzit/internal/repo"
+	"github.com/max-zit/backupzit/internal/uilang"
+	"github.com/max-zit/backupzit/internal/uilang/uilangtest"
 )
 
 // withLang switches the texts to language l for the rest of the test.
@@ -196,42 +192,6 @@ func TestProblemText(t *testing.T) {
 	}
 }
 
-func TestNormLang(t *testing.T) {
-	for in, want := range map[string]string{
-		"de-DE": "de", "DE": "de", "en-GB": "en", "sr-Latn-RS": "sr", "zh-CN": "zh", "zh_TW": "zh",
-		"pt-BR": "pt", "ja-jp": "ja", " tr-TR ": "tr",
-		// No texts in these: English is chosen by detectLang.
-		"hr-HR": "", "ko-KR": "", "": "", "x": "",
-	} {
-		if got := normLang(in); got != want {
-			t.Errorf("normLang(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-func TestDetectLang(t *testing.T) {
-	sys := func(l string) func() string { return func() string { return l } }
-	for _, c := range []struct {
-		name   string
-		args   []string
-		env    string
-		system string
-		want   string
-	}{
-		{"the command line wins", []string{"--open=restore", "--lang=fr"}, "de", "ja-JP", "fr"},
-		{"then the language the medium was built with", nil, "sr-latn-rs", "en-US", "sr"},
-		{"then the display language", nil, "", "pl-PL", "pl"},
-		{"an unknown language on the command line is passed over", []string{"--lang=xx"}, "", "it-IT", "it"},
-		{"an unknown build language is passed over", nil, "hr-hr", "cs-CZ", "cs"},
-		{"English when nothing fits", nil, "", "ko-KR", "en"},
-		{"English when the display language cannot be read", nil, "", "", "en"},
-	} {
-		if got := detectLang(c.args, c.env, sys(c.system)); got != c.want {
-			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
-		}
-	}
-}
-
 func TestUntranslatedTextStaysEnglish(t *testing.T) {
 	withLang(t, "fr")
 	if got := t2("nicht übersetzt", "not translated yet"); got != "not translated yet" {
@@ -242,244 +202,12 @@ func TestUntranslatedTextStaysEnglish(t *testing.T) {
 // t2 is the program's t for tests, where t is the *testing.T.
 func t2(de, en string) string { return t(de, en) }
 
-// TestLanguagesAreTheConsoles keeps the program in the languages of the
-// console: a language added there must be added here too.
-func TestLanguagesAreTheConsoles(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("..", "..", "internal", "server", "i18n", "*.json"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("console catalogs: %v %v", files, err)
-	}
-	var console []string
-	for _, f := range files {
-		console = append(console, strings.TrimSuffix(filepath.Base(f), ".json"))
-	}
-	have := slices.Clone(languages)
-	slices.Sort(console)
-	slices.Sort(have)
-	if !slices.Equal(console, have) {
-		t.Errorf("console languages %v, recovery program %v", console, have)
-	}
-}
-
 // TestEveryTextIsTranslated checks the texts against the translations:
 // every language has every text, with the format verbs of the English
 // one, the same spaces and line breaks at the ends, and no entries for
-// texts the program no longer has. German is checked against English too.
+// texts the program no longer has.
 func TestEveryTextIsTranslated(t *testing.T) {
-	texts := programTexts(t)
-	if len(texts) < 150 {
-		t.Fatalf("only %d texts found; is the parser looking at the right files?", len(texts))
-	}
-	used := map[string]bool{}
-	for _, p := range texts {
-		used[p.en] = true
-		if msg := compareText(p.en, p.de); msg != "" {
-			t.Errorf("%s: German %s: %q", p.pos, msg, p.de)
-		}
-	}
-	for l := range translations {
-		if !slices.Contains(languages, l) || l == "de" || l == "en" {
-			t.Errorf("translations for %q: not a language of the program, or written in the code", l)
-		}
-	}
-	for _, l := range languages {
-		if l == "de" || l == "en" {
-			continue
-		}
-		m := translations[l]
-		var missing []string
-		for en := range used {
-			s, ok := m[en]
-			switch {
-			case !ok || s == "":
-				missing = append(missing, strconv.Quote(en))
-			default:
-				if msg := compareText(en, s); msg != "" {
-					t.Errorf("%s: %s for %q: %q", l, msg, en, s)
-				}
-			}
-		}
-		slices.Sort(missing)
-		for _, en := range missing {
-			t.Errorf("%s: no translation for %s", l, en)
-		}
-		for en := range m {
-			if !used[en] {
-				t.Errorf("%s: translation of %q, a text the program no longer has", l, en)
-			}
-		}
-	}
-}
-
-// compareText says what is wrong with a translation s of the English
-// text en, or "" when it fits: the same format verbs for the same
-// arguments, the same spaces and line breaks at both ends, the same number
-// of lines, and a format that fmt can fill without complaint.
-func compareText(en, s string) string {
-	if a, b := verbs(en), verbs(s); !slices.Equal(a, b) {
-		return fmt.Sprintf("format verbs %v, English has %v", b, a)
-	}
-	const ws = " \r\n"
-	if lead := func(x string) string { return x[:len(x)-len(strings.TrimLeft(x, ws))] }; lead(en) != lead(s) {
-		return "other spaces or line breaks at the start"
-	}
-	if trail := func(x string) string { return x[len(strings.TrimRight(x, ws)):] }; trail(en) != trail(s) {
-		return "other spaces or line breaks at the end"
-	}
-	if strings.Count(en, "\n") != strings.Count(s, "\n") {
-		return "another number of lines"
-	}
-	if vs := verbs(en); len(vs) > 0 {
-		args := make([]any, len(vs))
-		for _, v := range vs {
-			n, _ := strconv.Atoi(v[:strings.IndexByte(v, ':')])
-			if v[len(v)-1] == 'd' {
-				args[n-1] = 1
-			} else {
-				args[n-1] = "x"
-			}
-		}
-		if out := fmt.Sprintf(s, args...); strings.Contains(out, "%!") {
-			return "a format fmt cannot fill: " + out
-		}
-	}
-	return ""
-}
-
-// verbs lists the format verbs of s as "argument:verb", sorted, so a
-// translation that names its arguments (%[2]s) where the sentence needs
-// another order compares equal to the English.
-func verbs(s string) []string {
-	const flags = "+-# 0123456789."
-	var out []string
-	arg := 0
-	for i := 0; i < len(s); i++ {
-		if s[i] != '%' {
-			continue
-		}
-		i++
-		if i < len(s) && s[i] == '%' {
-			continue
-		}
-		for i < len(s) && strings.IndexByte(flags, s[i]) >= 0 {
-			i++
-		}
-		if i < len(s) && s[i] == '[' {
-			end := strings.IndexByte(s[i:], ']')
-			if end < 0 {
-				return append(out, "bad argument index")
-			}
-			n, err := strconv.Atoi(s[i+1 : i+end])
-			if err != nil || n < 1 {
-				return append(out, "bad argument index")
-			}
-			arg = n - 1
-			i += end + 1
-			for i < len(s) && strings.IndexByte(flags, s[i]) >= 0 {
-				i++
-			}
-		}
-		if i >= len(s) {
-			return append(out, "% at the end")
-		}
-		out = append(out, fmt.Sprintf("%d:%c", arg+1, s[i]))
-		arg++
-	}
-	slices.Sort(out)
-	return out
-}
-
-// textPair is a text of the program as written in the code: German and
-// English, and where it is.
-type textPair struct{ de, en, pos string }
-
-// programTexts returns every text of the program: the literals passed to
-// t and tf, and the entries of [][2]string tables (German, English) that
-// are passed to t by index, in all source files of every platform.
-func programTexts(tb testing.TB) []textPair {
-	tb.Helper()
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		tb.Fatal(err)
-	}
-	fset := token.NewFileSet()
-	var out []textPair
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			tb.Fatal(err)
-		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.FuncDecl:
-				// t and tf themselves pass their arguments on.
-				return n.Name.Name != "t" && n.Name.Name != "tf"
-			case *ast.CompositeLit:
-				if types.ExprString(n.Type) != "[][2]string" {
-					return true
-				}
-				for _, e := range n.Elts {
-					el, ok := e.(*ast.CompositeLit)
-					if !ok || len(el.Elts) != 2 {
-						tb.Errorf("%s: a text table entry must be {German, English}", fset.Position(e.Pos()))
-						continue
-					}
-					de, ok1 := stringValue(el.Elts[0])
-					en, ok2 := stringValue(el.Elts[1])
-					if !ok1 || !ok2 {
-						tb.Errorf("%s: a text table entry must be two string literals", fset.Position(e.Pos()))
-						continue
-					}
-					out = append(out, textPair{de, en, fset.Position(e.Pos()).String()})
-				}
-			case *ast.CallExpr:
-				id, ok := n.Fun.(*ast.Ident)
-				if !ok || (id.Name != "t" && id.Name != "tf") || len(n.Args) < 2 {
-					return true
-				}
-				de, ok1 := stringValue(n.Args[0])
-				en, ok2 := stringValue(n.Args[1])
-				if ok1 && ok2 {
-					out = append(out, textPair{de, en, fset.Position(n.Pos()).String()})
-					return true
-				}
-				// A lookup in a text table (collected above) is fine; any
-				// other expression could not be checked.
-				_, idx1 := n.Args[0].(*ast.IndexExpr)
-				_, idx2 := n.Args[1].(*ast.IndexExpr)
-				if !idx1 || !idx2 {
-					tb.Errorf("%s: %s needs string literals (or a [][2]string table) so its translations can be checked", fset.Position(n.Pos()), id.Name)
-				}
-			}
-			return true
-		})
-	}
-	return out
-}
-
-// stringValue is the value of a string literal or of a sum of them.
-func stringValue(e ast.Expr) (string, bool) {
-	switch e := e.(type) {
-	case *ast.BasicLit:
-		if e.Kind != token.STRING {
-			return "", false
-		}
-		s, err := strconv.Unquote(e.Value)
-		return s, err == nil
-	case *ast.BinaryExpr:
-		if e.Op != token.ADD {
-			return "", false
-		}
-		a, ok1 := stringValue(e.X)
-		b, ok2 := stringValue(e.Y)
-		return a + b, ok1 && ok2
-	case *ast.ParenExpr:
-		return stringValue(e.X)
-	}
-	return "", false
+	uilangtest.CheckCatalog(t, ".", translations, 150)
 }
 
 // #61 finding 1: a partition that can grow but not shrink says why its
@@ -541,7 +269,7 @@ func TestWarningText(t *testing.T) {
 			t.Errorf("en: %q became %q", s, got)
 		}
 	}
-	for _, l := range languages {
+	for _, l := range uilang.Languages {
 		if l == "en" {
 			continue
 		}
@@ -572,7 +300,7 @@ func TestSourceDiskText(t *testing.T) {
 		}
 		return strings.TrimSpace(s)
 	}
-	for _, l := range languages {
+	for _, l := range uilang.Languages {
 		withLang(t, l)
 		got := sourceDiskText(7)
 		keep := label(t2("Zieldisk danach offline lassen (wenn die alte Disk noch im Rechner steckt)", "Leave the target disk offline (when the old disk is still in the computer)"))
@@ -614,5 +342,65 @@ func TestPercentText(t *testing.T) {
 		if got := percentText(c.done, c.total); got != c.want || strings.Contains(got, " ") {
 			t.Errorf("percentText(%d, %d) = %q, want %q", c.done, c.total, got, c.want)
 		}
+	}
+}
+
+// #94: the note before a restore names the partitions that were BitLocker
+// volumes; for a snapshot that does not tell, the general note stays; a
+// snapshot that says none was shows nothing.
+func TestBitLockerNoteText(t *testing.T) {
+	withLang(t, "de")
+	for _, tc := range []struct {
+		on      []int
+		unknown bool
+		want    string
+	}{
+		{[]int{2}, false, "Hinweis: Partition 2 war beim Backup mit BitLocker verschlüsselt"},
+		{[]int{2, 3}, true, "Hinweis: Die Partitionen 2, 3 waren beim Backup mit BitLocker verschlüsselt"},
+		{nil, true, "Hinweis: War eine Partition mit BitLocker verschlüsselt und wurde über VSS gesichert"},
+	} {
+		if got := bitLockerNoteText(tc.on, tc.unknown); !strings.HasPrefix(got, tc.want) {
+			t.Errorf("%v %v: %q", tc.on, tc.unknown, got)
+		}
+	}
+	for _, l := range uilang.Languages {
+		withLang(t, l)
+		if got := bitLockerNoteText(nil, false); got != "" {
+			t.Errorf("%s: no BitLocker partition: %q", l, got)
+		}
+		general := bitLockerNoteText(nil, true)
+		for _, on := range [][]int{{7}, {7, 8}} {
+			got := bitLockerNoteText(on, false)
+			if got == general || !strings.Contains(got, "7") || !strings.Contains(got, "BitLocker") {
+				t.Errorf("%s: %v: %q", l, on, got)
+			}
+		}
+		if got := bitLockerNoteText([]int{7, 8}, false); !strings.Contains(got, "8") {
+			t.Errorf("%s: second partition missing: %q", l, got)
+		}
+		if row := bitLockerRowText(); !strings.Contains(row, "BitLocker") || (l != "en" && row == "was encrypted with BitLocker: not encrypted after the restore") {
+			t.Errorf("%s: sizes page row: %q", l, row)
+		}
+	}
+}
+
+func TestBitLockerWarningText(t *testing.T) {
+	w := fmt.Sprintf(recovery.WarnBitLockerOff, 4)
+	withLang(t, "en")
+	if got := warningText(w); got != w {
+		t.Errorf("en: %q", got)
+	}
+	for _, l := range uilang.Languages {
+		if l == "en" {
+			continue
+		}
+		withLang(t, l)
+		if got := warningText(w); got == w || !strings.Contains(got, "4") || !strings.Contains(got, "BitLocker") {
+			t.Errorf("%s: %q", l, got)
+		}
+	}
+	withLang(t, "de")
+	if got := logText("warning: " + w); got != "Hinweis: Partition 4 des Backups war mit BitLocker verschlüsselt und ist nach dem Restore unverschlüsselt: BitLocker in Windows wieder einschalten" {
+		t.Errorf("log line: %q", got)
 	}
 }

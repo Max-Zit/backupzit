@@ -118,6 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><td>运行显示文件是“without a snapshot”读取的</td><td>“No APFS local snapshot … was taken”：授予完全磁盘访问权限。“Not on the startup disk's data volume”：该路径位于外置磁盘或共享上，APFS 本地快照不覆盖它；它仍会被备份。其他原因见消息。</td></tr>
   <tr><td>更新运行失败</td><td>运行会显示原因，例如 launchd 拒绝了安装程序作业。安装程序的输出位于 <code>/Library/Application Support/BackupZit/updates</code>（Agent 页面上的<b>获取日志</b>也包含它）。手动安装较新的 <code>.pkg</code> 也可以；注册会保留。</td></tr>
   <tr><td>Mac 的系统作业被拒绝</td><td>这是预期行为：参见 <a href="#limits">Mac 代理不能做什么</a>。</td></tr>
+  <tr><td>NAS 作业失败：“mount.cifs is missing on this machine; install cifs-utils”（或 <i>mount.nfs is missing</i>）</td><td>Mac 代理目前还不能挂载共享；该消息是针对 Linux 的。控制台仍会接受 Mac 的 NAS 作业：请改为在 Windows 或 Linux 代理上运行（参见 <a href="#limits">Mac 代理不能做什么</a>）。</td></tr>
   <tr><td>“… are in iCloud Drive but not downloaded on this Mac”</td><td>其内容仅在 iCloud 中（优化 Mac 储存空间）。请将文件下载到 Mac 或关闭该选项：参见 <a href="#icloud">iCloud 云盘中的文件</a>。</td></tr>
 </table>
 <h3 id="logs">日志</h3>

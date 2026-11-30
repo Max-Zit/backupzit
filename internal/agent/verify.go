@@ -42,6 +42,12 @@ func (a *Agent) verifyRun(ctx context.Context, run api.Run) api.RunResult {
 	switch {
 	case len(sn.Images) > 0:
 		res.Message = fmt.Sprintf("Read and verified %d random blocks (%s) of %d", st.Blocks, humanSize(st.Bytes), st.Candidates)
+		if st.Candidates == 0 { // empty disks: all their blocks are zeros
+			res.Message = "The backed up disks hold no data"
+			if st.FileCandidates == 0 {
+				res.Message += ": nothing to verify"
+			}
+		}
 		if st.FileCandidates > 0 {
 			res.Message += fmt.Sprintf("; restored and verified %d random files (%s) of %d", st.Files, humanSize(st.FileBytes), st.FileCandidates)
 		}

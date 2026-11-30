@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/repo"
 )
@@ -45,6 +46,10 @@ type JobOptions struct {
 	// ExcludeDisks: Hyper-V VM jobs leave these disk files out (name
 	// patterns such as *-data.vhdx, or full paths).
 	ExcludeDisks []string `json:"exclude_disks,omitempty"`
+	// ImageExclude: All disks image jobs leave these disks out (#83), named
+	// by serial number, model and size, never by number (agents 0.64 and
+	// newer).
+	ImageExclude []imaging.DiskKey `json:"image_exclude,omitempty"`
 	// CrashConsistentOK: Hyper-V VMs (names or patterns) that cannot prepare
 	// a checkpoint themselves; a crash-consistent one is no warning for them.
 	CrashConsistentOK []string `json:"crash_consistent_ok,omitempty"`
@@ -116,6 +121,15 @@ type JobOptions struct {
 	// (0.61). Both only act when the boot test is on (Settings → Restore tests).
 	BootChecks []string `json:"boot_checks,omitempty"`
 	BootOldest bool     `json:"boot_oldest,omitempty"`
+	// VSSMode: files jobs of Windows agents (#90). "" (Automatic) reads
+	// from a VSS snapshot and falls back to reading without one with a
+	// warning; api.VSSRequired fails the backup instead; api.VSSDisabled
+	// reads without a snapshot and without a warning. Needs agent 0.64.
+	VSSMode string `json:"vss_mode,omitempty"`
+	// CopyAgentID: the agent that runs a copy job (#82); 0 is the agent of
+	// the source job, as before 0.64. Another agent gets the source
+	// storage's credentials and recovery key for each run.
+	CopyAgentID int64 `json:"copy_agent,omitempty"`
 }
 
 func (o JobOptions) Validate() error {
@@ -177,8 +191,27 @@ func (o JobOptions) Validate() error {
 	if _, err := pve.ParseChecks(o.BootChecks); err != nil {
 		return err
 	}
+	switch o.VSSMode {
+	case "", api.VSSRequired, api.VSSDisabled:
+	default:
+		return errors.New("unknown VSS mode")
+	}
+	if len(o.ImageExclude) > maxImageExclude {
+		return fmt.Errorf("leave out at most %d disks", maxImageExclude)
+	}
+	for _, k := range o.ImageExclude {
+		if len(k.Model) > 200 || len(k.Serial) > 200 || len(k.GPTDiskID) > 64 || strings.ContainsFunc(k.Model+k.Serial+k.GPTDiskID, unicode.IsControl) {
+			return errors.New("invalid disk to leave out")
+		}
+		if !k.Usable() {
+			return errors.New("a disk to leave out needs a serial number or a disk ID (GPT disk GUID or MBR signature): without them it cannot be told apart from other disks")
+		}
+	}
 	return nil
 }
+
+// maxImageExclude bounds the disks a job leaves out.
+const maxImageExclude = 64
 
 // HasCommands reports whether the job runs commands on the agent.
 func (o JobOptions) HasCommands() bool { return o.PreCommand != "" || o.PostCommand != "" }
@@ -230,13 +263,23 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) error {
 	}
 	if j.Kind == JobCopy {
 		j.Options.PreCommand, j.Options.PostCommand = "", ""
+		// On network storage the copies stay in the same repository (one
+		// per source), so another agent can take over; on a disk of the
+		// agent's computer it cannot (#82).
+		if j.Options.CopyAgentID != old.Options.CopyAgentID {
+			if why := s.copyAgentFixed(ctx, old); why != "" {
+				return errors.New(why)
+			}
+		}
 	}
 	if err := s.checkJob(ctx, &j); err != nil {
 		return err
 	}
+	// A copy job's agent follows its options (#82); other jobs keep theirs.
 	_, err = s.db.Exec(ctx, `UPDATE jobs SET name=$2, paths=$3, excludes=$4, schedule=$5, retention=$6, options=$7,
+		agent_id=CASE WHEN kind='copy' THEN $8 ELSE agent_id END,
 		last_scheduled_at=CASE WHEN schedule IS DISTINCT FROM $5 THEN now() ELSE last_scheduled_at END WHERE id=$1`,
-		j.ID, j.Name, j.Paths, j.Excludes, j.Schedule, j.Retention, j.Options)
+		j.ID, j.Name, j.Paths, j.Excludes, j.Schedule, j.Retention, j.Options, j.AgentID)
 	return err
 }
 
@@ -265,6 +308,13 @@ type jobForm struct {
 	VMware bool
 	// Proxmox: an edited VM job of a Proxmox node (boot test checks).
 	Proxmox bool
+	// Windows: an edited files job of a Windows agent, or a files job for
+	// several agents that may include Windows ones (the VSS choice, #90).
+	Windows bool
+	// CopyAgents are the agents that can run a copy job (#82);
+	// CopyAgentFixed says why an edited copy job keeps its agent.
+	CopyAgents     []Agent
+	CopyAgentFixed string
 }
 
 // newJobForm prepares the form for job j (a new job: defaults).
@@ -353,8 +403,22 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 	o.SQLLogMinutes = atoiDefault(r.FormValue("sql_log_minutes"))
 	o.AppConsistent = r.FormValue("app_consistent") == "on"
 	o.ExcludeDisks = lines(r.FormValue("exclude_disks"))
+	// Disks left out of All disks (#83): the ticked ones of a form that
+	// offers the choice; other forms keep the job's.
+	o.ImageExclude = old.ImageExclude
+	if r.FormValue("image_exclude_form") != "" {
+		o.ImageExclude = diskKeysFromForm(r.Form["image_exclude"])
+	}
 	o.CrashConsistentOK = lines(r.FormValue("crash_consistent_ok"))
 	o.VMwareNoQuiesce = r.FormValue("vmware_no_quiesce") == "on"
+	// Only files jobs of Windows agents show the choice; other forms keep
+	// Automatic.
+	o.VSSMode = r.FormValue("vss_mode")
+	// The agent that copies (copy jobs); a form without the field keeps it.
+	o.CopyAgentID = old.CopyAgentID
+	if _, ok := r.Form["copy_agent"]; ok {
+		o.CopyAgentID = formID(r, "copy_agent")
+	}
 	if r.FormValue("replicate") == "on" {
 		o.ReplicaAgentID, o.ReplicaStorage = formID(r, "replica_agent"), r.FormValue("replica_storage")
 	}
@@ -487,7 +551,11 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 		redirectErr(w, r, back+"/edit", err)
 		return
 	}
-	s.audit(r, "job.update", "#%d %s%s", id, j.Name, commandsAudit(old.Options, j.Options))
+	copyNote := ""
+	if saved, err := s.store.GetJob(r.Context(), id); err == nil {
+		copyNote = s.store.copyAgentAudit(r.Context(), &old, saved)
+	}
+	s.audit(r, "job.update", "#%d %s%s%s", id, j.Name, commandsAudit(old.Options, j.Options), copyNote)
 	if held && s.needsApproval(w, r, back, "job.update", id, j.Name, change) {
 		return
 	}
@@ -533,6 +601,23 @@ func (s *Server) jobForm(r *http.Request, j Job, edit bool, agents []Agent) jobF
 			if a.ID == j.AgentID && a.Platform() == "proxmox" {
 				f.Proxmox = true
 			}
+		}
+	}
+	if edit && j.Kind == JobFiles {
+		for _, a := range agents {
+			if a.ID == j.AgentID && agentPlatform(a) == GroupWindows {
+				f.Windows = true
+			}
+		}
+	}
+	if !edit || j.Kind == JobCopy {
+		for _, a := range agents {
+			if !a.Recovery {
+				f.CopyAgents = append(f.CopyAgents, a)
+			}
+		}
+		if edit {
+			f.CopyAgentFixed = s.store.copyAgentFixed(r.Context(), j)
 		}
 	}
 	if jobs, err := s.store.ListJobs(r.Context()); err == nil {

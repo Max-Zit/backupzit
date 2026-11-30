@@ -118,6 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # briše i njih</pre>
   <tr><td>Pokretanje kaže da su fajlovi pročitani „without a snapshot”</td><td>„No APFS local snapshot … was taken”: dajte pun pristup disku. „Not on the startup disk's data volume”: putanja je na eksternom disku ili deljenom folderu, koje lokalni APFS snimci ne pokrivaju; svejedno se bekapuje. Svaki drugi razlog je u poruci.</td></tr>
   <tr><td>Ažuriranje nije uspelo</td><td>Pokretanje prikazuje razlog, npr. da je launchd odbio posao instalacije. Izlaz instalacije je u <code>/Library/Application Support/BackupZit/updates</code> (<b>Preuzmi log</b> na stranici Agenti ga uključuje). Ručna instalacija novijeg <code>.pkg</code> takođe radi; registracija se zadržava.</td></tr>
   <tr><td>Sistemski posao za Mac je odbijen</td><td>Očekivano: vidi <a href="#limits">Šta Mac agent ne može</a>.</td></tr>
+  <tr><td>NAS posao ne uspe: „mount.cifs is missing on this machine; install cifs-utils” (ili <i>mount.nfs is missing</i>)</td><td>Mac agent još ne montira deljene foldere; poruka je namenjena Linuxu. Konzola ipak prihvata NAS posao za Mac: pokrenite ga umesto toga na Windows ili Linux agentu (vidi <a href="#limits">Šta Mac agent ne može</a>).</td></tr>
   <tr><td>„… are in iCloud Drive but not downloaded on this Mac”</td><td>Njihov sadržaj je samo u iCloud-u (Optimize Mac Storage). Preuzmite ih na Mac ili isključite tu opciju: vidi <a href="#icloud">Fajlovi u iCloud Drive-u</a>.</td></tr>
 </table>
 <h3 id="logs">Logovi</h3>

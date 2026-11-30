@@ -8,7 +8,7 @@
   <li><b>Veritabanı sunucusu</b>: Microsoft SQL Server, PostgreSQL veya MySQL/MariaDB. Sonradan değiştirilemez.</li>
   <li><b>Örnek veya port</b>: SQL Server örneği (varsayılan örnek için boş, ör. <code>SQLEXPRESS</code>) veya PostgreSQL portu (5432 için boş). MySQL/MariaDB'ye yerel soket üzerinden erişilir.</li>
   <li><b>Veritabanları</b>: satır başına bir ad, veya tüm kullanıcı veritabanları için boş — sonradan oluşturulan veritabanları otomatik dahil edilir.</li>
-  <li><b>Günlükleri her … dakikada bir yedekle</b>: ör. 15 — işlem günlükleri (SQL Server), arşivlenmiş WAL (PostgreSQL) veya ikili günlükler (MySQL). Tam yedeğin zamanına geri yükleme yeterliyse boş bırakın.</li>
+  <li><b>Günlükleri her … dakikada bir yedekle</b>: 5 ile 1440 arası, ör. 15 — işlem günlükleri (SQL Server), arşivlenmiş WAL (PostgreSQL) veya ikili günlükler (MySQL). Tam yedeğin zamanına geri yükleme yeterliyse boş bırakın.</li>
   <li><b>Zamanlama</b>, tam yedeklerin zamanlamasıdır, ör. her gün 22:00'de.</li>
 </ul>
 <p>Yedekler tekilleştirilir — değişmeyen veriler yeniden yüklenmez — ve her yedek gibi şifrelenir. Saklama kuralı tam yedekleri sayar; günlük yedekleri, dayandıkları tam yedek var olduğu sürece tutulur. Çalıştırma sayfası her yedeğin neler içerdiğini listeler. Tam bir yedekte bir veritabanı eksikse (artık yoksa, çevrimdışıysa veya dökümü alınamadıysa), çalıştırma bir uyarıyla biter ve işin saklama kuralı uygulanmaz; böylece o veritabanını içeren eski yedekler kalır.</p>
@@ -50,7 +50,7 @@ expire_logs_days = 7</pre>
 </ul>
 
 <h2>Geri yükleme</h2>
-<p>Bir tam yedek çalıştırmasını açın (veya <a href="/restore">geri yükleme sihirbazını</a> → <i>Veritabanı</i> kullanın) ve veritabanını, geri yüklenecek makineyi (aynı sunucu veya aynı veritabanı sunucusuna sahip başka biri) ve şunları seçin:</p>
+<p>Bir tam yedek çalıştırmasını açın (veya <a href="/restore">geri yükleme sihirbazını</a> → <i>Veritabanı</i> kullanın) ve veritabanını, geri yüklenecek makineyi (aynı sunucu veya aynı veritabanı sunucusuna sahip başka biri), SQL Server için geri yüklenecek <b>Örnek</b> (boş: varsayılan örnek) veya PostgreSQL için sunucunun <b>Port</b> değeri (boş: 5432) — ikisi de işin değeriyle doldurulmuştur — ve şunları seçin:</p>
 <ul>
   <li><b>Yeni bir veritabanı olarak</b>, ör. <code>sales_restored</code> adıyla — orijinal dokunulmadan kalır ve satırları geri kopyalayabilirsiniz — veya <b>özgün adıyla</b>; mevcut bir veritabanının üzerine yazmak için <i>onu değiştir</i>'i işaretleyin (önce kullanıcılarının bağlantısı kesilir).</li>
   <li><b>Durum</b>: tam yedekteki hali; en son hali (tam yedek ve sonrasındaki her günlük yedeği); veya tabloda gösterildiği gibi tam yedek ile kullanılabilir en yeni günlük yedeği arasındaki <b>belirli bir zaman</b>. Zamanı konsolun gösterdiği gibi, konsol sunucusunun saat diliminde girin (bkz. <a href="/docs/install#setup-menu">Saat dilimi</a>); aracı bunu veritabanı sunucusunun saat dilimine çevirir.</li>

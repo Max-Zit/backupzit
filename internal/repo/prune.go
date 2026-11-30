@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -20,6 +21,13 @@ type PruneOptions struct {
 	RepackUnusedRatio float64
 	// Progress reports phases for logging.
 	Progress func(msg string)
+	// DryRun only plans: nothing is written or deleted, and the stats tell
+	// what a prune would do now (BytesFreed counts the repacked packs'
+	// unused data as if every repack worked). A shared lock is enough.
+	DryRun bool
+	// Without are snapshots a DryRun counts as removed: what removing them
+	// and pruning would free (the command line's snapshot remove, #98).
+	Without []ID
 }
 
 // PruneStats summarises a prune run.
@@ -243,11 +251,20 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	if err := r.errDamagedIndexFiles(); err != nil {
 		return nil, err
 	}
+	if len(opts.Without) > 0 && !opts.DryRun {
+		return nil, errors.New("prune: snapshots to leave out are for a dry run only; remove them first")
+	}
 	st := &PruneStats{}
 
 	say("reading the backups")
 	start := time.Now()
-	used, nsn, err := r.UsedBlobs(ctx)
+	sns, err := r.ListSnapshots(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sns = slices.DeleteFunc(sns, func(sn *Snapshot) bool { return slices.Contains(opts.Without, sn.ID) })
+	nsn := len(sns)
+	used, err := r.BlobsOf(ctx, sns)
 	if err != nil {
 		return nil, err
 	}
@@ -335,6 +352,10 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 			deletePacks = append(deletePacks, p) // unreferenced or fully unused
 			if pi != nil {
 				st.BytesFreed += pi.totalBytes
+			} else if size, err := r.be.Size(ctx, packName(p)); err == nil && size > 0 {
+				// Not in the index (a backup that failed on a full storage
+				// leaves many, #98): its size comes from the storage.
+				st.BytesFreed += uint64(size)
 			}
 		case float64(pi.totalBytes-pi.usedBytes)/float64(pi.totalBytes) >= opts.RepackUnusedRatio:
 			repack = append(repack, p)
@@ -363,6 +384,16 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	// nothing else changes: a new backup would otherwise reuse its blobs.
 	if st.PacksGone = len(gone); st.PacksGone > 0 {
 		say("%d data packs in the index are no longer on the storage and hold no data backups use: they leave the index", st.PacksGone)
+	}
+	if opts.DryRun {
+		for _, p := range repack {
+			pi := packs[p]
+			st.BytesFreed += pi.totalBytes - pi.usedBytes
+			st.BytesRemaining += pi.usedBytes
+		}
+		st.PacksDeleted = len(deletePacks)
+		st.PacksRepacked = len(repack)
+		return st, nil
 	}
 	// A pack indexed again needs the new index written even when nothing
 	// goes.

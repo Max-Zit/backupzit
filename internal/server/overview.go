@@ -205,6 +205,7 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 		out = append(out, Attention{"warning", "admin", l.T("still has the generated initial password — change it under Account"), "/account", ""})
 	}
 	agents, _ := s.store.ListAgents(ctx)
+	out = append(out, s.missingBackupAttention(ctx, l)...)
 	out = append(out, s.clusterVMAttention(ctx, l, agents, now)...)
 	out = append(out, s.noJobAttention(ctx, l, now)...)
 	if bare := unprotectedAgents(agents, jobs, now); len(bare) > 0 {
@@ -235,12 +236,12 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 			}
 			out = append(out, Attention{sev, a.Name(), skewText(l, d), "/agents", ""})
 		}
-		if a.LastSeen == nil || now.Sub(*a.LastSeen) > 15*time.Minute {
+		if a.Missing(now) { // the agent's own threshold, 15 minutes by default (#84)
 			seen := l.T("agent never connected")
 			if a.LastSeen != nil {
 				seen = l.T("agent offline for %s", humanAge(l, now.Sub(*a.LastSeen)))
 			}
-			out = append(out, Attention{"warning", a.Name(), seen, "/agents", ""})
+			out = append(out, Attention{"warning", a.Name(), seen, fmt.Sprintf("/agents/%d#missing", a.ID), ""}) // where its threshold is set
 		}
 	}
 	if usage, err := s.store.storageUsage(ctx, now); err == nil && len(usage) > 0 {
@@ -404,7 +405,8 @@ func previousRun(sc Schedule, now time.Time, n int) (time.Time, bool) {
 func unprotectedAgents(agents []Agent, jobs []Job, now time.Time) []Agent {
 	covered := map[int64]bool{}
 	for _, j := range jobs {
-		if j.Enabled {
+		// A copy job backs up nothing of the agent that copies (#82).
+		if j.Enabled && j.Kind != JobCopy {
 			covered[j.AgentID] = true
 		}
 	}

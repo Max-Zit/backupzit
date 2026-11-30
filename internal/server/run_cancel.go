@@ -57,21 +57,25 @@ func (s *Store) CancelRun(ctx context.Context, id int64, by, reason string) (que
 	return false, nil
 }
 
-// cancelRequests lists the running runs of an agent that are to stop.
-func (s *Store) cancelRequests(ctx context.Context, agentID int64) []int64 {
-	rows, err := s.db.Query(ctx, `SELECT id FROM runs WHERE agent_id=$1 AND status='running' AND cancel_reason IS NOT NULL`, agentID)
+// cancelRequests lists the running runs of an agent that are to stop, and
+// those of them a user cancelled (the others are over their time limit).
+func (s *Store) cancelRequests(ctx context.Context, agentID int64) (ids, byUser []int64) {
+	rows, err := s.db.Query(ctx, `SELECT id, COALESCE(cancel_by,'')<>'' FROM runs WHERE agent_id=$1 AND status='running' AND cancel_reason IS NOT NULL`, agentID)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	var ids []int64
 	for rows.Next() {
 		var id int64
-		if rows.Scan(&id) == nil {
+		var user bool
+		if rows.Scan(&id, &user) == nil {
 			ids = append(ids, id)
+			if user {
+				byUser = append(byUser, id)
+			}
 		}
 	}
 	rows.Close()
-	return ids
+	return ids, byUser
 }
 
 // enforceTimeLimits asks agents to stop runs that exceeded their job's time

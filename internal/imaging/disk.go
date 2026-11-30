@@ -126,6 +126,66 @@ func InAllDisks(d Disk) bool {
 	return d.Style != StyleRaw && len(d.Partitions) > 0 && d.Bus == ""
 }
 
+// AllDisksChoice is what an All disks job images.
+type AllDisksChoice struct {
+	Disks []*Disk // the internal disks to image (InAllDisks), in the order listed
+	Left  []*Disk // internal disks the job leaves out
+	// Missing are the left-out disks not connected now (or changed: another
+	// size, a new serial number): nothing to leave out, not an error.
+	Missing []DiskKey
+}
+
+// ChooseAllDisks picks the disks of an All disks job from the disks listed
+// now: every internal disk except those exclude names (#83). Disks are
+// told apart by their DiskKey, never by their number.
+func ChooseAllDisks(all []Disk, exclude []DiskKey) AllDisksChoice {
+	var c AllDisksChoice
+	found := make([]bool, len(exclude))
+	for i := range all {
+		d := &all[i]
+		left := false
+		for j, k := range exclude {
+			if k.Matches(*d) {
+				found[j], left = true, true
+			}
+		}
+		switch {
+		case !InAllDisks(*d):
+		case left:
+			c.Left = append(c.Left, d)
+		default:
+			c.Disks = append(c.Disks, d)
+		}
+	}
+	for j, k := range exclude {
+		if !found[j] {
+			c.Missing = append(c.Missing, k)
+		}
+	}
+	return c
+}
+
+// Notes describes the choice for the run's message: the disks left out and
+// those not connected now.
+func (c AllDisksChoice) Notes() []string {
+	var out []string
+	if len(c.Left) > 0 {
+		var s []string
+		for _, d := range c.Left {
+			s = append(s, fmt.Sprintf("disk %d (%s)", d.Number, d.Key()))
+		}
+		out = append(out, "Left out: "+strings.Join(s, "; "))
+	}
+	if len(c.Missing) > 0 {
+		var s []string
+		for _, k := range c.Missing {
+			s = append(s, k.String())
+		}
+		out = append(out, "Not connected, nothing to leave out: "+strings.Join(s, "; "))
+	}
+	return out
+}
+
 // PartRef addresses partition num of disk image img of a snapshot in one
 // number (img*1000 + num); for the first image it is the partition
 // number itself, as before snapshots could hold several disks.

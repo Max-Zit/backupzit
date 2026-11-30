@@ -89,7 +89,7 @@
 </ul>
 
 <h2>VM の復元</h2>
-<p><a href="/restore">復元ウィザード</a>（<i>仮想マシン全体</i>）か、アクティビティのバックアップのページを使います。次を選びます:</p>
+<p><a href="/restore">復元ウィザード</a>（<i>VM またはコンテナー全体</i>）か、アクティビティのバックアップのページを使います。次を選びます:</p>
 <ul>
   <li><b>元の VM と並ぶ新しい VM として:</b> 新しい名前、UUID、MAC アドレスを持つコピー。既定の名前は元の名前に <code>-restored-</code> と日付を付けたものです。クラウド イメージの netplan <code>match: macaddress</code> など、古い MAC アドレスに結び付いたゲストのネットワーク設定はコピーには適用されません。</li>
   <li><b>元の VM の代わりに:</b> <i>電源を切ってディスクを置き換える</i> を選ぶと、BackupZit は次を行います:
@@ -114,14 +114,14 @@
 <p>エージェントは ESXi ホストのアドレスに対してのみ、ポート 2049 で NFS に応答します（マシンのポート 111 の rpcbind に登録するか、ポート 111 に自分で応答します）。間にファイアウォールがある場合は、ホストからエージェントへのこれらのポートを開いてください。最後のインスタント VM が完了または破棄されると、データストアは削除され、NFS サーバーは停止します。</p>
 
 <h3>個別ファイル</h3>
-<p>バックアップのページの <b>ファイルを参照</b>（または復元ウィザードの <i>仮想マシン内のファイル</i>）で VM のディスクを開きます。NTFS、ext2/3/4、XFS、btrfs（LVM 上も含む）を参照し、ファイルをダウンロードしたり、任意のエージェントに復元したりできます。</p>
+<p>バックアップのページの <b>ファイルを参照</b>（または復元ウィザードの <i>VM またはコンテナーのファイル</i>）で VM のディスクを開きます。NTFS、ext2/3/4、XFS、btrfs（LVM 上も含む）を参照し、ファイルをダウンロードしたり、任意のエージェントに復元したりできます。</p>
 
 <h2>コマンドライン</h2>
 <p>これらのコマンドは任意のエージェントで実行できます。ESXi のパスワードは <code>BACKUPZIT_VMWARE_PASSWORD</code> に設定します:</p>
 <pre>backupzit-agent vmware list    --host 192.168.1.20 [--user root]
-backupzit-agent vmware backup  --host … --repo … [--vmid N,N]
+backupzit-agent vmware backup  --host … --repo … [--vmid N,N] [--hot-add]
 backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NAME] [--datastore DS] [--overwrite] [--start] SNAPSHOT|latest</pre>
-<p><code>vmware list</code> はホストの証明書と SSH キーのフィンガープリントを表示します。<code>--thumbprint</code> と <code>--ssh-host-key</code> で渡すと、コマンドラインでもピン留めできます。</p>
+<p><code>vmware list</code> はホストの証明書と SSH キーのフィンガープリントを表示します。<code>--thumbprint</code> と <code>--ssh-host-key</code> で渡すと、コマンドラインでもピン留めできます。<code>--hot-add</code> を付けると、<code>vmware backup</code> は実行中の VM のディスクをデータストア上でコピーせず、このエージェント自身の VM を通して読み取ります（<a href="#hot-add">ホットアド</a>を参照）。</p>
 
 <h2>未対応</h2>
 <ul>

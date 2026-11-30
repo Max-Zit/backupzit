@@ -11,9 +11,9 @@
   <h2>{{T "The agent on the computer"}}</h2>
   {{if .Data.CanUninstall}}
   <label class="check"><input type="checkbox" name="uninstall" checked> {{T "Uninstall the agent from the computer"}}</label>
-  <p class="muted small">{{T "The agent reports to the console, then uninstalls itself (Windows: its MSI, as in Settings → Apps; Linux: the deb or rpm package). After that it is removed here."}}</p>
+  <p class="muted small">{{T "The agent reports to the console, then uninstalls itself (Windows: its MSI, as in Settings → Apps; Linux: the deb or rpm package; macOS: the .pkg with the menu bar app). After that it is removed here."}}</p>
   {{else}}
-  <p class="muted">{{if $a.Recovery}}{{T "This is a recovery system; it has nothing to uninstall."}}{{else if not $a.Online}}{{T "The agent is offline, so it cannot uninstall itself: it is removed here only. Uninstall it on the computer (Windows: Settings → Apps → BackupZit Agent; Linux: remove the backupzit-agent package)."}}{{else}}{{T "This agent version cannot uninstall itself (update it first, or uninstall it on the computer)."}}{{end}}</p>
+  <p class="muted">{{if $a.Recovery}}{{T "This is a recovery system; it has nothing to uninstall."}}{{else if not $a.Online}}{{T "The agent is offline, so it cannot uninstall itself: it is removed here only. Uninstall it on the computer (Windows: Settings → Apps → BackupZit Agent; Linux: remove the backupzit-agent package; macOS: sudo /Library/BackupZit/uninstall.sh)."}}{{else}}{{T "This agent version cannot uninstall itself (update it first, or uninstall it on the computer)."}}{{end}}</p>
   {{end}}
   {{end}}
 
@@ -32,6 +32,7 @@
   {{with .Data.FurtherProxyOf}}<div class="flash ok mt">{{template "icon" "shield"}}<span>{{T "This agent is a further proxy of %v. The VMs it backed up for that connection stay in its repository: removing this agent does not delete them." (join . ", ")}}</span></div>{{end}}
   {{with .Data.SharedWith}}<div class="flash err mt">{{template "icon" "warn"}}<span>{{T "Other agents stored restore points in the same repositories (further proxies of a vCenter connection, nodes of a cluster): %v. Deleting backups here deletes theirs the same way." (join . ", ")}}</span></div>{{end}}
   {{with .Data.ProxyJobs}}<div class="flash err mt">{{template "icon" "warn"}}<span>{{T "This agent also backs up other systems; deleting its backups deletes theirs too:"}} {{range $i, $j := .}}{{if $i}}, {{end}}{{$j}}{{end}}</span></div>{{end}}
+  {{with .Data.CopyJobs}}<p class="muted small">{{T "These copy jobs are deleted with the agent, because it copies for them or they copy its backups on another agent; the copies made so far are kept:"}} {{range $i, $j := .}}{{if $i}}, {{end}}{{$j}}{{end}}</p>{{end}}
   {{with .Data.Immutable}}<p class="muted small">{{T "Immutable storage keeps locked data until its lock expires, also when it is deleted:"}} {{range $i, $j := .}}{{if $i}}, {{end}}{{$j}}{{end}}</p>{{end}}
   <p class="muted small">{{T "Copies made by copy jobs on other storage are kept. Backups on a disk of the computer itself cannot be deleted from the console."}}</p>
   <label class="mt">{{T "To delete backups, type the name of the computer"}} <input name="confirm" autocomplete="off" placeholder="{{$a.Hostname}}"></label>

@@ -219,6 +219,10 @@ type apiAgent struct {
 	SeenFrom    string     `json:"seen_from"`
 	Enrolled    time.Time  `json:"enrolled"`
 	MaxRuns     int        `json:"max_runs"`
+	// Missing: not seen for longer than MissingAfterMinutes, the agent's
+	// own threshold (15 by default, 0 never; #84). Status.ok counts these.
+	Missing             bool `json:"missing"`
+	MissingAfterMinutes int  `json:"missing_after_minutes"`
 }
 
 type apiJob struct {
@@ -236,6 +240,10 @@ type apiJob struct {
 	LastFinished *time.Time `json:"last_finished"`
 	Paths        []string   `json:"paths,omitempty"`
 	SourceJobID  *int64     `json:"source_job_id,omitempty"`
+	// RetentionPaused: retention is paused after a suspicious backup (of a
+	// copy job: also while its source job's is); the job's backups remove
+	// nothing until someone reviews it in the console.
+	RetentionPaused bool `json:"retention_paused"`
 	// RPO: the objective in hours, whether it is met and the newest good
 	// backup.
 	RPOHours       int        `json:"rpo_hours,omitempty"`
@@ -272,13 +280,14 @@ func toAPIAgent(a Agent) apiAgent {
 		tags = []string{}
 	}
 	return apiAgent{ID: a.ID, Hostname: a.Hostname, Name: a.Name(), DisplayName: a.DisplayName, Tags: tags, OS: a.OS + "/" + a.Arch, Version: a.Version, Online: a.Online(),
-		LastSeen: a.LastSeen, Recovery: a.Recovery, LocalIPs: a.LocalIPs, SeenFrom: a.RemoteAddr, Enrolled: a.EnrolledAt, MaxRuns: max(a.MaxRuns, 1)}
+		LastSeen: a.LastSeen, Recovery: a.Recovery, LocalIPs: a.LocalIPs, SeenFrom: a.RemoteAddr, Enrolled: a.EnrolledAt, MaxRuns: max(a.MaxRuns, 1),
+		Missing: a.Missing(time.Now()), MissingAfterMinutes: int(a.MissingThreshold() / time.Minute)}
 }
 
 func toAPIJob(j Job) apiJob {
 	x := apiJob{ID: j.ID, Name: j.Name, Kind: j.Kind, AgentID: j.AgentID, Agent: j.Hostname, TargetID: j.TargetID, Target: j.TargetName,
 		Enabled: j.Enabled, Schedule: DescribeSchedule(j.Schedule), LastStatus: deref(j.LastStatus), LastFinished: j.LastFinished,
-		Paths: j.Paths, SourceJobID: j.SourceJobID}
+		Paths: j.Paths, SourceJobID: j.SourceJobID, RetentionPaused: j.RetentionHold}
 	if j.Enabled {
 		if n := NextRun(j.Schedule, time.Now()); !n.IsZero() {
 			x.NextRun = &n
@@ -305,10 +314,17 @@ func pathInt(r *http.Request, name string) (int64, error) {
 func (s *Server) registerAPI(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/status", s.api(PermView, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		sum, err := s.store.Summary(r.Context())
-		return map[string]any{"version": s.Version, "agents": sum.Agents, "agents_online": sum.AgentsOnline, "jobs": sum.Jobs,
+		if err != nil {
+			return nil, err
+		}
+		// agents_online stays the factual count; ok depends on the agents
+		// that count as missing, each by its own threshold (#84).
+		agents, err := s.store.ListAgents(r.Context())
+		missing := missingAgents(agents, s.clock())
+		return map[string]any{"version": s.Version, "agents": sum.Agents, "agents_online": sum.AgentsOnline, "agents_missing": missing, "jobs": sum.Jobs,
 			"storage_targets": sum.Targets, "runs_24h": sum.Runs24h, "failed_24h": sum.Failed24h, "warnings_24h": sum.Warning24h,
 			"active_runs": sum.Running, "suspicious_unreviewed": sum.Suspicious,
-			"ok": sum.Failed24h == 0 && sum.Suspicious == 0 && sum.AgentsOnline == sum.Agents}, err
+			"ok": sum.Failed24h == 0 && sum.Suspicious == 0 && missing == 0}, err
 	}))
 	mux.HandleFunc("GET /api/v1/agents", s.api(PermView, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		list, err := s.store.ListAgents(r.Context())
@@ -321,9 +337,15 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/jobs", s.api(PermView, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		list, err := s.store.ListJobs(r.Context())
 		cov := s.coverageMap(r.Context())
+		held := map[int64]bool{}
+		for _, j := range list {
+			held[j.ID] = j.RetentionHold
+		}
 		out := []apiJob{}
 		for _, j := range list {
-			out = append(out, withRPO(toAPIJob(j), j, cov[j.ID]))
+			x := toAPIJob(j)
+			x.RetentionPaused = x.RetentionPaused || j.Kind == JobCopy && j.SourceJobID != nil && held[*j.SourceJobID]
+			out = append(out, withRPO(x, j, cov[j.ID]))
 		}
 		return out, err
 	}))
@@ -336,7 +358,13 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 		if err != nil {
 			return nil, err
 		}
-		return withRPO(toAPIJob(j), j, s.coverageMap(r.Context())[j.ID]), nil
+		x := toAPIJob(j)
+		if j.Kind == JobCopy && j.SourceJobID != nil {
+			if src, err := s.store.GetJob(r.Context(), *j.SourceJobID); err == nil && src.RetentionHold {
+				x.RetentionPaused = true
+			}
+		}
+		return withRPO(x, j, s.coverageMap(r.Context())[j.ID]), nil
 	}))
 	mux.HandleFunc("POST /api/v1/jobs/{id}/run", s.api(PermRun, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := pathInt(r, "id")
@@ -366,6 +394,23 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 			return nil, err
 		}
 		s.audit(r, "api.job_test", "job %d, run %d", id, rid)
+		return map[string]int64{"run_id": rid}, nil
+	}))
+	// A data check of the storage with the job's backups, as "Check data"
+	// on the job page.
+	mux.HandleFunc("POST /api/v1/jobs/{id}/check", s.api(PermRun, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathInt(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.store.GetJob(r.Context(), id); err != nil {
+			return nil, err
+		}
+		rid, err := s.store.QueueRepoCheck(r.Context(), id, "api")
+		if err != nil {
+			return nil, apiErr(http.StatusConflict, "%s", err.Error())
+		}
+		s.audit(r, "api.job_check", "job %d, run %d", id, rid)
 		return map[string]int64{"run_id": rid}, nil
 	}))
 	mux.HandleFunc("GET /api/v1/runs", s.api(PermView, func(w http.ResponseWriter, r *http.Request) (any, error) {

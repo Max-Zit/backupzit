@@ -36,7 +36,9 @@ type Options struct {
 	// node_modules); a pattern with a path separator is matched against the
 	// full path (/srv/data/cache, C:\Data\Temp\*).
 	Excludes []string
-	// Progress, if set, is called for each file processed.
+	// Progress, if set, is called for each file processed, and about every
+	// 500 ms while one file is read. Files and Bytes count the files done;
+	// BytesRead and Bytes include what was read of the file in progress.
 	Progress func(path string, s *repo.SnapshotStats)
 	// Warn, if set, gets problems that do not stop the backup and are not
 	// about one file (the previous backup could not be read).
@@ -46,6 +48,10 @@ type Options struct {
 	// snapshot cannot be created the volume is read live and a warning is
 	// recorded.
 	VSS bool
+	// VSSRequired fails the backup, before any file is read, when a source
+	// is on a volume that could not be snapshotted (a job set to "VSS
+	// required", #90) instead of reading it live with a warning.
+	VSSRequired bool
 	// VSSTimeout bounds snapshot creation (default 5 minutes).
 	VSSTimeout time.Duration
 	// ExtraMounts are mount points of other file systems that are backed up
@@ -89,6 +95,37 @@ type Archiver struct {
 	roots []string
 	// links maps hard link keys to the first stored node.
 	links map[string]*repo.Node
+	// cur is the file being read and lastProgress the time of the last
+	// Progress call: the progress moves inside a large file too (#88).
+	cur          curFile
+	lastProgress time.Time
+}
+
+// curFile is the file archiveFile works on, with the bytes read of it.
+type curFile struct {
+	active     bool
+	size, read uint64
+}
+
+// progressEvery is how often Progress is called while one file is read
+// (a variable so that tests can shorten it).
+var progressEvery = 500 * time.Millisecond
+
+// progress calls opts.Progress with the stats so far. The file being read
+// counts with the bytes read of it, not as a whole file yet: one 50 GB file
+// would otherwise count as done when it starts and then show nothing until
+// it ends (#88). The numbers never go down.
+func (a *Archiver) progress(p string) {
+	if a.opts.Progress == nil {
+		return
+	}
+	a.lastProgress = time.Now()
+	st := a.stats
+	if a.cur.active {
+		st.Files--
+		st.Bytes = st.Bytes - a.cur.size + min(a.cur.read, a.cur.size)
+	}
+	a.opts.Progress(p, &st)
 }
 
 // snapshotSet is a point-in-time view of the sources' volumes: VSS
@@ -121,6 +158,30 @@ func (a *Archiver) closeSnapshots() {
 	if err := a.snaps.Close(); err != nil {
 		a.addError(snapshotItem, fmt.Errorf("delete snapshot: %w", err))
 	}
+}
+
+// makeSnapshots creates the snapshots of a run (replaced in tests).
+var makeSnapshots = createSnapshots
+
+// requireSnapshots returns an error when one of the sources is not read
+// from a snapshot (a job set to "VSS required", #90): its volume could not
+// be snapshotted, or it is a network path. problems are what snapshot
+// creation reported.
+func requireSnapshots(snaps snapshotSet, sources []string, problems []string) error {
+	var live []string
+	for _, p := range sources {
+		if snaps == nil || snaps.Map(p) == p {
+			live = append(live, p)
+		}
+	}
+	if len(live) == 0 {
+		return nil
+	}
+	msg := "the job requires VSS, but no VSS snapshot could be made of " + strings.Join(live, ", ") + ", so nothing was backed up"
+	if len(problems) > 0 {
+		msg += ". What VSS reported: " + strings.Join(problems, "; ")
+	}
+	return errors.New(msg)
 }
 
 // snapshotVolumes lists the volumes read from a snapshot.
@@ -209,11 +270,22 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 		if timeout <= 0 {
 			timeout = 5 * time.Minute
 		}
-		a.snaps = createSnapshots(ctx, abs, timeout, func(item string, err error) { a.addError(item, err) })
+		// Snapshot problems are warnings of the run, unless the job
+		// requires snapshots and a source was left without one.
+		var snapErrs []string
+		a.snaps = makeSnapshots(ctx, abs, timeout, func(item string, err error) {
+			snapErrs = append(snapErrs, fmt.Sprintf("%s: %v", item, err))
+		})
 		// Also on errors and cancels; a second Close does nothing. (A VSS
 		// snapshot that cannot be deleted is released by Windows
 		// eventually; an APFS one stays in the leftover ledger.)
 		defer a.closeSnapshots()
+		if opts.VSSRequired {
+			if err := requireSnapshots(a.snaps, abs, snapErrs); err != nil {
+				return nil, err
+			}
+		}
+		a.stats.Errors = append(a.stats.Errors, snapErrs...)
 	}
 
 	var treeID repo.ID
@@ -254,6 +326,9 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 		}
 		treeID = id
 	}
+	// The last file counts too: progress is reported when a file starts and
+	// while it is read, so without this the run would end below its total.
+	a.progress("")
 	if err := bw.Close(); err != nil {
 		return nil, err
 	}
@@ -323,6 +398,7 @@ func Dir(ctx context.Context, r *repo.Repository, dir, name string, parent *repo
 	if err != nil {
 		return n, a.stats, err
 	}
+	a.progress(dir) // the last file counts too (see Run)
 	// The caller flushes the repository: every blob must be in a pack by then.
 	if err := bw.Close(); err != nil {
 		return n, a.stats, err
@@ -610,9 +686,9 @@ func (a *Archiver) archiveFile(ctx context.Context, p string, fi fs.FileInfo, n 
 	n.Size = size
 	a.stats.Files++
 	a.stats.Bytes += size
-	if a.opts.Progress != nil {
-		a.opts.Progress(p, &a.stats)
-	}
+	a.cur = curFile{active: true, size: size}
+	defer func() { a.cur = curFile{} }()
+	a.progress(p)
 
 	// Further hard links of a file already stored share its content.
 	if n.Unix != nil && n.Unix.LinkKey != "" {
@@ -700,6 +776,13 @@ func (a *Archiver) archiveFile(ctx context.Context, p string, fi fs.FileInfo, n 
 			return err
 		}
 		read += uint64(c.Length)
+		// Counted as it is read, also when the file fails later: the
+		// progress of a large file moves, at most every progressEvery.
+		a.stats.BytesRead += uint64(c.Length)
+		a.cur.read = read
+		if a.opts.Progress != nil && time.Since(a.lastProgress) >= progressEvery {
+			a.progress(p)
+		}
 		ch := &chunk{data: append([]byte(nil), c.Data...), done: make(chan struct{})}
 		go func() {
 			ch.id = repo.Hash(ch.data)
@@ -717,7 +800,6 @@ func (a *Archiver) archiveFile(ctx context.Context, p string, fi fs.FileInfo, n 
 			return err
 		}
 	}
-	a.stats.BytesRead += read
 	if read != size {
 		// File changed while reading; the stored content is what we read.
 		n.Size = read

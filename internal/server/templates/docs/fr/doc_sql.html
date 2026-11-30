@@ -8,7 +8,7 @@
   <li><b>Serveur de base de données</b> : Microsoft SQL Server, PostgreSQL ou MySQL/MariaDB. Il ne peut pas être modifié ensuite.</li>
   <li><b>Instance ou port</b> : l'instance SQL Server (vide pour l'instance par défaut, par ex. <code>SQLEXPRESS</code>) ou le port PostgreSQL (vide pour 5432). MySQL/MariaDB est joint via le socket local.</li>
   <li><b>Bases de données</b> : un nom par ligne, ou vide pour toutes les bases utilisateur — les bases créées plus tard sont incluses automatiquement.</li>
-  <li><b>Sauvegarder les journaux toutes les … minutes</b> : par ex. 15 — journaux de transactions (SQL Server), WAL archivés (PostgreSQL) ou journaux binaires (MySQL). Laissez vide si restaurer à l'heure d'une sauvegarde complète suffit.</li>
+  <li><b>Sauvegarder les journaux toutes les … minutes</b> : de 5 à 1440, par ex. 15 — journaux de transactions (SQL Server), WAL archivés (PostgreSQL) ou journaux binaires (MySQL). Laissez vide si restaurer à l'heure d'une sauvegarde complète suffit.</li>
   <li>La <b>planification</b> est celle des sauvegardes complètes, par ex. tous les jours à 22:00.</li>
 </ul>
 <p>Les sauvegardes sont dédupliquées — les données inchangées ne sont pas renvoyées — et chiffrées comme toute sauvegarde. La rétention compte les sauvegardes complètes ; les sauvegardes de journaux sont conservées aussi longtemps que la sauvegarde complète sur laquelle elles reposent. La page de l'exécution indique ce que contient chaque sauvegarde. S'il manque une base de données dans une sauvegarde complète (elle n'existe plus, est hors ligne ou n'a pas pu être exportée), l'exécution se termine par un avertissement et la rétention de la tâche ne s'applique pas : les sauvegardes plus anciennes qui la contiennent sont conservées.</p>
@@ -50,7 +50,7 @@ expire_logs_days = 7</pre>
 </ul>
 
 <h2>Restauration</h2>
-<p>Ouvrez une exécution de sauvegarde complète (ou utilisez l'<a href="/restore">assistant de restauration</a> → <i>Base de données</i>) et choisissez la base, la machine de restauration (le même serveur ou un autre avec le même serveur de base de données) et :</p>
+<p>Ouvrez une exécution de sauvegarde complète (ou utilisez l'<a href="/restore">assistant de restauration</a> → <i>Base de données</i>) et choisissez la base, la machine de restauration (le même serveur ou un autre avec le même serveur de base de données), pour SQL Server l'<b>Instance</b> où restaurer (vide : l'instance par défaut) ou pour PostgreSQL le <b>Port</b> du serveur (vide : 5432), tous deux préremplis avec ceux de la tâche, et :</p>
 <ul>
   <li><b>En tant que nouvelle base</b> nommée par ex. <code>sales_restored</code> — l'original reste intact et vous pouvez recopier des lignes — ou <b>sous son nom d'origine</b> ; cochez <i>la remplacer</i> pour écraser une base existante (ses utilisateurs sont d'abord déconnectés).</li>
   <li><b>État</b> : celui de la sauvegarde complète ; l'état le plus récent (la sauvegarde complète et chaque sauvegarde de journaux suivante) ; ou un <b>instant précis</b> entre la sauvegarde complète et la plus récente sauvegarde de journaux utilisable, comme l'indique le tableau. Saisissez l'heure telle que la console l'affiche, dans le fuseau horaire du serveur de la console (voir <a href="/docs/install#setup-menu">Fuseau horaire</a>) ; l'agent la convertit dans le fuseau horaire du serveur de base de données.</li>

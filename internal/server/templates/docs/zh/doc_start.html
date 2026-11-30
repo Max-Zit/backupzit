@@ -29,7 +29,7 @@
 <ol>
   <li>在 <a href="/targets">存储</a> 下<b>添加存储目标</b>。保持<i>加密备份</i>处于启用状态，并将随后显示的恢复单保存在安全的地方。参见 <a href="/docs/storage">存储目标</a>。</li>
   <li><b>安装代理</b>：在 <a href="/agents">Agent</a> 下点击<i>创建注册令牌</i>，从同一页面下载安装程序，并在 Windows 安装程序要求时粘贴注册码（Linux：<code>backupzit-agent enroll --code …</code>；macOS：菜单栏 App 会在安装后要求输入注册码，参见 <a href="/docs/macos">macOS 代理</a>）。对于虚拟机，请在 Proxmox 或 Hyper-V 主机上安装代理；在 Agent → VMware ESXi 主机 下添加 VMware ESXi 主机。参见 <a href="/docs/agents">Agent</a>。</li>
-  <li>在 <a href="/jobs">备份作业</a> 下<b>创建备份作业</b>：选择代理、存储、要备份的内容（文件、NAS 共享、磁盘映像、数据库、整个 Linux 系统，或 Proxmox、Hyper-V、VMware ESXi 主机的虚拟机）、运行时间以及保留的备份数量。参见 <a href="/docs/jobs">备份作业和计划</a>。</li>
+  <li>在 <a href="/jobs">备份作业</a> 下<b>创建备份作业</b>：选择代理、存储、要备份的内容（文件、NAS 共享、磁盘映像、数据库、Microsoft 365、整个 Linux 系统，或 Proxmox、Hyper-V、VMware ESXi 主机的虚拟机）、运行时间以及保留的备份数量。参见 <a href="/docs/jobs">备份作业和计划</a>。</li>
   <li>在作业页面上使用<i>立即运行备份</i><b>手动运行一次</b>，并在 <a href="/runs">活动</a> 下检查结果。</li>
   <li><b>测试还原</b>——备份的价值取决于能否还原。自动还原测试每周运行；也请使用<a href="/restore">还原向导</a>手动还原一次。参见 <a href="/docs/restore">还原</a>。</li>
   <li><b>为灾难做好准备</b>：在 <a href="/recovery">恢复介质</a> 下下载恢复 ISO 并创建恢复码。</li>
@@ -40,8 +40,8 @@
 <table>
   <tr><th>页面</th><th>用途</th></tr>
   <tr><td><a href="/">仪表板</a></td><td>一目了然的健康状况：哪些受到保护、多少作业符合其 RPO、哪些需要关注、在线代理、过去 24 小时的故障、可疑备份、最近活动。</td></tr>
-  <tr><td><a href="/jobs">备份作业</a></td><td>文件、NAS 共享、磁盘映像、Linux 系统、虚拟机、数据库和备份复制作业：创建、编辑、运行、测试还原、禁用、删除。列表显示每个作业的类型、所保护的虚拟机或数据库、下次运行、上次结果和还原点数量；可按类型筛选或搜索。作业页面列出其最新备份中的虚拟机或数据库，并提供还原链接。</td></tr>
-  <tr><td><a href="/restore">还原</a></td><td>还原向导：选择要还原的内容（虚拟机、文件、磁盘映像、数据库、Linux 系统）、来源、还原点和选项。参见 <a href="/docs/restore">还原</a>。</td></tr>
+  <tr><td><a href="/jobs">备份作业</a></td><td>文件、NAS 共享、磁盘映像、Linux 系统、虚拟机、数据库、Microsoft 365 和备份复制作业：创建、编辑、运行、测试还原、禁用、删除。列表显示每个作业的类型、所保护的虚拟机或数据库、下次运行、上次结果和还原点数量；可按类型筛选或搜索。作业页面列出其最新备份中的虚拟机或数据库，并提供还原链接。</td></tr>
+  <tr><td><a href="/restore">还原</a></td><td>还原向导：选择要还原的内容（虚拟机、文件、磁盘映像、数据库、Linux 系统、Microsoft 365）、来源、还原点和选项。参见 <a href="/docs/restore">还原</a>。</td></tr>
   <tr><td><a href="/runs">活动</a></td><td>每次备份、复制、还原测试和还原，包含详细信息、统计和错误。也可以在这里启动还原和浏览文件，并停止排队或运行中的运行——逐个或一次全部停止。</td></tr>
   <tr><td><a href="/calendar">日历</a></td><td>过去几天运行了什么，以及将来计划运行什么。</td></tr>
   <tr><td><a href="/reports">报告</a></td><td>任意时间段的成功率和数据量、PDF 和 CSV 导出、通过电子邮件发送的报告和计划报告。</td></tr>
@@ -56,7 +56,7 @@
 </table>
 
 <h3>语言</h3>
-<p>控制台提供 14 种语言：英语、德语、法语、西班牙语、意大利语、葡萄牙语（巴西）、荷兰语、波兰语、捷克语、塞尔维亚语（拉丁字母）、土耳其语、俄语、中文（简体）和日语。在右上角的语言列表或登录页面中选择一种；选择会保存在浏览器中。未作选择时，由浏览器语言决定（克罗地亚语、波斯尼亚语和黑山语浏览器使用塞尔维亚语，斯洛伐克语浏览器使用捷克语，其他语言使用英语）。本指南也已翻译（没有翻译的页面以英语显示）。电子邮件、聊天通知和报告使用在“设置 → 电子邮件通知”中选择的语言；代理报告的消息保持英语。</p>
+<p>控制台提供 14 种语言：英语、德语、法语、西班牙语、意大利语、葡萄牙语（巴西）、荷兰语、波兰语、捷克语、塞尔维亚语（拉丁字母）、土耳其语、俄语、中文（简体）和日语。在右上角的语言列表或登录页面中选择一种；选择会保存在浏览器中。未作选择时，由浏览器语言决定（克罗地亚语、波斯尼亚语和黑山语浏览器使用塞尔维亚语，斯洛伐克语浏览器使用捷克语，其他语言使用英语）。本指南也已翻译（没有翻译的页面以英语显示）。指南菜单顶部的搜索框会以您的语言搜索指南。电子邮件、聊天通知和报告使用在“设置 → 电子邮件通知”中选择的语言；代理报告的消息保持英语。</p>
 <p>翻译位于源代码的 <code>internal/server/i18n/&lt;语言&gt;.json</code> 中（例如 <code>zh.json</code>）：英语文本是键，翻译是其值。<code>go run ./tools/i18n missing zh</code> 列出未翻译的文本；未翻译的文本以英语显示。</p>
 <h3>浅色和深色主题</h3><p>控制台默认跟随操作系统的浅色或深色设置。右上角（以及登录页面）的月亮按钮可在浅色和深色之间切换；所选主题会保存在当前浏览器中。</p>
 
@@ -65,9 +65,9 @@
 <p>每次备份都会创建一个<i>快照</i>：数据在该时刻的完整、可浏览的映像。文件被拆分为大小可变的块，磁盘被拆分为块，每一块只存储一次，因此第二次及以后的备份只上传更改的内容——但每个快照都可以单独还原。无需管理“完整/增量链”。</p>
 <h3>存储库</h3>
 <p>每个代理写入存储目标位置下自己的<i>存储库</i>（<code>&lt;location&gt;/&lt;hostname&gt;_&lt;id&gt;</code>）。存储库是自包含的：有了位置、存储凭据和恢复密钥，即使控制台已不存在也能还原。</p>
-<p>Microsoft 365 备份按租户保存（<code>m365-&lt;tenant&gt;</code>），VMware ESXi 备份按主机保存，因此可以更换读取它们的代理而无需从头开始。</p>
+<p>Microsoft 365 备份按租户保存（<code>m365-&lt;tenant&gt;</code>），VMware ESXi 备份按主机保存，因此可以更换读取它们的代理而无需从头开始。Hyper-V 故障转移群集的虚拟机按群集共用一个存储库（<code>hvcluster-&lt;cluster&gt;</code>），因此虚拟机迁移到其他节点时会保留其历史记录。</p>
 <h3>保留</h3>
-<p>每个作业保留一定数量的最近、每日、每周和每月备份。较旧的快照在每次运行后删除，其占用的空间随之释放。</p>
+<p>每个作业保留一定数量的最近、每日、每周、每月和每年备份。较旧的快照在每次运行后删除，其占用的空间随之释放。</p>
 <h3>BackupZit 为您检查的内容</h3>
 <ul>
   <li><b>还原测试</b>——每个作业的最新备份每周会被部分还原并验证（<a href="/docs/restore">还原</a>）。</li>
@@ -78,6 +78,6 @@
 </ul>
 
 <h2>许可证和支持</h2>
-<p>BackupZit 是采用 <b>GNU Affero General Public License v3</b> 的自由软件：您可以免费安装和使用，机器数量不限。MaxZit 提供商业支持。BackupZit 包含采用各自许可证（MIT、BSD、Apache 2.0、ISC、MPL 2.0、zlib）的开源组件；其许可文本随每个软件包以 <code>THIRD_PARTY_LICENSES.txt</code> 安装（Linux 上位于 <code>/usr/share/doc/backupzit-*/</code>，Windows 上位于代理的程序文件夹）。</p>
+<p>BackupZit 是采用 <b>GNU Affero General Public License v3</b> 的自由软件：您可以免费安装和使用，机器数量不限。MaxZit 提供商业支持。BackupZit 包含采用各自许可证（MIT、BSD、Apache 2.0、ISC、MPL 2.0、zlib）的开源组件；其许可文本随每个软件包以 <code>THIRD_PARTY_LICENSES.txt</code> 安装（Linux 上位于 <code>/usr/share/doc/backupzit-*/</code>，Windows 上位于代理的程序文件夹，macOS 上位于 <code>/Library/BackupZit/</code>）。</p>
 {{template "docpager" .}}
 </article></div>{{end}}

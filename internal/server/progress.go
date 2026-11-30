@@ -180,11 +180,21 @@ func (s *Server) withProgress(ctx context.Context, runs []Run) []Run {
 					p.Left, p.LeftH, p.LeftM = true, int(left.Hours()), int(left.Minutes())%60
 				}
 			}
-		case x.Files > 0 && runs[i].JobID != nil && (runs[i].Kind == api.KindBackup || runs[i].Kind == api.KindSystemBackup):
+		case (x.Files > 0 || x.Scanned > 0) && runs[i].JobID != nil && (runs[i].Kind == api.KindBackup || runs[i].Kind == api.KindSystemBackup):
+			// Agents 0.64 and newer count a file when it is done and report
+			// the bytes read of a large file while it is read (#88): the
+			// first file may still be in progress.
 			files, bytes := s.store.lastBackupSize(ctx, *runs[i].JobID, runs[i].ID)
 			p.FilesAll = files
 			if pc, ok := estimatePercent(x.Files, files, x.Scanned, bytes); ok {
 				p.Percent, p.Estimated = pc, true
+			}
+		}
+		if x.Total == 0 && !p.Packs && x.Stage == "" && (runs[i].Kind == api.KindBackup || runs[i].Kind == api.KindSystemBackup) {
+			// A file backup does not know its size: the speed alone, now
+			// that the bytes read move inside large files too (#88).
+			if r := x.rate(); r > 0 {
+				p.Speed = humanBytes(uint64(r)) + "/s"
 			}
 		}
 		runs[i].Progress = p

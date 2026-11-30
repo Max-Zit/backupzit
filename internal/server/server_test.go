@@ -1640,7 +1640,8 @@ func TestRansomwareDetection(t *testing.T) {
 			t.Fatal(err)
 		}
 		runAgent(t, ag)
-		if c, _ := e.store.GetRun(ctx, cid); c.Status != api.StatusSuccess || strings.Contains(c.Message, "removed") {
+		// Its message says why it removed nothing (the API shows it too).
+		if c, _ := e.store.GetRun(ctx, cid); c.Status != api.StatusSuccess || strings.Contains(c.Message, "removed") || !strings.Contains(c.Message, "Retention paused after a suspicious backup") {
 			t.Fatalf("copy %d while paused: %s %q", i+1, c.Status, c.Message)
 		}
 	}

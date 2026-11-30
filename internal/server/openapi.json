@@ -131,6 +131,14 @@
           "max_runs": {
             "type": "integer"
           },
+          "missing": {
+            "description": "The agent counts as missing: not seen for longer than missing_after_minutes. GET /api/v1/status counts these agents in agents_missing",
+            "type": "boolean"
+          },
+          "missing_after_minutes": {
+            "description": "How long the agent may go without contact before it counts as missing, set on its page in the console: 15 by default; 0 never (agents that are not always on, such as laptops and desktops, and recovery agents)",
+            "type": "integer"
+          },
           "name": {
             "description": "Name shown in the console: the display name, else the host name",
             "type": "string"
@@ -217,6 +225,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "retention_paused": {
+            "description": "Retention is paused after a suspicious backup (possible ransomware or mass deletion): the job's backups remove no older backups until someone reviews it in the console and resumes retention. A copy job is paused too while its source job is. Such backups say \"Retention paused after a suspicious backup\" in their message.",
+            "type": "boolean"
           },
           "rpo_hours": {
             "type": "integer"
@@ -434,6 +446,7 @@
             "type": "string"
           },
           "message": {
+            "description": "A backup or copy of a job whose retention is paused (Job.retention_paused) ends with \"Retention paused after a suspicious backup\": it removed no older backups.",
             "type": "string"
           },
           "queued_at": {
@@ -487,7 +500,12 @@
           "agents": {
             "type": "integer"
           },
+          "agents_missing": {
+            "description": "Agents not seen for longer than their own threshold (15 minutes by default, or hours or days set per agent; agents set to never and recovery agents are not counted)",
+            "type": "integer"
+          },
           "agents_online": {
+            "description": "Agents that contacted the console in the last 3 minutes",
             "type": "integer"
           },
           "failed_24h": {
@@ -497,7 +515,7 @@
             "type": "integer"
           },
           "ok": {
-            "description": "No failures in 24 h, nothing suspicious unreviewed, every agent online",
+            "description": "No failures in 24 h, nothing suspicious unreviewed, no agent missing (agents_missing is 0)",
             "type": "boolean"
           },
           "runs_24h": {
@@ -521,13 +539,16 @@
       "StorageUsage": {
         "properties": {
           "free_bytes": {
+            "description": "Free space of the whole storage (the disk, share or volume), from the newest report. Only when the storage reports its capacity.",
             "format": "int64",
             "type": "integer"
           },
           "full_in_days": {
+            "description": "Days until free_bytes is used up at the current growth; left out when the capacity is unknown or used_bytes is not growing.",
             "type": "integer"
           },
           "growth_bytes_per_day": {
+            "description": "Growth of used_bytes per day over the last 30 days; left out with less than a week of history.",
             "format": "int64",
             "type": "integer"
           },
@@ -538,6 +559,7 @@
             "type": "string"
           },
           "repositories": {
+            "description": "Number of repositories on the target that used_bytes sums up.",
             "type": "integer"
           },
           "target_id": {
@@ -545,15 +567,18 @@
             "type": "integer"
           },
           "total_bytes": {
+            "description": "Capacity of the whole storage (the disk, share or volume), from the newest report. Only when the storage reports its capacity.",
             "format": "int64",
             "type": "integer"
           },
           "used_bytes": {
+            "description": "Space the BackupZit repositories on this target take: the newest reported size of each repository, summed. Other data on the same storage is not counted.",
             "format": "int64",
             "type": "integer"
           },
           "used_percent": {
-            "type": "number"
+            "description": "Share of the whole storage in use, (total_bytes - free_bytes) / total_bytes, rounded to a whole percent. Counts all data on the storage, not only the repositories, so it does not follow from used_bytes. Only when the storage reports its capacity.",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -753,6 +778,35 @@
           }
         },
         "summary": "One job",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/check": {
+      "post": {
+        "description": "Role: restore operator. A data check of the storage that holds the newest backup of the job: the agent of the job reads all stored data of that repository and verifies it, as Check data on the job page. 409 if the job has no backup yet, a check of that storage is already queued or running, or the agent is too old.",
+        "operationId": "checkJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ID"
+          }
+        ],
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/Queued"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "summary": "Start a data check now",
         "tags": [
           "jobs"
         ]

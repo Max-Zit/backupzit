@@ -3,11 +3,11 @@
 <p class="lead">De agent werkt ook zelfstandig vanaf de opdrachtregel: voor scripts, voor herstel zonder de console en voor noodgevallen. Voer <code>backupzit-agent</code> zonder argumenten uit voor een overzicht en <code>backupzit-agent &lt;command&gt; -h</code> voor de opties van een opdracht.</p>
 
 <h2>Repository en referenties</h2>
-<p>Elke opdracht die back-ups leest of schrijft, accepteert <code>--repo</code> (of <code>BACKUPZIT_REPO</code>); <code>list</code>, <code>status</code>, <code>enroll</code>, <code>service</code> en <code>disks</code> niet. Gebruik voor geheimen bij voorkeur omgevingsvariabelen. De repository van een agent is <code>&lt;opslaglocatie&gt;/&lt;hostname&gt;_&lt;id&gt;</code> — zie het veld <b>Repository</b> op de pagina van de uitvoering, of het herstelblad.</p>
+<p>Elke opdracht die back-ups leest of schrijft, accepteert <code>--repo</code> (of <code>BACKUPZIT_REPO</code>); de opdrachten onder <i>Beheerde modus</i>, de Windows-herstelhulpmiddelen behalve <code>access-package create</code>, <code>disks</code>, <code>prepare-hardware</code> en de subopdrachten <code>list</code> niet. Gebruik voor geheimen bij voorkeur omgevingsvariabelen. De repository van een agent is <code>&lt;opslaglocatie&gt;/&lt;hostname&gt;_&lt;id&gt;</code> — zie het veld <b>Repository</b> op de pagina van de uitvoering, of het herstelblad.</p>
 <table>
   <tr><th>Locatie</th><th>Referenties</th></tr>
   <tr><td><code>D:\Backups\pc1</code>, <code>/mnt/backup/pc1</code></td><td>—</td></tr>
-  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> of <code>--sftp-key file</code>; <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
+  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> of <code>--sftp-key file</code> (<code>BACKUPZIT_SFTP_KEY</code>); <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
   <tr><td><code>s3://endpoint/bucket/prefix</code> (<code>?tls=false</code> voor HTTP)</td><td><code>BACKUPZIT_S3_ACCESS_KEY</code>, <code>BACKUPZIT_S3_SECRET_KEY</code>, <code>--s3-region</code>; <code>--s3-lock-days N</code> schrijft met Object Lock</td></tr>
   <tr><td><code>smb://[domain;]user@host/share/path</code></td><td><code>BACKUPZIT_SMB_PASSWORD</code>, <code>--smb-domain</code></td></tr>
   <tr><td><code>azure://account/container/path</code> (<code>?endpoint=URL</code> voor soevereine clouds, Azure Stack, Azurite)</td><td><code>BACKUPZIT_AZURE_KEY</code> of <code>BACKUPZIT_AZURE_SAS</code></td></tr>
@@ -21,13 +21,16 @@
 <table>
   <tr><th>Opdracht</th><th>Wat het doet</th></tr>
   <tr><td><code>init</code></td><td>Maakt een nieuwe repository (versleuteld als een wachtwoord is opgegeven).</td></tr>
-  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Maakt een back-up van bestanden en mappen. <code>--vss</code> leest uit een volumeschaduwkopie (Windows, beheerder); <code>--force</code> leest alle bestanden, ook ongewijzigde.</td></tr>
+  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Maakt een back-up van bestanden en mappen. <code>--vss</code> leest uit een volumeschaduwkopie (Windows, beheerder) of een lokale APFS-snapshot (macOS, root); <code>--force</code> leest alle bestanden, ook ongewijzigde.</td></tr>
   <tr><td><code>snapshots</code></td><td>Toont snapshots met tijd, host, grootte en paden.</td></tr>
   <tr><td><code>ls SNAPSHOT|latest</code></td><td>Toont alle bestanden in een snapshot.</td></tr>
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Herstelt bestanden onder DIR (de oorspronkelijke mapstructuur wordt nagebouwd). <code>--original</code> schrijft ze in plaats daarvan terug naar hun oorspronkelijke locatie en overschrijft bestaande bestanden.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Controleert de structuur van de repository; met <code>--read-data</code> wordt elke byte gedownload en gecontroleerd.</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>Leest alle gegevens en haalt beschadigde gegevenspakketten uit de index, zodat de volgende back-ups die gegevens opnieuw opslaan; toont de back-ups die de verloren gegevens nodig hebben. <code>--dry-run</code> toont alleen.</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Verwijdert snapshots (op ID, minstens de eerste 8 tekens) en maakt de ruimte vrij die alleen zij gebruikten. Zonder <code>--yes</code> toont het alleen wat verwijderd zou worden en hoeveel ruimte vrij zou komen.</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>Verwijdert de gegevens die geen snapshot gebruikt, bijv. pakketten die een back-up achterliet die op volle opslag mislukte. Zonder <code>--yes</code> toont het alleen hoeveel ruimte vrij zou komen.</td></tr>
 </table>
+<p><code>snapshot remove</code> en <code>prune</code> zijn bedoeld voor repository's die geen console beheert (agent 0.64 of nieuwer). Verwijder bij een repository die de console beheert de back-ups in de console: anders zouden de herstelpunten daar naar verwijderde snapshots wijzen, en het bewaarbeleid van de console maakt na elke back-up toch al ruimte vrij. Beide nemen de exclusieve vergrendeling van de repository en weigeren zolang een back-up, prune of controle die heeft; ze weigeren ook onveranderlijke opslag (S3 Object Lock, geharde repository) en <code>--as-of</code>.</p>
 
 <h2>Schijfimages (Windows)</h2>
 <table>
@@ -46,7 +49,7 @@
   <tr><th>Opdracht</th><th>Wat het doet</th></tr>
   <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>Maakt een back-up van alle lokale bestandssystemen en de schijfindeling. Zie <a href="/docs/linux-system">Linux-systeemback-up</a>.</td></tr>
   <tr><td><code>system-show SNAPSHOT|latest</code></td><td>Toont de schijfindeling in een systeemback-up.</td></tr>
-  <tr><td><code>system-restore --target DEVICE [--new-hardware] [--rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Bouwt het systeem opnieuw op een lege schijf, een logisch volume of een imagebestand.</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Bouwt het systeem opnieuw op een lege schijf, een logisch volume of een imagebestand. <code>--disk</code> kiest bij een systeem op meerdere schijven de geback-upte schijf (standaard: de systeemschijf); <code>--new-hardware</code> past het aan een andere machine aan (netwerkinstellingen gekoppeld aan MAC-adressen, initramfs), <code>--rebuild-initramfs</code> bouwt alleen de initramfs opnieuw (dracut).</td></tr>
 </table>
 <h2>Windows: andere hardware</h2>
 <table>
@@ -67,7 +70,7 @@
 <table>
   <tr><th>Opdracht</th><th>Wat het doet</th></tr>
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Toont de VM's van de host, de licentiemodus, de vingerafdrukken van certificaat en SSH-sleutel, en de datastores.</td></tr>
-  <tr><td><code>vmware backup --host H [--vmid N,N]</code></td><td>Maakt een back-up van VM's (standaard: alle) vanuit snapshots; met Changed Block Tracking worden alleen gewijzigde blokken gelezen.</td></tr>
+  <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Maakt een back-up van VM's (standaard: alle) vanuit snapshots; met Changed Block Tracking worden alleen gewijzigde blokken gelezen. <code>--hot-add</code> leest de schijven van draaiende VM's via de eigen VM van deze agent in plaats van ze op de datastore te kopiëren (zie <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Herstelt een VM ter plaatse (standaard) of als nieuwe VM met <code>--new</code>. <code>--overwrite</code> vervangt de schijven van een bestaande VM; de oude blijven hernoemd bewaard. Zie <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>Biedt de directe VM's van ESXi-hosts via NFS aan vanuit <code>/var/lib/backupzit/instant-esxi</code> (Linux; gestart door direct herstel als systemd-unit <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
@@ -125,7 +128,7 @@
   <tr><td><code>set-server https://address:8443</code></td><td>Wijst een geregistreerde agent naar een nieuw adres van de console (zelfde certificaat); start daarna de agentservice opnieuw. Zie <a href="/docs/agents#new-address">Agents</a>.</td></tr>
   <tr><td><code>status</code></td><td>Toont wat de draaiende agent doet en zijn back-uptaken (het Windows-systeemvakpictogram toont hetzelfde). Op een Mac toont het ook <code>full disk access: granted</code> of <code>denied</code>, ook voor een gewone gebruiker.</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>Beheert de agentservice (de installatieprogramma's doen dit). Op een Mac is de service de LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code> en het programma <code>/Library/BackupZit/bin/backupzit-agent</code>, dat niet in het <code>PATH</code> staat; zie <a href="/docs/macos">macOS-agents</a>.</td></tr>
-  <tr><td><code>recovery</code></td><td>Herstelmodus, automatisch gestart door de herstel-ISO's; op elk live Linux-systeem: <code>sudo backupzit-agent recovery --server URL --token CODE</code>.</td></tr>
+  <tr><td><code>recovery</code></td><td>Herstelmodus, automatisch gestart door de herstel-ISO's; op elk live Linux-systeem: <code>sudo backupzit-agent recovery --server URL --token CODE</code>. <code>--fingerprint SHA256:…</code> pint het certificaat van de console; zonder deze optie toont de agent de vingerafdruk die de console aanbiedt en vraagt of die overeenkomt met de vingerafdruk in de console.</td></tr>
   <tr><td><code>version</code></td><td>Toont de versie.</td></tr>
   <tr><td><code>forget</code></td><td>Zet de registratie opzij (hernoemd, niet verwijderd); de verwijderprogramma's voeren het uit, zodat een nieuwe installatie opnieuw om een registratiecode vraagt.</td></tr>
 </table>

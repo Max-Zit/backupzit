@@ -89,7 +89,7 @@
 </ul>
 
 <h2>还原虚拟机</h2>
-<p>使用 <a href="/restore">还原向导</a>（<i>整台虚拟机</i>）或活动中该备份的页面。选择：</p>
+<p>使用 <a href="/restore">还原向导</a>（<i>整台虚拟机或整个容器</i>）或活动中该备份的页面。选择：</p>
 <ul>
   <li><b>作为原虚拟机旁边的新虚拟机：</b> 一个具有新名称、UUID 和 MAC 地址的副本。默认名称为原名称加上 <code>-restored-</code> 和日期。绑定到旧 MAC 地址的来宾网络设置（例如云镜像中的 netplan <code>match: macaddress</code>）不适用于副本。</li>
   <li><b>替换原虚拟机：</b> 选中 <i>关闭它并替换其磁盘</i> 后，BackupZit 会：
@@ -114,14 +114,14 @@
 <p>代理只为 ESXi 主机的地址在 2049 端口响应 NFS（并将其注册到本机 111 端口的 rpcbind，或自行响应 111 端口）；如果中间有防火墙，请开放从主机到代理的这些端口。当最后一台即时虚拟机完成或被放弃后，数据存储会被移除，NFS 服务器停止。</p>
 
 <h3>单个文件</h3>
-<p>备份页面上的 <b>浏览文件</b>（或还原向导中的 <i>虚拟机中的文件</i>）会打开虚拟机的磁盘。您可以浏览 NTFS、ext2/3/4、XFS 和 btrfs（包括 LVM 上的），并下载文件或将其还原到任意代理。</p>
+<p>备份页面上的 <b>浏览文件</b>（或还原向导中的 <i>虚拟机或容器中的文件</i>）会打开虚拟机的磁盘。您可以浏览 NTFS、ext2/3/4、XFS 和 btrfs（包括 LVM 上的），并下载文件或将其还原到任意代理。</p>
 
 <h2>命令行</h2>
 <p>这些命令可在任意代理上运行。请在 <code>BACKUPZIT_VMWARE_PASSWORD</code> 中设置 ESXi 密码：</p>
 <pre>backupzit-agent vmware list    --host 192.168.1.20 [--user root]
-backupzit-agent vmware backup  --host … --repo … [--vmid N,N]
+backupzit-agent vmware backup  --host … --repo … [--vmid N,N] [--hot-add]
 backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NAME] [--datastore DS] [--overwrite] [--start] SNAPSHOT|latest</pre>
-<p><code>vmware list</code> 会显示主机证书和 SSH 密钥的指纹。使用 <code>--thumbprint</code> 和 <code>--ssh-host-key</code> 传入它们，即可在命令行中同样进行固定。</p>
+<p><code>vmware list</code> 会显示主机证书和 SSH 密钥的指纹。使用 <code>--thumbprint</code> 和 <code>--ssh-host-key</code> 传入它们，即可在命令行中同样进行固定。使用 <code>--hot-add</code> 时，<code>vmware backup</code> 通过此代理自身所在的虚拟机读取运行中虚拟机的磁盘，而不是在数据存储上复制（参见<a href="#hot-add">热添加</a>）。</p>
 
 <h2>尚未包含</h2>
 <ul>

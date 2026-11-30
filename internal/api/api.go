@@ -137,6 +137,11 @@ type PollResponse struct {
 	// Cancel lists running runs of the agent to stop (cancelled in the
 	// console or over their job's time limit).
 	Cancel []int64 `json:"cancel,omitempty"`
+	// CancelledByUser is the part of Cancel that a user cancelled: the
+	// console shows those runs as cancelled, the others (time limit) as
+	// failed. Only for the agent's log, which says the same (0.64; older
+	// consoles send none, then the log says failed as before).
+	CancelledByUser []int64 `json:"cancelled_by_user,omitempty"`
 	// SendInventory asks the agent to send its disk and hypervisor inventory
 	// with its next poll instead of waiting for the 15-minute interval
 	// (Refresh on the Agents page; agents before 0.54.1 ignore it).
@@ -283,6 +288,11 @@ type Run struct {
 	// it (relative; none = the whole share). Restores to the original
 	// location mount it again, writable.
 	NAS *NASShare `json:"nas,omitempty"`
+	// VSSMode: how a Windows files backup uses VSS (0.64, #90): "" reads
+	// from a snapshot and falls back to live reading with a warning,
+	// VSSRequired fails instead, VSSDisabled reads live without a warning.
+	// Older agents ignore it, so the console sends it only to 0.64 or newer.
+	VSSMode string `json:"vss_mode,omitempty"`
 	// M365: the agent reads these Microsoft 365 accounts through Microsoft
 	// Graph instead of local files (Paths are the accounts; none = all).
 	M365 *M365Source `json:"m365,omitempty"`
@@ -300,6 +310,9 @@ type Run struct {
 	// Image backup: disk number and partitions (empty = whole disk).
 	ImageDisk       int   `json:"image_disk,omitempty"`
 	ImagePartitions []int `json:"image_partitions,omitempty"`
+	// ImageExclude: the disks All disks leaves out (agents 0.64 and newer;
+	// the console sends none to older ones).
+	ImageExclude []DiskKey `json:"image_exclude,omitempty"`
 
 	// Image restore: disk to overwrite, and which disk image of the backup
 	// to write (index into the snapshot's images; 0 for single-disk backups).
@@ -392,6 +405,12 @@ type Run struct {
 	UpdateManifestSig string `json:"update_manifest_sig,omitempty"`
 }
 
+// VSS modes of a files backup (Run.VSSMode).
+const (
+	VSSRequired = "required"
+	VSSDisabled = "disabled"
+)
+
 // Repository tells the agent where and how to store data.
 type Repository struct {
 	URL          string `json:"url"`
@@ -483,7 +502,19 @@ type RunResult struct {
 	RepoBytes    uint64 `json:"repo_bytes,omitempty"`
 	StorageTotal uint64 `json:"storage_total,omitempty"`
 	StorageFree  uint64 `json:"storage_free,omitempty"`
+	// CheckedSnapshots: a data check (0.64, #99) reports the snapshots the
+	// repository lists, each as the first CheckedSnapshotDigits hex digits
+	// of its ID (short enough for repositories with tens of thousands of
+	// backups), and sets SnapshotsListed, also when there are none. On
+	// immutable storage the console compares them with the backups that
+	// should be there. Older agents report nothing and are not compared.
+	CheckedSnapshots []string `json:"checked_snapshots,omitempty"`
+	SnapshotsListed  bool     `json:"snapshots_listed,omitempty"`
 }
+
+// CheckedSnapshotDigits is how many hex digits of a snapshot ID a data
+// check reports (RunResult.CheckedSnapshots).
+const CheckedSnapshotDigits = 16
 
 // Error is returned by the server with non-2xx responses.
 type Error struct {
@@ -592,6 +623,17 @@ type VMwareHost struct {
 	// host key the host presents, without signing in, for the user to
 	// confirm before the password is sent (0.62, B3).
 	FingerprintsOnly bool `json:"fingerprints_only,omitempty"`
+}
+
+// DiskKey names a disk an All disks image job leaves out: its serial
+// number, model and size, or for a disk without a serial number its GPT
+// disk ID or MBR signature (imaging.DiskKey, which it converts to).
+type DiskKey struct {
+	Model        string `json:"model,omitempty"`
+	Serial       string `json:"serial,omitempty"`
+	Size         uint64 `json:"size"`
+	GPTDiskID    string `json:"gpt_disk_id,omitempty"`
+	MBRSignature uint32 `json:"mbr_signature,omitempty"`
 }
 
 // SpeedLimit caps the upload speed, between FromHour and ToHour o'clock

@@ -3,11 +3,11 @@
 <p class="lead">Agent funguje i samostatně z příkazového řádku — pro skripty, pro obnovu bez konzole a pro nouzové situace. Spusťte <code>backupzit-agent</code> bez argumentů pro přehled a <code>backupzit-agent &lt;command&gt; -h</code> pro volby příkazu.</p>
 
 <h2>Repozitář a přihlašovací údaje</h2>
-<p>Každý příkaz, který čte nebo zapisuje zálohy, přijímá <code>--repo</code> (nebo <code>BACKUPZIT_REPO</code>); <code>list</code>, <code>status</code>, <code>enroll</code>, <code>service</code> a <code>disks</code> ne. Pro tajné údaje dávejte přednost proměnným prostředí. Repozitář agenta je <code>&lt;umístění úložiště&gt;/&lt;hostname&gt;_&lt;id&gt;</code> — viz pole <b>Úložiště záloh</b> na stránce běhu nebo list pro obnovu.</p>
+<p>Každý příkaz, který čte nebo zapisuje zálohy, přijímá <code>--repo</code> (nebo <code>BACKUPZIT_REPO</code>); příkazy z části <i>Spravovaný režim</i>, nástroje pro obnovu Windows kromě <code>access-package create</code>, <code>disks</code>, <code>prepare-hardware</code> a podpříkazy <code>list</code> ne. Pro tajné údaje dávejte přednost proměnným prostředí. Repozitář agenta je <code>&lt;umístění úložiště&gt;/&lt;hostname&gt;_&lt;id&gt;</code> — viz pole <b>Úložiště záloh</b> na stránce běhu nebo list pro obnovu.</p>
 <table>
   <tr><th>Umístění</th><th>Přihlašovací údaje</th></tr>
   <tr><td><code>D:\Backups\pc1</code>, <code>/mnt/backup/pc1</code></td><td>—</td></tr>
-  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> nebo <code>--sftp-key file</code>; <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
+  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> nebo <code>--sftp-key file</code> (<code>BACKUPZIT_SFTP_KEY</code>); <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
   <tr><td><code>s3://endpoint/bucket/prefix</code> (<code>?tls=false</code> pro HTTP)</td><td><code>BACKUPZIT_S3_ACCESS_KEY</code>, <code>BACKUPZIT_S3_SECRET_KEY</code>, <code>--s3-region</code>; <code>--s3-lock-days N</code> zapisuje s Object Lock</td></tr>
   <tr><td><code>smb://[domain;]user@host/share/path</code></td><td><code>BACKUPZIT_SMB_PASSWORD</code>, <code>--smb-domain</code></td></tr>
   <tr><td><code>azure://account/container/path</code> (<code>?endpoint=URL</code> pro suverénní cloudy, Azure Stack, Azurite)</td><td><code>BACKUPZIT_AZURE_KEY</code> nebo <code>BACKUPZIT_AZURE_SAS</code></td></tr>
@@ -21,13 +21,16 @@
 <table>
   <tr><th>Příkaz</th><th>Co dělá</th></tr>
   <tr><td><code>init</code></td><td>Vytvoří nový repozitář (šifrovaný, pokud je zadáno heslo).</td></tr>
-  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Zálohuje soubory a složky. <code>--vss</code> čte ze stínové kopie svazku (Windows, správce); <code>--force</code> čte všechny soubory, i nezměněné.</td></tr>
+  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Zálohuje soubory a složky. <code>--vss</code> čte ze stínové kopie svazku (Windows, správce) nebo z místního snímku APFS (macOS, root); <code>--force</code> čte všechny soubory, i nezměněné.</td></tr>
   <tr><td><code>snapshots</code></td><td>Vypíše snímky s časem, hostitelem, velikostí a cestami.</td></tr>
   <tr><td><code>ls SNAPSHOT|latest</code></td><td>Vypíše všechny soubory ve snímku.</td></tr>
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Obnoví soubory pod DIR (původní struktura složek se vytvoří znovu). <code>--original</code> je místo toho zapíše na původní místo a přepíše existující soubory.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Zkontroluje strukturu repozitáře; s <code>--read-data</code> se každý bajt stáhne a ověří.</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>Přečte všechna data a odebere poškozené datové balíky z indexu, aby další zálohy tato data uložily znovu; vypíše zálohy, které ztracená data potřebují. <code>--dry-run</code> jen vypíše.</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Odebere snímky (podle ID, alespoň jeho prvních 8 znaků) a uvolní místo, které používaly jen ony. Bez <code>--yes</code> jen ukáže, co by se odebralo a kolik místa by se uvolnilo.</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>Smaže data, která žádný snímek nepoužívá, např. balíky, které zanechala záloha, jež selhala na plném úložišti. Bez <code>--yes</code> jen ukáže, kolik místa by uvolnil.</td></tr>
 </table>
+<p><code>snapshot remove</code> a <code>prune</code> jsou určeny pro repozitáře, které nespravuje žádná konzole (agent 0.64 nebo novější). U repozitáře, který konzole spravuje, odebírejte zálohy v konzoli: její body obnovy by jinak ukazovaly na odebrané snímky a její uchovávání stejně po každé záloze uvolňuje místo. Oba příkazy berou výhradní zámek repozitáře a odmítnou práci, dokud ho drží záloha, prune nebo kontrola; odmítnou také neměnné úložiště (S3 Object Lock, zabezpečený repozitář) a <code>--as-of</code>.</p>
 
 <h2>Obrazy disků (Windows)</h2>
 <table>
@@ -46,7 +49,7 @@
   <tr><th>Příkaz</th><th>Co dělá</th></tr>
   <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>Zálohuje všechny místní souborové systémy a rozložení disků. Viz <a href="/docs/linux-system">Záloha systému Linux</a>.</td></tr>
   <tr><td><code>system-show SNAPSHOT|latest</code></td><td>Zobrazí rozložení disků v záloze systému.</td></tr>
-  <tr><td><code>system-restore --target DEVICE [--new-hardware] [--rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Znovu vytvoří systém na prázdném disku, logickém svazku nebo v souboru obrazu.</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Znovu vytvoří systém na prázdném disku, logickém svazku nebo v souboru obrazu. <code>--disk</code> vybere zálohovaný disk systému na více discích (výchozí: systémový disk); <code>--new-hardware</code> ho přizpůsobí jinému počítači (síťová nastavení vázaná na adresy MAC, initramfs), <code>--rebuild-initramfs</code> jen znovu sestaví initramfs (dracut).</td></tr>
 </table>
 <h2>Windows: jiný hardware</h2>
 <table>
@@ -67,7 +70,7 @@
 <table>
   <tr><th>Příkaz</th><th>Co dělá</th></tr>
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Zobrazí VM hostitele, režim licence, otisky certifikátu a klíče SSH a datová úložiště.</td></tr>
-  <tr><td><code>vmware backup --host H [--vmid N,N]</code></td><td>Zálohuje VM (výchozí: všechny) ze snímků; s Changed Block Tracking se čtou jen změněné bloky.</td></tr>
+  <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Zálohuje VM (výchozí: všechny) ze snímků; s Changed Block Tracking se čtou jen změněné bloky. <code>--hot-add</code> čte disky běžících VM přes vlastní VM tohoto agenta, místo aby je kopíroval na datastoru (viz <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Obnoví VM na místě (výchozí) nebo jako novou VM s <code>--new</code>. <code>--overwrite</code> nahradí disky existující VM; staré se ponechají přejmenované. Viz <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>Poskytuje okamžité VM hostitelům ESXi přes NFS z <code>/var/lib/backupzit/instant-esxi</code> (Linux; spouští ho okamžitá obnova jako jednotku systemd <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
@@ -125,7 +128,7 @@
   <tr><td><code>set-server https://address:8443</code></td><td>Nasměruje registrovaného agenta na novou adresu konzole (stejný certifikát); poté restartujte službu agenta. Viz <a href="/docs/agents#new-address">Agenti</a>.</td></tr>
   <tr><td><code>status</code></td><td>Zobrazí, co běžící agent právě dělá, a jeho úlohy zálohování (ikona v oznamovací oblasti Windows ukazuje totéž). Na Macu zobrazí také <code>full disk access: granted</code> nebo <code>denied</code>, i pro běžného uživatele.</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>Spravuje službu agenta (dělají to instalátory). Na Macu je službou LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code> a programem <code>/Library/BackupZit/bin/backupzit-agent</code>, který není v <code>PATH</code>; viz <a href="/docs/macos">Agenti pro macOS</a>.</td></tr>
-  <tr><td><code>recovery</code></td><td>Režim obnovy, spouštěný automaticky ISO pro obnovu; na libovolném živém systému Linux: <code>sudo backupzit-agent recovery --server URL --token CODE</code>.</td></tr>
+  <tr><td><code>recovery</code></td><td>Režim obnovy, spouštěný automaticky ISO pro obnovu; na libovolném živém systému Linux: <code>sudo backupzit-agent recovery --server URL --token CODE</code>. <code>--fingerprint SHA256:…</code> připne certifikát konzole; bez něj agent ukáže otisk, který konzole předložila, a zeptá se, zda odpovídá otisku zobrazenému v konzoli.</td></tr>
   <tr><td><code>version</code></td><td>Vypíše verzi.</td></tr>
   <tr><td><code>forget</code></td><td>Odloží registraci (přejmenuje, nesmaže); spouštějí ho odinstalační programy, takže nová instalace znovu požádá o registrační kód.</td></tr>
 </table>

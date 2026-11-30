@@ -9,16 +9,18 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/repo"
 )
 
 // Four-eyes approval of job edits that weaken protection (B1, 0.62). Besides
 // a shorter retention, an edit that makes a job run less (an automatic
 // schedule to a chain or by hand), back up less (a source, VM, database or
-// user removed; "all" replaced by a selection) or exclude more waits for a
-// second user. Only the weakened settings wait; the rest of the edit is
-// saved at once. The request names what changes, holds no secrets (no job
-// options), and is refused when the job was changed again meanwhile, so an
+// user removed; "all" replaced by a selection) or exclude more (also disks
+// left out of All disks, #83) waits for a second user. Only the weakened
+// settings wait; the rest of the edit is saved at once. The request names
+// what changes, holds no secrets (of the job options only the disks left
+// out), and is refused when the job was changed again meanwhile, so an
 // approval never overwrites a newer edit.
 
 // protectSet are the settings of a job whose weakening needs approval.
@@ -27,10 +29,13 @@ type protectSet struct {
 	Paths     []string             `json:"paths"`
 	Excludes  []string             `json:"excludes"`
 	Retention repo.RetentionPolicy `json:"retention"`
+	// ImageExclude: the disks an All disks job leaves out (#83).
+	ImageExclude []imaging.DiskKey `json:"image_exclude,omitempty"`
 }
 
 func protectOf(j Job) protectSet {
-	return protectSet{Schedule: j.Schedule, Paths: nonNilStrings(j.Paths), Excludes: nonNilStrings(j.Excludes), Retention: j.Retention}
+	return protectSet{Schedule: j.Schedule, Paths: nonNilStrings(j.Paths), Excludes: nonNilStrings(j.Excludes), Retention: j.Retention,
+		ImageExclude: j.Options.ImageExclude}
 }
 
 func nonNilStrings(s []string) []string {
@@ -48,7 +53,8 @@ type weakenReason struct {
 }
 
 // jobChange is the payload of a job.update request. Held names the
-// settings that wait ("schedule", "paths", "excludes", "retention");
+// settings that wait ("schedule", "paths", "excludes", "retention",
+// "image_exclude");
 // Before has their values when it was requested, After the requested ones.
 type jobChange struct {
 	Held    []string       `json:"held"`
@@ -140,6 +146,16 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 		held = append(held, "excludes")
 		reasons = append(reasons, weakenReason{Format: "Excluded from now on: %s", Value: listValue(added)})
 	}
+	var disks []string // newly left out of All disks
+	for _, k := range cur.ImageExclude {
+		if !slices.Contains(old.ImageExclude, k) {
+			disks = append(disks, k.String())
+		}
+	}
+	if len(disks) > 0 {
+		held = append(held, "image_exclude")
+		reasons = append(reasons, weakenReason{Format: "Left out of All disks from now on: %s", Value: listValue(disks)})
+	}
 	if shorterRetention(old.Retention, cur.Retention) {
 		held = append(held, "retention")
 	}
@@ -165,6 +181,8 @@ func holdWeakened(old Job, cur *Job) (jobChange, bool) {
 			cur.Excludes = old.Excludes
 		case "retention":
 			cur.Retention = old.Retention
+		case "image_exclude":
+			cur.Options.ImageExclude = old.Options.ImageExclude
 		}
 	}
 	return jobChange{Held: held, Before: before, After: after, Reasons: reasons}, true
@@ -195,6 +213,9 @@ func (s *Store) applyJobChange(ctx context.Context, id int64, c jobChange) error
 		case "retention":
 			same = cur.Retention == c.Before.Retention
 			j.Retention = c.After.Retention
+		case "image_exclude":
+			same = slices.Equal(cur.ImageExclude, c.Before.ImageExclude)
+			j.Options.ImageExclude = c.After.ImageExclude
 		default:
 			return errors.New("unknown setting " + f)
 		}

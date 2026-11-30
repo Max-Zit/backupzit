@@ -155,6 +155,7 @@ func (s *Server) handleAgentPage(w http.ResponseWriter, r *http.Request, user st
 	}
 	s.render(w, r, "agent", pageData{Title: a.Name(), Nav: "agents", User: user, Data: map[string]any{
 		"Agent": a, "SameHost": same, "Tags": agentTags(all), "MaxName": maxDisplayName, "MaxTags": maxTags, "MaxTagLen": maxTagLen,
+		"MaxMissingHours": maxMissingHours, "MaxMissingDays": maxMissingDays,
 	}})
 }
 

@@ -192,7 +192,7 @@
 </div>
 <div class="panel" id="four-eyes">
   <h2>{{template "icon" "shield"}} {{T "Four-eyes approval"}}</h2>
-  <p class="muted">{{T "Protects against a stolen or misused account: deleting jobs, agents, ESXi hosts, storage targets and users, disabling a job, shortening a job's retention, resuming retention after a suspicious backup and turning this option off take effect only when a second user with the same permission approves them under"}} <a href="/approvals">{{T "Approvals"}}</a>{{T ". Needs at least two enabled administrators. Requests expire after 7 days."}}</p>
+  <p class="muted">{{T "Protects against a stolen or misused account: deleting or disabling jobs (also jobs for several agents), changing a job so that it protects less (e.g. a shorter retention, fewer folders or more exclusions), resuming retention after a suspicious backup, removing agents, ESXi hosts and storage targets, deleting a VM's restore points, repairs that remove backups, removing backups missing from immutable storage from the console, deleting users and turning this option off take effect only when a second user with the same permission approves them under"}} <a href="/approvals">{{T "Approvals"}}</a>{{T ". Needs at least two enabled administrators. Requests expire after 7 days."}}</p>
   <p class="muted">{{T "So that one administrator cannot get a second approver alone, these wait for approval too: creating a user who can approve (Administrator, Backup operator), giving a user more rights or enabling such a user again, resetting the password or two-factor sign-in of such a user, and changing LDAP or single sign-on. Only accounts that existed before a request can decide it. While the option is on, the last two administrators cannot be removed, disabled or given a lower role."}}</p>
   {{if and $.FourEyes (lt .Data.Approvers.Admins 2)}}<p class="flash err">{{T "Fewer than two enabled administrators: requests that need an administrator cannot be approved. Enable or add an administrator."}}</p>{{end}}
   <form method="post" action="/settings/four-eyes" class="stack">
@@ -292,7 +292,7 @@ docker compose up -d</pre>
     <label>{{T "Update source"}} <small>{{T "empty: the official BackupZit releases on GitHub. Or your own HTTPS address, or a folder on this server with"}} <code>manifest.json</code>, <code>manifest.json.sig</code> {{T "and the packages, for networks without internet access. Every release is checked against the BackupZit signing key, wherever it comes from."}}</small>
       <input name="source" value="{{if ne .Settings.Source .DefaultSource}}{{.Settings.Source}}{{end}}" placeholder="{{.DefaultSource}}">
     </label>
-    <label class="check"><input type="checkbox" name="notify" {{if .Settings.Notify}}checked{{end}}> {{T "Email the administrators when a new version is available"}} <small>{{T "checked daily"}}</small></label>
+    <label class="check"><input type="checkbox" name="notify" {{if .Settings.Notify}}checked{{end}}> {{T "Email the administrators when a new version is available"}} <small>{{T "checked every 6 hours"}}</small></label>
     <label class="check"><input type="checkbox" name="auto_agents" {{if .Settings.AutoAgents}}checked{{end}}> {{T "Update the agents automatically after the console was updated"}} <small>{{T "each agent installs the new version when it is idle"}}</small></label>
     <div class="row"><div><button>{{T "Save"}}</button></div></div>
   </form>

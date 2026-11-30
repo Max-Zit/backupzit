@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/max-zit/backupzit/internal/diskimg"
 	"github.com/max-zit/backupzit/internal/fsutil"
@@ -197,6 +199,14 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 			opts.Progress(done, max(total, done))
 		}
 	}
+	// Each disk keeps its file name and its folder below the VM's folder
+	// (#97). A restore in place keeps naming them after their controller
+	// location: they go into its staging folder, next to the VM's disks.
+	placer := newDiskPlacer(vf, private, func(p *fsutil.Pinned) { vmFolders = append(vmFolders, p) })
+	origPaths := make(map[string]string)
+	for _, d := range cfg.Disks {
+		origPaths[d.key()] = d.Path
+	}
 	var created []string
 	ok := false
 	cutover := false
@@ -207,9 +217,14 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 			for _, f := range created {
 				_ = os.Remove(f)
 			}
-			if removeDir {
-				releaseFolders()   // our handle would keep it
-				_ = os.Remove(dir) // only our own folder, and only when empty
+			if removeDir || len(placer.made) > 0 {
+				releaseFolders() // our handles would keep them
+				for i := len(placer.made) - 1; i >= 0; i-- {
+					_ = os.Remove(placer.made[i]) // only folders of this restore, and only when empty
+				}
+				if removeDir {
+					_ = os.Remove(dir) // only our own folder, and only when empty
+				}
 			}
 		}
 	}()
@@ -228,9 +243,17 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 			vd.Number, _ = strconv.Atoi(m[2])
 			vd.Location, _ = strconv.Atoi(m[3])
 		}
-		file := filepath.Join(dir, strings.ReplaceAll(d.Key, ":", "-")+".vhdx")
-		if _, err := os.Stat(file); err == nil {
-			file = filepath.Join(dir, strings.ReplaceAll(d.Key, ":", "-")+"-"+strconv.FormatInt(time.Now().Unix(), 10)+".vhdx")
+		var rel []string
+		if !inPlace {
+			p := origPaths[d.Key] // the disk file the VM had at the backup
+			if p == "" {
+				p = d.Volume
+			}
+			rel = restoredDiskPath(cfg.Path, cfg.Name, p)
+		}
+		file, err := placer.file(d.Key, rel)
+		if err != nil {
+			return nil, err
 		}
 		opts.Log("writing disk", "key", d.Key, "file", file)
 		if inPlace {
@@ -249,6 +272,7 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		res.Disks = append(res.Disks, d.Key+" -> "+file)
 		res.Bytes += d.Size
 	}
+	res.Notes = append(res.Notes, placer.notes...)
 	// No repository reads or VHD reconstruction remain when we stop the VM.
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -494,4 +518,100 @@ func stagingFolder(p *fsutil.Pinned, private bool) (*fsutil.Pinned, error) {
 		return nil, err
 	}
 	return p.CreatePrivate("backupzit-restore-"+hex.EncodeToString(b[:]), private)
+}
+
+// maxDiskFile bounds the path of a restored disk that keeps its original
+// name (#97), leaving room for the suffix of a name taken: longer ones are
+// named as before, which the folder's own length allowed so far.
+const maxDiskFile = 240
+
+// diskPlacer chooses the files of the disks a restore creates in the
+// restored VM's folder vf.
+type diskPlacer struct {
+	vf      *fsutil.Pinned
+	private bool                      // new folders as private as the VM's folder (not on a share)
+	hold    func(*fsutil.Pinned)      // keeps a folder pinned until the restore ends
+	subs    map[string]*fsutil.Pinned // folders below vf by lower-case path; nil: not usable
+	made    []string                  // folders this restore created
+	taken   map[string]bool           // files chosen so far, lower case
+	notes   []string
+}
+
+func newDiskPlacer(vf *fsutil.Pinned, private bool, hold func(*fsutil.Pinned)) *diskPlacer {
+	return &diskPlacer{vf: vf, private: private, hold: hold, subs: make(map[string]*fsutil.Pinned), taken: make(map[string]bool)}
+}
+
+// file returns the file for the disk with controller location key: rel
+// (restoredDiskPath) below the VM's folder, or <key>.vhdx in it as before
+// 0.64. A file that exists, or that another disk of the restore takes, gets
+// the suffix it always got. When a folder of rel cannot be used (others may
+// change it, or it is no folder) the disk goes into the VM's folder.
+func (p *diskPlacer) file(key string, rel []string) (string, error) {
+	dir := p.vf
+	name := strings.ReplaceAll(key, ":", "-") + ".vhdx"
+	if len(rel) > 0 && len(utf16.Encode([]rune(filepath.Join(append([]string{p.vf.Path()}, rel...)...)))) <= maxDiskFile {
+		name = rel[len(rel)-1]
+		if sub := p.folder(rel[:len(rel)-1]); sub != nil {
+			dir = sub
+		}
+	}
+	file := filepath.Join(dir.Path(), name)
+	taken := func(f string) bool {
+		if p.taken[strings.ToLower(f)] {
+			return true
+		}
+		_, err := os.Lstat(f)
+		return !errors.Is(err, fs.ErrNotExist)
+	}
+	if taken(file) {
+		base := strings.TrimSuffix(file, ".vhdx") + "-" + strconv.FormatInt(time.Now().Unix(), 10)
+		file = base + ".vhdx"
+		for i := 2; taken(file); i++ {
+			if i > 100 {
+				return "", fmt.Errorf("%s: no free file name in %s", key, dir.Path())
+			}
+			file = base + "-" + strconv.Itoa(i) + ".vhdx"
+		}
+	}
+	p.taken[strings.ToLower(file)] = true
+	return file, nil
+}
+
+// folder pins (and creates) the folders names below the VM's folder, or
+// returns nil when one of them cannot be used.
+func (p *diskPlacer) folder(names []string) *fsutil.Pinned {
+	cur := p.vf
+	for i, n := range names {
+		k := strings.ToLower(strings.Join(names[:i+1], `\`))
+		sub, seen := p.subs[k]
+		if !seen {
+			sub = p.open(cur, n)
+			p.subs[k] = sub
+		}
+		if sub == nil {
+			return nil
+		}
+		cur = sub
+	}
+	return cur
+}
+
+func (p *diskPlacer) open(parent *fsutil.Pinned, name string) *fsutil.Pinned {
+	sub, created, err := parent.Sub(name, true, p.private)
+	if err != nil {
+		p.notes = append(p.notes, fmt.Sprintf("folder %s cannot be used (%v): its disks are in %s", filepath.Join(parent.Path(), name), err, p.vf.Path()))
+		return nil
+	}
+	if !created && p.private && sub.OthersMayChange() {
+		// As for the VM's folder: a disk is never put where others may
+		// rename or replace it.
+		_ = sub.Close()
+		p.notes = append(p.notes, fmt.Sprintf("other users may change %s: its disks are in %s", sub.Path(), p.vf.Path()))
+		return nil
+	}
+	p.hold(sub)
+	if created {
+		p.made = append(p.made, sub.Path())
+	}
+	return sub
 }

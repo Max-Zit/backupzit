@@ -45,6 +45,14 @@ func (s *Server) SetAvailableUpdate(version string) {
 	s.upd.mu.Unlock()
 }
 
+// SetUpdateStartDelay changes how long the release check waits after
+// StartUpdates (tests); it returns a function that restores it.
+func SetUpdateStartDelay(d time.Duration) func() {
+	old := updateStartDelay
+	updateStartDelay = d
+	return func() { updateStartDelay = old }
+}
+
 // SetOrphanGrace changes how long a run may be missing from the agent's
 // list before it is failed (tests); it returns the old value.
 func SetOrphanGrace(d time.Duration) time.Duration {

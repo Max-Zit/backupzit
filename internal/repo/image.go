@@ -48,7 +48,14 @@ type PartitionImage struct {
 	// Method is "used-blocks" (only allocated file system clusters) or "full".
 	Method string `json:"method,omitempty"`
 	// Source is "vss" when read from a shadow copy, otherwise "live".
-	Source    string `json:"source,omitempty"`
+	Source string `json:"source,omitempty"`
+	// BitLocker tells whether a partition read through a shadow copy was a
+	// BitLocker volume: the image holds it unencrypted then, so it is not
+	// encrypted after a restore. nil means not known: snapshots of agents
+	// before this field, and partitions not read through a shadow copy
+	// (read raw, a BitLocker volume keeps its header, see
+	// imaging.IsBitLockerRaw). Older programs ignore the field.
+	BitLocker *bool  `json:"bitlocker,omitempty"`
 	BlockSize uint32 `json:"block_size,omitempty"`
 	Blocks    uint64 `json:"blocks,omitempty"`
 	// Maps are MapBlobs; concatenated they hold one ID per block.

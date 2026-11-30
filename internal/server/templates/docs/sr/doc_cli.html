@@ -3,11 +3,11 @@
 <p class="lead">Agent radi i samostalno iz komandne linije — za skripte, za vraćanje bez konzole i za hitne slučajeve. Pokrenite <code>backupzit-agent</code> bez argumenata za pregled i <code>backupzit-agent &lt;command&gt; -h</code> za opcije neke komande.</p>
 
 <h2>Repozitorijum i pristupni podaci</h2>
-<p>Svaka komanda koja čita ili piše bekape prima <code>--repo</code> (ili <code>BACKUPZIT_REPO</code>); <code>list</code>, <code>status</code>, <code>enroll</code>, <code>service</code> i <code>disks</code> ga ne primaju. Za tajne radije koristite promenljive okruženja. Repozitorijum agenta je <code>&lt;lokacija skladišta&gt;/&lt;hostname&gt;_&lt;id&gt;</code> — vidi polje <b>Repozitorijum</b> na stranici pokretanja, ili list za oporavak.</p>
+<p>Svaka komanda koja čita ili piše bekape prima <code>--repo</code> (ili <code>BACKUPZIT_REPO</code>); komande iz odeljka <i>Upravljani režim</i>, Windows alati za oporavak osim <code>access-package create</code>, <code>disks</code>, <code>prepare-hardware</code> i podkomande <code>list</code> ga ne primaju. Za tajne radije koristite promenljive okruženja. Repozitorijum agenta je <code>&lt;lokacija skladišta&gt;/&lt;hostname&gt;_&lt;id&gt;</code> — vidi polje <b>Repozitorijum</b> na stranici pokretanja, ili list za oporavak.</p>
 <table>
   <tr><th>Lokacija</th><th>Pristupni podaci</th></tr>
   <tr><td><code>D:\Backups\pc1</code>, <code>/mnt/backup/pc1</code></td><td>—</td></tr>
-  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> ili <code>--sftp-key file</code>; <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
+  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> ili <code>--sftp-key file</code> (<code>BACKUPZIT_SFTP_KEY</code>); <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
   <tr><td><code>s3://endpoint/bucket/prefix</code> (<code>?tls=false</code> za HTTP)</td><td><code>BACKUPZIT_S3_ACCESS_KEY</code>, <code>BACKUPZIT_S3_SECRET_KEY</code>, <code>--s3-region</code>; <code>--s3-lock-days N</code> upisuje sa Object Lock-om</td></tr>
   <tr><td><code>smb://[domain;]user@host/share/path</code></td><td><code>BACKUPZIT_SMB_PASSWORD</code>, <code>--smb-domain</code></td></tr>
   <tr><td><code>azure://account/container/path</code> (<code>?endpoint=URL</code> za suverene oblake, Azure Stack, Azurite)</td><td><code>BACKUPZIT_AZURE_KEY</code> ili <code>BACKUPZIT_AZURE_SAS</code></td></tr>
@@ -21,13 +21,16 @@
 <table>
   <tr><th>Komanda</th><th>Šta radi</th></tr>
   <tr><td><code>init</code></td><td>Pravi nov repozitorijum (šifrovan kada je data lozinka).</td></tr>
-  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Bekap fajlova i foldera. <code>--vss</code> čita iz Volume Shadow Copy-ja (Windows, administrator); <code>--force</code> čita sve fajlove i kada su nepromenjeni.</td></tr>
+  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Bekap fajlova i foldera. <code>--vss</code> čita iz Volume Shadow Copy-ja (Windows, administrator) ili iz lokalnog APFS snimka (macOS, root); <code>--force</code> čita sve fajlove i kada su nepromenjeni.</td></tr>
   <tr><td><code>snapshots</code></td><td>Navodi snimke sa vremenom, hostom, veličinom i putanjama.</td></tr>
   <tr><td><code>ls SNAPSHOT|latest</code></td><td>Navodi sve fajlove u snimku.</td></tr>
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Vraća fajlove ispod DIR (originalna struktura foldera se ponovo pravi). <code>--original</code> ih umesto toga upisuje nazad na originalnu lokaciju, prepisujući postojeće fajlove.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Proverava strukturu repozitorijuma; sa <code>--read-data</code> se svaki bajt preuzima i proverava.</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>Čita sve podatke i izbacuje oštećene pakete podataka iz indeksa, tako da sledeći bekapi te podatke ponovo sačuvaju; navodi bekape kojima izgubljeni podaci trebaju. <code>--dry-run</code> samo navodi.</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Uklanja snimke (po ID-ju, bar prvih 8 znakova) i oslobađa prostor koji su samo oni koristili. Bez <code>--yes</code> samo prikazuje šta bi bilo uklonjeno i koliko bi se prostora oslobodilo.</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>Briše podatke koje nijedan snimak ne koristi, npr. pakete koje je ostavio bekap koji nije uspeo na punom skladištu. Bez <code>--yes</code> samo prikazuje koliko bi prostora oslobodio.</td></tr>
 </table>
+<p><code>snapshot remove</code> i <code>prune</code> su za repozitorijume kojima ne upravlja nijedna konzola (agent 0.64 ili noviji). Za repozitorijum kojim upravlja konzola, bekape uklanjajte u konzoli: inače bi njene tačke vraćanja pokazivale na uklonjene snimke, a njeno čuvanje ionako oslobađa prostor posle svakog bekapa. Obe komande uzimaju isključivo zaključavanje repozitorijuma i odbijaju dok ga drži bekap, prune ili provera; odbijaju i nepromenljivo skladište (S3 Object Lock, hardened repozitorijum) i <code>--as-of</code>.</p>
 
 <h2>Slike diskova (Windows)</h2>
 <table>
@@ -46,7 +49,7 @@
   <tr><th>Komanda</th><th>Šta radi</th></tr>
   <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>Bekap svih lokalnih fajl-sistema i rasporeda diskova. Vidi <a href="/docs/linux-system">Bekap Linux sistema</a>.</td></tr>
   <tr><td><code>system-show SNAPSHOT|latest</code></td><td>Prikazuje raspored diskova u bekapu sistema.</td></tr>
-  <tr><td><code>system-restore --target DEVICE [--new-hardware] [--rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Ponovo pravi sistem na praznom disku, logičkom volumenu ili fajlu slike.</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Ponovo pravi sistem na praznom disku, logičkom volumenu ili fajlu slike. <code>--disk</code> bira disk iz bekapa kod sistema na više diskova (podrazumevano: sistemski disk); <code>--new-hardware</code> ga prilagođava drugoj mašini (mrežna podešavanja vezana za MAC adrese, initramfs), <code>--rebuild-initramfs</code> samo ponovo pravi initramfs (dracut).</td></tr>
 </table>
 <h2>Windows: drugi hardver</h2>
 <table>
@@ -67,7 +70,7 @@
 <table>
   <tr><th>Komanda</th><th>Šta radi</th></tr>
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Prikazuje VM-ove hosta, režim licence, otiske sertifikata i SSH ključa, i datastore-ove.</td></tr>
-  <tr><td><code>vmware backup --host H [--vmid N,N]</code></td><td>Bekap VM-ova (podrazumevano: svih) iz snimaka; sa changed block tracking-om čitaju se samo izmenjeni blokovi.</td></tr>
+  <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Bekap VM-ova (podrazumevano: svih) iz snimaka; sa changed block tracking-om čitaju se samo izmenjeni blokovi. <code>--hot-add</code> čita diskove VM-ova koji rade preko sopstvene VM ovog agenta umesto da ih kopira na datastore-u (vidi <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Vraća VM na mesto (podrazumevano) ili kao nov VM sa <code>--new</code>. <code>--overwrite</code> zamenjuje diskove postojećeg VM-a; stari se čuvaju preimenovani. Vidi <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>Servira instant VM-ove ESXi hostova preko NFS-a iz <code>/var/lib/backupzit/instant-esxi</code> (Linux; pokreće ga instant recovery kao systemd jedinicu <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
@@ -125,7 +128,7 @@
   <tr><td><code>set-server https://address:8443</code></td><td>Usmerava prijavljenog agenta na novu adresu konzole (isti sertifikat); posle toga restartujte servis agenta. Vidi <a href="/docs/agents#new-address">Agenti</a>.</td></tr>
   <tr><td><code>status</code></td><td>Prikazuje šta agent koji radi trenutno radi i njegove poslove bekapa (Windows ikona u traci prikazuje isto). Na Mac-u prikazuje i <code>full disk access: granted</code> ili <code>denied</code>, i za običnog korisnika.</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>Upravlja servisom agenta (to rade instalacioni programi). Na Mac-u je servis LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code>, a program je <code>/Library/BackupZit/bin/backupzit-agent</code>, koji nije u <code>PATH</code>-u; vidi <a href="/docs/macos">macOS agenti</a>.</td></tr>
-  <tr><td><code>recovery</code></td><td>Režim oporavka, koji ISO-i za oporavak pokreću automatski; na bilo kom Linux live sistemu: <code>sudo backupzit-agent recovery --server URL --token CODE</code>.</td></tr>
+  <tr><td><code>recovery</code></td><td>Režim oporavka, koji ISO-i za oporavak pokreću automatski; na bilo kom Linux live sistemu: <code>sudo backupzit-agent recovery --server URL --token CODE</code>. <code>--fingerprint SHA256:…</code> zadaje očekivani otisak sertifikata konzole; bez te opcije agent prikazuje otisak koji konzola predstavi i pita da li se poklapa sa otiskom prikazanim u konzoli.</td></tr>
   <tr><td><code>version</code></td><td>Ispisuje verziju.</td></tr>
   <tr><td><code>forget</code></td><td>Odlaže registraciju (preimenuje je, ne briše); pokreću ga deinstalacioni programi, pa nova instalacija ponovo traži kod za registraciju.</td></tr>
 </table>

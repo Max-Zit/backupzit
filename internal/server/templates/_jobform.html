@@ -78,6 +78,15 @@
     </fieldset>
     <label>{{T "Recovery point objective (RPO), hours"}} <small>{{T "the newest good backup should never be older; the dashboard and a notification tell you when it is. Empty or 0: no RPO. Example: 26 for a daily backup"}}</small><input type="number" name="rpo_hours" min="0" max="8760" value="{{if .J.Options.RPOHours}}{{.J.Options.RPOHours}}{{end}}" class="narrow"></label>
     <label class="check"><input type="checkbox" name="catch_up" {{if .J.Options.CatchUp}}checked{{end}}> {{T "Repeat a backup that was cut off"}} <small>{{T "if the machine was shut down or the agent stopped during a backup, it is queued once more and starts as soon as the agent is back, unless the next scheduled backup is within an hour. A backup that is due while the agent is off always waits for it."}}</small></label>
+    {{if or (not .Edit) .Windows}}{{$vm := .J.Options.VSSMode}}
+    <fieldset class="sched" {{if not .Edit}}data-jobkind="files" data-winonly hidden{{end}}>
+      <legend>{{T "VSS snapshot (Windows)"}}</legend>
+      <label class="check"><input type="radio" name="vss_mode" value="" {{if eq $vm ""}}checked{{end}}> {{T "Automatic"}} <small>{{T "the files are read from a VSS snapshot; if none can be made, they are read without one and the run ends with a warning (the default)"}}</small></label>
+      <label class="check"><input type="radio" name="vss_mode" value="required" {{if eq $vm "required"}}checked{{end}}> {{T "Required"}} <small>{{T "if a VSS snapshot cannot be made of every folder of the job, the backup fails instead of reading open files without one"}}</small></label>
+      <label class="check"><input type="radio" name="vss_mode" value="disabled" {{if eq $vm "disabled"}}checked{{end}}> {{T "Disabled"}} <small>{{T "the files are read without a snapshot and without a VSS warning, e.g. for volumes whose driver rejects VSS (VSS_E_PROVIDER_VETO); files that other programs keep locked are reported as not readable"}}</small></label>
+      <p class="muted small">{{T "For file backups of Windows agents only; Required and Disabled need agent 0.64 or newer. Disk images, databases and virtual machines keep their own snapshot handling, NAS shares are read without VSS, and Linux and macOS agents back up as before."}}</p>
+    </fieldset>
+    {{end}}
     {{if or (not .Edit) .HyperV}}
     <label class="check" {{if not .Edit}}data-jobkind="vm" data-hvonly hidden{{end}}><input type="checkbox" name="app_consistent" {{if .J.Options.AppConsistent}}checked{{end}}> {{T "Require application-consistent checkpoints"}} <small>{{T "Hyper-V: back up a running VM only from a checkpoint made with VSS inside the guest (Active Directory, SQL Server, Exchange). If that is not possible, the VM is not backed up and the run fails instead of taking a crash-consistent checkpoint; the other VMs of the job are still backed up."}}</small></label>
     <label {{if not .Edit}}data-jobkind="vm" data-hvonly hidden{{end}}>{{T "Exclude disks"}} <small>{{T "Hyper-V: disk files left out of the backup, one per line: a file name pattern (*-data.vhdx) or a full path (D:\\VMs\\SQL01\\data.vhdx). Use it for data disks that are backed up another way: a VM restored as a new VM does not get them, a restore in place leaves them attached unchanged."}}</small><textarea name="exclude_disks" rows="2">{{join .J.Options.ExcludeDisks "\n"}}</textarea></label>
@@ -218,3 +227,19 @@
 </div>
 {{end}}
 {{define "userfolders"}}<p class="small muted userfolders">{{T "For every user of the computer:"}} <button type="button" class="link" data-userpath="{users}/Desktop">{{T "Desktop"}}</button> · <button type="button" class="link" data-userpath="{users}/Documents">{{T "Documents"}}</button> · <button type="button" class="link" data-userpath="{users}/Downloads">{{T "Downloads"}}</button> · <button type="button" class="link" data-userpath="{users}/Pictures">{{T "Pictures"}}</button> · <button type="button" class="link" data-userpath="{users}">{{T "Whole user profile"}}</button> · <a href="/docs/jobs#users">{{T "help"}}</a></p>{{end}}
+{{/* The agent that runs a copy job (#82); the dot is a jobForm. */}}
+{{define "copy_agent"}}{{$c := .J.Options.CopyAgentID}}
+<label>{{T "Agent that copies"}}
+  {{if .CopyAgentFixed}}<span>{{if $c}}{{.J.Hostname}}{{else}}{{T "The agent of the source job (default)"}}{{end}}</span> <small>{{T .CopyAgentFixed}}</small>
+  {{else}}<select name="copy_agent"><option value="0" {{if not $c}}selected{{end}}>{{T "The agent of the source job (default)"}}</option>{{range .CopyAgents}}<option value="{{.ID}}" {{if eq .ID $c}}selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
+</label>
+<p class="callout warn small">{{T "Another agent copies with the credentials of the source job's storage and its recovery key: it can then read, and where the storage allows it change, everything on that storage that the source job's agent can. Choose only an agent you trust as much as the source computer, for example the agent on the BackupZit server, so that a copy between two disks of the server stays on the server. It must reach both storages; a local or USB disk as destination is a disk of the agent that copies. The choice is recorded in the audit log."}} <a href="/docs/jobs#copy-agent">{{T "help"}}</a></p>
+{{end}}
+{{define "diskkey"}}{{or .Model (T "disk")}}, {{bytes .Size}}{{if .Serial}}, {{T "serial number"}} <span class="mono">{{.Serial}}</span>{{else if .GPTDiskID}}, {{T "GPT disk ID"}} <span class="mono">{{.GPTDiskID}}</span>{{else if .MBRSignature}}, {{T "disk signature"}} <span class="mono">{{printf "%08X" .MBRSignature}}</span>{{end}}{{end}}
+{{define "job_image_exclude"}}<fieldset class="sched">
+  <legend>{{T "Leave out of All disks"}}</legend>
+  <input type="hidden" name="image_exclude_form" value="1">
+  <p class="muted small">{{T "Ticked disks are not imaged. They are recognized by serial number, model and size (a disk without a serial number by its disk ID), not by disk number; disks added later are included."}}</p>
+  {{range .}}<label class="check"><input type="checkbox" name="image_exclude" value="{{.Value}}" {{if .Left}}checked{{end}} {{if not .Usable}}disabled{{end}}> {{if ge .Number 0}}{{T "Disk %d" .Number}}: {{end}}{{template "diskkey" .Key}}{{if .System}} <small>({{T "system disk"}})</small>{{end}}{{if lt .Number 0}} <small class="muted">({{T "not connected now"}})</small>{{end}}{{if not .Usable}} <small class="muted">{{T "cannot be left out: no serial number and no disk ID"}}</small>{{end}}</label>
+  {{end}}
+</fieldset>{{end}}

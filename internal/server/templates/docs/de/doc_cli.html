@@ -3,11 +3,11 @@
 <p class="lead">Der Agent funktioniert auch eigenständig über die Befehlszeile — für Skripte, für Wiederherstellungen ohne Konsole und für Notfälle. Führen Sie <code>backupzit-agent</code> ohne Argumente für eine Übersicht aus und <code>backupzit-agent &lt;command&gt; -h</code> für die Optionen eines Befehls.</p>
 
 <h2>Repository und Zugangsdaten</h2>
-<p>Jeder Befehl, der Sicherungen liest oder schreibt, nimmt <code>--repo</code> (oder <code>BACKUPZIT_REPO</code>); <code>list</code>, <code>status</code>, <code>enroll</code>, <code>service</code> und <code>disks</code> nicht. Für Geheimnisse sind Umgebungsvariablen vorzuziehen. Das Repository eines Agenten ist <code>&lt;Speicherort&gt;/&lt;hostname&gt;_&lt;id&gt;</code> — siehe das Feld <b>Repository</b> auf der Seite des Laufs oder das Wiederherstellungsblatt.</p>
+<p>Jeder Befehl, der Sicherungen liest oder schreibt, nimmt <code>--repo</code> (oder <code>BACKUPZIT_REPO</code>); die Befehle unter <i>Verwalteter Modus</i>, die Windows-Wiederherstellungswerkzeuge außer <code>access-package create</code>, <code>disks</code>, <code>prepare-hardware</code> und die Unterbefehle <code>list</code> nicht. Für Geheimnisse sind Umgebungsvariablen vorzuziehen. Das Repository eines Agenten ist <code>&lt;Speicherort&gt;/&lt;hostname&gt;_&lt;id&gt;</code> — siehe das Feld <b>Repository</b> auf der Seite des Laufs oder das Wiederherstellungsblatt.</p>
 <table>
   <tr><th>Ort</th><th>Zugangsdaten</th></tr>
   <tr><td><code>D:\Backups\pc1</code>, <code>/mnt/backup/pc1</code></td><td>—</td></tr>
-  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> oder <code>--sftp-key file</code>; <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
+  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> oder <code>--sftp-key file</code> (<code>BACKUPZIT_SFTP_KEY</code>); <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
   <tr><td><code>s3://endpoint/bucket/prefix</code> (<code>?tls=false</code> für HTTP)</td><td><code>BACKUPZIT_S3_ACCESS_KEY</code>, <code>BACKUPZIT_S3_SECRET_KEY</code>, <code>--s3-region</code>; <code>--s3-lock-days N</code> schreibt mit Object Lock</td></tr>
   <tr><td><code>smb://[domain;]user@host/share/path</code></td><td><code>BACKUPZIT_SMB_PASSWORD</code>, <code>--smb-domain</code></td></tr>
   <tr><td><code>azure://account/container/path</code> (<code>?endpoint=URL</code> für souveräne Clouds, Azure Stack, Azurite)</td><td><code>BACKUPZIT_AZURE_KEY</code> oder <code>BACKUPZIT_AZURE_SAS</code></td></tr>
@@ -21,13 +21,16 @@
 <table>
   <tr><th>Befehl</th><th>Was er tut</th></tr>
   <tr><td><code>init</code></td><td>Erstellt ein neues Repository (verschlüsselt, wenn ein Passwort angegeben ist).</td></tr>
-  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Sichert Dateien und Ordner. <code>--vss</code> liest aus einer Volumeschattenkopie (Windows, Administrator); <code>--force</code> liest alle Dateien, auch unveränderte.</td></tr>
+  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Sichert Dateien und Ordner. <code>--vss</code> liest aus einer Volumeschattenkopie (Windows, Administrator) oder einem lokalen APFS-Snapshot (macOS, root); <code>--force</code> liest alle Dateien, auch unveränderte.</td></tr>
   <tr><td><code>snapshots</code></td><td>Listet Snapshots mit Zeit, Host, Größe und Pfaden auf.</td></tr>
   <tr><td><code>ls SNAPSHOT|latest</code></td><td>Listet alle Dateien in einem Snapshot auf.</td></tr>
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Stellt Dateien unterhalb von DIR wieder her (die ursprüngliche Ordnerstruktur wird nachgebildet). <code>--original</code> schreibt sie stattdessen an ihren ursprünglichen Ort zurück und überschreibt vorhandene Dateien.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Prüft die Repository-Struktur; mit <code>--read-data</code> wird jedes Byte heruntergeladen und geprüft.</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>Alle Daten lesen und beschädigte Datenpakete aus dem Index nehmen, damit die nächsten Sicherungen diese Daten erneut speichern; listet die Sicherungen auf, die die verlorenen Daten brauchen. <code>--dry-run</code> listet nur auf.</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Snapshots entfernen (über die ID, mindestens ihre ersten 8 Zeichen) und den Platz freigeben, den nur sie belegten. Ohne <code>--yes</code> wird nur angezeigt, was entfernt würde und wie viel Platz frei würde.</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>Die Daten löschen, die kein Snapshot verwendet, z. B. Pakete, die eine auf vollem Speicher fehlgeschlagene Sicherung hinterlassen hat. Ohne <code>--yes</code> wird nur angezeigt, wie viel Platz frei würde.</td></tr>
 </table>
+<p><code>snapshot remove</code> und <code>prune</code> sind für Repositorys gedacht, die keine Konsole verwaltet (Agent 0.64 oder neuer). Bei einem Repository, das die Konsole verwaltet, entfernen Sie Sicherungen in der Konsole: Ihre Wiederherstellungspunkte würden sonst auf entfernte Snapshots zeigen, und ihre Aufbewahrung gibt nach jeder Sicherung ohnehin Platz frei. Beide nehmen die exklusive Sperre des Repositorys und lehnen ab, solange eine Sicherung, ein Prune oder eine Prüfung sie hält; sie lehnen auch unveränderlichen Speicher (S3 Object Lock, gehärtetes Repository) und <code>--as-of</code> ab.</p>
 
 <h2>Festplattenabbilder (Windows)</h2>
 <table>
@@ -46,7 +49,7 @@
   <tr><th>Befehl</th><th>Was er tut</th></tr>
   <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>Sichert alle lokalen Dateisysteme und das Festplattenlayout. Siehe <a href="/docs/linux-system">Linux-Systemsicherung</a>.</td></tr>
   <tr><td><code>system-show SNAPSHOT|latest</code></td><td>Zeigt das Festplattenlayout in einer Systemsicherung.</td></tr>
-  <tr><td><code>system-restore --target DEVICE [--new-hardware] [--rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Erstellt das System auf einer leeren Festplatte, einem logischen Volume oder einer Abbilddatei neu.</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Erstellt das System auf einer leeren Festplatte, einem logischen Volume oder einer Abbilddatei neu. <code>--disk</code> wählt bei einem System auf mehreren Festplatten die gesicherte Festplatte (Standard: die Systemfestplatte); <code>--new-hardware</code> passt es an eine andere Maschine an (an MAC-Adressen gebundene Netzwerkeinstellungen, initramfs), <code>--rebuild-initramfs</code> erstellt nur die initramfs neu (dracut).</td></tr>
 </table>
 <h2>Windows: andere Hardware</h2>
 <table>
@@ -67,7 +70,7 @@
 <table>
   <tr><th>Befehl</th><th>Was er tut</th></tr>
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Zeigt die VMs des Hosts, den Lizenzmodus, die Fingerabdrücke von Zertifikat und SSH-Schlüssel sowie die Datastores.</td></tr>
-  <tr><td><code>vmware backup --host H [--vmid N,N]</code></td><td>Sichert VMs (Standard: alle) aus Snapshots; mit Changed Block Tracking werden nur geänderte Blöcke gelesen.</td></tr>
+  <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Sichert VMs (Standard: alle) aus Snapshots; mit Changed Block Tracking werden nur geänderte Blöcke gelesen. <code>--hot-add</code> liest die Festplatten laufender VMs über die eigene VM dieses Agenten, statt sie auf dem Datastore zu kopieren (siehe <a href="/docs/vmware#hot-add">Hot-Add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Stellt eine VM an Ort und Stelle (Standard) oder mit <code>--new</code> als neue VM wieder her. <code>--overwrite</code> ersetzt die Festplatten einer vorhandenen VM; die alten werden umbenannt behalten. Siehe <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>Stellt die Sofort-VMs von ESXi-Hosts über NFS aus <code>/var/lib/backupzit/instant-esxi</code> bereit (Linux; von der Sofortwiederherstellung als systemd-Unit <code>backupzit-esxi-nfs</code> gestartet).</td></tr>
 </table>
@@ -125,7 +128,7 @@
   <tr><td><code>set-server https://address:8443</code></td><td>Richtet einen registrierten Agenten auf eine neue Adresse der Konsole aus (gleiches Zertifikat); starten Sie danach den Agentendienst neu. Siehe <a href="/docs/agents#new-address">Agenten</a>.</td></tr>
   <tr><td><code>status</code></td><td>Zeigt, was der laufende Agent gerade tut, und seine Sicherungsaufträge (das Windows-Tray-Symbol zeigt dasselbe). Auf einem Mac zeigt er auch <code>full disk access: granted</code> oder <code>denied</code>, auch für einen normalen Benutzer.</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>Verwaltet den Agentendienst (das erledigen die Installationsprogramme). Auf einem Mac ist der Dienst der LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code> und das Programm <code>/Library/BackupZit/bin/backupzit-agent</code>, das nicht im <code>PATH</code> liegt; siehe <a href="/docs/macos">macOS-Agenten</a>.</td></tr>
-  <tr><td><code>recovery</code></td><td>Wiederherstellungsmodus, automatisch von den Wiederherstellungs-ISOs gestartet; auf einem beliebigen Linux-Live-System: <code>sudo backupzit-agent recovery --server URL --token CODE</code>.</td></tr>
+  <tr><td><code>recovery</code></td><td>Wiederherstellungsmodus, automatisch von den Wiederherstellungs-ISOs gestartet; auf einem beliebigen Linux-Live-System: <code>sudo backupzit-agent recovery --server URL --token CODE</code>. <code>--fingerprint SHA256:…</code> pinnt das Zertifikat der Konsole; ohne die Option zeigt der Agent den Fingerabdruck, den die Konsole vorlegt, und fragt, ob er mit dem in der Konsole angezeigten übereinstimmt.</td></tr>
   <tr><td><code>version</code></td><td>Gibt die Version aus.</td></tr>
   <tr><td><code>forget</code></td><td>Legt die Registrierung beiseite (umbenannt, nicht gelöscht); die Deinstallationsprogramme rufen es auf, sodass eine neue Installation wieder nach einem Registrierungscode fragt.</td></tr>
 </table>

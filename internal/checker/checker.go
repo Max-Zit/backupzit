@@ -37,6 +37,11 @@ type Result struct {
 	// DamagedIndex lists the index files that could not be read: their
 	// packs were taken from the pack headers; repair writes a new index.
 	DamagedIndex []string `json:",omitempty"`
+	// SnapshotIDs are the snapshots the repository lists. They are not kept
+	// with the run's statistics: the agent reports them apart, so that the
+	// console can tell which backups are missing from immutable storage
+	// (#99).
+	SnapshotIDs []string `json:"-"`
 }
 
 // OK reports whether no errors were found.
@@ -205,7 +210,7 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*Result, error)
 			// With ReadData the whole pack is read below, which tells a
 			// damaged pack from one that only does not arrive here.
 			if !opts.ReadData {
-				errf("pack %s: read header: %v", p.Short(), err)
+				errf("%v", err) // names the pack
 			}
 			continue
 		}
@@ -223,6 +228,9 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*Result, error)
 		return nil, fmt.Errorf("list snapshots: %w", err)
 	}
 	res.Snapshots = len(sns)
+	for _, sn := range sns {
+		res.SnapshotIDs = append(res.SnapshotIDs, sn.ID.String())
+	}
 	seenTree := map[repo.ID]bool{}
 	seenData := map[repo.ID]bool{}
 	var walk func(id repo.ID, path string)

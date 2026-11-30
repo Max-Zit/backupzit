@@ -19,12 +19,13 @@
 </div>
 <div class="panel">
   <dl class="kv">
-    {{if .VMwareHostName}}<dt>{{T "VMware host"}}</dt><dd>{{deref .VMwareHostName}} <span class="muted">{{T "(ESXi; disks read and written by the proxy agent"}} {{.Hostname}})</span></dd>{{else}}<dt>{{T "Agent"}}</dt><dd>{{.Hostname}}</dd>{{end}}
+    {{if .VMwareHostName}}<dt>{{T "VMware host"}}</dt><dd>{{deref .VMwareHostName}} <span class="muted">{{T "(ESXi; disks read and written by the proxy agent"}} {{.Hostname}})</span></dd>{{else if eq .Kind "copy"}}<dt>{{T "Agent that copies"}}</dt><dd>{{.Hostname}}{{if not .Options.CopyAgentID}} <span class="muted">{{T "(the agent of the source job)"}}</span>{{end}}</dd>{{else}}<dt>{{T "Agent"}}</dt><dd>{{.Hostname}}</dd>{{end}}
     <dt>{{T "Storage"}}</dt><dd>{{.TargetName}}</dd>
     {{if eq .Kind "copy"}}
     <dt>{{T "Copies"}}</dt><dd>{{T "backups of"}} <a href="/jobs/{{.SourceJobID}}">{{deref .SourceJobName}}</a></dd>
     {{else if eq .Kind "image"}}
     <dt>{{T "Backs up"}}</dt><dd>{{imagesel .ImageDisk .ImagePartitions}}</dd>
+    {{with $.Data.ExcludedDisks}}<dt>{{T "Disks left out"}}</dt><dd>{{range $i, $d := .}}{{if $i}}<br>{{end}}{{if ge .Number 0}}{{T "Disk %d" .Number}}: {{end}}{{template "diskkey" .Key}}{{if lt .Number 0}} <span class="muted">({{T "not connected now"}})</span>{{end}}{{end}}</dd>{{end}}
     {{else if eq .Kind "system"}}
     <dt>{{T "Backs up"}}</dt><dd>{{T "Whole Linux system (all local file systems and the disk layout)"}}{{if .Excludes}}{{T ", excluding"}} <span class="mono">{{join .Excludes ", "}}</span>{{end}}</dd>
     {{else if eq .Kind "nas"}}
@@ -44,6 +45,7 @@
     {{else}}
     <dt>{{T "Paths"}}</dt><dd class="mono">{{join .Paths "\n"}}</dd>
     <dt>{{T "Excludes"}}</dt><dd class="mono">{{if .Excludes}}{{join .Excludes ", "}}{{else}}—{{end}}</dd>
+    {{if eq .Kind "files"}}{{with .Options.VSSMode}}<dt>{{T "VSS snapshot"}}</dt><dd>{{if eq . "required"}}{{T "Required"}} <span class="muted small">{{T "the backup fails when no VSS snapshot can be made"}}</span>{{else}}{{T "Disabled"}} <span class="muted small">{{T "the files are read without a snapshot"}}</span>{{end}}</dd>{{end}}{{end}}
     {{end}}
     <dt>{{T "Schedule"}}</dt><dd>{{schedule .Schedule}}</dd>
     <dt>{{T "Retention"}}</dt><dd>{{retention .Retention}}</dd>

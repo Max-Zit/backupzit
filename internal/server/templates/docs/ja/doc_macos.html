@@ -118,6 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><td>実行でファイルが「without a snapshot」で読み取られたと表示される</td><td>「No APFS local snapshot … was taken」: フルディスクアクセスを許可してください。「Not on the startup disk's data volume」: パスが外部ディスクまたは共有上にあり、APFS ローカル スナップショットの対象外です。それでもバックアップはされます。その他の理由はメッセージに表示されます。</td></tr>
   <tr><td>更新の実行が失敗した</td><td>実行に理由が表示されます（例: launchd によるインストーラー ジョブの拒否）。インストーラーの出力は <code>/Library/Application Support/BackupZit/updates</code> にあります（エージェント ページの<b>ログを取得</b>にも含まれます）。新しい <code>.pkg</code> を手動でインストールしても構いません。登録は保持されます。</td></tr>
   <tr><td>Mac のシステム ジョブが拒否される</td><td>想定どおりです: <a href="#limits">Mac エージェントにできないこと</a>を参照してください。</td></tr>
+  <tr><td>NAS ジョブが失敗する: 「mount.cifs is missing on this machine; install cifs-utils」（または <i>mount.nfs is missing</i>）</td><td>Mac エージェントはまだ共有をマウントできません。このメッセージは Linux 向けです。それでもコンソールは Mac の NAS ジョブを受け付けるため、代わりに Windows または Linux のエージェントで実行してください（<a href="#limits">Mac エージェントにできないこと</a>を参照）。</td></tr>
   <tr><td>「… are in iCloud Drive but not downloaded on this Mac」</td><td>内容が iCloud にしかありません（Macストレージを最適化）。Mac にダウンロードするか、このオプションをオフにしてください: <a href="#icloud">iCloud Drive 内のファイル</a>を参照してください。</td></tr>
 </table>
 <h3 id="logs">ログ</h3>

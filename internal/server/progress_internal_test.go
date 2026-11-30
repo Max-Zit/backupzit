@@ -125,3 +125,44 @@ func TestCopyProgressSpeedAndStall(t *testing.T) {
 		t.Errorf("speeds %q %q", r, w)
 	}
 }
+
+// A file backup does not know its size: the run page shows the bytes read,
+// the files done and the speed over the last minutes, also while the first
+// (large) file is still being read (#88). Data checks and runs in a later
+// step show no speed.
+func TestFileBackupProgressShowsTheSpeed(t *testing.T) {
+	t0 := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	s := &Server{}
+	if err := s.loadTemplates(); err != nil {
+		t.Fatal(err)
+	}
+	tpl, _ := s.page("en", "run")
+	show := func(kind string) string {
+		t.Helper()
+		runs := s.withProgress(context.Background(), []Run{{ID: 1, AgentID: 7, Status: "running", Kind: kind}})
+		if runs[0].Progress == nil {
+			return ""
+		}
+		var b strings.Builder
+		if err := tpl.ExecuteTemplate(&b, "runprog", runs[0].Progress); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	// The first file, 50 GB, is still being read: no file is done yet.
+	s.live.set(7, []api.RunProgress{{RunID: 1, Done: 1 << 30, Scanned: 1 << 30}}, t0)
+	if got := show(api.KindBackup); !strings.Contains(got, "1.0 GiB") || strings.Contains(got, "B/s") {
+		t.Errorf("one report: %s", got)
+	}
+	s.live.set(7, []api.RunProgress{{RunID: 1, Done: 7 << 30, Scanned: 7 << 30}}, t0.Add(time.Minute))
+	if got := show(api.KindBackup); !strings.Contains(got, "7.0 GiB") || !strings.Contains(got, "102.4 MiB/s") || strings.Contains(got, " left") {
+		t.Errorf("a minute later: %s", got)
+	}
+	if got := show(api.KindRepoCheck); strings.Contains(got, "B/s") {
+		t.Errorf("a data check with a speed: %s", got)
+	}
+	s.live.set(7, []api.RunProgress{{RunID: 1, Done: 7 << 30, Files: 3, Scanned: 50 << 30, Stage: "locks", StageDone: 1, StageTotal: 9}}, t0.Add(2*time.Minute))
+	if got := show(api.KindBackup); strings.Contains(got, "B/s") {
+		t.Errorf("a speed in the step after the data: %s", got)
+	}
+}

@@ -3,11 +3,11 @@
 <p class="lead">O agente também funciona sozinho na linha de comandos: para scripts, para restaurar sem a console e para emergências. Execute <code>backupzit-agent</code> sem argumentos para uma visão geral e <code>backupzit-agent &lt;command&gt; -h</code> para as opções de um comando.</p>
 
 <h2>Repositório e credenciais</h2>
-<p>Todos os comandos que leem ou gravam backups aceitam <code>--repo</code> (ou <code>BACKUPZIT_REPO</code>); <code>list</code>, <code>status</code>, <code>enroll</code>, <code>service</code> e <code>disks</code> não o usam. Para segredos, prefira variáveis de ambiente. O repositório de um agente é <code>&lt;local de armazenamento&gt;/&lt;hostname&gt;_&lt;id&gt;</code>: veja o campo <b>Repositório</b> na página da execução, ou a ficha de recuperação.</p>
+<p>Todos os comandos que leem ou gravam backups aceitam <code>--repo</code> (ou <code>BACKUPZIT_REPO</code>); os comandos de <i>Modo gerenciado</i>, as ferramentas de recuperação do Windows exceto <code>access-package create</code>, <code>disks</code>, <code>prepare-hardware</code> e os subcomandos <code>list</code> não o usam. Para segredos, prefira variáveis de ambiente. O repositório de um agente é <code>&lt;local de armazenamento&gt;/&lt;hostname&gt;_&lt;id&gt;</code>: veja o campo <b>Repositório</b> na página da execução, ou a ficha de recuperação.</p>
 <table>
   <tr><th>Local</th><th>Credenciais</th></tr>
   <tr><td><code>D:\Backups\pc1</code>, <code>/mnt/backup/pc1</code></td><td>—</td></tr>
-  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> ou <code>--sftp-key file</code>; <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
+  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> ou <code>--sftp-key file</code> (<code>BACKUPZIT_SFTP_KEY</code>); <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
   <tr><td><code>s3://endpoint/bucket/prefix</code> (<code>?tls=false</code> para HTTP)</td><td><code>BACKUPZIT_S3_ACCESS_KEY</code>, <code>BACKUPZIT_S3_SECRET_KEY</code>, <code>--s3-region</code>; <code>--s3-lock-days N</code> grava com Object Lock</td></tr>
   <tr><td><code>smb://[domain;]user@host/share/path</code></td><td><code>BACKUPZIT_SMB_PASSWORD</code>, <code>--smb-domain</code></td></tr>
   <tr><td><code>azure://account/container/path</code> (<code>?endpoint=URL</code> para nuvens soberanas, Azure Stack, Azurite)</td><td><code>BACKUPZIT_AZURE_KEY</code> ou <code>BACKUPZIT_AZURE_SAS</code></td></tr>
@@ -21,13 +21,16 @@
 <table>
   <tr><th>Comando</th><th>O que faz</th></tr>
   <tr><td><code>init</code></td><td>Cria um novo repositório (criptografado se for dada uma senha).</td></tr>
-  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Faz backup de arquivos e pastas. <code>--vss</code> lê de uma cópia de sombra do volume (Windows, administrador); <code>--force</code> lê todos os arquivos, mesmo os inalterados.</td></tr>
+  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Faz backup de arquivos e pastas. <code>--vss</code> lê de uma cópia de sombra do volume (Windows, administrador) ou de um snapshot local do APFS (macOS, root); <code>--force</code> lê todos os arquivos, mesmo os inalterados.</td></tr>
   <tr><td><code>snapshots</code></td><td>Lista os snapshots com hora, host, tamanho e caminhos.</td></tr>
   <tr><td><code>ls SNAPSHOT|latest</code></td><td>Lista todos os arquivos de um snapshot.</td></tr>
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Restaura arquivos em DIR (a estrutura de pastas original é recriada). <code>--original</code> grava-os no local original, sobrescrevendo os arquivos existentes.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Verifica a estrutura do repositório; com <code>--read-data</code> cada byte é baixado e verificado.</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>Lê todos os dados e retira do índice os pacotes de dados danificados, para que os próximos backups gravem esses dados de novo; lista os backups que precisam dos dados perdidos. <code>--dry-run</code> só lista.</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Remove snapshots (pelo ID, pelo menos os 8 primeiros caracteres) e libera o espaço que só eles usavam. Sem <code>--yes</code> só mostra o que seria removido e quanto espaço seria liberado.</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>Apaga os dados que nenhum snapshot usa, por exemplo pacotes deixados por um backup que falhou com o armazenamento cheio. Sem <code>--yes</code> só mostra quanto espaço liberaria.</td></tr>
 </table>
+<p><code>snapshot remove</code> e <code>prune</code> são para repositórios que nenhum console gerencia (agente 0.64 ou mais recente). Num repositório gerenciado pelo console, remova os backups no console: caso contrário, os pontos de restauração dele apontariam para snapshots removidos, e a retenção dele já libera espaço após cada backup. Os dois pegam o bloqueio exclusivo do repositório e recusam enquanto um backup, um prune ou uma verificação o tiver; também recusam armazenamento imutável (S3 Object Lock, repositório protegido) e <code>--as-of</code>.</p>
 
 <h2>Imagens de disco (Windows)</h2>
 <table>
@@ -46,7 +49,7 @@
   <tr><th>Comando</th><th>O que faz</th></tr>
   <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>Faz backup de todos os sistemas de arquivos locais e do layout dos discos. Veja <a href="/docs/linux-system">Backup do sistema Linux</a>.</td></tr>
   <tr><td><code>system-show SNAPSHOT|latest</code></td><td>Mostra o layout dos discos de um backup de sistema.</td></tr>
-  <tr><td><code>system-restore --target DEVICE [--new-hardware] [--rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Recria o sistema num disco vazio, num volume lógico ou num arquivo de imagem.</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Recria o sistema num disco vazio, num volume lógico ou num arquivo de imagem. <code>--disk</code> escolhe o disco copiado de um sistema em vários discos (padrão: o disco do sistema); <code>--new-hardware</code> o adapta a outra máquina (configurações de rede ligadas a endereços MAC, initramfs), <code>--rebuild-initramfs</code> só recria o initramfs (dracut).</td></tr>
 </table>
 <h2>Windows: hardware diferente</h2>
 <table>
@@ -67,7 +70,7 @@
 <table>
   <tr><th>Comando</th><th>O que faz</th></tr>
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Mostra as VMs do host, o modo de licença, as impressões digitais do certificado e da chave SSH, e os datastores.</td></tr>
-  <tr><td><code>vmware backup --host H [--vmid N,N]</code></td><td>Faz backup de VMs (padrão: todas) a partir de snapshots; com o Changed Block Tracking só são lidos os blocos alterados.</td></tr>
+  <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Faz backup de VMs (padrão: todas) a partir de snapshots; com o Changed Block Tracking só são lidos os blocos alterados. <code>--hot-add</code> lê os discos das VMs em execução pela própria VM deste agente, em vez de copiá-los no datastore (veja <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Restaura uma VM no local (padrão) ou como nova VM com <code>--new</code>. <code>--overwrite</code> substitui os discos de uma VM existente; os antigos são mantidos renomeados. Veja <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>Serve as VMs instantâneas dos hosts ESXi por NFS a partir de <code>/var/lib/backupzit/instant-esxi</code> (Linux; iniciado pela recuperação instantânea como unidade systemd <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
@@ -125,7 +128,7 @@
   <tr><td><code>set-server https://address:8443</code></td><td>Aponta um agente registrado para um novo endereço da console (mesmo certificado); depois reinicie o serviço do agente. Veja <a href="/docs/agents#new-address">Agentes</a>.</td></tr>
   <tr><td><code>status</code></td><td>Mostra o que o agente em execução está fazendo e os seus trabalhos de backup (o ícone da bandeja do Windows mostra o mesmo). Num Mac também mostra <code>full disk access: granted</code> ou <code>denied</code>, também para um usuário comum.</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>Gerencia o serviço do agente (os instaladores fazem isso). Num Mac o serviço é o LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code> e o programa é <code>/Library/BackupZit/bin/backupzit-agent</code>, que não está no <code>PATH</code>; veja <a href="/docs/macos">Agentes macOS</a>.</td></tr>
-  <tr><td><code>recovery</code></td><td>Modo de recuperação, iniciado automaticamente pelas ISOs de recuperação; em qualquer sistema Linux live: <code>sudo backupzit-agent recovery --server URL --token CODE</code>.</td></tr>
+  <tr><td><code>recovery</code></td><td>Modo de recuperação, iniciado automaticamente pelas ISOs de recuperação; em qualquer sistema Linux live: <code>sudo backupzit-agent recovery --server URL --token CODE</code>. <code>--fingerprint SHA256:…</code> fixa o certificado do console; sem essa opção, o agente mostra a impressão digital que o console apresenta e pergunta se ela corresponde à mostrada no console.</td></tr>
   <tr><td><code>version</code></td><td>Mostra a versão.</td></tr>
   <tr><td><code>forget</code></td><td>Deixa o registro de lado (renomeado, não apagado); os desinstaladores o executam, então uma nova instalação pede de novo um código de registro.</td></tr>
 </table>

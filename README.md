@@ -64,7 +64,7 @@ Then open `https://<address>:8443`, sign in as `admin`, add storage, enroll an a
 
 | What | How | Restore |
 |---|---|---|
-| **Files and folders** (Windows, Linux, macOS) | incremental, from a VSS snapshot on Windows; `{users}` paths (e.g. the Documents of every user) and wildcards; one job can cover several or all agents; files that are only in the cloud (OneDrive online-only, iCloud Drive) are never downloaded | single files from the browser (download), into a folder or to the original location |
+| **Files and folders** (Windows, Linux, macOS) | incremental, from a VSS snapshot on Windows (per job: automatic, required or off); `{users}` paths (e.g. the Documents of every user) and wildcards; one job can cover several or all agents; files that are only in the cloud (OneDrive online-only, iCloud Drive) are never downloaded | single files from the browser (download), into a folder or to the original location |
 | **Macs** (Apple silicon and Intel, macOS 13+) | files and folders from an APFS local snapshot, with owners, permissions, extended attributes, BSD file flags, creation times and sparse files; a menu bar app with a permission assistant for Full Disk Access | like other file backups, metadata included |
 | **Whole disks** (Windows) | disk images of one, several or all disks, changed blocks only | bare metal from the recovery ISO (graphical, also without the console), onto different hardware or a smaller or larger disk, single partitions, GPT↔MBR, boot repair; single files from the image |
 | **Linux systems** | all file systems and the disk layout | bare metal from the Linux recovery ISO, or as a new Proxmox VM (P2V) |
@@ -77,11 +77,11 @@ Then open `https://<address>:8443`, sign in as `admin`, add storage, enroll an a
 
 Single files and folders are restored straight from the disks of VM backups of all three hypervisors, without restoring the VM: NTFS, ext2/3/4, XFS and btrfs (subvolumes and snapshots as folders, zstd/LZO/zlib compression), also inside LVM.
 
-**Storage:** SFTP, S3-compatible storage (AWS, Wasabi, Backblaze B2, MinIO, Google Cloud Storage), SMB shares, Azure Blob Storage, rotating USB disks, local disks, and the **BackupZit hardened repository** (a write-once Linux server). Backup copy jobs keep a second copy elsewhere (3-2-1) and show their progress, speed and time left while they run. *VM backups* on a storage target lists every VM with restore points there, marks VMs that no job backs up any more (also on the dashboard), and deletes their restore points: those that hold only one VM, and those of a deleted job with all their VMs. *Find backups* adds backups that are already on a storage target (for example after a reinstall of the console), so they can be restored. A target can be marked *reachable by agents only* (for example a NAS at a site the console cannot reach): the console then never connects to it, its connection test runs on an agent, and the files of its backups are browsed in the console through an agent that uses it (agents 0.61 and newer).
+**Storage:** SFTP, S3-compatible storage (AWS, Wasabi, Backblaze B2, MinIO, Google Cloud Storage), SMB shares, Azure Blob Storage, rotating USB disks, local disks, and the **BackupZit hardened repository** (a write-once Linux server). Backup copy jobs keep a second copy elsewhere (3-2-1), can be run by another agent than the source job's (for example the one on the BackupZit server, so a copy between two disks of the server stays there) and show their progress, speed and time left while they run. *VM backups* on a storage target lists every VM with restore points there, marks VMs that no job backs up any more (also on the dashboard), and deletes their restore points: those that hold only one VM, and those of a deleted job with all their VMs. *Find backups* adds backups that are already on a storage target (for example after a reinstall of the console), so they can be restored. A target can be marked *reachable by agents only* (for example a NAS at a site the console cannot reach): the console then never connects to it, its connection test runs on an agent, and the files of its backups are browsed in the console through an agent that uses it (agents 0.61 and newer).
 
 **Protection against ransomware and mistakes:**
 - AES-256 encryption with a recovery key.
-- Immutable backups: S3 Object Lock or the hardened repository.
+- Immutable backups: S3 Object Lock or the hardened repository; the data check reports backups that disappeared from them.
 - Detection of backups that look like ransomware or mass deletion; retention pauses automatically.
 - Automatic restore tests, and a check (monthly by default) that reads and verifies all stored data. Proxmox VMs can also be booted from the backup, isolated from the network, with checks inside them (a service, a file, a port or a command of your own), also for the oldest backup kept; backups that pass are marked *verified*.
 - Deleting backups, creating users, setting another user's password and turning on two-factor sign-in ask for your password (or two-factor code), so a stolen browser session is not enough.
@@ -289,7 +289,7 @@ Open `https://<host>:8443` and sign in as `admin`. To update: `docker compose pu
 5. Optionally:
    - email notifications under *Settings → Email*;
    - a trusted HTTPS certificate under *Settings → Certificate* (upload or Let's Encrypt);
-   - the time zone under *Settings → Network*.
+   - the time zone under *Settings → Network* (on the appliance; other servers use their own time zone, Docker the `TZ` in `.env`).
 
 The complete guide (all job kinds, restores, bare-metal recovery, security, troubleshooting) is built into the console under **Documentation**.
 
@@ -337,7 +337,7 @@ Snapshots and checkpoints a backup creates on a hypervisor are recorded before t
 
 ## Updating
 
-**Console.** It checks the official releases every day; *Settings → Updates → Install* updates it:
+**Console.** It checks the official releases every 6 hours; *Settings → Updates → Install* updates it:
 - every release is signed, and the console verifies the signature;
 - the database is backed up first;
 - if the new version does not start, the previous version and database are restored automatically.
@@ -373,6 +373,8 @@ backupzit-agent ls        --repo <location> <snapshot|latest>
 backupzit-agent restore   --repo <location> (--target DIR | --original) [--include PATH] [--verify] <snapshot|latest>
 backupzit-agent check     --repo <location> [--read-data]
 backupzit-agent repair    --repo <location> [--dry-run]
+backupzit-agent snapshot remove --repo <location> [--yes] <snapshot>...   # repositories no console manages
+backupzit-agent prune     --repo <location> [--dry-run | --yes]
 ```
 
 Repository locations:

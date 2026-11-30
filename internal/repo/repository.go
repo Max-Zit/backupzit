@@ -592,6 +592,23 @@ func (r *Repository) waitUploadsLocked() error {
 	return r.upErr
 }
 
+// ErrNotStarted is the error of the VMs and guests a run does not start
+// once UploadErr is set.
+var ErrNotStarted = errors.New("not started: an earlier upload failed")
+
+// UploadErr returns the first failed pack upload (or index write) of this
+// Repository, or nil. It stays set for the rest of the run (a run opens its
+// own Repository), and the final Flush fails with it, so nothing a run
+// reads after it can be saved: a run over several VMs starts no further VM
+// (ErrNotStarted) instead of reading it and failing it with the error of a
+// VM before. Uploads still in flight are not waited for, so an upload that
+// fails while the next VM is read still fails that VM.
+func (r *Repository) UploadErr() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.upErr
+}
+
 // waitUploads waits until no pack upload is in flight (Lock.Unlock, Close).
 func (r *Repository) waitUploads() {
 	if r.upDone == nil {
@@ -686,20 +703,20 @@ func (r *Repository) decodeBlob(id ID, t BlobType, stored []byte, raw uint32) ([
 // errPackHeader marks a pack whose header was read but cannot be used (wrong
 // length, cannot be decrypted, cannot be parsed), as opposed to a storage
 // error while reading it.
-var errPackHeader = errors.New("pack header unreadable")
+var errPackHeader = errors.New("its header cannot be read (the file is cut short or overwritten)")
 
 // ReadPackHeader returns the blob list stored inside a pack. An error that
-// wraps errPackHeader says the header content is bad; any other error comes
-// from the storage.
+// wraps errPackHeader says the header content is bad (the pack is damaged);
+// any other error comes from the storage. Every error names the pack.
 func (r *Repository) ReadPackHeader(ctx context.Context, pack ID) ([]PackedBlob, error) {
 	name := packName(pack)
 	tr, err := r.be.LoadRange(ctx, name, -packTrailerLen, packTrailerLen)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pack %s: read header: %w", pack.Short(), err)
 	}
 	hl := binary.LittleEndian.Uint32(tr)
 	if hl == 0 || hl > maxPackHeader {
-		return nil, fmt.Errorf("pack %s: invalid header length %d: %w", pack.Short(), hl, errPackHeader)
+		return nil, fmt.Errorf("pack %s is damaged: %w", pack.Short(), errPackHeader)
 	}
 	hdr, err := r.be.LoadRange(ctx, name, -int64(packTrailerLen+hl), int(hl))
 	if err != nil {
@@ -707,16 +724,16 @@ func (r *Repository) ReadPackHeader(ctx context.Context, pack ID) ([]PackedBlob,
 		// file) is bad header content, not a storage error: reading it
 		// again does not help, and the storage did answer.
 		if size, serr := r.be.Size(ctx, name); serr == nil && int64(hl)+packTrailerLen > size {
-			return nil, fmt.Errorf("pack %s: header length %d beyond the %d bytes of the pack: %w", pack.Short(), hl, size, errPackHeader)
+			return nil, fmt.Errorf("pack %s is damaged: %w", pack.Short(), errPackHeader)
 		}
-		return nil, err
+		return nil, fmt.Errorf("pack %s: read header: %w", pack.Short(), err)
 	}
 	if hdr, err = r.open(hdr); err != nil {
-		return nil, fmt.Errorf("pack %s header: %v: %w", pack.Short(), err, errPackHeader)
+		return nil, fmt.Errorf("pack %s is damaged: %w", pack.Short(), errPackHeader)
 	}
 	blobs, err := parsePackHeader(hdr)
 	if err != nil {
-		return nil, fmt.Errorf("pack %s: %v: %w", pack.Short(), err, errPackHeader)
+		return nil, fmt.Errorf("pack %s is damaged: %w", pack.Short(), errPackHeader)
 	}
 	return blobs, nil
 }
@@ -806,16 +823,16 @@ func (r *Repository) verifyPack(ctx context.Context, pack ID) ([]PackedBlob, err
 	}
 	hl := int(binary.LittleEndian.Uint32(data[len(data)-packTrailerLen:]))
 	if hl <= 0 || hl > len(data)-packTrailerLen {
-		return nil, fmt.Errorf("pack %s: invalid header length: %w", pack.Short(), ErrPackDamaged)
+		return nil, fmt.Errorf("pack %s is %w: its header cannot be read", pack.Short(), ErrPackDamaged)
 	}
 	hdrStart := len(data) - packTrailerLen - hl
 	hdr, err := r.open(data[hdrStart : len(data)-packTrailerLen])
 	if err != nil {
-		return nil, fmt.Errorf("pack %s header: %v: %w", pack.Short(), err, ErrPackDamaged)
+		return nil, fmt.Errorf("pack %s is %w: its header cannot be read", pack.Short(), ErrPackDamaged)
 	}
 	blobs, err := parsePackHeader(hdr)
 	if err != nil {
-		return nil, fmt.Errorf("pack %s: %v: %w", pack.Short(), err, ErrPackDamaged)
+		return nil, fmt.Errorf("pack %s is %w: its header cannot be read", pack.Short(), ErrPackDamaged)
 	}
 	for _, b := range blobs {
 		end := int(b.Offset) + int(b.Length)

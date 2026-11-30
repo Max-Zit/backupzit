@@ -9,6 +9,8 @@ import (
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/imaging"
+	"github.com/max-zit/backupzit/internal/recovery"
+	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/runinfo"
 )
 
@@ -41,9 +43,16 @@ func (a *Agent) imageBackup(ctx context.Context, run api.Run) api.RunResult {
 	}
 	defer lock.Unlock()
 	var lastLog time.Time
+	var exclude []imaging.DiskKey
+	for _, k := range run.ImageExclude {
+		exclude = append(exclude, imaging.DiskKey(k))
+	}
+	var notes []string
 	sn, err := imaging.Backup(ctx, r, imaging.BackupOptions{
 		Disk:       run.ImageDisk,
 		Partitions: run.ImagePartitions,
+		Exclude:    exclude,
+		Notes:      func(s string) { notes = append(notes, s) },
 		VSS:        a.VSS,
 		Version:    a.version,
 		Tags:       []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)},
@@ -62,8 +71,11 @@ func (a *Agent) imageBackup(ctx context.Context, run api.Run) api.RunResult {
 	details := runinfo.Image(sn)
 	res := api.RunResult{Status: api.StatusSuccess, SnapshotID: sn.ID.String(), Stats: stats, Details: details, Errors: sn.Stats.Errors}
 	if len(sn.VSSVolumes) > 0 {
-		res.Message = "Read from VSS snapshot of " + strings.Join(sn.VSSVolumes, ", ")
+		notes = append([]string{"Read from VSS snapshot of " + strings.Join(sn.VSSVolumes, ", ")}, notes...)
 	}
+	// The disks All disks left out, and those not connected now: notes,
+	// not errors (#83).
+	res.Message = strings.Join(notes, ". ")
 	if len(sn.Stats.Errors) > 0 {
 		res.Status = api.StatusWarning
 	}
@@ -99,6 +111,7 @@ func (a *Agent) imageRestore(ctx context.Context, run api.Run) api.RunResult {
 		msg += " (left offline)"
 	}
 	res := api.RunResult{Status: api.StatusSuccess, Stats: stats, Message: msg}
+	warnBitLockerOff(&res, sn, run.ImageIndex)
 	if run.NewHardware && !run.KeepOffline {
 		dirs := imaging.RecoveryDriverDirs()
 		for _, d := range strings.Split(run.DriverPath, ";") {
@@ -123,6 +136,22 @@ func (a *Agent) imageRestore(ctx context.Context, run api.Run) api.RunResult {
 		}
 	}
 	return res
+}
+
+// warnBitLockerOff adds a warning for each partition of image idx that was
+// a BitLocker volume backed up through a shadow copy: a restore started
+// from the console writes every backed up partition, and those are not
+// encrypted afterwards (#94). A snapshot that does not record it (older
+// agents) gets none, as before.
+func warnBitLockerOff(res *api.RunResult, sn *repo.Snapshot, idx int) {
+	if idx < 0 || idx >= len(sn.Images) {
+		return
+	}
+	on, _ := recovery.BitLockerOrigin(&sn.Images[idx], nil)
+	for _, n := range on {
+		res.Status = api.StatusWarning
+		res.Errors = append(res.Errors, fmt.Sprintf(recovery.WarnBitLockerOff, n))
+	}
 }
 
 func (a *Agent) imageFileRestore(ctx context.Context, run api.Run) api.RunResult {

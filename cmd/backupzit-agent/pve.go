@@ -18,7 +18,7 @@ import (
 // Proxmox VE node; backs up VMs and containers without agents in them).
 func cmdPVE(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: backupzit-agent pve list|backup|show|ls|extract|restore [options]")
+		return errors.New("usage: backupzit-agent pve list|backup|show|ls|extract|restore|instant|instant-finish|instant-discard [options]")
 	}
 	if args[0] != "show" && args[0] != "ls" && args[0] != "extract" && !pve.Available() {
 		return errors.New("this machine is not a Proxmox VE node (no /etc/pve/storage.cfg or qm)")

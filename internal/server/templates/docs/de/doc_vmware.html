@@ -89,7 +89,7 @@
 </ul>
 
 <h2>Eine VM wiederherstellen</h2>
-<p>Verwenden Sie den <a href="/restore">Wiederherstellungsassistenten</a> (<i>Ganze virtuelle Maschine</i>) oder die Seite der Sicherung in Aktivität. Wählen Sie:</p>
+<p>Verwenden Sie den <a href="/restore">Wiederherstellungsassistenten</a> (<i>Ganze VM oder ganzer Container</i>) oder die Seite der Sicherung in Aktivität. Wählen Sie:</p>
 <ul>
   <li><b>Als neue VM neben dem Original:</b> eine Kopie mit neuem Namen, neuer UUID und neuen MAC-Adressen. Der Standardname ist der des Originals plus <code>-restored-</code> und das Datum. Netzwerkeinstellungen im Gast, die an die alten MAC-Adressen gebunden sind, wie netplan <code>match: macaddress</code> in Cloud-Images, gelten nicht für die Kopie.</li>
   <li><b>Anstelle der Original-VM:</b> mit <i>ausschalten und ihre Datenträger ersetzen</i> wird BackupZit:
@@ -114,14 +114,14 @@
 <p>Der Agent beantwortet NFS auf Port 2049 (und registriert es beim rpcbind der Maschine auf Port 111 oder beantwortet Port 111 selbst) nur für die Adresse des ESXi-Hosts; öffnen Sie diese Ports vom Host zum Agenten, falls eine Firewall dazwischen ist. Wenn die letzte sofortige VM abgeschlossen oder verworfen ist, wird der Datastore entfernt und der NFS-Server beendet.</p>
 
 <h3>Einzelne Dateien</h3>
-<p><b>Dateien durchsuchen</b> auf der Seite der Sicherung (oder <i>Dateien aus einer virtuellen Maschine</i> im Wiederherstellungsassistenten) öffnet die Festplatten der VM. Sie können NTFS, ext2/3/4, XFS und btrfs durchsuchen, auch auf LVM, und Dateien herunterladen oder auf einem beliebigen Agenten wiederherstellen.</p>
+<p><b>Dateien durchsuchen</b> auf der Seite der Sicherung (oder <i>Dateien aus einer VM oder einem Container</i> im Wiederherstellungsassistenten) öffnet die Festplatten der VM. Sie können NTFS, ext2/3/4, XFS und btrfs durchsuchen, auch auf LVM, und Dateien herunterladen oder auf einem beliebigen Agenten wiederherstellen.</p>
 
 <h2>Befehlszeile</h2>
 <p>Diese Befehle laufen auf jedem Agenten. Setzen Sie das ESXi-Passwort in <code>BACKUPZIT_VMWARE_PASSWORD</code>:</p>
 <pre>backupzit-agent vmware list    --host 192.168.1.20 [--user root]
-backupzit-agent vmware backup  --host … --repo … [--vmid N,N]
+backupzit-agent vmware backup  --host … --repo … [--vmid N,N] [--hot-add]
 backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NAME] [--datastore DS] [--overwrite] [--start] SNAPSHOT|latest</pre>
-<p><code>vmware list</code> zeigt die Fingerabdrücke des Zertifikats und des SSH-Schlüssels des Hosts. Übergeben Sie sie mit <code>--thumbprint</code> und <code>--ssh-host-key</code>, um sie auch in der Befehlszeile zu pinnen.</p>
+<p><code>vmware list</code> zeigt die Fingerabdrücke des Zertifikats und des SSH-Schlüssels des Hosts. Übergeben Sie sie mit <code>--thumbprint</code> und <code>--ssh-host-key</code>, um sie auch in der Befehlszeile zu pinnen. Mit <code>--hot-add</code> liest <code>vmware backup</code> die Festplatten laufender VMs über die eigene VM dieses Agenten, statt sie auf dem Datastore zu kopieren (siehe <a href="#hot-add">Hot-Add</a>).</p>
 
 <h2>Noch nicht enthalten</h2>
 <ul>

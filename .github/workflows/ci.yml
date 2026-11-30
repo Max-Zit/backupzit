@@ -292,7 +292,7 @@ jobs:
                    hardened:FuzzValidName hardened:FuzzParseKeyLine server:FuzzParseSchedule server:FuzzLocalPath server:FuzzParseSSOState \
                    server:FuzzParseMFAToken server:FuzzParseIdPMetadata server:FuzzParseKeyPair \
                    server:FuzzParseRecoveryKey server:FuzzCheckSAMLResponse recovery:FuzzParseAccessEnvelope \
-                   imaging:FuzzParsePnputilDevices imaging:FuzzSetLayoutEntry \
+                   imaging:FuzzParsePnputilDevices imaging:FuzzSetLayoutEntry hyperv:FuzzRestoredDiskPath \
                    imaging/ntfsresize:FuzzOpen imaging/ntfsresize:FuzzParseRecord imaging/ntfsresize:FuzzDecodeRuns; do
             go test "./internal/${t%%:*}" -run '^$' -fuzz "^${t##*:}\$" -fuzztime 20s
           done

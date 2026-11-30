@@ -13,9 +13,9 @@ import (
 	"github.com/max-zit/backupzit/internal/api"
 )
 
-// queueCopy creates a copy run for a copy job: the agent of the source job
-// copies its backups from the source job's repository into this job's
-// target.
+// queueCopy creates a copy run for a copy job: its agent (that of the
+// source job, or the one chosen in the job, #82) copies the backups from
+// the source job's repository into this job's target.
 func (s *Store) queueCopy(ctx context.Context, j Job, a Agent, dst Target, trigger string) (int64, error) {
 	if j.SourceJobID == nil {
 		return 0, errors.New("copy job without source job")
@@ -28,7 +28,13 @@ func (s *Store) queueCopy(ctx context.Context, j Job, a Agent, dst Target, trigg
 	if err != nil {
 		return 0, err
 	}
-	// The copy keeps the repository folder of the source job.
+	// The copy keeps the repository folder of the source job, which is its
+	// agent's also when another agent copies (#82).
+	if a.ID != src.AgentID {
+		if a, err = s.GetAgent(ctx, src.AgentID); err != nil {
+			return 0, errors.New("the agent of the source job was removed")
+		}
+	}
 	dir, err := s.jobRepoDir(ctx, src, a)
 	if err != nil {
 		return 0, err
@@ -216,4 +222,103 @@ func (s *Store) recordUSBDisk(ctx context.Context, runID int64, actual string) {
 		return
 	}
 	_, _ = s.db.Exec(ctx, `UPDATE runs SET repo_url=$2 WHERE id=$1`, runID, got.String())
+}
+
+// setCopyAgent sets the agent that runs copy job j of source job src
+// (#82): the source job's agent, or the one chosen in the job's options.
+// Another agent gets, for each run, the source storage's credentials and
+// recovery key, so it must be an installed agent (no recovery system), and
+// it cannot read backups on a disk of the source agent's computer.
+func (s *Store) setCopyAgent(ctx context.Context, j *Job, src Job) error {
+	id := j.Options.CopyAgentID
+	if id < 0 {
+		return errors.New("unknown agent that copies")
+	}
+	if id == 0 || id == src.AgentID {
+		j.Options.CopyAgentID = 0 // the source job's agent, also when it changes
+		j.AgentID = src.AgentID
+		return nil
+	}
+	a, err := s.GetAgent(ctx, id)
+	if err != nil {
+		return errors.New("unknown agent that copies")
+	}
+	if a.Recovery {
+		return errors.New("a recovery system cannot copy backups: choose an installed agent")
+	}
+	st, err := s.GetTarget(ctx, src.TargetID)
+	if err != nil {
+		return errors.New("unknown storage target")
+	}
+	if localTarget(st) {
+		return errors.New("the backups of the source job are on a disk of its agent's computer: only that agent can copy them")
+	}
+	j.AgentID = id
+	return nil
+}
+
+// copyAgentFixed tells why the agent that copies job j cannot be changed
+// ("" when it can): a copy on a disk of the agent's computer stays there,
+// so another agent would start a second, separate set of copies.
+func (s *Store) copyAgentFixed(ctx context.Context, j Job) string {
+	if j.Kind != JobCopy {
+		return ""
+	}
+	if t, err := s.GetTarget(ctx, j.TargetID); err == nil && localTarget(t) {
+		return "the copies are on a disk of the agent's computer, so the agent that copies cannot be changed; create a new copy job for another agent"
+	}
+	if j.SourceJobID != nil {
+		if src, err := s.GetJob(ctx, *j.SourceJobID); err == nil {
+			if t, err := s.GetTarget(ctx, src.TargetID); err == nil && localTarget(t) {
+				return "the backups of the source job are on a disk of its agent's computer: only that agent can copy them"
+			}
+		}
+	}
+	return ""
+}
+
+// copyAgentAudit notes the agent that copies in the audit log when it is
+// another than the source job's, and a change of it.
+func (s *Store) copyAgentAudit(ctx context.Context, old *Job, cur Job) string {
+	if cur.Kind != JobCopy {
+		return ""
+	}
+	name := func(j Job) string {
+		if j.Options.CopyAgentID == 0 {
+			return "the agent of the source job"
+		}
+		if a, err := s.GetAgent(ctx, j.Options.CopyAgentID); err == nil {
+			return a.Hostname
+		}
+		return fmt.Sprintf("agent %d", j.Options.CopyAgentID)
+	}
+	switch {
+	case old == nil && cur.Options.CopyAgentID != 0:
+		return "; copied by " + name(cur) + ", which gets the source storage's credentials"
+	case old != nil && old.Options.CopyAgentID != cur.Options.CopyAgentID:
+		return "; agent that copies: " + name(*old) + " → " + name(cur)
+	}
+	return ""
+}
+
+// restoreAgent is the agent the restore forms of run preselect: the one
+// that made it. A copy made by another agent than its source job's (#82)
+// preselects the source job's agent, the computer the data came from,
+// unless the copy is on a disk of the copying agent's computer.
+func (s *Store) restoreAgent(ctx context.Context, run Run) int64 {
+	if run.Kind != api.KindCopy || run.JobID == nil || run.TargetID == nil {
+		return run.AgentID
+	}
+	j, err := s.GetJob(ctx, *run.JobID)
+	if err != nil || j.SourceJobID == nil {
+		return run.AgentID
+	}
+	src, err := s.GetJob(ctx, *j.SourceJobID)
+	if err != nil || src.AgentID == run.AgentID {
+		return run.AgentID
+	}
+	if t, err := s.GetTarget(ctx, *run.TargetID); err != nil || localTarget(t) {
+		return run.AgentID
+	}
+	return src.AgentID
 }

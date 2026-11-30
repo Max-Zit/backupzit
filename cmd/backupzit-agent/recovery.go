@@ -16,6 +16,7 @@ import (
 
 	"github.com/max-zit/backupzit/internal/agent"
 	"github.com/max-zit/backupzit/internal/imaging"
+	"github.com/max-zit/backupzit/internal/uilang"
 )
 
 // recoveryConfig is read from \backupzit\recovery.json on any drive (the
@@ -60,34 +61,64 @@ func prompt(in *bufio.Reader, q string) (string, error) {
 	s, err := in.ReadString('\n')
 	if err != nil && s == "" {
 		fmt.Println()
-		return "", fmt.Errorf("no input: %w", err)
+		return "", fmt.Errorf("%s: %w", t("keine Eingabe", "no input"), err)
 	}
 	return strings.TrimSpace(s), nil
 }
 
+// recoveryLang is the language of the console mode, picked as the recovery
+// program picks its own (uilang.Detect): arg is --lang, which the program
+// passes on when it opens the console mode; env is BACKUPZIT_LANG, which
+// startnet.cmd sets before it starts the console mode without --lang.
+func recoveryLang(arg, env string, system func() string) string {
+	return uilang.Detect([]string{"--lang=" + arg}, env, system)
+}
+
+// confirmed tells whether answer a says yes: "y" or "yes" in every
+// language (a keyboard with Latin letters can always answer), and the
+// language's own letter and word. Anything else, an empty answer too, is
+// no: the fingerprint is then not trusted (#95).
+func confirmed(a string) bool {
+	a = strings.ToLower(strings.TrimSpace(a))
+	return a != "" && (a == "y" || a == "yes" || a == strings.ToLower(yesLetter()) || a == strings.ToLower(t("ja", "yes")))
+}
+
+// yesLetter is the answer yes in one letter, as the question shows it.
+func yesLetter() string { return t("j", "y") }
+
+// waitingText says that the agent is connected and ready.
+func waitingText() string {
+	return t("Warte auf eine Wiederherstellung aus der Konsole. Dieses Fenster offen lassen.",
+		"Waiting for a restore started from the console. Keep this window open.")
+}
+
 // cmdRecovery runs a temporary agent from recovery media (WinPE). It
 // connects to the server, reports the local disks and executes restore
-// runs until the machine is rebooted.
+// runs until the machine is rebooted. Its texts are in the language of the
+// recovery program; the log lines of the agent stay English, as in every
+// agent log.
 func cmdRecovery(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("recovery", flag.ExitOnError)
 	c := recoveryConfig{}
 	fs.StringVar(&c.Server, "server", "", "server URL")
 	fs.StringVar(&c.Token, "token", "", "recovery/enrollment token")
 	fs.StringVar(&c.Fingerprint, "fingerprint", "", "server certificate fingerprint")
+	langFlag := fs.String("lang", "", "language of the texts, e.g. de (default: "+uilang.Env+", then the display language)")
 	_ = fs.Parse(args)
+	lang = recoveryLang(*langFlag, os.Getenv(uilang.Env), uilang.System)
 
 	fmt.Println("==============================================")
-	fmt.Println(" BackupZit recovery environment  " + version)
+	fmt.Println(tf(" BackupZit-Wiederherstellungsumgebung  %s", " BackupZit recovery environment  %s", version))
 	fmt.Println("==============================================")
 	if c.Server == "" {
 		if fc, path := findRecoveryConfig(); path != "" {
-			fmt.Println("using settings from", path)
+			fmt.Println(tf("Einstellungen aus %s", "using settings from %s", path))
 			c = fc
 		}
 	}
 	in := bufio.NewReader(os.Stdin)
 	for c.Server == "" {
-		s, err := prompt(in, "Server address (e.g. https://192.168.1.10:8443): ")
+		s, err := prompt(in, t("Serveradresse (z. B. https://192.168.1.10:8443): ", "Server address (e.g. https://192.168.1.10:8443): "))
 		if err != nil {
 			return err
 		}
@@ -97,7 +128,7 @@ func cmdRecovery(ctx context.Context, args []string) error {
 		c.Server = "https://" + c.Server
 	}
 	for c.Token == "" {
-		s, err := prompt(in, "Recovery code (Console > Recovery): ")
+		s, err := prompt(in, t("Wiederherstellungscode (Konsole > Wiederherstellung): ", "Recovery code (Console > Recovery): "))
 		if err != nil {
 			return err
 		}
@@ -106,12 +137,12 @@ func cmdRecovery(ctx context.Context, args []string) error {
 	if c.Fingerprint == "" {
 		fp, err := agent.FetchFingerprint(ctx, c.Server)
 		if err != nil {
-			return fmt.Errorf("cannot reach %s: %w", c.Server, err)
+			return fmt.Errorf("%s: %w", tf("%s ist nicht erreichbar", "cannot reach %s", c.Server), err)
 		}
-		fmt.Println("The server presented this certificate fingerprint:")
+		fmt.Println(t("Der Server hat diesen Zertifikat-Fingerabdruck vorgelegt:", "The server presented this certificate fingerprint:"))
 		fmt.Println("  " + fp)
-		if a, _ := prompt(in, "Does it match the fingerprint shown in the console? [y/N]: "); !strings.EqualFold(a, "y") {
-			return errors.New("fingerprint not confirmed")
+		if a, _ := prompt(in, tf("Stimmt er mit dem Fingerabdruck in der Konsole überein? [%s/N]: ", "Does it match the fingerprint shown in the console? [%s/N]: ", yesLetter())); !confirmed(a) {
+			return errors.New(t("Fingerabdruck nicht bestätigt", "fingerprint not confirmed"))
 		}
 		c.Fingerprint = fp
 	}
@@ -123,21 +154,23 @@ func cmdRecovery(ctx context.Context, args []string) error {
 		if err == nil {
 			break
 		}
-		fmt.Printf("connecting to %s failed: %v\n", c.Server, err)
+		fmt.Println(tf("Verbindung zu %s fehlgeschlagen: %v", "connecting to %s failed: %v", c.Server, err))
 		if attempt >= 30 || strings.Contains(err.Error(), "token") || strings.Contains(err.Error(), "fingerprint") {
 			return err
 		}
 		time.Sleep(5 * time.Second) // network may still be starting
 	}
 	host, _ := os.Hostname()
-	fmt.Printf("connected to %s as %s\n\n", c.Server, host)
+	fmt.Println(tf("verbunden mit %s als %s", "connected to %s as %s", c.Server, host))
+	fmt.Println()
 	if disks, err := imaging.ListDisks(); err == nil {
-		fmt.Println("Local disks:")
+		fmt.Println(t("Lokale Disks:", "Local disks:"))
 		for _, d := range disks {
-			fmt.Printf("  Disk %d: %s, %s, %d partitions\n", d.Number, d.Model, humanBytes(d.Size), len(d.Partitions))
+			fmt.Println(tf("  Disk %d: %s, %s, %d Partitionen", "  Disk %d: %s, %s, %d partitions", d.Number, d.Model, humanBytes(d.Size), len(d.Partitions)))
 		}
 	}
-	fmt.Println("\nWaiting for a restore started from the console. Keep this window open.")
+	fmt.Println()
+	fmt.Println(waitingText())
 
 	a := agent.New(cfg, slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})), version)
 	a.VSS = false

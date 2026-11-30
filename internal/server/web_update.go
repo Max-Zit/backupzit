@@ -31,7 +31,30 @@ const settingUpdateCheck = "update_check"
 type updateCheck struct {
 	Time time.Time `json:"time"`
 	Err  string    `json:"err,omitempty"`
+	// Manifest and Sig are the newer release the check found (manifest.json
+	// and its signature): a restart within updateCheckEvery reads no source,
+	// so the console offers that release from here, checked again.
+	Manifest []byte `json:"manifest,omitempty"`
+	Sig      string `json:"sig,omitempty"`
 }
+
+// settingUpdateAnnounced keeps the newest version the administrators were
+// emailed about, so a restart of the console does not send the same
+// "new version available" email again.
+const settingUpdateAnnounced = "update_announced"
+
+// The console reads its release source every updateCheckEvery, counted from
+// the last check (automatic or manual, also one before a restart), so
+// restarting the console does not read it more often. updateStartDelay lets
+// the console start first. Variables so that tests can shorten them.
+var (
+	updateCheckEvery = 6 * time.Hour
+	updateStartDelay = time.Minute
+)
+
+// osStatusEvery is how often the root helper refreshes the operating system
+// status (it runs apt-get update or dnf check-update): once a day.
+const osStatusEvery = 24 * time.Hour
 
 // DefaultUpdateSource is where official releases are published: the assets
 // of the newest GitHub release (manifest.json, its signature, the packages).
@@ -58,10 +81,11 @@ type updater struct {
 	available *update.Manifest
 	raw       []byte
 	sig       string
-	notified  string // version already announced by email
+	notified  string // newest version announced by email (settingUpdateAnnounced)
 }
 
-// StartUpdates prepares self-update and checks for releases daily.
+// StartUpdates prepares self-update and checks for releases every
+// updateCheckEvery.
 func (s *Server) StartUpdates(ctx context.Context, dataDir string) {
 	s.upd = &updater{dir: filepath.Join(dataDir, "update"), helper: updateHelperInstalled() && !InContainer()}
 	_ = os.MkdirAll(s.upd.dir, 0o750)
@@ -71,7 +95,15 @@ func (s *Server) StartUpdates(ctx context.Context, dataDir string) {
 	var last updateCheck
 	if s.store.GetSetting(ctx, settingUpdateCheck, &last) == nil {
 		s.upd.checked, s.upd.checkErr = last.Time, last.Err
+		// The release found before the restart, if it is still signed and
+		// newer than this console (not after installing it).
+		if len(last.Manifest) > 0 {
+			if m, err := update.Verify(last.Manifest, last.Sig, nil); err == nil && update.Newer(m.Version, s.Version) {
+				s.upd.available, s.upd.raw, s.upd.sig = m, last.Manifest, last.Sig
+			}
+		}
 	}
+	_ = s.store.GetSetting(ctx, settingUpdateAnnounced, &s.upd.notified)
 	s.reportUpdateResult(ctx)
 	// The helper writes its result after the new version has started (or
 	// after the rollback), so look for it again for a while.
@@ -85,24 +117,66 @@ func (s *Server) StartUpdates(ctx context.Context, dataDir string) {
 			s.reportUpdateResult(ctx)
 		}
 	}()
-	go func() {
-		select { // let the console start first
-		case <-ctx.Done():
-			return
-		case <-time.After(time.Minute):
-		}
-		for {
-			_ = s.checkUpdates(ctx)
-			if s.upd.helper { // refresh the operating system status daily
+	// The timings are read here, once, so that the loops never touch the
+	// variables a test changes.
+	start, every := updateStartDelay, updateCheckEvery
+	go s.releaseCheckLoop(ctx, s.upd, start, every)
+	if s.upd.helper { // refresh the operating system status daily
+		go func() {
+			wait := start
+			for sleepCtx(ctx, wait) {
 				_ = s.requestOS(ctx, update.ActionOSStatus, false, "")
+				wait = osStatusEvery
 			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(24 * time.Hour):
-			}
+		}()
+	}
+}
+
+// releaseCheckLoop reads the release source whenever the last check is
+// every old. After a start that is at once (after the start delay) only when
+// the last check before the restart is that old already; otherwise it waits
+// for the rest of the time, so restarts add no checks. A manual check moves
+// the next automatic one as well.
+func (s *Server) releaseCheckLoop(ctx context.Context, u *updater, start, every time.Duration) {
+	if !sleepCtx(ctx, start) {
+		return
+	}
+	for {
+		u.mu.Lock()
+		last := u.checked
+		u.mu.Unlock()
+		wait := updateCheckWait(last, time.Now(), every)
+		if wait <= 0 {
+			_ = s.checkUpdates(ctx)
+			wait = every
 		}
-	}()
+		if !sleepCtx(ctx, wait) {
+			return
+		}
+	}
+}
+
+// updateCheckWait is how long after now the next automatic release check is
+// due (zero or less: due now). A last check in the future (the clock was set
+// back since) counts as one made now, so the wait is never longer than
+// every.
+func updateCheckWait(last, now time.Time, every time.Duration) time.Duration {
+	if last.After(now) {
+		last = now
+	}
+	return last.Add(every).Sub(now)
+}
+
+// sleepCtx waits for d; false when ctx ended first.
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
 }
 
 func updateHelperInstalled() bool {
@@ -152,31 +226,40 @@ func (s *Server) checkUpdates(ctx context.Context) error {
 		}
 	}
 	last := updateCheck{Time: time.Now()}
-	if err != nil {
-		last.Err = err.Error()
-	}
-	if serr := s.store.SetSetting(ctx, settingUpdateCheck, last); serr != nil {
-		s.log.Error("save update check", "err", serr)
-	}
 	u.mu.Lock()
 	u.checked = last.Time
 	if err != nil {
+		// A failed check keeps the release found before.
+		last.Err = err.Error()
 		u.checkErr = last.Err
-		u.mu.Unlock()
-		return err
-	}
-	u.checkErr = ""
-	if update.Newer(m.Version, s.Version) {
-		u.available, u.raw, u.sig = m, raw, sig
 	} else {
-		u.available, u.raw, u.sig = nil, nil, ""
+		u.checkErr = ""
+		if update.Newer(m.Version, s.Version) {
+			u.available, u.raw, u.sig = m, raw, sig
+		} else {
+			u.available, u.raw, u.sig = nil, nil, ""
+		}
 	}
-	announce := u.available != nil && cfg.Notify && u.notified != m.Version
+	if u.available != nil {
+		last.Manifest, last.Sig = u.raw, u.sig
+	}
+	// Each version is announced once, also across restarts of the console;
+	// only a still newer one is announced again.
+	announce := err == nil && u.available != nil && cfg.Notify && update.Newer(m.Version, u.notified)
 	if announce {
 		u.notified = m.Version
 	}
 	u.mu.Unlock()
+	if serr := s.store.SetSetting(ctx, settingUpdateCheck, last); serr != nil {
+		s.log.Error("save update check", "err", serr)
+	}
+	if err != nil {
+		return err
+	}
 	if announce {
+		if serr := s.store.SetSetting(ctx, settingUpdateAnnounced, m.Version); serr != nil {
+			s.log.Error("save announced version", "err", serr)
+		}
 		s.mailAdmins(ctx, func(l *language) (string, string) {
 			return "[BackupZit] " + l.T("Version %s is available", m.Version),
 				l.T("BackupZit %s is available (installed: %s).", m.Version, s.Version) + "\n\n" + m.Notes +

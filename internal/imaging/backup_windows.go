@@ -25,6 +25,10 @@ type BackupOptions struct {
 	Disk int
 	// Partitions selects partition numbers to back up; nil means all.
 	Partitions []int
+	// Exclude names the disks All disks leaves out (#83); Notes receives
+	// what the run should say about them (ChooseAllDisks).
+	Exclude []DiskKey
+	Notes   func(string)
 	// VSS reads NTFS/ReFS volumes from shadow copies (recommended).
 	VSS        bool
 	VSSTimeout time.Duration
@@ -58,16 +62,24 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 	}
 	var disks []*Disk
 	if opts.Disk == AllDisks {
-		for i := range all {
-			if InAllDisks(all[i]) {
-				disks = append(disks, &all[i])
+		c := ChooseAllDisks(all, opts.Exclude)
+		disks = c.Disks
+		if opts.Notes != nil {
+			for _, n := range c.Notes() {
+				opts.Notes(n)
 			}
 		}
 		if len(disks) == 0 {
+			if len(c.Left) > 0 {
+				return nil, errors.New("the job leaves out every internal disk: nothing to back up")
+			}
 			return nil, errors.New("no internal disk with a partition table found")
 		}
 		opts.Partitions = nil
 	} else {
+		if len(opts.Exclude) > 0 {
+			return nil, errors.New("disks can be left out only of All disks")
+		}
 		var disk *Disk
 		for i := range all {
 			if all[i].Number == opts.Disk {
@@ -264,6 +276,12 @@ func imagePartition(ctx context.Context, r *repo.Repository, disk *os.File, p Pa
 		}
 	}
 	if volH != 0 {
+		// The shadow copy of a BitLocker volume reads unencrypted, so the
+		// restored partition is not encrypted; the snapshot says so for
+		// the recovery program (#94). Not known when the disk cannot be read.
+		if on, err := bitLockerOnDisk(io.NewSectionReader(disk, int64(p.Offset), int64(p.Length))); err == nil { // #nosec G115 -- offset and length of a partition
+			pi.BitLocker = &on
+		}
 		_, _ = ioctl(volH, fsctlAllowExtendedDasdIO, nil, 0)
 		f := os.NewFile(uintptr(volH), "volume")
 		defer f.Close()

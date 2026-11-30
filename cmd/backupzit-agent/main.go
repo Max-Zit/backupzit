@@ -45,6 +45,9 @@ Files and folders:
   restore        Restore files from a snapshot
   check          Verify repository integrity (--read-data reads everything)
   repair         Take damaged data packs (found by reading everything) out of the index
+  snapshot remove  Remove snapshots and free the space only they used (--yes; without it, shows what would go)
+  prune          Delete the data no snapshot uses (--yes; without it, shows what it would free)
+                 Both are for repositories no console manages: in the console, remove backups there
 
 Disk images (Windows):
   disks          Show disks and partitions
@@ -68,6 +71,8 @@ Linux system (bare-metal restore, P2V):
 
 Proxmox VE (agent on the Proxmox host):
   pve            list | backup | show | restore — VMs and containers
+                 ls | extract — files of a guest disk (also of Hyper-V backups)
+                 instant | instant-finish | instant-discard — instant recovery
 
 Hyper-V (agent on the Hyper-V host):
   hyperv         list | backup | restore — VMs without agents inside
@@ -98,7 +103,7 @@ Repository options (all commands):
   --password       Recovery key of an encrypted repository (env BACKUPZIT_PASSWORD);
                    init with a password creates an encrypted repository
   --sftp-password  SFTP password (env BACKUPZIT_SFTP_PASSWORD)
-  --sftp-key       Path to an SSH private key
+  --sftp-key       Path to an SSH private key (env BACKUPZIT_SFTP_KEY)
   --sftp-hostkey   Expected server host key fingerprint "SHA256:..." (env BACKUPZIT_SFTP_HOSTKEY)
   --s3-access-key, --s3-secret-key, --s3-region  (env BACKUPZIT_S3_ACCESS_KEY, _SECRET_KEY, _REGION)
   --s3-lock-days   Write objects immutable (S3 Object Lock) for this many days
@@ -232,6 +237,10 @@ func run(ctx context.Context, args []string) error {
 		return cmdCheck(ctx, rest)
 	case "repair":
 		return cmdRepair(ctx, rest)
+	case "snapshot":
+		return cmdSnapshot(ctx, rest)
+	case "prune":
+		return cmdPrune(ctx, rest)
 	case "image-backup":
 		return cmdImageBackup(ctx, rest)
 	case "image-restore":
@@ -641,6 +650,11 @@ func cmdRepair(ctx context.Context, args []string) error {
 		fmt.Println("damaged pack:", p.String())
 	}
 	if *dry {
+		affected, err := r.AffectedByPacks(ctx, res.Damaged)
+		if err != nil {
+			return err
+		}
+		printAffected(affected)
 		fmt.Printf("%d damaged packs; run without --dry-run to take them out of the index\n", len(res.Damaged))
 		return nil
 	}
@@ -657,6 +671,12 @@ func cmdRepair(ctx context.Context, args []string) error {
 // of the rebuilt index) and which backups need their data.
 func printTakenOut(rep *repo.RepairResult) {
 	fmt.Printf("took %d packs (%d blobs) out of the index (their files go with the next cleanup); the next backups store that data again\n", rep.Packs, rep.Blobs)
+	printAffected(rep)
+}
+
+// printAffected lists the backups that need the data of packs out of the
+// index (in a dry run: of the packs repair would take out).
+func printAffected(rep *repo.RepairResult) {
 	for _, sn := range rep.Snapshots {
 		fmt.Printf("snapshot %s of %s from %s needs lost data\n", sn.ID.Short(), sn.Hostname, sn.Time.Local().Format("2006-01-02 15:04"))
 	}

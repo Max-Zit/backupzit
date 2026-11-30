@@ -122,7 +122,21 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 		Tags:           append([]string{"proxmox"}, opts.Tags...),
 		ProgramVersion: opts.Version,
 	}
-	for _, g := range guests {
+	for i, g := range guests {
+		if r.UploadErr() != nil {
+			// A pack upload failed (a full storage): nothing more can be
+			// saved, and the next guest would only fail with that error
+			// after its snapshot and reads (#86). The error stays with the
+			// guest that met it.
+			if ctx.Err() != nil {
+				return nil, leftover.CancelError(ctx.Err(), stats.Errors)
+			}
+			for _, rest := range guests[i:] {
+				addErr(guestLabel(rest), repo.ErrNotStarted)
+				stats.Failed = append(stats.Failed, guestLabel(rest))
+			}
+			break
+		}
 		opts.Log("backing up guest", "vmid", g.VMID, "name", g.Name)
 		if opts.VMStarted != nil {
 			opts.VMStarted(guestLabel(g), len(guests))

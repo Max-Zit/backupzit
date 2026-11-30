@@ -256,6 +256,13 @@
   <form method="post" action="/runs/{{$.Data.Run.ID}}/repair" data-confirm="{{if $.Data.DamagedIndex}}{{T "Write a new index for this repository? The storage is read again first."}}{{else}}{{T "Take the damaged data packs out of the index? The storage is checked again first."}}{{end}}"><label class="check"><input type="checkbox" name="forget"> {{T "Also remove the backups that need the lost data"}} <small>{{T "They cannot be restored completely. As long as they exist, every data check reports the missing data again."}}</small></label> {{template "reauth" $.Me}} <button>{{if $.Data.DamagedIndex}}{{T "Repair: write a new index"}}{{else}}{{T "Repair: take the damaged data out of the index"}}{{end}}</button></form>
 </div>
 {{end}}
+{{with $.Data.Missing}}
+<div class="panel">
+  <h2>{{T "Backups missing from the storage"}}</h2>
+  <p>{{T "This immutable storage no longer holds backups that the console lists (%d, see the errors below): someone with access to the storage deleted or hid them before their lock ended. Find out who or what did it. On a hardened repository backupzit-repo undelete brings hidden files back; on S3 with Object Lock the locked versions may still be in the bucket behind delete markers. As long as the console lists them, every data check reports them again." .}} <a href="/docs/ransomware#missing">{{T "More"}}</a></p>
+  {{if $.Me.Can "jobs"}}<form method="post" action="/runs/{{$.Data.Run.ID}}/forget-missing" data-confirm="{{T "Remove the missing backups from the console? Do this only when they cannot be brought back on the storage."}}">{{template "reauth" $.Me}} <button class="danger">{{T "Remove the missing backups from the console"}}</button></form>{{end}}
+</div>
+{{end}}
 {{if .Errors}}
 <div class="panel">
   <h2>{{T "Errors and warnings ("}}{{len .Errors}})</h2>

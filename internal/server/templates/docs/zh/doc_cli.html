@@ -3,11 +3,11 @@
 <p class="lead">代理也可以在命令行中独立工作——用于脚本、在没有控制台的情况下还原以及应急。不带参数运行 <code>backupzit-agent</code> 查看概览，运行 <code>backupzit-agent &lt;command&gt; -h</code> 查看某个命令的选项。</p>
 
 <h2>存储库和凭据</h2>
-<p>每个读取或写入备份的命令都接受 <code>--repo</code>（或 <code>BACKUPZIT_REPO</code>）；<code>list</code>、<code>status</code>、<code>enroll</code>、<code>service</code> 和 <code>disks</code> 不接受。机密信息最好使用环境变量。代理的存储库是 <code>&lt;存储位置&gt;/&lt;hostname&gt;_&lt;id&gt;</code>——请查看运行页面上的<b>存储库</b>字段，或恢复单。</p>
+<p>每个读取或写入备份的命令都接受 <code>--repo</code>（或 <code>BACKUPZIT_REPO</code>）；<i>托管模式</i>下的命令、Windows 恢复工具（<code>access-package create</code> 除外）、<code>disks</code>、<code>prepare-hardware</code> 以及 <code>list</code> 子命令不接受。机密信息最好使用环境变量。代理的存储库是 <code>&lt;存储位置&gt;/&lt;hostname&gt;_&lt;id&gt;</code>——请查看运行页面上的<b>存储库</b>字段，或恢复单。</p>
 <table>
   <tr><th>位置</th><th>凭据</th></tr>
   <tr><td><code>D:\Backups\pc1</code>, <code>/mnt/backup/pc1</code></td><td>—</td></tr>
-  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> 或 <code>--sftp-key file</code>；<code>--sftp-hostkey SHA256:…</code>（<code>BACKUPZIT_SFTP_HOSTKEY</code>）</td></tr>
+  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> 或 <code>--sftp-key file</code>（<code>BACKUPZIT_SFTP_KEY</code>）；<code>--sftp-hostkey SHA256:…</code>（<code>BACKUPZIT_SFTP_HOSTKEY</code>）</td></tr>
   <tr><td><code>s3://endpoint/bucket/prefix</code>（HTTP 用 <code>?tls=false</code>）</td><td><code>BACKUPZIT_S3_ACCESS_KEY</code>、<code>BACKUPZIT_S3_SECRET_KEY</code>、<code>--s3-region</code>；<code>--s3-lock-days N</code> 以 Object Lock 写入</td></tr>
   <tr><td><code>smb://[domain;]user@host/share/path</code></td><td><code>BACKUPZIT_SMB_PASSWORD</code>、<code>--smb-domain</code></td></tr>
   <tr><td><code>azure://account/container/path</code>（主权云、Azure Stack、Azurite 用 <code>?endpoint=URL</code>）</td><td><code>BACKUPZIT_AZURE_KEY</code> 或 <code>BACKUPZIT_AZURE_SAS</code></td></tr>
@@ -21,13 +21,16 @@
 <table>
   <tr><th>命令</th><th>作用</th></tr>
   <tr><td><code>init</code></td><td>创建新的存储库（如果提供了密码则加密）。</td></tr>
-  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>备份文件和文件夹。<code>--vss</code> 从卷影副本读取（Windows，管理员）；<code>--force</code> 读取所有文件，包括未更改的。</td></tr>
+  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>备份文件和文件夹。<code>--vss</code> 从卷影副本（Windows，管理员）或 APFS 本地快照（macOS，root）读取；<code>--force</code> 读取所有文件，包括未更改的。</td></tr>
   <tr><td><code>snapshots</code></td><td>列出快照及其时间、主机、大小和路径。</td></tr>
   <tr><td><code>ls SNAPSHOT|latest</code></td><td>列出快照中的所有文件。</td></tr>
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>将文件还原到 DIR 下（重建原始文件夹结构）。<code>--original</code> 则将其写回原始位置，覆盖现有文件。</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>检查存储库结构；使用 <code>--read-data</code> 时会下载并校验每个字节。</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>读取所有数据并将损坏的数据包移出索引，使后续备份重新存储这些数据；列出需要丢失数据的备份。<code>--dry-run</code> 仅列出。</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>删除快照（按 ID，至少前 8 个字符）并释放只有它们使用的空间。不加 <code>--yes</code> 时只显示将删除什么以及会释放多少空间。</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>删除没有任何快照使用的数据，例如在存储已满时失败的备份留下的数据包。不加 <code>--yes</code> 时只显示会释放多少空间。</td></tr>
 </table>
+<p><code>snapshot remove</code> 和 <code>prune</code> 用于没有任何控制台管理的存储库（代理 0.64 或更高版本）。对于由控制台管理的存储库，请在控制台中删除备份：否则控制台的还原点会指向已删除的快照，而且控制台的保留策略在每次备份后本来就会释放空间。这两个命令都会获取存储库的独占锁，在备份、prune 或检查持有该锁时拒绝执行；在不可变存储（S3 Object Lock、加固存储库）上以及使用 <code>--as-of</code> 时也会拒绝。</p>
 
 <h2>磁盘映像（Windows）</h2>
 <table>
@@ -46,7 +49,7 @@
   <tr><th>命令</th><th>作用</th></tr>
   <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>备份所有本地文件系统和磁盘布局。参见 <a href="/docs/linux-system">Linux 系统备份</a>。</td></tr>
   <tr><td><code>system-show SNAPSHOT|latest</code></td><td>显示系统备份中的磁盘布局。</td></tr>
-  <tr><td><code>system-restore --target DEVICE [--new-hardware] [--rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>在空磁盘、逻辑卷或映像文件上重建系统。</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>在空磁盘、逻辑卷或映像文件上重建系统。<code>--disk</code> 为跨多个磁盘的系统选择要还原的已备份磁盘（默认：系统磁盘）；<code>--new-hardware</code> 使其适应另一台机器（绑定到 MAC 地址的网络设置、initramfs），<code>--rebuild-initramfs</code> 只重建 initramfs（dracut）。</td></tr>
 </table>
 <h2>Windows：不同硬件</h2>
 <table>
@@ -67,7 +70,7 @@
 <table>
   <tr><th>命令</th><th>作用</th></tr>
   <tr><td><code>vmware list --host H [--user root]</code></td><td>显示主机的虚拟机、许可证模式、证书和 SSH 密钥指纹以及数据存储。</td></tr>
-  <tr><td><code>vmware backup --host H [--vmid N,N]</code></td><td>从快照备份虚拟机（默认：全部）；启用 Changed Block Tracking 时只读取更改的块。</td></tr>
+  <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>从快照备份虚拟机（默认：全部）；启用 Changed Block Tracking 时只读取更改的块。<code>--hot-add</code> 通过此代理自身所在的虚拟机读取运行中虚拟机的磁盘，而不是在数据存储上复制（参见<a href="/docs/vmware#hot-add">热添加</a>）。</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>就地还原虚拟机（默认），或使用 <code>--new</code> 作为新虚拟机还原。<code>--overwrite</code> 替换现有虚拟机的磁盘；旧磁盘会改名保留。参见 <a href="/docs/vmware">VMware ESXi</a>。</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>通过 NFS 从 <code>/var/lib/backupzit/instant-esxi</code> 向 ESXi 主机提供即时虚拟机（Linux；由即时恢复作为 systemd 单元 <code>backupzit-esxi-nfs</code> 启动）。</td></tr>
 </table>
@@ -125,7 +128,7 @@
   <tr><td><code>set-server https://address:8443</code></td><td>将已注册的代理指向控制台的新地址（相同证书）；然后重启代理服务。参见 <a href="/docs/agents#new-address">Agent</a>。</td></tr>
   <tr><td><code>status</code></td><td>显示正在运行的代理在做什么及其备份作业（Windows 托盘图标显示相同内容）。在 Mac 上还会显示 <code>full disk access: granted</code> 或 <code>denied</code>，普通用户也可运行。</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>管理代理服务（安装程序会处理）。在 Mac 上，服务是 LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code>，程序是 <code>/Library/BackupZit/bin/backupzit-agent</code>，它不在 <code>PATH</code> 中；参见 <a href="/docs/macos">macOS 代理</a>。</td></tr>
-  <tr><td><code>recovery</code></td><td>恢复模式，由恢复 ISO 自动启动；在任何 Linux 实时系统上：<code>sudo backupzit-agent recovery --server URL --token CODE</code>。</td></tr>
+  <tr><td><code>recovery</code></td><td>恢复模式，由恢复 ISO 自动启动；在任何 Linux 实时系统上：<code>sudo backupzit-agent recovery --server URL --token CODE</code>。<code>--fingerprint SHA256:…</code> 固定控制台的证书；不指定时，代理会显示控制台出示的指纹，并要求确认它与控制台中显示的指纹一致。</td></tr>
   <tr><td><code>version</code></td><td>打印版本。</td></tr>
   <tr><td><code>forget</code></td><td>将注册搁置（重命名而非删除）；由卸载程序运行，因此新的安装会再次要求注册码。</td></tr>
 </table>

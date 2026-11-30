@@ -28,8 +28,18 @@ func TestCancelRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ag := agent.New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
+	agentLog := &logBuffer{}
+	ag := agent.New(cfg, slog.New(slog.NewTextHandler(agentLog, nil)), "test")
 	ag.VSS = false
+	// finishedLine is the agent log's "run finished" line of a run.
+	finishedLine := func(id int64) string {
+		for _, l := range strings.Split(agentLog.String(), "\n") {
+			if strings.Contains(l, `msg="run finished"`) && strings.Contains(l, fmt.Sprintf("run=%d ", id)) {
+				return l
+			}
+		}
+		return ""
+	}
 	agents, _ := e.store.ListAgents(ctx)
 	target, _ := e.store.CreateTarget(ctx, server.Target{Name: "nas", Kind: "local", URL: filepath.Join(t.TempDir(), "nas")})
 	src := t.TempDir()
@@ -103,6 +113,10 @@ func TestCancelRuns(t *testing.T) {
 	if b, err := os.ReadFile(postFile); err != nil || strings.TrimSpace(string(b)) != "failed" {
 		t.Errorf("command after the backup: %q %v", b, err)
 	}
+	// The agent log says cancelled too (#86).
+	if l := finishedLine(runID); !strings.Contains(l, "status=cancelled") {
+		t.Errorf("agent log of the cancelled run: %q", l)
+	}
 
 	// The time limit stops a run that runs too long.
 	runID, _ = e.store.QueueBackup(ctx, j.ID, "manual")
@@ -122,6 +136,10 @@ func TestCancelRuns(t *testing.T) {
 	r, _ = e.store.GetRun(ctx, runID)
 	if r.Status != "failed" || !strings.Contains(r.Message, "time limit of 2 h") {
 		t.Errorf("run over the time limit: %s %q", r.Status, r.Message)
+	}
+	// Failed in the agent log as well, as the console shows it (#86).
+	if l := finishedLine(runID); !strings.Contains(l, "status=failed") {
+		t.Errorf("agent log of the run over the time limit: %q", l)
 	}
 
 	// The REST API cancels too.

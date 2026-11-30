@@ -29,7 +29,7 @@
 <ol>
   <li><b>Add a storage target</b> under <a href="/targets">Storage</a>. Keep <i>Encrypt backups</i> enabled and save the recovery sheet that is shown afterwards in a safe place. See <a href="/docs/storage">Storage targets</a>.</li>
   <li><b>Install agents</b>: under <a href="/agents">Agents</a> click <i>Create enrollment token</i>, download the installer from the same page and paste the enrollment code when the Windows installer asks for it (Linux: <code>backupzit-agent enroll --code …</code>; macOS: the menu bar app asks for the code after the installation, see <a href="/docs/macos">macOS agents</a>). For VMs install the agent on the Proxmox or Hyper-V host; add VMware ESXi hosts under Agents → VMware ESXi hosts. See <a href="/docs/agents">Agents</a>.</li>
-  <li><b>Create a backup job</b> under <a href="/jobs">Backup jobs</a>: choose the agent, the storage, what to back up (files, a NAS share, a disk image, databases, the whole Linux system or the VMs of a Proxmox, Hyper-V or VMware ESXi host), when to run and how many backups to keep. See <a href="/docs/jobs">Backup jobs &amp; schedules</a>.</li>
+  <li><b>Create a backup job</b> under <a href="/jobs">Backup jobs</a>: choose the agent, the storage, what to back up (files, a NAS share, a disk image, databases, Microsoft 365, the whole Linux system or the VMs of a Proxmox, Hyper-V or VMware ESXi host), when to run and how many backups to keep. See <a href="/docs/jobs">Backup jobs &amp; schedules</a>.</li>
   <li><b>Run it once manually</b> with <i>Run backup now</i> on the job page and check the result under <a href="/runs">Activity</a>.</li>
   <li><b>Test a restore</b> — a backup is only as good as its restore. Automatic restore tests run weekly; restore something by hand once too, with the <a href="/restore">restore wizard</a>. See <a href="/docs/restore">Restoring</a>.</li>
   <li><b>Prepare for disasters</b>: download the recovery ISOs and create a recovery code under <a href="/recovery">Recovery media</a>.</li>
@@ -40,8 +40,8 @@
 <table>
   <tr><th>Page</th><th>What it is for</th></tr>
   <tr><td><a href="/">Dashboard</a></td><td>Health at a glance: what is protected, how many jobs are within their RPO, what needs attention, agents online, failures in the last 24 hours, suspicious backups, recent activity.</td></tr>
-  <tr><td><a href="/jobs">Backup jobs</a></td><td>File, NAS share, disk image, Linux system, virtual machine, database and backup copy jobs: create, edit, run, test restore, disable, delete. The list shows each job's type, the VMs or databases it protects, the next run, the last result and the number of restore points; filter it by type or search it. A job's page lists the VMs or databases of its newest backup with links to restore them.</td></tr>
-  <tr><td><a href="/restore">Restore</a></td><td>Restore wizard: choose what to restore (VM, files, disk image, database, Linux system), the source, the restore point and the options. See <a href="/docs/restore">Restoring</a>.</td></tr>
+  <tr><td><a href="/jobs">Backup jobs</a></td><td>File, NAS share, disk image, Linux system, virtual machine, database, Microsoft 365 and backup copy jobs: create, edit, run, test restore, disable, delete. The list shows each job's type, the VMs or databases it protects, the next run, the last result and the number of restore points; filter it by type or search it. A job's page lists the VMs or databases of its newest backup with links to restore them.</td></tr>
+  <tr><td><a href="/restore">Restore</a></td><td>Restore wizard: choose what to restore (VM, files, disk image, database, Linux system, Microsoft 365), the source, the restore point and the options. See <a href="/docs/restore">Restoring</a>.</td></tr>
   <tr><td><a href="/runs">Activity</a></td><td>Every backup, copy, restore test and restore with details, statistics and errors. Restores and file browsing can also be started here, and queued or running runs stopped — one by one or all at once.</td></tr>
   <tr><td><a href="/calendar">Calendar</a></td><td>What ran on past days and what is scheduled to run in the future.</td></tr>
   <tr><td><a href="/reports">Reports</a></td><td>Success rates and data volumes for any period, PDF and CSV export, emailed and scheduled reports.</td></tr>
@@ -56,7 +56,7 @@
 </table>
 
 <h3>Language</h3>
-<p>The console is available in 14 languages: English, German, French, Spanish, Italian, Portuguese (Brazil), Dutch, Polish, Czech, Serbian (Latin script), Turkish, Russian, Chinese (Simplified) and Japanese. Pick one in the language list at the top right or on the sign-in page; the choice is remembered in the browser. Without a choice, the browser's language decides (Croatian, Bosnian and Montenegrin browsers get Serbian, Slovak browsers Czech, other languages English). This guide is translated as well (a page without a translation is shown in English). Emails, chat notifications and reports use the language chosen under Settings → Email notifications; messages reported by the agents stay in English.</p>
+<p>The console is available in 14 languages: English, German, French, Spanish, Italian, Portuguese (Brazil), Dutch, Polish, Czech, Serbian (Latin script), Turkish, Russian, Chinese (Simplified) and Japanese. Pick one in the language list at the top right or on the sign-in page; the choice is remembered in the browser. Without a choice, the browser's language decides (Croatian, Bosnian and Montenegrin browsers get Serbian, Slovak browsers Czech, other languages English). This guide is translated as well (a page without a translation is shown in English). The search box at the top of the guide's menu searches the guide in your language. Emails, chat notifications and reports use the language chosen under Settings → Email notifications; messages reported by the agents stay in English.</p>
 <p>The translations are in <code>internal/server/i18n/&lt;language&gt;.json</code> in the source code (e.g. <code>de.json</code>): the English text is the key, the translation its value. <code>go run ./tools/i18n missing de</code> lists texts without a translation; untranslated texts are shown in English.</p>
 <h3>Light and dark theme</h3><p>The console follows the light or dark setting of the operating system. The moon button at the top right (and on the sign-in page) switches between light and dark; the choice is remembered in this browser.</p>
 
@@ -65,9 +65,9 @@
 <p>Every backup creates a <i>snapshot</i>: a complete, browsable picture of the data at that moment. Files are split into variable-size chunks and disks into blocks, and each piece is stored only once, so the second and later backups only upload what changed — yet every snapshot can be restored on its own. There is no "full vs. incremental chain" to manage.</p>
 <h3>Repositories</h3>
 <p>Each agent writes into its own <i>repository</i> below the storage target location (<code>&lt;location&gt;/&lt;hostname&gt;_&lt;id&gt;</code>). A repository is self-contained: with the location, the storage credentials and the recovery key, it can be restored even if the console is gone.</p>
-<p>Microsoft 365 backups are kept per tenant (<code>m365-&lt;tenant&gt;</code>) and VMware ESXi backups per host, so the agent that reads them can be replaced without starting over.</p>
+<p>Microsoft 365 backups are kept per tenant (<code>m365-&lt;tenant&gt;</code>) and VMware ESXi backups per host, so the agent that reads them can be replaced without starting over. The VMs of a Hyper-V failover cluster share one repository per cluster (<code>hvcluster-&lt;cluster&gt;</code>), so a VM keeps its history when it moves to another node.</p>
 <h3>Retention</h3>
-<p>Each job keeps a number of recent, daily, weekly and monthly backups. Older snapshots are removed after each run and the space they used is freed.</p>
+<p>Each job keeps a number of recent, daily, weekly, monthly and yearly backups. Older snapshots are removed after each run and the space they used is freed.</p>
 <h3>What BackupZit checks for you</h3>
 <ul>
   <li><b>Restore tests</b> — every job's newest backup is partly restored and verified weekly (<a href="/docs/restore">Restoring</a>).</li>
@@ -78,6 +78,6 @@
 </ul>
 
 <h2>License and support</h2>
-<p>BackupZit is free software under the <b>GNU Affero General Public License v3</b>: you may install and use it without paying, on any number of machines. Commercial support is available from MaxZit. BackupZit includes open-source components under their own licenses (MIT, BSD, Apache 2.0, ISC, MPL 2.0, zlib); their texts are installed with every package as <code>THIRD_PARTY_LICENSES.txt</code> (<code>/usr/share/doc/backupzit-*/</code> on Linux, the agent's program folder on Windows).</p>
+<p>BackupZit is free software under the <b>GNU Affero General Public License v3</b>: you may install and use it without paying, on any number of machines. Commercial support is available from MaxZit. BackupZit includes open-source components under their own licenses (MIT, BSD, Apache 2.0, ISC, MPL 2.0, zlib); their texts are installed with every package as <code>THIRD_PARTY_LICENSES.txt</code> (<code>/usr/share/doc/backupzit-*/</code> on Linux, the agent's program folder on Windows, <code>/Library/BackupZit/</code> on macOS).</p>
 {{template "docpager" .}}
 </article></div>{{end}}

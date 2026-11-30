@@ -70,6 +70,7 @@
 <ul>
   <li>虚拟交换机按名称连接。如果主机上不存在某个交换机，该适配器保持断开。</li>
   <li>每台还原的虚拟机都会获得新的代 ID，以便 Active Directory 域控制器安全地检测到还原。</li>
+  <li id="restore-disk-names">每个磁盘都保留其文件名以及它在虚拟机文件夹（Hyper-V 存放虚拟机配置的文件夹，或以虚拟机命名的文件夹）中的子文件夹，从较早的备份还原也是如此：<code>…\Win-VM1\Virtual Hard Disks\Win-VM1.vhdx</code> 会还原为还原后虚拟机文件夹（位于虚拟磁盘文件夹中，以还原后的虚拟机命名）中的 <code>Virtual Hard Disks\Win-VM1.vhdx</code>。原来位于虚拟机文件夹之外的磁盘会以其自己的名称放入该文件夹。如果已存在同名文件（例如之前删除的虚拟机留下的），该文件保持不动，还原的磁盘会获得一个末尾带数字的新名称。还原的磁盘都是 VHDX 文件：<code>disk.vhd</code> 还原为 <code>disk.vhdx</code>，带检查点的磁盘（<code>Win-VM1_&lt;ID&gt;.avhdx</code>）还原为 <code>Win-VM1.vhdx</code>。原位还原会将磁盘放入其 <code>backupzit-restore-…</code> 子文件夹，并按其在控制器上的位置命名（<code>scsi0-0.vhdx</code>）；名称不是普通文件名的磁盘（例如 <code>CON.vhdx</code>）也会得到这样的名称，早于 0.64 的代理会这样命名每个还原的磁盘。</li>
 </ul>
 
 <h2 id="cluster">故障转移群集</h2>

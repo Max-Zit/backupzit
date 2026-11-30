@@ -42,6 +42,17 @@ func ImmutableLocation(location string, lockDays int) bool {
 	return lockDays > 0 || strings.HasPrefix(location, "hardened://")
 }
 
+// FreedText tells what deleting size of data did at a storage location:
+// on immutable storage (see ImmutableLocation) deleting only sets delete
+// markers, and the space is used until the locks end. A bucket with a
+// default retention but no lockDays is not recognised.
+func FreedText(location string, lockDays int, size string) string {
+	if ImmutableLocation(location, lockDays) {
+		return "marked " + size + " for deletion; the storage frees it when the locks end"
+	}
+	return "freed " + size
+}
+
 // CheckConnection checks that be (opened at location with its credentials)
 // can hold backups: it writes a small file, reads it back and removes it.
 // On immutable storage (see ImmutableLocation) it only lists, so nothing

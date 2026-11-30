@@ -16,7 +16,7 @@
 <h2 id="job">2. Creare il job</h2>
 <p>In <a href="/jobs">Job di backup</a> crea un job di tipo <b>Microsoft 365</b>:</p>
 <ul>
-  <li><b>Agente</b>: l'agente che scarica (Windows o Linux, versione 0.34.0 o successiva; 0.35.0 per calendari, contatti e SharePoint). Gli serve l'accesso HTTPS a <code>login.microsoftonline.com</code>, <code>graph.microsoft.com</code> e, per i file di OneDrive e SharePoint, <code>*.sharepoint.com</code>.</li>
+  <li><b>Agente</b>: l'agente che scarica (Windows, Linux o macOS, versione 0.34.0 o successiva; 0.35.0 per calendari, contatti e SharePoint). Gli serve l'accesso HTTPS a <code>login.microsoftonline.com</code>, <code>graph.microsoft.com</code> e, per i file di OneDrive e SharePoint, <code>*.sharepoint.com</code>.</li>
   <li><b>ID directory (tenant)</b>, <b>ID applicazione (client)</b> e <b>Segreto client</b> del passaggio 1. Il segreto è memorizzato cifrato.</li>
   <li>Cosa salvare: <b>Posta</b>, <b>OneDrive</b>, <b>Calendari e contatti</b>, <b>Siti SharePoint</b> — in qualsiasi combinazione.</li>
   <li><b>Account</b>: <b>Tutti gli account con una casella di posta o OneDrive</b> — gli account aggiunti in seguito sono inclusi automaticamente; gli account da escludere vanno in <b>Tranne</b>, un indirizzo per riga. Oppure <b>Solo questi account</b>, un indirizzo per riga. Gli account senza licenza vengono saltati.</li>

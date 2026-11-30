@@ -29,7 +29,7 @@
 <ol>
   <li><b>Přidejte cíl úložiště</b> v části <a href="/targets">Úložiště</a>. Nechte zapnuté <i>Šifrovat zálohy</i> a list pro obnovu, který se poté zobrazí, uložte na bezpečné místo. Viz <a href="/docs/storage">Cíle úložiště</a>.</li>
   <li><b>Nainstalujte agenty</b>: v části <a href="/agents">Agenti</a> klikněte na <i>Vytvořit registrační token</i>, stáhněte instalátor ze stejné stránky a vložte registrační kód, když o něj instalátor Windows požádá (Linux: <code>backupzit-agent enroll --code …</code>; macOS: aplikace v řádku nabídek požádá o kód po instalaci, viz <a href="/docs/macos">Agenti pro macOS</a>). Pro VM nainstalujte agenta na hostitele Proxmox nebo Hyper-V; hostitele VMware ESXi přidejte v Agenti → Hostitelé VMware ESXi. Viz <a href="/docs/agents">Agenti</a>.</li>
-  <li><b>Vytvořte úlohu zálohování</b> v části <a href="/jobs">Úlohy zálohování</a>: zvolte agenta, úložiště, co zálohovat (soubory, sdílenou složku NAS, obraz disku, databáze, celý systém Linux nebo VM hostitele Proxmox, Hyper-V či VMware ESXi), kdy spouštět a kolik záloh ponechat. Viz <a href="/docs/jobs">Úlohy zálohování a plány</a>.</li>
+  <li><b>Vytvořte úlohu zálohování</b> v části <a href="/jobs">Úlohy zálohování</a>: zvolte agenta, úložiště, co zálohovat (soubory, sdílenou složku NAS, obraz disku, databáze, Microsoft 365, celý systém Linux nebo VM hostitele Proxmox, Hyper-V či VMware ESXi), kdy spouštět a kolik záloh ponechat. Viz <a href="/docs/jobs">Úlohy zálohování a plány</a>.</li>
   <li><b>Jednou ji spusťte ručně</b> tlačítkem <i>Spustit zálohu nyní</i> na stránce úlohy a výsledek zkontrolujte v <a href="/runs">Aktivita</a>.</li>
   <li><b>Vyzkoušejte obnovu</b> — záloha je jen tak dobrá jako její obnova. Automatické testy obnovy běží týdně; obnovte také jednou něco ručně pomocí <a href="/restore">průvodce obnovou</a>. Viz <a href="/docs/restore">Obnova</a>.</li>
   <li><b>Připravte se na havárie</b>: stáhněte ISO pro obnovu a vytvořte kód pro obnovu v části <a href="/recovery">Obnovovací média</a>.</li>
@@ -40,8 +40,8 @@
 <table>
   <tr><th>Stránka</th><th>K čemu slouží</th></tr>
   <tr><td><a href="/">Přehled</a></td><td>Stav na první pohled: co je chráněno, kolik úloh dodržuje své RPO, co vyžaduje pozornost, agenti online, selhání za posledních 24 hodin, podezřelé zálohy, nedávná aktivita.</td></tr>
-  <tr><td><a href="/jobs">Úlohy zálohování</a></td><td>Úlohy pro soubory, sdílené složky NAS, obrazy disků, systémy Linux, virtuální počítače, databáze a kopie záloh: vytvořit, upravit, spustit, otestovat obnovu, zakázat, smazat. Seznam ukazuje u každé úlohy typ, chráněné VM nebo databáze, příští běh, poslední výsledek a počet bodů obnovy; filtrujte podle typu nebo vyhledávejte. Stránka úlohy uvádí VM nebo databáze z její nejnovější zálohy s odkazy na jejich obnovu.</td></tr>
-  <tr><td><a href="/restore">Obnova</a></td><td>Průvodce obnovou: zvolte, co obnovit (VM, soubory, obraz disku, databázi, systém Linux), zdroj, bod obnovy a volby. Viz <a href="/docs/restore">Obnova</a>.</td></tr>
+  <tr><td><a href="/jobs">Úlohy zálohování</a></td><td>Úlohy pro soubory, sdílené složky NAS, obrazy disků, systémy Linux, virtuální počítače, databáze, Microsoft 365 a kopie záloh: vytvořit, upravit, spustit, otestovat obnovu, zakázat, smazat. Seznam ukazuje u každé úlohy typ, chráněné VM nebo databáze, příští běh, poslední výsledek a počet bodů obnovy; filtrujte podle typu nebo vyhledávejte. Stránka úlohy uvádí VM nebo databáze z její nejnovější zálohy s odkazy na jejich obnovu.</td></tr>
+  <tr><td><a href="/restore">Obnova</a></td><td>Průvodce obnovou: zvolte, co obnovit (VM, soubory, obraz disku, databázi, systém Linux, Microsoft 365), zdroj, bod obnovy a volby. Viz <a href="/docs/restore">Obnova</a>.</td></tr>
   <tr><td><a href="/runs">Aktivita</a></td><td>Každá záloha, kopie, test obnovy a obnova s podrobnostmi, statistikami a chybami. Odtud lze také spustit obnovy a procházení souborů a zastavit čekající nebo běžící běhy — jednotlivě nebo všechny najednou.</td></tr>
   <tr><td><a href="/calendar">Kalendář</a></td><td>Co běželo v minulých dnech a co je naplánováno do budoucna.</td></tr>
   <tr><td><a href="/reports">Sestavy</a></td><td>Míry úspěšnosti a objemy dat za libovolné období, export PDF a CSV, sestavy zasílané e-mailem a plánované.</td></tr>
@@ -56,7 +56,7 @@
 </table>
 
 <h3>Jazyk</h3>
-<p>Konzole je k dispozici ve 14 jazycích: angličtině, němčině, francouzštině, španělštině, italštině, portugalštině (Brazílie), nizozemštině, polštině, češtině, srbštině (latinka), turečtině, ruštině, čínštině (zjednodušené) a japonštině. Vyberte jazyk v seznamu vpravo nahoře nebo na přihlašovací stránce; volba se pamatuje v prohlížeči. Bez volby rozhoduje jazyk prohlížeče (chorvatské, bosenské a černohorské prohlížeče dostanou srbštinu, slovenské češtinu, ostatní jazyky angličtinu). Přeložena je i tato příručka (stránka bez překladu se zobrazí anglicky). E-maily, oznámení do chatu a sestavy používají jazyk zvolený v Nastavení → E-mailová oznámení; zprávy hlášené agenty zůstávají anglicky.</p>
+<p>Konzole je k dispozici ve 14 jazycích: angličtině, němčině, francouzštině, španělštině, italštině, portugalštině (Brazílie), nizozemštině, polštině, češtině, srbštině (latinka), turečtině, ruštině, čínštině (zjednodušené) a japonštině. Vyberte jazyk v seznamu vpravo nahoře nebo na přihlašovací stránce; volba se pamatuje v prohlížeči. Bez volby rozhoduje jazyk prohlížeče (chorvatské, bosenské a černohorské prohlížeče dostanou srbštinu, slovenské češtinu, ostatní jazyky angličtinu). Přeložena je i tato příručka (stránka bez překladu se zobrazí anglicky). Pole hledání nahoře v nabídce příručky prohledává příručku ve vašem jazyce. E-maily, oznámení do chatu a sestavy používají jazyk zvolený v Nastavení → E-mailová oznámení; zprávy hlášené agenty zůstávají anglicky.</p>
 <p>Překlady jsou ve zdrojovém kódu v <code>internal/server/i18n/&lt;jazyk&gt;.json</code> (např. <code>de.json</code>): anglický text je klíč, překlad jeho hodnota. <code>go run ./tools/i18n missing de</code> vypíše texty bez překladu; nepřeložené texty se zobrazují anglicky.</p>
 <h3>Světlý a tmavý motiv</h3><p>Konzole se řídí světlým nebo tmavým nastavením operačního systému. Tlačítko s měsícem vpravo nahoře (a na přihlašovací stránce) přepíná mezi světlým a tmavým; volba se pamatuje v tomto prohlížeči.</p>
 
@@ -65,9 +65,9 @@
 <p>Každá záloha vytvoří <i>snímek</i>: úplný, procházitelný obraz dat v daném okamžiku. Soubory se dělí na části proměnné velikosti a disky na bloky a každá část se uloží jen jednou, takže druhá a další zálohy nahrávají jen to, co se změnilo — a přesto lze každý snímek obnovit samostatně. Žádný „řetězec úplná/přírůstková“ se nespravuje.</p>
 <h3>Repozitáře</h3>
 <p>Každý agent zapisuje do vlastního <i>repozitáře</i> pod umístěním cíle úložiště (<code>&lt;location&gt;/&lt;hostname&gt;_&lt;id&gt;</code>). Repozitář je soběstačný: s umístěním, přihlašovacími údaji k úložišti a klíčem pro obnovení jej lze obnovit, i když konzole už neexistuje.</p>
-<p>Zálohy Microsoft 365 se ukládají podle tenantu (<code>m365-&lt;tenant&gt;</code>) a zálohy VMware ESXi podle hostitele, takže agenta, který je čte, lze vyměnit bez začínání od začátku.</p>
+<p>Zálohy Microsoft 365 se ukládají podle tenantu (<code>m365-&lt;tenant&gt;</code>) a zálohy VMware ESXi podle hostitele, takže agenta, který je čte, lze vyměnit bez začínání od začátku. VM failover clusteru Hyper-V mají jeden repozitář na cluster (<code>hvcluster-&lt;cluster&gt;</code>), takže VM si při přesunu na jiný uzel zachová historii.</p>
 <h3>Uchovávání</h3>
-<p>Každá úloha uchovává určitý počet nedávných, denních, týdenních a měsíčních záloh. Starší snímky se po každém běhu odstraní a uvolní se místo, které zabíraly.</p>
+<p>Každá úloha uchovává určitý počet nedávných, denních, týdenních, měsíčních a ročních záloh. Starší snímky se po každém běhu odstraní a uvolní se místo, které zabíraly.</p>
 <h3>Co BackupZit kontroluje za vás</h3>
 <ul>
   <li><b>Testy obnovy</b> — nejnovější záloha každé úlohy se jednou týdně částečně obnoví a ověří (<a href="/docs/restore">Obnova</a>).</li>
@@ -78,6 +78,6 @@
 </ul>
 
 <h2>Licence a podpora</h2>
-<p>BackupZit je svobodný software pod licencí <b>GNU Affero General Public License v3</b>: můžete jej instalovat a používat bez placení, na libovolném počtu počítačů. Komerční podporu nabízí MaxZit. BackupZit obsahuje open-source komponenty pod jejich vlastními licencemi (MIT, BSD, Apache 2.0, ISC, MPL 2.0, zlib); jejich texty se instalují s každým balíčkem jako <code>THIRD_PARTY_LICENSES.txt</code> (<code>/usr/share/doc/backupzit-*/</code> v Linuxu, složka programu agenta ve Windows).</p>
+<p>BackupZit je svobodný software pod licencí <b>GNU Affero General Public License v3</b>: můžete jej instalovat a používat bez placení, na libovolném počtu počítačů. Komerční podporu nabízí MaxZit. BackupZit obsahuje open-source komponenty pod jejich vlastními licencemi (MIT, BSD, Apache 2.0, ISC, MPL 2.0, zlib); jejich texty se instalují s každým balíčkem jako <code>THIRD_PARTY_LICENSES.txt</code> (<code>/usr/share/doc/backupzit-*/</code> v Linuxu, složka programu agenta ve Windows, <code>/Library/BackupZit/</code> v macOS).</p>
 {{template "docpager" .}}
 </article></div>{{end}}

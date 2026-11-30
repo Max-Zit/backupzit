@@ -6,9 +6,9 @@
 <table>
   <tr><th>Permission</th><th>Administrator</th><th>Backup operator</th><th>Restore operator</th><th>Viewer</th></tr>
   <tr><td>View dashboard, activity, calendar, reports, documentation</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
-  <tr><td>Start, stop and cancel backups (Run backup now, Stop run, Cancel all queued and running)</td><td>✓</td><td>✓</td><td>✓</td><td>—</td></tr>
-  <tr><td>Restore files, disks, Linux systems and VMs; browse and download files in images and VM backups</td><td>✓</td><td>✓</td><td>✓</td><td>—</td></tr>
-  <tr><td>Create, change and delete jobs; scheduled reports</td><td>✓</td><td>✓</td><td>—</td><td>—</td></tr>
+  <tr><td>Start, stop and cancel backups (Run backup now, Stop run, Cancel all queued and running); starting restore tests and data checks (Test restore, Check data)</td><td>✓</td><td>✓</td><td>✓</td><td>—</td></tr>
+  <tr><td>Restore files, disks, Linux systems and VMs; browse and download files in images and VM backups; starting a Proxmox replica (Start replica)</td><td>✓</td><td>✓</td><td>✓</td><td>—</td></tr>
+  <tr><td>Create, change and delete jobs; repairs after a data check, resuming retention (Reviewed — resume retention); scheduled reports and Email this report</td><td>✓</td><td>✓</td><td>—</td><td>—</td></tr>
   <tr><td>Update and remove agents</td><td>✓</td><td>✓</td><td>—</td><td>—</td></tr>
   <tr><td>Storage targets, credentials and recovery keys; adding agents and VMware proxies, recovery codes, accepting a changed VMware certificate (an agent receives the storage credentials and recovery key of its jobs)</td><td>✓</td><td>—</td><td>—</td><td>—</td></tr>
   <tr><td>Settings (email, sessions, LDAP, certificate, updates, console backup)</td><td>✓</td><td>—</td><td>—</td><td>—</td></tr>
@@ -19,7 +19,7 @@
 
 <h2>Local users</h2>
 <p>Under <a href="/users">Users</a> → <i>New local user</i> enter a username, role and a password of at least 10 characters. On the user's page you can change the role, disable the account (open sessions end immediately), set a new password or delete the user. Setting a new password signs the user out everywhere and revokes their API tokens. Your own password is changed under My account, which asks for the current one. Creating a user and setting another user's password first ask for your own password (or your current two-factor code; single sign-on users: a sign-in less than 10 minutes ago), so that a stolen session cannot make an account whose password it knows.</p>
-<p>Every user can change their own password under <a href="/account">My account</a> (click your name at the top right).</p>
+<p>Local users change their own password under <a href="/account">My account</a> (click your name at the top right). Directory (LDAP) users change it in the directory, single sign-on users at their identity provider.</p>
 <div class="callout"><p>At least one enabled <b>local administrator</b> always remains, so you can sign in even when the directory is unreachable. You cannot demote, disable or delete yourself.</p></div>
 
 <h2>Sign-in with Active Directory / LDAP</h2>
@@ -36,7 +36,7 @@
 <p>Directory users appear in the user list after their first sign-in. Their name, email and role are updated from the directory at every sign-in. To block a directory user immediately, disable the account in BackupZit (or in the directory).</p>
 
 <h2 id="sso">Single sign-on (SAML, OpenID Connect)</h2>
-<p>With single sign-on, users click <b>Sign in with …</b> on the sign-in page and sign in at your identity provider — Microsoft Entra ID (Azure AD), Okta, Google Workspace, Keycloak, ADFS or any other SAML 2.0 or OpenID Connect provider. Set it up under <b>Settings → Single sign-on</b>:</p>
+<p>With single sign-on, users click <b>Sign in with …</b> on the sign-in page and sign in at your identity provider — Microsoft Entra ID (Azure AD), Okta, Google Workspace, Keycloak, ADFS or any other SAML 2.0 or OpenID Connect provider. <b>Button text</b> in the settings names the button, e.g. <i>Microsoft 365</i>; empty shows <i>Single sign-on</i>. Set it up under <b>Settings → Single sign-on</b>:</p>
 <ol>
   <li>Choose <b>OpenID Connect</b> (recommended where available) or <b>SAML 2.0</b>.</li>
   <li><b>OpenID Connect:</b> register a web application at the identity provider with the redirect URI shown on the settings page (<code>https://&lt;console&gt;/login/sso/callback</code>), and enter its issuer, client ID and client secret. Let the provider put the user's groups into a <code>groups</code> claim (Entra ID: <i>Token configuration → Add groups claim</i>, which sends group IDs; Keycloak: a <i>Group Membership</i> mapper; Okta: a groups claim).</li>
@@ -61,15 +61,15 @@
 <p>Optional and off by default. Turn it on under <a href="/settings/security#four-eyes">Settings → Sign-in &amp; security → Four-eyes approval</a>; it needs at least two enabled administrators. Then these changes only take effect when a <b>second user</b> approves them:</p>
 <table>
   <tr><th>Change</th><th>Who can approve</th></tr>
-  <tr><td>Deleting or disabling a backup job, shortening a job's retention (any rule lower than before, or rules where everything was kept), resuming retention after a suspicious backup, a repair that also removes the backups that need lost data</td><td>Users who may manage jobs</td></tr>
-  <tr><td>Editing a job, or a job for several agents, so that it protects less: a schedule that runs less (after another job or by hand), a folder, VM, database or user removed, "all" replaced by a selection, more exclusions. Only these settings wait and the request names them; the rest of the edit is saved at once. A request is not carried out when the job was changed again meanwhile</td><td>Users who may manage jobs</td></tr>
+  <tr><td>Deleting or disabling a backup job or a job for several agents, shortening a job's retention (any rule lower than before, or rules where everything was kept), resuming retention after a suspicious backup, a repair that also removes the backups that need lost data, removing from the console the backups that a data check found missing from immutable storage</td><td>Users who may manage jobs</td></tr>
+  <tr><td>Editing a job, or a job for several agents, so that it protects less: a schedule that runs less (after another job or by hand), a folder, VM, database or user removed, "all" replaced by a selection, more exclusions, more disks left out of All disks, agents left out of a job for several agents. For a job of one agent only these settings wait and the request names them; the rest of the edit, e.g. the VSS mode or the agent that copies, is saved at once. An edit of a job for several agents waits as a whole. A request is not carried out when the job was changed again meanwhile</td><td>Users who may manage jobs</td></tr>
   <tr><td>Removing an agent or an ESXi host</td><td>Users who may manage agents</td></tr>
-  <tr><td>Removing a storage target</td><td>Users who may manage storage</td></tr>
+  <tr><td>Removing a storage target; deleting the restore points of a VM (Storage → VM backups)</td><td>Users who may manage storage</td></tr>
   <tr><td>Deleting a user; creating a user who can approve (Administrator or Backup operator); giving a user a role with more rights, or enabling such a user again; resetting the password or the two-factor sign-in of such a user</td><td>Administrators</td></tr>
   <tr><td>Changing LDAP sign-in or single sign-on (they decide the roles of directory users)</td><td>Administrators</td></tr>
   <tr><td>Turning four-eyes approval off</td><td>Administrators</td></tr>
 </table>
-<p>The request appears under <a href="/approvals">Approvals</a> (with a counter in the menu and on the dashboard) and the notification recipients get an email. Any other user with the right permission approves or rejects it; the requester can only cancel it. An approved change is carried out at once. Requests expire after 7 days. When a job is edited with a shorter retention, its other changes are saved immediately and only the retention waits. Requests, approvals, rejections and their users are in the audit log.</p>
+<p>The request appears under <a href="/approvals">Approvals</a> (with a counter in the menu and on the dashboard) and the notification recipients get an email. Any other user with the right permission approves or rejects it; the requester can only cancel it. An approved change is carried out at once. Requests expire after 7 days. Approving a request that deletes backups asks the approver for their password or two-factor code, like the requester. Requests, approvals, rejections and their users are in the audit log.</p>
 <p><b>Only accounts that existed before a request can decide it.</b> Together with the approval of new approvers, password resets and directory settings, this keeps a single administrator from getting a second approver alone — for example by creating a second administrator account, by setting another administrator's password, or by mapping a directory group to the Administrator role. While the option is on, the last two enabled administrators cannot be deleted, disabled or given a lower role, so requests can always be decided. Passwords in requests are stored only as hashes, and LDAP and single sign-on settings encrypted with the console's secrets key. Group memberships in the directory itself (Active Directory, Entra ID) are outside the console; protect those administrator groups there.</p>
 <p>This protects against a single stolen or misused account removing the configuration or letting retention delete the backups. It does not replace immutable storage: for that, see <a href="/docs/ransomware">Ransomware protection</a>.</p>
 

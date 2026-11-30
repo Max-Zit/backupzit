@@ -20,6 +20,8 @@ func ListDisks() ([]Disk, error) { return nil, ErrUnsupported }
 type BackupOptions struct {
 	Disk       int
 	Partitions []int
+	Exclude    []DiskKey
+	Notes      func(string)
 	VSS        bool
 	VSSTimeout time.Duration
 	Hostname   string

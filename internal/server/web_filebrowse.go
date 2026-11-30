@@ -202,7 +202,7 @@ func (s *Server) handleFileBrowse(w http.ResponseWriter, r *http.Request, user s
 		s.serverError(w, aerr)
 		return
 	}
-	data["Agents"] = agents
+	data["Agents"], data["RestoreAgent"] = agents, s.store.restoreAgent(r.Context(), run)
 	s.render(w, r, "filebrowse", pd)
 }
 

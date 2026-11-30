@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -273,6 +274,9 @@ type Agent struct {
 	LogPath string
 	// cancels stops a running run when the console cancels it.
 	cancels map[int64]context.CancelFunc
+	// userCancelled are the runs among them that a user cancelled (not the
+	// job's time limit), for the log's "run finished" line.
+	userCancelled map[int64]bool
 	// inventoryAt is when the disk inventory was last sent.
 	inventoryAt time.Time
 	// relaying is true while the agent reads storage for the console (relay.go).
@@ -372,15 +376,7 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 		a.mu.Unlock()
 		a.pollSoon()
 	}
-	for _, id := range resp.Cancel {
-		a.mu.Lock()
-		stop := a.cancels[id]
-		a.mu.Unlock()
-		if stop != nil {
-			a.log.Info("run cancelled in the console", "run", id)
-			stop()
-		}
-	}
+	a.cancelRuns(resp.Cancel, resp.CancelledByUser)
 	if resp.Run != nil {
 		a.mu.Lock()
 		a.running++
@@ -411,6 +407,27 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 		iv = 30 * time.Second
 	}
 	return iv, nil
+}
+
+// cancelRuns stops the running runs the console lists, remembering which a
+// user cancelled (byUser; the others are over their job's time limit, and
+// a console before 0.64 tells none).
+func (a *Agent) cancelRuns(ids, byUser []int64) {
+	for _, id := range ids {
+		a.mu.Lock()
+		stop := a.cancels[id]
+		if stop != nil && slices.Contains(byUser, id) {
+			if a.userCancelled == nil {
+				a.userCancelled = map[int64]bool{}
+			}
+			a.userCancelled[id] = true
+		}
+		a.mu.Unlock()
+		if stop != nil {
+			a.log.Info("run cancelled in the console", "run", id)
+			stop()
+		}
+	}
 }
 
 // Wait blocks until running work has finished.
@@ -465,6 +482,7 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 	defer func() {
 		a.mu.Lock()
 		delete(a.cancels, run.ID)
+		delete(a.userCancelled, run.ID)
 		a.mu.Unlock()
 	}()
 	var res api.RunResult
@@ -582,7 +600,23 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 	if res.Status == api.StatusFailed && parent.Err() != nil && strings.Contains(res.Message, context.Canceled.Error()) {
 		res.Message = agentStoppedMessage
 	}
-	a.log.Info("run finished", "run", run.ID, "status", res.Status, "message", res.Message, "errors", len(res.Errors))
+	logStatus := res.Status
+	a.mu.Lock()
+	byUser := a.userCancelled[run.ID]
+	a.mu.Unlock()
+	if res.Status == api.StatusFailed && ctx.Err() != nil && parent.Err() == nil && byUser {
+		// Cancelled by a user in the console, which shows it so (#86). The
+		// result stays failed: the console sets cancelled itself, older
+		// consoles included. A stop for the job's time limit stays failed,
+		// as in the console.
+		logStatus = api.StatusCancelled
+	}
+	a.log.Info("run finished", "run", run.ID, "status", logStatus, "message", res.Message, "errors", len(res.Errors))
+	// The errors of the run, as many as the console gets: a warning such as
+	// a VM's checkpoint was in the console but not in the log (#86).
+	for _, e := range trimResult(res).Errors {
+		a.log.Warn("run error", "run", run.ID, "error", e)
+	}
 	a.runFinished(run.ID, res)
 	a.report(parent, run, res, after)
 }
@@ -768,7 +802,7 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 	}
 	if run.NAS != nil {
 		return a.withNAS(ctx, run, false, func(paths []string) api.RunResult {
-			return a.backupPaths(ctx, run, paths, false, "")
+			return a.backupPaths(ctx, run, paths, false, false, "")
 		})
 	}
 	// {users} and wildcards become the folders that exist now, so new users
@@ -781,12 +815,31 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 	if len(paths) == 0 {
 		return api.RunResult{Status: api.StatusFailed, Message: "Nothing to back up: no folder or file matches " + strings.Join(unmatched, ", ")}
 	}
-	return a.backupPaths(ctx, run, a.withPVEConfigCopy(paths), a.VSS, note)
+	useVSS, required := vssChoice(run.VSSMode, a.VSS, runtime.GOOS)
+	return a.backupPaths(ctx, run, a.withPVEConfigCopy(paths), useVSS, required, note)
+}
+
+// vssChoice applies the job's VSS mode (#90) to files backups on Windows:
+// "required" fails the backup when a source cannot be read from a
+// snapshot, "disabled" reads every file live, without a warning. Elsewhere
+// (the APFS snapshot of macOS) and for "" the agent's default stays.
+func vssChoice(mode string, def bool, goos string) (useVSS, required bool) {
+	if goos != "windows" {
+		return def, false
+	}
+	switch mode {
+	case api.VSSDisabled:
+		return false, false
+	case api.VSSRequired:
+		return true, true
+	}
+	return def, false
 }
 
 // backupPaths backs up local paths (or those of a mounted NAS share). note
-// is added to the message of the result.
-func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, useVSS bool, note string) api.RunResult {
+// is added to the message of the result. vssRequired fails the backup when
+// a source cannot be read from a snapshot.
+func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, useVSS, vssRequired bool, note string) api.RunResult {
 	r, closeRepo, err := a.openRepo(ctx, run.Repository, true)
 	if err != nil {
 		return failed(fmt.Errorf("open repository: %w", err))
@@ -799,12 +852,13 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 	defer lock.Unlock()
 	var warns []string
 	sn, err := archiver.Run(ctx, r, archiver.Options{
-		Paths:    paths,
-		Excludes: run.Excludes,
-		Version:  a.version,
-		Tags:     []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)},
-		VSS:      useVSS,
-		Progress: func(_ string, s *repo.SnapshotStats) { a.progressScanned(ctx, s.BytesRead, 0, s.Files, s.Bytes) },
+		Paths:       paths,
+		Excludes:    run.Excludes,
+		Version:     a.version,
+		Tags:        []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)},
+		VSS:         useVSS,
+		VSSRequired: vssRequired,
+		Progress:    func(_ string, s *repo.SnapshotStats) { a.progressScanned(ctx, s.BytesRead, 0, s.Files, s.Bytes) },
 		Warn: func(msg string) {
 			a.log.Warn("backup", "run", run.ID, "msg", msg)
 			warns = append(warns, msg)

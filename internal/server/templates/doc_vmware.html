@@ -84,12 +84,12 @@
 <p id="leftovers"><b>Snapshots that stay behind.</b> The proxy records every snapshot and temporary disk copy before it creates it, and drops the record only once it sees the object gone: after the removal it lists the VM's snapshots again, tries up to three times over about ten minutes, signs in again when the vSphere session has ended (also before each VM, so one lost session does not fail the VMs after it), and consolidates the disks when vSphere reports that they need it; a VM without snapshots whose disks still need consolidation from an earlier removal is consolidated before its next backup. If the agent stops in the middle (crash, power loss) or a removal keeps failing, the record stays:</p>
 <ul>
   <li>The console queues a clean-up run on the proxy (only the proxy has the host's credentials), and the proxy also removes such leftovers after each backup of the connection. VMs a backup or restore of the proxy works on are left alone. A record that an agent reports for a connection it is not a proxy of (for example a former proxy) is listed without a clean-up run; the snapshot then shows up from the VM list, as described below.</li>
-  <li>The dashboard lists every leftover under <i>Attention</i> (VM, since when, why) with <b>Remove now</b>, and a notification (email, chat) goes out once per leftover that stays.</li>
+  <li>The dashboard lists every leftover under <i>Needs attention</i> (VM, since when, why) with <b>Remove now</b>, and a notification (email, chat) goes out once per leftover that stays.</li>
   <li>The console also looks for <code>backupzit_…</code> snapshots older than six hours in the VM list it refreshes every 10 minutes, while no backup of the connection runs, so leftovers of older agents show up too. Only snapshots named <code>backupzit_…</code> are ever removed; the VM's own snapshots are never touched. A record of a VM that is missing from the VM list (its datastore is down, it was moved to another host) stays on the proxy for seven days, so its snapshot is still removed when the VM comes back (agents 0.63 and newer).</li>
 </ul>
 
 <h2>Restoring a VM</h2>
-<p>Use the <a href="/restore">restore wizard</a> (<i>Whole virtual machine</i>) or the backup's page in Activity. Choose:</p>
+<p>Use the <a href="/restore">restore wizard</a> (<i>Whole VM or container</i>) or the backup's page in Activity. Choose:</p>
 <ul>
   <li><b>As a new VM next to the original:</b> a copy with a new name, UUID and MAC addresses. The default name is the original's plus <code>-restored-</code> and the date. Guest network settings tied to the old MAC addresses, such as netplan <code>match: macaddress</code> in cloud images, do not apply to the copy.</li>
   <li><b>In place of the original VM:</b> with <i>turn it off and replace its disks</i>, BackupZit:
@@ -114,14 +114,14 @@
 <p>The agent answers NFS on port 2049 (and registers it with the machine's rpcbind on port 111, or answers port 111 itself) only for the ESXi host's address; open these ports from the host to the agent if a firewall is in between. When the last instant VM is finished or discarded, the datastore is removed and the NFS server stops.</p>
 
 <h3>Single files</h3>
-<p><b>Browse files</b> on the backup's page (or <i>Files from a virtual machine</i> in the restore wizard) opens the VM's disks. You can browse NTFS, ext2/3/4, XFS and btrfs, also on LVM, and download files or restore them to any agent.</p>
+<p><b>Browse files</b> on the backup's page (or <i>Files from a VM or container</i> in the restore wizard) opens the VM's disks. You can browse NTFS, ext2/3/4, XFS and btrfs, also on LVM, and download files or restore them to any agent.</p>
 
 <h2>Command line</h2>
 <p>These commands run on any agent. Set the ESXi password in <code>BACKUPZIT_VMWARE_PASSWORD</code>:</p>
 <pre>backupzit-agent vmware list    --host 192.168.1.20 [--user root]
-backupzit-agent vmware backup  --host … --repo … [--vmid N,N]
+backupzit-agent vmware backup  --host … --repo … [--vmid N,N] [--hot-add]
 backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NAME] [--datastore DS] [--overwrite] [--start] SNAPSHOT|latest</pre>
-<p><code>vmware list</code> shows the host's certificate and SSH key fingerprints. Pass them with <code>--thumbprint</code> and <code>--ssh-host-key</code> to pin them on the command line too.</p>
+<p><code>vmware list</code> shows the host's certificate and SSH key fingerprints. Pass them with <code>--thumbprint</code> and <code>--ssh-host-key</code> to pin them on the command line too. With <code>--hot-add</code>, <code>vmware backup</code> reads the disks of running VMs through this agent's own VM instead of copying them on the datastore (see <a href="#hot-add">Hot-add</a>).</p>
 
 <h2>Not yet included</h2>
 <ul>

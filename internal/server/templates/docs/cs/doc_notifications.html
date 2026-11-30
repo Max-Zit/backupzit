@@ -15,23 +15,25 @@
 <p>Nastavení ověříte tlačítkem <b>Odeslat testovací e-mail</b>; potom klikněte na <b>Uložit</b> (test je neuloží). E-maily, zprávy do chatu a sestavy se píší v jazyce zvoleném ve stejném formuláři (výchozí je jazyk konzole při uložení).</p>
 
 <h2>Co se odesílá</h2>
+<p>Ve formuláři jsou to políčka v části <i>Poslat e-mail, když záloha nebo obnova</i> a <i>Denní zpráva v</i>:</p>
 <ul>
-  <li><b>Chyby</b> (doporučeno) — jeden e-mail za každý neúspěšný běh s důvodem: zálohy, kopie, obnovy a neúspěšné <b>testy obnovy</b>. S touto volbou dostanete také upozornění <b>SUSPICIOUS</b>, když záloha vypadá jako ransomware nebo hromadné mazání.</li>
-  <li><b>Varování</b> — běhy, ve kterých nešlo přečíst některé soubory.</li>
-  <li><b>Úspěchy</b> — každý úspěšný běh (obvykle příliš mnoho; lepší je denní zpráva).</li>
-  <li><b>Denní zpráva</b> — ve zvolenou hodinu: běhy za posledních 24 hodin, problémy a agenti offline. Předmět končí na <i>OK</i>, <i>WARNINGS</i> nebo <i>ATTENTION</i> (např. <code>[BackupZit] Daily report 2026-11-17: OK</code>), takže je pravidla pošty mohou třídit.</li>
+  <li><b>Chyby</b> (<i>selže</i>, doporučeno) — jeden e-mail za každý neúspěšný běh s důvodem: zálohy, kopie, obnovy a neúspěšné <b>testy obnovy</b>. S touto volbou dostanete také upozornění <b>SUSPICIOUS</b>, když záloha vypadá jako ransomware nebo hromadné mazání.</li>
+  <li><b>Varování</b> (<i>skončí s varováními</i>) — běhy, ve kterých nešlo přečíst některé soubory.</li>
+  <li><b>Úspěchy</b> (<i>uspěje</i>) — každý úspěšný běh (obvykle příliš mnoho; lepší je denní zpráva).</li>
+  <li><b>Denní zpráva</b> — ve zvolenou hodinu: běhy za posledních 24 hodin, problémy a chybějící agenti (viz <a href="/docs/agents#missing">Agenti</a>). Předmět končí na <i>OK</i>, <i>WARNINGS</i> nebo <i>ATTENTION</i> (např. <code>[BackupZit] Daily report 2026-11-17: OK</code>), takže je pravidla pošty mohou třídit.</li>
 </ul>
-<p>Při zapnutých <b>Chybách</b> se ohlásí i úloha, která nedodrží svůj cíl bodu obnovy (RPO) — jednou a znovu až poté, co ho mezitím dodržela. Běhy zastavené uživatelem (stav <i>zrušeno</i>) neposílají e-mail o selhání; běh zastavený časovým limitem ano.</p>
+<p>Při zapnutých <b>Chybách</b> se ohlásí i úloha, která nedodrží svůj cíl bodu obnovy (RPO) — jednou a znovu až poté, co ho mezitím dodržela. Běhy zastavené uživatelem (stav <i>zrušeno</i>) neposílají e-mail o selhání; běh zastavený časovým limitem ano. Snímek, kontrolní bod, dočasná kopie disku nebo zámek zálohy, které záloha zanechala na hypervisoru (viz <a href="/docs/troubleshooting#leftovers">Řešení problémů</a>), se ohlásí jednou, pokud zůstanou (hodinu, nebo hned, když jejich odstranění selhalo): e-mailem při zapnutých <b>Chybách</b> nebo <b>Varováních</b> a do kanálů chatu s chybami nebo varováními.</p>
 <h3 id="mail-filters">Jeden e-mail na úlohu a poštovní filtry</h3>
 <p>Zapněte také <b>Úspěchy</b>, abyste dostávali jeden e-mail za každé dokončené spuštění každé úlohy, s úlohou a počítačem v předmětu, místo pouze denního přehledu. Pro jeden přehled na úlohu vytvořte pro tu úlohu <a href="/docs/monitoring">plánovaný report</a>. Předmět je psaný v jazyce e-mailů, proto pro poštovní pravidla nese každý e-mail o spuštění také hlavičky, které se s jazykem nemění: <code>X-BackupZit-Status</code> (<code>success</code>, <code>warning</code> nebo <code>failed</code>), <code>X-BackupZit-Job</code>, <code>X-BackupZit-Agent</code> (název zobrazený v konzoli), <code>X-BackupZit-Host</code> (název hostitele hlášený počítačem), <code>X-BackupZit-Kind</code> a <code>X-BackupZit-Run</code>. Záloha, která vypadá jako ransomware, nese navíc <code>X-BackupZit-Suspicious: yes</code> — nedovolte, aby ji pravidla odkládající úspěšná spuštění skryla.</p>
 <p>Nezávisle na těchto volbách dostanou příjemci oznámení e-mail také, když:</p>
 <ul>
   <li>změna čeká na schválení druhým uživatelem (princip čtyř očí);</li>
   <li>dva počítače používají jednu registraci agenta;</li>
+  <li>agent na Macu přišel o plný přístup k disku;</li>
   <li>byl změněn protokol auditu;</li>
   <li>selhala záloha samotné konzole;</li>
-  <li>selhalo obnovení certifikátu HTTPS pro prohlížeče nebo nahraný certifikát vyprší do 21 dnů;</li>
-  <li>je k dispozici nová verze BackupZit (lze vypnout v Nastavení → Aktualizace) nebo selhala aktualizace konzole;</li>
+  <li>selhalo obnovení certifikátu HTTPS pro prohlížeče nebo nahraný certifikát vyprší do 21 dnů (každých 12 hodin a po každém restartu konzole, dokud není nahrazen);</li>
+  <li>je k dispozici nová verze BackupZit, jednou pro každou verzi (lze vypnout v Nastavení → Aktualizace) nebo selhala aktualizace konzole;</li>
   <li>byla zablokována adresa po příliš mnoha neúspěšných přihlášeních (lze vypnout v ochraně proti útokům hrubou silou).</li>
 </ul>
 <p>Pro týdenní nebo měsíční souhrny použijte <a href="/docs/monitoring">plánované přehledy</a>; odesílají se se stejným nastavením pošty a mají vlastní příjemce. Předměty začínají <code>[BackupZit]</code>, takže je pravidla pošty mohou třídit. Heslo SMTP se ukládá šifrovaně. Odkazy v e-mailech, zprávách do chatu a sestavách vedou na konzoli na adrese, kterou ji otevíráte v prohlížeči (nebo na adrese nastavené přes <code>--public-url</code>).</p>
@@ -52,6 +54,6 @@
  "bytes_read": 12884901888, "bytes_stored": 1073741824, "snapshot": "9f3c2a1b",
  "url": "https://backup.example/runs/412"}</pre>
 <p><code>duration_s</code> je doba běhu v sekundách. U záloh jsou <code>files</code> a <code>bytes</code> velikost zálohovaných dat, <code>bytes_read</code> kolik se z nich přečetlo a <code>bytes_stored</code> kolik se nahrálo na úložiště; <code>snapshot</code> je ID nové zálohy.</p>
-<p>Úloha, která nedodrží svůj cíl bodu obnovy, odešle <code>{"event": "rpo.missed", "job_id", "job", "agent", "rpo_hours", "last_good_backup", "url"}</code>; prázdná pole (například <code>suspicious</code> nebo úloha u běhu bez úlohy) se vynechají. URL pro Slack a Teams musí používat https://. Zprávy se odesílají jednou za běh, i když je e-mail vypnutý. Kanál, který selže (špatná URL, nedostupná služba), se zapíše do protokolu konzole a nezdržuje ostatní. URL webhooků se ukládají šifrovaně. Plánovaná záloha přeskočená proto, že předchozí běh úlohy stále probíhá, nebo nespuštěná v okně zálohování úlohy odešle jedno upozornění na úlohu (e-mail s upozorněními na chyby a <code>{"event": "schedule.skipped"}</code> nebo <code>"schedule.window_missed"</code> s <code>"job_id", "job", "agent", "count", "since"</code>) a další až poté, co se úloha mezitím úspěšně zazálohovala. Běh kopie, který 30 minut nepřenese žádná data, přestože jeho agent stále odpovídá, odešle jedno upozornění (e-mail s upozorněními na selhání a <code>{"event": "copy.stalled", "run_id", "job", "since"}</code>); běží dál.</p>
+<p>Úloha, která nedodrží svůj cíl bodu obnovy, odešle <code>{"event": "rpo.missed", "job_id", "job", "agent", "rpo_hours", "last_good_backup", "url"}</code>; prázdná pole (například <code>suspicious</code> nebo úloha u běhu bez úlohy) se vynechají. URL pro Slack a Teams musí používat https://. Zprávy se odesílají jednou za běh, i když je e-mail vypnutý. Kanál, který selže (špatná URL, nedostupná služba), se zapíše do protokolu konzole a nezdržuje ostatní. URL webhooků se ukládají šifrovaně. Plánovaná záloha přeskočená proto, že předchozí běh úlohy stále probíhá, nebo nespuštěná v okně zálohování úlohy odešle jedno upozornění na úlohu (e-mail s upozorněními na chyby a <code>{"event": "schedule.skipped"}</code> nebo <code>"schedule.window_missed"</code> s <code>"job_id", "job", "agent", "count", "since"</code>) a další až poté, co se úloha mezitím úspěšně zazálohovala. Běh kopie, který 30 minut nepřenese žádná data, přestože jeho agent stále odpovídá, odešle jedno upozornění (e-mail s upozorněními na selhání a <code>{"event": "copy.stalled", "run_id", "job", "since"}</code>); běží dál. Pozůstatek na hypervisoru pošle do kanálů s chybami nebo varováními <code>{"event": "leftover", "vm", "kind", "name", "agent", "host", "since", "url"}</code>.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

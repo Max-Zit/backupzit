@@ -10,10 +10,6 @@ import (
 	"os"
 )
 
-// systemLang is the display language; the program only says that it does
-// not run here, in English.
-func systemLang() string { return "en" }
-
 // main explains that the program needs Windows.
 func main() {
 	fmt.Fprintln(os.Stderr, "backupzit-recovery runs on Windows only; use backupzit-agent on this system")

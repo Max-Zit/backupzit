@@ -89,7 +89,7 @@
 </ul>
 
 <h2>Bir VM'yi geri yükleme</h2>
-<p><a href="/restore">Geri yükleme sihirbazını</a> (<i>Tüm sanal makine</i>) veya yedeğin Etkinlik'teki sayfasını kullanın. Şunları seçin:</p>
+<p><a href="/restore">Geri yükleme sihirbazını</a> (<i>Tüm VM veya kapsayıcı</i>) veya yedeğin Etkinlik'teki sayfasını kullanın. Şunları seçin:</p>
 <ul>
   <li><b>Orijinalin yanında yeni bir VM olarak:</b> yeni ad, UUID ve MAC adresleriyle bir kopya. Varsayılan ad, orijinalin adı artı <code>-restored-</code> ve tarihtir. Bulut görüntülerindeki netplan <code>match: macaddress</code> gibi eski MAC adreslerine bağlı konuk ağ ayarları kopya için geçerli olmaz.</li>
   <li><b>Orijinal VM'nin yerine:</b> <i>kapat ve disklerini değiştir</i> ile BackupZit:
@@ -114,14 +114,14 @@
 <p>Aracı, NFS'e 2049 numaralı bağlantı noktasında yalnızca ESXi ana bilgisayarının adresi için yanıt verir (ve bunu makinenin 111 numaralı bağlantı noktasındaki rpcbind'ine kaydeder ya da 111'i kendisi yanıtlar); arada bir güvenlik duvarı varsa bu bağlantı noktalarını ana bilgisayardan aracıya açın. Son anında VM tamamlandığında veya atıldığında datastore kaldırılır ve NFS sunucusu durur.</p>
 
 <h3>Tek tek dosyalar</h3>
-<p>Yedeğin sayfasındaki <b>Dosyalara göz at</b> (veya geri yükleme sihirbazındaki <i>Bir sanal makinedeki dosyalar</i>) VM'nin disklerini açar. NTFS, ext2/3/4, XFS ve btrfs'e, LVM üzerinde de göz atabilir, dosyaları indirebilir veya herhangi bir aracıya geri yükleyebilirsiniz.</p>
+<p>Yedeğin sayfasındaki <b>Dosyalara göz at</b> (veya geri yükleme sihirbazındaki <i>Bir VM veya kapsayıcıdan dosyalar</i>) VM'nin disklerini açar. NTFS, ext2/3/4, XFS ve btrfs'e, LVM üzerinde de göz atabilir, dosyaları indirebilir veya herhangi bir aracıya geri yükleyebilirsiniz.</p>
 
 <h2>Komut satırı</h2>
 <p>Bu komutlar herhangi bir aracıda çalışır. ESXi parolasını <code>BACKUPZIT_VMWARE_PASSWORD</code> içinde ayarlayın:</p>
 <pre>backupzit-agent vmware list    --host 192.168.1.20 [--user root]
-backupzit-agent vmware backup  --host … --repo … [--vmid N,N]
+backupzit-agent vmware backup  --host … --repo … [--vmid N,N] [--hot-add]
 backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NAME] [--datastore DS] [--overwrite] [--start] SNAPSHOT|latest</pre>
-<p><code>vmware list</code>, ana bilgisayarın sertifika ve SSH anahtarı parmak izlerini gösterir. Komut satırında da sabitlemek için bunları <code>--thumbprint</code> ve <code>--ssh-host-key</code> ile verin.</p>
+<p><code>vmware list</code>, ana bilgisayarın sertifika ve SSH anahtarı parmak izlerini gösterir. Komut satırında da sabitlemek için bunları <code>--thumbprint</code> ve <code>--ssh-host-key</code> ile verin. <code>--hot-add</code> ile <code>vmware backup</code>, çalışan VM'lerin disklerini datastore üzerinde kopyalamak yerine bu aracının kendi VM'i üzerinden okur (bkz. <a href="#hot-add">Hot-add</a>).</p>
 
 <h2>Henüz dahil olmayanlar</h2>
 <ul>

@@ -122,7 +122,7 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 	// (MaxRuns); agent updates and uninstalls wait until it is idle.
 	free := !req.Busy || (req.Parallel && req.Running < max(a.MaxRuns, 1) && !held)
 	if req.Busy {
-		resp.Cancel = s.store.cancelRequests(r.Context(), a.ID)
+		resp.Cancel, resp.CancelledByUser = s.store.cancelRequests(r.Context(), a.ID)
 	}
 	if !free && req.Parallel && !held {
 		// A check of a VMware host or a storage connection test takes
@@ -231,6 +231,9 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 		if err := s.addM365(ctx, run, ar); err != nil {
 			return nil, err
 		}
+		if err := s.addVSSMode(ctx, run, ar); err != nil {
+			return nil, err
+		}
 	case api.KindRestore:
 		ar.SnapshotID = run.SnapshotID
 		ar.RestoreTarget = run.RestoreTarget
@@ -249,6 +252,9 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 			if *run.ImageDisk == imaging.AllDisks {
 				if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && strings.Count(a.Version, ".") == 2 && update.Newer(minAllDisksVersion, a.Version) {
 					return nil, fmt.Errorf("the agent on %s (%s) cannot back up all disks yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, minAllDisksVersion)
+				}
+				if err := s.addImageExclude(ctx, run, ar); err != nil {
+					return nil, err
 				}
 			}
 		}
@@ -493,8 +499,63 @@ func remoteIP(r *http.Request) string {
 	return host
 }
 
+// addVSSMode passes a files job's VSS mode (#90) to a Windows agent. An
+// agent before 0.64 ignores it, reading with VSS and its fallback anyway:
+// such a run fails with what to do. The mode does not apply to Linux and
+// macOS agents (members of a job for all agents), which back up as before.
+func (s *Server) addVSSMode(ctx context.Context, run *Run, ar *api.Run) error {
+	if run.JobID == nil {
+		return nil
+	}
+	j, err := s.store.GetJob(ctx, *run.JobID)
+	if err != nil || j.Kind != JobFiles || j.Options.VSSMode == "" {
+		return nil
+	}
+	a, err := s.store.GetAgent(ctx, run.AgentID)
+	if err != nil || agentPlatform(a) != GroupWindows {
+		return nil
+	}
+	if agentOlder(a, minVSSModeVersion) {
+		what := "require VSS snapshots"
+		if j.Options.VSSMode == api.VSSDisabled {
+			what = "back up without VSS"
+		}
+		return fmt.Errorf("the agent on %s (%s) cannot %s yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, what, minVSSModeVersion)
+	}
+	ar.VSSMode = j.Options.VSSMode
+	return nil
+}
+
+// minVSSModeVersion is the first agent that honours a job's VSS mode.
+const minVSSModeVersion = "0.64.0"
+
 // minAllDisksVersion is the first agent that images all disks in one job.
 const minAllDisksVersion = "0.33.7"
+
+// addImageExclude adds the disks the All disks job of run leaves out
+// (#83), as the job has them now. An agent too old to leave disks out gets
+// no run: it would image them all.
+func (s *Server) addImageExclude(ctx context.Context, run *Run, ar *api.Run) error {
+	if run.JobID == nil {
+		return nil
+	}
+	j, err := s.store.GetJob(ctx, *run.JobID)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if len(j.Options.ImageExclude) == 0 {
+		return nil
+	}
+	if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && agentOlder(a, minImageExcludeVersion) {
+		return fmt.Errorf("the agent on %s (%s) cannot leave disks out of All disks yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, minImageExcludeVersion)
+	}
+	for _, k := range j.Options.ImageExclude {
+		ar.ImageExclude = append(ar.ImageExclude, api.DiskKey(k))
+	}
+	return nil
+}
 
 // minAppConsistentVersion is the first agent that honours AppConsistent;
 // older agents would quietly fall back to crash-consistent checkpoints.

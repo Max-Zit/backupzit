@@ -84,30 +84,40 @@ func Extract(ctx context.Context, fsys FS, paths []string, target string) (*Extr
 	}
 	defer tg.Close() //nolint:errcheck // the folder handle
 	var seen Visited
-	var walk func(e Entry, depth int) error
-	walk = func(e Entry, depth int) error {
+	var links []string // NTFS symbolic links and junctions, written as empty files or folders
+	// NTFS files get their attributes once the streams that may follow them
+	// are written: a read-only file refuses them.
+	var top []imaging.Written // selected files, whose attributes are set last
+	setAttrs := func(w imaging.Written) {
+		if err := w.SetAttrs(tg); err != nil {
+			st.Errors = append(st.Errors, fmt.Sprintf("%s: set the attributes: %v", w.Path, err))
+		}
+	}
+	// walk restores e; a file it wrote is returned (ok) for its attributes.
+	var walk func(e Entry, depth int) (w imaging.Written, ok bool, err error)
+	walk = func(e Entry, depth int) (imaging.Written, bool, error) {
 		if err := ctx.Err(); err != nil {
-			return err
+			return imaging.Written{}, false, err
 		}
 		if depth > MaxDepth {
 			st.Errors = append(st.Errors, fmt.Sprintf("%s: more than %d folders deep (damaged file system?), skipped", e.Path, MaxDepth))
-			return nil
+			return imaging.Written{}, false, nil
 		}
 		dst := filepath.Join(target, filepath.FromSlash(strings.TrimPrefix(e.Path, "/")))
 		if !Within(target, dst) {
 			st.Errors = append(st.Errors, fmt.Sprintf("%s: outside the restore folder, skipped", e.Path))
-			return nil
+			return imaging.Written{}, false, nil
 		}
 		// An ext4/XFS name with ':' would become a stream of another file on
 		// Windows; NTFS streams (e.Stream) are written as streams.
 		if runtime.GOOS == "windows" && !imaging.WindowsName(e.Path, e.Stream) {
 			st.Errors = append(st.Errors, imaging.ColonMessage(e.Path))
-			return nil
+			return imaging.Written{}, false, nil
 		}
 		if e.IsDir {
 			if !seen.Enter(e.ID) {
 				st.Errors = append(st.Errors, LoopMessage(e.Path))
-				return nil
+				return imaging.Written{}, false, nil
 			}
 			// A folder with permissions of its own is created private and
 			// gets them once its contents are written (MED 17).
@@ -117,7 +127,7 @@ func Extract(ctx context.Context, fsys FS, paths []string, target string) (*Extr
 			}
 			if err := mkdir(dst); err != nil {
 				st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
-				return nil
+				return imaging.Written{}, false, nil
 			}
 			// The folder's own permissions (e.g. /root or ~/.ssh stay
 			// private) once its contents are written: a read-only folder
@@ -125,27 +135,45 @@ func Extract(ctx context.Context, fsys FS, paths []string, target string) (*Extr
 			if e.Perm != 0 {
 				defer tg.Chmod(dst, e.Perm) //nolint:errcheck // as before: the files are written
 			}
+			if e.IsLink() {
+				links = append(links, e.Path)
+			}
 			st.Dirs++
 			children, err := fsys.List(e.Path)
 			if err != nil {
 				st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
-				return nil
+				return imaging.Written{}, false, nil
 			}
+			var files []imaging.Written
 			for _, c := range children {
-				if err := walk(c, depth+1); err != nil {
-					return err
+				w, ok, err := walk(c, depth+1)
+				if err != nil {
+					return imaging.Written{}, false, err
+				}
+				if ok {
+					files = append(files, w)
 				}
 			}
-			return nil
+			for _, w := range files {
+				setAttrs(w)
+			}
+			setAttrs(imaging.Written{Path: e.Path, Target: dst, Attrs: e.Attrs})
+			return imaging.Written{}, false, nil
 		}
-		n, err := extractFile(fsys, e, tg, dst)
+		n, key, err := extractFile(fsys, e, tg, dst)
 		if err != nil {
 			st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
-			return nil
+			return imaging.Written{}, false, nil
+		}
+		if e.IsLink() && e.Stream == "" {
+			links = append(links, e.Path)
 		}
 		st.Files++
 		st.Bytes += uint64(n) // #nosec G115 -- a value from a damaged disk that does not fit makes the following read fail
-		return nil
+		if e.Stream != "" {
+			return imaging.Written{}, false, nil // a stream has the attributes of its file
+		}
+		return imaging.Written{Path: e.Path, Target: dst, Attrs: e.Attrs, Key: key}, true, nil
 	}
 	for _, p := range paths {
 		e, err := fsys.Stat(p)
@@ -159,20 +187,33 @@ func Extract(ctx context.Context, fsys FS, paths []string, target string) (*Extr
 		// Per selected path: one selected inside another is copied again,
 		// as before, instead of being reported as a loop.
 		seen = Visited{}
-		if err := walk(e, 0); err != nil {
+		w, ok, err := walk(e, 0)
+		if err != nil {
 			return st, err
 		}
+		if ok {
+			top = append(top, w)
+		}
+	}
+	// Selected files after all selected streams, which may be theirs.
+	for _, w := range top {
+		setAttrs(w)
+	}
+	if len(links) > 0 {
+		st.Errors = append(st.Errors, imaging.LinksMessage(links))
 	}
 	return st, nil
 }
 
-func extractFile(fsys FS, e Entry, tg *imaging.Target, dst string) (int64, error) {
+// extractFile writes the file or stream e to dst and returns its size and,
+// for an NTFS file with attributes to set later, its imaging.FileKey.
+func extractFile(fsys FS, e Entry, tg *imaging.Target, dst string) (int64, imaging.FileKey, error) {
 	rd, _, err := fsys.ReadFile(e.Path)
 	if err != nil {
-		return 0, err
+		return 0, imaging.FileKey{}, err
 	}
 	if err := tg.Mkdir(filepath.Dir(dst)); err != nil {
-		return 0, err
+		return 0, imaging.FileKey{}, err
 	}
 	tmp := imaging.TempTarget(dst)
 	// Keep the file's permissions from the guest, so restored secrets
@@ -182,10 +223,12 @@ func extractFile(fsys FS, e Entry, tg *imaging.Target, dst string) (int64, error
 	if perm == 0 {
 		perm = 0o600
 	}
+	perm = imaging.ReadOnlyPerm(perm, e.Attrs) // NTFS read-only, outside Windows
 	f, err := tg.Create(tmp)
 	if err != nil {
-		return 0, err
+		return 0, imaging.FileKey{}, err
 	}
+	var key imaging.FileKey
 	n, err := copySparse(f, rd)
 	if err == nil && tmp != dst {
 		// Permissions and times through the file's own handle, before it
@@ -195,22 +238,25 @@ func extractFile(fsys FS, e Entry, tg *imaging.Target, dst string) (int64, error
 		if !e.ModTime.IsZero() {
 			_ = fsutil.SetTimes(f, e.ModTime)
 		}
+		if e.Attrs&imaging.DOSAttrs != 0 {
+			key = imaging.KeyOf(f)
+		}
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
 		_ = tg.Remove(tmp)
-		return n, err
+		return n, imaging.FileKey{}, err
 	}
 	if tmp == dst {
-		return n, nil // an NTFS stream on Windows, written in place
+		return n, imaging.FileKey{}, nil // an NTFS stream on Windows, written in place
 	}
 	if err := tg.Replace(tmp, dst); err != nil {
 		_ = tg.Remove(tmp)
-		return n, err
+		return n, imaging.FileKey{}, err
 	}
-	return n, nil
+	return n, key, nil
 }
 
 // sparseBlock is the unit copySparse looks at: a block of zeros is skipped

@@ -8,7 +8,7 @@
   <li><b>Servidor de banco de dados</b>: Microsoft SQL Server, PostgreSQL ou MySQL/MariaDB. Não pode ser alterado depois.</li>
   <li><b>Instância ou porta</b>: a instância do SQL Server (vazio para a instância padrão, por ex. <code>SQLEXPRESS</code>) ou a porta do PostgreSQL (vazio para 5432). O MySQL/MariaDB é acessado pelo socket local.</li>
   <li><b>Bancos de dados</b>: um nome por linha, ou vazio para todos os bancos de usuário — bancos criados depois são incluídos automaticamente.</li>
-  <li><b>Fazer backup dos logs a cada … minutos</b>: por ex. 15 — logs de transação (SQL Server), WAL arquivado (PostgreSQL) ou logs binários (MySQL). Deixe vazio se restaurar no horário de um backup completo for suficiente.</li>
+  <li><b>Fazer backup dos logs a cada … minutos</b>: de 5 a 1440, por ex. 15 — logs de transação (SQL Server), WAL arquivado (PostgreSQL) ou logs binários (MySQL). Deixe vazio se restaurar no horário de um backup completo for suficiente.</li>
   <li>O <b>agendamento</b> é o dos backups completos, por ex. diariamente às 22:00.</li>
 </ul>
 <p>Os backups são deduplicados — dados inalterados não são enviados de novo — e criptografados como qualquer backup. A retenção conta os backups completos; backups de log são mantidos enquanto existir o backup completo em que se baseiam. A página da execução lista o que cada backup contém. Se faltar um banco de dados em um backup completo (ele não existe mais, está offline ou não pôde ser exportado), a execução termina com um aviso e a retenção da tarefa não é aplicada, então os backups anteriores que o contêm são mantidos.</p>
@@ -50,7 +50,7 @@ expire_logs_days = 7</pre>
 </ul>
 
 <h2>Restauração</h2>
-<p>Abra uma execução de backup completo (ou use o <a href="/restore">assistente de restauração</a> → <i>Banco de dados</i>) e escolha o banco, a máquina onde restaurar (o mesmo servidor ou outro com o mesmo servidor de banco de dados) e:</p>
+<p>Abra uma execução de backup completo (ou use o <a href="/restore">assistente de restauração</a> → <i>Banco de dados</i>) e escolha o banco, a máquina onde restaurar (o mesmo servidor ou outro com o mesmo servidor de banco de dados), no SQL Server a <b>Instância</b> onde restaurar (vazio: a instância padrão) ou no PostgreSQL a <b>Porta</b> do servidor (vazio: 5432), ambas preenchidas com as da tarefa, e:</p>
 <ul>
   <li><b>Como novo banco de dados</b> chamado por ex. <code>sales_restored</code> — o original fica intacto e você pode copiar linhas de volta — ou <b>com o nome original</b>; marque <i>substituí-lo</i> para sobrescrever um banco existente (os usuários dele são desconectados antes).</li>
   <li><b>Estado</b>: o do backup completo; o estado mais recente (o backup completo e todo backup de log depois dele); ou um <b>momento específico</b> entre o backup completo e o backup de log utilizável mais recente, como a tabela mostra. Digite o horário como o console mostra, no fuso horário do servidor do console (veja <a href="/docs/install#setup-menu">Fuso horário</a>); o agente o converte para o fuso horário do servidor de banco de dados.</li>

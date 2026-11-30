@@ -393,6 +393,10 @@ type Agent struct {
 	// FullDiskAccess is the macOS permission as the agent reports it
 	// (granted, denied, unknown; "" for other systems and agents before 0.61).
 	FullDiskAccess string
+	// MissingAfter is how many minutes the agent may go without contact
+	// before it counts as missing (#84): 0 the default (15 minutes), -1
+	// never. See Missing.
+	MissingAfter int
 }
 
 // Disks decodes the reported disk inventory.
@@ -409,11 +413,11 @@ func (a Agent) Online() bool {
 	return a.LastSeen != nil && time.Since(*a.LastSeen) < 3*time.Minute
 }
 
-const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access`
+const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after`
 
 func scanAgent(r pgx.Row, extra ...any) (Agent, error) {
 	var a Agent
-	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess}, extra...)
+	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter}, extra...)
 	err := r.Scan(dest...)
 	return a, err
 }
@@ -612,7 +616,9 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 		if src.TargetID == j.TargetID {
 			return errors.New("the copy must go to a different storage target than the source job")
 		}
-		j.AgentID = src.AgentID
+		if err := s.setCopyAgent(ctx, j, src); err != nil {
+			return err
+		}
 		j.Paths, j.ImageDisk, j.ImagePartitions = []string{}, nil, nil
 	default:
 		return fmt.Errorf("unknown job kind %q", j.Kind)
@@ -657,6 +663,9 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 	if j.Kind != JobSQL {
 		j.Options.SQLInstance, j.Options.SQLSystem, j.Options.SQLLogMinutes = "", false, 0
 	}
+	if j.Kind != JobCopy {
+		j.Options.CopyAgentID = 0
+	}
 	if j.Kind != JobM365 {
 		j.Options.clearM365()
 	} else if min := m365MinVersion(j.Options); agentOlder(agent, min) {
@@ -696,6 +705,12 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 		if err := checkImageSelection(agent, *j.ImageDisk, j.ImagePartitions); err != nil {
 			return err
 		}
+	}
+	// Disks are left out of All disks only (#83).
+	if j.Kind != JobImage || j.ImageDisk == nil || *j.ImageDisk != imaging.AllDisks {
+		j.Options.ImageExclude = nil
+	} else if j.Options.ImageExclude, err = checkImageExclude(agent, j.Options.ImageExclude); err != nil {
+		return err
 	}
 	if _, err := s.GetTarget(ctx, j.TargetID); err != nil {
 		return errors.New("unknown storage target")
@@ -1077,6 +1092,10 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 	default:
 		return false, fmt.Errorf("invalid status %q", res.Status)
 	}
+	if res.SnapshotsListed {
+		// A data check of immutable storage: backups missing there fail it (#99).
+		s.compareCheckedSnapshots(ctx, agentID, runID, &res)
+	}
 	if res.Errors == nil {
 		res.Errors = []string{}
 	}
@@ -1134,6 +1153,14 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 			AND repo_url IS NOT DISTINCT FROM (SELECT repo_url FROM runs WHERE id=$2)
 			AND target_id IS NOT DISTINCT FROM (SELECT target_id FROM runs WHERE id=$2)`, res.Forgotten, runID); err != nil {
 			return failChained, err
+		}
+	}
+	// While retention is paused the job's backups get no retention rule:
+	// their message says so (before checkAnomaly, which may pause it now
+	// because of this very run). Only a note: it never fails the report.
+	if res.Status != api.StatusFailed && len(res.Forgotten) == 0 {
+		if err := s.noteRetentionHold(ctx, runID); err != nil {
+			slog.Warn("note paused retention", "run", runID, "err", err)
 		}
 	}
 	if a, err := s.checkAnomaly(ctx, runID); err == nil && a != "" {
