@@ -413,6 +413,16 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.Info("run finished", "run", id, "status", res.Status, "agent", a.Hostname)
+	if res.Status == api.StatusFailed && res.Message == api.AgentStoppedMessage {
+		// The agent stopped in the middle of the run (shutdown, reboot,
+		// service stop) and said so: the most common cut-off backup of a
+		// laptop. Repeat it like one the agent never finished (#91).
+		if rid, err := s.store.catchUpInterrupted(context.WithoutCancel(r.Context()), id, time.Now()); err != nil {
+			s.log.Error("queue the interrupted backup again", "run", id, "err", err)
+		} else if rid != 0 {
+			s.log.Info("interrupted backup queued again", "run", id, "new", rid)
+		}
+	}
 	if run, err := s.store.GetRun(r.Context(), id); err == nil && run.Kind == api.KindAgentUninstall {
 		s.agentUninstalled(context.WithoutCancel(r.Context()), a, id, res)
 		writeJSON(w, http.StatusOK, struct{}{})

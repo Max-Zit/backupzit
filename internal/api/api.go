@@ -452,6 +452,12 @@ const (
 	StatusCancelled = "cancelled"
 )
 
+// AgentStoppedMessage is the result of a run cut short because the agent
+// itself stopped (service stop, shutdown or reboot, e.g. Windows Update).
+// The console recognises it by this text (agents since 0.53.0 send it), to
+// repeat such a backup for a job that asks for it (#91).
+const AgentStoppedMessage = "The agent was stopped during the run (service stop, shutdown or reboot); the next run starts as scheduled"
+
 // NASShare is a network share backed up through an agent, without
 // software on the NAS.
 type NASShare struct {

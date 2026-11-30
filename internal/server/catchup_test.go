@@ -113,6 +113,43 @@ func TestInterruptedBackupIsRepeated(t *testing.T) {
 	if next := cutOff(id); next != nil {
 		t.Fatalf("repeated although the next backup is near: %+v", next)
 	}
+
+	// The agent itself stopped (shutdown, reboot, service stop) and reports
+	// the run as failed with its message (lab test of 0.64: the most common
+	// case was not repeated).
+	j.Schedule = server.Schedule{Kind: server.SchedManual}.Encode()
+	if err := e.store.UpdateJob(ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	stopped := func(id int64) *server.Run {
+		t.Helper()
+		if run := poll(); run == nil || run.ID != id {
+			t.Fatalf("the agent did not get run %d: %+v", id, run)
+		}
+		b, _ := json.Marshal(api.RunResult{Status: api.StatusFailed, Message: api.AgentStoppedMessage})
+		hr, _ := http.NewRequest("POST", fmt.Sprintf("%s%s%d/finish", e.ts.URL, api.PathRunsPrefix, id), bytes.NewReader(b))
+		hr.Header.Set("Authorization", "Bearer "+cfg.AgentUUID+":"+cfg.Secret)
+		resp, err := e.ts.Client().Do(hr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		runs, _ := e.store.ListRuns(ctx, server.RunFilter{JobID: jobID})
+		for i := range runs {
+			if runs[i].JobID != nil && *runs[i].JobID == jobID && runs[i].Status == api.StatusQueued {
+				return &runs[i]
+			}
+		}
+		return nil
+	}
+	id, _ = e.store.QueueBackup(ctx, jobID, "manual")
+	next = stopped(id)
+	if next == nil || next.Trigger != "catch-up" {
+		t.Fatalf("backup of a stopped agent not repeated: %+v", next)
+	}
+	if again := stopped(next.ID); again != nil {
+		t.Fatalf("repetition of a stopped agent repeated: %+v", again)
+	}
 }
 
 // #91: also a backup the agent forgot because it was restarted in the

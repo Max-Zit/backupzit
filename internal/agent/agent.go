@@ -1118,6 +1118,5 @@ func (a *Agent) indexProgress(location string) func(done, total int) {
 	}
 }
 
-// agentStoppedMessage is the result of a run cut short because the agent
-// itself stopped (service stop, shutdown or reboot, e.g. Windows Update).
-const agentStoppedMessage = "The agent was stopped during the run (service stop, shutdown or reboot); the next run starts as scheduled"
+// agentStoppedMessage: see api.AgentStoppedMessage.
+const agentStoppedMessage = api.AgentStoppedMessage
