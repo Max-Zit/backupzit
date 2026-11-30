@@ -77,6 +77,7 @@
       <p class="muted small">{{T "Scheduled and chained runs that could not start within the window (e.g. because the night's jobs took longer) are cancelled when it closes, so they do not start during working hours. Starting a job by hand ignores the window."}}</p>
     </fieldset>
     <label>{{T "Recovery point objective (RPO), hours"}} <small>{{T "the newest good backup should never be older; the dashboard and a notification tell you when it is. Empty or 0: no RPO. Example: 26 for a daily backup"}}</small><input type="number" name="rpo_hours" min="0" max="8760" value="{{if .J.Options.RPOHours}}{{.J.Options.RPOHours}}{{end}}" class="narrow"></label>
+    <label class="check"><input type="checkbox" name="catch_up" {{if .J.Options.CatchUp}}checked{{end}}> {{T "Repeat a backup that was cut off"}} <small>{{T "if the machine was shut down or the agent stopped during a backup, it is queued once more and starts as soon as the agent is back, unless the next scheduled backup is within an hour. A backup that is due while the agent is off always waits for it."}}</small></label>
     {{if or (not .Edit) .Windows}}{{$vm := .J.Options.VSSMode}}
     <fieldset class="sched" {{if not .Edit}}data-jobkind="files" data-winonly hidden{{end}}>
       <legend>{{T "VSS snapshot (Windows)"}}</legend>

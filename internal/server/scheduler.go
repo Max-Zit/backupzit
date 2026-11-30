@@ -87,6 +87,13 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
 	} else if len(ids) > 0 {
 		s.log.Warn("marked runs of unresponsive agents as failed", "count", len(ids))
 		s.chainAfter(ctx, ids)
+		for _, id := range ids {
+			if rid, err := s.store.catchUpInterrupted(ctx, id, now); err != nil {
+				s.log.Error("queue the interrupted backup again", "run", id, "err", err)
+			} else if rid != 0 {
+				s.log.Info("interrupted backup queued again", "run", id, "new", rid)
+			}
+		}
 	}
 	if ids, err := s.store.failStaleParts(ctx, time.Hour); err != nil {
 		s.log.Error("fail stale parts", "err", err)

@@ -119,3 +119,8 @@ func (s *Store) CreateSingleUseToken(ctx context.Context, ttl time.Duration) (st
 func (s *Store) AutoLeftoverCleanup(ctx context.Context, now time.Time) {
 	s.autoLeftoverCleanup(ctx, now)
 }
+
+// CatchUpInterrupted is catchUpInterrupted for tests.
+func (s *Store) CatchUpInterrupted(ctx context.Context, runID int64, now time.Time) (int64, error) {
+	return s.catchUpInterrupted(ctx, runID, now)
+}
