@@ -58,7 +58,7 @@
 </ul>
 <p>A VM mantém seu ID, adaptadores de rede e endereços MAC, então tarefas, monitoramento e a rede do convidado continuam funcionando.</p>
 <p id="restore-staging">Antes de parar a VM original ou unir os seus pontos de verificação, o BackupZit reconstrói todos os discos numa subpasta única <code>backupzit-restore-*</code> da pasta escolhida (a original dos discos por predefinição). As falhas de preparação deixam a VM inalterada. Os discos antigos mantêm os caminhos; elimine-os apenas após verificar a VM restaurada. Um erro após o início da substituição pode exigir recuperação manual: os discos reconstruídos são mantidos, o erro indica a pasta e as definições e os pontos de verificação não são repostos automaticamente.</p>
-<p>Se a VM original não existir mais, ela é criada de novo, com um novo ID do Hyper-V.</p>
+<p>Se a VM original não existir mais, ela é criada de novo, com um novo ID do Hyper-V. Com a pasta padrão, ela volta para onde estava, se o backup foi feito pelo agente 0.64 ou mais recente e a VM não estava na pasta padrão do host: a configuração, os discos (também um fora da pasta da VM), os pontos de verificação e o arquivo de paginação inteligente voltam às pastas originais. Se uma pasta não puder ser usada ou outros usuários puderem alterá-la, os discos vão para uma nova pasta <code>backupzit-restore-…</code> (ou para a pasta padrão do host) e a configuração e os pontos de verificação para as pastas padrão do host; a restauração informa isso.</p>
 
 <h3>Opções</h3>
 <ul>

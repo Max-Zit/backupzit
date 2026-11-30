@@ -58,7 +58,7 @@
 </ul>
 <p>La VM mantiene ID, schede di rete e indirizzi MAC, quindi job, monitoraggio e rete del guest continuano a funzionare.</p>
 <p id="restore-staging">Prima di arrestare la VM originale o unire i suoi checkpoint, BackupZit ricostruisce tutti i dischi in una sottocartella univoca <code>backupzit-restore-*</code> della cartella scelta (quella originale dei dischi per impostazione predefinita). Gli errori di preparazione lasciano la VM invariata. I vecchi dischi mantengono i percorsi; eliminarli solo dopo aver verificato la VM ripristinata. Un errore dopo l’inizio della sostituzione può richiedere il recupero manuale: i dischi ricostruiti vengono conservati, l’errore indica la cartella e impostazioni e checkpoint non vengono ripristinati automaticamente.</p>
-<p>Se la VM originale non esiste più, viene ricreata, con un nuovo ID Hyper-V.</p>
+<p>Se la VM originale non esiste più, viene ricreata, con un nuovo ID Hyper-V. Con la cartella predefinita torna dove si trovava, se il backup è stato creato dall'agent 0.64 o successivo e la VM non era nella cartella predefinita dell'host: configurazione, dischi (anche uno fuori dalla cartella della VM), checkpoint e file di paging intelligente tornano nelle loro cartelle originali. Se una cartella non è utilizzabile o altri utenti possono modificarla, i dischi vanno in una nuova cartella <code>backupzit-restore-…</code> (o nella cartella predefinita dell'host) e configurazione e checkpoint nelle cartelle predefinite dell'host; il ripristino lo segnala.</p>
 
 <h3>Opzioni</h3>
 <ul>

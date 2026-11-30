@@ -58,7 +58,7 @@
 </ul>
 <p>The VM keeps its ID, network adapters and MAC addresses, so jobs, monitoring and the guest's network keep working.</p>
 <p id="restore-staging">Before stopping the original VM or merging its checkpoints, BackupZit reconstructs every disk in a unique <code>backupzit-restore-*</code> subfolder of the selected disk folder (the original disk folder by default). Preparation failures leave the VM unchanged. After the swap, old disk files keep their paths; delete them only after verifying the restored VM. Once cutover starts, an error may require manual recovery: reconstructed disks are retained, their folder is reported in the error, and there is no automatic rollback of VM settings or checkpoints.</p>
-<p>If the original VM no longer exists, it is created again, with a new Hyper-V ID.</p>
+<p>If the original VM no longer exists, it is created again, with a new Hyper-V ID. With the default folder it comes back where it was, if the backup was made by agent 0.64 or newer and the VM was not in the host's default folder: its configuration, its disks (also one outside the VM's folder), its checkpoints and its smart paging file go into their original folders. Where a folder cannot be used or other users may change it, the disks go into a new <code>backupzit-restore-…</code> folder (or the host's default folder) and the configuration and checkpoints into the host's default folders; the restore says so.</p>
 
 <h3>Options</h3>
 <ul>
