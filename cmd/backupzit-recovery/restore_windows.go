@@ -89,6 +89,7 @@ type wizard struct {
 	delta      *walk.CheckBox
 	keepOff    *walk.CheckBox
 	modeLabel  *walk.Label
+	partLabel  *walk.Label
 	sameDiskHt *walk.TextLabel
 	// sourceHereHt warns when the backed up disk is in this computer next
 	// to the target; sourceDisk is its number, -1 when it is not.
@@ -253,7 +254,7 @@ func runWizard(owner walk.Form, clone *imaging.CloneSource) {
 	err := dcl.Dialog{
 		AssignTo:     &w.dlg,
 		CancelButton: &closeBtn,
-		Title:        t("Image wiederherstellen", "Restore an image"),
+		Title:        w.headline,
 		MinSize:      fitScreen(dcl.Size{Width: 1080, Height: 760}, minWindow),
 		Background:   solid(colBg),
 		Font:         baseFont,
@@ -276,7 +277,7 @@ func runWizard(owner walk.Form, clone *imaging.CloneSource) {
 									t("Eine Partition über eine vorhandene Partition", "One partition over an existing partition"),
 									t("Eine Partition in freien Platz", "One partition into free space"),
 								}, CurrentIndex: 0, OnCurrentIndexChanged: w.modeChanged},
-								dcl.Label{Text: t("Partition des Ziels:", "Partition of the target:")},
+								dcl.Label{AssignTo: &w.partLabel, Text: t("Partition des Ziels:", "Partition of the target:")},
 								dcl.ComboBox{AssignTo: &w.partBox, Enabled: false},
 							}},
 						),
@@ -388,6 +389,8 @@ func runWizard(owner walk.Form, clone *imaging.CloneSource) {
 		// layout of it.
 		w.modeLabel.SetVisible(false)
 		w.modeBox.SetVisible(false)
+		w.partLabel.SetVisible(false)
+		w.partBox.SetVisible(false)
 		w.verify.SetVisible(false)
 		w.loadDisks()
 	} else {
@@ -430,7 +433,14 @@ func (w *wizard) show(i int) {
 	w.next.SetText(t("Weiter", "Next"))
 	w.next.SetKind(btnPrimary)
 	if i == len(w.pages)-2 {
-		w.next.SetText(t("Wiederherstellen", "Restore"))
+		if w.clone != nil {
+			// The clone's last page is named "Klonen"; the button takes
+			// that name (no second word for it).
+			p := w.titles[len(w.titles)-1]
+			w.next.SetText(stepName(t(p[0], p[1])))
+		} else {
+			w.next.SetText(t("Wiederherstellen", "Restore"))
+		}
 		w.next.SetKind(btnDanger)
 	}
 	// On the summary the typed confirmation comes first, so the focus does
@@ -715,7 +725,12 @@ func (w *wizard) img() *repo.DiskImage {
 	if sn == nil {
 		return nil
 	}
-	i := w.imageList.CurrentIndex()
+	// A clone holds one image (the source disk); the image combo exists in
+	// a restore only.
+	i := 0
+	if w.clone == nil {
+		i = w.imageList.CurrentIndex()
+	}
 	if i < 0 || i >= len(sn.Images) {
 		return nil
 	}
@@ -771,11 +786,15 @@ func (w *wizard) checkSnapshot() error {
 // --- Target -----------------------------------------------------------------
 
 // protectedPaths are the paths whose disks must not be written: the
-// repository (a usb:// location is resolved to its disk), the medium
-// Windows PE started from, the program (when started from a stick in a
-// normal Windows) and every access package found.
+// repository (a usb:// location is resolved to its disk; a clone has no
+// repository), the medium Windows PE started from, the program (when
+// started from a stick in a normal Windows) and every access package found.
 func (w *wizard) protectedPaths() []string {
-	paths := append([]string{w.location.Text()}, recovery.BootMediumPaths()...)
+	paths := []string{}
+	if w.location != nil {
+		paths = append(paths, w.location.Text())
+	}
+	paths = append(paths, recovery.BootMediumPaths()...)
 	if exe, err := os.Executable(); err == nil {
 		paths = append(paths, exe)
 	}
@@ -831,6 +850,9 @@ func (w *wizard) target() *imaging.Disk {
 func (w *wizard) targetSelected() { w.modeChanged() }
 
 func (w *wizard) modeChanged() {
+	if w.partBox == nil {
+		return // still being created (the combo fires while the dialog builds)
+	}
 	d := w.target()
 	mode := w.modeBox.CurrentIndex()
 	w.partBox.SetEnabled(mode == modeReplace && d != nil)

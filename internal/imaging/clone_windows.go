@@ -15,6 +15,39 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// dismountSource locks and dismounts the volumes of the source disk, best
+// effort: the file system metadata then stops changing and its $LogFile
+// says whether the volume was shut down cleanly (a mounted volume has an
+// open $LogFile, which would refuse every shrink). What holds a volume
+// open (antivirus, indexing) leaves it mounted; a shrink then stays
+// refused, the copy itself does not care. The handles stay open until the
+// caller closes them.
+func dismountSource(d *Disk) []windows.Handle {
+	var hs []windows.Handle
+	for _, p := range d.Partitions {
+		if p.VolumeGUIDPath == "" {
+			continue
+		}
+		if h, err := lockVolume(p.VolumeGUIDPath); err == nil {
+			hs = append(hs, h)
+		}
+	}
+	return hs
+}
+
+func closeHandles(hs []windows.Handle) {
+	for _, h := range hs {
+		_ = windows.CloseHandle(h)
+	}
+}
+
+// partitionReader reads one partition of the source disk with every read
+// widened to whole sectors: raw Windows disk devices refuse unaligned
+// reads, and the NTFS tools read in whatever sizes the file system has.
+func partitionReader(srcF *os.File, offset, length uint64, sectorSize uint32) *ntfsresize.AlignedReader {
+	return ntfsresize.NewAlignedReader(srcF, int64(offset), int64(length), int(sectorSize)) // #nosec G115 -- disk offsets and sizes fit int64
+}
+
 // ReadCloneSource lists what a clone of a disk needs: the layout, the
 // resize limits and the allocated blocks of every partition. The volumes
 // of NTFS partitions are read through their volume handles, like a backup
@@ -48,14 +81,19 @@ func ReadCloneSource(disk int) (*CloneSource, error) {
 	for i := range d.Partitions {
 		used[d.Partitions[i].Number] = cloneUsedBlocks(&d.Partitions[i])
 	}
+	// Dismount the volumes before the file system is read: metadata of a
+	// mounted volume is changing and its $LogFile is open, which reads as
+	// "not shut down cleanly" and refuses every shrink.
+	handles := dismountSource(d)
+	defer closeHandles(handles)
 	cs := &CloneSource{Used: used}
 	img := cloneDiskImage(d, used)
 	limits := map[int]PartitionLimits{}
 	for i := range img.Partitions {
 		p := &img.Partitions[i]
-		limits[p.Number] = limitsOfReader(io.NewSectionReader(srcF, int64(p.Offset), int64(p.Length)), p) // #nosec G115 -- disk offsets and sizes fit int64
-		if cs.WindowsPartition == 0 && strings.EqualFold(p.FileSystem, "NTFS") &&
-			HasWindowsOn(io.NewSectionReader(srcF, int64(p.Offset), int64(p.Length))) { // #nosec G115 -- disk offsets and sizes fit int64
+		rd := partitionReader(srcF, p.Offset, p.Length, d.SectorSize)
+		limits[p.Number] = limitsOfReader(rd, p)
+		if cs.WindowsPartition == 0 && strings.EqualFold(p.FileSystem, "NTFS") && HasWindowsOn(rd) {
 			cs.WindowsPartition = p.Number
 		}
 	}
@@ -255,11 +293,14 @@ func Clone(ctx context.Context, opts CloneOptions) (*RestoreStats, error) {
 	defer srcF.Close()
 
 	// The source as the restore sees a backup: layout, allocated blocks,
-	// limits (those also decide the shrink planning).
+	// limits (those also decide the shrink planning). The volumes are
+	// dismounted first, so the file system metadata is at rest.
 	used := map[int]UsedBlocks{}
 	for i := range src.Partitions {
 		used[src.Partitions[i].Number] = cloneUsedBlocks(&src.Partitions[i])
 	}
+	handles := dismountSource(src)
+	defer closeHandles(handles)
 	img := cloneDiskImage(src, used)
 	plan, err := restorePlan(img, RestoreOptions{TargetDisk: opts.TargetDisk, Partitions: opts.Partitions, Layout: opts.Layout})
 	if err != nil {
@@ -282,7 +323,7 @@ func Clone(ctx context.Context, opts CloneOptions) (*RestoreStats, error) {
 	shrinks := map[int]*ntfsresize.Plan{}
 	for i, w := range plan {
 		if w.Shrink {
-			sp, err := planShrinkReader(io.NewSectionReader(srcF, int64(w.Src.Offset), int64(w.Src.Length)), w) // #nosec G115 -- disk offsets and sizes fit int64
+			sp, err := planShrinkReader(partitionReader(srcF, w.Src.Offset, w.Src.Length, src.SectorSize), w) // #nosec G115 -- disk offsets and sizes fit int64
 			if err != nil {
 				return nil, err
 			}
@@ -328,7 +369,7 @@ func Clone(ctx context.Context, opts CloneOptions) (*RestoreStats, error) {
 		if !w.Restore || !strings.EqualFold(w.Src.FileSystem, "NTFS") {
 			continue
 		}
-		if HasWindowsOn(io.NewSectionReader(srcF, int64(w.Src.Offset), int64(w.Src.Length))) { // #nosec G115 -- disk offsets and sizes fit int64
+		if HasWindowsOn(partitionReader(srcF, w.Src.Offset, w.Src.Length, src.SectorSize)) {
 			winAt, hasWindows = w.Offset, true
 			break
 		}
