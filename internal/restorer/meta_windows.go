@@ -21,8 +21,8 @@ func applyFileMeta(*os.File, *repo.Node, bool) []error { return nil }
 // afterRename sets attributes and times of the restored file name in d.
 // Attributes are always applied: zero means "no preserved attributes set"
 // and must clear e.g. the archive bit Windows put on the new file.
-func afterRename(d *fsutil.Dir, name string, _ fsutil.FileID, n *repo.Node) []error {
-	if err := d.SetMeta(name, n.WinAttrs, true, n.ModTime); err != nil {
+func afterRename(d *fsutil.Dir, name string, id fsutil.FileID, n *repo.Node) []error {
+	if err := d.SetMeta(name, n.WinAttrs, true, n.ModTime, id); err != nil {
 		return []error{err}
 	}
 	return nil
@@ -38,7 +38,7 @@ func applyDirMeta(parent, _ *fsutil.Dir, name string, n *repo.Node, setTimes boo
 	if setTimes {
 		mt = n.ModTime
 	}
-	if err := parent.SetMeta(name, n.WinAttrs, true, mt); err != nil {
+	if err := parent.SetMeta(name, n.WinAttrs, true, mt, fsutil.FileID{}); err != nil {
 		return []error{err}
 	}
 	return nil

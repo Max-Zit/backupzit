@@ -240,14 +240,32 @@ func (d *Dir) LinkFrom(*Dir, string, string, FileID) error { return errors.ErrUn
 // FileID identifies a file (not used here).
 type FileID = fileID
 
-// IDOf: hard links are restored as copies here.
-func IDOf(*os.File) (FileID, bool) { return FileID{}, false }
+// IDOf identifies the open file f by its volume serial number and file
+// index, which a rename keeps (hard links are still restored as copies
+// here; the ID lets SetMeta check that a name is still the file written).
+func IDOf(f *os.File) (FileID, bool) {
+	var fi windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &fi); err != nil {
+		return FileID{}, false
+	}
+	return handleID(&fi), true
+}
+
+func handleID(fi *windows.ByHandleFileInformation) FileID {
+	return FileID{vol: fi.VolumeSerialNumber, idx: uint64(fi.FileIndexHigh)<<32 | uint64(fi.FileIndexLow)}
+}
+
+// ErrReplaced: the entry at a restored file's name is another file now.
+var ErrReplaced = errors.New("another file was put at its name while the restore ran")
 
 // SetMeta sets the preserved Windows attributes (attrs, when setAttrs) and
 // the access and modification times (mtime, when not zero) of the entry
 // name in d. The entry is opened relative to the folder and as it is: a
 // link put at the name gets the attributes itself, nothing it points to.
-func (d *Dir) SetMeta(name string, attrs uint32, setAttrs bool, mtime time.Time) error {
+// With want (not zero) the entry must still be that file (IDOf before the
+// rename), otherwise nothing is changed and ErrReplaced returned: a hard
+// link to another file put at the name meanwhile must not get attributes.
+func (d *Dir) SetMeta(name string, attrs uint32, setAttrs bool, mtime time.Time, want FileID) error {
 	f, err := d.handle()
 	if err != nil {
 		return err
@@ -266,6 +284,13 @@ func (d *Dir) SetMeta(name string, attrs uint32, setAttrs bool, mtime time.Time)
 		return &os.PathError{Op: "open", Path: d.Join(name), Err: err}
 	}
 	defer windows.CloseHandle(h) //nolint:errcheck // closed after the change
+	var fi windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(h, &fi); err != nil {
+		return err
+	}
+	if want != (FileID{}) && handleID(&fi) != want {
+		return &os.PathError{Op: "set attributes", Path: d.Join(name), Err: ErrReplaced}
+	}
 	// FILE_BASIC_INFO: zero leaves a time or the attributes as they are.
 	var bi struct {
 		creation, access, write, change int64
@@ -278,10 +303,6 @@ func (d *Dir) SetMeta(name string, attrs uint32, setAttrs bool, mtime time.Time)
 		bi.access, bi.write = t, t
 	}
 	if setAttrs {
-		var fi windows.ByHandleFileInformation
-		if err := windows.GetFileInformationByHandle(h, &fi); err != nil {
-			return err
-		}
 		next := (fi.FileAttributes &^ preservedAttrs) | (attrs & preservedAttrs)
 		if next != fi.FileAttributes {
 			if next == 0 {
@@ -316,7 +337,7 @@ func (d *Dir) ClearReadOnly(name string) {
 	if err != nil || fi.FileAttributes&windows.FILE_ATTRIBUTE_READONLY == 0 || fi.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
 		return
 	}
-	_ = d.SetMeta(name, fi.FileAttributes&^windows.FILE_ATTRIBUTE_READONLY&preservedAttrs, true, time.Time{})
+	_ = d.SetMeta(name, fi.FileAttributes&^windows.FILE_ATTRIBUTE_READONLY&preservedAttrs, true, time.Time{}, FileID{})
 }
 
 // SetTimes sets the access and modification times of the open file f
