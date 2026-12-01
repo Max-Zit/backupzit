@@ -8,3 +8,4 @@ One line per person, in this exact form (the check reads the GitHub user name be
     `github-login` | CLA version | date (YYYY-MM-DD) | link to the signing comment
 
 `stefanzeljkic` | 1.0 | 2026-12-01 | maintainer
+`Ermo75` | 1.0 | 2026-12-01 | https://github.com/Max-Zit/backupzit/issues/114#issuecomment-7326927539
