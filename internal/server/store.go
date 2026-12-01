@@ -790,7 +790,15 @@ func (s *Store) SetJobEnabled(ctx context.Context, id int64, enabled bool) error
 	return err
 }
 
+// keepJobNameSQL records a job's name on its runs before the job goes, so
+// the history and the storage pages still name the backups of a deleted job
+// (only removing an agent did that before, 0.65).
+const keepJobNameSQL = `UPDATE runs r SET job_name=j.name FROM jobs j WHERE r.job_id=j.id AND r.job_name='' AND `
+
 func (s *Store) DeleteJob(ctx context.Context, id int64) error {
+	if _, err := s.db.Exec(ctx, keepJobNameSQL+`j.id=$1`, id); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(ctx, `DELETE FROM jobs WHERE id=$1`, id)
 	return err
 }

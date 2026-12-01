@@ -1,0 +1,36 @@
+{{define "content"}}
+{{$t := .Data.Target}}
+<h1>{{T "Backups on %v" $t.Name}}</h1>
+<div class="panel">
+  <p>{{T "File, disk image, Linux system, database, NAS and Microsoft 365 backups on this storage, with their copies, by computer and job, also those whose job was deleted. VM backups are listed under"}} <a href="/targets/{{$t.ID}}/vms">{{T "VM backups"}}</a>.{{if .Data.NoJob}} <span class="badge warning"><i></i>{{T "%d without a job" .Data.NoJob}}</span>{{end}}</p>
+  <p class="muted small">{{T "Each restore point holds the backup of one job, so deleting it touches no other backups. Database backups form a chain (a log backup needs the full backup before it): while their job exists, only its retention removes them."}} <a href="/docs/storage#backups">{{T "More"}}</a></p>
+  {{if not .Data.Deletable}}<p class="muted small">{{T "The console cannot delete backups on this storage itself (a disk of an agent's computer, SSH key sign-in or reachable by agents only); the job's retention removes them."}}</p>{{end}}
+  {{if not .Data.Backups}}<p class="muted">{{T "No backups on this storage apart from VM backups."}}</p>{{end}}
+  <p><a href="/targets">{{T "Back to storage"}}</a></p>
+</div>
+{{range .Data.Backups}}
+{{$b := .}}
+<details class="panel">
+  <summary><b>{{.Hostname}}</b> <span class="muted">{{T .Type}}{{if .Job}} · {{.Job}}{{end}}</span>{{if .NoJob}} <span class="badge warning" title="{{T "The job of these backups was deleted: no retention removes them any more."}}"><i></i>{{T "no job"}}</span>{{end}} · {{T "%d restore points" (len .Points)}} · {{ts .Oldest}} – {{ts .Newest}}</summary>
+  <form method="post" action="/targets/{{$t.ID}}/backups/delete" data-confirm="{{T "Delete the ticked restore points of %v? They cannot be restored afterwards." .Hostname}}">
+    <div class="table-wrap"><table>
+      <tr><th></th><th>{{T "Time"}}</th><th>{{T "Status"}}</th><th>{{T "Protected"}}</th><th>{{T "Uploaded"}}</th></tr>
+      {{range .Points}}
+      <tr>
+        <td>{{if and $.Data.Deletable ($.Me.Can "storage") .CanDelete}}<input type="checkbox" name="run" value="{{.RunID}}" aria-label="{{ts .Time}}">{{end}}</td>
+        <td><a href="/runs/{{.RunID}}">{{ts .Time}}</a>{{if .Copy}} <span class="badge muted-badge">{{T "copy"}}</span>{{end}}{{if .Log}} <span class="badge muted-badge">{{T "log"}}</span>{{end}}</td>
+        <td><span class="badge {{.Status}}"><i></i>{{T .Status}}</span></td>
+        <td>{{if .Size}}{{bytes .Size}}{{end}}</td>
+        <td>{{if .New}}{{bytes .New}}{{end}}</td>
+      </tr>
+      {{end}}
+    </table></div>
+    {{if $b.Chain}}<p class="muted small">{{T "Database backups of an existing job: the job's retention removes them, so the log chain stays restorable."}}</p>{{end}}
+    {{if and $.Data.Deletable ($.Me.Can "storage") $b.Deletable}}
+    {{template "reauth" $.Me}}
+    <div class="actions mt"><button class="danger">{{T "Delete the ticked restore points"}}</button></div>
+    {{end}}
+  </form>
+</details>
+{{end}}
+{{end}}

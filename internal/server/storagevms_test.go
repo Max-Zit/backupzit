@@ -510,7 +510,7 @@ func TestStorageVMsDeleteRemovedRepository(t *testing.T) {
 	if res := x.vmBackupsResult(t, 0); !strings.Contains(res, "not deleted") || !strings.Contains(res, "nothing was changed") || x.expired(x.runs[0]) {
 		t.Errorf("files without a repository: %q, expired %v", res, x.expired(x.runs[0]))
 	}
-	if l := logs.String(); !strings.Contains(l, "level=WARN") || !strings.Contains(l, "restore points of a VM not deleted") {
+	if l := logs.String(); !strings.Contains(l, "level=WARN") || !strings.Contains(l, "restore points not deleted") {
 		t.Errorf("log: %s", l)
 	}
 	// Nothing is left at the location.

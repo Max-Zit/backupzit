@@ -425,6 +425,16 @@ func (s *Server) startVMDelete(ctx context.Context, t Target, d vmDelete, by, re
 	}
 	d.VM = names
 	_, _ = s.store.AppendAudit(ctx, by, "storage.vm_delete", fmt.Sprintf("%s on %s: %d restore points", d.VM, t.Name, len(d.Runs)), remote)
+	s.deleteInBackground(t, repos, d.VM, by, remote, "storage.vm_backups", "vms")
+	return nil
+}
+
+// deleteInBackground removes the snapshots of repos (per repository URL)
+// on t in the background, checks each repository once more right before,
+// marks the removed runs expired and records each result in the audit log
+// (action, with what names the backups; page is the target page an alarm
+// links: vms or backups).
+func (s *Server) deleteInBackground(t Target, repos map[string][]string, what, by, remote, action, page string) {
 	s.cleanups.Add(1)
 	go func() { // #nosec G118 -- background work that outlives the request on purpose
 		defer s.cleanups.Done()
@@ -441,21 +451,20 @@ func (s *Server) startVMDelete(ctx context.Context, t Target, d vmDelete, by, re
 				detail, removed, vanished = s.deleteSnapshots(cctx, t, url, ids)
 			}
 			if vanished {
-				s.immutableRepoVanished(cctx, t, url, d.VM)
+				s.immutableRepoVanished(cctx, t, url, what, page)
 			}
 			if len(removed) > 0 {
 				s.store.expireTargetSnapshots(cctx, t.ID, url, removed)
 			}
-			_, _ = s.store.AppendAudit(cctx, by, "storage.vm_backups", fmt.Sprintf("%s, %s on %s: %s", d.VM, url, t.Name, detail), remote)
+			_, _ = s.store.AppendAudit(cctx, by, action, fmt.Sprintf("%s, %s on %s: %s", what, url, t.Name, detail), remote)
 			if len(removed) == 0 {
-				s.log.Warn("restore points of a VM not deleted", "vm", d.VM, "repo", url, "result", detail)
+				s.log.Warn("restore points not deleted", "backups", what, "repo", url, "result", detail)
 			} else {
-				s.log.Info("restore points of a VM deleted", "vm", d.VM, "repo", url, "result", detail)
+				s.log.Info("restore points deleted", "backups", what, "repo", url, "result", detail)
 			}
 		}
 		s.forgetNoJobCache()
 	}()
-	return nil
 }
 
 // deleteSnapshots removes snapshots from a repository of t and frees the

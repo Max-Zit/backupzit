@@ -205,7 +205,7 @@ func (s *Server) missingBackupAttention(ctx context.Context, l *language) []Atte
 // on immutable storage, found when its restore points were to be deleted
 // (0.63 removed such points from the console; here they stay): an audit
 // line, an error in the console log and a notice like a failure.
-func (s *Server) immutableRepoVanished(ctx context.Context, t Target, url, vms string) {
+func (s *Server) immutableRepoVanished(ctx context.Context, t Target, url, vms, page string) {
 	if _, err := s.store.AppendAudit(ctx, "", "storage.repository_missing", fmt.Sprintf("%s on %s: the repository is no longer on the immutable storage; restore points of %s kept", url, t.Name, vms), ""); err != nil {
 		s.log.Error("audit a repository missing from immutable storage", "err", err)
 	}
@@ -214,7 +214,7 @@ func (s *Server) immutableRepoVanished(ctx context.Context, t Target, url, vms s
 		s.Notifier.alarm(ctx, func(l *language) (string, string) {
 			return l.T("Backups missing from immutable storage: %s", t.Name),
 				l.T("The repository %s is no longer on the immutable storage %s, although its backups should still be locked there: someone with access to the storage removed or hid it. Its restore points stay in the console. On a hardened repository, backupzit-repo undelete brings hidden files back; on S3 with Object Lock, the locked versions may still be in the bucket behind delete markers.", url, t.Name)
-		}, fmt.Sprintf("/targets/%d/vms", t.ID), map[string]any{"event": "storage.repository_missing", "target": t.Name, "repository": url})
+		}, fmt.Sprintf("/targets/%d/%s", t.ID, page), map[string]any{"event": "storage.repository_missing", "target": t.Name, "repository": url})
 	}
 }
 
