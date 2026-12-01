@@ -30,6 +30,12 @@ type PartitionRestoreOptions struct {
 	// partition, or the image partition's size in free space.
 	Length   uint64
 	Progress func(done, total uint64)
+	// Delta reads the target disk first and skips the blocks that already
+	// hold the content of the image (see RestoreOptions.Delta).
+	Delta DeltaMode
+	// Scan is called with the bytes the delta scan read from the target
+	// disk and the bytes to scan, before the writes.
+	Scan func(done, total uint64)
 	// Identity, when set, is the disk the restore was confirmed for.
 	Identity *DiskIdentity
 }

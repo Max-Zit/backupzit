@@ -58,7 +58,7 @@ func TestWritePartitionReadAheadKeepsPlaces(t *testing.T) {
 	w := partitionWrite{Src: &repo.PartitionImage{Number: 3, BlockSize: bs, Blocks: blocks}, Offset: base, Length: length, Restore: true}
 	var st RestoreStats
 	var told uint64
-	if err := writePartition(ctx, r, f, w, ids, nil, 512, &st, func(n uint64) { told += n }); err != nil {
+	if err := writePartition(ctx, r, f, w, ids, nil, 512, &st, func(n uint64) { told += n }, nil); err != nil {
 		t.Fatal(err)
 	}
 	got := make([]byte, len(before))

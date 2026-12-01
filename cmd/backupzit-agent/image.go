@@ -147,6 +147,7 @@ func cmdImageRestore(ctx context.Context, args []string) error {
 	resize := fs.String("resize", "", "with --fit: set partition sizes, e.g. 3=200G")
 	drop := fs.Bool("drop-others", false, "with --fit and --partitions: leave the other partitions out")
 	style := fs.String("style", "", "convert the partition table: gpt (UEFI) or mbr (BIOS); implies --fit")
+	delta := fs.String("delta", "auto", "write only blocks the target disk does not already hold: auto (probe the target first), on or off")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: backupzit-agent image-restore [options] <snapshot-id|latest>")
 		fs.PrintDefaults()
@@ -180,6 +181,11 @@ func cmdImageRestore(ctx context.Context, args []string) error {
 		return err
 	}
 	job := recovery.Job{Snapshot: sn, Image: idx, Partitions: sel, TargetDisk: *target, KeepOffline: *keepOffline, Verify: *verify}
+	if dm, err := imaging.ParseDeltaMode(*delta); err != nil {
+		return err
+	} else {
+		job.Delta = dm
+	}
 	disks, err := imaging.ListDisks()
 	if err != nil {
 		return err
@@ -238,11 +244,13 @@ func cmdImageRestore(ctx context.Context, args []string) error {
 		fmt.Println(sourceDiskWarning(n))
 	}
 	fmt.Printf("restoring disk %d of image %s from %s to disk %d\n", sn.Images[idx].Number, sn.ID.Short(), sn.Time.Local().Format("2006-01-02 15:04:05"), *target)
-	verified, written := progressPrinter("verified"), progressPrinter("written")
+	verified, written, scanned := progressPrinter("verified"), progressPrinter("written"), progressPrinter("scanned")
 	progress := func(phase string, done, total uint64) {
 		switch phase {
 		case "verify":
 			verified(done, total)
+		case "scan":
+			scanned(done, total)
 		case "write":
 			written(done, total)
 		}
@@ -254,6 +262,9 @@ func cmdImageRestore(ctx context.Context, args []string) error {
 	}
 	st := res.Restore
 	fmt.Printf("restored %d partitions, %s written in %s\n", st.Partitions, humanBytes(st.BytesWritten), st.Duration.Round(time.Second))
+	if st.Delta {
+		fmt.Printf("  delta: %s of %s read on the target were already identical\n", humanBytes(st.BytesEqual), humanBytes(st.BytesScanned))
+	}
 	for _, w := range res.Warnings {
 		fmt.Println("  warning:", w)
 	}
