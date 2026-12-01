@@ -1,0 +1,10 @@
+# Max-Zit CLA signatures
+
+People who signed the [Max-Zit Contributor License Agreement](../CLA.md) (one list for all Max-Zit repositories).
+The CLA check of every Max-Zit repository reads this file from the `main` branch of Max-Zit/backupzit.
+
+One line per person, in this exact form (the check reads the GitHub user name between the first pair of backticks):
+
+    `github-login` | CLA version | date (YYYY-MM-DD) | link to the signing comment
+
+`stefanzeljkic` | 1.0 | 2026-12-01 | maintainer

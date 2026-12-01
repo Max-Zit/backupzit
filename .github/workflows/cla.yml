@@ -1,0 +1,126 @@
+# Max-Zit CLA check (the same file in every Max-Zit repository).
+#
+# What it does: on every pull request (and on every new PR comment) it checks that each author of the PR's commits,
+# including Co-authored-by trailers, has signed the Max-Zit CLA, either by being listed in .github/CLA-SIGNATURES.md
+# on main of Max-Zit/backupzit (the one list for all repositories) or by having commented the exact signing sentence
+# on this PR. It sets the commit status "CLA" and leaves one instruction comment when someone is missing.
+# On pushes to develop it checks the pushed commits the same way and sets "CLA" on the pushed head, so commits that
+# reach main by push (releases) carry the status too when it is a required check of main.
+#
+# Safety: pull_request_target runs with the base repository's token, so this job NEVER checks out or runs code from
+# the pull request. It only reads PR metadata, commit metadata, comments and the public signature list through the
+# GitHub API. Permissions are limited to what it needs. The action is pinned by full commit SHA.
+name: CLA
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+  push:
+    branches: [develop]
+
+permissions: {}
+
+concurrency:
+  group: cla-${{ github.event.pull_request.number || github.event.issue.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  cla:
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      statuses: write
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const PHRASE = 'I have read the Max-Zit CLA 1.0 and I agree to it for all my contributions to Max-Zit projects.';
+            const MARKER = '<!-- max-zit-cla -->';
+            const CLA_URL = 'https://github.com/Max-Zit/backupzit/blob/main/CLA.md';
+            const LIST = { owner: 'Max-Zit', repo: 'backupzit', path: '.github/CLA-SIGNATURES.md', ref: 'main' };
+            const { owner, repo } = context.repo;
+            const norm = (s) => s.replace(/\s+/g, ' ').trim();
+            const isBot = (u) => u && (u.type === 'Bot' || /\[bot\]$/.test(u.login));
+            const code = (s) => '`' + String(s).replace(/`/g, "'") + '`';
+
+            // Signature list (public file, read through the API; missing file = empty list).
+            const signed = new Set();
+            try {
+              const f = await github.rest.repos.getContent(LIST);
+              const text = Buffer.from(f.data.content, 'base64').toString('utf8');
+              for (const line of text.split('\n')) {
+                const m = line.match(/^`([^`]+)`\s*\|/);
+                if (m) signed.add(m[1].toLowerCase());
+              }
+            } catch (e) { core.warning(`signature list not readable: ${e.message}`); }
+
+            // Authors of a list of commits: the linked GitHub account of each commit, plus Co-authored-by trailers.
+            // A trailer with a GitHub noreply address names its login; any other address cannot be checked.
+            const people = new Set();
+            const unlinked = [];
+            const addCommits = (commits) => {
+              for (const c of commits) {
+                if (c.author && !isBot(c.author)) people.add(c.author.login);
+                else if (!c.author) unlinked.push(`${c.sha.slice(0, 7)} ${code(c.commit.author.email)}`);
+                for (const m of (c.commit.message || '').matchAll(/^co-authored-by:.*<([^>]+)>\s*$/gim)) {
+                  const email = m[1].trim();
+                  const nr = email.match(/^(?:\d+\+)?([A-Za-z0-9-]+)@users\.noreply\.github\.com$/i);
+                  if (nr) { if (!/\[bot\]$/.test(nr[1])) people.add(nr[1]); }
+                  else unlinked.push(`${c.sha.slice(0, 7)} co-author ${code(email)}`);
+                }
+              }
+            };
+
+            let sha, number = 0, comments = [];
+            if (context.eventName === 'push') {
+              sha = context.payload.after;
+              const before = context.payload.before;
+              let commits;
+              if (/^0+$/.test(before)) {
+                commits = [(await github.rest.repos.getCommit({ owner, repo, ref: sha })).data];
+              } else {
+                commits = (await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `${before}...${sha}` })).data.commits;
+              }
+              addCommits(commits);
+            } else {
+              number = context.payload.pull_request ? context.payload.pull_request.number : context.payload.issue.number;
+              const pr = (await github.rest.pulls.get({ owner, repo, pull_number: number })).data;
+              sha = pr.head.sha;
+              if (!isBot(pr.user)) people.add(pr.user.login);
+              addCommits(await github.paginate(github.rest.pulls.listCommits, { owner, repo, pull_number: number, per_page: 100 }));
+              comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: number, per_page: 100 });
+            }
+
+            // Signatures given as a comment on this PR (only the commenter signs, for themselves).
+            const commented = new Set(comments.filter(c => norm(c.body || '').includes(norm(PHRASE))).map(c => c.user.login.toLowerCase()));
+            const missing = [...people].filter(l => !signed.has(l.toLowerCase()) && !commented.has(l.toLowerCase()));
+            const viaComment = [...people].filter(l => !signed.has(l.toLowerCase()) && commented.has(l.toLowerCase()));
+
+            const ok = missing.length === 0 && unlinked.length === 0;
+            await github.rest.repos.createCommitStatus({
+              owner, repo, sha, context: 'CLA',
+              state: ok ? 'success' : 'failure',
+              description: ok ? 'All authors signed the Max-Zit CLA' : `CLA missing: ${[...missing, ...(unlinked.length ? ['commits without a GitHub account'] : [])].join(', ')}`.slice(0, 140),
+              target_url: CLA_URL,
+            });
+            if (!ok) core.warning(`CLA missing: ${missing.join(', ')} ${unlinked.join(', ')}`);
+            if (viaComment.length) core.notice(`Signed by comment, add to CLA-SIGNATURES.md: ${viaComment.join(', ')}`);
+            if (!number) return;
+
+            const ours = comments.find(c => isBot(c.user) && (c.body || '').includes(MARKER));
+            if (!ok) {
+              let body = `${MARKER}\nThank you for your pull request! Before we can merge it, every author needs to sign the [Max-Zit Contributor License Agreement](${CLA_URL}) once (it covers all Max-Zit repositories).\n\n`;
+              if (missing.length) body += `Not signed yet: ${missing.map(l => '@' + l).join(', ')}. To sign, comment on this pull request with exactly:\n\n> ${PHRASE}\n\n`;
+              if (unlinked.length) body += `These authors use an e-mail address that is not linked to a GitHub account, so we cannot tell who they are: ${unlinked.join(', ')}. Please add that address to your GitHub account or recommit with your GitHub e-mail.\n`;
+              if (!ours) await github.rest.issues.createComment({ owner, repo, issue_number: number, body });
+              else await github.rest.issues.updateComment({ owner, repo, comment_id: ours.id, body });
+            } else if (ours) {
+              const body = `${MARKER}\nThank you, all authors have signed the Max-Zit CLA.` + (viaComment.length ? ` (${viaComment.map(l => '@' + l).join(', ')} will be added to the signature list by the maintainer.)` : '');
+              await github.rest.issues.updateComment({ owner, repo, comment_id: ours.id, body });
+            }
