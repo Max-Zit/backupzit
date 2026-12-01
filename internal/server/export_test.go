@@ -133,3 +133,8 @@ func (s *Store) CheckAnomaly(ctx context.Context, runID int64) error {
 	_, err := s.checkAnomaly(ctx, runID)
 	return err
 }
+
+// CheckFailedUpdate is checkFailedUpdate for tests.
+func (s *Store) CheckFailedUpdate(ctx context.Context, a Agent) error {
+	return s.checkFailedUpdate(ctx, a)
+}

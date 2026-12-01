@@ -26,7 +26,12 @@
            Compressed="yes">
 
     <SummaryInformation Description="BackupZit Agent $(var.Version)" Manufacturer="MaxZit" />
-    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <!-- The old version is removed inside the installation transaction
+         (afterInstallInitialize): when the new one fails, for example because
+         its service does not start, Windows Installer rolls the removal back
+         and the old agent stays (F15). Scheduled after InstallValidate, as
+         by default, the old agent was already gone. -->
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <Icon Id="BackupZitIcon" SourceFile="$(var.IconFile)" />

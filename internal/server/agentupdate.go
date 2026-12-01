@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/max-zit/backupzit/internal/api"
@@ -135,4 +136,36 @@ func (s *Server) handleAgentMaxRuns(w http.ResponseWriter, r *http.Request, _ st
 	}
 	s.audit(r, "agent.max_runs", "%s: %d at once", a.Hostname, n)
 	redirectMsg(w, r, "/agents", "Settings saved.")
+}
+
+// updateGrace is how long an agent may take after its update run until it
+// reports the new version (the installer stops it, replaces the files and
+// starts it again: a minute or two).
+var updateGrace = 10 * time.Minute
+
+// checkFailedUpdate marks the newest update run of an agent as failed when
+// the agent still reports an older version well after the run handed the
+// installer over (F15): Windows Installer rolled the update back (blocked
+// by App Control or Smart App Control, a service that did not start …) or
+// the installer did not run. The run said "installing now" and stayed a
+// success otherwise. Each run is checked once.
+func (s *Store) checkFailedUpdate(ctx context.Context, a Agent) error {
+	var id int64
+	var paths []string
+	err := s.db.QueryRow(ctx, `SELECT id, paths FROM runs WHERE agent_id=$1 AND kind='agent-update' AND status='success'
+		AND finished_at < now() - $2::interval AND finished_at > now() - interval '7 days'
+		AND NOT EXISTS (SELECT 1 FROM runs n WHERE n.agent_id=$1 AND n.kind='agent-update' AND n.id > runs.id)
+		ORDER BY id DESC LIMIT 1`, a.ID, fmt.Sprintf("%d seconds", int(updateGrace.Seconds()))).Scan(&id, &paths)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && (len(paths) != 2 || !agentOlder(a, paths[1])) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	msg := fmt.Sprintf("The agent still runs version %s after the update to %s: Windows Installer did not finish it (on Windows, App Control or Smart App Control may block the unsigned agent). The agent log (Agents → the agent → Get agent log) and the installer log next to the downloaded update say why.", a.Version, paths[1])
+	if a.OS != "" && !strings.Contains(strings.ToLower(a.OS), "windows") {
+		msg = fmt.Sprintf("The agent still runs version %s after the update to %s: the package was not installed. The agent log (Agents → the agent → Get agent log) says why.", a.Version, paths[1])
+	}
+	_, err = s.db.Exec(ctx, `UPDATE runs SET status='failed', message=$2, notified=false, chat_notified=false WHERE id=$1 AND status='success'`, id, msg)
+	return err
 }

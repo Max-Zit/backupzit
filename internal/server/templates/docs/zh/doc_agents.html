@@ -85,6 +85,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>通过其固定的连接从控制台下载相应的安装程序——Windows 10/11/2016+ 用 MSI，Windows 7/2008 R2/2012 R2 用<i>旧系统</i> MSI，Linux 上用 deb 或 rpm 软件包，Mac 上用 <code>.pkg</code>——并对其进行检查：自 0.56 起，安装程序必须在以 BackupZit 发布密钥签名的代理安装程序列表中，代理用内置的密钥验证该列表，因此在控制台上被改动的安装程序会被拒绝，</li>
   <li>安装并重启；新版本会在几分钟内出现在列表中。注册和所有设置都会保留。</li>
 </ol>
+<p id="update-failed">更新未能完成时，代理会保留旧版本：在 Windows 上，安装程序会回滚更改，之前的代理保持安装并继续运行（自 0.65 起）。控制台随后会在 10 分钟后将该更新运行标记为失败，并随失败通知发送；安装程序日志位于代理的 <code>updates</code> 文件夹中（参见<a href="/docs/troubleshooting">故障排除</a>）。目前尚不支持 Windows 11 的<b>智能应用控制</b>（Smart App Control）：它只运行由已知发布者签名的程序，而代理尚未进行 Authenticode 签名，因此会阻止代理及其更新。请使用未启用智能应用控制的计算机，或在您自己的 App Control for Business (WDAC) 策略中允许该代理。</p>
 <p>控制台提供其 <code>dist</code> 目录中最新的安装程序；服务器软件包附带其自身版本的代理安装程序。通过 <a href="/settings/updates">设置 → 更新</a> 更新控制台后，代理会自动更新（可在那里关闭）。从控制台更新适用于 0.21 及以后版本的代理；更旧的代理需通过在旧版本上安装较新的 MSI / 软件包更新一次（注册会保留）。0.56 及更高版本的代理只接受来自 0.56 或更高版本控制台的更新（其软件包带有已签名的列表），并且绝不会更新到比自身更旧的版本。安装程序日志位于 <code>C:\ProgramData\backupzit\updates</code>、<code>/var/lib/backupzit-agent/updates</code>，或在 Mac 上位于 <code>/Library/Application Support/BackupZit/updates</code>。如果 Mac 的安装包未使用 Apple Developer ID 签名，代理更新会使其失去完全磁盘访问权限（参见 <a href="/docs/macos#unsigned">macOS 代理</a>）。</p>
 
 <h2>移除代理</h2>

@@ -123,6 +123,13 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		s.live.set(a.ID, req.Progress, s.clock())
 		s.noteCopyStalls(r.Context())
 	}
+	// An update that did not take is reported as failed (F15).
+	if req.Version != "" {
+		a.Version = req.Version
+	}
+	if err := s.store.checkFailedUpdate(r.Context(), a); err != nil {
+		s.log.Error("check the agent update", "agent", a.ID, "err", err)
+	}
 	if req.FullDiskAccess != "" {
 		s.agentFullDiskAccess(r.Context(), a, req.FullDiskAccess, remoteIP(r))
 	}
