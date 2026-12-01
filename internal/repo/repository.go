@@ -110,6 +110,7 @@ type Repository struct {
 	upReady    map[uint64]uploadedPack // uploaded, waiting for earlier packs
 	upDone     *sync.Cond
 	upErr      error
+	idxWriting bool // an index file is being written (writeIndexInBackgroundLocked)
 	upStop     context.Context
 	upCancel   context.CancelFunc
 	busySince  time.Time // when uploading last went from 0 to 1
@@ -123,8 +124,14 @@ type uploadedPack struct {
 }
 
 // maxWaitingPacks bounds the packs per upload slot that are uploaded but
-// wait for an earlier, slower one before they are indexed.
-const maxWaitingPacks = 4
+// wait for an earlier, slower one before they are indexed. A waiting pack
+// holds only its blob list (its data is freed once uploaded), so the bound
+// is generous: with 4 per slot one slow upload (an S3 PUT retried after a
+// 503: 5 s, then 20 s) stopped the whole backup once 16 packs waited behind
+// it, the stall of about 30 s after large files on B2 (#88, F11). 256 per
+// slot lets the other slots keep uploading through even a minute-long
+// retry; the order of indexing stays (see flushPackLocked).
+const maxWaitingPacks = 256
 
 // WriteStats counts what this session wrote to the backend.
 type WriteStats struct {
@@ -558,16 +565,16 @@ func (r *Repository) flushPackLocked(ctx context.Context) error {
 			if !p.ok || r.upErr != nil {
 				continue // after a failed upload nothing more is indexed
 			}
-			if err := r.packUploadedLocked(uctx, p.id, p.blobs); err != nil {
-				r.upErr = err
-			}
+			r.packUploadedLocked(p.id, p.blobs)
 		}
+		r.writeIndexInBackgroundLocked(uctx)
 	}()
 	return nil
 }
 
-// packUploadedLocked indexes a pack that reached the backend.
-func (r *Repository) packUploadedLocked(ctx context.Context, packID ID, blobs []PackedBlob) error {
+// packUploadedLocked indexes a pack that reached the backend (in memory;
+// writeIndexInBackgroundLocked writes the index files).
+func (r *Repository) packUploadedLocked(packID ID, blobs []PackedBlob) {
 	r.idx.addPack(packID, blobs)
 	for _, b := range blobs {
 		delete(r.pending, BlobHandle{Type: b.Type, ID: b.ID})
@@ -575,12 +582,38 @@ func (r *Repository) packUploadedLocked(ctx context.Context, packID ID, blobs []
 	r.unindexed = append(r.unindexed, indexPack{ID: packID, Blobs: blobs})
 	r.unindexedBlobs += len(blobs)
 	r.stats.PacksUploaded++
-	// Many small blobs (mail, source trees) fill an index file long before
-	// 32 packs: it is written at maxIndexFileBlobs entries too.
-	if len(r.unindexed) >= indexFlushPacks || r.unindexedBlobs >= maxIndexFileBlobs {
-		return r.writeIndexLocked(ctx)
+}
+
+// writeIndexInBackgroundLocked writes an index file for the packs indexed
+// since the last one once there are indexFlushPacks of them (many small
+// blobs, such as mail or source trees, fill an index file long before 32
+// packs: maxIndexFileBlobs entries count too). The upload runs without mu,
+// so the backup goes on filling packs meanwhile (an index write retried on
+// object storage held every writer, F11). One index write at a time, in
+// the order the packs were indexed, and none after a failure: an index file
+// never names a pack whose earlier packs are not in an index file, as a
+// tree saved later may need their data. inflight counts the write, so Flush
+// and Unlock wait for it.
+func (r *Repository) writeIndexInBackgroundLocked(ctx context.Context) {
+	for !r.idxWriting && r.upErr == nil && (len(r.unindexed) >= indexFlushPacks || r.unindexedBlobs >= maxIndexFileBlobs) {
+		batch := r.unindexed
+		r.unindexed, r.unindexedBlobs = nil, 0
+		r.idxWriting = true
+		r.inflight++
+		r.upDone.Broadcast()
+		r.mu.Unlock()
+		names, err := r.saveIndexFiles(ctx, batch)
+		r.mu.Lock()
+		r.idxWriting = false
+		r.inflight--
+		for _, n := range names {
+			r.noteIndexFile(n)
+		}
+		if err != nil && r.upErr == nil {
+			r.upErr = err
+		}
+		r.upDone.Broadcast()
 	}
-	return nil
 }
 
 // waitUploadsLocked waits until no pack upload is in flight and returns the
