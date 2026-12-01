@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,7 +93,32 @@ func CleanupCheckpoints(ctx context.Context) ([]string, error) {
 }
 
 // vmGone reports whether PowerShell failed because the VM is no longer on
-// this host (moved to another node of the cluster).
-func vmGone(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "unable to find a virtual machine with id")
+// this host (moved to another node of the cluster). Hyper-V words the
+// error in the host's language ("Es wurde kein virtueller Computer mit der
+// ID … gefunden"), so the English text alone does not tell: after an error
+// the agent asks whether the VM with that ID is still here.
+func vmGone(ctx context.Context, id string, err error) bool {
+	if err == nil {
+		return false
+	}
+	if strings.Contains(err.Error(), "unable to find a virtual machine with id") {
+		return true
+	}
+	here, herr := vmHere(ctx, id)
+	return herr == nil && !here
+}
+
+// vmHere tells whether the VM with that ID is on this host.
+var vmHere = func(ctx context.Context, id string) (bool, error) {
+	out, err := ps(ctx, `$null = Get-VMHost -ErrorAction Stop; if (Get-VM -Id `+psq(id)+` -ErrorAction SilentlyContinue) { 'here' } else { 'gone' }`)
+	if err != nil {
+		return false, err
+	}
+	switch strings.TrimSpace(string(out)) {
+	case "here":
+		return true, nil
+	case "gone":
+		return false, nil
+	}
+	return false, fmt.Errorf("unexpected answer %q", strings.TrimSpace(string(out)))
 }

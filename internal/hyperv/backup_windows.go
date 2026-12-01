@@ -511,7 +511,7 @@ func backupVM(ctx context.Context, r *repo.Repository, vm vmInfo, sn *repo.Snaps
 		ci, consistency, withRCT, w, err = takeCheckpoint(ctx, vm, name, requireApp, crashOK)
 		warns = append(warns, w...)
 		if err != nil {
-			if vmGone(err) {
+			if vmGone(ctx, vm.ID, err) {
 				return nil, nil, errors.New("the VM moved to another node before its checkpoint (live migration); it was not backed up in this run - the node that runs it now backs it up in its next run")
 			}
 			return nil, warns, err
