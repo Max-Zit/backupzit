@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -417,16 +418,21 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 		q := r.URL.Query()
 		job, _ := strconv.ParseInt(q.Get("job"), 10, 64)
 		agent, _ := strconv.ParseInt(q.Get("agent"), 10, 64)
-		limit, _ := strconv.Atoi(q.Get("limit"))
-		if limit <= 0 || limit > 1000 {
-			limit = 100
+		limit := 100
+		if v := q.Get("limit"); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 {
+				return nil, apiErr(http.StatusBadRequest, "limit must be a number from 1 to 1000")
+			}
+			limit = min(n, 1000)
 		}
-		list, err := s.store.ListRuns(r.Context(), RunFilter{JobID: job, AgentID: agent, Limit: limit})
+		st := q.Get("status")
+		if st != "" && !slices.Contains(runStatuses, st) {
+			return nil, apiErr(http.StatusBadRequest, "unknown status %q", st)
+		}
+		list, err := s.store.ListRuns(r.Context(), RunFilter{JobID: job, AgentID: agent, Status: st, Limit: limit})
 		out := []apiRun{}
 		for _, x := range list {
-			if st := q.Get("status"); st != "" && x.Status != st {
-				continue
-			}
 			out = append(out, toAPIRunJSON(x))
 		}
 		return out, err

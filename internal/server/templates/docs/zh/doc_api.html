@@ -17,7 +17,7 @@
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>还原操作员</td><td>立即启动作业：<code>{"run_id": 123}</code>（202），如已有运行在进行则返回 409</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>还原操作员</td><td>对作业的最新备份启动还原测试</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>还原操作员</td><td>对存放作业备份的存储启动数据检查：读取并校验所有已存储的数据。<code>{"run_id": 123}</code> (202)；如果作业还没有备份，或该存储的检查已在队列中或正在运行，则返回 409</td></tr>
-  <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>查看者</td><td>最近的运行，最新的在前：作业或代理最新的 <code>limit</code> 次运行（1 到 1000，否则为 100）。<code>status</code> 再从中只保留该状态的运行，因此 <code>status=failed</code> 返回的是其中失败的运行</td></tr>
+  <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>查看者</td><td>最近的运行，最新的在前：作业或代理最多 <code>limit</code> 次运行（默认 100，最多 1000）；指定 <code>status</code> 时只返回该状态的运行，因此 <code>status=failed&amp;limit=20</code> 返回最新的 20 次失败运行。未知的状态或小于 1 的 limit 会以 400 拒绝</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>查看者</td><td>单次运行及其消息、错误和统计信息</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>查看者</td><td>某个时段的<a href="/docs/monitoring">报告</a>：合计、成功率和每个作业的详情</td></tr>
   <tr><td><code>GET /api/v1/targets</code></td><td>查看者</td><td>存储目标（不含凭据）；<code>agents_only</code> 表示仅代理可访问的存储</td></tr>

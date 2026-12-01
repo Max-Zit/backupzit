@@ -262,3 +262,48 @@ func TestAPIJobCheck(t *testing.T) {
 		}
 	}
 }
+
+// TestAPIRunsFilter: status filters in the database before the limit, a
+// limit above 1000 returns 1000, and wrong values are refused (F10).
+func TestAPIRunsFilter(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+	if _, err := e.store.EnrollAgent(ctx, api.EnrollRequest{Token: token, Hostname: "pc1", OS: "linux", Arch: "amd64", Version: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	// 3 old failed runs, then 1100 newer successful ones.
+	if _, err := e.pool.Exec(ctx, `INSERT INTO runs(agent_id, kind, trigger, status, repo_url, queued_at)
+		SELECT a.id, 'backup', 'manual', CASE WHEN g <= 3 THEN 'failed' ELSE 'success' END, '', now() - interval '1 day' + g * interval '1 second'
+		FROM agents a, generate_series(1, 1103) g`); err != nil {
+		t.Fatal(err)
+	}
+	view := apiToken(t, admin, "viewer")
+	count := func(path string) int {
+		code, body := apiCall(t, e, view, "GET", path)
+		if code != 200 {
+			t.Fatalf("%s: %d %s", path, code, body)
+		}
+		var list []map[string]any
+		if err := json.Unmarshal([]byte(body), &list); err != nil {
+			t.Fatal(err)
+		}
+		return len(list)
+	}
+	if n := count("/api/v1/runs?status=failed&limit=20"); n != 3 {
+		t.Errorf("failed runs behind 1100 newer ones: %d, want 3", n)
+	}
+	if n := count("/api/v1/runs?limit=5000"); n != 1000 {
+		t.Errorf("limit 5000: %d runs, want 1000", n)
+	}
+	if n := count("/api/v1/runs"); n != 100 {
+		t.Errorf("default limit: %d runs, want 100", n)
+	}
+	for _, q := range []string{"limit=0", "limit=abc", "status=done"} {
+		if code, body := apiCall(t, e, view, "GET", "/api/v1/runs?"+q); code != 400 {
+			t.Errorf("%s: %d %s, want 400", q, code, body)
+		}
+	}
+}

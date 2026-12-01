@@ -1079,6 +1079,7 @@
             }
           },
           {
+            "description": "Only runs with this status (applied before limit); another value is refused with 400",
             "in": "query",
             "name": "status",
             "schema": {
@@ -1086,6 +1087,7 @@
             }
           },
           {
+            "description": "Newest runs to return; above 1000 returns 1000, below 1 or not a number is refused with 400",
             "in": "query",
             "name": "limit",
             "schema": {
