@@ -9,8 +9,24 @@ type Concurrent interface{ Concurrency() int }
 
 // objectStoreConcurrency is how many packs go to an object store at once
 // (16 MiB each, so it also bounds the memory held by uploads) and how many
-// blocks a restore reads ahead at once.
+// blocks a restore reads ahead at once, unless the storage target sets
+// another count (Options.Uploads).
 const objectStoreConcurrency = 4
+
+// MaxUploads is the highest upload count a storage target may set: 16
+// uploads hold about 320 MiB of packs on the agent.
+const MaxUploads = 16
+
+// objectStoreUploads is the upload count of an object store: n from the
+// storage target (1 to MaxUploads), objectStoreConcurrency when it is not
+// set. Providers that limit each connection (Backblaze B2 gave about 11 MB/s
+// per upload, #88) need more uploads at once to fill a fast link.
+func objectStoreUploads(n int) int {
+	if n <= 0 {
+		return objectStoreConcurrency
+	}
+	return min(n, MaxUploads)
+}
 
 // Concurrency tells how many uploads or reads may run at once; 1 means one
 // after another (local disks, SMB and SFTP keep that).
@@ -50,8 +66,8 @@ func ReadConcurrency(be Backend) int {
 	return max(Concurrency(be), shareReadConcurrency)
 }
 
-func (s *S3) Concurrency() int       { return objectStoreConcurrency }
-func (a *Azure) Concurrency() int    { return objectStoreConcurrency }
+func (s *S3) Concurrency() int       { return objectStoreUploads(s.uploads) }
+func (a *Azure) Concurrency() int    { return objectStoreUploads(a.uploads) }
 func (h *Hardened) Concurrency() int { return objectStoreConcurrency }
 
 // The throttle keeps the average upload rate with parallel uploads too (its

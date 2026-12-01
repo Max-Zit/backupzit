@@ -82,6 +82,7 @@ type AccessRepo struct {
 	AzureSAS            string `json:"azure_sas,omitempty"`
 	HardenedKey         string `json:"hardened_key,omitempty"`
 	HardenedFingerprint string `json:"hardened_fingerprint,omitempty"`
+	Uploads             int    `json:"uploads,omitempty"` // reads at once from an object store (0 = 4)
 }
 
 // Source turns the entry into a Source. A local path whose drive letter
@@ -107,6 +108,7 @@ func (a AccessRepo) source(tempDir string, roots []string) (src Source, cleanup 
 		SMBPassword: a.SMBPassword, SMBDomain: a.SMBDomain,
 		AzureKey: a.AzureKey, AzureSAS: a.AzureSAS,
 		HardenedKey: a.HardenedKey, HardenedFingerprint: a.HardenedFingerprint,
+		Uploads: a.Uploads,
 	}}
 	if a.SFTPKey != "" {
 		f, err := os.CreateTemp(tempDir, "bz-sftp-key-*")

@@ -80,6 +80,9 @@ type Options struct {
 	// HardenedKey and HardenedFingerprint authenticate a hardened repository.
 	HardenedKey         string
 	HardenedFingerprint string // pinned TLS certificate, "SHA256:..."
+	// Uploads is how many packs go to an object store (S3, Azure) at once
+	// and how many blocks a restore reads from it at once; 0 = 4.
+	Uploads int
 	// AsOf opens a read-only view of the storage as it was at that time
 	// (S3 with Object Lock, hardened repository).
 	AsOf time.Time

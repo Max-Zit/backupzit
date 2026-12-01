@@ -138,3 +138,6 @@ func (s *Store) CheckAnomaly(ctx context.Context, runID int64) error {
 func (s *Store) CheckFailedUpdate(ctx context.Context, a Agent) error {
 	return s.checkFailedUpdate(ctx, a)
 }
+
+// TargetRepository is targetRepository for tests.
+func TargetRepository(t Target, url string) api.Repository { return targetRepository(t, url) }

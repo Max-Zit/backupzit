@@ -149,6 +149,7 @@ func targetRepository(t Target, url string) api.Repository {
 		HardenedFingerprint: t.HardenedFingerprint,
 		AzureKey:            t.AzureKey,
 		AzureSAS:            t.AzureSAS,
+		Uploads:             t.Uploads,
 		Password:            t.RecoveryKey,
 	}
 }

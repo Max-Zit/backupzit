@@ -508,6 +508,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /targets/{id}/delete", s.ui(PermStorage, s.handleTargetDelete))
 	mux.HandleFunc("GET /targets/{id}/test", s.ui(PermStorage, s.handleTargetTestPage))
 	mux.HandleFunc("POST /targets/{id}/test", s.ui(PermStorage, s.handleTargetTest))
+	mux.HandleFunc("POST /targets/{id}/uploads", s.ui(PermStorage, s.handleTargetUploads))
 	mux.HandleFunc("POST /targets/{id}/agents-only", s.ui(PermStorage, s.handleTargetAgentsOnly))
 	mux.HandleFunc("GET /targets/{id}/vms", s.ui(PermView, s.handleTargetVMs))
 	mux.HandleFunc("POST /targets/{id}/vms/delete", s.ui(PermStorage, s.handleTargetVMsDelete))
@@ -1006,6 +1007,10 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 			return
 		}
 		t.URL = u
+		if t.Uploads, err = parseUploads(r.FormValue("s3_uploads")); err != nil {
+			redirectErr(w, r, "/targets", err)
+			return
+		}
 		// Pasted keys often carry a space or a line break (#68).
 		t.S3AccessKey = strings.TrimSpace(r.FormValue("s3_access_key"))
 		t.S3SecretKey = strings.TrimSpace(r.FormValue("s3_secret_key"))
@@ -1029,6 +1034,10 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 	if t.Kind == "azure" {
 		u, err := azureLocation(r.FormValue("azure_account"), r.FormValue("azure_container"), r.FormValue("azure_path"), r.FormValue("azure_endpoint"))
 		if err != nil {
+			redirectErr(w, r, "/targets", err)
+			return
+		}
+		if t.Uploads, err = parseUploads(r.FormValue("azure_uploads")); err != nil {
 			redirectErr(w, r, "/targets", err)
 			return
 		}

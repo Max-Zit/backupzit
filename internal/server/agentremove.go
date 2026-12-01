@@ -581,7 +581,7 @@ func (s *Server) cleanupRepo(ctx context.Context, x agentRepo, mode string) (det
 		S3AccessKey: t.S3AccessKey, S3SecretKey: t.S3SecretKey, S3Region: t.S3Region, S3LockDays: t.S3LockDays,
 		SMBPassword: t.SMBPassword, SMBDomain: t.SMBDomain,
 		HardenedKey: t.HardenedKey, HardenedFingerprint: t.HardenedFingerprint,
-		AzureKey: t.AzureKey, AzureSAS: t.AzureSAS,
+		AzureKey: t.AzureKey, AzureSAS: t.AzureSAS, Uploads: t.Uploads,
 	})
 	if err != nil {
 		return "not deleted: " + err.Error(), nil, false

@@ -41,6 +41,7 @@ type S3 struct {
 	prefix   string
 	loc      string
 	lockDays int
+	uploads  int
 
 	asOf     time.Time
 	versions map[string]s3Version // key -> version current at asOf
@@ -91,7 +92,7 @@ func OpenS3(ctx context.Context, u *url.URL, opts Options) (*S3, error) {
 	if !ok {
 		return nil, fmt.Errorf("s3: bucket %q does not exist at %s", bucket, u.Host)
 	}
-	s := &S3{client: client, bucket: bucket, prefix: prefix, lockDays: opts.S3LockDays,
+	s := &S3{client: client, bucket: bucket, prefix: prefix, lockDays: opts.S3LockDays, uploads: opts.Uploads,
 		loc: fmt.Sprintf("s3://%s/%s/%s", u.Host, bucket, prefix)}
 	if s.lockDays > 0 {
 		enabled, _, _, _, err := client.GetObjectLockConfig(ctx, bucket)

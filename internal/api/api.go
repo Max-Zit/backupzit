@@ -434,6 +434,8 @@ type Repository struct {
 	AzureSAS            string `json:"azure_sas,omitempty"`
 	HardenedKey         string `json:"hardened_key,omitempty"`
 	HardenedFingerprint string `json:"hardened_fingerprint,omitempty"`
+	// Uploads is the storage target's upload count for object stores (0 = 4).
+	Uploads int `json:"uploads,omitempty"`
 	// Password unlocks (or, for a new repository, encrypts) the repository.
 	Password string `json:"password,omitempty"`
 	// Compression of new data: "" (default), "off", "fast" or "max" (job option).

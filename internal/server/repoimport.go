@@ -31,7 +31,7 @@ func openTargetBackend(ctx context.Context, t Target, url string) (backend.Backe
 		S3AccessKey: t.S3AccessKey, S3SecretKey: t.S3SecretKey, S3Region: t.S3Region, S3LockDays: t.S3LockDays,
 		SMBPassword: t.SMBPassword, SMBDomain: t.SMBDomain,
 		HardenedKey: t.HardenedKey, HardenedFingerprint: t.HardenedFingerprint,
-		AzureKey: t.AzureKey, AzureSAS: t.AzureSAS,
+		AzureKey: t.AzureKey, AzureSAS: t.AzureSAS, Uploads: t.Uploads,
 	}
 	cleanup := func() {}
 	if t.SFTPKey != "" {

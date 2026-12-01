@@ -539,7 +539,7 @@ func openRepository(ctx context.Context, rs api.Repository, create bool) (*repo.
 		S3AccessKey: rs.S3AccessKey, S3SecretKey: rs.S3SecretKey, S3Region: rs.S3Region, S3LockDays: rs.S3LockDays,
 		SMBPassword: rs.SMBPassword, SMBDomain: rs.SMBDomain,
 		HardenedKey: rs.HardenedKey, HardenedFingerprint: rs.HardenedFingerprint,
-		AzureKey: rs.AzureKey, AzureSAS: rs.AzureSAS}
+		AzureKey: rs.AzureKey, AzureSAS: rs.AzureSAS, Uploads: rs.Uploads}
 	cleanup := func() {}
 	if rs.SFTPKey != "" {
 		f, err := os.CreateTemp("", "bz-key-*")

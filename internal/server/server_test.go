@@ -720,6 +720,28 @@ func TestS3Target(t *testing.T) {
 		t.Fatalf("lock days: %+v", all)
 	}
 
+	// Uploads at once (#88): 2 to 16, set when the target is added or later;
+	// the agent gets the count with the repository.
+	for _, bad := range []string{"1", "17", "x"} {
+		r = post("/targets", url.Values{"name": {"up" + bad}, "kind": {"s3"}, "s3_endpoint": {s3.Host},
+			"s3_bucket": {"company-backups"}, "s3_http": {"on"}, "s3_uploads": {bad}, "s3_access_key": {"AK"}, "s3_secret_key": {"SK"}})
+		if loc := r.Header.Get("Location"); !strings.Contains(loc, "err=") {
+			t.Errorf("uploads %q accepted", bad)
+		}
+	}
+	if r = post(fmt.Sprintf("/targets/%d/uploads", targets[0].ID), url.Values{"uploads": {"8"}}); strings.Contains(r.Header.Get("Location"), "err=") {
+		t.Fatalf("set uploads: %s", r.Header.Get("Location"))
+	}
+	if r = post(fmt.Sprintf("/targets/%d/uploads", targets[0].ID), url.Values{"uploads": {"20"}}); !strings.Contains(r.Header.Get("Location"), "err=") {
+		t.Error("20 uploads accepted")
+	}
+	if tg, _ := e.store.GetTarget(ctx, targets[0].ID); tg.Uploads != 8 || tg.UploadCount() != 8 || server.TargetRepository(tg, tg.URL).Uploads != 8 {
+		t.Fatalf("uploads after edit: %d", tg.Uploads)
+	}
+	if all, _ := e.store.ListTargets(ctx); len(all) != 2 || all[0].UploadCount() != 4 {
+		t.Fatalf("default uploads: %+v", all)
+	}
+
 	token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
 	cfg, err := agent.Enroll(ctx, e.ts.URL, token, e.fp, "test")
 	if err != nil {

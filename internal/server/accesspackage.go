@@ -156,6 +156,7 @@ func accessRepo(t Target, name, url string) recovery.AccessRepo {
 		S3AccessKey: r.S3AccessKey, S3SecretKey: r.S3SecretKey, S3Region: r.S3Region,
 		SMBPassword: r.SMBPassword, SMBDomain: r.SMBDomain, AzureKey: r.AzureKey, AzureSAS: r.AzureSAS,
 		HardenedKey: r.HardenedKey, HardenedFingerprint: r.HardenedFingerprint,
+		Uploads: r.Uploads,
 	}
 }
 

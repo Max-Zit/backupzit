@@ -26,9 +26,10 @@ import (
 // the storage account key (Options.AzureKey) or a SAS token with read,
 // write, delete and list rights (Options.AzureSAS).
 type Azure struct {
-	c      *container.Client
-	prefix string
-	loc    string
+	c       *container.Client
+	prefix  string
+	loc     string
+	uploads int
 }
 
 // OpenAzure connects to the container named in u.
@@ -72,7 +73,7 @@ func OpenAzure(ctx context.Context, u *url.URL, opts Options) (*Azure, error) {
 		}
 		return nil, fmt.Errorf("azure: access container %q: %w", cname, shortAzureErr(err))
 	}
-	return &Azure{c: c, prefix: prefix, loc: fmt.Sprintf("azure://%s/%s/%s", account, cname, prefix)}, nil
+	return &Azure{c: c, prefix: prefix, uploads: opts.Uploads, loc: fmt.Sprintf("azure://%s/%s/%s", account, cname, prefix)}, nil
 }
 
 // shortAzureErr keeps the first line of the SDK's verbose errors.
