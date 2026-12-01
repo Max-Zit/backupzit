@@ -1683,6 +1683,7 @@
   "VM backups on %v": "Резервные копии ВМ в %v",
   "VM block size must be 256, 512 or 1024 KiB": "Размер блоков ВМ должен быть 256, 512 или 1024 КиБ",
   "VM deduplication block size": "Размер блоков дедупликации ВМ",
+  "VM disks left out from now on: %s": "Диски ВМ, исключаемые с этого момента: %s",
   "VM list of %s refreshed through the proxy agent.": "Список ВМ %s обновлён через агент-прокси.",
   "VM restore": "Восстановление ВМ",
   "VM restore queued.": "Восстановление ВМ поставлено в очередь.",

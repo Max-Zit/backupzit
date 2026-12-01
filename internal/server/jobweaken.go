@@ -17,7 +17,7 @@ import (
 // a shorter retention, an edit that makes a job run less (an automatic
 // schedule to a chain or by hand), back up less (a source, VM, database or
 // user removed; "all" replaced by a selection) or exclude more (also disks
-// left out of All disks, #83) waits for a second user. Only the weakened
+// left out of All disks, #83, and disk files of VM jobs) waits for a second user. Only the weakened
 // settings wait; the rest of the edit is saved at once. The request names
 // what changes, holds no secrets (of the job options only the disks left
 // out), and is refused when the job was changed again meanwhile, so an
@@ -31,11 +31,13 @@ type protectSet struct {
 	Retention repo.RetentionPolicy `json:"retention"`
 	// ImageExclude: the disks an All disks job leaves out (#83).
 	ImageExclude []imaging.DiskKey `json:"image_exclude,omitempty"`
+	// ExcludeDisks: the disk files a Hyper-V VM job leaves out (F6, 0.65).
+	ExcludeDisks []string `json:"exclude_disks,omitempty"`
 }
 
 func protectOf(j Job) protectSet {
 	return protectSet{Schedule: j.Schedule, Paths: nonNilStrings(j.Paths), Excludes: nonNilStrings(j.Excludes), Retention: j.Retention,
-		ImageExclude: j.Options.ImageExclude}
+		ImageExclude: j.Options.ImageExclude, ExcludeDisks: j.Options.ExcludeDisks}
 }
 
 func nonNilStrings(s []string) []string {
@@ -54,7 +56,7 @@ type weakenReason struct {
 
 // jobChange is the payload of a job.update request. Held names the
 // settings that wait ("schedule", "paths", "excludes", "retention",
-// "image_exclude");
+// "image_exclude", "exclude_disks");
 // Before has their values when it was requested, After the requested ones.
 type jobChange struct {
 	Held    []string       `json:"held"`
@@ -156,6 +158,10 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 		held = append(held, "image_exclude")
 		reasons = append(reasons, weakenReason{Format: "Left out of All disks from now on: %s", Value: listValue(disks)})
 	}
+	if added := missing(cur.ExcludeDisks, old.ExcludeDisks); len(added) > 0 {
+		held = append(held, "exclude_disks")
+		reasons = append(reasons, weakenReason{Format: "VM disks left out from now on: %s", Value: listValue(added)})
+	}
 	if shorterRetention(old.Retention, cur.Retention) {
 		held = append(held, "retention")
 	}
@@ -183,6 +189,8 @@ func holdWeakened(old Job, cur *Job) (jobChange, bool) {
 			cur.Retention = old.Retention
 		case "image_exclude":
 			cur.Options.ImageExclude = old.Options.ImageExclude
+		case "exclude_disks":
+			cur.Options.ExcludeDisks = old.Options.ExcludeDisks
 		}
 	}
 	return jobChange{Held: held, Before: before, After: after, Reasons: reasons}, true
@@ -216,6 +224,9 @@ func (s *Store) applyJobChange(ctx context.Context, id int64, c jobChange) error
 		case "image_exclude":
 			same = slices.Equal(cur.ImageExclude, c.Before.ImageExclude)
 			j.Options.ImageExclude = c.After.ImageExclude
+		case "exclude_disks":
+			same = slices.Equal(nonNilStrings(cur.ExcludeDisks), nonNilStrings(c.Before.ExcludeDisks))
+			j.Options.ExcludeDisks = c.After.ExcludeDisks
 		default:
 			return errors.New("unknown setting " + f)
 		}

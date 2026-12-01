@@ -1683,6 +1683,7 @@
   "VM backups on %v": "%v üzerindeki VM yedekleri",
   "VM block size must be 256, 512 or 1024 KiB": "VM blok boyutu 256, 512 veya 1024 KiB olmalıdır",
   "VM deduplication block size": "VM tekilleştirme blok boyutu",
+  "VM disks left out from now on: %s": "Bundan sonra dışarıda bırakılan VM diskleri: %s",
   "VM list of %s refreshed through the proxy agent.": "%s için VM listesi proxy aracısı üzerinden yenilendi.",
   "VM restore": "VM geri yükleme",
   "VM restore queued.": "VM geri yükleme kuyruğa alındı.",

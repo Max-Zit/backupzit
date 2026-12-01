@@ -1683,6 +1683,7 @@
   "VM backups on %v": "%v 上の VM バックアップ",
   "VM block size must be 256, 512 or 1024 KiB": "VMブロックサイズは256、512、1024 KiBのいずれかです",
   "VM deduplication block size": "VM重複排除ブロックサイズ",
+  "VM disks left out from now on: %s": "今後除外する VM ディスク: %s",
   "VM list of %s refreshed through the proxy agent.": "%s の VM 一覧をプロキシエージェント経由で更新しました。",
   "VM restore": "VM 復元",
   "VM restore queued.": "VM 復元をキューに登録しました。",

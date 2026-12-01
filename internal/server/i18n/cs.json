@@ -1683,6 +1683,7 @@
   "VM backups on %v": "Zálohy VM na %v",
   "VM block size must be 256, 512 or 1024 KiB": "Velikost bloků VM musí být 256, 512 nebo 1024 KiB",
   "VM deduplication block size": "Velikost bloků deduplikace VM",
+  "VM disks left out from now on: %s": "Od nynějška vynechané disky VM: %s",
   "VM list of %s refreshed through the proxy agent.": "Seznam VM hostitele %s byl obnoven přes agenta proxy.",
   "VM restore": "Obnova VM",
   "VM restore queued.": "Obnova VM zařazena do fronty.",

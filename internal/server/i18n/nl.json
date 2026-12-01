@@ -1683,6 +1683,7 @@
   "VM backups on %v": "VM-back-ups op %v",
   "VM block size must be 256, 512 or 1024 KiB": "De VM-blokgrootte moet 256, 512 of 1024 KiB zijn",
   "VM deduplication block size": "Blokgrootte voor VM-deduplicatie",
+  "VM disks left out from now on: %s": "Vanaf nu weggelaten VM-schijven: %s",
   "VM list of %s refreshed through the proxy agent.": "VM-lijst van %s vernieuwd via de proxyagent.",
   "VM restore": "VM-herstel",
   "VM restore queued.": "VM-herstel in de wachtrij.",

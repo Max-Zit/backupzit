@@ -1683,6 +1683,7 @@
   "VM backups on %v": "Bekapi VM-ova na %v",
   "VM block size must be 256, 512 or 1024 KiB": "Veličina blokova VM mora biti 256, 512 ili 1024 KiB",
   "VM deduplication block size": "Veličina blokova deduplikacije VM",
+  "VM disks left out from now on: %s": "VM diskovi izostavljeni od sada: %s",
   "VM list of %s refreshed through the proxy agent.": "Lista VM-ova za %s osvežena je preko proxy agenta.",
   "VM restore": "Vraćanje VM-a",
   "VM restore queued.": "Vraćanje VM-a je u redu čekanja.",

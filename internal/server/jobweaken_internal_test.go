@@ -33,10 +33,31 @@ func TestWeakens(t *testing.T) {
 		{"shorter retention", JobFiles, protectSet{Retention: repo.RetentionPolicy{KeepLast: 5}}, protectSet{Retention: repo.RetentionPolicy{KeepLast: 3}}, "retention"},
 		{"disk left out", JobImage, protectSet{}, protectSet{ImageExclude: []imaging.DiskKey{games}}, "image_exclude"},
 		{"disk taken back", JobImage, protectSet{ImageExclude: []imaging.DiskKey{games}}, protectSet{}, ""},
+		{"VM disk left out", JobVM, protectSet{Paths: []string{"*"}}, protectSet{Paths: []string{"*"}, ExcludeDisks: []string{"*-data.vhdx"}}, "exclude_disks"},
+		{"VM disk taken back", JobVM, protectSet{ExcludeDisks: []string{"*-data.vhdx", "temp.vhdx"}}, protectSet{ExcludeDisks: []string{"temp.vhdx"}}, ""},
 	} {
 		held, _ := weakens(c.kind, c.old, c.cur)
 		if got := strings.Join(held, ","); got != c.want {
 			t.Errorf("%s: held %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// F6: disk files newly left out of a Hyper-V VM job wait for the second
+// user; the rest of the edit is saved at once.
+func TestHoldWeakenedVMDisks(t *testing.T) {
+	old := Job{Kind: JobVM, Name: "vms", Paths: []string{"*"}, Options: JobOptions{ExcludeDisks: []string{"temp.vhdx"}}}
+	cur := old
+	cur.Name = "all VMs"
+	cur.Options.ExcludeDisks = []string{"temp.vhdx", "*-data.vhdx"}
+	c, ok := holdWeakened(old, &cur)
+	if !ok || strings.Join(c.Held, ",") != "exclude_disks" {
+		t.Fatalf("held %v %v", c.Held, ok)
+	}
+	if strings.Join(cur.Options.ExcludeDisks, ",") != "temp.vhdx" || cur.Name != "all VMs" {
+		t.Errorf("saved now: %v %q", cur.Options.ExcludeDisks, cur.Name)
+	}
+	if strings.Join(c.After.ExcludeDisks, ",") != "temp.vhdx,*-data.vhdx" || len(c.Reasons) != 1 || c.Reasons[0].Value != "*-data.vhdx" {
+		t.Errorf("request: %+v", c)
 	}
 }

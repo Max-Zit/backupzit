@@ -1683,6 +1683,7 @@
   "VM backups on %v": "Kopie maszyn wirtualnych w %v",
   "VM block size must be 256, 512 or 1024 KiB": "Rozmiar bloków maszyn wirtualnych musi wynosić 256, 512 lub 1024 KiB",
   "VM deduplication block size": "Rozmiar bloków deduplikacji maszyn wirtualnych",
+  "VM disks left out from now on: %s": "Od teraz pomijane dyski maszyn wirtualnych: %s",
   "VM list of %s refreshed through the proxy agent.": "Lista maszyn %s została odświeżona przez agenta proxy.",
   "VM restore": "Przywracanie VM",
   "VM restore queued.": "Przywracanie VM w kolejce.",

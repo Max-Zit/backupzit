@@ -1683,6 +1683,7 @@
   "VM backups on %v": "%v 上的虚拟机备份",
   "VM block size must be 256, 512 or 1024 KiB": "虚拟机块大小必须为 256、512 或 1024 KiB",
   "VM deduplication block size": "虚拟机重复数据删除块大小",
+  "VM disks left out from now on: %s": "今后排除的虚拟机磁盘：%s",
   "VM list of %s refreshed through the proxy agent.": "已通过备份代理刷新 %s 的虚拟机列表。",
   "VM restore": "虚拟机还原",
   "VM restore queued.": "虚拟机还原已排队。",
