@@ -32,7 +32,7 @@ const psWide = `try { $Host.UI.RawUI.BufferSize = New-Object Management.Automati
 var ps = func(ctx context.Context, script string) ([]byte, error) {
 	// #nosec G204 -- PowerShell script built by the agent; values are quoted with psq
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-		"[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false; $ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; "+psWide+script)
+		"[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false; $ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; $WarningPreference='SilentlyContinue'; "+psWide+script)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

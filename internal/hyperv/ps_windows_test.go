@@ -80,3 +80,16 @@ func TestPsLeavesTheCallersConsoleAlone(t *testing.T) {
 		t.Errorf("the test's console changed from %v to %v (%v)", before.Size, after.Size, err)
 	}
 }
+
+// F4: a cmdlet's warning does not end up in the output that the agent
+// parses as JSON (Windows PowerShell writes warnings to stdout).
+func TestPsWarningsStayOutOfTheOutput(t *testing.T) {
+	needPowerShell(t)
+	out, err := ps(context.Background(), `Write-Warning 'The integration services are out of date'; [pscustomobject]@{Name='vm1'} | ConvertTo-Json -Compress`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(out)); got != `{"Name":"vm1"}` {
+		t.Errorf("output %q, want only the JSON", got)
+	}
+}
