@@ -363,6 +363,10 @@ func kindName(k string) string {
 	}[k]
 }
 
+// maxMailGuests is how many guests of a VM backup a run email lists; the
+// run page lists all of them.
+const maxMailGuests = 50
+
 func (n *Notifier) runMessage(l *language, r Run) (string, string) {
 	job := ""
 	if r.JobName != nil {
@@ -395,6 +399,22 @@ func (n *Notifier) runMessage(l *language, r Run) (string, string) {
 				break
 			}
 			fmt.Fprintf(&b, "  %s\n", e)
+		}
+	}
+	// VM backups and their copies name their guests (#107): "Backed up 6
+	// guests" does not say which six, nor whether each was consistent.
+	if d := vmDetails(r); d != nil {
+		b.WriteString("\n" + l.T("Virtual machines and containers (%d):", len(d.Guests)) + "\n")
+		for i, g := range d.Guests {
+			if i == maxMailGuests {
+				b.WriteString("  " + l.T("... and %d more", len(d.Guests)-maxMailGuests) + "\n")
+				break
+			}
+			name := g.Name
+			if g.Type == "qemu" || g.Type == "lxc" {
+				name = strconv.Itoa(g.VMID) + " " + name
+			}
+			b.WriteString("  " + l.T("%s: %s, new data %s — %s", name, humanBytes(g.Size), humanBytes(g.Stored), g.Consistency) + "\n")
 		}
 	}
 	if r.Kind == api.KindBackup && len(r.Stats) > 0 {

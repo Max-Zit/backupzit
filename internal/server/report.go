@@ -367,6 +367,21 @@ func csvSafe(s string) string {
 	return s
 }
 
+// jobFigures are a job's size of the newest backup, the data uploaded and
+// the run time of its backups in the period (#107).
+func jobFigures(l *language, j JobReport) string {
+	return l.T("protected %s, uploaded %s, run time %s", humanBytes(j.ProtectedBytes), humanBytes(j.BytesStored), reportDuration(j.Duration))
+}
+
+// reportDuration rounds like the console pages: seconds below a minute,
+// minutes above.
+func reportDuration(d time.Duration) string {
+	if d < time.Minute {
+		return d.Round(time.Second).String()
+	}
+	return d.Round(time.Minute).String()
+}
+
 // Text renders the report for email.
 func (rep *Report) Text(l *language, consoleURL string) string {
 	var b strings.Builder
@@ -386,6 +401,9 @@ func (rep *Report) Text(l *language, consoleURL string) string {
 			}
 			fmt.Fprintf(&b, "%-28s %-20s %s\n", trunc(j.Name, 28), trunc(j.Hostname, 20),
 				l.T("runs %d, successful %d, with warnings %d, failed %d, last good: %s", j.Runs, j.Success, j.Warning, j.Failed, last))
+			if j.Runs > 0 {
+				fmt.Fprintf(&b, "%-49s %s\n", "", jobFigures(l, j))
+			}
 		}
 		b.WriteString("\n")
 	}

@@ -25,6 +25,7 @@
 <p>开启<b>失败</b>后，未达到恢复点目标（RPO）的作业也会被通知——只通知一次，期间重新达标后才会再次通知。被用户停止的运行（状态<i>已取消</i>）不发送失败邮件；因时间限制而停止的运行会发送。备份在虚拟机管理程序上留下的快照、检查点、临时磁盘副本或备份锁（参见 <a href="/docs/troubleshooting#leftovers">故障排除</a>），如果一直存在（一小时，或删除失败时立即），会通知一次：开启<b>失败</b>或<b>警告</b>时发送电子邮件，并发送到接收失败或警告的聊天频道。</p>
 <h3 id="mail-filters">每个作业一封邮件,以及邮件过滤</h3>
 <p>同时打开<b>成功</b>,即可为每个作业的每次完成运行收到一封邮件(主题中包含作业和计算机),而不仅仅是每日摘要。如需每个作业一份摘要,请为该作业创建<a href="/docs/monitoring">计划报告</a>。主题使用邮件语言书写,因此为便于邮件规则,每封运行邮件还带有不随语言变化的标头:<code>X-BackupZit-Status</code>(<code>success</code>、<code>warning</code> 或 <code>failed</code>)、<code>X-BackupZit-Job</code>、<code>X-BackupZit-Agent</code>(控制台中显示的名称)、<code>X-BackupZit-Host</code>(计算机报告的主机名)、<code>X-BackupZit-Kind</code> 和 <code>X-BackupZit-Run</code>。看起来像勒索软件的备份还会带有 <code>X-BackupZit-Suspicious: yes</code>——不要让归档成功运行的规则把它隐藏。</p>
+<p>虚拟机备份或虚拟机复制的电子邮件会列出其虚拟机和容器，每个都附有大小、新存储的数据，以及备份是应用一致还是崩溃一致（附原因）：最多列出前 50 个，运行页面会列出全部。</p>
 <p>无论这些选项如何，以下情况通知收件人也会收到邮件：</p>
 <ul>
   <li>某项更改等待第二位用户批准（四眼审批）；</li>

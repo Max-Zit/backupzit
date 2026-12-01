@@ -357,6 +357,16 @@ func (rep *Report) PDF(l *language, consoleURL string) ([]byte, error) {
 		pdf.SetX(15)
 		fill(mark)
 		pdf.Circle(17.6, y+3, 1.1, "F")
+		// Size, upload and run time of the job's backups (#107).
+		if j.Runs > 0 {
+			fill(pdfZebra)
+			w.font("", 7)
+			color(pdfMuted)
+			w.cell(180, 4.5, w.fit("        "+jobFigures(l, j), 178), "L", zebra, 0)
+			pdf.Ln(-1)
+			pdf.SetX(15)
+			w.font("", 8)
+		}
 	}
 	if len(rep.Jobs) == 0 {
 		color(pdfMuted)
