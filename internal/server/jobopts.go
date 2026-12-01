@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -276,11 +277,33 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) error {
 		return err
 	}
 	// A copy job's agent follows its options (#82); other jobs keep theirs.
+	// A job that backs up more from now on is marked (#111).
 	_, err = s.db.Exec(ctx, `UPDATE jobs SET name=$2, paths=$3, excludes=$4, schedule=$5, retention=$6, options=$7,
 		agent_id=CASE WHEN kind='copy' THEN $8 ELSE agent_id END,
+		scope_grew_at=CASE WHEN $9 THEN now() ELSE scope_grew_at END,
 		last_scheduled_at=CASE WHEN schedule IS DISTINCT FROM $5 THEN now() ELSE last_scheduled_at END WHERE id=$1`,
-		j.ID, j.Name, j.Paths, j.Excludes, j.Schedule, j.Retention, j.Options, j.AgentID)
+		j.ID, j.Name, j.Paths, j.Excludes, j.Schedule, j.Retention, j.Options, j.AgentID, scopeGrew(old, j))
 	return err
+}
+
+// scopeGrew tells whether an edit makes a job back up more: a source added
+// (a folder, VM, database, user; a selection replaced by "all"), an
+// exclusion or a left-out disk taken back.
+func scopeGrew(old, cur Job) bool {
+	switch {
+	case allSources(cur.Kind, cur.Paths) && !allSources(old.Kind, old.Paths):
+		return true
+	case !allSources(cur.Kind, cur.Paths) && len(missing(cur.Paths, old.Paths)) > 0:
+		return true
+	case len(missing(old.Excludes, cur.Excludes)) > 0, len(missing(old.Options.ExcludeDisks, cur.Options.ExcludeDisks)) > 0:
+		return true
+	}
+	for _, k := range old.Options.ImageExclude {
+		if !slices.Contains(cur.Options.ImageExclude, k) {
+			return true
+		}
+	}
+	return false
 }
 
 // jobForm fills the retention, schedule and options fields of the job forms

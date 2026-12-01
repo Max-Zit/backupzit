@@ -274,6 +274,12 @@ type Run struct {
 	// applies Retention and skips retention when the backup looks like
 	// ransomware or mass deletion (anomaly.Detect, B5).
 	RecentStats []repo.SnapshotStats `json:"recent_stats,omitempty"`
+	// ScopeGrew: the job was edited to back up more since its last backup
+	// (0.65, #111); KnownGuests are the guests of a VM job's last clean
+	// backup, so that the agent sees new VMs. Either way the comparison
+	// does not count the new data and new files (anomaly.Options).
+	ScopeGrew   bool     `json:"scope_grew,omitempty"`
+	KnownGuests []string `json:"known_guests,omitempty"`
 	// Part: a VMware backup split over several proxies (0.55) tags its
 	// snapshot with Part; retention (and a copy) deals with that part only,
 	// and every policy applies to each part on its own.

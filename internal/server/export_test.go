@@ -127,3 +127,9 @@ func (s *Store) CatchUpInterrupted(ctx context.Context, runID int64, now time.Ti
 
 // FailJobCoverage makes reading the jobs' newest backups fail (tests).
 func (s *Store) FailJobCoverage(err error) { s.coverageErr = err }
+
+// CheckAnomaly is checkAnomaly for tests.
+func (s *Store) CheckAnomaly(ctx context.Context, runID int64) error {
+	_, err := s.checkAnomaly(ctx, runID)
+	return err
+}

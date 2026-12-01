@@ -525,6 +525,11 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 		if ar.Retention != nil && anomaly.Checked(run.Kind) {
 			if hist, err := s.store.recentStats(ctx, j.ID, run.ID, run.Kind, run.Part); err == nil && len(hist) >= anomaly.MinHistory {
 				ar.RecentStats = hist
+				// A job that backs up more than before expects new data (#111).
+				ar.ScopeGrew, _ = s.store.scopeGrewSinceEdit(ctx, j.ID, run.ID, run.Kind, run.Part)
+				if run.Kind == api.KindVMBackup {
+					ar.KnownGuests, _ = s.store.knownGuests(ctx, j.ID, run.ID, run.Part)
+				}
 			}
 		}
 	}

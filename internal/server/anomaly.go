@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/max-zit/backupzit/internal/anomaly"
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/repo"
+	"github.com/max-zit/backupzit/internal/runinfo"
 )
 
 // Ransomware and mass-deletion detection: every finished backup is compared
@@ -43,9 +45,17 @@ func (s *Store) checkAnomaly(ctx context.Context, runID int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	reasons := detectAnomaly(r.Kind, cur, hist)
+	grew, err := s.scopeGrewFor(ctx, &r)
+	if err != nil {
+		return "", err
+	}
+	reasons := anomaly.DetectWith(r.Kind, cur, hist, anomaly.Options{ScopeGrew: grew})
 	if len(reasons) == 0 {
-		return "", nil
+		// Say why a backup that would have been flagged was not.
+		if grew && len(detectAnomaly(r.Kind, cur, hist)) > 0 {
+			_, err = s.db.Exec(ctx, `UPDATE runs SET message=CASE WHEN message='' THEN $2 ELSE message || ' — ' || $2 END WHERE id=$1`, r.ID, scopeGrewNote)
+		}
+		return "", err
 	}
 	text := strings.Join(reasons, "; ")
 	if _, err := s.db.Exec(ctx, `UPDATE runs SET anomaly=$2 WHERE id=$1`, r.ID, text); err != nil {
@@ -55,6 +65,53 @@ func (s *Store) checkAnomaly(ctx context.Context, runID int64) (string, error) {
 		return "", err
 	}
 	return text, nil
+}
+
+// scopeGrewNote ends the message of the first backup after the job grew
+// that the check would have flagged for its new data or new files (#111).
+const scopeGrewNote = "Not flagged as suspicious for its new data: the job backs up more than before (folders, VMs or disks added)"
+
+// scopeGrewFor tells whether r is the first backup of its job (and part)
+// since the job was edited to back up more, or a VM backup with guests its
+// previous clean backup did not have (#111).
+func (s *Store) scopeGrewFor(ctx context.Context, r *Run) (bool, error) {
+	edited, err := s.scopeGrewSinceEdit(ctx, *r.JobID, r.ID, r.Kind, r.Part)
+	if err != nil || edited {
+		return edited, err
+	}
+	if r.Kind != api.KindVMBackup {
+		return false, nil
+	}
+	known, err := s.knownGuests(ctx, *r.JobID, r.ID, r.Part)
+	if err != nil {
+		return false, err
+	}
+	return anomaly.NewGuests(known, runinfo.GuestKeys(r.Details)), nil
+}
+
+// scopeGrewSinceEdit tells whether the job was edited to back up more and
+// no backup of kind and part (other than run) finished since.
+func (s *Store) scopeGrewSinceEdit(ctx context.Context, jobID, run int64, kind, part string) (bool, error) {
+	var grew bool
+	err := s.db.QueryRow(ctx, `SELECT j.scope_grew_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.job_id=j.id AND r.id<>$2
+		AND r.kind=$3 AND r.part=$4 AND r.status IN ('success','warning') AND r.finished_at > j.scope_grew_at)
+		FROM jobs j WHERE j.id=$1`, jobID, run, kind, part).Scan(&grew)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return grew, err
+}
+
+// knownGuests are the guests of the job's newest clean VM backup (of part)
+// before run.
+func (s *Store) knownGuests(ctx context.Context, jobID, run int64, part string) ([]string, error) {
+	var details []byte
+	err := s.db.QueryRow(ctx, `SELECT details FROM runs WHERE job_id=$1 AND id<>$2 AND kind='vm-backup' AND part=$3
+		AND status IN ('success','warning') AND anomaly='' AND details IS NOT NULL ORDER BY finished_at DESC LIMIT 1`, jobID, run, part).Scan(&details)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return runinfo.GuestKeys(details), err
 }
 
 // retentionHoldNote ends the message of a backup that removed nothing

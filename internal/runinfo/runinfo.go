@@ -6,6 +6,7 @@ package runinfo
 import (
 	"encoding/json"
 	"path"
+	"strconv"
 
 	"github.com/max-zit/backupzit/internal/repo"
 )
@@ -117,4 +118,24 @@ func System(sn *repo.Snapshot) json.RawMessage {
 func SQL(sn *repo.Snapshot) json.RawMessage {
 	b, _ := json.Marshal(map[string]any{"sql": sn.SQL})
 	return b
+}
+
+// GuestKeys names the guests in the details of a VM backup run: the VM ID
+// where the platform has one, otherwise the name. Nil for other runs.
+func GuestKeys(details []byte) []string {
+	var d struct {
+		Guests []GuestSummary `json:"guests"`
+	}
+	if len(details) == 0 || json.Unmarshal(details, &d) != nil {
+		return nil
+	}
+	var keys []string
+	for _, g := range d.Guests {
+		if g.VMID != 0 {
+			keys = append(keys, strconv.Itoa(g.VMID))
+		} else {
+			keys = append(keys, g.Name)
+		}
+	}
+	return keys
 }

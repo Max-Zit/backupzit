@@ -43,9 +43,42 @@ func humanBytes(b uint64) string {
 	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
+// Options change what Detect looks at.
+type Options struct {
+	// ScopeGrew: the job backs up more than in its history (folders, VMs,
+	// disks added, an exclusion removed) and this is its first backup since
+	// (#111). The volume of new data and new files are expected then and
+	// are not counted; changed files, data that no longer compresses and a
+	// drop of the file count still are.
+	ScopeGrew bool
+}
+
 // Detect returns human-readable reasons why cur looks suspicious
 // compared with hist (older backups of the same job, newest first).
 func Detect(kind string, cur repo.SnapshotStats, hist []repo.SnapshotStats) []string {
+	return DetectWith(kind, cur, hist, Options{})
+}
+
+// NewGuests tells whether cur names a guest (VM or container) that known,
+// the guests of the job's previous clean backup, does not.
+func NewGuests(known, cur []string) bool {
+	if len(known) == 0 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, k := range known {
+		seen[k] = true
+	}
+	for _, c := range cur {
+		if !seen[c] {
+			return true
+		}
+	}
+	return false
+}
+
+// DetectWith is Detect with options.
+func DetectWith(kind string, cur repo.SnapshotStats, hist []repo.SnapshotStats, o Options) []string {
 	if len(hist) < MinHistory {
 		return nil
 	}
@@ -53,6 +86,9 @@ func Detect(kind string, cur repo.SnapshotStats, hist []repo.SnapshotStats) []st
 	const mb = 1 << 20
 	if kind == api.KindBackup || kind == api.KindSystemBackup {
 		changed := cur.FilesNew + cur.FilesChanged
+		if o.ScopeGrew {
+			changed = cur.FilesChanged // the files of added folders are new
+		}
 		ratio := float64(changed) / float64(max(cur.Files, 1))
 		var base []float64
 		for _, h := range hist {
@@ -81,7 +117,7 @@ func Detect(kind string, cur repo.SnapshotStats, hist []repo.SnapshotStats) []st
 	for _, h := range hist {
 		added = append(added, float64(h.BytesAdded))
 	}
-	if b := median(added); cur.BytesAdded >= 1<<30 && float64(cur.BytesAdded) >= 10*b {
+	if b := median(added); !o.ScopeGrew && cur.BytesAdded >= 1<<30 && float64(cur.BytesAdded) >= 10*b {
 		reasons = append(reasons, fmt.Sprintf("%s of new data — usually %s", humanBytes(cur.BytesAdded), humanBytes(uint64(b))))
 	}
 	return reasons

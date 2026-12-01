@@ -11,6 +11,7 @@ import (
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/repo"
+	"github.com/max-zit/backupzit/internal/runinfo"
 )
 
 // lockWait bounds how long a run waits for a conflicting repository lock
@@ -146,7 +147,9 @@ func (a *Agent) withRetention(ctx context.Context, r *repo.Repository, run api.R
 	if run.Retention != nil && len(run.RecentStats) >= anomaly.MinHistory && anomaly.Checked(run.Kind) {
 		var cur repo.SnapshotStats
 		if json.Unmarshal(res.Stats, &cur) == nil {
-			if reasons := anomaly.Detect(run.Kind, cur, run.RecentStats); len(reasons) > 0 {
+			// A job that backs up more than before (#111) expects new data.
+			grew := run.ScopeGrew || anomaly.NewGuests(run.KnownGuests, runinfo.GuestKeys(res.Details))
+			if reasons := anomaly.DetectWith(run.Kind, cur, run.RecentStats, anomaly.Options{ScopeGrew: grew}); len(reasons) > 0 {
 				a.log.Warn("suspicious backup: retention skipped", "run", run.ID, "why", strings.Join(reasons, "; "))
 				run.Retention = nil
 				res.Message = strings.TrimSpace(strings.TrimSuffix(res.Message, ".") + ". Retention skipped: this backup looks suspicious (" + strings.Join(reasons, "; ") + ")")
