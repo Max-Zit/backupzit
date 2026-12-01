@@ -36,7 +36,7 @@ func readVMConfig(ctx context.Context, vm vmInfo) ([]byte, error) {
 	if p == "" {
 		return nil, errors.New("no configuration file found")
 	}
-	f, err := os.Open(p) // shared with Hyper-V
+	f, err := os.Open(p) // #nosec G304 -- the path is the one Hyper-V reports for this VM's configuration (Get-VM); the agent runs on the Hyper-V host
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func saveTPM(ctx context.Context, r *repo.Repository, vm *vmInfo, vmcx []byte) e
 			rsPath = info.CPRS
 		}
 	}
-	f, err := os.Open(gsPath) // shared with the running VM
+	f, err := os.Open(gsPath) // #nosec G304 -- the path is the one Hyper-V reports for this VM (Get-VM/Get-VMSnapshot); the agent runs on the Hyper-V host
 	if err != nil {
 		return err
 	}
@@ -128,7 +128,7 @@ func saveTPM(ctx context.Context, r *repo.Repository, vm *vmInfo, vmcx []byte) e
 
 // readSmallFile reads a file up to limit bytes; a bigger one is an error.
 func readSmallFile(p string, limit int64) ([]byte, error) {
-	f, err := os.Open(p) // shared with the running VM
+	f, err := os.Open(p) // #nosec G304 -- the path is the one Hyper-V reports for this VM (Get-VMSnapshot); the agent runs on the Hyper-V host
 	if err != nil {
 		return nil, err
 	}
