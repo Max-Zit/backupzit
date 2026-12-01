@@ -17,10 +17,9 @@ func TestOnCSV(t *testing.T) {
 }
 
 func TestTPMNote(t *testing.T) {
-	if n := tpmNote("TPM:kept"); !strings.Contains(n, "restored from the backup") {
-		t.Error(n)
-	}
-	if n := tpmNote("TPM:new:The operation failed."); !strings.Contains(n, "guardian key of the original host") || !strings.Contains(n, "recovery key") {
+	// #100: never claims the vTPM came back; says what to set up again.
+	if n := tpmNote("TPM:new:"); !strings.Contains(n, "new, empty vTPM") || !strings.Contains(n, "restore in place") ||
+		!strings.Contains(n, "recovery key") || !strings.Contains(n, "Intune") {
 		t.Error(n)
 	}
 	if n := tpmNote("TPM:new:the backup has no vTPM state (made before BackupZit 0.48)"); !strings.Contains(n, "made before BackupZit 0.48") {
