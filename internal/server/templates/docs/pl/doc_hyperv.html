@@ -58,7 +58,7 @@
 </ul>
 <p>Maszyna zachowuje swój identyfikator, karty sieciowe i adresy MAC, więc zadania, monitoring i sieć gościa nadal działają.</p>
 <p id="restore-staging">Przed zatrzymaniem oryginalnej VM lub scaleniem jej punktów kontrolnych BackupZit odtwarza wszystkie dyski w unikalnym podfolderze <code>backupzit-restore-*</code> wybranego folderu dysków (domyślnie oryginalnego). Błędy przygotowania pozostawiają VM bez zmian. Stare dyski zachowują ścieżki; usuń je dopiero po sprawdzeniu odtworzonej VM. Błąd po rozpoczęciu przełączenia może wymagać ręcznej naprawy: odtworzone dyski są zachowane, błąd podaje ich folder, a ustawienia i punkty kontrolne nie są automatycznie przywracane.</p>
-<p>Jeśli oryginalna maszyna już nie istnieje, jest tworzona ponownie, z nowym identyfikatorem Hyper-V.</p>
+<p>Jeśli oryginalna maszyna już nie istnieje, jest tworzona ponownie, z nowym identyfikatorem Hyper-V. Przy folderze domyślnym wraca tam, gdzie była, jeśli kopię wykonał agent 0.64 lub nowszy, a VM nie znajdowała się w domyślnym folderze hosta: konfiguracja, dyski (także dysk spoza folderu VM), punkty kontrolne i plik inteligentnego stronicowania wracają do swoich pierwotnych folderów. Jeśli folderu nie można użyć lub inni użytkownicy mogą go zmieniać, dyski trafiają do nowego folderu <code>backupzit-restore-…</code> (lub do domyślnego folderu hosta), a konfiguracja i punkty kontrolne do domyślnych folderów hosta; przywracanie to zgłasza. Dzieje się tak na hoście, na którym wykonano kopię zapasową, lub dla maszyny na udostępnionym woluminie klastra (Cluster Shared Volume); przywrócona na innym hoście trafia do domyślnych folderów tego hosta. Foldery punktów kontrolnych i pliku inteligentnego stronicowania zapisują agenci 0.65 i nowsi.</p>
 
 <h3>Opcje</h3>
 <ul>

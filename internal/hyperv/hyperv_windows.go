@@ -86,6 +86,12 @@ type vmInfo struct {
 	// it the disks of every VM share "Virtual Hard Disks", and a restore
 	// gave such a disk that structure twice (lab test of 0.64).
 	Path string `json:"path,omitempty"`
+	// SnapshotPath and PagingPath are the VM's folders for checkpoints and
+	// its smart paging file (recorded since 0.65, like Path only when they
+	// are not the host's default folder): a VM recreated after it was
+	// deleted gets them there again (#97).
+	SnapshotPath string `json:"snapshotpath,omitempty"`
+	PagingPath   string `json:"smartpagingpath,omitempty"`
 }
 
 type vmNIC struct {
@@ -114,7 +120,7 @@ const psVMInfo = `[pscustomobject]@{
  secureboot=$(if ($vm.Generation -eq 2) { "$((Get-VMFirmware -VM $vm).SecureBoot)" } else { "" });
  template=$(if ($vm.Generation -eq 2) { "$((Get-VMFirmware -VM $vm).SecureBootTemplate)" } else { "" });
  tpm=$(try { [bool](Get-VMSecurity -VM $vm).TpmEnabled } catch { $false });
- notes="$($vm.Notes)"; checkpointtype="$($vm.CheckpointType)"; clustered=[bool]$vm.IsClustered; replication="$($vm.ReplicationMode)"; path=$(try { if ("$($vm.Path)".TrimEnd([char]92) -ieq "$((Get-VMHost -ComputerName $vm.ComputerName).VirtualMachinePath)".TrimEnd([char]92)) { "" } else { "$($vm.Path)" } } catch { "$($vm.Path)" });
+ notes="$($vm.Notes)"; checkpointtype="$($vm.CheckpointType)"; clustered=[bool]$vm.IsClustered; replication="$($vm.ReplicationMode)"; path=$(try { if ("$($vm.Path)".TrimEnd([char]92) -ieq "$((Get-VMHost -ComputerName $vm.ComputerName).VirtualMachinePath)".TrimEnd([char]92)) { "" } else { "$($vm.Path)" } } catch { "$($vm.Path)" }); snapshotpath=$(try { if ("$($vm.SnapshotFileLocation)".TrimEnd([char]92) -ieq "$((Get-VMHost -ComputerName $vm.ComputerName).VirtualMachinePath)".TrimEnd([char]92)) { "" } else { "$($vm.SnapshotFileLocation)" } } catch { "$($vm.SnapshotFileLocation)" }); smartpagingpath=$(try { if ("$($vm.SmartPagingFilePath)".TrimEnd([char]92) -ieq "$((Get-VMHost -ComputerName $vm.ComputerName).VirtualMachinePath)".TrimEnd([char]92)) { "" } else { "$($vm.SmartPagingFilePath)" } } catch { "$($vm.SmartPagingFilePath)" });
  nics=@(Get-VMNetworkAdapter -VM $vm | ForEach-Object { [pscustomobject]@{ switch="$($_.SwitchName)"; mac=$_.MacAddress; dynamicmac=$_.DynamicMacAddressEnabled; vlan=[int](Get-VMNetworkAdapterVlan -VMNetworkAdapter $_).AccessVlanId } });
  disks=@(Get-VMHardDiskDrive -VM $vm | ForEach-Object { [pscustomobject]@{ type="$($_.ControllerType)"; num=$_.ControllerNumber; loc=$_.ControllerLocation; path=$_.Path; size=$(try { (Get-VHD -Path $_.Path).Size } catch { 0 }) } });
  disksize=[uint64]((Get-VMHardDiskDrive -VM $vm | ForEach-Object { try { (Get-VHD -Path $_.Path).Size } catch { 0 } } | Measure-Object -Sum).Sum)

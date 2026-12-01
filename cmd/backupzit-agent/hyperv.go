@@ -93,7 +93,7 @@ func cmdHyperV(ctx context.Context, args []string) error {
 		vmid := fs.Int("vmid", 0, "VM in the backup (VMID from 'pve show' / 'hyperv list')")
 		asNew := fs.Bool("new", false, "create a second VM next to the original (new name and MAC addresses)")
 		name := fs.String("name", "", "name of the restored VM")
-		folder := fs.String("folder", "", "folder for the virtual disks (default: the host's default)")
+		folder := fs.String("folder", "", "folder for the virtual disks (default: where they were for a recreated VM, else the host's default)")
 		overwrite := fs.Bool("overwrite", false, "replace the original VM if it still exists (its old disk files stay where they are, not deleted)")
 		start := fs.Bool("start", false, "start the VM after the restore")
 		_ = fs.Parse(args[1:])
