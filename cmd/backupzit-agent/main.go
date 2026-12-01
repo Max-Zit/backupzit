@@ -54,6 +54,7 @@ Disk images (Windows):
   image-backup   Back up a whole disk or selected partitions
   image-restore  Write an image onto a disk (erases it)
   partition-restore  Write one partition of an image to a disk; its other partitions stay
+  disk-clone     Copy a disk onto another one, without a backup (recovery environment)
   image-layout   Show the target layout of an image restore (sizes, minimum sizes)
   ntfs-check     Check an NTFS volume of a disk or image read-only (as before a shrink)
   image-ls       List files inside an imaged partition
@@ -257,6 +258,8 @@ func run(ctx context.Context, args []string) error {
 		return cmdBootRepair(ctx, rest)
 	case "partition-restore":
 		return cmdPartitionRestore(ctx, rest)
+	case "disk-clone":
+		return cmdDiskClone(ctx, rest)
 	case "image-layout":
 		return cmdImageLayout(ctx, rest)
 	case "image-ls":
