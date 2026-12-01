@@ -270,3 +270,41 @@ func TestACMEWithPebble(t *testing.T) {
 		t.Errorf("bad Cloudflare token: %v", err)
 	}
 }
+
+// F1: the expiry email of an uploaded certificate goes out once per stage
+// (21, 7 and 1 days before, expired), not every 12 hours and after every
+// restart; a new certificate starts over.
+func TestCertExpiryWarnings(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	day := 24 * time.Hour
+	for left, want := range map[time.Duration]int{30 * day: 0, 21 * day: 0, 20 * day: 1, 8 * day: 1, 7 * day: 2, 2 * day: 2, day: 3, time.Hour: 3, 0: 4, -5 * day: 4} {
+		if got := certWarnStage(now.Add(left), now); got != want {
+			t.Errorf("%v left: stage %d, want %d", left, got, want)
+		}
+	}
+	var sent certWarned
+	var mails []int
+	// Checks every 12 hours from 25 days before the expiry to 3 days after.
+	for at := now.Add(-25 * day); at.Before(now.Add(3 * day)); at = at.Add(12 * time.Hour) {
+		next, send := nextCertWarning(sent, "fp1", certWarnStage(now, at))
+		if send {
+			mails = append(mails, next.Stage)
+		}
+		sent = next
+	}
+	if fmt.Sprint(mails) != "[1 2 3 4]" {
+		t.Errorf("emails at stages %v, want [1 2 3 4]", mails)
+	}
+	// Restarts do not repeat a stage.
+	if _, send := nextCertWarning(certWarned{Fingerprint: "fp1", Stage: 2}, "fp1", 2); send {
+		t.Error("the same stage was sent again")
+	}
+	// A new certificate that also expires soon is warned about.
+	if next, send := nextCertWarning(certWarned{Fingerprint: "fp1", Stage: 4}, "fp2", 1); !send || next.Fingerprint != "fp2" {
+		t.Errorf("new certificate: %v %v", next, send)
+	}
+	// The console was off during the 7-day stage: only the current one is sent.
+	if next, send := nextCertWarning(certWarned{Fingerprint: "fp1", Stage: 1}, "fp1", 3); !send || next.Stage != 3 {
+		t.Errorf("skipped stage: %v %v", next, send)
+	}
+}

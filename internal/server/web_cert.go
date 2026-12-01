@@ -193,15 +193,77 @@ func certForPage(c CertSettings) certPage {
 	return p
 }
 
+// settingCertWarned keeps which expiry email went out for which uploaded
+// certificate, so that a check every 12 hours and restarts of the console
+// do not send the same email again.
+const settingCertWarned = "cert_expiry_warned"
+
+type certWarned struct {
+	Fingerprint string `json:"fingerprint"`
+	Stage       int    `json:"stage"`
+}
+
+// certWarnStage is how close an uploaded certificate is to its expiry:
+// 0 more than 21 days left, 1 within 21 days, 2 within 7 days, 3 within a
+// day, 4 expired. Each stage is emailed once per certificate.
+func certWarnStage(notAfter, now time.Time) int {
+	left := notAfter.Sub(now)
+	switch {
+	case left <= 0:
+		return 4
+	case left <= 24*time.Hour:
+		return 3
+	case left <= 7*24*time.Hour:
+		return 2
+	case left < 21*24*time.Hour:
+		return 1
+	}
+	return 0
+}
+
+// nextCertWarning decides whether the certificate with fingerprint fp at
+// stage needs an email, given what was sent before: each stage once per
+// certificate, none when a later stage was already sent (a stage skipped
+// while the console was off is not sent afterwards).
+func nextCertWarning(sent certWarned, fp string, stage int) (certWarned, bool) {
+	if sent.Fingerprint != fp {
+		sent = certWarned{Fingerprint: fp}
+	}
+	if stage == 0 || stage <= sent.Stage {
+		return sent, false
+	}
+	return certWarned{Fingerprint: fp, Stage: stage}, true
+}
+
 // warnExpiringCert emails the administrators when an uploaded certificate
-// expires within 21 days (Let's Encrypt certificates renew themselves).
+// expires within 21 days, again 7 days and one day before, and once when it
+// has expired (Let's Encrypt certificates renew themselves).
 func (s *Server) warnExpiringCert(ctx context.Context) {
 	c := s.certSettings(ctx)
 	info, _ := s.web.status()
-	if c.Mode != "upload" || info == nil || info.DaysLeft() >= 21 {
+	if c.Mode != "upload" || info == nil {
 		return
 	}
+	var sent certWarned
+	_ = s.store.GetSetting(ctx, settingCertWarned, &sent)
+	next, send := nextCertWarning(sent, info.Fingerprint, certWarnStage(info.NotAfter, time.Now()))
+	if !send {
+		return
+	}
+	stage := next.Stage
+	// Remember it first: a failing mail server is reported elsewhere and must
+	// not turn this into an email every 12 hours.
+	if err := s.store.SetSetting(ctx, settingCertWarned, next); err != nil {
+		s.log.Error("certificate expiry email", "err", err)
+		return
+	}
+	expired := stage == 4
 	s.mailAdmins(ctx, func(l *language) (string, string) {
+		if expired {
+			return "[BackupZit] " + l.T("Console certificate has expired"),
+				l.T("The certificate of %s (issued by %s) expired on %s. Browsers now warn when the console is opened.", c.Hostname, info.Issuer, info.NotAfter.Format("2006-01-02")) +
+					"\n\n" + l.T("Upload a new one under Settings → Certificate.") + "\n"
+		}
 		return "[BackupZit] " + l.T("Console certificate expires in %d days", info.DaysLeft()),
 			l.T("The certificate of %s (issued by %s) expires on %s.", c.Hostname, info.Issuer, info.NotAfter.Format("2006-01-02")) +
 				"\n\n" + l.T("Upload a new one under Settings → Certificate.") + "\n"

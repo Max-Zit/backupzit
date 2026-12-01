@@ -4,6 +4,7 @@
   "%d files": "%d file|%d files",
   "%d restore points": "%d restore point|%d restore points",
   "+%d restore points of other agents": "+%d restore point of other agents|+%d restore points of other agents",
+  "Console certificate expires in %d days": "Console certificate expires in %d day|Console certificate expires in %d days",
   "From (email sender)": "From",
   "To (email recipients)": "To",
   "VMs (count)": "VMs",
