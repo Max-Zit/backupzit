@@ -122,5 +122,6 @@ backupzit-repo keys                           # ključevi i njihova ograničenja
 
 <h2>Uklanjanje skladišta</h2>
 <p>Skladište koje poslovi još koriste ne može da se ukloni. Uklanjanje skladišta iz konzole ne briše nikakve podatke na skladištu, ali konzola zaboravlja njegove pristupne podatke i ključ za oporavak, pa njegovi bekapi više ne mogu da se vrate iz konzole — prvo preuzmite list za oporavak. Uz uključeno <a href="/docs/users">odobrenje „četiri oka”</a>, drugi korisnik prvo mora to da odobri.</p>
+<p>Ni skladište <a href="/docs/install#console-backup">bekapa konzole</a> ne može da se ukloni dok je bekap konzole uključen: prvo izaberite drugo skladište u <a href="/settings/console">Podešavanja → Bekap konzole</a>, da dnevni bekap konzole ne bi prestao neprimetno.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

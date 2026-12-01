@@ -676,6 +676,16 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 	if err := checkSourcePatterns(agent, j); err != nil {
 		return err
 	}
+	if j.Kind == JobFiles && agentPlatform(agent) == GroupWindows {
+		for _, p := range j.Paths {
+			if isNetworkPath(p) {
+				return fmt.Errorf("%s is a network share: back it up with a NAS shares job (a files job reads the agent's own disks)", p)
+			}
+		}
+	}
+	if j.Kind == JobNAS && agentPlatform(agent) == GroupMacOS {
+		return fmt.Errorf("%s is a Mac: the Mac agent does not connect shares yet; choose a Windows or Linux agent for the NAS shares job", agent.Hostname)
+	}
 	if j.Kind == JobSystem && (agentPlatform(agent) == GroupWindows || agent.Recovery) {
 		return fmt.Errorf("%s is not a Linux machine; use a disk image job for Windows", agent.Hostname)
 	}

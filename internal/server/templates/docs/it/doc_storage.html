@@ -122,5 +122,6 @@ backupzit-repo keys                           # chiavi e relativi limiti</pre>
 
 <h2>Rimuovere una destinazione</h2>
 <p>Una destinazione di archiviazione ancora usata da job non può essere rimossa. Rimuovere una destinazione dalla console non elimina alcun dato sullo storage, ma la console dimentica le sue credenziali e la chiave di ripristino, quindi i suoi backup non si possono più ripristinare dalla console — scaricate prima il foglio di ripristino. Con l'<a href="/docs/users">approvazione a quattro occhi</a> attiva, un secondo utente deve prima approvare.</p>
+<p>Anche la destinazione del <a href="/docs/install#console-backup">backup della console</a> non può essere rimossa finché il backup della console è attivo: scegliete prima un'altra destinazione in <a href="/settings/console">Impostazioni → Backup della console</a>, così il backup giornaliero della console non si ferma senza che nessuno se ne accorga.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

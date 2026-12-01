@@ -1138,6 +1138,10 @@ func (s *Server) handleTargetDelete(w http.ResponseWriter, r *http.Request, _ st
 		http.NotFound(w, r)
 		return
 	}
+	if cb := s.consoleBackupSettings(r.Context()); cb.Enabled && cb.TargetID == id {
+		redirectFlash(w, r, "/targets", "err", "The console backup uses this storage target: choose another one under Settings → Console backup first.")
+		return
+	}
 	if s.needsApproval(w, r, "/targets", "storage.delete", id, t.Name, nil) {
 		return
 	}

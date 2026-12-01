@@ -1493,6 +1493,7 @@
   "The check found %d damaged index files. Backups and restores go on, but retention and freeing space wait until Repair has written a new index. Repair reads the storage again under an exclusive lock, verifies the data packs the damaged files listed, also takes out data packs proven damaged, and lists the backups that need lost data.": "检查发现 %d 个损坏的索引文件。备份和还原会继续，但保留和释放空间会等到修复写入新索引之后。修复会在独占锁下重新读取存储，验证损坏文件列出的数据包，同时移除已证实损坏的数据包，并列出需要丢失数据的备份。",
   "The command wrote no output.": "该命令没有输出。",
   "The confirmation is valid for 10 minutes; the password stays in the console's memory until then and is not stored.": "确认在 10 分钟内有效；在此之前密码只保留在控制台的内存中，不会被存储。",
+  "The console backup uses this storage target: choose another one under Settings → Console backup first.": "控制台备份正在使用此存储目标：请先在 设置 → 控制台备份 中选择另一个目标。",
   "The console cannot delete backups here: %s.": "控制台无法在此删除备份：%s。",
   "The console cannot delete backups on this storage itself (a disk of an agent's computer, SSH key sign-in or reachable by agents only); the job's retention removes them.": "控制台无法自行删除此存储上的备份（代理计算机的磁盘、使用 SSH 密钥登录或仅代理可访问）；作业的保留策略会删除它们。",
   "The console connects once to check the address and password, and pins the host's certificate and SSH key. Hosts with the free ESXi license need": "控制台会连接一次以检查地址和密码，并固定主机的证书和 SSH 密钥。使用免费 ESXi 许可证的主机需要",

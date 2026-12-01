@@ -122,5 +122,6 @@ backupzit-repo keys                           # chaves e os seus limites</pre>
 
 <h2>Remover um destino</h2>
 <p>Um destino de armazenamento que ainda é usado por tarefas não pode ser removido. Remover um destino da console não exclui nenhum dado no armazenamento, mas a console esquece as credenciais e a chave de recuperação dele, de modo que os seus backups já não podem ser restaurados a partir da console — baixe antes a ficha de recuperação. Com a <a href="/docs/users">aprovação de quatro olhos</a> ativada, um segundo usuário tem de aprovar primeiro.</p>
+<p>Também não é possível remover o destino do <a href="/docs/install#console-backup">backup do console</a> enquanto esse backup está ligado: escolha antes outro destino em <a href="/settings/console">Configurações → Backup do console</a>, para que o backup diário do console não pare sem ninguém perceber.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

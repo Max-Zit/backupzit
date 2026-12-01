@@ -122,5 +122,6 @@ backupzit-repo keys                           # claves y sus límites</pre>
 
 <h2>Quitar un destino</h2>
 <p>No se puede quitar un destino de almacenamiento que todavía usan trabajos. Quitar un destino de la consola no borra ningún dato del almacenamiento, pero la consola olvida sus credenciales y su clave de recuperación, así que sus copias ya no se pueden restaurar desde la consola: descargue antes la hoja de recuperación. Con la <a href="/docs/users">aprobación de cuatro ojos</a> activada, primero debe aprobarlo un segundo usuario.</p>
+<p>Tampoco se puede quitar el destino de la <a href="/docs/install#console-backup">copia de la consola</a> mientras esa copia está activada: elija antes otro destino en <a href="/settings/console">Configuración → Copia de la consola</a>, para que la copia diaria de la consola no se detenga sin que nadie lo note.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

@@ -122,5 +122,6 @@ backupzit-repo keys                           # Schlüssel und ihre Limits</pre>
 
 <h2>Ein Ziel entfernen</h2>
 <p>Ein Speicherziel, das noch von Aufträgen verwendet wird, kann nicht entfernt werden. Das Entfernen eines Ziels aus der Konsole löscht keine Daten auf dem Speicher, aber die Konsole vergisst seine Zugangsdaten und seinen Wiederherstellungsschlüssel, sodass seine Sicherungen nicht mehr aus der Konsole wiederhergestellt werden können — laden Sie vorher das Wiederherstellungsblatt herunter. Mit eingeschalteter <a href="/docs/users">Vier-Augen-Freigabe</a> muss ein zweiter Benutzer zuerst zustimmen.</p>
+<p>Auch das Speicherziel der <a href="/docs/install#console-backup">Konsolensicherung</a> kann nicht entfernt werden, solange die Konsolensicherung eingeschaltet ist: Wählen Sie zuerst unter <a href="/settings/console">Einstellungen → Konsolensicherung</a> ein anderes Ziel, damit die tägliche Konsolensicherung nicht unbemerkt aufhört.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

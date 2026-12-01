@@ -1493,6 +1493,7 @@
   "The check found %d damaged index files. Backups and restores go on, but retention and freeing space wait until Repair has written a new index. Repair reads the storage again under an exclusive lock, verifies the data packs the damaged files listed, also takes out data packs proven damaged, and lists the backups that need lost data.": "確認で破損したインデックス ファイルが %d 個見つかりました。バックアップと復元は続行しますが、保持と領域の解放は修復が新しいインデックスを書き込むまで待機します。修復は排他ロックの下でストレージを読み直し、破損したファイルが記載していたデータパックを検証し、破損が証明されたデータパックも取り除き、失われたデータが必要なバックアップを一覧します。",
   "The command wrote no output.": "コマンドの出力はありませんでした。",
   "The confirmation is valid for 10 minutes; the password stays in the console's memory until then and is not stored.": "確認は 10 分間有効です。それまでパスワードはコンソールのメモリーにだけ保持され、保存されません。",
+  "The console backup uses this storage target: choose another one under Settings → Console backup first.": "コンソールのバックアップがこのストレージ ターゲットを使用しています。先に 設定 → コンソールのバックアップ で別のターゲットを選んでください。",
   "The console cannot delete backups here: %s.": "コンソールはここでバックアップを削除できません: %s。",
   "The console cannot delete backups on this storage itself (a disk of an agent's computer, SSH key sign-in or reachable by agents only); the job's retention removes them.": "コンソールはこのストレージ上のバックアップを自分で削除できません（エージェントのコンピューターのディスク、SSH キーによるサインイン、またはエージェントのみが到達可能）。ジョブの保持期間によって削除されます。",
   "The console connects once to check the address and password, and pins the host's certificate and SSH key. Hosts with the free ESXi license need": "コンソールは一度接続してアドレスとパスワードを確認し、ホストの証明書と SSH 鍵を固定します。無償 ESXi ライセンスのホストには次が必要です:",

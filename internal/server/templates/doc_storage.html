@@ -122,5 +122,6 @@ backupzit-repo keys                           # keys and their limits</pre>
 
 <h2>Removing a target</h2>
 <p>A storage target that jobs still use cannot be removed. Removing a target from the console does not delete any data on the storage, but the console forgets its credentials and recovery key, so its backups can no longer be restored from the console — download the recovery sheet first. With <a href="/docs/users">four-eyes approval</a> on, a second user has to approve it first.</p>
+<p>The storage target of the <a href="/docs/install#console-backup">console backup</a> cannot be removed either while the console backup is on: choose another target under <a href="/settings/console">Settings → Console backup</a> first, so that the daily console backup does not stop unnoticed.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

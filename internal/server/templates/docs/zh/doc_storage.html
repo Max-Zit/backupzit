@@ -122,5 +122,6 @@ backupzit-repo keys                           # 密钥及其限制</pre>
 
 <h2>移除目标</h2>
 <p>仍被作业使用的存储目标无法移除。从控制台移除存储目标不会删除存储上的任何数据，但控制台会忘记其凭据和恢复密钥，因此其备份将无法再从控制台还原——请先下载恢复单。启用<a href="/docs/users">四眼审批</a>时，需要第二个用户先批准。</p>
+<p>在<a href="/docs/install#console-backup">控制台备份</a>开启期间，其存储目标同样无法移除：请先在<a href="/settings/console">设置 → 控制台备份</a>中选择另一个目标，以免每天的控制台备份在无人察觉时停止。</p>
 {{template "docpager" .}}
 </article></div>{{end}}

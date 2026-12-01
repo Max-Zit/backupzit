@@ -122,5 +122,6 @@ backupzit-repo keys                           # clés et leurs limites</pre>
 
 <h2>Supprimer une cible</h2>
 <p>Une cible de stockage encore utilisée par des tâches ne peut pas être supprimée. Supprimer une cible de la console n'efface aucune donnée sur le stockage, mais la console oublie ses identifiants et sa clé de récupération, de sorte que ses sauvegardes ne peuvent plus être restaurées depuis la console — téléchargez d'abord la fiche de récupération. Avec l'<a href="/docs/users">approbation à quatre yeux</a> activée, un second utilisateur doit d'abord l'approuver.</p>
+<p>La cible de la <a href="/docs/install#console-backup">sauvegarde de la console</a> ne peut pas non plus être supprimée tant que cette sauvegarde est activée : choisissez d'abord une autre cible sous <a href="/settings/console">Paramètres → Sauvegarde de la console</a>, afin que la sauvegarde quotidienne de la console ne s'arrête pas sans que personne ne le remarque.</p>
 {{template "docpager" .}}
 </article></div>{{end}}
