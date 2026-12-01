@@ -50,7 +50,8 @@ jobs:
             const code = (s) => '`' + String(s).replace(/`/g, "'") + '`';
 
             // Signature list (public file, read through the API; missing file = empty list).
-            const signed = new Set();
+            // The maintainer is always signed, also when the list cannot be read.
+            const signed = new Set(['stefanzeljkic']);
             try {
               const f = await github.rest.repos.getContent(LIST);
               const text = Buffer.from(f.data.content, 'base64').toString('utf8');
