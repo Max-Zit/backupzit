@@ -55,7 +55,10 @@ func (s *Server) rpoSummary(ctx context.Context, now time.Time) *RPOSummary {
 	if err != nil {
 		return nil
 	}
-	cov, _ := s.store.jobCoverage(ctx)
+	cov, err := s.store.jobCoverage(ctx)
+	if err != nil {
+		return nil // attention logs it
+	}
 	var x RPOSummary
 	for _, j := range jobs {
 		if !j.Enabled || j.Options.RPOHours <= 0 {

@@ -47,6 +47,9 @@ func (c JobCoverage) SummaryIn(l *language) string {
 
 // jobCoverage returns the coverage of every job.
 func (s *Store) jobCoverage(ctx context.Context) (map[int64]*JobCoverage, error) {
+	if s.coverageErr != nil {
+		return nil, s.coverageErr
+	}
 	out := map[int64]*JobCoverage{}
 	get := func(id int64) *JobCoverage {
 		c := out[id]
@@ -158,7 +161,13 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 	if err != nil {
 		return nil
 	}
-	cov, _ := s.store.jobCoverage(ctx)
+	// Without the jobs' newest backups nothing can be said about RPOs or
+	// overdue jobs: log it instead of reporting every job as never backed
+	// up (#109).
+	cov, covErr := s.store.jobCoverage(ctx)
+	if covErr != nil {
+		s.log.Error("dashboard: read the jobs' newest backups", "err", covErr)
+	}
 	exists := map[int64]bool{}
 	for _, j := range jobs {
 		exists[j.ID] = true
@@ -173,12 +182,15 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 			out = append(out, Attention{"warning", j.Name, l.T("runs after a job that was deleted, so it never starts: choose another job or a schedule"), link, ""})
 			continue
 		}
-		if st := rpoState(j, cov[j.ID], now); st.Missed {
+		if st := rpoState(j, cov[j.ID], now); covErr == nil && st.Missed {
 			out = append(out, Attention{"failed", j.Name, l.T("RPO missed: %s", rpoText(l, st)), link, ""})
 			continue
 		}
 		if j.LastStatus != nil && *j.LastStatus == api.StatusFailed {
 			out = append(out, Attention{"failed", j.Name, l.T("the last run failed"), link, ""})
+			continue
+		}
+		if covErr != nil {
 			continue
 		}
 		sc, err := ParseSchedule(j.Schedule)

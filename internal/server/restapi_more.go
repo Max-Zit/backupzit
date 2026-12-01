@@ -257,10 +257,13 @@ func (s *Server) metricsText(ctx context.Context, now time.Time) (string, error)
 			fmt.Fprintf(&b, "backupzit_job_last_success_timestamp_seconds{%s} %d\n", labels(j), t.Unix())
 		}
 	}
-	cov, _ := s.store.jobCoverage(ctx)
+	cov, covErr := s.store.jobCoverage(ctx)
+	if covErr != nil {
+		s.log.Error("metrics: read the jobs' newest backups", "err", covErr)
+	}
 	metric("backupzit_job_rpo_met", "1 if the job's newest good backup is within its RPO, 0 if not (jobs with an RPO).", "gauge")
 	for _, j := range jobs {
-		if st := rpoState(j, cov[j.ID], now); st.Hours > 0 && j.Enabled {
+		if st := rpoState(j, cov[j.ID], now); covErr == nil && st.Hours > 0 && j.Enabled {
 			fmt.Fprintf(&b, "backupzit_job_rpo_met{%s,rpo_hours=\"%d\"} %d\n", labels(j), st.Hours, boolInt(!st.Missed))
 		}
 	}

@@ -35,6 +35,8 @@ type Store struct {
 	auditKey      []byte
 	auditHeadFile string
 	auditSink     func(AuditEntry)
+	// coverageErr makes jobCoverage fail (tests).
+	coverageErr error
 }
 
 func NewStore(db *pgxpool.Pool) *Store { return &Store{db: db} }

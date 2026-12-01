@@ -124,3 +124,6 @@ func (s *Store) AutoLeftoverCleanup(ctx context.Context, now time.Time) {
 func (s *Store) CatchUpInterrupted(ctx context.Context, runID int64, now time.Time) (int64, error) {
 	return s.catchUpInterrupted(ctx, runID, now)
 }
+
+// FailJobCoverage makes reading the jobs' newest backups fail (tests).
+func (s *Store) FailJobCoverage(err error) { s.coverageErr = err }
