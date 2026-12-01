@@ -569,7 +569,7 @@ func (r *Repository) addStoredBlob(ctx context.Context, t BlobType, id ID, store
 	}
 	r.pack.add(t, id, stored, int(raw))
 	r.pending[h] = struct{}{}
-	if r.pack.size() >= r.cfg.PackSize {
+	if r.pack.len() >= r.cfg.PackSize {
 		return r.flushPackLocked(ctx)
 	}
 	return nil

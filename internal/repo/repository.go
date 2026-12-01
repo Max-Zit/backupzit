@@ -287,7 +287,7 @@ func newRepository(be backend.Backend, cfg Config, polStr string, key []byte) (*
 		idx:        newIndex(),
 		enc:        enc,
 		dec:        dec,
-		pack:       &packBuilder{},
+		pack:       &packBuilder{size: cfg.PackSize},
 		pending:    map[BlobHandle]struct{}{},
 		maxUploads: backend.Concurrency(be),
 		uploads:    backend.UploadConcurrency(be),
@@ -482,7 +482,7 @@ func (r *Repository) SaveBlob(ctx context.Context, t BlobType, data []byte) (ID,
 
 	var stored []byte
 	if !r.noCompress {
-		stored = r.enc.EncodeAll(data, nil)
+		stored = r.enc.EncodeAll(data, make([]byte, 0, len(data)))
 	}
 	rawLen := len(data)
 	if r.noCompress || len(stored) >= len(data) {
@@ -495,7 +495,7 @@ func (r *Repository) SaveBlob(ctx context.Context, t BlobType, data []byte) (ID,
 	r.stats.RawBytes += uint64(len(data))
 	r.stats.StoredBytes += uint64(len(stored))
 
-	if r.pack.size() >= r.cfg.PackSize {
+	if r.pack.len() >= r.cfg.PackSize {
 		if err := r.flushPackLocked(ctx); err != nil {
 			return id, true, err
 		}
@@ -514,7 +514,7 @@ func (r *Repository) flushPackLocked(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	r.pack = &packBuilder{}
+	r.pack = &packBuilder{size: r.cfg.PackSize}
 	// Wait for a free upload slot (Wait releases mu meanwhile, so other
 	// writers keep filling the next pack).
 	slots := max(r.uploads, 1)

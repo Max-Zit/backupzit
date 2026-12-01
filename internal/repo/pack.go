@@ -37,9 +37,22 @@ const maxBlobRaw = 1 << 30
 type packBuilder struct {
 	buf   []byte
 	blobs []PackedBlob
+	// size is the pack size the repository fills up to: the buffer is made
+	// that large (plus room for the last blob and the header) on the first
+	// blob, as growing it cost about a tenth of a backup's CPU time, all of
+	// it under the repository lock (0.65 profile).
+	size int
 }
 
+// packRoom is the room made beyond a pack's size for the blob that crosses
+// it and the header: a quarter (4 MiB of a 16 MiB pack; chunks average 1
+// MiB, a larger one grows the buffer once).
+func packRoom(size int) int { return size/4 + 64<<10 }
+
 func (p *packBuilder) add(t BlobType, id ID, stored []byte, rawLen int) {
+	if p.buf == nil && p.size > 0 {
+		p.buf = make([]byte, 0, p.size+packRoom(p.size))
+	}
 	p.blobs = append(p.blobs, PackedBlob{
 		Type:   t,
 		ID:     id,
@@ -50,7 +63,7 @@ func (p *packBuilder) add(t BlobType, id ID, stored []byte, rawLen int) {
 	p.buf = append(p.buf, stored...)
 }
 
-func (p *packBuilder) size() int { return len(p.buf) }
+func (p *packBuilder) len() int { return len(p.buf) }
 
 // finish appends the (sealed) header and returns the complete pack. Its ID
 // is the Hash of it, which the upload computes outside the repository lock.

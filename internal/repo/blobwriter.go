@@ -208,7 +208,10 @@ func (w *BlobWriter) work() {
 		if w.ctx.Err() == nil {
 			var stored []byte
 			if !w.noCompress {
-				stored = w.enc.EncodeAll(j.data, nil)
+				// Room for the whole blob up front: growing the output cost
+				// as much as compressing (0.65 profile); a blob that does not
+				// shrink is stored as it is anyway.
+				stored = w.enc.EncodeAll(j.data, make([]byte, 0, len(j.data)))
 			}
 			rawLen := len(j.data)
 			if w.noCompress || len(stored) >= len(j.data) {
@@ -240,7 +243,7 @@ func (w *BlobWriter) commit() {
 		r.pack.add(j.h.Type, j.h.ID, j.stored, j.rawLen)
 		r.stats.StoredBytes += uint64(len(j.stored))
 		var err error
-		if r.pack.size() >= r.cfg.PackSize {
+		if r.pack.len() >= r.cfg.PackSize {
 			err = r.flushPackLocked(w.ctx)
 		}
 		r.mu.Unlock()
