@@ -500,13 +500,14 @@ func keepList(ds []repo.ExcludedDisk) string {
 	return strings.Join(s, ",")
 }
 
-// isShare reports whether folder is on an SMB share (\server\share\...).
+// isShare reports whether folder is on an SMB share (\\server\share\... or
+// \\?\UNC\server\share\...); \\?\C:\... and \\.\... are local.
 func isShare(folder string) bool {
-	f := strings.ToUpper(folder)
-	if strings.HasPrefix(f, `\?\UNC\`) {
+	f := strings.ToUpper(strings.ReplaceAll(folder, "/", `\`))
+	if strings.HasPrefix(f, `\\?\UNC\`) {
 		return true
 	}
-	return strings.HasPrefix(f, `\`) && !strings.HasPrefix(f, `\?\`) && !strings.HasPrefix(f, `\.\`)
+	return strings.HasPrefix(f, `\\`) && !strings.HasPrefix(f, `\\?\`) && !strings.HasPrefix(f, `\\.\`)
 }
 
 // stagingFolder creates a new folder of ours with a random name in p
