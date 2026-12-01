@@ -1,0 +1,151 @@
+package restorer
+
+import (
+	"context"
+	"errors"
+	"runtime"
+	"strings"
+
+	"github.com/max-zit/backupzit/internal/fsutil"
+	"github.com/max-zit/backupzit/internal/repo"
+)
+
+// entry is a node of a tree as the restore handles it.
+type entry struct {
+	n *repo.Node
+	// skip, if set, is reported for skipPath in the entry's place; nothing
+	// is restored.
+	skip     error
+	skipPath string
+	// ignore: neither the entry nor anything below it is selected.
+	ignore   bool
+	selected bool
+}
+
+// entries decides for each node of t (in the folder dir of prefix) whether
+// and where it is restored, before anything is written, so that the data of
+// the files after the current one can be read ahead.
+func (rs *restorer) entries(t *repo.Tree, prefix []string, dir *fsutil.Dir) []entry {
+	// A folder never holds two entries of one name. A tampered snapshot
+	// could pair a symlink with a folder of the same name, so that the
+	// folder's files are written where the link points: skip duplicates.
+	seen := make(map[string]bool, len(t.Nodes))
+	out := make([]entry, len(t.Nodes))
+	for i := range t.Nodes {
+		n := &t.Nodes[i]
+		e := &out[i]
+		e.n = n
+		if !validName(n.Name) {
+			e.skip, e.skipPath = errors.New("invalid name in snapshot, skipped"), strings.Join(prefix, "/")+"/"+n.Name
+			continue
+		}
+		key := n.Name
+		if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+			key = strings.ToLower(key) // case-insensitive file systems
+		}
+		if seen[key] {
+			e.skip, e.skipPath = errors.New("duplicate name in snapshot, skipped"), strings.Join(prefix, "/")+"/"+n.Name
+			continue
+		}
+		seen[key] = true
+		if rs.dir && len(prefix) == 0 && n.Name == ".zfs" {
+			// The snapshot folder of a ZFS file system: writing there would
+			// create or remove ZFS snapshots, never files.
+			e.skip, e.skipPath = errors.New("ZFS snapshot folder in the backup, skipped"), n.Name
+			continue
+		}
+		// The path and destination are built again when the entry is
+		// restored: kept for all entries of a large folder, they would
+		// take a lot of memory.
+		comps := append(prefix[:len(prefix):len(prefix)], n.Name)
+		var descend bool
+		e.selected, descend = rs.match(comps)
+		if !e.selected && !descend {
+			e.ignore = true
+			continue
+		}
+		if n.Type != repo.NodeDir && dir == nil {
+			e.skip, e.skipPath = errors.New("not inside a folder, skipped"), rs.dest(comps)
+		}
+	}
+	return out
+}
+
+// fileRun reads the chunks of the files between two folders of a tree in
+// one ReadAhead, in the order they are written: while one file is written,
+// the chunks of the next files are read (with many small files, each one
+// waited for its own read before). It holds as many chunks and reads
+// as the ReadAhead of one file did, and only one run of a restore reads at a
+// time: a folder ends the run before its own files are restored.
+type fileRun struct {
+	ra    *repo.ReadAhead
+	first map[int]int // entry -> index of its first chunk in the run
+	end   int         // first entry after the run
+}
+
+// maxRunChunks bounds the plan of a run (the chunk IDs of its files) in a
+// folder of very many files; the next run starts where it ends.
+var maxRunChunks = 4096
+
+// newRun plans the run of files from entry i to the next folder that is
+// restored. Files that will be hard links to a file restored before are
+// not read ahead; if the link fails, the copy reads its chunks itself.
+func (rs *restorer) newRun(ctx context.Context, entries []entry, i int) *fileRun {
+	run := &fileRun{first: map[int]int{}, end: len(entries)}
+	var ids []repo.ID
+	var want []bool
+	links := map[string]bool{}
+	for k := i; k < len(entries); k++ {
+		e := &entries[k]
+		if e.skip != nil || e.ignore {
+			continue
+		}
+		if e.n.Type == repo.NodeDir {
+			run.end = k
+			break
+		}
+		if e.n.Type != repo.NodeFile || !e.selected || len(e.n.Content) == 0 {
+			continue
+		}
+		read := true
+		if u := e.n.Unix; u != nil && u.LinkKey != "" {
+			_, linked := rs.links[u.LinkKey]
+			read = !linked && !links[u.LinkKey]
+			links[u.LinkKey] = true
+		}
+		run.first[k] = len(ids)
+		ids = append(ids, e.n.Content...)
+		for range e.n.Content {
+			want = append(want, read)
+		}
+		if len(ids) >= maxRunChunks {
+			run.end = k + 1
+			break
+		}
+	}
+	if len(ids) > 1 {
+		run.ra = rs.r.ReadAhead(ctx, ids, func(i int) bool { return want[i] })
+	}
+	return run
+}
+
+// loader returns how the file of entry i reads its chunks, or nil if the
+// run does not read them (the file reads them itself).
+func (run *fileRun) loader(i int) func(int) ([]byte, error) {
+	if run == nil || run.ra == nil {
+		return nil
+	}
+	off, ok := run.first[i]
+	if !ok {
+		return nil
+	}
+	return func(k int) ([]byte, error) { return run.ra.Get(off + k) }
+}
+
+// close stops the reads of the run still in flight and waits for them.
+func (run *fileRun) close() {
+	if run != nil && run.ra != nil {
+		run.ra.Close()
+		run.ra = nil
+	}
+}
