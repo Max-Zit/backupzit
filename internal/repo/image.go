@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"fmt"
+	"sync"
 )
 
 // MapBlob holds a block map of a partition image: one 32 byte blob ID per
@@ -70,35 +71,102 @@ type PartitionImage struct {
 // SaveBlockMap stores the block IDs of a partition as map blobs.
 func (r *Repository) SaveBlockMap(ctx context.Context, ids []ID) ([]ID, error) {
 	var maps []ID
+	if len(ids) == 0 {
+		return maps, nil
+	}
+	// Map blobs are compressed and encrypted on several goroutines and
+	// reach the packs in the order they were saved.
+	w, err := NewBlobWriter(ctx, r, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = w.Close() }()
 	for start := 0; start < len(ids); start += mapEntriesPerBlob {
 		end := min(start+mapEntriesPerBlob, len(ids))
 		buf := make([]byte, 0, (end-start)*len(ID{}))
 		for _, id := range ids[start:end] {
 			buf = append(buf, id[:]...)
 		}
-		id, _, err := r.SaveBlob(ctx, MapBlob, buf)
+		id, _, err := w.Save(ctx, MapBlob, buf)
 		if err != nil {
 			return nil, err
 		}
 		maps = append(maps, id)
 	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
 	return maps, nil
 }
 
+// mapReaders is how many map blobs are read at once when a block map is
+// loaded (they are at most 256 KiB, so latency dominates on distant
+// storage; a 16 TiB disk at 1 MiB blocks holds 2048 of them).
+const mapReaders = 8
+
 // LoadBlockMap returns the block IDs of a partition image.
 func (r *Repository) LoadBlockMap(ctx context.Context, p *PartitionImage) ([]ID, error) {
+	blobs := make([][]byte, len(p.Maps))
+	jobs := make(chan int)
+	var (
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		firstErr error
+	)
+	lctx, stop := context.WithCancel(ctx)
+	defer stop()
+	fail := func(err error) {
+		mu.Lock()
+		if firstErr == nil {
+			firstErr = err
+			stop()
+		}
+		mu.Unlock()
+	}
+	readers := 1
+	if r.Concurrency() > 1 || r.ReadConcurrency() > 1 {
+		readers = mapReaders
+	}
+	for i := 0; i < min(readers, max(len(p.Maps), 1)); i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobs {
+				b, err := r.LoadBlob(lctx, MapBlob, p.Maps[j])
+				if err != nil {
+					fail(fmt.Errorf("block map %s: %w", p.Maps[j].Short(), err))
+					return
+				}
+				if len(b)%len(ID{}) != 0 {
+					fail(fmt.Errorf("block map %s: bad length %d", p.Maps[j].Short(), len(b)))
+					return
+				}
+				blobs[j] = b
+			}
+		}()
+	}
+	for i := range p.Maps {
+		if lctx.Err() != nil {
+			break
+		}
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	// Blocks comes from the snapshot: reserve for at most 1 Mi entries up
 	// front (a 1 TiB disk in 1 MiB blocks), the rest grows with what the maps
 	// really hold (0.71 S9).
 	ids := make([]ID, 0, min(p.Blocks, 1<<20))
-	for _, m := range p.Maps {
-		b, err := r.LoadBlob(ctx, MapBlob, m)
-		if err != nil {
-			return nil, fmt.Errorf("block map %s: %w", m.Short(), err)
-		}
-		if len(b)%len(ID{}) != 0 {
-			return nil, fmt.Errorf("block map %s: bad length %d", m.Short(), len(b))
-		}
+	for k, b := range blobs {
+		// Each map blob is let go once it is copied, so the blobs and the
+		// IDs are not both held in full.
+		blobs[k] = nil
 		for i := 0; i < len(b); i += len(ID{}) {
 			var id ID
 			copy(id[:], b[i:])
