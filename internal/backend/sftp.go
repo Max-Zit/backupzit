@@ -19,10 +19,11 @@ import (
 
 // SFTP stores the repository on a remote host over SFTP.
 type SFTP struct {
-	conn   *ssh.Client
-	client *sftp.Client
-	root   string
-	loc    string
+	conn    *ssh.Client
+	client  *sftp.Client
+	root    string
+	loc     string
+	handles handleCache // open pack handles for LoadRange (like SMB's)
 }
 
 // ErrHostKeyUnknown is returned when no host key fingerprint was pinned.
@@ -148,6 +149,15 @@ func OpenSFTP(ctx context.Context, u *url.URL, opts Options) (*SFTP, error) {
 
 func (s *SFTP) p(name string) string { return path.Join(s.root, name) }
 
+// The handle cache behind the four entry points; SMB shares it.
+func (s *SFTP) openFile(name string) (cachedFile, error) { return s.client.Open(s.p(name)) }
+func (s *SFTP) acquire(name string) (*cachedHandle, error) {
+	return s.handles.acquire(name, s.openFile)
+}
+func (s *SFTP) release(h *cachedHandle) { s.handles.release(h) }
+func (s *SFTP) forget(name string)      { s.handles.forget(name) }
+func (s *SFTP) closeHandles()           { s.handles.closeHandles() }
+
 func (s *SFTP) Location() string { return s.loc }
 
 func wrapNotFound(name string, err error) error {
@@ -183,6 +193,9 @@ func (s *SFTP) Save(_ context.Context, name string, data []byte) error {
 		_ = s.client.Remove(tmp)
 		return fmt.Errorf("sftp close %s: %w", tmp, err)
 	}
+	// A handle this backend keeps open would block the rename on servers
+	// that refuse to move an open file (Windows SFTP servers do).
+	s.forget(name)
 	if err := s.client.PosixRename(tmp, p); err != nil {
 		// Server without posix-rename: plain rename fails if target exists.
 		if err2 := s.client.Rename(tmp, p); err2 != nil {
@@ -232,14 +245,16 @@ func (s *SFTP) Load(_ context.Context, name string) ([]byte, error) {
 }
 
 func (s *SFTP) LoadRange(_ context.Context, name string, offset int64, length int) ([]byte, error) {
-	f, err := s.client.Open(s.p(name))
+	h, err := s.acquire(name)
 	if err != nil {
 		return nil, wrapNotFound(name, err)
 	}
-	defer f.Close()
+	defer s.release(h)
+	f := h.f
 	if offset < 0 {
 		fi, err := f.Stat()
 		if err != nil {
+			s.forget(name)
 			return nil, err
 		}
 		offset = fi.Size() + offset
@@ -252,6 +267,7 @@ func (s *SFTP) LoadRange(_ context.Context, name string, offset int64, length in
 	if err == nil {
 		err = io.ErrUnexpectedEOF
 	}
+	s.forget(name) // the file may have changed or gone: open it again next time
 	return nil, fmt.Errorf("read %s@%d+%d: %w", name, offset, length, err)
 }
 
@@ -297,6 +313,7 @@ func (s *SFTP) List(_ context.Context, dir string) ([]string, error) {
 }
 
 func (s *SFTP) Remove(_ context.Context, name string) error {
+	s.forget(name) // an open handle would keep the file
 	return wrapNotFound(name, s.client.Remove(s.p(name)))
 }
 
@@ -321,6 +338,7 @@ func (s *SFTP) RemoveDirs(_ context.Context) error {
 }
 
 func (s *SFTP) Close() error {
+	s.closeHandles()
 	_ = s.client.Close()
 	return s.conn.Close()
 }
