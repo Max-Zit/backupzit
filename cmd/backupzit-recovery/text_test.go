@@ -311,6 +311,21 @@ func TestSourceDiskText(t *testing.T) {
 	}
 }
 
+// #61: a clone warns like a restore when the source disk stays in the
+// computer next to the target.
+func TestCloneSourceDiskText(t *testing.T) {
+	for _, l := range uilang.Languages {
+		withLang(t, l)
+		if got := cloneSourceDiskText(7); !strings.Contains(got, "7") {
+			t.Errorf("%s: %q does not name disk 7", l, got)
+		}
+	}
+	withLang(t, "de")
+	if got := cloneSourceDiskText(7); !strings.Contains(got, "Zieldisk danach offline lassen") || !strings.Contains(got, "Boot reparieren") {
+		t.Errorf("de: %q does not tell to keep the target offline and repair boot", got)
+	}
+}
+
 // #61: a disk that was never initialized is not listed as MBR.
 func TestDiskStyleText(t *testing.T) {
 	withLang(t, "de")
