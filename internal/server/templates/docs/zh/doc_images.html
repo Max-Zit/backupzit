@@ -24,6 +24,7 @@
 </ul>
 <p>支持 GPT 和 MBR 磁盘，以及 EFI 和 BIOS 引导。分区布局和 ID 会被重建，因此还原后的磁盘能像以前一样启动。</p>
 <p id="restore-target-check"><b>写入前检查目标磁盘。</b> 还原会记住您选择时的目标磁盘（型号、序列号、大小、磁盘 ID）。如果在此期间磁盘编号发生变化，磁盘 N 现在是另一个磁盘，0.66 或更新的代理不会写入任何内容，运行会报告此情况：请重新读取磁盘并重新选择目标。</p>
+<p id="delta-restore"><b>增量还原。</b>当目标磁盘已包含映像的大部分内容时（例如从较新的备份再次还原同一磁盘），恢复程序和代理的命令行（<code>image-restore</code>、<code>partition-restore</code>，选项 <code>--delta</code>）会先读取目标，仅写入有差异的块。目标的每个块都与已存储块的校验和比较，因此结果与全部写入相同；节省的只是写入和从存储读取。在默认模式（<i>auto</i>；恢复程序中的<i>只写入不同的块</i>复选框）下，会先读取目标的样本，只有足够多的块匹配时才进行扫描；<code>--delta on</code> 总是扫描，<code>--delta off</code> 全部写入。进度会把读取目标显示为单独的步骤，结果会说明已有多少相同。</p>
 <p id="bitlocker"><b>BitLocker。</b>BitLocker 卷以解锁状态从 VSS 快照中读取，因此映像中保存的是未加密的数据，还原后的分区也未加密。0.64 及更高版本代理的备份会记录哪些分区是 BitLocker 卷：还原结果会列出它们，<a href="/docs/restore#recovery-iso">恢复程序</a>在写入前后也会提示 (对于更早的备份，它显示一般性提示)。还原后请在 Windows 中重新启用 BitLocker，并保存新的恢复密钥。无法通过 VSS 读取的卷会按其在磁盘上的状态备份，即加密状态：它保留 BitLocker，只能移动，不能调整大小，还原后需要其恢复密钥。要修复驱动器被 BitLocker 锁定的 Windows 的启动，请先解锁该驱动器：在恢复程序的<i>修复启动</i>中使用<i>解锁 BitLocker 驱动器…</i>和 48 位恢复密钥，或使用 <code>backupzit-agent bitlocker unlock</code>（参见 <a href="/docs/cli">命令行参考</a>）。</p>
 
 <h2>使用恢复 ISO 进行裸机恢复</h2>
