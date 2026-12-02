@@ -124,7 +124,7 @@ func (r *Repository) LoadBlockMap(ctx context.Context, p *PartitionImage) ([]ID,
 		mu.Unlock()
 	}
 	readers := 1
-	if r.Concurrency() > 1 || r.ReadConcurrency() > 1 {
+	if len(p.Maps) > 0 && (r.Concurrency() > 1 || r.ReadConcurrency() > 1) {
 		readers = mapReaders
 	}
 	for i := 0; i < min(readers, max(len(p.Maps), 1)); i++ {
