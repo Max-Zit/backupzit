@@ -508,6 +508,8 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /targets/{id}/delete", s.ui(PermStorage, s.handleTargetDelete))
 	mux.HandleFunc("GET /targets/{id}/test", s.ui(PermStorage, s.handleTargetTestPage))
 	mux.HandleFunc("POST /targets/{id}/test", s.ui(PermStorage, s.handleTargetTest))
+	mux.HandleFunc("GET /targets/{id}/access", s.ui(PermStorage, s.handleTargetAccessPage))
+	mux.HandleFunc("POST /targets/{id}/access", s.ui(PermStorage, s.handleTargetAccess))
 	mux.HandleFunc("POST /targets/{id}/uploads", s.ui(PermStorage, s.handleTargetUploads))
 	mux.HandleFunc("POST /targets/{id}/agents-only", s.ui(PermStorage, s.handleTargetAgentsOnly))
 	mux.HandleFunc("GET /targets/{id}/backups", s.ui(PermView, s.handleTargetBackups))

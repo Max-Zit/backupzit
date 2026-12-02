@@ -1,0 +1,33 @@
+{{define "content"}}
+{{$t := .Data.Target}}
+<h1>{{T "Access data of %v" $t.Name}}</h1>
+<div class="panel">
+  <p class="mono small muted wrap-any">{{$t.URL}}</p>
+  <p>{{T "Enter only what changed, for example a new password or key; empty fields keep their value. Saved secrets are never shown. The location stays, so jobs and backups stay with this storage. The new data is tested before it is saved; backups, copies and restores use it from their next run."}}</p>
+  <form method="post" action="/targets/{{$t.ID}}/access" class="stack" autocomplete="off">
+    {{if eq $t.Kind "sftp"}}
+    <label>{{T "Password"}} <input name="sftp_password" type="password" autocomplete="new-password"></label>
+    <label>{{T "Private key"}} <small>{{T "OpenSSH or PEM format; instead of or next to the password"}}</small><textarea name="sftp_key" rows="4" class="mono"></textarea></label>
+    <label>{{T "Host key fingerprint"}} <small>{{T "only when the server got a new host key"}}</small><input name="sftp_host_key" class="mono" placeholder="{{$t.SFTPHostKey}}"></label>
+    <p class="muted small">{{T "The user name is part of the location and cannot be changed here."}}</p>
+    {{else if eq $t.Kind "s3"}}
+    <label>{{T "Access key"}} <input name="s3_access_key" class="mono" autocomplete="off"></label>
+    <label>{{T "Secret key"}} <input name="s3_secret_key" type="password" autocomplete="new-password"></label>
+    <label>{{T "Region"}} <input name="s3_region" placeholder="{{$t.S3Region}}"></label>
+    {{else if eq $t.Kind "smb"}}
+    <label>{{T "Password"}} <input name="smb_password" type="password" autocomplete="new-password"></label>
+    <label>{{T "Domain"}} <input name="smb_domain" placeholder="{{$t.SMBDomain}}"></label>
+    <p class="muted small">{{T "The user name is part of the location and cannot be changed here."}}</p>
+    {{else if eq $t.Kind "azure"}}
+    <label class="check"><input type="radio" name="azure_auth" value="key" {{if not .Data.AzureSAS}}checked{{end}}> {{T "Storage account key"}}</label>
+    <label class="check"><input type="radio" name="azure_auth" value="sas" {{if .Data.AzureSAS}}checked{{end}}> {{T "SAS token"}}</label>
+    <label>{{T "Key or token"}} <input name="azure_secret" type="password" autocomplete="new-password"></label>
+    {{else if eq $t.Kind "hardened"}}
+    <label>{{T "Access key"}} <input name="hardened_key" type="password" autocomplete="new-password"></label>
+    <label>{{T "Certificate fingerprint"}} <small>{{T "only when the repository server got a new certificate"}}</small><input name="hardened_fingerprint" class="mono" placeholder="{{$t.HardenedFingerprint}}"></label>
+    {{end}}
+    {{template "reauth_admin" $.Me}}
+    <div class="actions"><button>{{T "Test and save"}}</button> <a class="btn secondary-link" href="/targets">{{T "Cancel"}}</a></div>
+  </form>
+</div>
+{{end}}
