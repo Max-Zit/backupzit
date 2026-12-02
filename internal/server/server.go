@@ -889,19 +889,46 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, _ string) 
 // ---- dashboard
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user string) {
-	sum, err := s.store.Summary(r.Context())
-	if err != nil {
-		s.serverError(w, err)
+	// Attention, protection and RPO each read the jobs' coverage: once.
+	ctx := withCoverageCache(r.Context())
+	// The parts below do not depend on each other (they only read), so the
+	// page waits for its slowest part instead of the sum of all.
+	now, lang := time.Now(), requestLanguage(r)
+	var (
+		wg             sync.WaitGroup
+		sum            Summary
+		runs           []Run
+		instant        []InstantVM
+		att            []Attention
+		prot           Protection
+		rpo            *RPOSummary
+		sumErr, runErr error
+	)
+	spawn := func(fn func()) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			fn()
+		}()
+	}
+	spawn(func() { sum, sumErr = s.store.Summary(ctx) })
+	spawn(func() { runs, runErr = s.store.ListRuns(ctx, RunFilter{Limit: 15}) })
+	spawn(func() { instant, _ = s.store.RunningInstantVMs(ctx) })
+	spawn(func() { att = s.attention(ctx, now, lang) })
+	spawn(func() { prot = s.protection(ctx) })
+	spawn(func() { rpo = s.rpoSummary(ctx, now) })
+	wg.Wait()
+	if sumErr != nil {
+		s.serverError(w, sumErr)
 		return
 	}
-	runs, err := s.store.ListRuns(r.Context(), RunFilter{Limit: 15})
-	if err != nil {
-		s.serverError(w, err)
+	if runErr != nil {
+		s.serverError(w, runErr)
 		return
 	}
-	instant, _ := s.store.RunningInstantVMs(r.Context())
+	prog := s.withProgress(ctx, runs)
 	s.render(w, r, "dashboard", pageData{Title: "Dashboard", Nav: "dashboard", User: user,
-		Data: map[string]any{"Summary": sum, "Runs": s.withProgress(r.Context(), runs), "Instant": instant, "Attention": s.attention(r.Context(), time.Now(), requestLanguage(r)), "Protection": s.protection(r.Context()), "RPO": s.rpoSummary(r.Context(), time.Now())}})
+		Data: map[string]any{"Summary": sum, "Runs": prog, "Instant": instant, "Attention": att, "Protection": prot, "RPO": rpo}})
 }
 
 // ---- agents
