@@ -703,9 +703,14 @@ func importRestore(ctx context.Context, cfg vmInfo, dir string, diskPaths map[st
 	fmt.Fprintf(&s, `try { Set-VM -VM $vm -Notes %s } catch { }; `, psq(notes))
 	out, err := ps(ctx, s.String())
 	if err != nil {
-		_, _ = ps(context.Background(), `Get-VM -Id `+psq(cfg.ID)+` -ErrorAction SilentlyContinue | Remove-VM -Force; `+
+		// Only what this import left behind: a VM with the ID whose
+		// configuration is in this restore's folder (when the ID was taken
+		// by another VM meanwhile, Compare-VM refused, and that VM is not
+		// touched), and the planned VM of the attempt, whose WMI Name is the
+		// VM's ID (ElementName holds the display name).
+		_, _ = ps(context.Background(), `Get-VM -Id `+psq(cfg.ID)+` -ErrorAction SilentlyContinue | Where-Object { "$($_.ConfigurationLocation)".TrimEnd('\') -eq `+psq(strings.TrimRight(dir, `\`))+` } | Remove-VM -Force; `+
 			`$svc = Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_VirtualSystemManagementService; `+
-			`Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_PlannedComputerSystem | Where-Object { $_.Name -eq `+psq(cfg.Name)+` } | ForEach-Object { Invoke-CimMethod -InputObject $svc -MethodName DestroySystem -Arguments @{AffectedSystem = $_} | Out-Null }`)
+			`Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_PlannedComputerSystem | Where-Object { $_.Name -eq `+psq(cfg.ID)+` } | ForEach-Object { Invoke-CimMethod -InputObject $svc -MethodName DestroySystem -Arguments @{AffectedSystem = $_} | Out-Null }`)
 		_ = os.Remove(cxFile)
 		_ = os.Remove(gsFile)
 		_ = os.Remove(rsFile)
