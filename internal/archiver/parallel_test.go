@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/max-zit/backupzit/internal/checker"
+	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/restorer"
 )
@@ -77,8 +78,8 @@ func TestParallelReadsMakeTheSameSnapshot(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if par.Tree != seq.Tree {
-			t.Fatalf("%d readers: tree %s, one reader %s; first difference: %s", n, par.Tree.Short(), seq.Tree.Short(), treeDiff(t, r, seq.Tree, par.Tree, ""))
+		if a, b := sourceTree(t, r, seq, src), sourceTree(t, r, par, src); a != b {
+			t.Fatalf("%d readers: tree %s, one reader %s; first difference: %s", n, b.Short(), a.Short(), treeDiff(t, r, a, b, src))
 		}
 		a, b := seq.Stats, par.Stats
 		if a.Files != b.Files || a.Dirs != b.Dirs || a.Bytes != b.Bytes || a.BytesRead != b.BytesRead || a.FilesNew != b.FilesNew || len(b.Errors) != 0 {
@@ -111,7 +112,7 @@ func TestParallelReadsMakeTheSameSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("incremental trees: 4 readers %s, 1 reader %s, full %s", inc.Tree.Short(), inc1.Tree.Short(), seq.Tree.Short())
-	if inc.Tree != inc1.Tree || inc.Stats.FilesSkipped != inc.Stats.Files || inc.Stats.BytesRead != 0 {
+	if sourceTree(t, r, inc, src) != sourceTree(t, r, seq, src) || sourceTree(t, r, inc1, src) != sourceTree(t, r, seq, src) || inc.Stats.FilesSkipped != inc.Stats.Files || inc.Stats.BytesRead != 0 {
 		t.Fatalf("incremental: tree %s (want %s), skipped %d of %d, read %d", inc.Tree.Short(), seq.Tree.Short(), inc.Stats.FilesSkipped, inc.Stats.Files, inc.Stats.BytesRead)
 	}
 }
@@ -302,4 +303,28 @@ func treeDiff(t *testing.T, r *repo.Repository, a, b repo.ID, dir string) string
 		}
 	}
 	return dir + ": trees differ only in encoding"
+}
+
+// sourceTree is the tree of the source folder src in snapshot sn. The folders
+// above it are stored with their times too, and those change while other
+// tests make temporary folders next to it.
+func sourceTree(t *testing.T, r *repo.Repository, sn *repo.Snapshot, src string) repo.ID {
+	t.Helper()
+	comps, err := fsutil.SnapshotComponents(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := sn.Tree
+	for _, c := range comps {
+		tr, err := r.LoadTree(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := tr.Find(c)
+		if n == nil || n.Subtree == nil {
+			t.Fatalf("%s not in the snapshot", c)
+		}
+		id = *n.Subtree
+	}
+	return id
 }
