@@ -314,6 +314,9 @@ func imagePartition(ctx context.Context, r *repo.Repository, disk *os.File, p Pa
 
 	ids := make([]repo.ID, pi.Blocks)
 	buf := make([]byte, BlockSize)
+	// Bytes the disk could not deliver, in this partition; they are stored as
+	// zeros and the partition is reported.
+	var unreadable int64
 	// Blocks are compressed and encrypted on several goroutines and reach
 	// the packs in disk order, as with SaveBlob (#71).
 	bw, err := repo.NewBlobWriter(ctx, r, 0)
@@ -330,7 +333,7 @@ func imagePartition(ctx context.Context, r *repo.Repository, disk *os.File, p Pa
 			progress(n)
 			continue
 		}
-		if _, err := src.ReadAt(buf[:n], int64(i*BlockSize)); err != nil {
+		if err := readTolerant(src, buf[:n], int64(i*BlockSize), &unreadable); err != nil {
 			return fmt.Errorf("read block %d at %d: %w", i, i*BlockSize, err)
 		}
 		id, _, err := bw.Save(ctx, repo.DataBlob, buf[:n])
@@ -340,6 +343,9 @@ func imagePartition(ctx context.Context, r *repo.Repository, disk *os.File, p Pa
 		ids[i] = id
 		pi.StoredBytes += n
 		progress(n)
+	}
+	if unreadable > 0 {
+		addErr(partitionLabel(*pi), unreadableError(unreadable))
 	}
 	if err := bw.Close(); err != nil {
 		return err
