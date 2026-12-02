@@ -69,7 +69,7 @@ type fakeShare struct {
 func newFakeSMB() (*SMB, *fakeShare) {
 	sh := &fakeShare{files: map[string][]byte{}, sizes: map[string]int64{}, opens: map[string]int{}, open: map[string]int{}}
 	s := &SMB{}
-	s.openRO = func(name string) (smbFile, error) {
+	s.openRO = func(name string) (cachedFile, error) {
 		sh.mu.Lock()
 		defer sh.mu.Unlock()
 		d, ok := sh.files[name]
@@ -94,7 +94,7 @@ func (sh *fakeShare) counts(name string) (opens, open int) {
 }
 
 // Blocks of one pack are read through one open handle; other objects are
-// opened per read; at most smbHandleCache packs stay open, and an idle
+// opened per read; at most handleCacheSize packs stay open, and an idle
 // handle is closed soon, so a prune elsewhere can delete the pack (#71).
 func TestSMBPackHandles(t *testing.T) {
 	ctx := context.Background()
@@ -135,8 +135,8 @@ func TestSMBPackHandles(t *testing.T) {
 		_, open := sh.counts(fmt.Sprintf("data/p%02d", i))
 		total += open
 	}
-	if total != smbHandleCache {
-		t.Errorf("%d pack handles open, want %d", total, smbHandleCache)
+	if total != handleCacheSize {
+		t.Errorf("%d pack handles open, want %d", total, handleCacheSize)
 	}
 	if _, open := sh.counts("data/p00"); open != 0 {
 		t.Error("the oldest pack handle is still open")
@@ -267,7 +267,7 @@ func TestSMBCachedHandleLetsOthersDelete(t *testing.T) {
 	if err := other.Remove(ctx, "data/aa/pack"); err != nil {
 		t.Logf("another client removing the pack while the handle is open: %v", err)
 	}
-	time.Sleep(smbHandleIdle + 2*time.Second)
+	time.Sleep(handleIdle + 2*time.Second)
 	if err := other.Remove(ctx, "data/aa/pack"); err != nil && !errors.Is(err, ErrNotFound) {
 		t.Fatalf("another client cannot remove the pack after the handle was idle: %v", err)
 	}
