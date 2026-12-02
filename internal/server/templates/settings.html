@@ -65,6 +65,7 @@
       <label>{{T "Username"}} <small>{{T "leave empty for relays without login"}}</small><input name="username" value="{{.Username}}" autocomplete="off"></label>
       <label>{{T "Password"}} <small>{{if $.Data.HasPassword}}{{T "stored — leave empty to keep it"}}{{else}}{{T "\u00a0"}}{{end}}</small><input type="password" name="password" autocomplete="new-password"></label>
     </div>
+    {{if and (eq .Security "none") $.Data.HasPassword}}<p class="callout warn small">{{T "Without TLS the password travels unencrypted; use this only for a relay on a trusted network"}}</p>{{end}}
     <div class="row">
       <label>{{T "From (email sender)"}} <input name="from" value="{{.From}}" placeholder="{{T "backup@company.com"}}"></label>
       <label>{{T "To (email recipients)"}} <small>{{T "one or more addresses, separated by commas"}}</small><input name="to" value="{{join .To ", "}}" placeholder="{{T "it@company.com"}}"></label>
