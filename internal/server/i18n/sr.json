@@ -1899,6 +1899,7 @@
   "With data": "Sa podacima",
   "With its original ID": "Sa originalnim ID-jem",
   "With vCenter Server, BackupZit sees the VMs of all its ESXi hosts and clusters through one connection, follows VMs moved with vMotion, and finishes instant recovery with Storage vMotion without downtime.": "Sa vCenter Server-om BackupZit kroz jednu vezu vidi VM-ove svih njegovih ESXi hostova i klastera, prati VM-ove premeštene vMotion-om i završava instant recovery Storage vMotion-om bez prekida rada.",
+  "Without TLS the password travels unencrypted; use this only for a relay on a trusted network": "Bez TLS-a lozinka putuje nešifrovana; koristite ovo samo za relej na poverljivoj mreži",
   "Without this key they cannot be read by anyone": "Bez ovog ključa niko ne može da ih pročita",
   "Write a new index for this repository? The storage is read again first.": "Upisati novi indeks za ovaj repozitorijum? Storage se prvo ponovo čita.",
   "Yearly": "Godišnje",

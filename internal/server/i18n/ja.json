@@ -1899,6 +1899,7 @@
   "With data": "データあり",
   "With its original ID": "元の ID で",
   "With vCenter Server, BackupZit sees the VMs of all its ESXi hosts and clusters through one connection, follows VMs moved with vMotion, and finishes instant recovery with Storage vMotion without downtime.": "vCenter Server を使うと、BackupZit は 1 つの接続ですべての ESXi ホストとクラスターの VM を把握し、vMotion で移動した VM を追跡し、インスタント リカバリを Storage vMotion でダウンタイムなしに完了します。",
+  "Without TLS the password travels unencrypted; use this only for a relay on a trusted network": "TLSなしではパスワードは暗号化されずに送信されます。信頼できるネットワーク上のリレーにのみ使用してください",
   "Without this key they cannot be read by anyone": "このキーがなければ誰も読み取れません",
   "Write a new index for this repository? The storage is read again first.": "このリポジトリの新しいインデックスを書き込みますか? 先にストレージを読み直します。",
   "Yearly": "毎年",

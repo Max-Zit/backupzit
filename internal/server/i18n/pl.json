@@ -1899,6 +1899,7 @@
   "With data": "Z danymi",
   "With its original ID": "Z oryginalnym ID",
   "With vCenter Server, BackupZit sees the VMs of all its ESXi hosts and clusters through one connection, follows VMs moved with vMotion, and finishes instant recovery with Storage vMotion without downtime.": "Z vCenter Server BackupZit widzi maszyny wirtualne wszystkich hostów ESXi i klastrów przez jedno połączenie, śledzi maszyny przeniesione przez vMotion i kończy natychmiastowe odtwarzanie przez Storage vMotion bez przestoju.",
+  "Without TLS the password travels unencrypted; use this only for a relay on a trusted network": "Bez TLS hasło jest przesyłane niezaszyfrowane; używaj tego tylko dla przekaźnika w zaufanej sieci",
   "Without this key they cannot be read by anyone": "Bez tego klucza nikt nie może ich odczytać",
   "Write a new index for this repository? The storage is read again first.": "Zapisać nowy indeks dla tego repozytorium? Najpierw magazyn zostanie odczytany ponownie.",
   "Yearly": "Co rok",

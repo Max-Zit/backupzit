@@ -1899,6 +1899,7 @@
   "With data": "Verili",
   "With its original ID": "Özgün kimliğiyle",
   "With vCenter Server, BackupZit sees the VMs of all its ESXi hosts and clusters through one connection, follows VMs moved with vMotion, and finishes instant recovery with Storage vMotion without downtime.": "vCenter Server ile BackupZit tüm ESXi ana bilgisayarlarının ve kümelerinin VM'lerini tek bağlantıyla görür, vMotion ile taşınan VM'leri izler ve anında kurtarmayı Storage vMotion ile kesintisiz tamamlar.",
+  "Without TLS the password travels unencrypted; use this only for a relay on a trusted network": "TLS olmadan parola şifrelenmemiş iletilir; bunu yalnızca güvenilen bir ağdaki aktarıcı için kullanın",
   "Without this key they cannot be read by anyone": "Bu anahtar olmadan kimse onları okuyamaz",
   "Write a new index for this repository? The storage is read again first.": "Bu depo için yeni bir dizin yazılsın mı? Önce depolama yeniden okunur.",
   "Yearly": "Yıllık",

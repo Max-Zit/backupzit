@@ -1899,6 +1899,7 @@
   "With data": "含数据",
   "With its original ID": "使用原 ID",
   "With vCenter Server, BackupZit sees the VMs of all its ESXi hosts and clusters through one connection, follows VMs moved with vMotion, and finishes instant recovery with Storage vMotion without downtime.": "使用 vCenter Server 时，BackupZit 通过一个连接即可看到其所有 ESXi 主机和集群的虚拟机，跟踪通过 vMotion 迁移的虚拟机，并以 Storage vMotion 无停机地完成即时恢复。",
+  "Without TLS the password travels unencrypted; use this only for a relay on a trusted network": "不使用 TLS 时，密码将以明文传输；仅用于可信网络中的中继服务器",
   "Without this key they cannot be read by anyone": "没有此密钥，任何人都无法读取它们",
   "Write a new index for this repository? The storage is read again first.": "为此存储库写入新索引？会先重新读取存储。",
   "Yearly": "每年",
