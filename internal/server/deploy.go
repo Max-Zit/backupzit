@@ -41,6 +41,7 @@ type deployRequest struct {
 	KeyPassphrase string // passphrase of Key, only used to open the key
 	SudoPassword  string // Linux: the password sudo asks for, when it differs from Password or a key is used
 	HostKey       string // expected SSH host key fingerprint (SHA256:...), optional
+	WinRMHTTP     bool   // windows over plain HTTP: the operator confirmed that nothing authenticates the server
 	By            string // console user
 }
 
@@ -359,6 +360,14 @@ func (q *deployRequest) validate() error {
 	}
 	if q.Port < 1 || q.Port > 65535 {
 		return errors.New("invalid port")
+	}
+	// WinRM over plain HTTP seals the exchange with NTLM, but nothing
+	// authenticates the server: a machine in between can relay the
+	// sign-in to a third machine and act with the operator's rights
+	// there. HTTPS with a pinned certificate is the safe way (B3); over
+	// HTTP the operator must say explicitly that they accept the risk.
+	if q.OS == "windows" && q.Port != 5986 && !q.WinRMHTTP {
+		return errors.New("WinRM over HTTP does not authenticate the server: a machine in between could take over the sign-in. Tick the confirmation under the form to accept this, or use the HTTPS listener on port 5986 with its certificate fingerprint")
 	}
 	return nil
 }
@@ -777,11 +786,26 @@ Restart-Service backupzit-agent
 	tok := s.deployState().offerFile(pkg.path)
 	name, sum := pkg.name, pkg.sum
 	url := strings.TrimRight(consoleURL, "/") + "/api/deploy/" + tok + "/" + name
+	// The target pins the console's own certificate by its SHA-256
+	// fingerprint, exactly as an enrolled agent does (the enroll code
+	// carries the same fingerprint): the download no longer switches
+	// certificate validation off, and the package is also checked against
+	// its SHA-256 below.
+	pin := `$fp = '` + s.CertFingerprint + `'
+[Net.ServicePointManager]::ServerCertificateValidationCallback = {
+	param($sender, $cert, $chain, $errors)
+	$sha = [System.Security.Cryptography.SHA256]::Create()
+	('SHA256:' + [Convert]::ToBase64String($sha.ComputeHash($cert.RawData))) -eq $fp
+}
+`
+	if s.CertFingerprint == "" {
+		// No console certificate (should not happen): the old acceptance,
+		// the checksum below stays the protection.
+		pin = "[Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }\n"
+	}
 	ps := `$ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-# The package is checked by its SHA-256 below, so the console's own certificate is accepted here.
-[Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }
-$f = Join-Path $env:TEMP '` + name + `'
+` + pin + `$f = Join-Path $env:TEMP '` + name + `'
 (New-Object Net.WebClient).DownloadFile('` + url + `', $f)
 if ((Get-FileHash $f -Algorithm SHA256).Hash -ne '` + strings.ToUpper(sum) + `') { Remove-Item $f; throw 'the downloaded package is damaged (checksum mismatch)' }
 'package verified'
@@ -849,7 +873,8 @@ func (s *Server) handleDeployStart(w http.ResponseWriter, r *http.Request, user 
 	}
 	q := deployRequest{Host: r.FormValue("host"), OS: r.FormValue("os"), User: r.FormValue("user"), Password: r.FormValue("password"),
 		Key: r.FormValue("key"), KeyPassphrase: r.FormValue("key_passphrase"), SudoPassword: r.FormValue("sudo_password"),
-		HostKey: strings.TrimSpace(r.FormValue("host_key")), Port: atoiDefault(r.FormValue("port")), By: user}
+		HostKey: strings.TrimSpace(r.FormValue("host_key")), Port: atoiDefault(r.FormValue("port")), By: user,
+		WinRMHTTP: r.FormValue("winrm_http") == "on"}
 	if err := q.validate(); err != nil {
 		redirectErr(w, r, "/agents#install", err)
 		return
