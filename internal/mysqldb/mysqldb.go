@@ -78,18 +78,16 @@ func Open(ctx context.Context) (*Server, error) {
 		"dump":   pick("mariadb-dump", "mysqldump"),
 		"binlog": pick("mariadb-binlog", "mysqlbinlog"),
 	}}
-	out, err := s.Query(ctx, "SELECT @@version, @@log_bin, coalesce(@@log_bin_basename, '')")
+	out, err := s.queryRaw(ctx, "SELECT @@version, @@log_bin, coalesce(@@log_bin_basename, '')")
 	if err != nil {
 		if strings.Contains(err.Error(), "executable file not found") {
 			return nil, errors.New("the MySQL/MariaDB client tools are needed on this machine")
 		}
 		return nil, fmt.Errorf("cannot connect to MySQL/MariaDB as root over the local socket: %w", err)
 	}
-	f := strings.Split(out, "\t")
-	if len(f) < 3 {
-		return nil, fmt.Errorf("unexpected answer %q", out)
+	if s.Version, s.LogBin, s.BinBase, err = parseProbe(out); err != nil {
+		return nil, err
 	}
-	s.Version, s.LogBin, s.BinBase = f[0], f[1] == "1", f[2]
 	s.MariaDB = strings.Contains(strings.ToLower(s.Version), "mariadb")
 	// Separately and without failing: a server without the variable still
 	// backs up.
@@ -104,6 +102,26 @@ func (s *Server) Query(ctx context.Context, sql string) (string, error) {
 	var out bytes.Buffer
 	err := run(ctx, nil, &out, s.tool["client"], "-N", "-B", "-e", sql)
 	return strings.TrimSpace(out.String()), err
+}
+
+// queryRaw is Query without trimming: an empty last column (a tab at the
+// end of the row) stays.
+func (s *Server) queryRaw(ctx context.Context, sql string) (string, error) {
+	var out bytes.Buffer
+	err := run(ctx, nil, &out, s.tool["client"], "-N", "-B", "-e", sql)
+	return out.String(), err
+}
+
+// parseProbe reads the answer to the probe of Open (version, log_bin and
+// log_bin_basename): one row of three tab-separated columns, the last one
+// empty when the binary log is off (#119).
+func parseProbe(out string) (version string, logBin bool, binBase string, err error) {
+	line, _, _ := strings.Cut(strings.TrimLeft(out, "\r\n"), "\n")
+	f := strings.Split(strings.TrimRight(line, "\r"), "\t")
+	if len(f) != 3 || strings.TrimSpace(f[0]) == "" {
+		return "", false, "", fmt.Errorf("unexpected answer %q", strings.TrimSpace(out))
+	}
+	return strings.TrimSpace(f[0]), strings.TrimSpace(f[1]) == "1", strings.TrimSpace(f[2]), nil
 }
 
 // Databases lists the user databases.
