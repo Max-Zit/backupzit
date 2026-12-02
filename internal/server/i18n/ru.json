@@ -1,4 +1,6 @@
 {
+  "Files read at once": "Файлов читается одновременно",
+  "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU": "пусто: автоматически (половина процессоров компьютера, от 1 до 8); 1 читает файлы по одному; больше ускоряет большие копии на быстром хранилище и каналах, но расходует больше процессора",
   "Access data of %v": "Данные доступа к %v",
   "Access data": "Данные доступа",
   "Enter only what changed, for example a new password or key; empty fields keep their value. Saved secrets are never shown. The location stays, so jobs and backups stay with this storage. The new data is tested before it is saved; backups, copies and restores use it from their next run.": "Введите только то, что изменилось, например новый пароль или ключ; пустые поля сохраняют значение. Сохранённые секреты никогда не показываются. Расположение не меняется, поэтому задания и копии остаются с этим хранилищем. Новые данные проверяются перед сохранением; копирование, репликация и восстановление используют их со следующего запуска.",

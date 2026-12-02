@@ -24,8 +24,11 @@ type JobOptions struct {
 	// limit), between LimitFrom and LimitTo o'clock on the agent (equal:
 	// all day).
 	LimitMBps int `json:"limit_mbps,omitempty"`
-	LimitFrom int `json:"limit_from,omitempty"`
-	LimitTo   int `json:"limit_to,omitempty"`
+	// FileReaders: how many files a files job reads at once (0.67, #88); 0:
+	// automatic (archiver.FileReaders), 1: one after another.
+	FileReaders int `json:"file_readers,omitempty"`
+	LimitFrom   int `json:"limit_from,omitempty"`
+	LimitTo     int `json:"limit_to,omitempty"`
 	// PreCommand and PostCommand run on the agent before and after the
 	// backup (sh -c on Linux, cmd /c on Windows), as the agent's account.
 	PreCommand  string `json:"pre_command,omitempty"`
@@ -197,6 +200,9 @@ func (o JobOptions) Validate() error {
 	if _, err := pve.ParseChecks(o.BootChecks); err != nil {
 		return err
 	}
+	if o.FileReaders < 0 || o.FileReaders > 16 {
+		return errors.New("files read at once: 0 (automatic) to 16")
+	}
 	switch o.VSSMode {
 	case "", api.VSSRequired, api.VSSDisabled:
 	default:
@@ -250,6 +256,9 @@ func (o JobOptions) apply(ar *api.Run, kind string) {
 		ar.Limit = &api.SpeedLimit{BytesPerSec: int64(o.LimitMBps) << 20, FromHour: o.LimitFrom, ToHour: o.LimitTo}
 	}
 	ar.Repository.Compression = o.Compression
+	if kind == api.KindBackup {
+		ar.FileReaders = o.FileReaders
+	}
 	if kind == api.KindVMBackup {
 		ar.Repository.VMBlockSizeKiB = o.VMBlockSizeKiB
 		ar.Repository.NeedsVMBlocks = o.VMBlocksCustom || (o.VMBlockSizeKiB != 0 && o.VMBlockSizeKiB != 1024)
@@ -463,6 +472,10 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 	// Only files jobs of Windows agents show the choice; other forms keep
 	// Automatic.
 	o.VSSMode = r.FormValue("vss_mode")
+	o.FileReaders = old.FileReaders
+	if v, ok := r.Form["file_readers"]; ok && len(v) > 0 {
+		o.FileReaders = atoiDefault(strings.TrimSpace(v[0]))
+	}
 	// The agent that copies (copy jobs); a form without the field keeps it.
 	o.CopyAgentID = old.CopyAgentID
 	if _, ok := r.Form["copy_agent"]; ok {

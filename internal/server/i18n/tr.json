@@ -1,4 +1,6 @@
 {
+  "Files read at once": "Aynı anda okunan dosya",
+  "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU": "boş: otomatik (bilgisayarın işlemcilerinin yarısı, 1 ile 8 arası); 1 dosyaları tek tek okur; daha fazlası hızlı depolama ve hatlarda büyük yedekleri hızlandırır ama daha çok işlemci kullanır",
   "Access data of %v": "%v erişim bilgileri",
   "Access data": "Erişim bilgileri",
   "Enter only what changed, for example a new password or key; empty fields keep their value. Saved secrets are never shown. The location stays, so jobs and backups stay with this storage. The new data is tested before it is saved; backups, copies and restores use it from their next run.": "Yalnızca değişeni girin, örneğin yeni bir parola veya anahtar; boş alanlar değerini korur. Kaydedilmiş gizli bilgiler hiçbir zaman gösterilmez. Konum aynı kalır, bu yüzden işler ve yedekler bu depolamayla kalır. Yeni bilgiler kaydedilmeden önce test edilir; yedeklemeler, kopyalar ve geri yüklemeler bunları bir sonraki çalıştırmadan itibaren kullanır.",

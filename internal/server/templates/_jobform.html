@@ -124,6 +124,9 @@
           <option value="max" {{if eq .J.Options.Compression "max"}}selected{{end}}>{{T "Maximum — smallest, several times slower; for slow uplinks and cloud storage"}}</option>
           <option value="off" {{if eq .J.Options.Compression "off"}}selected{{end}}>{{T "Off — for data that is already compressed (video, archives)"}}</option>
         </select></label>
+      {{if or (not .Edit) (eq .J.Kind "files")}}
+      <label class="mt" {{if not .Edit}}data-jobkind="files" hidden{{end}}>{{T "Files read at once"}} <small>{{T "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU"}}</small><input type="number" name="file_readers" min="0" max="16" value="{{if .J.Options.FileReaders}}{{.J.Options.FileReaders}}{{end}}"></label>
+      {{end}}
       {{if or (not .Edit) (eq .J.Kind "vm")}}
       <label class="mt" {{if not .Edit}}data-jobkind="vm" hidden{{end}}>{{T "VM deduplication block size"}}
         <select name="vm_block_size_kib">

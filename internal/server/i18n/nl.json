@@ -1,4 +1,6 @@
 {
+  "Files read at once": "Bestanden tegelijk gelezen",
+  "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU": "leeg: automatisch (de helft van de CPU’s van de computer, 1 tot 8); 1 leest het ene bestand na het andere; meer maakt grote back-ups sneller op snelle opslag en lijnen, maar gebruikt meer CPU",
   "Access data of %v": "Toegangsgegevens van %v",
   "Access data": "Toegangsgegevens",
   "Enter only what changed, for example a new password or key; empty fields keep their value. Saved secrets are never shown. The location stays, so jobs and backups stay with this storage. The new data is tested before it is saved; backups, copies and restores use it from their next run.": "Vul alleen in wat veranderde, bijvoorbeeld een nieuw wachtwoord of een nieuwe sleutel; lege velden houden hun waarde. Opgeslagen geheimen worden nooit getoond. De locatie blijft, dus taken en back-ups blijven bij deze opslag. De nieuwe gegevens worden getest voordat ze worden opgeslagen; back-ups, kopieën en herstel gebruiken ze vanaf hun volgende uitvoering.",

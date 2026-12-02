@@ -1,4 +1,6 @@
 {
+  "Files read at once": "Souborů čtených najednou",
+  "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU": "prázdné: automaticky (polovina procesorů počítače, 1 až 8); 1 čte soubor po souboru; více zrychlí velké zálohy na rychlém úložišti a linkách, ale spotřebuje více procesoru",
   "Access data of %v": "Přístupové údaje k %v",
   "Access data": "Přístupové údaje",
   "Enter only what changed, for example a new password or key; empty fields keep their value. Saved secrets are never shown. The location stays, so jobs and backups stay with this storage. The new data is tested before it is saved; backups, copies and restores use it from their next run.": "Zadejte jen to, co se změnilo, například nové heslo nebo klíč; prázdná pole si ponechají hodnotu. Uložená tajemství se nikdy nezobrazují. Umístění zůstává, takže úlohy a zálohy zůstávají u tohoto úložiště. Nové údaje se před uložením otestují; zálohy, kopie a obnovení je použijí od příštího běhu.",

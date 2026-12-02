@@ -1,4 +1,6 @@
 {
+  "Files read at once": "同时读取的文件数",
+  "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU": "留空：自动（计算机 CPU 数量的一半，1 到 8）；1 表示逐个读取；更多可在快速存储和线路上加快大型备份，但会占用更多 CPU",
   "Access data of %v": "%v 的访问信息",
   "Access data": "访问信息",
   "Enter only what changed, for example a new password or key; empty fields keep their value. Saved secrets are never shown. The location stays, so jobs and backups stay with this storage. The new data is tested before it is saved; backups, copies and restores use it from their next run.": "只输入有变化的内容，例如新的密码或密钥；留空的字段保持原值。已保存的机密绝不会显示。位置不变，因此作业和备份仍属于此存储。新信息在保存前会经过测试；备份、复制和还原从下次运行起使用它。",

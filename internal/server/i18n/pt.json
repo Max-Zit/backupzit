@@ -1,4 +1,6 @@
 {
+  "Files read at once": "Ficheiros lidos ao mesmo tempo",
+  "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU": "vazio: automático (metade das CPUs do computador, de 1 a 8); 1 lê um ficheiro de cada vez; mais acelera cópias grandes em armazenamento e ligações rápidos, mas usa mais CPU",
   "Access data of %v": "Dados de acesso de %v",
   "Access data": "Dados de acesso",
   "Enter only what changed, for example a new password or key; empty fields keep their value. Saved secrets are never shown. The location stays, so jobs and backups stay with this storage. The new data is tested before it is saved; backups, copies and restores use it from their next run.": "Introduza só o que mudou, por exemplo uma nova palavra-passe ou chave; os campos vazios mantêm o valor. Os segredos guardados nunca são mostrados. A localização mantém-se, por isso os trabalhos e as cópias continuam com este armazenamento. Os novos dados são testados antes de serem guardados; cópias, réplicas e restauros usam-nos a partir da próxima execução.",

@@ -1,4 +1,6 @@
 {
+  "Files read at once": "同時に読み取るファイル数",
+  "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU": "空欄: 自動（コンピューターの CPU の半分、1～8）。1 は 1 つずつ読み取ります。多くすると高速なストレージや回線で大きなバックアップが速くなりますが、CPU をより多く使います",
   "Access data of %v": "%v のアクセス情報",
   "Access data": "アクセス情報",
   "Enter only what changed, for example a new password or key; empty fields keep their value. Saved secrets are never shown. The location stays, so jobs and backups stay with this storage. The new data is tested before it is saved; backups, copies and restores use it from their next run.": "変更した内容だけを入力してください（新しいパスワードやキーなど）。空のフィールドは値を維持します。保存済みのシークレットは表示されません。場所は変わらないため、ジョブとバックアップはこのストレージのままです。新しい情報は保存前にテストされ、バックアップ、コピー、復元は次回の実行から使用します。",

@@ -302,7 +302,7 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 	}
 	// Chunks and trees are compressed and encrypted on several goroutines
 	// and reach the packs in the order they were saved.
-	bw, err := repo.NewBlobWriter(ctx, r, 0)
+	bw, err := repo.NewBlobWriter(ctx, r, writeWorkers(opts.FileReaders))
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +433,7 @@ func Dir(ctx context.Context, r *repo.Repository, dir, name string, parent *repo
 		skips:  systemSkips([]string{dir}),
 		roots:  []string{dir},
 	}
-	bw, err := repo.NewBlobWriter(ctx, r, 0)
+	bw, err := repo.NewBlobWriter(ctx, r, writeWorkers(opts.FileReaders))
 	if err != nil {
 		return repo.Node{}, a.stats, err
 	}
@@ -1016,4 +1016,14 @@ func (a *Archiver) allBlobsKnown(ids []repo.ID) bool {
 		}
 	}
 	return true
+}
+
+// writeWorkers is how many blobs a run compresses at once: the default (the
+// CPUs, at most 4), or as many as files are read at once when that is more,
+// so that the readers are not held up by compression.
+func writeWorkers(readers int) int {
+	if readers <= 0 {
+		readers = FileReaders()
+	}
+	return min(runtime.GOMAXPROCS(0), max(repo.DefaultWriteWorkers(), readers))
 }

@@ -299,6 +299,9 @@ type Run struct {
 	// VSSRequired fails instead, VSSDisabled reads live without a warning.
 	// Older agents ignore it, so the console sends it only to 0.64 or newer.
 	VSSMode string `json:"vss_mode,omitempty"`
+	// FileReaders: how many files a files backup reads at once (0.67, #88);
+	// 0: the agent's default.
+	FileReaders int `json:"file_readers,omitempty"`
 	// M365: the agent reads these Microsoft 365 accounts through Microsoft
 	// Graph instead of local files (Paths are the accounts; none = all).
 	M365 *M365Source `json:"m365,omitempty"`
