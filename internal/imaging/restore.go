@@ -72,6 +72,13 @@ type RestoreStats struct {
 	BytesScanned uint64 `json:"delta_scanned,omitempty"`
 	// BytesEqual were not written: the target disk already held them.
 	BytesEqual uint64 `json:"delta_equal,omitempty"`
+	// WindowsFound says whether a written partition holds a Windows
+	// installation, for the steps after the data (boot files, new
+	// hardware). WindowsOffset is where that partition lies on the
+	// target disk. Clones find both in the source disk; restores find
+	// theirs in the repository.
+	WindowsFound  bool   `json:"windows_found,omitempty"`
+	WindowsOffset uint64 `json:"windows_offset,omitempty"`
 	// Moved is set when partitions changed place or size: the boot files
 	// need rebuilding (BCD on MBR disks refers to partition offsets).
 	Moved bool `json:"moved,omitempty"`

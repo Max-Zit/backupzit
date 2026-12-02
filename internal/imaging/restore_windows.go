@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -239,18 +240,26 @@ func setDiskOffline(h windows.Handle, offline bool) error {
 }
 
 // planShrink plans shrinking the NTFS file system of w before anything is
-// written.
+// written, reading it from the repository.
 func planShrink(ctx context.Context, r *repo.Repository, w partitionWrite) (*ntfsresize.Plan, error) {
 	pr, err := NewPartitionReader(ctx, r, w.Src)
 	if err != nil {
 		return nil, fmt.Errorf("partition %d: %w", w.Src.Number, err)
 	}
-	vol, err := ntfsresize.Open(pr)
+	return planShrinkReader(pr, w)
+}
+
+// planShrinkReader plans shrinking the NTFS file system of w, reading it
+// from src: the repository (an image restore) or the source disk (a
+// clone). The target size is w.Length.
+func planShrinkReader(src io.ReaderAt, w partitionWrite) (*ntfsresize.Plan, error) {
+	vol, err := ntfsresize.Open(src)
 	if err != nil {
 		return nil, fmt.Errorf("partition %d: read the file system: %w", w.Src.Number, err)
 	}
 	// A VSS image may have an open $LogFile (taken while Windows ran);
-	// any other image is shrunk only without moving data.
+	// any other source (live, like a clone) is shrunk only without
+	// moving data.
 	sp, err := vol.PlanWith(w.Length, ShrinkOptions(w.Src))
 	if err != nil {
 		return nil, fmt.Errorf("partition %d cannot be shrunk to %d bytes: %w", w.Src.Number, w.Length, err)
@@ -314,6 +323,15 @@ func writePartition(ctx context.Context, r *repo.Repository, f *os.File, w parti
 		st.BytesWritten += uint64(len(data))
 		written(uint64(len(data)))
 	}
+	return finishWrittenPartition(f, w, sp, sectorSize, st)
+}
+
+// finishWrittenPartition applies the shrink plan of a partition that became
+// smaller, fixes the boot sector of a moved partition and records the
+// stats: what any written partition needs after its blocks, from the
+// repository (image restore) or from another disk (clone).
+func finishWrittenPartition(f *os.File, w partitionWrite, sp *ntfsresize.Plan, sectorSize uint32, st *RestoreStats) error {
+	p := w.Src
 	if sp != nil {
 		if err := sp.Apply(&sectionWriter{f: f, base: w.Offset, size: w.Length}, nil); err != nil {
 			return fmt.Errorf("partition %d: shrink the file system: %w; the target is incomplete, run the restore again", p.Number, err)

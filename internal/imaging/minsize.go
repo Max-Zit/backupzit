@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"io"
 	"math/bits"
@@ -139,34 +138,14 @@ func MeasureNTFS(r io.ReaderAt) (*NTFSUsage, error) {
 // LimitsForPartition works out how far an image partition can be resized.
 // The file system is read from the repository, which loads a few blocks.
 func LimitsForPartition(ctx context.Context, r *repo.Repository, p *repo.PartitionImage) PartitionLimits {
-	switch {
-	case !p.Included:
+	if !p.Included {
 		return PartitionLimits{Reason: "not backed up", Why: ReasonNotBackedUp}
-	case FixedSizeKind(p):
-		return PartitionLimits{Reason: Partition{GPTType: p.GPTType, MBRType: p.MBRType}.Kind() + " partitions keep their size", Why: ReasonFixedSize}
 	}
 	pr, err := NewPartitionReader(ctx, r, p)
 	if err != nil {
 		return PartitionLimits{Reason: err.Error(), Why: ReasonError}
 	}
-	if IsBitLockerRaw(pr) {
-		return PartitionLimits{Reason: BitLockerRawReason, Why: ReasonBitLocker}
-	}
-	if !strings.EqualFold(p.FileSystem, "NTFS") {
-		fs := p.FileSystem
-		if fs == "" {
-			fs = "unknown file system"
-		}
-		return PartitionLimits{Reason: fs + " is not resized", Why: ReasonFileSystem}
-	}
-	u, err := MeasureNTFS(pr)
-	if err != nil {
-		if errors.Is(err, ErrNotNTFS) {
-			return PartitionLimits{Reason: "backed up encrypted (BitLocker) or not readable as NTFS", Why: ReasonNotNTFS}
-		}
-		return PartitionLimits{Reason: err.Error(), Why: ReasonError}
-	}
-	return shrinkLimits(pr, p, u)
+	return limitsOfReader(pr, p)
 }
 
 // ShrinkOptions are the ntfsresize planning options for a partition

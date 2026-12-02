@@ -34,8 +34,8 @@ type app struct {
 	status *statusChips
 	// The tiles and the network button, which get the focus back after a
 	// window opened at the start (--open=...) closes.
-	restoreTile, bootTile, driversTile *walk.CustomWidget
-	netBtn                             *walk.PushButton
+	restoreTile, bootTile, driversTile, cloneTile *walk.CustomWidget
+	netBtn                                        *walk.PushButton
 }
 
 // restoreText describes the restore. These texts are under the tiles of
@@ -52,6 +52,11 @@ func bootText() string {
 // driversText describes the driver dialog.
 func driversText() string {
 	return t("Treiber laden, wenn Disks oder Netzwerk fehlen", "Load drivers when disks or network are missing")
+}
+
+// cloneText describes the clone.
+func cloneText() string {
+	return t("Eine Disk 1:1 auf eine andere kopieren (größer, kleiner, andere Tabelle)", "Copy a disk onto another one as it is (larger, smaller, another partition table)")
 }
 
 // newApp creates the main window.
@@ -76,6 +81,8 @@ func newApp() (*app, error) {
 						Children: []dcl.Widget{
 							Tile{AssignTo: &a.restoreTile, Title: t("Image wiederherstellen", "Restore an image"), Text: restoreText(), Icon: iconDisk,
 								OnClicked: func() { runRestoreWizard(a.mw) }},
+							Tile{AssignTo: &a.cloneTile, Title: t("Disk klonen", "Clone a disk"), Text: cloneText(), Icon: iconDisk,
+								OnClicked: func() { runCloneWizard(a.mw) }},
 							Tile{AssignTo: &a.bootTile, Title: t("Boot reparieren", "Repair boot"), Text: bootText(), Icon: iconPower,
 								OnClicked: func() { runBootRepair(a.mw) }},
 							Tile{AssignTo: &a.driversTile, Title: t("Treiber", "Drivers"), Text: driversText(), Icon: iconChip,
@@ -105,7 +112,7 @@ func newApp() (*app, error) {
 	return a, nil
 }
 
-// main shows the main window with the four tasks and the tools below.
+// main shows the main window with the five tasks and the tools below.
 func main() {
 	a, err := newApp()
 	if err != nil {
@@ -118,12 +125,14 @@ func main() {
 	// Tab scrolls a view that scrolls (small screens, many partitions) to the
 	// focused control.
 	revealFocus()
-	// --open=restore|boot|drivers|network opens a window right away (also
-	// for startnet.cmd and for screenshots in tests).
+	// --open=restore|clone|boot|drivers|network opens a window right away
+	// (also for startnet.cmd and for screenshots in tests).
 	for _, arg := range os.Args[1:] {
 		switch strings.TrimPrefix(arg, "--open=") {
 		case "restore":
 			a.mw.Starting().Attach(func() { runRestoreWizard(a.mw); keepFocus(a.restoreTile) })
+		case "clone":
+			a.mw.Starting().Attach(func() { runCloneWizard(a.mw); keepFocus(a.cloneTile) })
 		case "boot":
 			a.mw.Starting().Attach(func() { runBootRepair(a.mw); keepFocus(a.bootTile) })
 		case "drivers":
