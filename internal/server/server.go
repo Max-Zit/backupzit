@@ -31,6 +31,7 @@ import (
 	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/restorer"
+	"github.com/max-zit/backupzit/internal/units"
 )
 
 //go:embed templates/*.html templates/docs
@@ -1655,18 +1656,8 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request, _ string)
 	redirectMsg(w, r, fmt.Sprintf("/runs/%d", rid), "Restore queued.")
 }
 
-func humanBytes(b uint64) string {
-	const unit = 1024
-	if b < unit {
-		return fmt.Sprintf("%d B", b)
-	}
-	div, exp := uint64(unit), 0
-	for n := b / unit; n >= unit; n /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
-}
+// humanBytes formats a size the way all BackupZit texts do (units.Bytes).
+func humanBytes(b uint64) string { return units.Bytes(b, false) }
 
 // Shutdown helper for graceful stop.
 func Shutdown(srv *http.Server) {

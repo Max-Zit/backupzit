@@ -14,6 +14,7 @@ import (
 	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/runinfo"
+	"github.com/max-zit/backupzit/internal/units"
 )
 
 // lockWait bounds how long a run waits for a conflicting repository lock
@@ -135,18 +136,8 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 	return forgotten, msg, false
 }
 
-func humanSize(b uint64) string {
-	const unit = 1024
-	if b < unit {
-		return fmt.Sprintf("%d B", b)
-	}
-	div, exp := uint64(unit), 0
-	for n := b / unit; n >= unit; n /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
-}
+// humanSize formats a size the way all BackupZit texts do (units.Bytes).
+func humanSize(b uint64) string { return units.Bytes(b, false) }
 
 // withRetention runs retention after a successful backup and merges its
 // outcome into the result.

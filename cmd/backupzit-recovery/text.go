@@ -13,6 +13,7 @@ import (
 	"github.com/max-zit/backupzit/internal/recovery"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/uilang"
+	"github.com/max-zit/backupzit/internal/units"
 )
 
 // lang is the language of the texts, one of uilang.Languages: --lang=xx,
@@ -36,25 +37,11 @@ func tf(de, en string, args ...any) string { return fmt.Sprintf(t(de, en), args.
 // than 39.7.
 func decimalComma() bool { return !slices.Contains([]string{"en", "ja", "zh"}, lang) }
 
-// humanBytes formats a size in binary units, e.g. "39,7 GiB", the units
-// of the size fields, so a size reads the same everywhere. The unit stays
-// GiB in every language because the size fields say GiB.
-func humanBytes(b uint64) string {
-	const unit = 1024
-	if b < unit {
-		return fmt.Sprintf("%d B", b)
-	}
-	div, exp := uint64(unit), 0
-	for n := b / unit; n >= unit; n /= unit {
-		div *= unit
-		exp++
-	}
-	s := fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
-	if decimalComma() {
-		s = strings.Replace(s, ".", ",", 1)
-	}
-	return s
-}
+// humanBytes formats a size in binary units, e.g. "39,7 GiB" (units.Bytes
+// with this language's decimal mark), the units of the size fields, so a
+// size reads the same everywhere. The unit stays GiB in every language
+// because the size fields say GiB.
+func humanBytes(b uint64) string { return units.Bytes(b, decimalComma()) }
 
 // firmwareText shows imaging.Firmware.String() ("UEFI (Secure Boot on)",
 // "BIOS", "unknown") in the current language.

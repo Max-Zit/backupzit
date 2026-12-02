@@ -11,6 +11,7 @@ import (
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/repo"
+	"github.com/max-zit/backupzit/internal/units"
 )
 
 // MinHistory is how many earlier backups a comparison needs.
@@ -30,18 +31,8 @@ func median(v []float64) float64 {
 	return s[len(s)/2]
 }
 
-func humanBytes(b uint64) string {
-	const unit = 1024
-	if b < unit {
-		return fmt.Sprintf("%d B", b)
-	}
-	div, exp := uint64(unit), 0
-	for n := b / unit; n >= unit; n /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
-}
+// humanBytes formats a size the way all BackupZit texts do (units.Bytes).
+func humanBytes(b uint64) string { return units.Bytes(b, false) }
 
 // Options change what Detect looks at.
 type Options struct {

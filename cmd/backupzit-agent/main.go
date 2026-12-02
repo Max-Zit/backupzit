@@ -20,6 +20,7 @@ import (
 	"github.com/max-zit/backupzit/internal/checker"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/restorer"
+	"github.com/max-zit/backupzit/internal/units"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -547,18 +548,8 @@ func cmdCheck(ctx context.Context, args []string) error {
 	return nil
 }
 
-func humanBytes(b uint64) string {
-	const unit = 1024
-	if b < unit {
-		return fmt.Sprintf("%d B", b)
-	}
-	div, exp := uint64(unit), 0
-	for n := b / unit; n >= unit; n /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
-}
+// humanBytes formats a size the way all BackupZit texts do (units.Bytes).
+func humanBytes(b uint64) string { return units.Bytes(b, false) }
 
 // parseAsOf accepts RFC 3339 or a local date with optional time.
 func parseAsOf(s string) (time.Time, error) {

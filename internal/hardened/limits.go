@@ -2,6 +2,7 @@ package hardened
 
 import (
 	"fmt"
+	"github.com/max-zit/backupzit/internal/units"
 	"net/http"
 	"sort"
 	"strconv"
@@ -293,18 +294,9 @@ func (l *limiter) measured(prefix string, used func(string) (int64, error)) (int
 	return us.bytes, nil
 }
 
-func humanBytes(n int64) string {
-	const unit = 1024
-	if n < unit {
-		return fmt.Sprintf("%d B", n)
-	}
-	div, exp := int64(unit), 0
-	for v := n / unit; v >= unit; v /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
-}
+// humanBytes formats a size the way all BackupZit texts do (units.Bytes);
+// quota and daily limits are never negative.
+func humanBytes(n int64) string { return units.Bytes(uint64(n), false) }
 
 // ParseSize reads a size such as 500G, 2T, 750M or a plain number of bytes
 // (binary units: 1G = 1024^3 bytes).

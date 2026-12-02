@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/max-zit/backupzit/internal/localipc"
+	"github.com/max-zit/backupzit/internal/units"
 )
 
 // Summary is the interpreted agent status shown in the tray and window.
@@ -58,18 +59,8 @@ func when(t time.Time, now time.Time) string {
 	return t.Format("Mon 2 Jan 15:04")
 }
 
-func humanBytes(b uint64) string {
-	const unit = 1024
-	if b < unit {
-		return fmt.Sprintf("%d B", b)
-	}
-	div, exp := uint64(unit), 0
-	for n := b / unit; n >= unit; n /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
-}
+// humanBytes formats a size the way all BackupZit texts do (units.Bytes).
+func humanBytes(b uint64) string { return units.Bytes(b, false) }
 
 func summarize(st *localipc.Status, callErr error, now time.Time) Summary {
 	s := Summary{Percent: -1, Jobs: []JobView{}}
