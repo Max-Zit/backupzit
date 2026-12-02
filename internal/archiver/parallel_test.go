@@ -78,7 +78,7 @@ func TestParallelReadsMakeTheSameSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 		if par.Tree != seq.Tree {
-			t.Fatalf("%d readers: tree %s, one reader %s", n, par.Tree.Short(), seq.Tree.Short())
+			t.Fatalf("%d readers: tree %s, one reader %s; first difference: %s", n, par.Tree.Short(), seq.Tree.Short(), treeDiff(t, r, seq.Tree, par.Tree, ""))
 		}
 		a, b := seq.Stats, par.Stats
 		if a.Files != b.Files || a.Dirs != b.Dirs || a.Bytes != b.Bytes || a.BytesRead != b.BytesRead || a.FilesNew != b.FilesNew || len(b.Errors) != 0 {
@@ -271,4 +271,35 @@ func TestParallelCancel(t *testing.T) {
 	if n := runtime.NumGoroutine(); n > before+2 {
 		t.Fatalf("%d goroutines still running after the cancel (%d before)", n, before)
 	}
+}
+
+// treeDiff names the first node that differs between the trees a and b.
+func treeDiff(t *testing.T, r *repo.Repository, a, b repo.ID, dir string) string {
+	t.Helper()
+	ta, err1 := r.LoadTree(context.Background(), a)
+	tb, err2 := r.LoadTree(context.Background(), b)
+	if err1 != nil || err2 != nil {
+		return fmt.Sprintf("%s: load %v %v", dir, err1, err2)
+	}
+	if len(ta.Nodes) != len(tb.Nodes) {
+		var na, nb []string
+		for _, n := range ta.Nodes {
+			na = append(na, n.Name)
+		}
+		for _, n := range tb.Nodes {
+			nb = append(nb, n.Name)
+		}
+		return fmt.Sprintf("%s: %d nodes %v vs %d nodes %v", dir, len(ta.Nodes), na, len(tb.Nodes), nb)
+	}
+	for i := range ta.Nodes {
+		x, y := ta.Nodes[i], tb.Nodes[i]
+		if x.Subtree != nil && y.Subtree != nil && *x.Subtree != *y.Subtree {
+			return treeDiff(t, r, *x.Subtree, *y.Subtree, dir+"/"+x.Name)
+		}
+		xs, ys := fmt.Sprintf("%+v %+v", x, x.Unix), fmt.Sprintf("%+v %+v", y, y.Unix)
+		if xs != ys {
+			return fmt.Sprintf("%s/%s:\n  one reader: %s\n  readers:    %s", dir, x.Name, xs, ys)
+		}
+	}
+	return dir + ": trees differ only in encoding"
 }
