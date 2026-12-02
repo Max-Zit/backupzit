@@ -36,8 +36,9 @@ The console runs on a small Linux VM (2 vCPU, 2–4 GB RAM, 20 GB disk). The fas
   curl -fsSL https://github.com/Max-Zit/backupzit/releases/latest/download/install.sh | sudo sh
   ```
 - **Docker:** see [Docker](#5-docker).
+- **TrueNAS SCALE:** see [TrueNAS SCALE](#6-truenas-scale).
 
-Then open `https://<address>:8443`, sign in as `admin`, add storage, enroll an agent and create a job — [first steps](#first-steps). All five ways are described under [Installation](#installation).
+Then open `https://<address>:8443`, sign in as `admin`, add storage, enroll an agent and create a job — [first steps](#first-steps). All six ways are described under [Installation](#installation).
 
 ---
 
@@ -126,7 +127,7 @@ Single files and folders are restored straight from the disks of VM backups of a
 
 ## Installation
 
-Choose one of five ways. The first one is the fastest.
+Choose one of six ways. The first one is the fastest.
 
 | Way | Best for | Needs |
 |---|---|---|
@@ -135,6 +136,7 @@ Choose one of five ways. The first one is the fastest.
 | **3. Install script** | an existing Debian, Ubuntu, AlmaLinux or Rocky Linux server | root and internet access |
 | **4. Packages by hand** | your own PostgreSQL, configuration management, offline servers | the server package from the release |
 | **5. Docker** | a Docker host, NAS or homelab you already run | Docker with the compose plugin |
+| **6. TrueNAS SCALE** (app catalog) | a TrueNAS SCALE NAS you already run | TrueNAS SCALE with Apps |
 
 **Requirements:**
 - A VM or server with 2 vCPU, 2–4 GB RAM and a 16–20 GB disk.
@@ -279,6 +281,10 @@ docker compose exec backupzit backupzit-server --initial-password
 ```
 
 Open `https://<host>:8443` and sign in as `admin`. To update: `docker compose pull && docker compose up -d` — the console shows when a new version is available, and keeps a copy of itself before the new version changes the database. Tags: `latest` (official releases), `testing` (release candidates) or a version. Details are in the guide under *Installation → Docker*.
+
+### 6. TrueNAS SCALE
+
+BackupZit is in the TrueNAS community app catalog: *Apps → Discover Apps*, search for **BackupZit** and install it. Set a database password and the password of the user `admin`; the app brings its own PostgreSQL and keeps the console's data and the database in the app's storage. The console listens on port **30646**, and agents connect to the same port (changeable under *Network Configuration* of the app). Set *Public URL* to the address agents use, e.g. `https://truenas.example.com:30646`. Then open `https://<TrueNAS address>:30646` and sign in as `admin`. Updates come through TrueNAS (*Apps → Update*).
 
 ## First steps
 
