@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -406,116 +407,128 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		}
 	}
 
-	// Create the VM (or update the existing one) with the backed up settings.
-	var s strings.Builder
-	gen := max(cfg.Generation, 1)
-	if inPlace {
-		fmt.Fprintf(&s, `$vm = Get-VM -Id %s; `, psq(existing.ID))
-		gen = existing.Generation
-	} else {
-		path := ""
-		if opts.Cluster {
-			// A cluster role needs the VM's configuration on shared storage
-			// too: it goes next to the disks.
-			path = " -Path " + psq(folder)
-		}
-		if vmHome && strings.EqualFold(filepath.Base(vmDir), name) {
-			// New-VM -Path puts the configuration into a folder named after
-			// the VM below it: the VM's original folder (#97).
-			path = " -Path " + psq(folder)
-		}
-		fmt.Fprintf(&s, `$vm = New-VM -Name %s -Generation %d -MemoryStartupBytes %d -NoVHD%s; `, psq(name), gen, max(cfg.Memory, 512<<20), path)
-		// Windows turns automatic checkpoints on for new VMs; every start
-		// would then leave an .avhdx next to the restored disk.
-		s.WriteString(`if ((Get-Command Set-VM).Parameters.ContainsKey('AutomaticCheckpointsEnabled')) { Set-VM -VM $vm -AutomaticCheckpointsEnabled $false }; `)
-	}
-	if cfg.CPU > 0 {
-		fmt.Fprintf(&s, `Set-VMProcessor -VM $vm -Count %d; `, cfg.CPU)
-	}
-	if cfg.Dynamic && cfg.MemMin > 0 && cfg.MemMax >= cfg.Memory {
-		fmt.Fprintf(&s, `Set-VMMemory -VM $vm -DynamicMemoryEnabled $true -MinimumBytes %d -MaximumBytes %d -StartupBytes %d; `, cfg.MemMin, cfg.MemMax, cfg.Memory)
-	} else if inPlace && cfg.Memory > 0 {
-		fmt.Fprintf(&s, `Set-VMMemory -VM $vm -DynamicMemoryEnabled $false -StartupBytes %d; `, cfg.Memory)
-	}
-	if !inPlace {
-		s.WriteString(`Get-VMNetworkAdapter -VM $vm | Remove-VMNetworkAdapter; `)
-	}
-	for i, n := range cfg.NICs {
-		if inPlace {
-			break // the existing adapters stay
-		}
-		// An adapter that was not connected stays so (Get-VMSwitch rejects an
-		// empty name).
-		if n.Switch == "" {
-			s.WriteString(`$sw = $null; `)
+	restoredNotes := strings.TrimSpace(cfg.Notes + "\nRestored by BackupZit from the backup of " + sn.Time.Local().Format("2006-01-02 15:04"))
+	// A deleted VM with a vTPM comes back with it only by importing the
+	// configuration saved with the backup (#100): whatever is copied into a
+	// VM defined anew, Hyper-V gives it a new vTPM (lab test with tpm2-tools
+	// in the guest). The import needs the configuration in the backup; the
+	// configuration goes into the folder of this restore (the VM's own when
+	// it goes back there, otherwise the folder of ours that holds the
+	// disks), which both are held so that nobody can change them. A restore
+	// as new (a copy), in place, or with a folder chosen keeps the restore
+	// that creates the VM anew, with its note about the new vTPM.
+	var out []byte
+	imported := false
+	if recreate && max(cfg.Generation, 1) == 2 && cfg.TPM && guidRe.MatchString(cfg.ID) &&
+		cfg.VMConfig != "" && cfg.GuestState != "" && cfg.KeyProtector != "" {
+		cx, gs, rs, err := loadImportBlobs(ctx, r, cfg)
+		if err != nil {
+			res.Notes = append(res.Notes, "the configuration and vTPM state of the backup could not be read ("+lastLine(err.Error())+"): the VM is created anew, with a new vTPM")
 		} else {
-			fmt.Fprintf(&s, `$sw = Get-VMSwitch -Name %s -ErrorAction SilentlyContinue; `, psq(n.Switch))
-		}
-		mac := ""
-		// A restore in place keeps the MAC address (also a dynamically assigned
-		// one), so the guest keeps its network identity; copies get new ones.
-		if !clone && n.MAC != "" {
-			mac = ` -StaticMacAddress ` + psq(n.MAC)
-		}
-		fmt.Fprintf(&s, `if ($sw) { $nic = Add-VMNetworkAdapter -VM $vm -Name 'Network Adapter %d' -SwitchName %s%s -Passthru } else { $nic = Add-VMNetworkAdapter -VM $vm -Name 'Network Adapter %d'%s -Passthru; if (%s) { 'NOSWITCH:' + %s } }; `,
-			i+1, psq(n.Switch), mac, i+1, mac, psq(n.Switch), psq(n.Switch))
-		if n.VLAN > 0 {
-			fmt.Fprintf(&s, `Set-VMNetworkAdapterVlan -VMNetworkAdapter $nic -Access -VlanId %d; `, n.VLAN)
-		}
-	}
-	for _, d := range disks {
-		if d.disk.Type == "SCSI" {
-			fmt.Fprintf(&s, `while (@(Get-VMScsiController -VM $vm).Count -le %d) { Add-VMScsiController -VM $vm }; `, d.disk.Number)
-		}
-		fmt.Fprintf(&s, `Add-VMHardDiskDrive -VM $vm -ControllerType %s -ControllerNumber %d -ControllerLocation %d -Path %s; `,
-			d.disk.Type, d.disk.Number, d.disk.Location, psq(d.path))
-	}
-	tpmFinish := ""
-	if gen == 2 && !inPlace {
-		sb := "Off"
-		if strings.EqualFold(cfg.SecureBoot, "On") {
-			sb = "On"
-		}
-		fmt.Fprintf(&s, `Set-VMFirmware -VM $vm -EnableSecureBoot %s; `, sb)
-		if sb == "On" && cfg.Template != "" {
-			fmt.Fprintf(&s, `Set-VMFirmware -VM $vm -SecureBootTemplate %s; `, psq(cfg.Template))
-		}
-		if cfg.TPM {
-			setup, finish, cleanup, err := tpmRestoreScript(ctx, r, cfg, dir)
-			defer cleanup()
-			if err != nil {
-				return nil, err
+			paths := make(map[string]string, len(disks))
+			for _, d := range disks {
+				paths[d.disk.key()] = d.path
 			}
-			s.WriteString(setup)
-			tpmFinish = finish
+			out, err = importRestore(ctx, cfg, dir, paths, cx, gs, rs, restoredNotes)
+			if err != nil {
+				opts.Log("restore by import failed", "vm", cfg.Name, "error", err.Error())
+				res.Notes = append(res.Notes, "the VM could not come back by importing the configuration saved with the backup ("+lastLine(err.Error())+"): it is created anew, with a new vTPM")
+				out = nil
+			} else {
+				imported = true
+			}
 		}
 	}
-	if gen == 2 {
-		s.WriteString(`Set-VMFirmware -VM $vm -FirstBootDevice (Get-VMHardDiskDrive -VM $vm | Select-Object -First 1); `)
-	}
-	if cfg.Checkpoint != "" {
-		fmt.Fprintf(&s, `Set-VM -VM $vm -CheckpointType %s; `, psq(cfg.Checkpoint))
-	}
-	if recreate {
-		// #97: checkpoints and the smart paging file where they were, when
-		// the backup recorded a folder other than the host's default.
-		if p := ownFolder(cfg.SnapshotPath, "checkpoints"); p != "" {
-			fmt.Fprintf(&s, `Set-VM -VM $vm -SnapshotFileLocation %s; `, psq(p))
-		}
-		if p := ownFolder(cfg.PagingPath, "smart paging file"); p != "" {
-			fmt.Fprintf(&s, `Set-VM -VM $vm -SmartPagingFilePath %s; `, psq(p))
-		}
-	}
-	s.WriteString(tpmFinish)
-	fmt.Fprintf(&s, `Set-VM -VM $vm -Notes %s; 'ID:' + $vm.Id.Guid`, psq(strings.TrimSpace(cfg.Notes+"\nRestored by BackupZit from the backup of "+sn.Time.Local().Format("2006-01-02 15:04"))))
-	out, err := ps(ctx, s.String())
-	if err != nil {
-		if !inPlace {
-			_, _ = ps(context.Background(), `Get-VM -Name `+psq(name)+` -ErrorAction SilentlyContinue | Remove-VM -Force`)
+	if !imported {
+		// Create the VM (or update the existing one) with the backed up settings.
+		var s strings.Builder
+		gen := max(cfg.Generation, 1)
+		if inPlace {
+			fmt.Fprintf(&s, `$vm = Get-VM -Id %s; `, psq(existing.ID))
+			gen = existing.Generation
 		} else {
-			return nil, fmt.Errorf("update the VM (restored disks retained in %s; original disk files kept at their paths; inspect VM attachments before retrying): %w", dir, err)
+			path := ""
+			if opts.Cluster {
+				// A cluster role needs the VM's configuration on shared storage
+				// too: it goes next to the disks.
+				path = " -Path " + psq(folder)
+			}
+			if vmHome && strings.EqualFold(filepath.Base(vmDir), name) {
+				// New-VM -Path puts the configuration into a folder named after
+				// the VM below it: the VM's original folder (#97).
+				path = " -Path " + psq(folder)
+			}
+			fmt.Fprintf(&s, `$vm = New-VM -Name %s -Generation %d -MemoryStartupBytes %d -NoVHD%s; `, psq(name), gen, max(cfg.Memory, 512<<20), path)
+			// Windows turns automatic checkpoints on for new VMs; every start
+			// would then leave an .avhdx next to the restored disk.
+			s.WriteString(`if ((Get-Command Set-VM).Parameters.ContainsKey('AutomaticCheckpointsEnabled')) { Set-VM -VM $vm -AutomaticCheckpointsEnabled $false }; `)
 		}
-		return nil, fmt.Errorf("create the VM: %w", err)
+		if cfg.CPU > 0 {
+			fmt.Fprintf(&s, `Set-VMProcessor -VM $vm -Count %d; `, cfg.CPU)
+		}
+		if cfg.Dynamic && cfg.MemMin > 0 && cfg.MemMax >= cfg.Memory {
+			fmt.Fprintf(&s, `Set-VMMemory -VM $vm -DynamicMemoryEnabled $true -MinimumBytes %d -MaximumBytes %d -StartupBytes %d; `, cfg.MemMin, cfg.MemMax, cfg.Memory)
+		} else if inPlace && cfg.Memory > 0 {
+			fmt.Fprintf(&s, `Set-VMMemory -VM $vm -DynamicMemoryEnabled $false -StartupBytes %d; `, cfg.Memory)
+		}
+		if !inPlace {
+			s.WriteString(`Get-VMNetworkAdapter -VM $vm | Remove-VMNetworkAdapter; `)
+			addNICs(&s, cfg, clone)
+		}
+		for _, d := range disks {
+			if d.disk.Type == "SCSI" {
+				fmt.Fprintf(&s, `while (@(Get-VMScsiController -VM $vm).Count -le %d) { Add-VMScsiController -VM $vm }; `, d.disk.Number)
+			}
+			fmt.Fprintf(&s, `Add-VMHardDiskDrive -VM $vm -ControllerType %s -ControllerNumber %d -ControllerLocation %d -Path %s; `,
+				d.disk.Type, d.disk.Number, d.disk.Location, psq(d.path))
+		}
+		tpmFinish := ""
+		if gen == 2 && !inPlace {
+			sb := "Off"
+			if strings.EqualFold(cfg.SecureBoot, "On") {
+				sb = "On"
+			}
+			fmt.Fprintf(&s, `Set-VMFirmware -VM $vm -EnableSecureBoot %s; `, sb)
+			if sb == "On" && cfg.Template != "" {
+				fmt.Fprintf(&s, `Set-VMFirmware -VM $vm -SecureBootTemplate %s; `, psq(cfg.Template))
+			}
+			if cfg.TPM {
+				setup, finish, cleanup, err := tpmRestoreScript(ctx, r, cfg, dir)
+				defer cleanup()
+				if err != nil {
+					return nil, err
+				}
+				s.WriteString(setup)
+				tpmFinish = finish
+			}
+		}
+		if gen == 2 {
+			s.WriteString(`Set-VMFirmware -VM $vm -FirstBootDevice (Get-VMHardDiskDrive -VM $vm | Select-Object -First 1); `)
+		}
+		if cfg.Checkpoint != "" {
+			fmt.Fprintf(&s, `Set-VM -VM $vm -CheckpointType %s; `, psq(cfg.Checkpoint))
+		}
+		if recreate {
+			// #97: checkpoints and the smart paging file where they were, when
+			// the backup recorded a folder other than the host's default.
+			if p := ownFolder(cfg.SnapshotPath, "checkpoints"); p != "" {
+				fmt.Fprintf(&s, `Set-VM -VM $vm -SnapshotFileLocation %s; `, psq(p))
+			}
+			if p := ownFolder(cfg.PagingPath, "smart paging file"); p != "" {
+				fmt.Fprintf(&s, `Set-VM -VM $vm -SmartPagingFilePath %s; `, psq(p))
+			}
+		}
+		s.WriteString(tpmFinish)
+		fmt.Fprintf(&s, `Set-VM -VM $vm -Notes %s; 'ID:' + $vm.Id.Guid`, psq(restoredNotes))
+		out, err = ps(ctx, s.String())
+		if err != nil {
+			if !inPlace {
+				_, _ = ps(context.Background(), `Get-VM -Name `+psq(name)+` -ErrorAction SilentlyContinue | Remove-VM -Force`)
+			} else {
+				return nil, fmt.Errorf("update the VM (restored disks retained in %s; original disk files kept at their paths; inspect VM attachments before retrying): %w", dir, err)
+			}
+			return nil, fmt.Errorf("create the VM: %w", err)
+		}
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		line = strings.TrimSpace(line)
@@ -561,6 +574,144 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		}
 	}
 	return res, nil
+}
+
+// addNICs writes the PowerShell that gives $vm the backed up network
+// adapters: one per adapter of the backup, connected to the switch of the
+// same name when it exists (NOSWITCH: otherwise), with the adapter's MAC
+// address unless the VM is a copy (new addresses), and its VLAN. An adapter
+// that was not connected stays so (Get-VMSwitch rejects an empty name).
+func addNICs(s *strings.Builder, cfg vmInfo, clone bool) {
+	for i, n := range cfg.NICs {
+		if n.Switch == "" {
+			s.WriteString(`$sw = $null; `)
+		} else {
+			fmt.Fprintf(s, `$sw = Get-VMSwitch -Name %s -ErrorAction SilentlyContinue; `, psq(n.Switch))
+		}
+		mac := ""
+		// A restore in place keeps the MAC address (also a dynamically assigned
+		// one), so the guest keeps its network identity; copies get new ones.
+		if !clone && n.MAC != "" {
+			mac = ` -StaticMacAddress ` + psq(n.MAC)
+		}
+		fmt.Fprintf(s, `if ($sw) { $nic = Add-VMNetworkAdapter -VM $vm -Name 'Network Adapter %d' -SwitchName %s%s -Passthru } else { $nic = Add-VMNetworkAdapter -VM $vm -Name 'Network Adapter %d'%s -Passthru; if (%s) { 'NOSWITCH:' + %s } }; `,
+			i+1, psq(n.Switch), mac, i+1, mac, psq(n.Switch), psq(n.Switch))
+		if n.VLAN > 0 {
+			fmt.Fprintf(s, `Set-VMNetworkAdapterVlan -VMNetworkAdapter $nic -Access -VlanId %d; `, n.VLAN)
+		}
+	}
+}
+
+// loadImportBlobs loads what brings a deleted VM back by import (#100):
+// the configuration (VMCX), the guest state (VMGS) and the runtime state
+// (VMRS) saved with the backup. The runtime state may be empty (no
+// checkpoint in the backup): the restore writes no runtime state file then,
+// and the import falls back to creating the VM anew when Hyper-V refuses
+// the configuration for it. (A variable for tests.)
+var loadImportBlobs = func(ctx context.Context, r *repo.Repository, cfg vmInfo) (cx, gs, rs []byte, err error) {
+	if cx, err = loadBlob(ctx, r, cfg.VMConfig); err != nil {
+		return nil, nil, nil, err
+	}
+	if gs, err = loadBlob(ctx, r, cfg.GuestState); err != nil {
+		return nil, nil, nil, err
+	}
+	if cfg.RuntimeState != "" {
+		if rs, err = loadBlob(ctx, r, cfg.RuntimeState); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	return cx, gs, rs, nil
+}
+
+func loadBlob(ctx context.Context, r *repo.Repository, s string) ([]byte, error) {
+	id, err := repo.ParseID(s)
+	if err != nil {
+		return nil, err
+	}
+	return r.LoadBlob(ctx, repo.DataBlob, id)
+}
+
+// importRestore brings a deleted VM back by importing the configuration
+// saved with the backup (#100): the VM keeps its ID, name and vTPM, where a
+// VM defined anew gets a new vTPM whatever is copied into it. The
+// configuration and guest state go into Virtual Machines below dir (the
+// VM's own folder), the drives of the configuration are pointed at the
+// restored disks, and the adapters are detached and added like a restore
+// that creates the VM anew does (a switch that is gone must not block the
+// import). Disks the job excluded are detached: they are not restored. The
+// script prints the lines the caller parses like the other restore (ID:,
+// TPM:kept).
+//
+// A failed import leaves no VM, but Hyper-V may keep the attempt as a
+// planned VM, which holds the VM's ID: it is removed, like the files, so a
+// retry can import again.
+func importRestore(ctx context.Context, cfg vmInfo, dir string, diskPaths map[string]string, cx, gs, rs []byte, notes string) ([]byte, error) {
+	cfgDir := filepath.Join(dir, "Virtual Machines")
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		return nil, err
+	}
+	cxFile := filepath.Join(cfgDir, cfg.ID+".vmcx")
+	gsFile := filepath.Join(cfgDir, cfg.ID+".vmgs")
+	rsFile := filepath.Join(cfgDir, cfg.ID+".VMRS")
+	if err := os.WriteFile(cxFile, cx, 0o600); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(gsFile, gs, 0o600); err != nil {
+		return nil, err
+	}
+	// The configuration names a runtime state file; Hyper-V refuses a
+	// missing one. Without a saved state (no checkpoint in the backup) no
+	// file is written: the import fails and the VM is created anew.
+	if len(rs) > 0 {
+		if err := os.WriteFile(rsFile, rs, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	var s strings.Builder
+	// The VM comes back with its own ID: in a recreate it is free (the VM
+	// with this ID and name is gone, both were checked). When it is taken
+	// anyway, Compare-VM refuses with that error and the VM is created anew
+	// instead - Compare-VM -GenerateNewId hung indefinitely in the lab, with
+	// a big and a small runtime state file alike.
+	fmt.Fprintf(&s, `$report = Compare-VM -Path %s -ErrorAction Stop; `, psq(cxFile))
+	s.WriteString(`$vm = $report.VM; `)
+	s.WriteString(`$map = @{ `)
+	keys := make([]string, 0, len(diskPaths))
+	for k := range diskPaths {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		fmt.Fprintf(&s, `'%s' = %s; `, k, psq(diskPaths[k]))
+	}
+	s.WriteString(`}; `)
+	// Every drive of the configuration is a disk of the backup (pointed at
+	// the file just restored) or one the job excluded (detached). The loop
+	// variable is $d: a foreach statement sets no $_.
+	s.WriteString(`foreach ($d in @(Get-VMHardDiskDrive -VM $vm)) { $k = ("$($d.ControllerType)".ToLower() + $d.ControllerNumber + ':' + $d.ControllerLocation); if ($map.ContainsKey($k)) { Set-VMHardDiskDrive -VMHardDiskDrive $d -Path $map[$k] -ErrorAction Stop } else { Remove-VMHardDiskDrive -VMHardDiskDrive $d -ErrorAction Stop } }; `)
+	s.WriteString(`Get-VMNetworkAdapter -VM $vm | Remove-VMNetworkAdapter -ErrorAction Stop; `)
+	addNICs(&s, cfg, false)
+	s.WriteString(`Import-VM -CompatibilityReport $report -ErrorAction Stop; `)
+	s.WriteString(`$vm = Get-VM -Id $vm.Id -ErrorAction Stop; `)
+	// The restored disks are new files: the boot entries of the
+	// configuration pointed at the drives and do not match them any more
+	// (the firmware boots nothing and would try the network). Like the
+	// restore that creates the VM anew, the first disk boots first.
+	s.WriteString(`if ($vm.Generation -eq 2) { Set-VMFirmware -VM $vm -FirstBootDevice (Get-VMHardDiskDrive -VM $vm | Select-Object -First 1) }; `)
+	s.WriteString(`'ID:' + $vm.Id.Guid; `)
+	s.WriteString(`'TPM:kept'; `)
+	fmt.Fprintf(&s, `try { Set-VM -VM $vm -Notes %s } catch { }; `, psq(notes))
+	out, err := ps(ctx, s.String())
+	if err != nil {
+		_, _ = ps(context.Background(), `Get-VM -Id `+psq(cfg.ID)+` -ErrorAction SilentlyContinue | Remove-VM -Force; `+
+			`$svc = Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_VirtualSystemManagementService; `+
+			`Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_PlannedComputerSystem | Where-Object { $_.Name -eq `+psq(cfg.Name)+` } | ForEach-Object { Invoke-CimMethod -InputObject $svc -MethodName DestroySystem -Arguments @{AffectedSystem = $_} | Out-Null }`)
+		_ = os.Remove(cxFile)
+		_ = os.Remove(gsFile)
+		_ = os.Remove(rsFile)
+		return nil, err
+	}
+	return out, nil
 }
 
 // writeDisk writes a restored disk (a variable for tests).

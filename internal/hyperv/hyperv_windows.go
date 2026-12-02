@@ -68,8 +68,20 @@ type vmInfo struct {
 	// GuestState (blob ID) and KeyProtector (base64) hold the vTPM: the VM's
 	// guest state file and the key protector that unlocks it on hosts with
 	// the same guardian. Set by backups of Generation 2 VMs with a TPM.
-	GuestState   string   `json:"gueststate,omitempty"`
-	KeyProtector string   `json:"keyprotector,omitempty"`
+	GuestState   string `json:"gueststate,omitempty"`
+	KeyProtector string `json:"keyprotector,omitempty"`
+	// VMConfig (blob ID) holds the VM's configuration file (VMCX), read
+	// before the backup's checkpoint is created: bringing a deleted VM back
+	// by Import-VM is the only way Hyper-V keeps its vTPM (#100). Empty in
+	// backups of older agents; such a restore creates the VM anew.
+	VMConfig string `json:"vmconfig,omitempty"`
+	// RuntimeState (blob ID) holds the runtime state file (VMRS) of the
+	// backup's checkpoint: the configuration names a runtime state file, and
+	// Import-VM refuses one that is missing or empty. The checkpoint's own
+	// is small; a VM comes back turned off, so what is in it does not
+	// matter. Empty when there was no checkpoint (or its state is too big to
+	// save): such a restore creates the VM anew.
+	RuntimeState string   `json:"runtimestate,omitempty"`
 	Notes        string   `json:"notes"`
 	NICs         []vmNIC  `json:"nics"`
 	Disks        []vmDisk `json:"disks"`

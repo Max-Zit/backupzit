@@ -445,6 +445,17 @@ func backupVM(ctx context.Context, r *repo.Repository, vm vmInfo, sn *repo.Snaps
 		return nil, nil, err
 	}
 	defer unlock()
+	// The VM's configuration file, read before BackupZit creates its
+	// checkpoint (see readVMConfig): it is what brings a deleted VM back by
+	// Import-VM, which keeps its vTPM (#100).
+	var vmcx []byte
+	if vm.Generation == 2 && vm.TPM {
+		if data, err := readVMConfig(ctx, vm); err != nil {
+			warns = append(warns, "the VM's configuration file was not saved ("+lastLine(err.Error())+"); a VM restored after it was deleted gets a new vTPM")
+		} else {
+			vmcx = data
+		}
+	}
 	cfg, _ := json.Marshal(vm)
 	g := &repo.Guest{Platform: "hyperv", Type: "vm", VMID: VMIDFor(vm.ID), ID: vm.ID, Name: vm.Name, Running: vm.State != "Off", Config: string(cfg)}
 	disks := vm.Disks
@@ -554,8 +565,10 @@ func backupVM(ctx context.Context, r *repo.Repository, vm vmInfo, sn *repo.Snaps
 		g.Disks = append(g.Disks, gd)
 	}
 	if vm.Generation == 2 && vm.TPM {
-		if err := saveTPM(ctx, r, &vm); err != nil {
+		if err := saveTPM(ctx, r, &vm, vmcx); err != nil {
 			warns = append(warns, "vTPM state not saved ("+lastLine(err.Error())+"); a restored VM gets a new, empty vTPM")
+		} else if len(vmcx) == 0 {
+			warns = append(warns, "the VM's configuration file was not saved; a VM restored after it was deleted gets a new vTPM")
 		} else {
 			cfg, _ := json.Marshal(vm)
 			g.Config = string(cfg)
