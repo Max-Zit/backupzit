@@ -165,9 +165,9 @@ func TestCloudOnlyFolder(t *testing.T) {
 	// Folders beyond the limit only count in the totals.
 	b := &Archiver{roots: []string{base}}
 	for i := 0; i < repo.MaxCloudOnlyFolders+3; i++ {
-		b.stats.Files++ // archiveFile counts a file before it is skipped
+		b.stats.Files++ // prepareFile counts a file before it is skipped
 		b.stats.Bytes += 10
-		_ = b.skipCloudOnly(p("Users/u"+strings.Repeat("x", i+1)+"/Documents/f.txt"), 10, false, false)
+		_ = b.skipCloudOnlyLocked(p("Users/u"+strings.Repeat("x", i+1)+"/Documents/f.txt"), 10, false, false)
 	}
 	if len(b.stats.CloudOnly) != repo.MaxCloudOnlyFolders || b.stats.CloudOnlyFiles != repo.MaxCloudOnlyFolders+3 {
 		t.Errorf("folders %d, files %d", len(b.stats.CloudOnly), b.stats.CloudOnlyFiles)

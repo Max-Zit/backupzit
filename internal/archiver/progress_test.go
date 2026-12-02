@@ -77,7 +77,7 @@ func TestProgressInsideALargeFile(t *testing.T) {
 	dir, big := progressDir(t, size)
 	progress, calls := recordProgress()
 	r := testRepo(t)
-	sn, err := Run(context.Background(), r, Options{Paths: []string{dir}, Version: "test", NoParent: true, Progress: progress})
+	sn, err := Run(context.Background(), r, Options{Paths: []string{dir}, Version: "test", NoParent: true, Progress: progress, FileReaders: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestProgressOfAFileThatFailsPartWay(t *testing.T) {
 	failReads(t, 20<<20, &failing)
 	progress, calls := recordProgress()
 	r := testRepo(t)
-	sn, err := Run(context.Background(), r, Options{Paths: []string{dir}, Version: "test", NoParent: true, Progress: progress})
+	sn, err := Run(context.Background(), r, Options{Paths: []string{dir}, Version: "test", NoParent: true, Progress: progress, FileReaders: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestProgressIsThrottled(t *testing.T) {
 	}
 	progress, calls := recordProgress()
 	r := testRepo(t)
-	if _, err := Run(context.Background(), r, Options{Paths: []string{dir}, Version: "test", NoParent: true, Progress: progress}); err != nil {
+	if _, err := Run(context.Background(), r, Options{Paths: []string{dir}, Version: "test", NoParent: true, Progress: progress, FileReaders: 1}); err != nil {
 		t.Fatal(err)
 	}
 	var inBig []progressCall

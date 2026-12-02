@@ -11,7 +11,6 @@ import (
 
 	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/repo"
-	"github.com/restic/chunker"
 )
 
 // failAfter reads its file but fails once n bytes were read.
@@ -72,7 +71,8 @@ func TestHardLinkNotSharedAfterFailedRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer bw.Close()
-	a := &Archiver{r: r, bw: bw, buf: make([]byte, chunker.MaxSize), chk: chunker.New(nil, r.ChunkerPolynomial())}
+	a := &Archiver{r: r, bw: bw}
+	a.startReaders(1)
 	data := make([]byte, 24<<20)
 	rng := rand.New(rand.NewPCG(3, 4))
 	for i := range data {

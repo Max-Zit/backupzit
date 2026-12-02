@@ -71,10 +71,10 @@ func profileFolder(p string) string {
 	return vol + sep + strings.Join(parts[:n], sep)
 }
 
-// skipCloudOnly records the file p of size bytes as cloud-only and takes
-// it out of the counts archiveFile already made; read tells whether it was
-// counted as a new or changed file (a read was tried).
-func (a *Archiver) skipCloudOnly(p string, size uint64, read, changed bool) error {
+// skipCloudOnlyLocked records the file p of size bytes as cloud-only and takes
+// it out of the counts prepareFile already made; read tells whether it was
+// counted as a new or changed file (a read was tried). a.mu is held.
+func (a *Archiver) skipCloudOnlyLocked(p string, size uint64, read, changed bool) error {
 	a.stats.Files--
 	a.stats.Bytes -= size
 	if read {

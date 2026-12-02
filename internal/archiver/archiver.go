@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/max-zit/backupzit/internal/fsutil"
@@ -71,6 +72,8 @@ type Options struct {
 	// OneFileSystem does not descend into directories on other file systems
 	// (mount points); they are stored empty.
 	OneFileSystem bool
+	// FileReaders is how many files are read at once (0: FileReaders()).
+	FileReaders int
 }
 
 // Archiver performs one backup run.
@@ -79,8 +82,6 @@ type Archiver struct {
 	bw    *repo.BlobWriter // the chunks and trees of the run
 	opts  Options
 	stats repo.SnapshotStats
-	buf   []byte
-	chk   *chunker.Chunker
 	// snaps are the snapshots the sources are read from (nil: none).
 	snaps snapshotSet
 	// parentDev is the file system of the directory being archived
@@ -93,18 +94,52 @@ type Archiver struct {
 	// volumes; systemSkips), except roots, the paths the job names.
 	skips *skipSet
 	roots []string
-	// links maps hard link keys to the first stored node.
+	// links maps hard link keys to the first stored node (used by the walk
+	// only: hard-linked files are read in the walk, not by the readers).
 	links map[string]*repo.Node
-	// cur is the file being read and lastProgress the time of the last
-	// Progress call: the progress moves inside a large file too (#88).
-	cur          curFile
+
+	// Files are read by several readers at once (0.67, #88): the walk of
+	// the folders stays in order (trees, counts, excludes, hard links), and
+	// the content of each file that has to be read goes to one of the
+	// readers, each with its own chunker and buffer. A folder waits for its
+	// files before it saves its tree, so the snapshot is the same as one made
+	// file by file. mu guards stats, inflight and lastProgress, which the
+	// readers update too.
+	mu      sync.Mutex
+	readers chan *fileReader
+	// inflight are the files being read, with the bytes read of each, and
+	// lastProgress the time of the last Progress call: the progress moves
+	// inside large files too (#88).
+	inflight     map[*curFile]struct{}
 	lastProgress time.Time
 }
 
-// curFile is the file archiveFile works on, with the bytes read of it.
+// curFile is a file being read, with the bytes read of it.
 type curFile struct {
-	active     bool
 	size, read uint64
+}
+
+// fileReader reads and cuts the content of one file at a time.
+type fileReader struct {
+	buf []byte
+	chk *chunker.Chunker
+}
+
+// FileReaders is how many files a backup reads at once by default: half of
+// the CPUs Go may use, at least 1 and at most 8, so that a backup leaves
+// room for the machine it runs on (a variable for tests).
+var FileReaders = func() int { return max(1, min(runtime.GOMAXPROCS(0)/2, 8)) }
+
+// startReaders makes the readers of a run (n <= 0: FileReaders()).
+func (a *Archiver) startReaders(n int) {
+	if n <= 0 {
+		n = FileReaders()
+	}
+	a.readers = make(chan *fileReader, n)
+	for range n {
+		a.readers <- &fileReader{buf: make([]byte, chunker.MaxSize), chk: chunker.New(nil, a.r.ChunkerPolynomial())}
+	}
+	a.inflight = map[*curFile]struct{}{}
 }
 
 // progressEvery is how often Progress is called while one file is read
@@ -119,11 +154,24 @@ func (a *Archiver) progress(p string) {
 	if a.opts.Progress == nil {
 		return
 	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.progressLocked(p)
+}
+
+// progressLocked is progress with a.mu held. The files being read count
+// with the bytes read of them, not as whole files yet.
+func (a *Archiver) progressLocked(p string) {
+	if a.opts.Progress == nil {
+		return
+	}
 	a.lastProgress = time.Now()
 	st := a.stats
-	if a.cur.active {
+	st.Errors = slices.Clone(a.stats.Errors)
+	st.CloudOnly = slices.Clone(a.stats.CloudOnly)
+	for c := range a.inflight {
 		st.Files--
-		st.Bytes = st.Bytes - a.cur.size + min(a.cur.read, a.cur.size)
+		st.Bytes = st.Bytes - c.size + min(c.read, c.size)
 	}
 	a.opts.Progress(p, &st)
 }
@@ -248,8 +296,6 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 	a := &Archiver{
 		r:      r,
 		opts:   opts,
-		buf:    make([]byte, chunker.MaxSize),
-		chk:    chunker.New(nil, r.ChunkerPolynomial()),
 		pseudo: pseudoMounts(),
 		skips:  systemSkips(abs),
 		roots:  abs,
@@ -262,6 +308,7 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 	}
 	defer func() { _ = bw.Close() }()
 	a.bw = bw
+	a.startReaders(opts.FileReaders)
 	start := time.Now()
 	before := r.Stats()
 
@@ -297,7 +344,7 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 			pt := opts.Parent.Tree
 			pnode = &repo.Node{Type: repo.NodeDir, Subtree: &pt}
 		}
-		n, ok, err := a.archivePath(ctx, "/", "", pnode)
+		n, ok, err := a.archivePath(ctx, "/", "", pnode, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -382,8 +429,6 @@ func Dir(ctx context.Context, r *repo.Repository, dir, name string, parent *repo
 	a := &Archiver{
 		r:      r,
 		opts:   opts,
-		buf:    make([]byte, chunker.MaxSize),
-		chk:    chunker.New(nil, r.ChunkerPolynomial()),
 		pseudo: pseudoMounts(),
 		skips:  systemSkips([]string{dir}),
 		roots:  []string{dir},
@@ -394,7 +439,8 @@ func Dir(ctx context.Context, r *repo.Repository, dir, name string, parent *repo
 	}
 	defer func() { _ = bw.Close() }()
 	a.bw = bw
-	n, ok, err := a.archivePath(ctx, dir, name, parent)
+	a.startReaders(opts.FileReaders)
+	n, ok, err := a.archivePath(ctx, dir, name, parent, nil)
 	if err != nil {
 		return n, a.stats, err
 	}
@@ -498,7 +544,7 @@ func (a *Archiver) saveVDir(ctx context.Context, d *vdir, parent *repo.Tree) (re
 			pnode = parent.Find(name)
 		}
 		if child.source {
-			n, ok, err := a.archivePath(ctx, child.realPath, name, pnode)
+			n, ok, err := a.archivePath(ctx, child.realPath, name, pnode, nil)
 			if err != nil {
 				return repo.ID{}, err
 			}
@@ -528,6 +574,8 @@ func (a *Archiver) saveVDir(ctx context.Context, d *vdir, parent *repo.Tree) (re
 }
 
 func (a *Archiver) addError(path string, err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.stats.Errors = append(a.stats.Errors, fmt.Sprintf("%s: %v", path, err))
 }
 
@@ -560,7 +608,7 @@ func matchPath(pat, p string) bool {
 
 // archivePath stores the file, directory or symlink at p. ok is false if
 // the entry was skipped (error recorded or unsupported type).
-func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo.Node) (repo.Node, bool, error) {
+func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo.Node, pend *[]*pendingFile) (repo.Node, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return repo.Node{}, false, err
 	}
@@ -581,25 +629,40 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 	switch {
 	case fi.Mode().IsRegular():
 		n.Type = repo.NodeFile
-		if err := a.archiveFile(ctx, p, fi, &n, parent); err != nil {
-			if errors.Is(err, errCloudOnly) {
-				return n, false, nil
+		cur, need, err := a.prepareFile(p, fi, &n, parent)
+		linked := n.Unix != nil && n.Unix.LinkKey != ""
+		if err == nil && need {
+			rd := <-a.readers // waits for a free reader
+			if pend != nil && !linked && cap(a.readers) > 1 {
+				// Read by a reader while the walk goes on; the folder fills
+				// in the content before it saves its tree.
+				pf := &pendingFile{path: p, done: make(chan struct{})}
+				nn := n
+				go func() {
+					pf.err = a.readFile(ctx, rd, cur, p, &nn, parent)
+					pf.node = nn
+					a.readers <- rd
+					close(pf.done)
+				}()
+				*pend = append(*pend, pf)
+				return n, true, nil
 			}
-			if ctx.Err() != nil {
-				return n, false, ctx.Err()
-			}
-			var repoErr *repoError
-			if errors.As(err, &repoErr) {
-				return n, false, repoErr.err
-			}
-			a.addError(p, err)
-			return n, false, nil
+			err = a.readFile(ctx, rd, cur, p, &n, parent)
+			a.readers <- rd
+		}
+		if err == nil {
+			a.rememberLink(&n)
+		}
+		if err != nil {
+			return a.fileFailed(ctx, p, n, err)
 		}
 		return n, true, nil
 
 	case fi.IsDir():
 		n.Type = repo.NodeDir
+		a.mu.Lock()
 		a.stats.Dirs++
+		a.mu.Unlock()
 		dev, _ := deviceOf(fi)
 		if a.storeEmpty(p, dev) {
 			// A mount point of another file system: keep the directory, not
@@ -624,6 +687,10 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 			// Keep the directory itself so the structure is restorable.
 		}
 		t := &repo.Tree{}
+		// The files of this folder that readers read; none is left running
+		// when the folder is done, also not after an error.
+		var pend []*pendingFile
+		defer func() { waitPending(pend) }()
 		for _, e := range entries {
 			if a.excluded(filepath.Join(p, e.Name()), e.Name()) {
 				continue
@@ -632,13 +699,20 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 			if ptree != nil {
 				pn = ptree.Find(e.Name())
 			}
-			child, ok, err := a.archivePath(ctx, filepath.Join(p, e.Name()), e.Name(), pn)
+			before := len(pend)
+			child, ok, err := a.archivePath(ctx, filepath.Join(p, e.Name()), e.Name(), pn, &pend)
 			if err != nil {
 				return n, false, err
 			}
 			if ok {
+				if len(pend) > before {
+					pend[len(pend)-1].idx = len(t.Nodes)
+				}
 				t.Nodes = append(t.Nodes, child)
 			}
+		}
+		if err := a.collectPending(ctx, t, pend); err != nil {
+			return n, false, err
 		}
 		t.Sort()
 		id, err := a.bw.SaveTree(ctx, t)
@@ -681,63 +755,184 @@ func (e *repoError) Error() string { return e.err.Error() }
 // openSource opens a file to back up; tests replace it.
 var openSource = func(p string) (io.ReadCloser, error) { return os.Open(p) } // #nosec G304 -- a file the job backs up
 
-func (a *Archiver) archiveFile(ctx context.Context, p string, fi fs.FileInfo, n *repo.Node, parent *repo.Node) (err error) {
+// pendingFile is a file a reader reads while the walk goes on: idx is its
+// place in its folder's tree, node and err what the reader made of it.
+type pendingFile struct {
+	path string
+	idx  int
+	node repo.Node
+	err  error
+	done chan struct{}
+}
+
+// waitPending waits until the readers are done with the files.
+func waitPending(pend []*pendingFile) {
+	for _, pf := range pend {
+		<-pf.done
+	}
+}
+
+// collectPending puts the content the readers read into the folder's tree
+// t, in the order of the walk; files that failed are left out (and recorded
+// like any file that could not be read). A failure of the repository or a
+// cancel stops the backup.
+func (a *Archiver) collectPending(ctx context.Context, t *repo.Tree, pend []*pendingFile) error {
+	var drop map[int]bool
+	var stop error
+	for _, pf := range pend {
+		<-pf.done
+		if pf.err == nil {
+			t.Nodes[pf.idx] = pf.node
+			continue
+		}
+		if _, _, err := a.fileFailed(ctx, pf.path, pf.node, pf.err); err != nil && stop == nil {
+			stop = err
+		}
+		if drop == nil {
+			drop = map[int]bool{}
+		}
+		drop[pf.idx] = true
+	}
+	if stop != nil {
+		return stop
+	}
+	if len(drop) > 0 {
+		kept := t.Nodes[:0]
+		for i, n := range t.Nodes {
+			if !drop[i] {
+				kept = append(kept, n)
+			}
+		}
+		t.Nodes = kept
+	}
+	return nil
+}
+
+// fileFailed decides what a file that could not be backed up means: a
+// cloud-only file is left out (already counted), a cancel or a failure of
+// the repository stops the backup, anything else is recorded as an error of
+// that file, which is left out.
+func (a *Archiver) fileFailed(ctx context.Context, p string, n repo.Node, err error) (repo.Node, bool, error) {
+	if errors.Is(err, errCloudOnly) {
+		return n, false, nil
+	}
+	if ctx.Err() != nil {
+		return n, false, ctx.Err()
+	}
+	var repoErr *repoError
+	if errors.As(err, &repoErr) {
+		return n, false, repoErr.err
+	}
+	a.addError(p, err)
+	return n, false, nil
+}
+
+// archiveFile stores one file in the walk itself: counted, read when needed
+// and, for a hard-linked file, remembered for its further names.
+func (a *Archiver) archiveFile(ctx context.Context, p string, fi fs.FileInfo, n *repo.Node, parent *repo.Node) error {
+	cur, need, err := a.prepareFile(p, fi, n, parent)
+	if err == nil && need {
+		rd := <-a.readers
+		err = a.readFile(ctx, rd, cur, p, n, parent)
+		a.readers <- rd
+	}
+	if err == nil {
+		a.rememberLink(n)
+	}
+	return err
+}
+
+// rememberLink keeps a hard-linked file that was stored completely, so its
+// further names share its content: only a complete one, as after a failed
+// read n holds the chunks read so far (MED 3).
+func (a *Archiver) rememberLink(n *repo.Node) {
+	if n.Unix == nil || n.Unix.LinkKey == "" {
+		return
+	}
+	if a.links == nil {
+		a.links = map[string]*repo.Node{}
+	}
+	cp := *n
+	a.links[n.Unix.LinkKey] = &cp
+}
+
+// prepareFile counts the file and decides whether its content has to be
+// read: not for a further name of a hard-linked file already stored, an
+// unchanged file of the previous backup or a file whose content is only in
+// the cloud. It runs in the walk, in order.
+func (a *Archiver) prepareFile(p string, fi fs.FileInfo, n *repo.Node, parent *repo.Node) (*curFile, bool, error) {
 	size := uint64(fi.Size()) // #nosec G115 -- file sizes and counts are not negative
 	n.Size = size
-	a.stats.Files++
-	a.stats.Bytes += size
-	a.cur = curFile{active: true, size: size}
-	defer func() { a.cur = curFile{} }()
-	a.progress(p)
-
+	// The file is counted in one step with what it turns out to be (shared,
+	// unchanged, cloud-only or to be read), so that a reader's progress
+	// report in between never sees it counted twice or taken back.
+	reuse := false
 	// Further hard links of a file already stored share its content.
 	if n.Unix != nil && n.Unix.LinkKey != "" {
 		if l, ok := a.links[n.Unix.LinkKey]; ok && l.Size == size && (len(l.Content) > 0 || size == 0) {
-			n.Content = l.Content
-			a.stats.FilesSkipped++
-			return nil
+			n.Content, reuse = l.Content, true
 		}
-		defer func() {
-			// Only a file read completely is shared: after a failed read n
-			// holds the chunks read so far, and the next name of the file
-			// took them as its whole content, counted as unchanged (MED 3).
-			// That name is read itself instead.
-			if err != nil {
-				return
-			}
-			if a.links == nil {
-				a.links = map[string]*repo.Node{}
-			}
-			cp := *n
-			a.links[n.Unix.LinkKey] = &cp
-		}()
 	}
-	if parent != nil && parent.Type == repo.NodeFile && parent.Size == size &&
+	if !reuse && parent != nil && parent.Type == repo.NodeFile && parent.Size == size &&
 		parent.ModTime.Equal(n.ModTime) && a.allBlobsKnown(parent.Content) {
-		n.Content = parent.Content
-		a.stats.FilesSkipped++
-		return nil
+		n.Content, reuse = parent.Content, true
 	}
 	// Content only in the cloud and not in the previous backup: never
 	// opened (cloud.go).
-	if inCloud(fi, n) {
-		return a.skipCloudOnly(p, size, false, false)
+	cloud := !reuse && inCloud(fi, n)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.stats.Files++
+	a.stats.Bytes += size
+	switch {
+	case reuse:
+		a.stats.FilesSkipped++
+		a.progressLocked(p)
+		return nil, false, nil
+	case cloud:
+		return nil, false, a.skipCloudOnlyLocked(p, size, false, false)
 	}
 	if parent != nil {
 		a.stats.FilesChanged++
 	} else {
 		a.stats.FilesNew++
 	}
+	// Counted as being read from now on (also while it waits for a reader),
+	// so the progress never goes back.
+	cur := &curFile{size: size}
+	a.inflight[cur] = struct{}{}
+	a.progressLocked(p)
+	return cur, true, nil
+}
+
+// readFile reads the content of the file at p with rd and saves its chunks
+// into n.Content. Several readers run at once, each on its own file.
+func (a *Archiver) readFile(ctx context.Context, rd *fileReader, cur *curFile, p string, n *repo.Node, parent *repo.Node) error {
+	size := n.Size
+	// No longer being read (done, failed or left out): prepareFile counted it
+	// as being read. A cloud-only file leaves the counts in the same step.
+	done := func() {
+		a.mu.Lock()
+		delete(a.inflight, cur)
+		a.mu.Unlock()
+	}
+	defer done()
+	cloudOnly := func() error {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		delete(a.inflight, cur)
+		return a.skipCloudOnlyLocked(p, size, true, parent != nil)
+	}
 
 	f, err := openSource(a.src(p))
 	if err != nil {
 		if inCloudLive(p) {
-			return a.skipCloudOnly(p, size, true, parent != nil)
+			return cloudOnly()
 		}
 		return err
 	}
 	defer f.Close()
-	a.chk.Reset(f, a.r.ChunkerPolynomial())
+	rd.chk.Reset(f, a.r.ChunkerPolynomial())
 	var read uint64
 	// Chunks are hashed on goroutines of their own while the next ones are
 	// read and cut, and saved in file order: one core did all of it before
@@ -765,24 +960,26 @@ func (a *Archiver) archiveFile(ctx context.Context, p string, fi fs.FileInfo, n 
 		return nil
 	}
 	for {
-		c, err := a.chk.Next(a.buf)
+		c, err := rd.chk.Next(rd.buf)
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
 			if inCloudLive(p) {
-				return a.skipCloudOnly(p, size, true, parent != nil)
+				return cloudOnly()
 			}
 			return err
 		}
 		read += uint64(c.Length)
 		// Counted as it is read, also when the file fails later: the
 		// progress of a large file moves, at most every progressEvery.
+		a.mu.Lock()
 		a.stats.BytesRead += uint64(c.Length)
-		a.cur.read = read
+		cur.read = read
 		if a.opts.Progress != nil && time.Since(a.lastProgress) >= progressEvery {
-			a.progress(p)
+			a.progressLocked(p)
 		}
+		a.mu.Unlock()
 		ch := &chunk{data: append([]byte(nil), c.Data...), done: make(chan struct{})}
 		go func() {
 			ch.id = repo.Hash(ch.data)
@@ -803,7 +1000,10 @@ func (a *Archiver) archiveFile(ctx context.Context, p string, fi fs.FileInfo, n 
 	if read != size {
 		// File changed while reading; the stored content is what we read.
 		n.Size = read
+		a.mu.Lock()
 		a.stats.Bytes = a.stats.Bytes - size + read
+		delete(a.inflight, cur)
+		a.mu.Unlock()
 	}
 	return nil
 }
