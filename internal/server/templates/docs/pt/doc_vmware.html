@@ -111,7 +111,7 @@
   <li><b>Concluir</b> a copia para um datastore do host: a VM é desligada (pelo VMware Tools, se estiver rodando), seus discos são copiados thin (pela API em hosts licenciados, com <code>vmkfstools</code> por SSH na licença gratuita), ela é registrada a partir do datastore e iniciada de novo. Um host independente não tem Storage vMotion, então isso exige uma breve parada que cresce com o tamanho dos discos. Se a cópia falhar, a VM continua rodando a partir do backup.</li>
   <li><b>Descartar</b> para e exclui a VM com todas as suas alterações.</li>
 </ul>
-<p>O agente responde NFS na porta 2049 (e o registra no rpcbind da máquina na porta 111, ou responde ele mesmo na porta 111) apenas para o endereço do host ESXi; abra essas portas do host para o agente se houver um firewall no meio. Quando a última VM instantânea é concluída ou descartada, o datastore é removido e o servidor NFS para.</p>
+<p>O agente responde NFS na porta 2049 (e o registra no rpcbind da máquina na porta 111, ou responde ele mesmo na porta 111) apenas para o endereço do host ESXi; abra essas portas do host para o agente se houver um firewall no meio. Quando a última VM instantânea é concluída ou descartada, o datastore é removido e o servidor NFS para. O NFS em si não efetua qualquer autenticação: execute uma recuperação instantânea onde a rede entre o agente e o anfitrião seja fiável, por exemplo na sua própria rede de gestão.</p>
 
 <h3>Arquivos avulsos</h3>
 <p><b>Navegar pelos arquivos</b> na página do backup (ou <i>Arquivos de uma VM ou contêiner</i> no assistente de restauração) abre os discos da VM. Você pode navegar em NTFS, ext2/3/4, XFS e btrfs, também sobre LVM, e baixar arquivos ou restaurá-los em qualquer agente.</p>

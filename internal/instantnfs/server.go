@@ -35,7 +35,7 @@ func Serve(ctx context.Context, h *Handler, logf func(string, ...any)) error {
 	}
 	if err := register(); err != nil {
 		logf("no rpcbind (%v); answering portmapper requests on port 111", err)
-		if err := servePortmap(ctx); err != nil {
+		if err := servePortmap(ctx, h); err != nil {
 			_ = l.Close()
 			return fmt.Errorf("portmapper: %w", err)
 		}
@@ -112,8 +112,9 @@ func pmapCall(proc, prog, vers, port uint32) error {
 }
 
 // servePortmap answers GETPORT (3) for NFS and MOUNT v3 over UDP and TCP
-// on port 111.
-func servePortmap(ctx context.Context) error {
+// on port 111, for clients the handler allows, as the connections on port
+// 2049 are: it does not advertise the services to the rest of the network.
+func servePortmap(ctx context.Context, h *Handler) error {
 	uc, err := net.ListenPacket("udp", ":111")
 	if err != nil {
 		return err
@@ -131,6 +132,9 @@ func servePortmap(ctx context.Context) error {
 			if err != nil {
 				return
 			}
+			if ua, ok := addr.(*net.UDPAddr); !ok || !h.allowedIP(ua.IP) {
+				continue
+			}
 			if r := pmapReply(buf[:n]); r != nil {
 				_, _ = uc.WriteTo(r, addr)
 			}
@@ -141,6 +145,10 @@ func servePortmap(ctx context.Context) error {
 			c, err := tl.Accept()
 			if err != nil {
 				return
+			}
+			if ta, ok := c.RemoteAddr().(*net.TCPAddr); !ok || !h.allowedIP(ta.IP) {
+				_ = c.Close()
+				continue
 			}
 			go func(c net.Conn) {
 				defer c.Close()

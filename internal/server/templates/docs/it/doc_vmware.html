@@ -111,7 +111,7 @@
   <li><b>Completa</b> la copia su un datastore dell'host: la VM viene spenta (tramite VMware Tools se presenti), i suoi dischi vengono copiati thin (tramite l'API sugli host con licenza, con <code>vmkfstools</code> via SSH con la licenza gratuita), viene registrata dal datastore e riavviata. Un host autonomo non ha Storage vMotion, quindi serve un breve fermo che cresce con la dimensione dei dischi. Se la copia non riesce, la VM continua a girare dal backup.</li>
   <li><b>Scarta</b> arresta ed elimina la VM con tutte le sue modifiche.</li>
 </ul>
-<p>L'agente risponde in NFS sulla porta 2049 (e lo registra presso il rpcbind della macchina sulla porta 111, o risponde lui stesso sulla porta 111) solo per l'indirizzo dell'host ESXi; apri queste porte dall'host all'agente se c'è un firewall in mezzo. Quando l'ultima VM istantanea viene completata o scartata, il datastore viene rimosso e il server NFS si arresta.</p>
+<p>L'agente risponde in NFS sulla porta 2049 (e lo registra presso il rpcbind della macchina sulla porta 111, o risponde lui stesso sulla porta 111) solo per l'indirizzo dell'host ESXi; apri queste porte dall'host all'agente se c'è un firewall in mezzo. Quando l'ultima VM istantanea viene completata o scartata, il datastore viene rimosso e il server NFS si arresta. NFS di per sé non esegue alcuna autenticazione: avviare un ripristino istantaneo dove la rete tra agente e host è affidabile, per esempio nella sua rete di gestione.</p>
 
 <h3>Singoli file</h3>
 <p><b>Sfoglia file</b> nella pagina del backup (o <i>File da una VM o da un container</i> nella procedura guidata di ripristino) apre i dischi della VM. Puoi sfogliare NTFS, ext2/3/4, XFS e btrfs, anche su LVM, e scaricare file o ripristinarli su qualsiasi agente.</p>

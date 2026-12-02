@@ -111,7 +111,7 @@
   <li><b>Finish</b> copies it to a datastore of the host: the VM is shut down (through VMware Tools if they run), its disks are copied thin (through the API on licensed hosts, with <code>vmkfstools</code> over SSH on the free license), it is registered from the datastore and started again. A standalone host has no Storage vMotion, so this needs a short downtime that grows with the disk size. If the copy fails, the VM keeps running from the backup.</li>
   <li><b>Discard</b> stops and deletes the VM with all its changes.</li>
 </ul>
-<p>The agent answers NFS on port 2049 (and registers it with the machine's rpcbind on port 111, or answers port 111 itself) only for the ESXi host's address; open these ports from the host to the agent if a firewall is in between. When the last instant VM is finished or discarded, the datastore is removed and the NFS server stops.</p>
+<p>The agent answers NFS on port 2049 (and registers it with the machine's rpcbind on port 111, or answers port 111 itself) only for the ESXi host's address; open these ports from the host to the agent if a firewall is in between. When the last instant VM is finished or discarded, the datastore is removed and the NFS server stops. NFS itself carries no authentication: run an instant recovery where the network between the agent and the host is trusted, such as the host's own management network.</p>
 
 <h3>Single files</h3>
 <p><b>Browse files</b> on the backup's page (or <i>Files from a VM or container</i> in the restore wizard) opens the VM's disks. You can browse NTFS, ext2/3/4, XFS and btrfs, also on LVM, and download files or restore them to any agent.</p>
