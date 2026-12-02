@@ -79,7 +79,7 @@ func ReadCloneSource(disk int) (*CloneSource, error) {
 
 	used := map[int]UsedBlocks{}
 	for i := range d.Partitions {
-		used[d.Partitions[i].Number] = cloneUsedBlocks(&d.Partitions[i])
+		used[d.Partitions[i].Number] = cloneUsedBlocksOf(srcF, d, &d.Partitions[i])
 	}
 	// Dismount the volumes before the file system is read: metadata of a
 	// mounted volume is changing and its $LogFile is open, which reads as
@@ -297,7 +297,7 @@ func Clone(ctx context.Context, opts CloneOptions) (*RestoreStats, error) {
 	// dismounted first, so the file system metadata is at rest.
 	used := map[int]UsedBlocks{}
 	for i := range src.Partitions {
-		used[src.Partitions[i].Number] = cloneUsedBlocks(&src.Partitions[i])
+		used[src.Partitions[i].Number] = cloneUsedBlocksOf(srcF, src, &src.Partitions[i])
 	}
 	handles := dismountSource(src)
 	defer closeHandles(handles)
@@ -455,4 +455,16 @@ func Clone(ctx context.Context, opts CloneOptions) (*RestoreStats, error) {
 	}
 	st.Duration = time.Since(start)
 	return st, nil
+}
+
+// cloneUsedBlocksOf is cloneUsedBlocks for a partition of the source disk,
+// except for a BitLocker volume that is unlocked: its allocation map is that
+// of the decrypted file system, while the clone copies the encrypted sectors
+// as they are on the disk, with BitLocker's own metadata, which the map does
+// not cover. Such a partition is copied in full, like a locked one.
+func cloneUsedBlocksOf(srcF *os.File, d *Disk, p *Partition) UsedBlocks {
+	if IsBitLockerRaw(partitionReader(srcF, p.Offset, p.Length, d.SectorSize)) {
+		return nil
+	}
+	return cloneUsedBlocks(p)
 }
