@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -870,13 +871,48 @@ func (r *Repository) verifyPack(ctx context.Context, pack ID) ([]PackedBlob, err
 	if err != nil {
 		return nil, fmt.Errorf("pack %s is %w: its header cannot be read", pack.Short(), ErrPackDamaged)
 	}
-	for _, b := range blobs {
-		end := int(b.Offset) + int(b.Length)
-		if end > hdrStart {
+	// The blobs are decoded and hashed on a few goroutines: over fast
+	// storage a data check is CPU-bound at one core per pack otherwise.
+	// The results are independent, and each worker holds at most one
+	// decoded blob. The first failing blob in pack order is reported, as
+	// the serial check did.
+	workers := min(4, max(runtime.GOMAXPROCS(0), 1), len(blobs))
+	type result struct {
+		out bool  // out of bounds
+		err error // from decodeBlob
+	}
+	res := make([]result, len(blobs))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				b := blobs[i]
+				end := int(b.Offset) + int(b.Length)
+				if end > hdrStart {
+					res[i].out = true
+					continue
+				}
+				if _, err := r.decodeBlob(b.ID, b.Type, data[b.Offset:end], b.Raw); err != nil {
+					res[i].err = err
+				}
+			}
+		}()
+	}
+	for i := range blobs {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	for i := range res {
+		b := blobs[i]
+		if res[i].out {
 			return nil, fmt.Errorf("pack %s: blob %s out of bounds: %w", pack.Short(), b.ID.Short(), ErrPackDamaged)
 		}
-		if _, err := r.decodeBlob(b.ID, b.Type, data[b.Offset:end], b.Raw); err != nil {
-			return nil, fmt.Errorf("pack %s: %v: %w", pack.Short(), err, ErrPackDamaged)
+		if res[i].err != nil {
+			return nil, fmt.Errorf("pack %s: %v: %w", pack.Short(), res[i].err, ErrPackDamaged)
 		}
 	}
 	return blobs, nil
