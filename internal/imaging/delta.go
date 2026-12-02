@@ -119,7 +119,10 @@ func deltaCandidates(w partitionWrite, ids []repo.ID) []deltaCandidate {
 // deltaSkip is the result of the scan of one partition: which blocks the
 // target already holds, and how many bytes the scan read.
 type deltaSkip struct {
-	equal      []bool
+	equal []bool
+	// size is the bytes of each equal block, so that the write progress
+	// counts a skipped block as done.
+	size       []uint64
 	scanned    uint64
 	equalBytes uint64
 }
@@ -154,7 +157,7 @@ func deltaStart(f io.ReaderAt, w partitionWrite, ids []repo.ID, d *deltaRun, st 
 			plan += c.n
 		}
 	}
-	s := &deltaSkip{equal: make([]bool, len(ids))}
+	s := &deltaSkip{equal: make([]bool, len(ids)), size: make([]uint64, len(ids))}
 	buf := make([]byte, BlockSize)
 	var done uint64
 	for _, c := range cand {
@@ -172,6 +175,7 @@ func deltaStart(f io.ReaderAt, w partitionWrite, ids []repo.ID, d *deltaRun, st 
 		done += c.n
 		if repo.Hash(buf[:c.n]) == ids[c.b] {
 			s.equal[c.b] = true
+			s.size[c.b] = c.n
 			s.equalBytes += c.n
 		}
 		if d.scanned != nil {

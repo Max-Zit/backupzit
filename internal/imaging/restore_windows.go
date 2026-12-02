@@ -296,7 +296,10 @@ func writePartition(ctx context.Context, r *repo.Repository, f *os.File, w parti
 			continue
 		}
 		if skip != nil && skip.equal[b] {
-			continue // the target disk already holds this block
+			// The target disk already holds this block: done, as far as the
+			// progress goes (it would otherwise stop short of the total).
+			written(skip.size[b])
+			continue
 		}
 		data, err := ra.Get(b)
 		if err != nil {

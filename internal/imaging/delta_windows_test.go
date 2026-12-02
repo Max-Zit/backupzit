@@ -81,9 +81,10 @@ func TestWritePartitionDeltaSkipsIdenticalBlocks(t *testing.T) {
 	}
 	// Block 5 is back, plus the last quarter block, whose stored blob (4
 	// KiB) is longer than what fits, so the compare misses and it is
-	// written; the seven other stored blocks were skipped.
-	if wantN := uint64(bs + bs/4); st.BytesWritten != wantN || told != wantN {
-		t.Errorf("delta run wrote %d, reported %d; want %d", st.BytesWritten, told, wantN)
+	// written; the seven other stored blocks were skipped. The progress counts
+	// the skipped blocks as done, so it reaches the total.
+	if wantN := uint64(bs + bs/4); st.BytesWritten != wantN || told != wantN+7*bs {
+		t.Errorf("delta run wrote %d, reported %d; want %d and %d", st.BytesWritten, told, wantN, wantN+7*bs)
 	}
 	if !st.Delta || st.BytesScanned != 8*bs+bs/4 || st.BytesEqual != 7*bs {
 		t.Errorf("delta %v, scanned %d, equal %d; want true, %d, %d", st.Delta, st.BytesScanned, st.BytesEqual, 8*bs+bs/4, 7*bs)
