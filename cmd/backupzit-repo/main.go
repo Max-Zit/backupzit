@@ -127,6 +127,10 @@ func cmdServe(args []string) error {
 	if err != nil {
 		return err
 	}
+	if end, ok := tlsutil.Expires(cert); ok && time.Until(end) < 30*24*time.Hour {
+		log.Warn("the repository certificate expires soon: rotate it", "expires", end.Format("2006-01-02"),
+			"how", "stop backupzit-repo, move cert.pem and key.pem out of the configuration directory, start it again (it creates a new pair), then pin the new fingerprint on the console's target (TLS_HOSTS)")
+	}
 	keys := c.keys()
 	if names, _ := keys.Names(); len(names) == 0 {
 		log.Warn("no access keys yet; create one with: backupzit-repo add-key <name>")

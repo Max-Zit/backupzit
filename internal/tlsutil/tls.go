@@ -37,6 +37,19 @@ func LoadOrCreateCert(dir string, hosts []string) (tls.Certificate, error) {
 	return tls.LoadX509KeyPair(certPath, keyPath)
 }
 
+// Expires reports when the leaf certificate of c stops being valid; ok is
+// false when the certificate cannot be read.
+func Expires(c tls.Certificate) (time.Time, bool) {
+	if len(c.Certificate) == 0 {
+		return time.Time{}, false
+	}
+	leaf, err := x509.ParseCertificate(c.Certificate[0])
+	if err != nil {
+		return time.Time{}, false
+	}
+	return leaf.NotAfter, true
+}
+
 func createSelfSigned(certPath, keyPath string, hosts []string) error {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -44,10 +57,15 @@ func createSelfSigned(certPath, keyPath string, hosts []string) error {
 	}
 	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
 	tmpl := x509.Certificate{
-		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "backupzit", Organization: []string{"backupzit"}},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().AddDate(20, 0, 0),
+		SerialNumber: serial,
+		Subject:      pkix.Name{CommonName: "backupzit", Organization: []string{"backupzit"}},
+		NotBefore:    time.Now().Add(-time.Hour),
+		// Five years, not twenty: the key is the console's or the
+		// repository's identity for every agent that pinned its
+		// fingerprint, and there is no revocation. Rotating on schedule
+		// (new pair, confirm the fingerprint again on the agents) keeps
+		// the blast radius of a leaked key limited.
+		NotAfter:              time.Now().AddDate(5, 0, 0),
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
