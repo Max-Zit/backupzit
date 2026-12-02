@@ -186,25 +186,38 @@ func ServeESXiInstant(ctx context.Context, logf func(string, ...any)) error {
 	if err != nil {
 		return err
 	}
+	// The allowed clients are the ESXi hosts of the running instant
+	// recoveries. Every host is resolved once: a resolver that turns
+	// hostile during the recovery must not widen the list, and the hosts
+	// of an ESXi cluster do not change their addresses while their VMs
+	// are served. Hosts that appear later (another instant recovery
+	// started meanwhile) are resolved when they first show up.
 	var allowMu sync.Mutex
-	var allowIPs []net.IP
 	var allowAt time.Time
+	allowIPs := map[string][]net.IP{} // by host name, resolved once each
 	h.Allowed = func(ip net.IP) bool {
 		allowMu.Lock()
 		defer allowMu.Unlock()
 		if time.Since(allowAt) > 30*time.Second {
-			allowIPs, allowAt = nil, time.Now()
+			allowAt = time.Now()
 			for _, c := range loadESXiInstants() {
 				for _, host := range c.Allow {
+					if _, ok := allowIPs[host]; ok {
+						continue
+					}
 					if ips, err := net.LookupIP(host); err == nil {
-						allowIPs = append(allowIPs, ips...)
+						allowIPs[host] = ips
+					} else {
+						logf("cannot resolve %s for the allowed clients of the instant recovery: %v", host, err)
 					}
 				}
 			}
 		}
-		for _, a := range allowIPs {
-			if a.Equal(ip) {
-				return true
+		for _, ips := range allowIPs {
+			for _, a := range ips {
+				if a.Equal(ip) {
+					return true
+				}
 			}
 		}
 		return false

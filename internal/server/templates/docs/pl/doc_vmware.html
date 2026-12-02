@@ -111,7 +111,7 @@
   <li><b>Zakończ</b> kopiuje ją do datastore hosta: maszyna jest wyłączana (przez VMware Tools, jeśli działają), jej dyski są kopiowane jako thin (przez API na hostach licencjonowanych, poleceniem <code>vmkfstools</code> przez SSH przy darmowej licencji), jest rejestrowana z datastore i uruchamiana ponownie. Samodzielny host nie ma Storage vMotion, więc wymaga to krótkiej przerwy rosnącej z rozmiarem dysków. Jeśli kopiowanie się nie powiedzie, maszyna nadal działa z kopii.</li>
   <li><b>Odrzuć</b> zatrzymuje i usuwa maszynę ze wszystkimi zmianami.</li>
 </ul>
-<p>Agent odpowiada na NFS na porcie 2049 (i rejestruje go w rpcbind maszyny na porcie 111 albo sam odpowiada na porcie 111) tylko dla adresu hosta ESXi; jeśli po drodze jest zapora, otwórz te porty od hosta do agenta. Gdy ostatnia natychmiastowa maszyna zostanie zakończona lub odrzucona, datastore jest usuwany, a serwer NFS się zatrzymuje.</p>
+<p>Agent odpowiada na NFS na porcie 2049 (i rejestruje go w rpcbind maszyny na porcie 111 albo sam odpowiada na porcie 111) tylko dla adresu hosta ESXi; jeśli po drodze jest zapora, otwórz te porty od hosta do agenta. Gdy ostatnia natychmiastowa maszyna zostanie zakończona lub odrzucona, datastore jest usuwany, a serwer NFS się zatrzymuje. Samo NFS nie wykonuje uwierzytelniania: uruchamiaj natychmiastowe przywracanie tam, gdzie sieć między agentem a hostem jest zaufana, na przykład w jego własnej sieci zarządzania.</p>
 
 <h3>Pojedyncze pliki</h3>
 <p><b>Przeglądaj pliki</b> na stronie kopii (lub <i>Pliki z VM lub kontenera</i> w kreatorze przywracania) otwiera dyski maszyny. Możesz przeglądać NTFS, ext2/3/4, XFS i btrfs, także na LVM, oraz pobierać pliki lub przywracać je na dowolnego agenta.</p>
