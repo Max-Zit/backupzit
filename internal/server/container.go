@@ -26,9 +26,6 @@ func InContainer() bool { return os.Getenv("BACKUPZIT_CONTAINER") != "" }
 // PreUpgradeDir holds the copies made before a new version started.
 const PreUpgradeDir = "pre-upgrade"
 
-// keepPreUpgrade is how many copies are kept.
-const keepPreUpgrade = 3
-
 // versionFile records the version that last started on the data directory.
 const versionFile = "version"
 
@@ -66,7 +63,7 @@ func PreUpgradeCopy(ctx context.Context, dbURL, dataDir, version string) (dir, f
 		_ = os.RemoveAll(dir) // #nosec G703 -- files of the console's data directory
 		return "", "", fmt.Errorf("copy of the console before the update: %w", err)
 	}
-	pruneDirs(filepath.Join(dataDir, PreUpgradeDir), keepPreUpgrade)
+	pruneDirs(filepath.Join(dataDir, PreUpgradeDir), preUpgradeKept(ctx, pool))
 	return dir, from, os.WriteFile(vf, []byte(version+"\n"), 0o600)
 }
 

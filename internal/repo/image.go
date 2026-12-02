@@ -14,8 +14,11 @@ const mapEntriesPerBlob = 8192
 
 // DiskImage records the layout of a backed up disk and its partition images.
 type DiskImage struct {
-	Number       int    `json:"number"`
-	Model        string `json:"model,omitempty"`
+	Number int    `json:"number"`
+	Model  string `json:"model,omitempty"`
+	// Serial: the disk's serial number (agents 0.66 and newer), so that an
+	// image job can name its disk by it (#113).
+	Serial       string `json:"serial,omitempty"`
 	Size         uint64 `json:"size"`
 	SectorSize   uint32 `json:"sector_size"`
 	Style        string `json:"style"` // "gpt" | "mbr"

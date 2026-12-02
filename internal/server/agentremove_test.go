@@ -290,6 +290,10 @@ func TestAgentRemoveKeepsHistoryAndAdopt(t *testing.T) {
 	ctx := x.e.ctx
 	old, _ := x.e.store.ListAgents(ctx)
 	oldRepoDir := old[0].RepoDir
+	oldJobs, _ := x.e.store.ListJobs(ctx)
+	if len(oldJobs) == 0 {
+		t.Fatal("no jobs to keep")
+	}
 	if _, loc, _ := x.admin.do("POST", fmt.Sprintf("/agents/%d/delete", x.agentID), url.Values{"backups": {"keep"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("remove: %s", loc)
 	}
@@ -309,6 +313,9 @@ func TestAgentRemoveKeepsHistoryAndAdopt(t *testing.T) {
 	_, _, page = x.admin.do("GET", "/agents", nil)
 	if !strings.Contains(page, "Removed agents with kept backups") || strings.Contains(page, "Connect to the current agent") {
 		t.Errorf("agents page: removed section or an early connect button")
+	}
+	if !strings.Contains(page, fmt.Sprintf("%d job", len(oldJobs))) {
+		t.Error("the removed agent does not show its kept jobs") // #110
 	}
 	// The computer gets the agent again.
 	token, _, _ := x.e.store.CreateEnrollmentToken(ctx, time.Hour)
@@ -330,8 +337,21 @@ func TestAgentRemoveKeepsHistoryAndAdopt(t *testing.T) {
 	if !strings.Contains(page, fmt.Sprintf(`action="/agents/%d/adopt"`, newID)) {
 		t.Fatal("no connect button for the reinstalled computer")
 	}
-	if _, loc, _ := x.admin.do("POST", fmt.Sprintf("/agents/%d/adopt", newID), url.Values{"removed": {fmt.Sprint(x.agentID)}}); !strings.Contains(loc, "msg=") {
+	_, loc, _ := x.admin.do("POST", fmt.Sprintf("/agents/%d/adopt", newID), url.Values{"removed": {fmt.Sprint(x.agentID)}})
+	if !strings.Contains(loc, "msg=") {
 		t.Fatalf("adopt: %s", loc)
+	}
+	// #110: its jobs are back, with their IDs, on the new agent, and the
+	// old runs belong to them again.
+	if !strings.Contains(unflash(loc), "Its jobs are back on this agent: "+oldJobs[0].Name) {
+		t.Errorf("adopt message: %s", unflash(loc))
+	}
+	newJobs, _ := x.e.store.ListJobs(ctx)
+	if len(newJobs) != len(oldJobs) || newJobs[0].ID != oldJobs[0].ID || newJobs[0].AgentID != newID || newJobs[0].Schedule != oldJobs[0].Schedule {
+		t.Fatalf("jobs after connect: %+v", newJobs)
+	}
+	if rs, _ := x.e.store.ListRuns(ctx, server.RunFilter{JobID: oldJobs[0].ID}); len(rs) == 0 {
+		t.Error("the runs of the job are not linked to it again")
 	}
 	a, _ := x.e.store.GetAgent(ctx, newID)
 	if a.RepoDir != oldRepoDir {

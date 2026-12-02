@@ -116,6 +116,11 @@ func (s *Store) softRemoveAgent(ctx context.Context, id int64) ([]int64, error) 
 			OR j.source_job_id IN (SELECT id FROM jobs WHERE agent_id=$1))`,
 		`DELETE FROM runs WHERE agent_id=$1 AND status='queued'`,
 		`UPDATE vmware_hosts SET proxy_agent_id=NULL WHERE proxy_agent_id=$1`,
+		// Its jobs are kept with it (and those copying its backups), so that
+		// Connect brings them back to a reinstalled computer (#110).
+		`UPDATE agents SET removed_jobs=(SELECT jsonb_agg(jsonb_build_object('job', to_jsonb(j),
+			'runs', (SELECT coalesce(jsonb_agg(r.id), '[]'::jsonb) FROM runs r WHERE r.job_id=j.id)) ORDER BY j.id)
+			FROM jobs j WHERE j.agent_id=$1 OR j.source_job_id IN (SELECT id FROM jobs WHERE agent_id=$1)) WHERE id=$1`,
 		`DELETE FROM jobs WHERE agent_id=$1`,
 		`DELETE FROM agent_removals WHERE agent_id=$1`,
 		`UPDATE agents SET removed_at=now() WHERE id=$1`,
@@ -161,20 +166,23 @@ type removedAgent struct {
 	// Successor is the current agent with the same name, which can take
 	// over the backups (0 if none).
 	Successor int64
+	// Jobs is how many of its jobs Connect brings back (#110).
+	Jobs int
 }
 
 // listRemovedAgents lists the removed agents kept for their backups.
 func (s *Store) listRemovedAgents(ctx context.Context) ([]removedAgent, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+agentCols+`,
 			(SELECT count(*) FROM runs r WHERE r.agent_id=agents.id AND r.status IN ('success','warning') AND r.snapshot_id<>'' AND NOT r.expired),
-			COALESCE((SELECT n.id FROM agents n WHERE n.removed_at IS NULL AND lower(n.hostname)=lower(agents.hostname) ORDER BY n.enrolled_at DESC LIMIT 1), 0)
+			COALESCE((SELECT n.id FROM agents n WHERE n.removed_at IS NULL AND lower(n.hostname)=lower(agents.hostname) ORDER BY n.enrolled_at DESC LIMIT 1), 0),
+			COALESCE(jsonb_array_length(removed_jobs), 0)
 		FROM agents WHERE removed_at IS NOT NULL ORDER BY hostname, removed_at DESC`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (removedAgent, error) {
 		var x removedAgent
-		a, err := scanAgent(r, &x.Backups, &x.Successor)
+		a, err := scanAgent(r, &x.Backups, &x.Successor, &x.Jobs)
 		x.Agent = a
 		if !a.ownRepo() {
 			x.Successor = 0
@@ -201,7 +209,7 @@ func (s *Store) agentAny(ctx context.Context, id int64) (Agent, error) {
 // reinstalled) also takes over the removed agent's repositories, so its jobs
 // continue there, deduplicated against the old backups; one with backups
 // keeps its repositories (moved reports which).
-func (s *Store) adoptBackups(ctx context.Context, agentID, removedID int64) (moved bool, err error) {
+func (s *Store) adoptBackups(ctx context.Context, agentID, removedID int64, restored *adoptedJobs) (moved bool, err error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return false, err
@@ -232,10 +240,105 @@ func (s *Store) adoptBackups(ctx context.Context, agentID, removedID int64) (mov
 	if _, err := tx.Exec(ctx, `UPDATE runs SET agent_id=$1 WHERE agent_id=$2`, agentID, removedID); err != nil {
 		return false, err
 	}
+	if err := restoreRemovedJobs(ctx, tx, agentID, removedID, restored); err != nil {
+		return false, err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM agents WHERE id=$1`, removedID); err != nil {
 		return false, err
 	}
 	return moved, tx.Commit(ctx)
+}
+
+// adoptedJobs are the jobs of a removed agent that Connect brought back
+// (#110), by name, and those it could not.
+type adoptedJobs struct {
+	Restored []Job
+	Skipped  []string
+}
+
+// removedJob is one saved job of a removed agent.
+type removedJob struct {
+	Job  json.RawMessage `json:"job"`
+	Runs []int64         `json:"runs"`
+}
+
+// restoreRemovedJobs brings the jobs saved when the agent was removed back
+// with their IDs (so their backups, chains and retention continue), as jobs
+// of the agent that takes over; copy jobs of another agent keep it. Their
+// runs are linked to them again. A job that cannot come back (its storage
+// or source job was deleted since) is skipped.
+func restoreRemovedJobs(ctx context.Context, tx pgx.Tx, agentID, removedID int64, out *adoptedJobs) error {
+	var raw []byte
+	if err := tx.QueryRow(ctx, `SELECT removed_jobs FROM agents WHERE id=$1`, removedID).Scan(&raw); err != nil || len(raw) == 0 {
+		return err
+	}
+	var saved []removedJob
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		return nil // nothing usable saved
+	}
+	type head struct {
+		ID       int64  `json:"id"`
+		Name     string `json:"name"`
+		AgentID  int64  `json:"agent_id"`
+		SourceID *int64 `json:"source_job_id"`
+	}
+	done := map[int64]bool{}
+	// Jobs first, then the copy jobs of jobs already back (a copy of a copy
+	// after its source).
+	for pass := 0; pass < 4 && len(done) < len(saved); pass++ {
+		for _, sj := range saved {
+			var h head
+			if json.Unmarshal(sj.Job, &h) != nil || h.ID == 0 || done[h.ID] {
+				continue
+			}
+			if h.SourceID != nil && !done[*h.SourceID] && pass < 3 {
+				var exists bool
+				_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs WHERE id=$1)`, *h.SourceID).Scan(&exists)
+				if !exists {
+					continue
+				}
+			}
+			done[h.ID] = true
+			owner := h.AgentID
+			if owner == removedID {
+				owner = agentID
+			}
+			if _, err := tx.Exec(ctx, `SAVEPOINT restore_job`); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `INSERT INTO jobs SELECT * FROM jsonb_populate_record(NULL::jobs, $1::jsonb)`, string(sj.Job))
+			if err == nil {
+				// From now on: a schedule missed while the agent was removed
+				// does not start the job at once.
+				_, err = tx.Exec(ctx, `UPDATE jobs SET agent_id=$2, last_scheduled_at=now() WHERE id=$1
+					AND EXISTS (SELECT 1 FROM agents WHERE id=$2 AND removed_at IS NULL)`, h.ID, owner)
+			}
+			if err == nil {
+				_, err = tx.Exec(ctx, `DELETE FROM jobs WHERE id=$1 AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.id=jobs.agent_id AND a.removed_at IS NULL)`, h.ID) // its agent is gone
+			}
+			if err == nil {
+				_, err = tx.Exec(ctx, `UPDATE runs SET job_id=$1 WHERE id = ANY($2) AND job_id IS NULL AND EXISTS (SELECT 1 FROM jobs WHERE id=$1)`, h.ID, sj.Runs)
+			}
+			if err != nil {
+				if _, rerr := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT restore_job`); rerr != nil {
+					return rerr
+				}
+				out.Skipped = append(out.Skipped, h.Name)
+				continue
+			}
+			if _, err := tx.Exec(ctx, `RELEASE SAVEPOINT restore_job`); err != nil {
+				return err
+			}
+			var gone bool
+			_ = tx.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM jobs WHERE id=$1)`, h.ID).Scan(&gone)
+			if gone {
+				out.Skipped = append(out.Skipped, h.Name)
+				continue
+			}
+			out.Restored = append(out.Restored, Job{ID: h.ID, Name: h.Name})
+		}
+	}
+	return nil
 }
 
 func (s *Store) setAgentRemoval(ctx context.Context, agentID, runID int64, backups, by string) error {
@@ -289,17 +392,39 @@ func (s *Server) handleAgentAdopt(w http.ResponseWriter, r *http.Request, user s
 		redirectErr(w, r, "/agents", errors.New(l.T("These backups cannot be connected to this agent.")))
 		return
 	}
-	moved, err := s.store.adoptBackups(r.Context(), a.ID, old.ID)
+	var jobs adoptedJobs
+	moved, err := s.store.adoptBackups(r.Context(), a.ID, old.ID, &jobs)
 	if err != nil {
 		redirectErr(w, r, "/agents", err)
 		return
 	}
-	s.audit(r, "agent.adopt", "%s (agent %d) took over the backups of removed agent %d", a.Hostname, a.ID, old.ID)
-	if !moved {
-		redirectMsg(w, r, "/agents", l.T("The backups of the removed agent %s are connected: they appear under it. Its jobs keep their own repositories, as it already has backups.", a.Hostname))
-		return
+	var names []string
+	for _, j := range jobs.Restored {
+		names = append(names, j.Name)
 	}
-	redirectMsg(w, r, "/agents", l.T("The backups of the removed agent %s are connected: they appear under it, and its jobs continue in the same repositories.", a.Hostname))
+	s.audit(r, "agent.adopt", "%s (agent %d) took over the backups of removed agent %d; jobs back: %s; not back: %s", a.Hostname, a.ID, old.ID, strings.Join(names, ", "), strings.Join(jobs.Skipped, ", "))
+	msg := l.T("The backups of the removed agent %s are connected: they appear under it, and its jobs continue in the same repositories.", a.Hostname)
+	if !moved {
+		msg = l.T("The backups of the removed agent %s are connected: they appear under it. Its jobs keep their own repositories, as it already has backups.", a.Hostname)
+	}
+	if len(names) > 0 {
+		msg += " " + l.T("Its jobs are back on this agent: %s.", listValue(names))
+	}
+	if len(jobs.Skipped) > 0 {
+		msg += " " + l.T("Not brought back (their storage or source job was deleted since): %s.", listValue(jobs.Skipped))
+	}
+	// Jobs that depend on this computer: a disk image job whose disk the new
+	// agent does not have (#113) waits for a choice.
+	for _, rj := range jobs.Restored {
+		j, err := s.store.GetJob(r.Context(), rj.ID)
+		if err != nil {
+			continue
+		}
+		if v := s.jobDiskOf(r.Context(), j); v != nil && v.Problem != "" {
+			msg += " " + l.T("Check the disk of %s: %s", j.Name, v.Problem)
+		}
+	}
+	redirectMsg(w, r, "/agents", msg)
 }
 
 // agentRemoveData is the remove dialog.

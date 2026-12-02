@@ -296,6 +296,9 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 			}
 		}
 		ar.ImagePartitions = run.ImagePartitions
+		if err := s.addImageDiskKey(ctx, run, ar); err != nil {
+			return nil, err
+		}
 	case api.KindVMFileRestore:
 		ar.SnapshotID = run.SnapshotID
 		var o api.VMFileRestore
@@ -393,6 +396,13 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 		if len(run.ImagePartitions) > 0 {
 			ar.ImageIndex = run.ImagePartitions[0] // which disk of the backup
 		}
+		// The target as the user chose it: agents 0.66 and newer write
+		// nothing when disk TargetDisk is another disk by now (#113).
+		var id *api.DiskIdentity
+		if err := s.store.db.QueryRow(ctx, `SELECT target_identity FROM runs WHERE id=$1`, run.ID).Scan(&id); err != nil {
+			return nil, err
+		}
+		ar.TargetIdentity = id
 	}
 	return ar, nil
 }

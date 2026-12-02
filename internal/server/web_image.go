@@ -31,8 +31,13 @@ func inventories(agents []Agent) map[string][]imaging.Disk {
 // the disk means "whole disk" (nil), so partitions added later are
 // included too.
 func (s *Server) partitionSelection(r *http.Request, agentID int64, disk int) []int {
+	return s.partitionSelectionNamed(r, agentID, disk, "image_parts")
+}
+
+// partitionSelectionNamed is partitionSelection for the form field field.
+func (s *Server) partitionSelectionNamed(r *http.Request, agentID int64, disk int, field string) []int {
 	var sel []int
-	for _, v := range r.Form["image_parts"] {
+	for _, v := range r.Form[field] {
 		if n, err := strconv.Atoi(v); err == nil {
 			sel = append(sel, n)
 		}

@@ -294,8 +294,18 @@ docker compose up -d</pre>
     </label>
     <label class="check"><input type="checkbox" name="notify" {{if .Settings.Notify}}checked{{end}}> {{T "Email the administrators when a new version is available"}} <small>{{T "checked every 6 hours"}}</small></label>
     <label class="check"><input type="checkbox" name="auto_agents" {{if .Settings.AutoAgents}}checked{{end}}> {{T "Update the agents automatically after the console was updated"}} <small>{{T "each agent installs the new version when it is idle"}}</small></label>
+    <div class="row">
+      <label>{{T "Agent versions to keep"}} <small>{{T "agent packages of older versions are removed when a new console version starts; 0 keeps all"}}</small>
+        <input type="number" name="keep_agent_versions" min="0" max="100" value="{{.Settings.AgentVersionsKept}}"></label>
+      {{if .Container}}<label>{{T "Copies before updates to keep"}} <small>{{T "copies of the console made before a new image changed the database"}}</small>
+        <input type="number" name="keep_pre_upgrade" min="1" max="100" value="{{.Settings.PreUpgradeKept}}"></label>{{end}}
+    </div>
     <div class="row"><div><button>{{T "Save"}}</button></div></div>
   </form>
+  <div class="mt">
+    <p class="small">{{T "Agent packages:"}} {{bytes .Dist.Total}}{{with .Dist.Versions}} ({{join . ", "}}){{end}}{{if .Dist.Old}} · {{T "old versions:"}} {{bytes .Dist.Old}} ({{join .Dist.Remove ", "}}){{end}}{{if .PreUpgradeN}} · {{T "copies before updates:"}} {{.PreUpgradeN}}, {{bytes .PreUpgrade}}{{end}}</p>
+    {{if or .Dist.Old (gt .PreUpgradeN .Settings.PreUpgradeKept)}}<form method="post" action="/settings/updates/cleanup" data-confirm="{{T "Remove the agent packages of old versions and the oldest copies before updates now?"}}"><button class="secondary">{{T "Remove old versions now"}}</button></form>{{end}}
+  </div>
   <form method="post" action="/settings/updates/check" class="mt"><button class="secondary">{{T "Check now"}}</button></form>
   {{if .Helper}}
   <details class="mt">

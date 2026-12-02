@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -33,11 +34,37 @@ type protectSet struct {
 	ImageExclude []imaging.DiskKey `json:"image_exclude,omitempty"`
 	// ExcludeDisks: the disk files a Hyper-V VM job leaves out (F6, 0.65).
 	ExcludeDisks []string `json:"exclude_disks,omitempty"`
+	// ImageDisk: the disk of an image job for one disk (#113).
+	ImageDisk *jobDiskChoice `json:"image_disk,omitempty"`
+}
+
+// jobDiskChoice is the disk of an image job for one disk: its key and the
+// numbers of the disk and partitions when it was chosen.
+type jobDiskChoice struct {
+	Key    imaging.JobDisk `json:"key"`
+	Number int             `json:"number"`
+	Parts  []int           `json:"parts,omitempty"`
+}
+
+func diskChoiceOf(j Job) *jobDiskChoice {
+	if j.Options.ImageDiskKey == nil || j.ImageDisk == nil {
+		return nil
+	}
+	return &jobDiskChoice{Key: *j.Options.ImageDiskKey, Number: *j.ImageDisk, Parts: j.ImagePartitions}
+}
+
+// sameDiskChoice tells whether a and b name the same disk and partitions
+// (numbers aside, they change).
+func sameDiskChoice(a, b *jobDiskChoice) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Key.SameDisk(b.Key) && slices.Equal(a.Key.Partitions, b.Key.Partitions)
 }
 
 func protectOf(j Job) protectSet {
 	return protectSet{Schedule: j.Schedule, Paths: nonNilStrings(j.Paths), Excludes: nonNilStrings(j.Excludes), Retention: j.Retention,
-		ImageExclude: j.Options.ImageExclude, ExcludeDisks: j.Options.ExcludeDisks}
+		ImageExclude: j.Options.ImageExclude, ExcludeDisks: j.Options.ExcludeDisks, ImageDisk: diskChoiceOf(j)}
 }
 
 func nonNilStrings(s []string) []string {
@@ -56,7 +83,7 @@ type weakenReason struct {
 
 // jobChange is the payload of a job.update request. Held names the
 // settings that wait ("schedule", "paths", "excludes", "retention",
-// "image_exclude", "exclude_disks");
+// "image_exclude", "exclude_disks", "image_disk");
 // Before has their values when it was requested, After the requested ones.
 type jobChange struct {
 	Held    []string       `json:"held"`
@@ -165,6 +192,16 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 	if shorterRetention(old.Retention, cur.Retention) {
 		held = append(held, "retention")
 	}
+	// Another disk or other partitions of an image job (#113): the old
+	// disk is no longer backed up.
+	if cur.ImageDisk != nil && !sameDiskChoice(old.ImageDisk, cur.ImageDisk) {
+		held = append(held, "image_disk")
+		v := cur.ImageDisk.Key.String()
+		if len(cur.ImageDisk.Parts) > 0 {
+			v += fmt.Sprintf(", partitions %v", cur.ImageDisk.Parts)
+		}
+		reasons = append(reasons, weakenReason{Format: "Backs up another disk or other partitions from now on: %s", Value: v})
+	}
 	return held, reasons
 }
 
@@ -191,6 +228,8 @@ func holdWeakened(old Job, cur *Job) (jobChange, bool) {
 			cur.Options.ImageExclude = old.Options.ImageExclude
 		case "exclude_disks":
 			cur.Options.ExcludeDisks = old.Options.ExcludeDisks
+		case "image_disk":
+			cur.Options.ImageDiskKey, cur.ImageDisk, cur.ImagePartitions = old.Options.ImageDiskKey, old.ImageDisk, old.ImagePartitions
 		}
 	}
 	return jobChange{Held: held, Before: before, After: after, Reasons: reasons}, true
@@ -227,6 +266,12 @@ func (s *Store) applyJobChange(ctx context.Context, id int64, c jobChange) error
 		case "exclude_disks":
 			same = slices.Equal(nonNilStrings(cur.ExcludeDisks), nonNilStrings(c.Before.ExcludeDisks))
 			j.Options.ExcludeDisks = c.After.ExcludeDisks
+		case "image_disk":
+			same = sameDiskChoice(cur.ImageDisk, c.Before.ImageDisk)
+			if a := c.After.ImageDisk; a != nil {
+				k, n := a.Key, a.Number
+				j.Options.ImageDiskKey, j.ImageDisk, j.ImagePartitions = &k, &n, a.Parts
+			}
 		default:
 			return errors.New("unknown setting " + f)
 		}

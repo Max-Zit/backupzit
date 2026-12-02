@@ -24,7 +24,7 @@
     {{if not $.Data.Guests}}<p class="muted">{{T "The host has not reported its VMs yet."}}</p>{{end}}</div>
     {{else if eq .Kind "image"}}
     {{with $.Data.ExcludeChoices}}{{template "job_image_exclude" .}}{{end}}
-    <p class="muted small">{{T "The disk and partitions of an image job cannot be changed; create a new job for another disk."}}</p>
+    {{with $.Data.JobDisk}}{{template "job_image_disk" $.Data}}{{end}}
     {{else if eq .Kind "copy"}}{{template "copy_agent" $.Data.Form}}
     {{end}}
     {{template "job_common" $.Data.Form}}

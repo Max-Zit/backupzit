@@ -19,6 +19,7 @@ func ListDisks() ([]Disk, error) { return nil, ErrUnsupported }
 // BackupOptions configure an image backup.
 type BackupOptions struct {
 	Disk       int
+	Key        *JobDisk
 	Partitions []int
 	Exclude    []DiskKey
 	Notes      func(string)

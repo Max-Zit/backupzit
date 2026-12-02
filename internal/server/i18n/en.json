@@ -1,4 +1,5 @@
 {
+  "%d jobs": "%d job|%d jobs",
   "%d VMs without a job": "%d VM without a job|%d VMs without a job",
   "%d changes wait for a second user's approval": "%d change waits for a second user's approval|%d changes wait for a second user's approval",
   "%d files": "%d file|%d files",

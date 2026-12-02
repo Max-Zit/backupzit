@@ -23,6 +23,10 @@ const BlockSize = 1 << 20
 // BackupOptions configure an image backup.
 type BackupOptions struct {
 	Disk int
+	// Key names the disk and partitions by serial number or partition table
+	// ID (#113); when set, Disk and Partitions are only what the console
+	// expected, and the disk is looked up by Key.
+	Key *JobDisk
 	// Partitions selects partition numbers to back up; nil means all.
 	Partitions []int
 	// Exclude names the disks All disks leaves out (#83); Notes receives
@@ -81,9 +85,20 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 			return nil, errors.New("disks can be left out only of All disks")
 		}
 		var disk *Disk
-		for i := range all {
-			if all[i].Number == opts.Disk {
-				disk = &all[i]
+		if opts.Key != nil {
+			d, parts, err := opts.Key.Resolve(all)
+			if err != nil {
+				return nil, err
+			}
+			if d.Number != opts.Disk && opts.Notes != nil {
+				opts.Notes(fmt.Sprintf("The disk of this job (%s) is disk %d now, it was disk %d", opts.Key, d.Number, opts.Disk))
+			}
+			disk, opts.Disk, opts.Partitions = d, d.Number, parts
+		} else {
+			for i := range all {
+				if all[i].Number == opts.Disk {
+					disk = &all[i]
+				}
 			}
 		}
 		if disk == nil {
@@ -205,7 +220,7 @@ func imageDisk(ctx context.Context, r *repo.Repository, disk *Disk, parts []int,
 	progress func(uint64), addErr func(string, error), stats *repo.SnapshotStats) (repo.DiskImage, error) {
 
 	img := repo.DiskImage{
-		Number: disk.Number, Model: disk.Model, Size: disk.Size, SectorSize: disk.SectorSize,
+		Number: disk.Number, Model: disk.Model, Serial: strings.TrimSpace(disk.Serial), Size: disk.Size, SectorSize: disk.SectorSize,
 		Style: disk.Style, GPTDiskID: disk.GPTDiskID, MBRSignature: disk.MBRSignature,
 	}
 	diskH, err := openDevice(physicalDrivePath(disk.Number), false)

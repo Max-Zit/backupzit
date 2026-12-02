@@ -231,14 +231,23 @@ func (s *Store) QueueImageRestore(ctx context.Context, backupRunID, agentID int6
 	if err != nil {
 		return 0, errors.New("unknown agent")
 	}
+	var identity *imaging.DiskIdentity
 	for _, d := range a.Disks() {
-		if d.Number == targetDisk && d.System {
+		if d.Number != targetDisk {
+			continue
+		}
+		if d.System {
 			return 0, fmt.Errorf("disk %d on %s holds the running Windows and cannot be overwritten", targetDisk, a.Hostname)
 		}
+		id := d.Identity()
+		identity = &id
+	}
+	if identity == nil {
+		return 0, fmt.Errorf("disk %d is not in the disk list of %s; reload the page and choose the target disk again", targetDisk, a.Hostname)
 	}
 	var id int64
-	err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, snapshot_id, target_disk, keep_offline, new_hardware, driver_path, image_partitions)
-		VALUES($1,$2,'image-restore','manual',$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-		agentID, b.JobID, b.RepoURL, b.TargetID, b.SnapshotID, targetDisk, keepOffline, o.NewHardware, strings.TrimSpace(o.DriverPath), []int{o.Image}).Scan(&id)
+	err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, snapshot_id, target_disk, keep_offline, new_hardware, driver_path, image_partitions, target_identity)
+		VALUES($1,$2,'image-restore','manual',$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+		agentID, b.JobID, b.RepoURL, b.TargetID, b.SnapshotID, targetDisk, keepOffline, o.NewHardware, strings.TrimSpace(o.DriverPath), []int{o.Image}, identity).Scan(&id)
 	return id, err
 }

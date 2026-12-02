@@ -502,3 +502,4 @@ table.pick td .btn { padding: 6px 12px; }
 .row > .window-line { align-self: end; min-height: 40px; }
 /* The VMs of "Only these:" / "except the ticked ones", set apart from the three choices above. */
 .vmlist { margin: 10px 0 6px 26px; padding-left: 14px; border-left: 2px solid var(--line-2); }
+.error-text { color: var(--bad); }

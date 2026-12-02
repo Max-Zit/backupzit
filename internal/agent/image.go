@@ -50,6 +50,7 @@ func (a *Agent) imageBackup(ctx context.Context, run api.Run) api.RunResult {
 	var notes []string
 	sn, err := imaging.Backup(ctx, r, imaging.BackupOptions{
 		Disk:       run.ImageDisk,
+		Key:        jobDiskFromAPI(run.ImageDiskKey),
 		Partitions: run.ImagePartitions,
 		Exclude:    exclude,
 		Notes:      func(s string) { notes = append(notes, s) },
@@ -98,7 +99,7 @@ func (a *Agent) imageRestore(ctx context.Context, run api.Run) api.RunResult {
 	if err != nil {
 		return failed(err)
 	}
-	st, err := imaging.Restore(ctx, r, sn, imaging.RestoreOptions{Image: run.ImageIndex, TargetDisk: run.TargetDisk, KeepOffline: run.KeepOffline})
+	st, err := imaging.Restore(ctx, r, sn, imaging.RestoreOptions{Image: run.ImageIndex, TargetDisk: run.TargetDisk, Identity: identityFromAPI(run.TargetIdentity), KeepOffline: run.KeepOffline})
 	if err != nil {
 		return failed(err)
 	}
@@ -188,4 +189,25 @@ func (a *Agent) imageFileRestore(ctx context.Context, run api.Run) api.RunResult
 		res.Status = api.StatusWarning
 	}
 	return res
+}
+
+// jobDiskFromAPI converts the disk of a one-disk image job (#113).
+func jobDiskFromAPI(k *api.JobDisk) *imaging.JobDisk {
+	if k == nil {
+		return nil
+	}
+	out := &imaging.JobDisk{Model: k.Model, Serial: k.Serial, Size: k.Size, GPTDiskID: k.GPTDiskID, MBRSignature: k.MBRSignature}
+	for _, p := range k.Partitions {
+		out.Partitions = append(out.Partitions, imaging.JobPartition(p))
+	}
+	return out
+}
+
+// identityFromAPI converts the identity of a restore's target disk.
+func identityFromAPI(id *api.DiskIdentity) *imaging.DiskIdentity {
+	if id == nil {
+		return nil
+	}
+	v := imaging.DiskIdentity(*id)
+	return &v
 }

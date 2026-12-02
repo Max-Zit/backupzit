@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -69,6 +70,12 @@ type UpdateSettings struct {
 	AutoAgents bool `json:"auto_agents"`
 	// Notify emails the administrators when a new version is available.
 	Notify bool `json:"notify"`
+	// KeepAgentVersions: how many agent versions dist/ keeps (#112); nil: 2,
+	// 0: all.
+	KeepAgentVersions *int `json:"keep_agent_versions,omitempty"`
+	// KeepPreUpgrade: how many copies made before updates are kept
+	// (containers); nil: 3.
+	KeepPreUpgrade *int `json:"keep_pre_upgrade,omitempty"`
 }
 
 type updater struct {
@@ -92,6 +99,8 @@ func (s *Server) StartUpdates(ctx context.Context, dataDir string) {
 	if s.UpdatedFrom != "" {
 		s.containerUpdated(ctx, s.UpdatedFrom)
 	}
+	// The agent packages of old versions go when a version starts (#112).
+	s.cleanupAfterUpdate(ctx)
 	var last updateCheck
 	if s.store.GetSetting(ctx, settingUpdateCheck, &last) == nil {
 		s.upd.checked, s.upd.checkErr = last.Time, last.Err
@@ -325,10 +334,19 @@ type updatePage struct {
 	Available     *update.Manifest
 	Pending       bool
 	Last          *update.Result
+	// Dist and PreUpgrade: the space old versions and copies use (#112).
+	Dist        distUsage
+	PreUpgrade  uint64
+	PreUpgradeN int
 }
 
 func (s *Server) updatePageData(ctx context.Context) updatePage {
 	p := updatePage{Version: s.Version, DefaultSource: DefaultUpdateSource, Settings: s.updateSettings(ctx), Container: InContainer()}
+	p.Dist = s.distUsageNow(ctx)
+	if s.DistDir != "" {
+		data := filepath.Dir(s.DistDir)
+		p.PreUpgrade, p.PreUpgradeN = uint64(max(dirSize(filepath.Join(data, PreUpgradeDir)), 0)), len(PreUpgradeCopies(data)) // #nosec G115 -- not negative
+	}
 	if s.upd == nil {
 		return p
 	}
@@ -354,11 +372,35 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request, _ 
 		return
 	}
 	cfg := UpdateSettings{Source: src, AutoAgents: r.FormValue("auto_agents") == "on", Notify: r.FormValue("notify") == "on"}
+	// Old agent versions and copies before updates (#112); a form without
+	// the fields keeps the saved values.
+	old := s.updateSettings(r.Context())
+	cfg.KeepAgentVersions, cfg.KeepPreUpgrade = old.KeepAgentVersions, old.KeepPreUpgrade
+	for _, f := range []struct {
+		name     string
+		min      int
+		dst      **int
+		errorMsg string
+	}{
+		{"keep_agent_versions", 0, &cfg.KeepAgentVersions, "keep 0 (all) to 100 agent versions"},
+		{"keep_pre_upgrade", 1, &cfg.KeepPreUpgrade, "keep 1 to 100 copies of the console made before updates"},
+	} {
+		v := strings.TrimSpace(r.FormValue(f.name))
+		if v == "" {
+			continue
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n < f.min || n > maxKeep {
+			redirectErr(w, r, back, errors.New(f.errorMsg))
+			return
+		}
+		*f.dst = &n
+	}
 	if err := s.store.SetSetting(r.Context(), settingUpdates, cfg); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	s.audit(r, "settings.updates", "source %q, agents automatically %v", cfg.Source, cfg.AutoAgents)
+	s.audit(r, "settings.updates", "source %q, agents automatically %v, agent versions kept %d, copies before updates kept %d", cfg.Source, cfg.AutoAgents, cfg.AgentVersionsKept(), cfg.PreUpgradeKept())
 	if cfg.Source != "" && s.upd != nil {
 		if err := s.checkUpdates(r.Context()); err != nil {
 			redirectErr(w, r, back, fmt.Errorf("saved, but the source cannot be read: %v", err))
@@ -366,6 +408,31 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request, _ 
 		}
 	}
 	redirectMsg(w, r, back, "Update settings saved.")
+}
+
+// handleUpdateCleanup serves POST /settings/updates/cleanup: removes the
+// agent packages of old versions and the oldest copies made before updates
+// now, as the settings say (#112).
+func (s *Server) handleUpdateCleanup(w http.ResponseWriter, r *http.Request, _ string) {
+	const back = "/settings/updates"
+	cfg := s.updateSettings(r.Context())
+	if cfg.AgentVersionsKept() == 0 {
+		redirectErr(w, r, back, errors.New("all agent versions are kept (setting 0); set how many to keep first"))
+		return
+	}
+	removed, freed, err := s.cleanDist(r.Context())
+	if s.DistDir != "" {
+		pre := filepath.Join(filepath.Dir(s.DistDir), PreUpgradeDir)
+		before := dirSize(pre)
+		pruneDirs(pre, max(cfg.PreUpgradeKept(), 1))
+		freed += before - dirSize(pre)
+	}
+	s.audit(r, "update.cleanup", "agent packages of %s removed, %s freed", strings.Join(append([]string{}, removed...), ", "), humanBytes(uint64(max(freed, 0)))) // #nosec G115 -- a size, not negative
+	if err != nil {
+		redirectErr(w, r, back, fmt.Errorf("some old agent packages could not be removed: %v", err))
+		return
+	}
+	redirectMsg(w, r, back, fmt.Sprintf("Old versions removed: %s freed.", humanBytes(uint64(max(freed, 0))))) // #nosec G115 -- not negative
 }
 
 func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request, _ string) {

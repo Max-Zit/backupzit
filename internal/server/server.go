@@ -599,6 +599,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /settings/certificate/renew", s.ui(PermSettings, s.handleCertificateRenew))
 	mux.HandleFunc("POST /settings/updates", s.ui(PermSettings, s.handleUpdateSettings))
 	mux.HandleFunc("POST /settings/updates/check", s.ui(PermSettings, s.handleUpdateCheck))
+	mux.HandleFunc("POST /settings/updates/cleanup", s.ui(PermSettings, s.handleUpdateCleanup)) // #112
 	mux.HandleFunc("POST /settings/updates/install", s.ui(PermSettings, s.handleUpdateInstall))
 	mux.HandleFunc("POST /settings/updates/upload", s.ui(PermSettings, s.handleUpdateUpload))
 	mux.HandleFunc("POST /settings/updates/hide-banner", s.ui(PermSettings, s.handleUpdateBannerHide))
@@ -920,6 +921,16 @@ func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request, user string,
 		agents = sel
 	}
 	removed, _ := s.store.listRemovedAgents(r.Context())
+	// A computer enrolled again while its old agent is offline (#110): the
+	// old entry can be removed with its backups kept and connected here.
+	enrolledBefore := map[int64]Agent{}
+	for _, n := range allAgents {
+		for _, o := range allAgents {
+			if o.ID != n.ID && strings.EqualFold(o.Hostname, n.Hostname) && n.Online() && !o.Online() && o.EnrolledAt.Before(n.EnrolledAt) && !o.Recovery && !n.Recovery {
+				enrolledBefore[n.ID] = o
+			}
+		}
+	}
 	hosts, err := s.store.ListVMwareHosts(r.Context())
 	if err != nil {
 		s.serverError(w, err)
@@ -932,7 +943,7 @@ func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request, user string,
 		}
 	}
 	s.render(w, r, "agents", pageData{Title: "Agents", Nav: "agents", User: user, Data: map[string]any{
-		"Agents": agents, "Enroll": enroll, "Downloads": s.downloads(), "Updates": s.availableUpdates(allAgents), "VMwareHosts": hosts, "Duplicates": s.dups.current(s.clock()), "ClockSkew": s.clocks.skewed(s.clock()), "Removed": removed,
+		"Agents": agents, "Enroll": enroll, "Downloads": s.downloads(), "Updates": s.availableUpdates(allAgents), "VMwareHosts": hosts, "Duplicates": s.dups.current(s.clock()), "ClockSkew": s.clocks.skewed(s.clock()), "Removed": removed, "EnrolledBefore": enrolledBefore,
 		"Unprotected": unprotected, "AllTags": allTags, "Tag": tag, "ProxyChoices": s.store.proxyChoices(r.Context(), hosts, allAgents),
 	}})
 }
@@ -1266,6 +1277,14 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request, _ strin
 			job.ImageDisk = &d
 			if d != imaging.AllDisks {
 				job.ImagePartitions = s.partitionSelection(r, formID(r, "agent_id"), d)
+				// The disk by serial number or partition table ID, not only by
+				// its number, which can change (#113).
+				k, err := s.store.jobDiskOfAgent(r.Context(), formID(r, "agent_id"), d, job.ImagePartitions)
+				if err != nil {
+					redirectErr(w, r, "/jobs", err)
+					return
+				}
+				job.Options.ImageDiskKey = k
 			}
 		}
 	}
@@ -1309,6 +1328,9 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request, user string) 
 	data := map[string]any{"Job": j, "Runs": s.withProgress(r.Context(), runs), "Coverage": s.coverageMap(r.Context())[j.ID], "Protected": nil, "ProtectedSQL": nil, "ProtectedRun": nil,
 		"Replicas": s.jobReplicas(r.Context(), j), "Active": activeRuns(runs), "RPO": rpoState(j, s.coverageMap(r.Context())[j.ID], time.Now()), "AfterJob": s.afterJob(r.Context(), j),
 		"AfterJobGone": s.afterJobGone(r.Context(), j)}
+	if v := s.jobDiskOf(r.Context(), j); v != nil {
+		data["JobDisk"] = v // #113
+	}
 	if len(j.Options.ImageExclude) > 0 {
 		a, _ := s.store.GetAgent(r.Context(), j.AgentID) // without it: shown as not connected
 		data["ExcludedDisks"] = leftOut(imageExcludeChoices(a, j.Options.ImageExclude))
@@ -1365,6 +1387,10 @@ func (s *Server) handleJobEditPage(w http.ResponseWriter, r *http.Request, user 
 	if j.Kind == JobImage && j.ImageDisk != nil && *j.ImageDisk == imaging.AllDisks {
 		a, _ := s.store.GetAgent(r.Context(), j.AgentID)
 		data["ExcludeChoices"] = imageExcludeChoices(a, j.Options.ImageExclude) // #83
+	}
+	if v := s.jobDiskOf(r.Context(), j); v != nil {
+		a, _ := s.store.GetAgent(r.Context(), j.AgentID)
+		data["JobDisk"], data["DiskChoices"] = v, diskChoices(a, v) // #113
 	}
 	s.render(w, r, "jobedit", pageData{Title: j.Name, Nav: "jobs", User: user, Data: data})
 }

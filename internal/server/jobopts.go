@@ -51,6 +51,11 @@ type JobOptions struct {
 	// by serial number, model and size, never by number (agents 0.64 and
 	// newer).
 	ImageExclude []imaging.DiskKey `json:"image_exclude,omitempty"`
+	// ImageDiskKey: the disk (and partitions) of an image job for one disk,
+	// by serial number or partition table ID, never only by its number
+	// (#113, 0.66). Jobs from before 0.66 get it from the disk their backups
+	// show (imageDiskFromHistory) at their next run.
+	ImageDiskKey *imaging.JobDisk `json:"image_disk_key,omitempty"`
 	// CrashConsistentOK: Hyper-V VMs (names or patterns) that cannot prepare
 	// a checkpoint themselves; a crash-consistent one is no warning for them.
 	CrashConsistentOK []string `json:"crash_consistent_ok,omitempty"`
@@ -200,6 +205,16 @@ func (o JobOptions) Validate() error {
 	if len(o.ImageExclude) > maxImageExclude {
 		return fmt.Errorf("leave out at most %d disks", maxImageExclude)
 	}
+	if k := o.ImageDiskKey; k != nil {
+		if len(k.Model) > 200 || len(k.Serial) > 200 || len(k.GPTDiskID) > 64 || len(k.Partitions) > 256 || strings.ContainsFunc(k.Model+k.Serial+k.GPTDiskID, unicode.IsControl) || !k.Usable() {
+			return errors.New("invalid disk of the image job")
+		}
+		for _, p := range k.Partitions {
+			if len(p.GPTID) > 64 || strings.ContainsFunc(p.GPTID, unicode.IsControl) {
+				return errors.New("invalid partition of the image job")
+			}
+		}
+	}
 	for _, k := range o.ImageExclude {
 		if len(k.Model) > 200 || len(k.Serial) > 200 || len(k.GPTDiskID) > 64 || strings.ContainsFunc(k.Model+k.Serial+k.GPTDiskID, unicode.IsControl) {
 			return errors.New("invalid disk to leave out")
@@ -257,7 +272,12 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) error {
 		return err
 	}
 	j.Kind, j.AgentID, j.TargetID, j.SourceJobID, j.VMwareHostID = old.Kind, old.AgentID, old.TargetID, old.SourceJobID, old.VMwareHostID
-	j.ImageDisk, j.ImagePartitions = old.ImageDisk, old.ImagePartitions
+	// The disk of an image job changes only by the disk choice of the edit
+	// page, which sets a new key (#113).
+	diskChanged := j.Kind == JobImage && j.Options.ImageDiskKey != nil && j.ImageDisk != nil && !sameDiskChoice(diskChoiceOf(old), diskChoiceOf(j))
+	if !diskChanged {
+		j.ImageDisk, j.ImagePartitions = old.ImageDisk, old.ImagePartitions
+	}
 	switch j.Kind {
 	case JobImage, JobCopy:
 		j.Paths, j.Excludes = old.Paths, old.Excludes
@@ -283,6 +303,9 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) error {
 		scope_grew_at=CASE WHEN $9 THEN now() ELSE scope_grew_at END,
 		last_scheduled_at=CASE WHEN schedule IS DISTINCT FROM $5 THEN now() ELSE last_scheduled_at END WHERE id=$1`,
 		j.ID, j.Name, j.Paths, j.Excludes, j.Schedule, j.Retention, j.Options, j.AgentID, scopeGrew(old, j))
+	if err == nil && diskChanged {
+		err = s.SetJobImageDisk(ctx, j.ID, *j.ImageDisk, j.ImagePartitions, j.Options.ImageDiskKey)
+	}
 	return err
 }
 
@@ -291,6 +314,8 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) error {
 // exclusion or a left-out disk taken back.
 func scopeGrew(old, cur Job) bool {
 	switch {
+	case cur.Kind == JobImage && cur.Options.ImageDiskKey != nil && !sameDiskChoice(diskChoiceOf(old), diskChoiceOf(cur)):
+		return true // another disk (#113)
 	case allSources(cur.Kind, cur.Paths) && !allSources(old.Kind, old.Paths):
 		return true
 	case !allSources(cur.Kind, cur.Paths) && len(missing(cur.Paths, old.Paths)) > 0:
@@ -428,6 +453,7 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 	o.ExcludeDisks = lines(r.FormValue("exclude_disks"))
 	// Disks left out of All disks (#83): the ticked ones of a form that
 	// offers the choice; other forms keep the job's.
+	o.ImageDiskKey = old.ImageDiskKey // changed only by the disk choice of the edit page (#113)
 	o.ImageExclude = old.ImageExclude
 	if r.FormValue("image_exclude_form") != "" {
 		o.ImageExclude = diskKeysFromForm(r.Form["image_exclude"])
@@ -556,6 +582,18 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 		j.Paths = m365FormUsers(r)
 	case JobVM:
 		j.Paths, j.Excludes = vmFormSelection(r)
+	case JobImage:
+		// Another disk for an image job of one disk (#113): chosen from the
+		// agent's disk list and named by its key from now on.
+		if d, err := strconv.Atoi(r.FormValue("image_disk_choice")); err == nil && old.ImageDisk != nil && *old.ImageDisk != imaging.AllDisks && d >= 0 {
+			parts := s.partitionSelectionNamed(r, old.AgentID, d, fmt.Sprintf("image_parts_%d", d))
+			k, err := s.store.jobDiskOfAgent(r.Context(), old.AgentID, d, parts)
+			if err != nil {
+				redirectErr(w, r, back+"/edit", err)
+				return
+			}
+			j.ImageDisk, j.ImagePartitions, j.Options.ImageDiskKey = &d, parts, k
+		}
 	}
 	// With four-eyes approval the settings that weaken the job (a shorter
 	// retention, a schedule that runs less, fewer sources, more excludes)

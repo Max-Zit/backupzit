@@ -243,3 +243,12 @@
   {{range .}}<label class="check"><input type="checkbox" name="image_exclude" value="{{.Value}}" {{if .Left}}checked{{end}} {{if not .Usable}}disabled{{end}}> {{if ge .Number 0}}{{T "Disk %d" .Number}}: {{end}}{{template "diskkey" .Key}}{{if .System}} <small>({{T "system disk"}})</small>{{end}}{{if lt .Number 0}} <small class="muted">({{T "not connected now"}})</small>{{end}}{{if not .Usable}} <small class="muted">{{T "cannot be left out: no serial number and no disk ID"}}</small>{{end}}</label>
   {{end}}
 </fieldset>{{end}}
+{{define "job_image_disk"}}<fieldset class="sched">
+  <legend>{{T "Disk"}}</legend>
+  <p class="muted small">{{T "The job recognizes its disk by serial number, model and size (a disk without a serial number by its disk ID), not by disk number, which can change after a restart or when disks are added or removed. When the disk is not connected, nothing is backed up instead of another disk."}}</p>
+  {{with .JobDisk}}<label class="check"><input type="radio" name="image_disk_choice" value="keep" checked> {{if .Key}}{{T "Keep:"}} {{template "diskkey" .Key}}{{if ge .Number 0}} <small>({{T "disk %d now" .Number}})</small>{{else}} <small class="muted">({{T "not connected now"}})</small>{{end}}{{else}}{{T "Keep as it is"}}{{end}}</label>
+  {{with .Problem}}<p class="error-text small">{{.}}</p>{{end}}{{end}}
+  {{range .DiskChoices}}{{$n := .Number}}<div class="disk"><label class="check"><input type="radio" name="image_disk_choice" value="{{.Number}}"> {{T "Disk %d" .Number}}: {{template "diskkey" .Key}}{{if .System}} <small>({{T "system disk"}})</small>{{end}}{{with .Bus}} <small>({{.}})</small>{{end}}</label>
+    <div class="parts">{{range .Parts}}<label class="check"><input type="checkbox" name="image_parts_{{$n}}" value="{{.Number}}" {{if .Checked}}checked{{end}}> {{.Text}}</label>{{end}}</div></div>
+  {{else}}<p class="muted">{{T "The agent has not reported its disks yet."}}</p>{{end}}
+</fieldset>{{end}}

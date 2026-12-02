@@ -319,12 +319,19 @@ type Run struct {
 	// ImageExclude: the disks All disks leaves out (agents 0.64 and newer;
 	// the console sends none to older ones).
 	ImageExclude []DiskKey `json:"image_exclude,omitempty"`
+	// ImageDiskKey names the disk and partitions of a one-disk job by serial
+	// number or partition table ID (#113, agents 0.66 and newer): the agent
+	// backs up the disk it names, never just the disk with number ImageDisk.
+	ImageDiskKey *JobDisk `json:"image_disk_key,omitempty"`
 
 	// Image restore: disk to overwrite, and which disk image of the backup
 	// to write (index into the snapshot's images; 0 for single-disk backups).
 	TargetDisk  int  `json:"target_disk,omitempty"`
 	ImageIndex  int  `json:"image_index,omitempty"`
 	KeepOffline bool `json:"keep_offline,omitempty"`
+	// TargetIdentity is the target disk as the user chose it (agents 0.66
+	// and newer): nothing is written when disk TargetDisk is another disk now.
+	TargetIdentity *DiskIdentity `json:"target_identity,omitempty"`
 	// NewHardware prepares the restored Windows for different hardware;
 	// DriverPath lists extra driver folders (separated by ;).
 	NewHardware bool   `json:"new_hardware,omitempty"`
@@ -744,4 +751,34 @@ type BootCheck struct {
 	VMID  int    `json:"vmid,omitempty"` // only this VM; 0: every VM of the backup
 	Kind  string `json:"kind"`           // service | file | port | command
 	Value string `json:"value"`
+}
+
+// JobDisk names the disk of a one-disk image job and its partitions
+// (imaging.JobDisk, #113).
+type JobDisk struct {
+	Model        string         `json:"model,omitempty"`
+	Serial       string         `json:"serial,omitempty"`
+	Size         uint64         `json:"size"`
+	GPTDiskID    string         `json:"gpt_disk_id,omitempty"`
+	MBRSignature uint32         `json:"mbr_signature,omitempty"`
+	Partitions   []JobPartition `json:"partitions,omitempty"`
+}
+
+// JobPartition names a partition of a JobDisk (imaging.JobPartition).
+type JobPartition struct {
+	GPTID  string `json:"gpt_id,omitempty"`
+	Offset uint64 `json:"offset,omitempty"`
+}
+
+// DiskIdentity is a disk as the user chose it for a restore
+// (imaging.DiskIdentity, which it converts to).
+type DiskIdentity struct {
+	Size         uint64 `json:"size"`
+	SectorSize   uint32 `json:"sector_size"`
+	Model        string `json:"model,omitempty"`
+	Serial       string `json:"serial,omitempty"`
+	Bus          string `json:"bus,omitempty"`
+	Style        string `json:"style"`
+	GPTDiskID    string `json:"gpt_disk_id,omitempty"`
+	MBRSignature uint32 `json:"mbr_signature,omitempty"`
 }
