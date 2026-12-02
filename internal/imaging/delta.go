@@ -161,7 +161,7 @@ func deltaStart(f io.ReaderAt, w partitionWrite, ids []repo.ID, d *deltaRun, st 
 		if !c.full {
 			continue // cut by a shrink: always written, and not counted
 		}
-		if _, err := f.ReadAt(buf[:c.n], int64(w.Offset+c.rel)); err != nil {
+		if _, err := f.ReadAt(buf[:c.n], int64(w.Offset+c.rel)); err != nil { // #nosec G115 -- disk offsets are within range
 			done += c.n // unreadable target block: it is written
 			if d.scanned != nil {
 				d.scanned(done, plan)
@@ -201,7 +201,7 @@ func deltaProbe(f io.ReaderAt, w partitionWrite, ids []repo.ID, cand []deltaCand
 	matches, samples := 0, 0
 	for i := 0; i < len(full); i += step {
 		c := full[i]
-		if _, err := f.ReadAt(buf[:c.n], int64(w.Offset+c.rel)); err != nil {
+		if _, err := f.ReadAt(buf[:c.n], int64(w.Offset+c.rel)); err != nil { // #nosec G115 -- disk offsets are within range
 			continue
 		}
 		samples++
