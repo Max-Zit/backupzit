@@ -60,7 +60,7 @@ func transientS3(ctx context.Context, err error) bool {
 		return false
 	}
 	if errors.Is(err, errShortRead) || errors.Is(err, errShortStored) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) ||
-		errors.Is(err, syscall.EPIPE) || errors.Is(err, context.DeadlineExceeded) {
+		connDropped(err) || errors.Is(err, syscall.EPIPE) || errors.Is(err, context.DeadlineExceeded) {
 		return true
 	}
 	var ne net.Error
@@ -79,7 +79,9 @@ func transientS3(ctx context.Context, err error) bool {
 		return true
 	}
 	msg := err.Error()
-	for _, s := range []string{"timeout awaiting response headers", "connection reset", "broken pipe", "TLS handshake timeout", "unexpected EOF", "server closed idle connection", "did not respond in time"} {
+	for _, s := range []string{"timeout awaiting response headers", "connection reset", "broken pipe",
+		// Windows (#120): WSAECONNRESET and WSAECONNABORTED.
+		"forcibly closed by the remote host", "established connection was aborted", "TLS handshake timeout", "unexpected EOF", "server closed idle connection", "did not respond in time"} {
 		if strings.Contains(msg, s) {
 			return true
 		}

@@ -132,3 +132,18 @@ func TestTransientS3(t *testing.T) {
 		t.Error("retrying after the caller cancelled")
 	}
 }
+
+// #120: the Windows texts of a dropped connection are transient on every
+// platform (an error may arrive as text only, e.g. relayed by the repository
+// server).
+func TestTransientS3WindowsResetText(t *testing.T) {
+	ctx := context.Background()
+	for _, msg := range []string{
+		"read tcp 10.0.0.5:63115->10.0.0.9:443: wsarecv: An existing connection was forcibly closed by the remote host.",
+		"write tcp 10.0.0.5:63115->10.0.0.9:443: wsasend: An established connection was aborted by the software in your host machine.",
+	} {
+		if !transientS3(ctx, errors.New(msg)) {
+			t.Errorf("not transient: %s", msg)
+		}
+	}
+}
