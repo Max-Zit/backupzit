@@ -23,6 +23,7 @@ func cmdPartitionRestore(ctx context.Context, args []string) error {
 	offset := fs.String("offset", "", "into free space: where the partition starts (e.g. 120G; default: the first space that fits)")
 	size := fs.String("size", "", "size of the partition (default: that of the replaced partition, or of the image partition)")
 	verify := fs.Bool("verify", false, "read and check every block of the partition before writing")
+	delta := fs.String("delta", "auto", "write only blocks the target disk does not already hold: auto (probe the target first), on or off")
 	confirm := fs.Bool("yes-overwrite", false, "confirm that the replaced partition is overwritten")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: backupzit-agent partition-restore --partition N --target-disk D [--replace P | --offset X] [--size S] <snapshot-id|latest>")
@@ -70,6 +71,11 @@ func cmdPartitionRestore(ctx context.Context, args []string) error {
 	}
 	job := recovery.Job{Snapshot: sn, Image: idx, Into: into, TargetDisk: *target, Verify: *verify,
 		Protect: append([]string{rf.location}, recovery.BootMediumPaths()...)}
+	if dm, err := imaging.ParseDeltaMode(*delta); err != nil {
+		return err
+	} else {
+		job.Delta = dm
+	}
 	for _, d := range disks {
 		if d.Number == *target {
 			id := d.Identity()
@@ -82,10 +88,13 @@ func cmdPartitionRestore(ctx context.Context, args []string) error {
 	fmt.Printf("restoring partition %d of image %s to disk %d\n", *part, sn.ID.Short(), *target)
 	written := progressPrinter("written")
 	verified := progressPrinter("verified")
+	scanned := progressPrinter("scanned")
 	res, err := recovery.Run(ctx, &recovery.Session{Repo: r}, job, func(phase string, done, total uint64) {
 		switch phase {
 		case "verify":
 			verified(done, total)
+		case "scan":
+			scanned(done, total)
 		case "write":
 			written(done, total)
 		}
@@ -94,6 +103,9 @@ func cmdPartitionRestore(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Printf("restored, %s written in %s\n", humanBytes(res.Restore.BytesWritten), res.Restore.Duration.Round(time.Second))
+	if res.Restore.Delta {
+		fmt.Printf("  delta: %s of %s read on the target were already identical\n", humanBytes(res.Restore.BytesEqual), humanBytes(res.Restore.BytesScanned))
+	}
 	for _, w := range res.Warnings {
 		fmt.Println("  warning:", w)
 	}

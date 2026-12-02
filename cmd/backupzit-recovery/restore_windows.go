@@ -86,6 +86,7 @@ type wizard struct {
 	newHW      *walk.CheckBox
 	driverDir  *walk.LineEdit
 	verify     *walk.CheckBox
+	delta      *walk.CheckBox
 	keepOff    *walk.CheckBox
 	sameDiskHt *walk.TextLabel
 	// sourceHereHt warns when the backed up disk is in this computer next
@@ -247,6 +248,8 @@ func runRestoreWizard(owner walk.Form) {
 							}},
 						}},
 						dcl.CheckBox{Alignment: dcl.AlignHNearVCenter, AssignTo: &w.verify, Text: t("Backup vorher vollständig lesen und prüfen (dauert etwa so lang wie die Wiederherstellung)", "Read and check the whole backup first (takes about as long as the restore)")},
+						dcl.CheckBox{Alignment: dcl.AlignHNearVCenter, AssignTo: &w.delta, Checked: true,
+							Text: t("Nur abweichende Blöcke schreiben (Zieldisk vorher lesen und abgleichen)", "Write only blocks that differ (read and compare the target disk first)")},
 						dcl.TextLabel{AssignTo: &w.sameDiskHt, TextColor: colWarn, Visible: false, MinSize: dcl.Size{Width: wrapWidth},
 							Text: t("Die Zieldisk sieht aus wie die gesicherte Disk. Prüfen Sie das Backup vorher: ist es beschädigt, wäre sonst beides verloren.",
 								"The target disk looks like the backed up disk. Check the backup first: if it is damaged, both would be lost.")},
@@ -1081,6 +1084,9 @@ func (w *wizard) job() recovery.Job {
 	id := td.Identity()
 	j := recovery.Job{Snapshot: sn, Image: w.imageList.CurrentIndex(), TargetDisk: td.Number, TargetID: &id, Protect: w.protectPaths,
 		NewHardware: w.newHW.Checked(), KeepOffline: w.keepOff.Checked(), Verify: w.verify.Checked()}
+	if w.delta.Checked() {
+		j.Delta = imaging.DeltaAuto
+	}
 	if d := strings.TrimSpace(w.driverDir.Text()); d != "" {
 		j.DriverDirs = []string{d}
 	}
@@ -1166,6 +1172,9 @@ func (w *wizard) checkOptions() error {
 	if j.Verify {
 		b.WriteString(t("Backup vorher prüfen: ja\r\n", "Check the backup first: yes\r\n"))
 	}
+	if j.Delta != imaging.DeltaOff {
+		b.WriteString(t("Nur abweichende Blöcke schreiben: ja\r\n", "Write only blocks that differ: yes\r\n"))
+	}
 	if w.sourceDisk >= 0 && !j.KeepOffline {
 		b.WriteString("\r\n" + sourceDiskText(w.sourceDisk) + "\r\n")
 	}
@@ -1201,6 +1210,8 @@ func (w *wizard) start() error {
 			switch phase {
 			case "verify":
 				name = t("Backup wird geprüft", "Checking the backup")
+			case "scan":
+				name = t("Zieldisk wird gelesen", "Reading the target disk")
 			case "write":
 				name = t("Daten werden geschrieben", "Writing data")
 			case "hardware":

@@ -90,7 +90,7 @@ func RestorePartition(ctx context.Context, r *repo.Repository, sn *repo.Snapshot
 		if opts.Progress != nil {
 			opts.Progress(st.BytesWritten, w.Src.StoredBytes)
 		}
-	})
+	}, &deltaRun{mode: opts.Delta, scanned: opts.Scan})
 	if err != nil {
 		return st, err
 	}

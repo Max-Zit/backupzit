@@ -35,6 +35,14 @@ type RestoreOptions struct {
 	Image int
 	// Progress is called with bytes written and total bytes to write.
 	Progress func(done, total uint64)
+	// Delta reads the target disk first and skips the blocks that already
+	// hold the content of the image: DeltaAuto probes and skips when it
+	// pays off, DeltaOn always. The default ("" / DeltaOff) writes every
+	// stored block.
+	Delta DeltaMode
+	// Scan is called with the bytes the delta scan read from the target
+	// disk and the bytes to scan, before the writes.
+	Scan func(done, total uint64)
 	// KeepOffline leaves the target disk offline afterwards. Use it when
 	// the source disk is attached to the same machine: Windows would
 	// otherwise assign new disk and partition IDs to resolve the duplicate
@@ -57,6 +65,13 @@ type RestoreStats struct {
 	Partitions   int
 	BytesWritten uint64
 	Duration     time.Duration
+	// Delta is set when the restore read the target disk and left blocks
+	// that already held the content of the image unwritten.
+	Delta bool `json:"delta,omitempty"`
+	// BytesScanned was read from the target disk by the delta scan.
+	BytesScanned uint64 `json:"delta_scanned,omitempty"`
+	// BytesEqual were not written: the target disk already held them.
+	BytesEqual uint64 `json:"delta_equal,omitempty"`
 	// Moved is set when partitions changed place or size: the boot files
 	// need rebuilding (BCD on MBR disks refers to partition offsets).
 	Moved bool `json:"moved,omitempty"`

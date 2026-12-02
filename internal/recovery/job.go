@@ -47,6 +47,10 @@ type Job struct {
 	// Verify reads every block that will be written before the target
 	// disk is touched.
 	Verify bool
+	// Delta reads the target disk first and skips the blocks that already
+	// hold the content of the image (imaging.DeltaAuto, DeltaOn); a
+	// restore without it (DeltaOff) writes everything.
+	Delta imaging.DeltaMode
 }
 
 // PartitionTarget says where a partition restore writes: over partition
@@ -186,7 +190,7 @@ func (j Job) Check(disks []imaging.Disk, protected map[int]string) error {
 
 func (j Job) partitionOptions() imaging.PartitionRestoreOptions {
 	return imaging.PartitionRestoreOptions{Image: j.Image, Partition: j.Into.Partition, TargetDisk: j.TargetDisk,
-		Replace: j.Into.Replace, Offset: j.Into.Offset, Length: j.Into.Length}
+		Replace: j.Into.Replace, Offset: j.Into.Offset, Length: j.Into.Length, Delta: j.Delta}
 }
 
 // restoredPartitions returns the numbers of the partitions the job
@@ -447,14 +451,16 @@ func Run(ctx context.Context, s *Session, j Job, progress Progress, log *Logger)
 		log.Printf("snapshot verified")
 	}
 	res := &Result{}
-	var p func(done, total uint64)
+	var p, scan func(done, total uint64)
 	if progress != nil {
 		p = func(done, total uint64) { progress("write", done, total) }
+		scan = func(done, total uint64) { progress("scan", done, total) }
 	}
 	var st *imaging.RestoreStats
 	if j.Into != nil {
 		po := j.partitionOptions()
 		po.Progress = p
+		po.Scan = scan
 		po.Identity = j.TargetID
 		st, err = imaging.RestorePartition(ctx, s.Repo, j.Snapshot, po)
 		if st != nil && st.NewPartitionID != "" {
@@ -463,6 +469,7 @@ func Run(ctx context.Context, s *Session, j Job, progress Progress, log *Logger)
 	} else {
 		st, err = imaging.Restore(ctx, s.Repo, j.Snapshot, imaging.RestoreOptions{
 			Image: j.Image, TargetDisk: j.TargetDisk, KeepOffline: j.KeepOffline, Partitions: j.Partitions, Layout: j.Layout, Progress: p,
+			Scan: scan, Delta: j.Delta,
 			Identity: j.TargetID,
 		})
 	}
@@ -470,6 +477,9 @@ func Run(ctx context.Context, s *Session, j Job, progress Progress, log *Logger)
 	if err != nil {
 		log.Printf("image restore failed: %v", err)
 		return res, err
+	}
+	if st.Delta {
+		log.Printf("delta restore: %d of %d bytes on the target were already identical", st.BytesEqual, st.BytesScanned)
 	}
 	log.Printf("wrote %d partitions, %d bytes in %s", st.Partitions, st.BytesWritten, st.Duration.Round(time.Second))
 	logf := func(s string) { log.Printf("%s", s) }

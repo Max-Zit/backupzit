@@ -171,6 +171,9 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 			total += w.Src.StoredBytes
 		}
 	}
+	// The delta scan reads the target disk before its blocks are written;
+	// its progress goes to opts.Scan, partition by partition.
+	delta := &deltaRun{mode: opts.Delta, scanned: opts.Scan}
 	st := &RestoreStats{NeedMBRCode: style == StyleMBR && img.Style != StyleMBR}
 	table := target.Identity().WithTable(style, diskID, sig)
 	st.Table = &table
@@ -188,7 +191,7 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 			if opts.Progress != nil {
 				opts.Progress(done, total)
 			}
-		})
+		}, delta)
 		if err != nil {
 			return st, err
 		}
@@ -257,8 +260,10 @@ func planShrink(ctx context.Context, r *repo.Repository, w partitionWrite) (*ntf
 
 // writePartition writes the stored blocks of one partition to its place
 // on the disk, shrinks its file system (sp, if set) and fixes the boot
-// sector of a moved partition. written is called with each block's size.
-func writePartition(ctx context.Context, r *repo.Repository, f *os.File, w partitionWrite, ids []repo.ID, sp *ntfsresize.Plan, sectorSize uint32, st *RestoreStats, written func(uint64)) error {
+// sector of a moved partition. delta (may be nil) reads the target first
+// and skips the blocks it already holds. written is called with each
+// block's size.
+func writePartition(ctx context.Context, r *repo.Repository, f *os.File, w partitionWrite, ids []repo.ID, sp *ntfsresize.Plan, sectorSize uint32, st *RestoreStats, written func(uint64), delta *deltaRun) error {
 	p := w.Src
 	if ids == nil {
 		var err error
@@ -266,6 +271,9 @@ func writePartition(ctx context.Context, r *repo.Repository, f *os.File, w parti
 			return fmt.Errorf("partition %d: %w", p.Number, err)
 		}
 	}
+	// The target is scanned before the first load from the repository:
+	// what it already holds costs neither a read nor a write then.
+	skip := deltaStart(f, w, ids, delta, st)
 	// Every block goes through the partition's bounds: image metadata
 	// cannot make a write leave [Offset, Offset+Length).
 	part := &sectionWriter{f: f, base: w.Offset, size: w.Length}
@@ -273,7 +281,7 @@ func writePartition(ctx context.Context, r *repo.Repository, f *os.File, w parti
 	// disks (#65); only blocks that are written are read ahead.
 	ra := r.ReadAhead(ctx, ids, func(b int) bool {
 		_, ok := w.blockRel(b)
-		return ok && !ids[b].IsNull()
+		return ok && !ids[b].IsNull() && (skip == nil || !skip.equal[b])
 	})
 	defer ra.Close()
 	for b, id := range ids {
@@ -285,6 +293,12 @@ func writePartition(ctx context.Context, r *repo.Repository, f *os.File, w parti
 		}
 		rel, ok := w.blockRel(b)
 		if !ok {
+			continue
+		}
+		if skip != nil && skip.equal[b] {
+			// The target disk already holds this block: done, as far as the
+			// progress goes (it would otherwise stop short of the total).
+			written(skip.size[b])
 			continue
 		}
 		data, err := ra.Get(b)
