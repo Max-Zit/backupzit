@@ -330,6 +330,11 @@ func (r *Repository) Stats() WriteStats {
 // distant provider has thousands of them).
 const indexReaders = 8
 
+// indexPrefetch is how many names the listing hands to the readers ahead of
+// them: enough that a reader finishing never waits for the producer, small
+// enough that a failing load does not work through a long queue first.
+const indexPrefetch = 64
+
 func (r *Repository) loadIndex(ctx context.Context, progress func(done, total int)) error {
 	names, err := r.be.List(ctx, "index")
 	if err != nil {
@@ -341,7 +346,7 @@ func (r *Repository) loadIndex(ctx context.Context, progress func(done, total in
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	jobs := make(chan string)
+	jobs := make(chan string, indexPrefetch)
 	var (
 		mu       sync.Mutex
 		firstErr error
