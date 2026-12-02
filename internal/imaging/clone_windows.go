@@ -180,10 +180,10 @@ func cloneProbeShare(src, tgt io.ReaderAt, w partitionWrite, cand []deltaCandida
 	matches, samples := 0, 0
 	for i := 0; i < len(full); i += step {
 		c := full[i]
-		if _, err := src.ReadAt(bs[:c.n], int64(w.Src.Offset+c.rel)); err != nil {
+		if _, err := src.ReadAt(bs[:c.n], int64(w.Src.Offset+c.rel)); err != nil { // #nosec G115 -- disk offsets and sizes fit int64
 			continue
 		}
-		if _, err := tgt.ReadAt(bt[:c.n], int64(w.Offset+c.rel)); err != nil {
+		if _, err := tgt.ReadAt(bt[:c.n], int64(w.Offset+c.rel)); err != nil { // #nosec G115 -- disk offsets and sizes fit int64
 			continue
 		}
 		samples++
@@ -218,11 +218,11 @@ func writeClonedPartition(ctx context.Context, src, f *os.File, w partitionWrite
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if _, err := src.ReadAt(bs[:c.n], int64(p.Offset+c.rel)); err != nil {
+		if _, err := src.ReadAt(bs[:c.n], int64(p.Offset+c.rel)); err != nil { // #nosec G115 -- disk offsets and sizes fit int64
 			return fmt.Errorf("partition %d block %d: read: %w", p.Number, c.b, err)
 		}
 		if delta {
-			if _, err := f.ReadAt(bt[:c.n], int64(w.Offset+c.rel)); err == nil && string(bs[:c.n]) == string(bt[:c.n]) {
+			if _, err := f.ReadAt(bt[:c.n], int64(w.Offset+c.rel)); err == nil && string(bs[:c.n]) == string(bt[:c.n]) { // #nosec G115 -- disk offsets and sizes fit int64
 				st.BytesScanned += c.n
 				st.BytesEqual += c.n
 				written(c.n)
@@ -230,7 +230,7 @@ func writeClonedPartition(ctx context.Context, src, f *os.File, w partitionWrite
 			}
 			st.BytesScanned += c.n
 		}
-		if _, err := part.WriteAt(bs[:c.n], int64(c.rel)); err != nil {
+		if _, err := part.WriteAt(bs[:c.n], int64(c.rel)); err != nil { // #nosec G115 -- disk offsets and sizes fit int64
 			return fmt.Errorf("partition %d block %d: write: %w", p.Number, c.b, err)
 		}
 		st.BytesWritten += c.n
