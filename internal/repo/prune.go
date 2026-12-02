@@ -28,6 +28,10 @@ type PruneOptions struct {
 	// Without are snapshots a DryRun counts as removed: what removing them
 	// and pruning would free (the command line's snapshot remove, #98).
 	Without []ID
+	// NoRepack keeps packs that are only partly used as they are: only packs
+	// no backup uses are deleted. Quicker and nothing is rewritten, but the
+	// unused space inside those packs stays.
+	NoRepack bool
 }
 
 // PruneStats summarises a prune run.
@@ -39,6 +43,13 @@ type PruneStats struct {
 	BlobsRepacked  int    `json:"blobs_repacked"`
 	BytesFreed     uint64 `json:"bytes_freed"`
 	BytesRemaining uint64 `json:"bytes_remaining"`
+	// PacksUnindexed were in no index (a backup that stopped before writing
+	// one); their size is in BytesUnindexed and in BytesFreed.
+	PacksUnindexed int    `json:"packs_unindexed,omitempty"`
+	BytesUnindexed uint64 `json:"bytes_unindexed,omitempty"`
+	// With NoRepack: the partly used packs kept and the unused bytes in them.
+	PacksPartlyUsed int    `json:"packs_partly_used,omitempty"`
+	BytesUnusedKept uint64 `json:"bytes_unused_kept,omitempty"`
 	// PacksSkipped packs could not be read for repacking (after the
 	// backend's retries); they stay as they are, the next prune tries
 	// again. SkipReason is the first error.
@@ -353,15 +364,24 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 			}
 		}
 		switch {
-		case pi == nil || pi.usedBytes == 0:
-			deletePacks = append(deletePacks, p) // unreferenced or fully unused
-			if pi != nil {
-				st.BytesFreed += pi.totalBytes
-			} else if size, err := r.be.Size(ctx, packName(p)); err == nil && size > 0 {
+		case pi == nil:
+			deletePacks = append(deletePacks, p) // in no index
+			st.PacksUnindexed++
+			if size, err := r.be.Size(ctx, packName(p)); err == nil && size > 0 {
 				// Not in the index (a backup that failed on a full storage
 				// leaves many, #98): its size comes from the storage.
+				st.BytesUnindexed += uint64(size)
 				st.BytesFreed += uint64(size)
 			}
+		case pi.usedBytes == 0:
+			deletePacks = append(deletePacks, p) // fully unused
+			st.BytesFreed += pi.totalBytes
+		case float64(pi.totalBytes-pi.usedBytes)/float64(pi.totalBytes) >= opts.RepackUnusedRatio && opts.NoRepack:
+			// Delete only: the used data inside this pack stays where it is.
+			keep = append(keep, indexPack{ID: p, Blobs: pi.blobs})
+			st.BytesRemaining += pi.totalBytes
+			st.PacksPartlyUsed++
+			st.BytesUnusedKept += pi.totalBytes - pi.usedBytes
 		case float64(pi.totalBytes-pi.usedBytes)/float64(pi.totalBytes) >= opts.RepackUnusedRatio:
 			repack = append(repack, p)
 		default:
