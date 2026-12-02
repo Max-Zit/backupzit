@@ -131,12 +131,16 @@ func hashCode(c string) string {
 	return hex.EncodeToString(h[:])
 }
 
+// newRecoveryCodes returns ten codes with 80 bits of entropy each
+// (10 bytes, 16 base32 characters). A database dump must not make unused
+// codes guessable offline: the login guard throttles online attempts, but
+// it does not reach into a stolen copy of the database.
 func newRecoveryCodes() (plain, hashed []string) {
 	for i := 0; i < 10; i++ {
-		b := make([]byte, 5)
+		b := make([]byte, 10)
 		rand.Read(b)
-		c := strings.ToUpper(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)) // 8 chars
-		plain = append(plain, c[:4]+"-"+c[4:])
+		c := strings.ToUpper(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)) // 16 chars
+		plain = append(plain, c[:4]+"-"+c[4:8]+"-"+c[8:12]+"-"+c[12:])
 		hashed = append(hashed, hashCode(c))
 	}
 	return
