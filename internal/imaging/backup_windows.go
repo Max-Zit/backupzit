@@ -17,9 +17,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// BlockSize is the unit of image deduplication.
-const BlockSize = 1 << 20
-
 // BackupOptions configure an image backup.
 type BackupOptions struct {
 	Disk int
