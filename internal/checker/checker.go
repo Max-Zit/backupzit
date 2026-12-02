@@ -102,6 +102,21 @@ func tries(ctx context.Context, pause time.Duration, read func() error) error {
 	return repo.Tries(ctx, pause, read)
 }
 
+// headerWorkers is how many pack headers are read at once. A header is
+// two small ranged reads, so latency dominates everywhere but on a local
+// disk: object stores are read like the index load (indexReaders), SMB,
+// SFTP and local disks like restores read ahead (ReadConcurrency).
+func headerWorkers(r *repo.Repository) int {
+	switch {
+	case r.Concurrency() > 1:
+		return 8
+	case r.ReadConcurrency() > 1:
+		return min(r.ReadConcurrency(), 8)
+	default:
+		return 1
+	}
+}
+
 // Run checks r.
 func Run(ctx context.Context, r *repo.Repository, opts Options) (*Result, error) {
 	res := &Result{}
@@ -183,41 +198,83 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*Result, error)
 		}
 	}
 
-	// 2. Pack headers must match the index.
-	var hs streak
+	// 2. Pack headers must match the index. A header is two small ranged
+	// reads, so latency dominates: on storage that answers several reads
+	// at once the packs are read in parallel, like the index load above
+	// and the data read below (#71-class latency on distant storage).
+	packs := make([]repo.ID, 0, len(indexed))
 	for p := range indexed {
-		if !present[p] {
-			continue
+		if present[p] {
+			packs = append(packs, p)
 		}
-		var blobs []repo.PackedBlob
-		var err error
-		if opts.ReadData {
-			// The whole pack is read (with retries) below anyway.
-			blobs, err = r.ReadPackHeader(ctx, p)
-		} else {
-			err = tries(ctx, opts.RetryPause, func() (err error) {
-				blobs, err = r.ReadPackHeader(ctx, p)
-				return err
-			})
+	}
+	type header struct {
+		blobs []repo.PackedBlob
+		err   error
+	}
+	out := make([]header, len(packs))
+	jobs := make(chan int)
+	var (
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		down bool
+		hs   streak
+	)
+	hctx, stop := context.WithCancel(ctx)
+	defer stop()
+	for w := 0; w < min(headerWorkers(r), max(len(packs), 1)); w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				var blobs []repo.PackedBlob
+				var err error
+				if opts.ReadData {
+					// The whole pack is read (with retries) below anyway.
+					blobs, err = r.ReadPackHeader(hctx, packs[i])
+				} else {
+					err = tries(hctx, opts.RetryPause, func() (err error) {
+						blobs, err = r.ReadPackHeader(hctx, packs[i])
+						return err
+					})
+				}
+				out[i] = header{blobs, err}
+				if hctx.Err() == nil && hs.add(err) {
+					mu.Lock()
+					down = true
+					mu.Unlock()
+					stop()
+				}
+			}
+		}()
+	}
+	for i := range packs {
+		if hctx.Err() != nil {
+			break
 		}
-		if ctx.Err() != nil {
-			return res, ctx.Err()
-		}
-		if hs.add(err) {
-			return res, hs.err()
-		}
-		if err != nil {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
+	if down {
+		return res, hs.err()
+	}
+	for i, h := range out {
+		if h.err != nil {
 			// With ReadData the whole pack is read below, which tells a
 			// damaged pack from one that only does not arrive here.
 			if !opts.ReadData {
-				errf("%v", err) // names the pack
+				errf("%v", h.err) // names the pack
 			}
 			continue
 		}
-		for _, b := range blobs {
+		for _, b := range h.blobs {
 			loc, ok := r.Index().Lookup(repo.BlobHandle{Type: b.Type, ID: b.ID})
-			if ok && loc.Pack == p && (loc.Offset != b.Offset || loc.Length != b.Length) {
-				errf("pack %s: blob %s location differs between header and index", p.Short(), b.ID.Short())
+			if ok && loc.Pack == packs[i] && (loc.Offset != b.Offset || loc.Length != b.Length) {
+				errf("pack %s: blob %s location differs between header and index", packs[i].Short(), b.ID.Short())
 			}
 		}
 	}
