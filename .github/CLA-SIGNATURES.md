@@ -10,3 +10,4 @@ One line per person, in this exact form (the check reads the GitHub user name be
 `stefanzeljkic` | 1.0 | 2026-12-01 | maintainer
 `Ermo75` | 1.0 | 2026-12-01 | https://github.com/Max-Zit/backupzit/issues/114#issuecomment-7326927539
 `gtawelt` | 1.0 | 2026-12-01 | https://github.com/Max-Zit/backupzit/issues/114#issuecomment-7329197853
+`cedric-marcoux` | 1.0 | 2026-12-02 | https://github.com/Max-Zit/backupzit/issues/114#issuecomment-7341588284
