@@ -296,7 +296,7 @@ func (l *limiter) measured(prefix string, used func(string) (int64, error)) (int
 
 // humanBytes formats a size the way all BackupZit texts do (units.Bytes);
 // quota and daily limits are never negative.
-func humanBytes(n int64) string { return units.Bytes(uint64(n), false) }
+func humanBytes(n int64) string { return units.Bytes(uint64(n), false) } // #nosec G115 -- quota and daily limits are not negative
 
 // ParseSize reads a size such as 500G, 2T, 750M or a plain number of bytes
 // (binary units: 1G = 1024^3 bytes).
