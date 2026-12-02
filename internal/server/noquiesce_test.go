@@ -11,7 +11,7 @@ import (
 
 	"github.com/max-zit/backupzit/internal/agent"
 	"github.com/max-zit/backupzit/internal/api"
-	"github.com/max-zit/backupzit/internal/pve"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/server"
 )
 
@@ -48,7 +48,7 @@ func TestVMwareNoQuiesce(t *testing.T) {
 		return pr.Run
 	}
 	poll("0.57.0")
-	inv, _ := json.Marshal(pve.Inventory{Platform: "vmware", Node: "esx1", Version: "ESXi 6.7.0", Guests: []pve.Guest{
+	inv, _ := json.Marshal(hypinv.Inventory{Platform: "vmware", Node: "esx1", Version: "ESXi 6.7.0", Guests: []hypinv.Guest{
 		{VMID: 10, ID: "50211111-2222-3333-4444-555555555555", Name: "SRV-DC1", Node: "esx1"},
 	}})
 	hostID, err := e.store.CreateVMwareHost(ctx, server.VMwareHost{Name: "esx1", Address: "esx1.example", Username: "root", Password: "x",

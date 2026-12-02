@@ -106,7 +106,7 @@ type PollRequest struct {
 	// Disks is the disk inventory (JSON array of imaging.Disk). Agents send
 	// it on start and periodically; nil means "unchanged / not included".
 	Disks json.RawMessage `json:"disks,omitempty"`
-	// Hypervisor is the Proxmox VE inventory (JSON pve.Inventory) of an agent
+	// Hypervisor is the Proxmox VE inventory (JSON hypinv.Inventory) of an agent
 	// on a Proxmox node, sent like Disks.
 	Hypervisor json.RawMessage `json:"hypervisor,omitempty"`
 	// Leftovers is the agent's list (JSON array of leftover.Item) of what
@@ -738,7 +738,7 @@ type AgentLog struct {
 // the host. The console pins Thumbprint and SSHHostKey the first time and
 // stores the VM list.
 type VMwareProbe struct {
-	// Inventory is the VM list (JSON pve.Inventory).
+	// Inventory is the VM list (JSON hypinv.Inventory).
 	Inventory  json.RawMessage `json:"inventory"`
 	Version    string          `json:"version"`
 	VCenter    bool            `json:"vcenter,omitempty"`
@@ -749,7 +749,7 @@ type VMwareProbe struct {
 	SSHHostKey string          `json:"ssh_host_key,omitempty"`
 }
 
-// BootCheck is a check inside a boot-tested VM (pve.Check).
+// BootCheck is a check inside a boot-tested VM (hypinv.Check).
 type BootCheck struct {
 	VMID  int    `json:"vmid,omitempty"` // only this VM; 0: every VM of the backup
 	Kind  string `json:"kind"`           // service | file | port | command

@@ -13,8 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/imaging"
-	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/repo"
 )
 
@@ -497,11 +497,11 @@ func (s *Server) handleGroupEditPage(w http.ResponseWriter, r *http.Request, use
 // clusterGuests are the VMs offered on the edit page of a cluster job: the
 // clustered VMs of its cluster, and the chosen ones no node reports now
 // (so saving keeps them).
-func clusterGuests(g JobGroup, agents []Agent) []pve.Guest {
+func clusterGuests(g JobGroup, agents []Agent) []hypinv.Guest {
 	if g.Kind != JobVM {
 		return nil
 	}
-	var gs []pve.Guest
+	var gs []hypinv.Guest
 	for _, c := range hvClusters(agents) {
 		if strings.EqualFold(c.Name, g.Options.HVCluster) {
 			gs = c.Guests
@@ -509,10 +509,10 @@ func clusterGuests(g JobGroup, agents []Agent) []pve.Guest {
 	}
 	for _, p := range g.Paths {
 		n, err := strconv.Atoi(p)
-		if err != nil || slices.ContainsFunc(gs, func(x pve.Guest) bool { return x.VMID == n }) {
+		if err != nil || slices.ContainsFunc(gs, func(x hypinv.Guest) bool { return x.VMID == n }) {
 			continue
 		}
-		gs = append(gs, pve.Guest{VMID: n, Name: fmt.Sprintf("VM %d", n), Node: "not in the cluster now"})
+		gs = append(gs, hypinv.Guest{VMID: n, Name: fmt.Sprintf("VM %d", n), Node: "not in the cluster now"})
 	}
 	return gs
 }

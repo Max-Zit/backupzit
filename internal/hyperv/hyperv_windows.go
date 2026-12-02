@@ -18,7 +18,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/max-zit/backupzit/internal/pve"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"golang.org/x/sys/windows/svc/mgr"
 )
 
@@ -180,13 +180,13 @@ func decodeVMs(out []byte) ([]vmInfo, error) {
 
 // GetInventory lists the VMs of this host in the shape the console uses
 // for hypervisors.
-func GetInventory(ctx context.Context) (*pve.Inventory, error) {
+func GetInventory(ctx context.Context) (*hypinv.Inventory, error) {
 	vms, err := listVMs(ctx)
 	if err != nil {
 		return nil, err
 	}
 	host, _ := os.Hostname()
-	inv := &pve.Inventory{Platform: "hyperv", Node: host, Guests: []pve.Guest{}}
+	inv := &hypinv.Inventory{Platform: "hyperv", Node: host, Guests: []hypinv.Guest{}}
 	if v, err := ps(ctx, `"Hyper-V on $((Get-CimInstance Win32_OperatingSystem).Caption)"`); err == nil {
 		inv.Version = strings.TrimSpace(string(v))
 	}
@@ -201,7 +201,7 @@ func GetInventory(ctx context.Context) (*pve.Inventory, error) {
 		case "Paused", "Saved":
 			status = strings.ToLower(vm.State)
 		}
-		inv.Guests = append(inv.Guests, pve.Guest{VMID: VMIDFor(vm.ID), ID: vm.ID, Name: vm.Name, Type: "vm", Node: host,
+		inv.Guests = append(inv.Guests, hypinv.Guest{VMID: VMIDFor(vm.ID), ID: vm.ID, Name: vm.Name, Type: "vm", Node: host,
 			Status: status, MaxDisk: vm.DiskSize, MaxMem: vm.Memory, Clustered: vm.Clustered})
 	}
 	sort.Slice(inv.Guests, func(i, j int) bool { return strings.ToLower(inv.Guests[i].Name) < strings.ToLower(inv.Guests[j].Name) })

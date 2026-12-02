@@ -11,16 +11,16 @@ import (
 	"strings"
 
 	"github.com/max-zit/backupzit/internal/api"
-	"github.com/max-zit/backupzit/internal/pve"
+	"github.com/max-zit/backupzit/internal/hypinv"
 )
 
 // PVE decodes the Proxmox VE inventory of an agent on a Proxmox node (nil
 // for other agents).
-func (a Agent) PVE() *pve.Inventory {
+func (a Agent) PVE() *hypinv.Inventory {
 	if len(a.Hypervisor) == 0 {
 		return nil
 	}
-	var inv pve.Inventory
+	var inv hypinv.Inventory
 	if json.Unmarshal(a.Hypervisor, &inv) != nil {
 		return nil
 	}
@@ -57,12 +57,12 @@ func (a Agent) HypervisorLabel() string {
 }
 
 // LocalGuests lists the guests running on the agent's own node.
-func (a Agent) LocalGuests() []pve.Guest {
+func (a Agent) LocalGuests() []hypinv.Guest {
 	inv := a.PVE()
 	if inv == nil {
 		return nil
 	}
-	var gs []pve.Guest
+	var gs []hypinv.Guest
 	for _, g := range inv.Guests {
 		if g.Node == inv.Node {
 			gs = append(gs, g)
@@ -301,7 +301,7 @@ func platformLabel(p string) string {
 type HVClusterInfo struct {
 	Name   string
 	Nodes  []Agent
-	Guests []pve.Guest // clustered VMs, wherever they run now
+	Guests []hypinv.Guest // clustered VMs, wherever they run now
 }
 
 // hvClusters lists the Hyper-V failover clusters of the agents, by name.
@@ -316,13 +316,13 @@ func hvClusters(agents []Agent) []HVClusterInfo {
 		key := strings.ToLower(c)
 		ci := byName[key]
 		if ci == nil {
-			ci = &HVClusterInfo{Name: c, Guests: []pve.Guest{}}
+			ci = &HVClusterInfo{Name: c, Guests: []hypinv.Guest{}}
 			byName[key] = ci
 			names = append(names, key)
 		}
 		ci.Nodes = append(ci.Nodes, a)
 		for _, g := range a.PVE().Guests {
-			if g.Clustered && !slices.ContainsFunc(ci.Guests, func(x pve.Guest) bool { return x.VMID == g.VMID }) {
+			if g.Clustered && !slices.ContainsFunc(ci.Guests, func(x hypinv.Guest) bool { return x.VMID == g.VMID }) {
 				ci.Guests = append(ci.Guests, g)
 			}
 		}
@@ -331,7 +331,7 @@ func hvClusters(agents []Agent) []HVClusterInfo {
 	out := make([]HVClusterInfo, 0, len(names))
 	for _, n := range names {
 		ci := byName[n]
-		slices.SortFunc(ci.Guests, func(a, b pve.Guest) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+		slices.SortFunc(ci.Guests, func(a, b hypinv.Guest) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 		out = append(out, *ci)
 	}
 	return out

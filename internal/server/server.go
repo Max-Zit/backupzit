@@ -27,8 +27,8 @@ import (
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/imaging"
-	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/restorer"
 	"github.com/max-zit/backupzit/internal/units"
@@ -251,8 +251,8 @@ var funcs = template.FuncMap{
 		return describeVMSelection(languages[0], paths, exclude...)
 	},
 	// guests of one kind: "lxc" for Proxmox containers, "vm" for the others.
-	"guestsof": func(kind string, gs []pve.Guest) []pve.Guest {
-		var out []pve.Guest
+	"guestsof": func(kind string, gs []hypinv.Guest) []hypinv.Guest {
+		var out []hypinv.Guest
 		for _, g := range gs {
 			if (g.Type == "lxc") == (kind == "lxc") {
 				out = append(out, g)
@@ -1273,7 +1273,7 @@ func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request, user string)
 			continue
 		}
 		usable = append(usable, h)
-		gs := []pve.Guest{}
+		gs := []hypinv.Guest{}
 		if inv := h.Inv(); inv != nil && inv.Guests != nil {
 			gs = inv.Guests
 		}

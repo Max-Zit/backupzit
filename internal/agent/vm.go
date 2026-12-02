@@ -11,6 +11,7 @@ import (
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/hyperv"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/runinfo"
@@ -22,7 +23,7 @@ import (
 func (a *Agent) hypervisorInventory(ctx context.Context) json.RawMessage {
 	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	var inv *pve.Inventory
+	var inv *hypinv.Inventory
 	var err error
 	switch {
 	case pve.Available():

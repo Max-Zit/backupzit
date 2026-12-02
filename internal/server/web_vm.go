@@ -9,18 +9,19 @@ import (
 	"strings"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/pve"
 )
 
 // pveInventories maps agent IDs to the guests of their node, for the job
 // form.
-func pveInventories(agents []Agent) map[string][]pve.Guest {
-	out := map[string][]pve.Guest{}
+func pveInventories(agents []Agent) map[string][]hypinv.Guest {
+	out := map[string][]hypinv.Guest{}
 	for _, a := range agents {
 		if a.PVE() != nil {
 			gs := a.LocalGuests()
 			if gs == nil {
-				gs = []pve.Guest{}
+				gs = []hypinv.Guest{}
 			}
 			out[strconv.FormatInt(a.ID, 10)] = gs
 		}
@@ -31,7 +32,7 @@ func pveInventories(agents []Agent) map[string][]pve.Guest {
 // pveAgent is an agent on a Proxmox node, for the restore form.
 type pveAgent struct {
 	Agent
-	Inv *pve.Inventory
+	Inv *hypinv.Inventory
 }
 
 func pveAgents(agents []Agent) []pveAgent { return hypervisorAgents(agents, "proxmox") }
@@ -208,7 +209,7 @@ func (s *Server) handleInstantEnd(w http.ResponseWriter, r *http.Request, _ stri
 }
 
 // jobGuests are the VMs a VM job can select, for its edit form.
-func (s *Server) jobGuests(ctx context.Context, j Job) []pve.Guest {
+func (s *Server) jobGuests(ctx context.Context, j Job) []hypinv.Guest {
 	if j.Kind != JobVM {
 		return nil
 	}

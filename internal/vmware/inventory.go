@@ -12,7 +12,7 @@ import (
 	"github.com/vmware/govmomi/vim25/mo"
 	"github.com/vmware/govmomi/vim25/types"
 
-	"github.com/max-zit/backupzit/internal/pve"
+	"github.com/max-zit/backupzit/internal/hypinv"
 )
 
 // VM describes a virtual machine.
@@ -38,7 +38,7 @@ type VM struct {
 	Snapshots bool `json:"snapshots,omitempty"`
 	// BackupSnapshots are its BackupZit snapshots (leftovers when no backup
 	// runs); not stored with backups.
-	BackupSnapshots []pve.SnapRef `json:"-"`
+	BackupSnapshots []hypinv.SnapRef `json:"-"`
 	// Host is the ESXi host the VM is registered on (vCenter).
 	Host string `json:"host,omitempty"`
 	// BIOSUUID is config.uuid (lower case): a proxy agent in this VM reports
@@ -93,7 +93,7 @@ func vmFromMO(m mo.VirtualMachine) VM {
 		walk = func(ts []types.VirtualMachineSnapshotTree) {
 			for _, t := range ts {
 				if strings.HasPrefix(t.Name, snapPrefix) {
-					v.BackupSnapshots = append(v.BackupSnapshots, pve.SnapRef{Name: t.Name, Created: t.CreateTime.UTC()})
+					v.BackupSnapshots = append(v.BackupSnapshots, hypinv.SnapRef{Name: t.Name, Created: t.CreateTime.UTC()})
 				}
 				walk(t.ChildSnapshotList)
 			}
@@ -318,7 +318,7 @@ func (c *Client) Networks(ctx context.Context) ([]string, error) {
 }
 
 // Inventory is what the console shows about an ESXi host.
-func (c *Client) Inventory(ctx context.Context, host string) (*pve.Inventory, error) {
+func (c *Client) Inventory(ctx context.Context, host string) (*hypinv.Inventory, error) {
 	vms, err := c.VMs(ctx)
 	if err != nil {
 		return nil, err
@@ -327,7 +327,7 @@ func (c *Client) Inventory(ctx context.Context, host string) (*pve.Inventory, er
 	if err != nil {
 		return nil, err
 	}
-	inv := &pve.Inventory{Platform: "vmware", Node: host, Version: "ESXi " + c.Version}
+	inv := &hypinv.Inventory{Platform: "vmware", Node: host, Version: "ESXi " + c.Version}
 	if c.VCenter {
 		inv.Version = "vCenter " + c.Version
 		hs, err := c.Hosts(ctx)
@@ -349,7 +349,7 @@ func (c *Client) Inventory(ctx context.Context, host string) (*pve.Inventory, er
 		if c.VCenter && v.Host != "" {
 			node = v.Host
 		}
-		inv.Guests = append(inv.Guests, pve.Guest{VMID: v.VMID, FormerVMID: v.BIOSVMID, ID: v.UUID, BIOSUUID: v.BIOSUUID, Name: v.Name, Type: "vm", Node: node,
+		inv.Guests = append(inv.Guests, hypinv.Guest{VMID: v.VMID, FormerVMID: v.BIOSVMID, ID: v.UUID, BIOSUUID: v.BIOSUUID, Name: v.Name, Type: "vm", Node: node,
 			Status: status, MaxDisk: v.DiskSize(), MaxMem: uint64(v.MemoryMB) << 20, Template: v.Template, BackupSnapshots: v.BackupSnapshots}) // #nosec G115 -- disk and datastore sizes from vSphere are within range
 	}
 	for _, d := range dss {

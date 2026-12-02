@@ -6,21 +6,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/max-zit/backupzit/internal/pve"
+	"github.com/max-zit/backupzit/internal/hypinv"
 )
 
 // #72: a selected VM counts as missing only when every node of the cluster
 // job reported its VMs recently; a silent node makes it "cannot check".
 func TestCheckClusterVMs(t *testing.T) {
 	now := time.Now()
-	node := func(id int64, seen, inv time.Time, guests ...pve.Guest) Agent {
-		b, _ := json.Marshal(pve.Inventory{Platform: "hyperv", Node: "hv", ClusterName: "HVC", Guests: guests})
+	node := func(id int64, seen, inv time.Time, guests ...hypinv.Guest) Agent {
+		b, _ := json.Marshal(hypinv.Inventory{Platform: "hyperv", Node: "hv", ClusterName: "HVC", Guests: guests})
 		return Agent{ID: id, Hostname: "hv", LastSeen: &seen, HypervisorAt: &inv, Hypervisor: b}
 	}
 	g := JobGroup{ID: 1, Name: "cluster", Enabled: true, Kind: JobVM, Scope: GroupHVCluster, Paths: []string{"101", "102", "103"},
 		Options: JobOptions{HVCluster: "HVC"}}
-	web := pve.Guest{VMID: 101, Name: "web", Clustered: true}
-	db := pve.Guest{VMID: 102, Name: "db  server", Clustered: false} // still on a node, no longer a role
+	web := hypinv.Guest{VMID: 101, Name: "web", Clustered: true}
+	db := hypinv.Guest{VMID: 102, Name: "db  server", Clustered: false} // still on a node, no longer a role
 	fresh := []Agent{node(1, now, now, web), node(2, now, now.Add(-5*time.Minute), db)}
 	c := checkClusterVMs(g, fresh, now)
 	if strings.Join(c.Missing, ";") != "102 (db server);103" || len(c.Unknown) != 0 {

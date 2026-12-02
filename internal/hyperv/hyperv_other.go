@@ -8,7 +8,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/max-zit/backupzit/internal/pve"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/repo"
 )
 
@@ -18,7 +18,7 @@ func Available() bool { return false }
 
 func VMIDFor(string) int { return 0 }
 
-func GetInventory(context.Context) (*pve.Inventory, error) { return nil, errUnsupported }
+func GetInventory(context.Context) (*hypinv.Inventory, error) { return nil, errUnsupported }
 
 func CleanupCheckpoints(context.Context) ([]string, error) { return nil, errUnsupported }
 

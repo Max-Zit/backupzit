@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/pve"
 )
 
@@ -233,7 +234,7 @@ func (s *Server) jobReplicas(ctx context.Context, j Job) []ReplicaView {
 	if err != nil || len(reps) == 0 {
 		return nil
 	}
-	var guests []pve.Guest
+	var guests []hypinv.Guest
 	var agentID int64
 	_ = s.store.db.QueryRow(ctx, `SELECT agent_id FROM runs WHERE job_id=$1 AND kind='vm-replica' ORDER BY id DESC LIMIT 1`, j.ID).Scan(&agentID)
 	if a, err := s.store.GetAgent(ctx, agentID); err == nil {

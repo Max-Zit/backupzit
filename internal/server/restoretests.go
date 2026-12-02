@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/pve"
 )
 
@@ -200,7 +201,7 @@ func (s *Server) addVerifyParams(ctx context.Context, run Run, ar *api.Run) {
 	}
 	// The job's checks inside the booted VMs and the oldest kept backup
 	// (0.61; older agents ignore both).
-	checks, _ := pve.ParseChecks(j.Options.BootChecks)
+	checks, _ := hypinv.ParseChecks(j.Options.BootChecks)
 	for _, c := range checks {
 		ar.VerifyBootChecks = append(ar.VerifyBootChecks, api.BootCheck{VMID: c.VMID, Kind: c.Kind, Value: c.Value})
 	}

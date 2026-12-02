@@ -12,7 +12,7 @@ import (
 
 	"github.com/max-zit/backupzit/internal/agent"
 	"github.com/max-zit/backupzit/internal/api"
-	"github.com/max-zit/backupzit/internal/pve"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/server"
 )
 
@@ -65,7 +65,7 @@ func TestVMwareThroughProxy(t *testing.T) {
 	poll(false)
 	const fp1 = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	const fp2 = "SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
-	inv, _ := json.Marshal(pve.Inventory{Platform: "vmware", Node: "esx-site", Version: "ESXi 8.0.3", Guests: []pve.Guest{
+	inv, _ := json.Marshal(hypinv.Inventory{Platform: "vmware", Node: "esx-site", Version: "ESXi 8.0.3", Guests: []hypinv.Guest{
 		{VMID: 10, ID: "50211111-2222-3333-4444-555555555555", Name: "web", Node: "esx-site"}, {VMID: 11, ID: "50212222-2222-3333-4444-555555555555", Name: "db", Node: "esx-site"}}})
 	// The proxy: answers the next check with the given certificate (or an
 	// error), even while it is busy with a backup.
@@ -220,7 +220,7 @@ func TestVMwareThroughProxyConfirm(t *testing.T) {
 	poll()
 	const fp = "SHA256:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
 	const sfp = "SHA256:DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
-	inv, _ := json.Marshal(pve.Inventory{Platform: "vmware", Node: "esx-site", Version: "ESXi 8.0.3", Guests: []pve.Guest{{VMID: 10, Name: "web", Node: "esx-site"}}})
+	inv, _ := json.Marshal(hypinv.Inventory{Platform: "vmware", Node: "esx-site", Version: "ESXi 8.0.3", Guests: []hypinv.Guest{{VMID: 10, Name: "web", Node: "esx-site"}}})
 	next := func() *api.Run {
 		for i := 0; i < 80; i++ {
 			if run := poll(); run != nil {

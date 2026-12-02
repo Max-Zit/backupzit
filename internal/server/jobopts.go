@@ -15,8 +15,8 @@ import (
 	"unicode"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/imaging"
-	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/repo"
 )
 
@@ -127,7 +127,7 @@ type JobOptions struct {
 	// or the agent stopped during it) once more, to start when the agent is
 	// back, unless the next scheduled backup is within an hour (#91).
 	CatchUp bool `json:"catch_up,omitempty"`
-	// BootChecks run inside the VMs of a Proxmox job's boot test (pve.Check,
+	// BootChecks run inside the VMs of a Proxmox job's boot test (hypinv.Check,
 	// one per line); BootOldest also boot-tests the oldest backup the job keeps
 	// (0.61). Both only act when the boot test is on (Settings → Restore tests).
 	BootChecks []string `json:"boot_checks,omitempty"`
@@ -199,7 +199,7 @@ func (o JobOptions) Validate() error {
 	if o.CommandMinutes < 0 || o.CommandMinutes > 1440 {
 		return errors.New("the command time limit is between 1 and 1440 minutes")
 	}
-	if _, err := pve.ParseChecks(o.BootChecks); err != nil {
+	if _, err := hypinv.ParseChecks(o.BootChecks); err != nil {
 		return err
 	}
 	if o.FileReaders < 0 || o.FileReaders > 16 {

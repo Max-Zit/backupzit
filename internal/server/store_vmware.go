@@ -13,7 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/max-zit/backupzit/internal/api"
-	"github.com/max-zit/backupzit/internal/pve"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/vmware"
 )
 
@@ -52,11 +52,11 @@ type VMwareHost struct {
 }
 
 // Inv decodes the host's VM list.
-func (h VMwareHost) Inv() *pve.Inventory {
+func (h VMwareHost) Inv() *hypinv.Inventory {
 	if len(h.Inventory) == 0 {
 		return nil
 	}
-	var inv pve.Inventory
+	var inv hypinv.Inventory
 	if json.Unmarshal(h.Inventory, &inv) != nil {
 		return nil
 	}
@@ -282,7 +282,7 @@ func (s *Store) RefreshVMwareHost(ctx context.Context, h VMwareHost) error {
 // VMs that got a new one (vCenter gives VMs made on a standalone ESXi
 // host an instance UUID when it takes the host over).
 func (s *Store) renumberVMwareJobs(ctx context.Context, hostID int64, invJSON []byte) error {
-	var inv pve.Inventory
+	var inv hypinv.Inventory
 	if json.Unmarshal(invJSON, &inv) != nil {
 		return nil
 	}

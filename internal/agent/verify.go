@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/restorer"
@@ -79,9 +80,9 @@ func (a *Agent) bootTests(ctx context.Context, run api.Run, sn *repo.Snapshot, r
 	if !pve.Available() {
 		return
 	}
-	var checks []pve.Check
+	var checks []hypinv.Check
 	for _, c := range run.VerifyBootChecks {
-		checks = append(checks, pve.Check{VMID: c.VMID, Kind: c.Kind, Value: c.Value})
+		checks = append(checks, hypinv.Check{VMID: c.VMID, Kind: c.Kind, Value: c.Value})
 	}
 	type point struct {
 		sn    *repo.Snapshot
@@ -115,7 +116,7 @@ func (a *Agent) bootTests(ctx context.Context, run api.Run, sn *repo.Snapshot, r
 		for _, vmid := range vms {
 			a.log.Info("boot test", "run", run.ID, "vmid", vmid, "backup", p.sn.ID.String())
 			psn := p.sn
-			br := pve.BootTest(ctx, psn, vmid, time.Duration(run.VerifyBootSeconds)*time.Second, pve.For(checks, vmid), pve.InstantOptions{
+			br := pve.BootTest(ctx, psn, vmid, time.Duration(run.VerifyBootSeconds)*time.Second, hypinv.For(checks, vmid), pve.InstantOptions{
 				ServeCommand: func(ctx context.Context, target int, socket string) error {
 					return StartInstantServer(ctx, run.Repository, psn.ID.String(), vmid, target, socket)
 				},

@@ -15,7 +15,7 @@ import (
 
 	"github.com/max-zit/backupzit/internal/agent"
 	"github.com/max-zit/backupzit/internal/api"
-	"github.com/max-zit/backupzit/internal/pve"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/server"
 )
 
@@ -72,7 +72,7 @@ func TestVMwareParts(t *testing.T) {
 	poll(pb, "1.0.0", uuidB)
 	poll(old, "0.54.2", "")
 
-	inv, _ := json.Marshal(pve.Inventory{Platform: "vmware", Node: "vc1", Version: "vCenter 8.0.3", Hosts: []string{"esx1", "esx2"}, Guests: []pve.Guest{
+	inv, _ := json.Marshal(hypinv.Inventory{Platform: "vmware", Node: "vc1", Version: "vCenter 8.0.3", Hosts: []string{"esx1", "esx2"}, Guests: []hypinv.Guest{
 		{VMID: 1, Name: "proxy-a", Node: "esx1", BIOSUUID: uuidA}, {VMID: 2, Name: "proxy-b", Node: "esx2", BIOSUUID: uuidB},
 		{VMID: 10, Name: "web", Node: "esx1"}, {VMID: 11, Name: "db", Node: "esx2"}, {VMID: 12, Name: "mail", Node: "esx2"},
 	}})

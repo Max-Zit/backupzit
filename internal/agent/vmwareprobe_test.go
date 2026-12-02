@@ -12,7 +12,7 @@ import (
 	"github.com/vmware/govmomi/simulator"
 
 	"github.com/max-zit/backupzit/internal/api"
-	"github.com/max-zit/backupzit/internal/pve"
+	"github.com/max-zit/backupzit/internal/hypinv"
 )
 
 // V-3 (#51): the proxy checks a VMware host for the console, reports the
@@ -37,7 +37,7 @@ func TestVMwareProbe(t *testing.T) {
 	if err := json.Unmarshal(res.Details, &p); err != nil || !strings.HasPrefix(p.Thumbprint, "SHA256:") || p.Version == "" {
 		t.Fatalf("details %s: %v", res.Details, err)
 	}
-	var inv pve.Inventory
+	var inv hypinv.Inventory
 	if err := json.Unmarshal(p.Inventory, &inv); err != nil || len(inv.Guests) == 0 || inv.Platform != "vmware" {
 		t.Fatalf("inventory %s: %v", p.Inventory, err)
 	}

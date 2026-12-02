@@ -5,14 +5,14 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/max-zit/backupzit/internal/pve"
+	"github.com/max-zit/backupzit/internal/hypinv"
 )
 
 // TestSplitVMware: each VM goes to the proxy on its ESXi host, the rest to
 // the connection's proxy, by the job's own choice ("*" with exclusions or
 // a list, also by the former BIOS number).
 func TestSplitVMware(t *testing.T) {
-	inv := pve.Inventory{Platform: "vmware", Node: "vc", Version: "vCenter 8.0", Hosts: []string{"esx1", "esx2", "esx3"}, Guests: []pve.Guest{
+	inv := hypinv.Inventory{Platform: "vmware", Node: "vc", Version: "vCenter 8.0", Hosts: []string{"esx1", "esx2", "esx3"}, Guests: []hypinv.Guest{
 		{VMID: 1, Name: "proxy-a", Node: "esx1", BIOSUUID: "aaaaaaaa-0000-0000-0000-000000000001"},
 		{VMID: 2, Name: "proxy-b", Node: "esx2", BIOSUUID: "bbbbbbbb-0000-0000-0000-000000000002"},
 		{VMID: 10, Name: "web", Node: "esx1"},

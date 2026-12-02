@@ -15,8 +15,8 @@ import (
 
 	"github.com/max-zit/backupzit/internal/agent"
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/leftover"
-	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/server"
 )
 
@@ -63,9 +63,9 @@ func TestLeftovers(t *testing.T) {
 	}
 	const vmUUID = "50211111-2222-3333-4444-555555555555"
 	old := time.Now().Add(-30 * time.Hour).UTC()
-	inv, _ := json.Marshal(pve.Inventory{Platform: "vmware", Node: "esx1", Version: "ESXi 8.0.3", Guests: []pve.Guest{
+	inv, _ := json.Marshal(hypinv.Inventory{Platform: "vmware", Node: "esx1", Version: "ESXi 8.0.3", Guests: []hypinv.Guest{
 		{VMID: 10, ID: vmUUID, Name: "web", Node: "esx1"},
-		{VMID: 11, ID: "50219999-2222-3333-4444-555555555555", Name: "db", Node: "esx1", BackupSnapshots: []pve.SnapRef{
+		{VMID: 11, ID: "50219999-2222-3333-4444-555555555555", Name: "db", Node: "esx1", BackupSnapshots: []hypinv.SnapRef{
 			{Name: "backupzit_1700000000", Created: old},
 			{Name: "backupzit_9999999999", Created: time.Now().UTC()}, // a backup's own, too young
 		}},

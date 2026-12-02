@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/max-zit/backupzit/internal/api"
-	"github.com/max-zit/backupzit/internal/pve"
+	"github.com/max-zit/backupzit/internal/hypinv"
 	"github.com/max-zit/backupzit/internal/vmware"
 )
 
@@ -79,7 +79,7 @@ func splitVMware(h VMwareHost, j Job, machineUUID func(int64) string) []vmwarePa
 	// The ESXi host of each proxy: its own VM in the inventory, found by the
 	// BIOS UUID the agent reports. Only VMs on a known ESXi host count (Node
 	// is the vCenter itself when vCenter did not say).
-	onHost := func(g pve.Guest) bool { return g.Node != "" && slices.Contains(inv.Hosts, g.Node) }
+	onHost := func(g hypinv.Guest) bool { return g.Node != "" && slices.Contains(inv.Hosts, g.Node) }
 	hostProxy := map[string]int64{}
 	// The connection's proxy keeps the VMs of its own host.
 	for _, id := range append([]int64{primary}, h.ExtraProxies...) {
@@ -110,13 +110,13 @@ func splitVMware(h VMwareHost, j Job, machineUUID func(int64) string) []vmwarePa
 	}
 	// The same choice the agent makes (vmware.Backup): by VM number, or by
 	// the BIOS number of VMs from before vCenter took the host over.
-	selected := func(g pve.Guest) bool {
+	selected := func(g hypinv.Guest) bool {
 		if all {
 			return !excl[g.VMID] && !(g.FormerVMID != 0 && excl[g.FormerVMID])
 		}
 		return want[g.VMID] || (g.FormerVMID != 0 && want[g.FormerVMID])
 	}
-	assigned := map[int64][]pve.Guest{}
+	assigned := map[int64][]hypinv.Guest{}
 	moved := map[string]bool{} // VM numbers another proxy takes
 	for _, g := range inv.Guests {
 		if !selected(g) {
@@ -275,7 +275,7 @@ func (s *Store) machineUUIDs(ctx context.Context) map[int64]string {
 }
 
 // proxyHost is the ESXi host of the inventory VM with the machine UUID.
-func proxyHost(inv *pve.Inventory, machineUUID string) string {
+func proxyHost(inv *hypinv.Inventory, machineUUID string) string {
 	if inv == nil || machineUUID == "" {
 		return ""
 	}
