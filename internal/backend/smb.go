@@ -28,8 +28,8 @@ type SMB struct {
 	root    string
 	loc     string
 
-	handles smbHandles                         // open handles of packs read recently (smbread.go)
-	openRO  func(name string) (smbFile, error) // tests; nil: open on the share
+	handles handleCache                           // open handles of packs read recently (smbread.go)
+	openRO  func(name string) (cachedFile, error) // tests; nil: open on the share
 }
 
 // OpenSMB connects and mounts the share named in u.
