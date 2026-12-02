@@ -212,6 +212,10 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("tls certificate: %w", err)
 	}
+	if end, ok := tlsutil.Expires(cert); ok && time.Until(end) < 30*24*time.Hour {
+		log.Warn("the console certificate expires soon: rotate it", "expires", end.Format("2006-01-02"),
+			"how", "stop the console, move cert.pem and key.pem out of the data directory, start it again (it creates a new pair), then confirm the new fingerprint on every agent (backupzit-agent set-server)")
+	}
 
 	srv, err := server.New(store, log)
 	if err != nil {
