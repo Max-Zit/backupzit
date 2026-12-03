@@ -111,3 +111,33 @@ func TestExpandWildcardsFoldCase(t *testing.T) {
 		t.Fatalf("paths = %v, want %v", r, want)
 	}
 }
+
+// A folder the listing does not show but that exists (an 8.3 short name such
+// as C:\Users\RUNNER~1, which is how a runner's temp folder is named) is
+// still followed by a wildcard path.
+func TestExpandWildcardsThroughAnUnlistedName(t *testing.T) {
+	root := t.TempDir()
+	mkdirs(t, root, "short/Ana/Desktop", "short/marko/OneDrive - X/Desktop")
+	setProfiles(t, "windows", filepath.Join(root, "short"))
+	saved := readDirFold
+	readDirFold = func(dir string) ([]os.DirEntry, error) {
+		entries, err := saved(dir)
+		var out []os.DirEntry
+		for _, e := range entries {
+			if e.Name() != "short" { // the parent does not list it
+				out = append(out, e)
+			}
+		}
+		return out, err
+	}
+	t.Cleanup(func() { readDirFold = saved })
+
+	got, _ := ExpandSources([]string{filepath.Join(root, "short", "*", "desktop")})
+	if r := rel(t, root, got); !slices.Equal(r, []string{"short/Ana/Desktop"}) {
+		t.Fatalf("paths = %v", r)
+	}
+	got, _ = ExpandSources([]string{"{users}/Desktop"})
+	if r := rel(t, root, got); !slices.Equal(r, []string{"short/Ana/Desktop", "short/marko/OneDrive - X/Desktop"}) {
+		t.Fatalf("users = %v", r)
+	}
+}

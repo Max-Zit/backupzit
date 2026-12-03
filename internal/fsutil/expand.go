@@ -175,6 +175,14 @@ func glob(pattern string) []string {
 	return out
 }
 
+// readDirFold lists a folder (a variable so that tests can hide entries).
+var readDirFold = os.ReadDir
+
+func exists(p string) bool {
+	_, err := os.Lstat(p)
+	return err == nil
+}
+
 // globFold is filepath.Glob without regard to upper and lower case, as
 // Windows treats names: C:\users\*\desktop finds C:\Users\Ana\Desktop.
 // Matches carry the names as they are on disk.
@@ -187,15 +195,27 @@ func globFold(pattern string) []string {
 	}
 	for _, part := range parts {
 		var next []string
+		literal := !strings.ContainsAny(part, "*?[")
 		for _, dir := range cur {
-			entries, err := os.ReadDir(dir)
-			if err != nil {
+			entries, err := readDirFold(dir)
+			if err != nil && !literal {
 				continue
 			}
 			pat := strings.ToLower(part)
+			found := false
 			for _, e := range entries {
 				if ok, err := filepath.Match(pat, strings.ToLower(e.Name())); err == nil && ok {
 					next = append(next, filepath.Join(dir, e.Name()))
+					found = true
+				}
+			}
+			// A name without wildcards can be one the listing does not show:
+			// an 8.3 short name (RUNNER~1 for runneradmin, PROGRA~1) or a
+			// folder that may be entered but not listed. The file system
+			// resolves it.
+			if literal && !found {
+				if p := filepath.Join(dir, part); exists(p) {
+					next = append(next, p)
 				}
 			}
 		}
