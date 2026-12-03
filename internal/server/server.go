@@ -925,9 +925,13 @@ func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request, user string,
 	removed, _ := s.store.listRemovedAgents(r.Context())
 	// A computer enrolled again while its old agent is offline (#110): the
 	// old entry can be removed with its backups kept and connected here.
-	enrolledBefore := map[int64]Agent{}
+	// Pointers, not values (#121, #122): the template's index of an agent
+	// without an older entry must give nil, not a zero Agent, which "with"
+	// takes as true and showed on every agent with a link to /agents/remove/0.
+	enrolledBefore := map[int64]*Agent{}
 	for _, n := range allAgents {
-		for _, o := range allAgents {
+		for i := range allAgents {
+			o := &allAgents[i]
 			if o.ID != n.ID && strings.EqualFold(o.Hostname, n.Hostname) && n.Online() && !o.Online() && o.EnrolledAt.Before(n.EnrolledAt) && !o.Recovery && !n.Recovery {
 				enrolledBefore[n.ID] = o
 			}
