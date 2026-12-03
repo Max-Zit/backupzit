@@ -490,11 +490,12 @@ func (r *Repository) SaveBlob(ctx context.Context, t BlobType, data []byte) (ID,
 	}
 
 	var stored []byte
-	if !r.noCompress {
+	skip := r.noCompress || looksIncompressible(data)
+	if !skip {
 		stored = r.enc.EncodeAll(data, make([]byte, 0, len(data)))
 	}
 	rawLen := len(data)
-	if r.noCompress || len(stored) >= len(data) {
+	if skip || len(stored) >= len(data) {
 		stored, rawLen = data, 0
 	}
 	stored = r.seal(stored)
