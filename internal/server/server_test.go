@@ -1487,6 +1487,10 @@ func TestTwoFactor(t *testing.T) {
 	if code, _, _ := admin.do("GET", "/account/2fa", nil); code != 200 {
 		t.Error("setup page blocked")
 	}
+	// A user who still has to set up 2FA cannot create an API token.
+	if code, loc, _ := admin.do("POST", "/account/tokens", url.Values{"name": {"x"}, "password": {"admin-pass-123"}}); code != http.StatusSeeOther || !strings.HasPrefix(loc, "/account/2fa") {
+		t.Errorf("token created without 2FA: %d %s", code, loc)
+	}
 	// Admin reset of a user's 2FA.
 	users, _ := e.store.ListUsers(e.ctx)
 	for _, u := range users {
