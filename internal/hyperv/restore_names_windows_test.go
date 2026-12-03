@@ -13,6 +13,7 @@ import (
 
 	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/repo"
+	"golang.org/x/sys/windows"
 )
 
 // #97: the files a restore chooses for its disks. A name that is taken (a
@@ -103,6 +104,11 @@ var newVHDPath = regexp.MustCompile(`^New-VHD -Path '((?:[^']|'')*)' `)
 // again. A restore in place keeps naming the disks after their controller
 // location in its staging folder.
 func TestRestoreKeepsDiskNames(t *testing.T) {
+	// The restore makes folders only the system and administrators may
+	// change; without elevation it falls back to a staging folder.
+	if !windows.GetCurrentProcessToken().IsElevated() {
+		t.Skip("the restore's own folders need an elevated test: run as administrator")
+	}
 	for _, c := range []struct {
 		name   string
 		exists bool // the original VM is still there

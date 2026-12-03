@@ -98,6 +98,10 @@ func TestPinFollowsASystemJunction(t *testing.T) {
 // A private folder does not inherit what its parent allows others, and
 // Sub on an existing folder opens it without creating anything.
 func TestCreatePrivateFolder(t *testing.T) {
+	// Opening the folder again needs the rights of an administrator.
+	if !windows.GetCurrentProcessToken().IsElevated() {
+		t.Skip("opening a private folder again needs an elevated test: run as administrator")
+	}
 	base := t.TempDir()
 	p, err := PinFolder(base, false)
 	if err != nil {

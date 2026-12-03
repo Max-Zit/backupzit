@@ -10,12 +10,18 @@ import (
 	"testing"
 
 	"github.com/max-zit/backupzit/internal/repo"
+	"golang.org/x/sys/windows"
 )
 
 // These tests require Windows but no Hyper-V role/VM: only inventory and
 // New-VHD are substituted. The write-failure case calls the real Virtual Disk
 // API with an invalid VHD, exercising cleanup before any VM mutation.
 func TestRestorePreparationFailure(t *testing.T) {
+	// The staging folder is one only the system and administrators may
+	// change, which needs an elevated test.
+	if !windows.GetCurrentProcessToken().IsElevated() {
+		t.Skip("the restore's own folders need an elevated test: run as administrator")
+	}
 	for _, scenario := range []string{"missing-image", "missing-second-image", "empty-disks", "invalid-key", "duplicate-key", "size-mismatch", "new-vhd", "write-vhd", "canceled", "clustered-new-vhd"} {
 		t.Run(scenario, func(t *testing.T) {
 			folder := t.TempDir()
