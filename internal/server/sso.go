@@ -162,7 +162,18 @@ func (s *Server) ssoSettings(ctx context.Context) SSOSettings {
 
 // baseURL is the console's address as the browser uses it (for redirect
 // and SAML addresses, which the identity provider must know).
+//
+// The address comes from the console's own settings when it has them (the
+// web address, or PublicURL when there is no separate web port): a Host
+// header sent by a client must not decide where the identity provider
+// sends the browser back to. Only without any setting it is the request's.
 func (s *Server) baseURL(r *http.Request) string {
+	if s.webPortActive() {
+		return strings.TrimRight(s.web.WebAddress(), "/")
+	}
+	if s.PublicURL != "" {
+		return strings.TrimRight(s.PublicURL, "/")
+	}
 	scheme := "http"
 	if s.guard.Secure(r) {
 		scheme = "https"

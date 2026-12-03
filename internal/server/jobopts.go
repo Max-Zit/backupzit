@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -665,7 +667,20 @@ func commandsAudit(old, cur JobOptions) string {
 	if old.PreCommand == cur.PreCommand && old.PostCommand == cur.PostCommand {
 		return ""
 	}
-	return fmt.Sprintf("; commands changed: before=%q after=%q", cur.PreCommand, cur.PostCommand)
+	// Commands often carry passwords: the log shows that they changed and a
+	// short fingerprint of each, not their text.
+	return fmt.Sprintf("; commands changed: pre %s -> %s, post %s -> %s",
+		commandPrint(old.PreCommand), commandPrint(cur.PreCommand), commandPrint(old.PostCommand), commandPrint(cur.PostCommand))
+}
+
+// commandPrint is "none" for an empty command, else the first bytes of its
+// SHA-256.
+func commandPrint(c string) string {
+	if c == "" {
+		return "none"
+	}
+	sum := sha256.Sum256([]byte(c))
+	return hex.EncodeToString(sum[:4])
 }
 
 func everyChoices() []int { return []int{15, 30, 60, 120, 180, 240, 360, 480, 720} }

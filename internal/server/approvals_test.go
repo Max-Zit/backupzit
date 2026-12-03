@@ -115,3 +115,46 @@ func TestFourEyesApproval(t *testing.T) {
 		}
 	}
 }
+
+// When the four-eyes setting cannot be read, a protected change is held
+// instead of being carried out (fail closed).
+func TestFourEyesFailsClosed(t *testing.T) {
+	e := setup(t)
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	for _, u := range []string{"admin2", "victim"} {
+		role := "viewer"
+		if u == "admin2" {
+			role = "admin"
+		}
+		if _, loc, _ := admin.do("POST", "/users", url.Values{"reauth_password": {"admin-pass-123"}, "username": {u}, "role": {role},
+			"password": {"correct-horse-9"}, "password2": {"correct-horse-9"}}); !strings.Contains(loc, "msg=") {
+			t.Fatalf("create %s: %s", u, loc)
+		}
+	}
+	if _, loc, _ := admin.do("POST", "/settings/four-eyes", url.Values{"four_eyes": {"on"}}); !strings.Contains(loc, "msg=") {
+		t.Fatalf("turn on: %s", loc)
+	}
+	// A value that is not a boolean: reading the setting fails.
+	if _, err := e.pool.Exec(e.ctx, `UPDATE settings SET value='"broken"'::jsonb WHERE key='four_eyes'`); err != nil {
+		t.Fatal(err)
+	}
+	var victim int64
+	users, _ := e.store.ListUsers(e.ctx)
+	for _, u := range users {
+		if u.Username == "victim" {
+			victim = u.ID
+		}
+	}
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/users/%d/delete", victim), url.Values{}); !strings.Contains(loc, "msg=Waiting") {
+		t.Fatalf("delete was not held with an unreadable setting: %s", loc)
+	}
+	users, _ = e.store.ListUsers(e.ctx)
+	found := false
+	for _, u := range users {
+		found = found || u.Username == "victim"
+	}
+	if !found {
+		t.Fatal("user deleted although the setting could not be read")
+	}
+}

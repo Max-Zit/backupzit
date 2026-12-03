@@ -201,9 +201,9 @@ func (s *Store) EncryptExistingSecrets(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	for _, t := range targets {
-		var raw [6]string
-		err := s.db.QueryRow(ctx, `SELECT sftp_password, sftp_key, s3_secret_key, smb_password, hardened_key, repo_password
-			FROM storage_targets WHERE id=$1`, t.ID).Scan(&raw[0], &raw[1], &raw[2], &raw[3], &raw[4], &raw[5])
+		var raw [8]string
+		err := s.db.QueryRow(ctx, `SELECT sftp_password, sftp_key, s3_secret_key, smb_password, hardened_key, repo_password, azure_key, azure_sas
+			FROM storage_targets WHERE id=$1`, t.ID).Scan(&raw[0], &raw[1], &raw[2], &raw[3], &raw[4], &raw[5], &raw[6], &raw[7])
 		if err != nil {
 			return n, err
 		}
@@ -218,8 +218,8 @@ func (s *Store) EncryptExistingSecrets(ctx context.Context) (int, error) {
 		}
 		s.encryptTarget(&t)
 		if _, err := s.db.Exec(ctx, `UPDATE storage_targets SET sftp_password=$2, sftp_key=$3, s3_secret_key=$4,
-			smb_password=$5, hardened_key=$6, repo_password=$7 WHERE id=$1`,
-			t.ID, t.SFTPPassword, t.SFTPKey, t.S3SecretKey, t.SMBPassword, t.HardenedKey, t.RecoveryKey); err != nil {
+			smb_password=$5, hardened_key=$6, repo_password=$7, azure_key=$8, azure_sas=$9 WHERE id=$1`,
+			t.ID, t.SFTPPassword, t.SFTPKey, t.S3SecretKey, t.SMBPassword, t.HardenedKey, t.RecoveryKey, t.AzureKey, t.AzureSAS); err != nil {
 			return n, err
 		}
 		n++

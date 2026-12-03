@@ -636,7 +636,49 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /recovery/access-package", s.ui(PermStorage, s.handleAccessPackage))
 	mux.HandleFunc("POST /recovery/access-packages/forget", s.ui(PermStorage, s.handleAccessPackagesForget))
 
-	return securityHeaders(s.limitAccess(mux, main))
+	return securityHeaders(s.limitAccess(limitBody(mux), main))
+}
+
+// Largest request bodies the console reads: before a sign-in only a form,
+// elsewhere forms and API calls, and the uploads of an offline update.
+const (
+	maxLoginBody  = 64 << 10
+	maxFormBody   = 8 << 20
+	maxUploadBody = 4 << 30
+)
+
+// bodyLimit is the largest body a request may carry; 0 for requests without
+// one (and the agents' paths, which limit their own bodies).
+func bodyLimit(r *http.Request) int64 {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return 0
+	}
+	p := r.URL.Path
+	switch {
+	case agentPath(p):
+		return 0
+	case p == "/settings/updates/upload":
+		return maxUploadBody
+	case p == "/login" || p == "/login/2fa" || p == "/lang" || p == "/login/sso/acs":
+		return maxLoginBody
+	}
+	return maxFormBody
+}
+
+// limitBody caps the size of request bodies (bodyLimit); an oversized body
+// fails to read, so the form or the JSON is rejected.
+func limitBody(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if n := bodyLimit(r); n > 0 {
+			if r.ContentLength > n {
+				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, n)
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 func securityHeaders(h http.Handler) http.Handler {
@@ -699,7 +741,7 @@ func (s *Server) ui(perm Perm, h func(w http.ResponseWriter, r *http.Request, us
 		// Pages of a signed-in user stay out of browser and proxy caches.
 		w.Header().Set("Cache-Control", "no-store")
 		r = r.WithContext(context.WithValue(r.Context(), userCtxKey, &u))
-		if !u.TwoFactor && s.sessionSettings(r.Context()).mustUse2FA(&u) && !strings.HasPrefix(r.URL.Path, "/account") && r.URL.Path != "/logout" && !strings.HasPrefix(r.URL.Path, "/docs") {
+		if !u.TwoFactor && s.sessionSettings(r.Context()).mustUse2FA(&u) && !twoFactorExempt(r.URL.Path) && r.URL.Path != "/logout" && !strings.HasPrefix(r.URL.Path, "/docs") {
 			redirectErr(w, r, "/account/2fa", errors.New("set up two-factor authentication to continue — it is required for your account"))
 			return
 		}
@@ -1650,4 +1692,11 @@ func Shutdown(srv *http.Server) {
 // kindTitleEN names a run kind for people (English).
 func kindTitleEN(k string) string {
 	return map[string]string{"backup": "Backup", "restore": "Restore", "image-backup": "Image backup", "image-restore": "Image restore", "image-file-restore": "File restore from image", "copy": "Backup copy", "verify": "Restore test", "vm-backup": "VM backup", "vm-restore": "VM restore", "agent-update": "Agent update", "agent-log": "Agent log", "agent-uninstall": "Agent uninstall", "repo-check": "Data check", "repo-repair": "Data repair", "repo-scan": "Find backups", "target-test": "Connection test", "system-backup": "System backup", "system-restore": "System restore", "vm-file-restore": "File restore from VM", "vm-instant": "Instant VM recovery", "vm-instant-finish": "Instant recovery finish", "vm-instant-discard": "Instant recovery discard", "vm-replica": "Replication", "vm-replica-start": "Replica start", "sql-backup": "Database backup", "sql-log": "Database log backup", "sql-restore": "Database restore", "leftover-cleanup": "Leftover clean-up"}[k]
+}
+
+// twoFactorExempt: the pages a user without two-factor authentication may
+// still open when it is required: the set-up itself, the password and the
+// language. Creating API tokens (under /account/tokens) is not among them.
+func twoFactorExempt(p string) bool {
+	return p == "/account" || p == "/account/2fa" || strings.HasPrefix(p, "/account/2fa/") || p == "/account/password" || p == "/account/language"
 }
