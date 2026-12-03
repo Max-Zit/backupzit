@@ -50,10 +50,13 @@ var ErrNotInitialized = errors.New("repository not initialized")
 
 // Repository stores deduplicated, compressed blobs in pack files.
 type Repository struct {
-	be  backend.Backend
-	cfg Config
-	pol chunker.Pol
-	idx *Index
+	snapMu    sync.Mutex
+	snapCache map[string]cachedSnapshotFile
+	snapBytes int
+	be        backend.Backend
+	cfg       Config
+	pol       chunker.Pol
+	idx       *Index
 	// indexFiles are the index files in idx (refreshIndex loads only those
 	// written since, or everything again when one is gone: a prune).
 	indexMu    sync.Mutex
@@ -1010,17 +1013,20 @@ func (r *Repository) LoadSnapshot(ctx context.Context, ref string) (*Snapshot, e
 }
 
 func (r *Repository) loadSnapshotFile(ctx context.Context, name string) (*Snapshot, error) {
-	sealed, err := backend.LoadMax(ctx, r.be, name, maxSnapshotSize)
-	if err != nil {
-		return nil, err
-	}
-	id := Hash(sealed)
-	if base := name[strings.LastIndex(name, "/")+1:]; base != id.String() {
-		return nil, fmt.Errorf("snapshot %s: content hash mismatch", base)
-	}
-	b, err := r.open(sealed)
-	if err != nil {
-		return nil, fmt.Errorf("snapshot %s: %w", id.Short(), err)
+	id, b, ok := r.cachedSnapshot(name)
+	if !ok {
+		sealed, err := backend.LoadMax(ctx, r.be, name, maxSnapshotSize)
+		if err != nil {
+			return nil, err
+		}
+		id = Hash(sealed)
+		if base := name[strings.LastIndex(name, "/")+1:]; base != id.String() {
+			return nil, fmt.Errorf("snapshot %s: content hash mismatch", base)
+		}
+		if b, err = r.open(sealed); err != nil {
+			return nil, fmt.Errorf("snapshot %s: %w", id.Short(), err)
+		}
+		r.cacheSnapshot(name, id, b)
 	}
 	var sn Snapshot
 	if err := json.Unmarshal(b, &sn); err != nil {
@@ -1030,19 +1036,81 @@ func (r *Repository) loadSnapshotFile(ctx context.Context, name string) (*Snapsh
 	return &sn, nil
 }
 
+// snapshotCacheLimit bounds the decrypted snapshot files kept per repository.
+const snapshotCacheLimit = 32 << 20
+
+type cachedSnapshotFile struct {
+	id   ID
+	data []byte
+}
+
+// A snapshot file is named by the hash of its content, so a name never
+// holds anything else: a job that lists the snapshots several times (the
+// backup's parent search, retention, a copy) reads each file from the
+// storage once. Callers get a new Snapshot each time, parsed from the kept
+// plain text, so nobody shares or changes another's.
+func (r *Repository) cachedSnapshot(name string) (ID, []byte, bool) {
+	r.snapMu.Lock()
+	defer r.snapMu.Unlock()
+	c, ok := r.snapCache[name]
+	return c.id, c.data, ok
+}
+
+func (r *Repository) cacheSnapshot(name string, id ID, data []byte) {
+	r.snapMu.Lock()
+	defer r.snapMu.Unlock()
+	if r.snapCache == nil {
+		r.snapCache = map[string]cachedSnapshotFile{}
+	}
+	if _, ok := r.snapCache[name]; ok || r.snapBytes+len(data) > snapshotCacheLimit {
+		return
+	}
+	r.snapCache[name] = cachedSnapshotFile{id: id, data: data}
+	r.snapBytes += len(data)
+}
+
+// snapshotLoaders is how many snapshot files ListSnapshots reads at once:
+// each is one request, and on a storage with some latency (B2, SFTP, SMB
+// over a VPN) the requests one after another are what a long snapshot list
+// waits for.
+const snapshotLoaders = 8
+
 // ListSnapshots returns all snapshots sorted by time (oldest first).
 func (r *Repository) ListSnapshots(ctx context.Context) ([]*Snapshot, error) {
 	names, err := r.be.List(ctx, "snapshots")
 	if err != nil {
 		return nil, err
 	}
-	var out []*Snapshot
-	for _, n := range names {
-		sn, err := r.loadSnapshotFile(ctx, n)
-		if err != nil {
+	out := make([]*Snapshot, len(names))
+	errs := make([]error, len(names))
+	var wg sync.WaitGroup
+	next := make(chan int)
+	lctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	for range min(snapshotLoaders, len(names)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				if out[i], errs[i] = r.loadSnapshotFile(lctx, names[i]); errs[i] != nil {
+					cancel() // the first error ends the listing, as it did before
+				}
+			}
+		}()
+	}
+	for i := range names {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	// The error of the first name that failed, as when they were read in order.
+	for _, err := range errs {
+		if err != nil && !errors.Is(err, context.Canceled) {
 			return nil, err
 		}
-		out = append(out, sn)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Time.Before(out[j].Time) })
 	return out, nil
