@@ -28,6 +28,7 @@ type SMB struct {
 	root    string
 	loc     string
 
+	dirs    dirCache                              // folders made already (Save)
 	handles handleCache                           // open handles of packs read recently (smbread.go)
 	openRO  func(name string) (cachedFile, error) // tests; nil: open on the share
 }
@@ -95,11 +96,28 @@ func smbNotFound(name string, err error) error {
 func (s *SMB) Save(_ context.Context, name string, data []byte) error {
 	p := s.p(name)
 	dir := strings.ReplaceAll(path.Dir(path.Join(s.root, name)), "/", `\`)
-	if err := s.share.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("smb mkdir %s: %w", dir, err)
+	mkdir := func() error {
+		return s.dirs.ensure(dir, func(d string) error {
+			if err := s.share.MkdirAll(d, 0o755); err != nil {
+				return fmt.Errorf("smb mkdir %s: %w", d, err)
+			}
+			return nil
+		})
+	}
+	if err := mkdir(); err != nil {
+		return err
 	}
 	tmp := p + ".tmp-" + randSuffix()
 	f, err := s.share.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if errors.Is(err, fs.ErrNotExist) {
+		// The folder is gone (removed by a prune or by hand) although it was
+		// made before: make it again and retry once.
+		s.dirs.forget(dir)
+		if err = mkdir(); err != nil {
+			return err
+		}
+		f, err = s.share.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	}
 	if err != nil {
 		return fmt.Errorf("smb create %s: %w", tmp, err)
 	}
