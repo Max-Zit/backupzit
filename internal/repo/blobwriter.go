@@ -210,14 +210,15 @@ func (w *BlobWriter) work() {
 	for j := range w.jobs {
 		if w.ctx.Err() == nil {
 			var stored []byte
-			if !w.noCompress {
+			skip := w.noCompress || looksIncompressible(j.data)
+			if !skip {
 				// Room for the whole blob up front: growing the output cost
 				// as much as compressing (0.65 profile); a blob that does not
 				// shrink is stored as it is anyway.
 				stored = w.enc.EncodeAll(j.data, make([]byte, 0, len(j.data)))
 			}
 			rawLen := len(j.data)
-			if w.noCompress || len(stored) >= len(j.data) {
+			if skip || len(stored) >= len(j.data) {
 				stored, rawLen = j.data, 0
 			}
 			j.stored, j.rawLen = w.r.seal(stored), rawLen
