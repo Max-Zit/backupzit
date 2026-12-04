@@ -18,10 +18,11 @@ import (
 //
 // The test needs an interactive desktop: CI runs in the services session
 // (0), where a new console window is never shown and the spawned program
-// cannot report anything. There it skips instead of failing (M-37).
+// cannot report anything. Some runners report an interactive session but
+// still have no usable desktop, so CI is skipped as a whole (M-37).
 func TestStartDetachedGetsARealConsole(t *testing.T) {
-	if !interactiveDesktop() {
-		t.Skip("needs an interactive console session; the services session has no desktop")
+	if os.Getenv("CI") != "" || !interactiveDesktop() {
+		t.Skip("needs an interactive desktop; CI runners are headless")
 	}
 	out := filepath.Join(t.TempDir(), "redirected.txt")
 	if err := startDetached("powershell.exe", "-NoProfile", "-Command",
