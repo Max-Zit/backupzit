@@ -44,8 +44,10 @@ var command = func(ctx context.Context, name string, args ...string) ([]byte, er
 // Capture records the layout of the disks that hold the mounted local file
 // systems and returns the mount points to back up (in order).
 func Capture(ctx context.Context, r *repo.Repository) (*repo.SystemLayout, []string, error) {
-	out, err := command(ctx, "lsblk", "-J", "-b", "-o",
-		"NAME,PATH,TYPE,SIZE,FSTYPE,FSVER,UUID,PARTUUID,LABEL,PARTLABEL,PARTTYPE,PARTFLAGS,PTTYPE,PTUUID,MOUNTPOINTS,LOG-SEC,MODEL,FSUSED")
+	// Ask only for the columns this lsblk knows (#123); a failed --help asks
+	// for all of them as before.
+	help, _ := command(ctx, "lsblk", "--help")
+	out, err := command(ctx, "lsblk", "-J", "-b", "-o", strings.Join(lsblkColumns(help), ","))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -250,7 +252,13 @@ func fsInfo(ctx context.Context, d lsblkDev, dev string) repo.SystemFS {
 			}
 		}
 	case "vfat":
-		switch d.FSVer {
+		ver := d.FSVer
+		if ver == "" { // lsblk before 2.36 has no FSVER column (#123)
+			if out, err := command(ctx, "blkid", "-o", "value", "-s", "VERSION", d.Path); err == nil {
+				ver = strings.TrimSpace(string(out))
+			}
+		}
+		switch ver {
 		case "FAT12":
 			fs.MkfsArgs = []string{"-F", "12"}
 		case "FAT16":

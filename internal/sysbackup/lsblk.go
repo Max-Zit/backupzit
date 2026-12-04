@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 type lsblkDev struct {
@@ -23,6 +24,7 @@ type lsblkDev struct {
 	PTType      string     `json:"pttype"`
 	PTUUID      string     `json:"ptuuid"`
 	MountPoints []*string  `json:"mountpoints"`
+	MountPoint  *string    `json:"mountpoint"` // util-linux < 2.37 (#123)
 	LogSec      uint32     `json:"log-sec"`
 	Model       string     `json:"model"`
 	FSUsed      uint64     `json:"fsused"`
@@ -92,10 +94,61 @@ func parseLsblk(out []byte) ([]lsblkDev, error) {
 }
 func (d lsblkDev) mounts() []string {
 	var out []string
-	for _, m := range d.MountPoints {
+	points := d.MountPoints
+	if len(points) == 0 && d.MountPoint != nil { // util-linux < 2.37 has one mount point per device (#123)
+		points = []*string{d.MountPoint}
+	}
+	for _, m := range points {
 		if m != nil && *m != "" {
 			out = append(out, *m)
 		}
 	}
 	return out
+}
+
+// lsblkWanted are the columns a system backup reads. util-linux 2.37 added
+// MOUNTPOINTS and 2.36 FSVER; an older lsblk refuses the whole list when one
+// column is unknown (#123: Ubuntu 20.04 has 2.34, Debian 11 2.36).
+var lsblkWanted = []string{"NAME", "PATH", "TYPE", "SIZE", "FSTYPE", "FSVER", "UUID", "PARTUUID", "LABEL", "PARTLABEL",
+	"PARTTYPE", "PARTFLAGS", "PTTYPE", "PTUUID", "MOUNTPOINTS", "LOG-SEC", "MODEL", "FSUSED"}
+
+// lsblkColumns picks the wanted columns this lsblk supports, from the
+// column list of its --help: MOUNTPOINT stands in for MOUNTPOINTS, and a
+// column it lacks is left out (FSVER then comes from blkid). Without a
+// readable list all wanted columns are asked for.
+func lsblkColumns(help []byte) []string {
+	have := map[string]bool{}
+	in := false
+	for _, line := range strings.Split(string(help), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "Available") && strings.Contains(line, "columns") {
+			in = true
+			continue
+		}
+		if !in {
+			continue
+		}
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			if len(have) > 0 {
+				break
+			}
+			continue
+		}
+		if f[0] == strings.ToUpper(f[0]) {
+			have[f[0]] = true
+		}
+	}
+	if !have["NAME"] || !have["SIZE"] {
+		return lsblkWanted
+	}
+	var cols []string
+	for _, c := range lsblkWanted {
+		switch {
+		case have[c]:
+			cols = append(cols, c)
+		case c == "MOUNTPOINTS" && have["MOUNTPOINT"]:
+			cols = append(cols, "MOUNTPOINT")
+		}
+	}
+	return cols
 }

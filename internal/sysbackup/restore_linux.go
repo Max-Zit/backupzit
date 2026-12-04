@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -192,7 +193,13 @@ func inUse(dev string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	out, err := command(context.Background(), "lsblk", "-J", "-o", "NAME,MOUNTPOINTS,TYPE", real)
+	// MOUNTPOINT on util-linux < 2.37 (#123): with an unknown column lsblk
+	// fails, which would read as "not a block device" and hide a mount.
+	mountCol := "MOUNTPOINTS"
+	if help, err := command(context.Background(), "lsblk", "--help"); err == nil && !slices.Contains(lsblkColumns(help), "MOUNTPOINTS") {
+		mountCol = "MOUNTPOINT"
+	}
+	out, err := command(context.Background(), "lsblk", "-J", "-o", "NAME,"+mountCol+",TYPE", real)
 	if err != nil {
 		return "", nil // not a block device (file)
 	}

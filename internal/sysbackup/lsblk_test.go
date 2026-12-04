@@ -1,6 +1,7 @@
 package sysbackup
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -73,4 +74,52 @@ func FuzzLsblkNum(f *testing.F) {
 		var n lsblkNum
 		_ = n.UnmarshalJSON([]byte(s)) // must not panic
 	})
+}
+
+// #123: an lsblk older than 2.37 refuses the whole column list when one
+// column is unknown. The columns come from its --help (real output of
+// util-linux 2.34 on Ubuntu 20.04 and 2.36.1 on Debian 11).
+func TestLsblkColumnsOldUtilLinux(t *testing.T) {
+	for file, want := range map[string]string{
+		"testdata/lsblk-2.34-help.txt": "NAME,PATH,TYPE,SIZE,FSTYPE,UUID,PARTUUID,LABEL,PARTLABEL,PARTTYPE,PARTFLAGS,PTTYPE,PTUUID,MOUNTPOINT,LOG-SEC,MODEL,FSUSED",
+		"testdata/lsblk-2.36-help.txt": "NAME,PATH,TYPE,SIZE,FSTYPE,FSVER,UUID,PARTUUID,LABEL,PARTLABEL,PARTTYPE,PARTFLAGS,PTTYPE,PTUUID,MOUNTPOINT,LOG-SEC,MODEL,FSUSED",
+	} {
+		help, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(lsblkColumns(help), ","); got != want {
+			t.Errorf("%s:\n got  %s\n want %s", file, got, want)
+		}
+	}
+	// A current lsblk lists MOUNTPOINTS and FSVER: all wanted columns.
+	cur := "Available output columns:\n" + strings.Join(append(lsblkWanted, "MOUNTPOINT", "KNAME"), "  x\n") + "  x\n\nFor more details see lsblk(8).\n"
+	if got := lsblkColumns([]byte(cur)); strings.Join(got, ",") != strings.Join(lsblkWanted, ",") {
+		t.Errorf("current lsblk: %v", got)
+	}
+	// No readable list: ask for everything, as before.
+	if got := lsblkColumns(nil); strings.Join(got, ",") != strings.Join(lsblkWanted, ",") {
+		t.Errorf("no help: %v", got)
+	}
+}
+
+// util-linux 2.34/2.36 JSON: one "mountpoint" per device instead of the
+// "mountpoints" array.
+func TestParseLsblkMountpoint(t *testing.T) {
+	const in = `{"blockdevices":[{"name":"sda","path":"/dev/sda","type":"disk","size":21474836480,"pttype":"gpt","mountpoint":null,"log-sec":512,"fsused":null,
+  "children":[{"name":"sda1","path":"/dev/sda1","type":"part","size":1048576,"fstype":null,"mountpoint":null,"log-sec":512,"fsused":null},
+   {"name":"sda2","path":"/dev/sda2","type":"part","size":21471690752,"fstype":"ext4","mountpoint":"/","log-sec":512,"fsused":5368709120}]}]}`
+	devs, err := parseLsblk([]byte(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := devs[0].Children[1].mounts(); len(m) != 1 || m[0] != "/" {
+		t.Errorf("mount point of sda2: %v", m)
+	}
+	if m := devs[0].Children[0].mounts(); len(m) != 0 {
+		t.Errorf("sda1 is not mounted: %v", m)
+	}
+	if devs[0].Children[1].FSUsed != 5368709120 {
+		t.Errorf("fsused %d", devs[0].Children[1].FSUsed)
+	}
 }
