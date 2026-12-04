@@ -87,7 +87,7 @@ func installerLogTail(path string, max int64) ([]byte, error) {
 	defer f.Close()
 	var bom [2]byte
 	if n, _ := io.ReadFull(f, bom[:]); n < 2 || bom != [2]byte{0xFF, 0xFE} {
-		f.Close()
+		_ = f.Close()
 		text, err := logfile.Tail(path, 0, max)
 		if err == nil && runtime.GOOS == "windows" {
 			text = utf16ToUTF8(text) // UTF-16 written without a BOM
