@@ -536,6 +536,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /jobs/{id}/check", s.ui(PermRun, s.handleJobCheck))
 	mux.HandleFunc("POST /runs/{id}/repair", s.ui(PermJobs, s.handleRepoRepair))
 	mux.HandleFunc("POST /runs/{id}/forget-missing", s.ui(PermJobs, s.handleForgetMissing))
+	mux.HandleFunc("POST /runs/{id}/missing-ack", s.ui(PermJobs, s.handleMissingAck))
 	mux.HandleFunc("POST /jobs/{id}/release-hold", s.ui(PermJobs, s.handleJobReleaseHold))
 	mux.HandleFunc("POST /jobs/{id}/enable", s.ui(PermJobs, s.handleJobEnable(true)))
 	mux.HandleFunc("POST /jobs/{id}/disable", s.ui(PermJobs, s.handleJobEnable(false)))

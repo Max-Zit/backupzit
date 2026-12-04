@@ -196,7 +196,7 @@ func (s *Server) missingBackupAttention(ctx context.Context, l *language) []Atte
 	}
 	var out []Attention
 	for _, f := range list {
-		out = append(out, Attention{"failed", f.Name, l.T("backups missing from the immutable storage: %d (data check)", f.N), fmt.Sprintf("/runs/%d", f.Run), ""})
+		out = append(out, Attention{"failed", f.Name, l.T("backups missing from the immutable storage: %d (data check)", f.N), fmt.Sprintf("/runs/%d", f.Run), "", "", "", ""})
 	}
 	return out
 }

@@ -151,6 +151,9 @@ type Attention struct {
 	// Action is a form (POST) that deals with it, e.g. Remove now for a
 	// leftover snapshot; "" when there is none.
 	Action string
+	// ActionLabel and ActionTitle name the button (default: Remove now);
+	// ActionPerm is the permission it needs (default: agents).
+	ActionLabel, ActionTitle, ActionPerm string
 }
 
 // attention lists failing jobs, offline agents and jobs without a recent
@@ -179,15 +182,15 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 		link := fmt.Sprintf("/jobs/%d", j.ID)
 		// A chain after a deleted job never starts again (LOW 2).
 		if sc, err := ParseSchedule(j.Schedule); err == nil && sc.Kind == SchedChain && !exists[sc.AfterJob] {
-			out = append(out, Attention{"warning", j.Name, l.T("runs after a job that was deleted, so it never starts: choose another job or a schedule"), link, ""})
+			out = append(out, Attention{"warning", j.Name, l.T("runs after a job that was deleted, so it never starts: choose another job or a schedule"), link, "", "", "", ""})
 			continue
 		}
 		if st := rpoState(j, cov[j.ID], now); covErr == nil && st.Missed {
-			out = append(out, Attention{"failed", j.Name, l.T("RPO missed: %s", rpoText(l, st)), link, ""})
+			out = append(out, Attention{"failed", j.Name, l.T("RPO missed: %s", rpoText(l, st)), link, "", "", "", ""})
 			continue
 		}
 		if j.LastStatus != nil && *j.LastStatus == api.StatusFailed {
-			out = append(out, Attention{"failed", j.Name, l.T("the last run failed"), link, ""})
+			out = append(out, Attention{"failed", j.Name, l.T("the last run failed"), link, "", "", "", ""})
 			continue
 		}
 		if covErr != nil {
@@ -207,17 +210,18 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 		switch {
 		case c == nil || c.LastOK == nil:
 			if j.CreatedAt.Before(prev) {
-				out = append(out, Attention{"warning", j.Name, l.T("no successful backup yet"), link, ""})
+				out = append(out, Attention{"warning", j.Name, l.T("no successful backup yet"), link, "", "", "", ""})
 			}
 		case c.LastOK.Before(prev.Add(-time.Hour)):
-			out = append(out, Attention{"warning", j.Name, l.T("last successful backup %s ago; scheduled runs since then did not succeed", humanAge(l, now.Sub(*c.LastOK))), link, ""})
+			out = append(out, Attention{"warning", j.Name, l.T("last successful backup %s ago; scheduled runs since then did not succeed", humanAge(l, now.Sub(*c.LastOK))), link, "", "", "", ""})
 		}
 	}
 	if s.InitialPasswordInUse() {
-		out = append(out, Attention{"warning", "admin", l.T("still has the generated initial password — change it under Account"), "/account", ""})
+		out = append(out, Attention{"warning", "admin", l.T("still has the generated initial password — change it under Account"), "/account", "", "", "", ""})
 	}
 	agents, _ := s.store.ListAgents(ctx)
 	out = append(out, s.missingBackupAttention(ctx, l)...)
+	out = append(out, s.missingGuestAttention(ctx, l)...)
 	out = append(out, s.clusterVMAttention(ctx, l, agents, now)...)
 	out = append(out, s.noJobAttention(ctx, l, now)...)
 	if bare := unprotectedAgents(agents, jobs, now); len(bare) > 0 {
@@ -230,7 +234,7 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 			shown = append(shown[:5:5], "…")
 		}
 		out = append(out, Attention{"warning", l.T("Agents without backup"),
-			l.T("%d agents are in no enabled backup job: %s", len(names), strings.Join(shown, ", ")), "/jobs", ""})
+			l.T("%d agents are in no enabled backup job: %s", len(names), strings.Join(shown, ", ")), "/jobs", "", "", "", ""})
 	}
 	dups := s.dups.current(s.clock())
 	skew := s.clocks.skewed(now)
@@ -239,21 +243,21 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 			continue
 		}
 		if d, ok := dups[a.ID]; ok {
-			out = append(out, Attention{"failed", a.Name(), l.T("two machines use this agent (%s); its backups and restores are held — stop the copy or enroll it as a new machine", strings.Join(d.Machines, ", ")), "/agents", ""})
+			out = append(out, Attention{"failed", a.Name(), l.T("two machines use this agent (%s); its backups and restores are held — stop the copy or enroll it as a new machine", strings.Join(d.Machines, ", ")), "/agents", "", "", "", ""})
 		}
 		if d, ok := skew[a.ID]; ok {
 			sev := "warning"
 			if d >= 10*time.Minute || d <= -10*time.Minute {
 				sev = "failed"
 			}
-			out = append(out, Attention{sev, a.Name(), skewText(l, d), "/agents", ""})
+			out = append(out, Attention{sev, a.Name(), skewText(l, d), "/agents", "", "", "", ""})
 		}
 		if a.Missing(now) { // the agent's own threshold, 15 minutes by default (#84)
 			seen := l.T("agent never connected")
 			if a.LastSeen != nil {
 				seen = l.T("agent offline for %s", humanAge(l, now.Sub(*a.LastSeen)))
 			}
-			out = append(out, Attention{"warning", a.Name(), seen, fmt.Sprintf("/agents/%d#missing", a.ID), ""}) // where its threshold is set
+			out = append(out, Attention{"warning", a.Name(), seen, fmt.Sprintf("/agents/%d#missing", a.ID), "", "", "", ""}) // where its threshold is set
 		}
 	}
 	if usage, err := s.store.storageUsage(ctx, now); err == nil && len(usage) > 0 {
@@ -265,15 +269,15 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 			}
 			switch soon := u.FullInDays >= 0 && u.FullInDays <= 30; {
 			case u.UsedPercent() >= 90 || soon && u.FullInDays <= 7:
-				out = append(out, Attention{"failed", t.Name, storageWarning(l, u), "/targets#usage", ""})
+				out = append(out, Attention{"failed", t.Name, storageWarning(l, u), "/targets#usage", "", "", "", ""})
 			case soon:
-				out = append(out, Attention{"warning", t.Name, storageWarning(l, u), "/targets#usage", ""})
+				out = append(out, Attention{"warning", t.Name, storageWarning(l, u), "/targets#usage", "", "", "", ""})
 			}
 		}
 	}
 	out = append(out, s.leftoverAttention(ctx, now, l, agents)...)
 	if n := s.store.PendingApprovals(ctx); n > 0 {
-		out = append(out, Attention{"warning", l.T("Approvals"), l.T("%d changes wait for a second user's approval", n), "/approvals", ""})
+		out = append(out, Attention{"warning", l.T("Approvals"), l.T("%d changes wait for a second user's approval", n), "/approvals", "", "", "", ""})
 	}
 	sort.SliceStable(out, func(i, k int) bool { return out[i].Severity == "failed" && out[k].Severity != "failed" })
 	return out

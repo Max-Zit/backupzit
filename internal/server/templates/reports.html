@@ -5,6 +5,7 @@
   <div class="actions noprint">
     <a class="btn secondary-link" href="/reports/pdf?{{$.Data.Query}}">{{template "icon" "download"}}{{T "PDF"}}</a>
     <a class="btn secondary-link" href="/reports/csv?{{$.Data.Query}}">{{template "icon" "download"}}{{T "CSV"}}</a>
+    {{if $.Data.Report.VMs}}<a class="btn secondary-link" href="/reports/csv?{{$.Data.Query}}&amp;vms=1">{{template "icon" "download"}}{{T "CSV per VM"}}</a>{{end}}
     <button type="button" class="secondary" data-print>{{template "icon" "print"}}{{T "Print / PDF"}}</button>
   </div>
   {{end}}

@@ -100,7 +100,7 @@ func (s *Server) clusterVMAttention(ctx context.Context, l *language, agents []A
 	var out []Attention
 	for _, g := range groups {
 		for _, text := range clusterVMTexts(l, g, checkClusterVMs(g, agents, now)) {
-			out = append(out, Attention{"warning", g.Name, text, fmt.Sprintf("/job-groups/%d", g.ID), ""})
+			out = append(out, Attention{"warning", g.Name, text, fmt.Sprintf("/job-groups/%d", g.ID), "", "", "", ""})
 		}
 	}
 	return out

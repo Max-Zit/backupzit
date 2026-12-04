@@ -367,6 +367,16 @@ func (rep *Report) PDF(l *language, consoleURL string) ([]byte, error) {
 			pdf.SetX(15)
 			w.font("", 8)
 		}
+		// The job's VMs with size and consistency (#107).
+		for _, v := range j.VMs {
+			fill(pdfZebra)
+			w.font("", 7)
+			color(pdfMuted)
+			w.cell(180, 4.5, w.fit("        "+vmFigures(l, v), 178), "L", zebra, 0)
+			pdf.Ln(-1)
+			pdf.SetX(15)
+			w.font("", 8)
+		}
 	}
 	if len(rep.Jobs) == 0 {
 		color(pdfMuted)
@@ -426,7 +436,11 @@ func reportAttachments(rep *Report, l *language, consoleURL string) []attachment
 	if b, err := rep.PDF(l, consoleURL); err == nil {
 		atts = append(atts, attachment{Name: rep.PDFFileName(), ContentType: "application/pdf", Data: b})
 	}
-	return append(atts, attachment{Name: rep.FileName(), ContentType: "text/csv; charset=utf-8", Data: rep.CSV()})
+	atts = append(atts, attachment{Name: rep.FileName(), ContentType: "text/csv; charset=utf-8", Data: rep.CSV()})
+	if len(rep.VMs) > 0 { // #107
+		atts = append(atts, attachment{Name: rep.VMFileName(), ContentType: "text/csv; charset=utf-8", Data: rep.VMCSV()})
+	}
+	return atts
 }
 
 // handleReportPDF serves GET /reports/pdf.

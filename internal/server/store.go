@@ -1196,6 +1196,9 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 			slog.Warn("note paused retention", "run", runID, "err", err)
 		}
 	}
+	if err := s.noteMissingGuests(ctx, runID); err != nil {
+		slog.Warn("check for missing VMs", "run", runID, "err", err)
+	}
 	if a, err := s.checkAnomaly(ctx, runID); err == nil && a != "" {
 		slog.Warn("suspicious backup: possible ransomware or mass deletion", "run", runID, "why", a)
 	}

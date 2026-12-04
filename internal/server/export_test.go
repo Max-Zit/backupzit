@@ -155,3 +155,14 @@ func (s *Store) StorageUsageForTest(ctx context.Context, targetID int64) (uint64
 func (s *Store) RecordRepoSizeForTest(ctx context.Context, targetID int64, repoURL string, bytes uint64) error {
 	return s.recordRepoSize(ctx, targetID, repoURL, bytes)
 }
+
+// NoteMissingGuestsForTest is noteMissingGuests for tests (#107).
+func (s *Store) NoteMissingGuestsForTest(ctx context.Context, runID int64) error {
+	return s.noteMissingGuests(ctx, runID)
+}
+
+// ReportTextForTest and ReportPDFForTest render a report in English.
+func (rep *Report) ReportTextForTest() string { return rep.Text(languages[0], "https://console") }
+func (rep *Report) ReportPDFForTest() ([]byte, error) {
+	return rep.PDF(languages[0], "https://console")
+}

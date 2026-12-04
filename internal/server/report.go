@@ -118,6 +118,19 @@ type Report struct {
 	Problems []Run
 	Runs     []Run
 	MaxDay   int
+	// VMs are the guests of the period's VM backups and VM copies, one line
+	// per guest and run (#107), oldest first.
+	VMs []VMLine
+}
+
+// VMLine is one guest of a VM backup or copy run.
+type VMLine struct {
+	RunID                 int64
+	At                    time.Time
+	Job, Host, Kind       string
+	VM, Type, Consistency string
+	Size, Stored          uint64
+	Disks                 int
 }
 
 type JobReport struct {
@@ -133,6 +146,9 @@ type JobReport struct {
 	Missed                         bool   // no successful backup in the period
 	LastTest                       string // status of the newest restore test
 	LastTestAt                     *time.Time
+	// VMs are the job's guests as its newest good run in the period saw
+	// them (#107), by name.
+	VMs []VMLine
 }
 
 type DayReport struct {
@@ -198,6 +214,7 @@ func (s *Store) BuildReport(ctx context.Context, p Period, agentID, jobID int64)
 			tests[fmt.Sprintf("%d/%s", r.AgentID, deref(r.JobName))] = r // oldest first: newest wins
 			continue
 		}
+		origKind := r.Kind
 		if r.Kind == api.KindCopy {
 			r.Kind = api.KindBackup // copies count like backups of their job
 		}
@@ -252,6 +269,10 @@ func (s *Store) BuildReport(ctx context.Context, p Period, agentID, jobID int64)
 		if r.Status != api.StatusFailed {
 			jr.LastSuccess = &at
 			jr.ProtectedBytes, jr.ProtectedFiles = st.Bytes, st.Files
+			if lines := vmLines(r, origKind, at, jr.Name); len(lines) > 0 {
+				rep.VMs = append(rep.VMs, lines...)
+				jr.VMs = lines // the newest good run wins
+			}
 		}
 		if r.Anomaly != "" {
 			rep.Suspicious++
@@ -404,6 +425,9 @@ func (rep *Report) Text(l *language, consoleURL string) string {
 			if j.Runs > 0 {
 				fmt.Fprintf(&b, "%-49s %s\n", "", jobFigures(l, j))
 			}
+			for _, v := range j.VMs { // #107
+				fmt.Fprintf(&b, "%-49s %s\n", "", vmFigures(l, v))
+			}
 		}
 		b.WriteString("\n")
 	}
@@ -499,6 +523,11 @@ func (s *Server) handleReportCSV(w http.ResponseWriter, r *http.Request, _ strin
 		return
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	if r.URL.Query().Get("vms") == "1" { // one line per VM and run (#107)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+rep.VMFileName()+`"`)
+		_, _ = w.Write(rep.VMCSV())
+		return
+	}
 	w.Header().Set("Content-Disposition", `attachment; filename="`+rep.FileName()+`"`)
 	_, _ = w.Write(rep.CSV())
 }
@@ -728,4 +757,60 @@ func (rep *Report) Bars() []Bar {
 		out = append(out, b)
 	}
 	return out
+}
+
+// vmLines lists the guests of a good VM backup or copy run (#107).
+func vmLines(r Run, kind string, at time.Time, job string) []VMLine {
+	if (kind != api.KindVMBackup && kind != api.KindCopy) || len(r.Details) == 0 {
+		return nil
+	}
+	var d vmBackupDetails
+	if json.Unmarshal(r.Details, &d) != nil || len(d.Guests) == 0 {
+		return nil
+	}
+	out := make([]VMLine, 0, len(d.Guests))
+	for _, g := range d.Guests {
+		out = append(out, VMLine{RunID: r.ID, At: at, Job: job, Host: r.Hostname, Kind: kind, VM: g.Name, Type: g.Type,
+			Consistency: g.Consistency, Size: g.Size, Stored: g.Stored, Disks: g.Disks})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].VM < out[j].VM })
+	return out
+}
+
+// VMCSV lists every guest of the period's VM backups and copies, one line
+// per guest and run (#107).
+func (rep *Report) VMCSV() []byte {
+	var b bytes.Buffer
+	w := csv.NewWriter(&b)
+	_ = w.Write([]string{"run", "type", "finished", "agent", "job", "vm", "guest_type", "disks", "size_bytes", "stored_bytes", "consistency"})
+	for _, v := range rep.VMs {
+		_ = w.Write([]string{strconv.FormatInt(v.RunID, 10), v.Kind, v.At.Local().Format("2006-01-02 15:04:05"), csvSafe(v.Host), csvSafe(v.Job),
+			csvSafe(v.VM), v.Type, strconv.Itoa(v.Disks), strconv.FormatUint(v.Size, 10), strconv.FormatUint(v.Stored, 10), csvSafe(v.Consistency)})
+	}
+	w.Flush()
+	return b.Bytes()
+}
+
+// VMFileName is the file name of VMCSV.
+func (rep *Report) VMFileName() string {
+	return strings.TrimSuffix(rep.FileName(), ".csv") + "-vms.csv"
+}
+
+// vmFigures is a job's guest line in the report: name, size and how
+// consistent its newest backup was (#107).
+func vmFigures(l *language, v VMLine) string {
+	return l.T("VM %s: %s, %s", v.VM, humanBytes(v.Size), l.T(consistencyWord(v.Consistency)))
+}
+
+// consistencyWord shortens a guest's consistency to its kind.
+func consistencyWord(c string) string {
+	switch {
+	case strings.HasPrefix(c, "application"):
+		return "application-consistent"
+	case strings.HasPrefix(c, "crash"):
+		return "crash-consistent"
+	case c == "":
+		return "consistency unknown"
+	}
+	return c
 }
