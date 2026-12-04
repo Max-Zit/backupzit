@@ -46,7 +46,7 @@
 <p>Otwórz uruchomienie kopii maszyny (ze strony zadania lub z <a href="/runs">Aktywność</a>) i użyj <b>Przywróć VM Hyper-V</b>.</p>
 
 <h3>Jako nowa maszyna obok oryginału</h3>
-<p>Tworzy drugą maszynę z nowymi adresami MAC, aby mogła działać w tej samej sieci co oryginał. Domyślnie nosi nazwę oryginału z dopiskiem „restored” i datą. Automatyczne punkty kontrolne są w niej wyłączane (Windows włącza je w nowych maszynach), więc jej uruchomienie nie pozostawia plików punktów kontrolnych. Jeśli kopia działa obok oryginału i zawiera agenta BackupZit, zobacz <a href="/docs/agents#duplicate">Dwie maszyny z jednym agentem</a>.</p>
+<p>Tworzy drugą maszynę z nowymi adresami MAC, aby mogła działać w tej samej sieci co oryginał. Domyślnie nosi nazwę oryginału z dopiskiem „restored” i datą. Automatyczne punkty kontrolne są w niej wyłączane (Windows włącza je w nowych maszynach), więc jej uruchomienie nie pozostawia plików punktów kontrolnych. Jeśli kopia działa obok oryginału i zawiera agenta BackupZit, zobacz <a href="/docs/agents#duplicate">Dwie maszyny z jednym agentem</a>. Nazwa, którą ma już inna VM na hoście, jest odrzucana (Hyper-V dopuściłby dwie VM o tej samej nazwie). Jeśli przywracanie nie powiedzie się po utworzeniu VM, usuwana jest tylko ta nowa VM, nigdy inna.</p>
 <p>Ustawienia sieci gościa powiązane z adresem MAC nie dotyczą nowych kart. Przykładem jest <code>match: macaddress</code> w netplan, używane przez obrazy chmurowe Linux.</p>
 
 <h3>W miejsce oryginalnej maszyny</h3>

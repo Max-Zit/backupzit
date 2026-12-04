@@ -46,7 +46,7 @@
 <p>VM yedeği çalıştırmasını açın (iş sayfasından veya <a href="/runs">Etkinlik</a>'ten) ve <b>Bir Hyper-V VM'sini geri yükle</b>'yi kullanın.</p>
 
 <h3>Orijinalin yanında yeni bir VM olarak</h3>
-<p>Orijinalle aynı ağda çalışabilmesi için yeni MAC adresleriyle ikinci bir VM oluşturur. Varsayılan olarak adı, orijinalin adı artı "restored" ve tarihtir. Üzerinde otomatik denetim noktaları kapatılır (Windows yeni VM'lerde bunları açar), böylece başlatılması geride denetim noktası dosyası bırakmaz. Kopya orijinalin yanında çalışıyor ve içinde BackupZit aracısı varsa bkz. <a href="/docs/agents#duplicate">Tek aracıyı kullanan iki makine</a>.</p>
+<p>Orijinalle aynı ağda çalışabilmesi için yeni MAC adresleriyle ikinci bir VM oluşturur. Varsayılan olarak adı, orijinalin adı artı "restored" ve tarihtir. Üzerinde otomatik denetim noktaları kapatılır (Windows yeni VM'lerde bunları açar), böylece başlatılması geride denetim noktası dosyası bırakmaz. Kopya orijinalin yanında çalışıyor ve içinde BackupZit aracısı varsa bkz. <a href="/docs/agents#duplicate">Tek aracıyı kullanan iki makine</a>. Sunucudaki başka bir VM’nin zaten kullandığı ad reddedilir (Hyper-V aynı adlı iki VM’ye izin verirdi). Geri yükleme VM oluşturulduktan sonra başarısız olursa yalnızca bu yeni VM kaldırılır, asla başka biri değil.</p>
 <p>Konuğun bir MAC adresine bağlı ağ ayarları yeni bağdaştırıcılar için geçerli olmaz. Bir örnek, Linux bulut görüntülerinin kullandığı netplan <code>match: macaddress</code>'tir.</p>
 
 <h3>Orijinal VM'nin yerine</h3>

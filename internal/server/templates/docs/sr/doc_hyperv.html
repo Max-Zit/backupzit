@@ -46,7 +46,7 @@
 <p>Otvorite pokretanje VM bekapa (sa stranice posla ili iz <a href="/runs">Aktivnosti</a>) i koristite <b>Vraćanje Hyper-V VM-a</b>.</p>
 
 <h3>Kao nova VM pored originala</h3>
-<p>Pravi drugu VM sa novim MAC adresama, pa može da radi na istoj mreži kao original. Podrazumevano dobija ime originala uz „restored“ i datum. Automatski checkpoint-i su na njoj isključeni (Windows ih uključuje za nove virtuelne mašine), pa njeno pokretanje ne ostavlja checkpoint fajlove. Ako kopija radi pored originala i u njoj je BackupZit agent, vidi <a href="/docs/agents#duplicate">Dve mašine koriste istog agenta</a>.</p>
+<p>Pravi drugu VM sa novim MAC adresama, pa može da radi na istoj mreži kao original. Podrazumevano dobija ime originala uz „restored“ i datum. Automatski checkpoint-i su na njoj isključeni (Windows ih uključuje za nove virtuelne mašine), pa njeno pokretanje ne ostavlja checkpoint fajlove. Ako kopija radi pored originala i u njoj je BackupZit agent, vidi <a href="/docs/agents#duplicate">Dve mašine koriste istog agenta</a>. Ime koje već ima drugi VM na hostu se odbija (Hyper-V bi dozvolio dva VM-a istog imena). Ako vraćanje padne posle pravljenja VM-a, ponovo se uklanja samo taj novi VM, nikad neki drugi.</p>
 <p>Mrežna podešavanja gosta vezana za MAC adresu ne važe za nove adaptere. Primer je netplan <code>match: macaddress</code>, koji koriste Linux cloud slike.</p>
 
 <h3>Umesto originalne VM</h3>

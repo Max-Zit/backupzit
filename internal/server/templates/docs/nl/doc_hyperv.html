@@ -46,7 +46,7 @@
 <p>Open de run van de VM-back-up (vanaf de taakpagina of <a href="/runs">Activiteit</a>) en gebruik <b>Een Hyper-V-VM herstellen</b>.</p>
 
 <h3>Als nieuwe VM naast het origineel</h3>
-<p>Maakt een tweede VM met nieuwe MAC-adressen, zodat die op hetzelfde netwerk als het origineel kan draaien. Standaard krijgt hij de naam van het origineel plus "restored" en de datum. Automatische controlepunten worden erop uitgeschakeld (Windows schakelt ze in voor nieuwe VM's), zodat het starten geen controlepuntbestanden achterlaat. Als de kopie naast het origineel draait en de BackupZit-agent bevat, zie <a href="/docs/agents#duplicate">Twee machines met één agent</a>.</p>
+<p>Maakt een tweede VM met nieuwe MAC-adressen, zodat die op hetzelfde netwerk als het origineel kan draaien. Standaard krijgt hij de naam van het origineel plus "restored" en de datum. Automatische controlepunten worden erop uitgeschakeld (Windows schakelt ze in voor nieuwe VM's), zodat het starten geen controlepuntbestanden achterlaat. Als de kopie naast het origineel draait en de BackupZit-agent bevat, zie <a href="/docs/agents#duplicate">Twee machines met één agent</a>. Een naam die een andere VM op de host al heeft, wordt geweigerd (Hyper-V zou twee VM’s met dezelfde naam toestaan). Mislukt het herstel nadat de VM is gemaakt, dan wordt alleen die nieuwe VM weer verwijderd, nooit een andere.</p>
 <p>Netwerkinstellingen in de gast die aan een MAC-adres gebonden zijn, gelden niet voor de nieuwe adapters. Een voorbeeld is <code>match: macaddress</code> van netplan, dat Linux-cloud-images gebruiken.</p>
 
 <h3>In plaats van de originele VM</h3>

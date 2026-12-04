@@ -46,7 +46,7 @@
 <p>Abra la ejecución de la copia de VM (desde la página del trabajo o <a href="/runs">Actividad</a>) y use <b>Restaurar una VM de Hyper-V</b>.</p>
 
 <h3>Como VM nueva junto a la original</h3>
-<p>Crea una segunda VM con direcciones MAC nuevas, para que pueda funcionar en la misma red que la original. Por defecto se llama como la original más «restored» y la fecha. Los puntos de control automáticos se desactivan en ella (Windows los activa en las VM nuevas), así que al iniciarla no deja archivos de punto de control. Si la copia funciona junto a la original y contiene el agente BackupZit, consulte <a href="/docs/agents#duplicate">Dos máquinas con un mismo agente</a>.</p>
+<p>Crea una segunda VM con direcciones MAC nuevas, para que pueda funcionar en la misma red que la original. Por defecto se llama como la original más «restored» y la fecha. Los puntos de control automáticos se desactivan en ella (Windows los activa en las VM nuevas), así que al iniciarla no deja archivos de punto de control. Si la copia funciona junto a la original y contiene el agente BackupZit, consulte <a href="/docs/agents#duplicate">Dos máquinas con un mismo agente</a>. Se rechaza un nombre que ya tiene otra VM del host (Hyper-V permitiría dos VM con el mismo nombre). Si la restauración falla después de crear la VM, solo se elimina esa VM nueva, nunca otra.</p>
 <p>La configuración de red del invitado vinculada a una dirección MAC no se aplica a los nuevos adaptadores. Un ejemplo es <code>match: macaddress</code> de netplan, que usan las imágenes de nube de Linux.</p>
 
 <h3>En lugar de la VM original</h3>

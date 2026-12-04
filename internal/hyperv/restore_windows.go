@@ -439,6 +439,15 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 			}
 		}
 	}
+	if !imported && !inPlace {
+		// A new VM never takes the name of one that exists: Hyper-V allows
+		// duplicates, and a second VM of that name is easy to confuse (A2).
+		if n, err := vmsNamed(ctx, name); err != nil {
+			return nil, fmt.Errorf("check the VM name: %w", err)
+		} else if n > 0 {
+			return nil, fmt.Errorf("a VM named %q already exists on this host: choose another name for the restored VM", name)
+		}
+	}
 	if !imported {
 		// Create the VM (or update the existing one) with the backed up settings.
 		var s strings.Builder
@@ -458,7 +467,10 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 				// the VM below it: the VM's original folder (#97).
 				path = " -Path " + psq(folder)
 			}
-			fmt.Fprintf(&s, `$vm = New-VM -Name %s -Generation %d -MemoryStartupBytes %d -NoVHD%s; `, psq(name), gen, max(cfg.Memory, 512<<20), path)
+			// The new VM's Id comes first, so that a failure later in the
+			// script removes this VM and no other (A2: removing by name could
+			// hit a production VM of the same name).
+			fmt.Fprintf(&s, `$vm = New-VM -Name %s -Generation %d -MemoryStartupBytes %d -NoVHD%s; 'NEWID:' + $vm.Id.Guid; `, psq(name), gen, max(cfg.Memory, 512<<20), path)
 			// Windows turns automatic checkpoints on for new VMs; every start
 			// would then leave an .avhdx next to the restored disk.
 			s.WriteString(`if ((Get-Command Set-VM).Parameters.ContainsKey('AutomaticCheckpointsEnabled')) { Set-VM -VM $vm -AutomaticCheckpointsEnabled $false }; `)
@@ -523,7 +535,9 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		out, err = ps(ctx, s.String())
 		if err != nil {
 			if !inPlace {
-				_, _ = ps(context.Background(), `Get-VM -Name `+psq(name)+` -ErrorAction SilentlyContinue | Remove-VM -Force`)
+				if id := createdVMID(out); id != "" {
+					_, _ = ps(context.Background(), `Get-VM -Id `+psq(id)+` -ErrorAction SilentlyContinue | Remove-VM -Force`)
+				}
 			} else {
 				return nil, fmt.Errorf("update the VM (restored disks retained in %s; original disk files kept at their paths; inspect VM attachments before retrying): %w", dir, err)
 			}
@@ -898,4 +912,27 @@ func (p *diskPlacer) open(parent *fsutil.Pinned, name string) *fsutil.Pinned {
 		p.made = append(p.made, sub.Path())
 	}
 	return sub
+}
+
+// guidRE is a VM Id as Hyper-V prints it.
+var guidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// createdVMID is the Id of the VM the create script made ("NEWID:" line),
+// "" when it made none.
+func createdVMID(out []byte) string {
+	for _, line := range strings.Split(string(out), "\n") {
+		if id, ok := strings.CutPrefix(strings.TrimSpace(line), "NEWID:"); ok && guidRE.MatchString(id) {
+			return id
+		}
+	}
+	return ""
+}
+
+// vmsNamed counts the VMs on the host whose name is exactly name.
+func vmsNamed(ctx context.Context, name string) (int, error) {
+	out, err := ps(ctx, `@(Get-VM | Where-Object Name -eq `+psq(name)+`).Count`)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(strings.TrimSpace(string(out)))
 }

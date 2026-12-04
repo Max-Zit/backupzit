@@ -46,7 +46,7 @@
 <p>Ouvrez l'exécution de la sauvegarde de VM (depuis la page de la tâche ou <a href="/runs">Activité</a>) et utilisez <b>Restaurer une VM Hyper-V</b>.</p>
 
 <h3>En tant que nouvelle VM à côté de l'original</h3>
-<p>Crée une seconde VM avec de nouvelles adresses MAC, afin qu'elle puisse tourner sur le même réseau que l'original. Par défaut, elle porte le nom de l'original suivi de « restored » et de la date. Les points de contrôle automatiques y sont désactivés (Windows les active pour les nouvelles VM), donc son démarrage ne laisse pas de fichiers de point de contrôle. Si la copie tourne à côté de l'original et contient l'agent BackupZit, voir <a href="/docs/agents#duplicate">Deux machines utilisant un même agent</a>.</p>
+<p>Crée une seconde VM avec de nouvelles adresses MAC, afin qu'elle puisse tourner sur le même réseau que l'original. Par défaut, elle porte le nom de l'original suivi de « restored » et de la date. Les points de contrôle automatiques y sont désactivés (Windows les active pour les nouvelles VM), donc son démarrage ne laisse pas de fichiers de point de contrôle. Si la copie tourne à côté de l'original et contient l'agent BackupZit, voir <a href="/docs/agents#duplicate">Deux machines utilisant un même agent</a>. Un nom déjà utilisé par une autre VM de l’hôte est refusé (Hyper-V accepterait deux VM du même nom). Si la restauration échoue après la création de la VM, seule cette nouvelle VM est supprimée, jamais une autre.</p>
 <p>Les paramètres réseau de l'invité liés à une adresse MAC ne s'appliquent pas aux nouvelles cartes. Un exemple est <code>match: macaddress</code> de netplan, utilisé par les images cloud Linux.</p>
 
 <h3>À la place de la VM d'origine</h3>

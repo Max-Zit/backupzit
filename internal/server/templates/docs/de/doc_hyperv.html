@@ -46,7 +46,7 @@
 <p>Öffnen Sie den Lauf der VM-Sicherung (über die Auftragsseite oder <a href="/runs">Aktivität</a>) und verwenden Sie <b>Eine Hyper-V-VM wiederherstellen</b>.</p>
 
 <h3>Als neue VM neben dem Original</h3>
-<p>Erstellt eine zweite VM mit neuen MAC-Adressen, sodass sie im selben Netz wie das Original laufen kann. Standardmäßig wird sie nach dem Original plus „restored“ und dem Datum benannt. Automatische Prüfpunkte werden bei ihr ausgeschaltet (Windows schaltet sie für neue VMs ein), sodass ihr Start keine Prüfpunktdateien hinterlässt. Läuft die Kopie neben dem Original und enthält sie den BackupZit-Agenten, siehe <a href="/docs/agents#duplicate">Zwei Maschinen mit einem Agenten</a>.</p>
+<p>Erstellt eine zweite VM mit neuen MAC-Adressen, sodass sie im selben Netz wie das Original laufen kann. Standardmäßig wird sie nach dem Original plus „restored“ und dem Datum benannt. Automatische Prüfpunkte werden bei ihr ausgeschaltet (Windows schaltet sie für neue VMs ein), sodass ihr Start keine Prüfpunktdateien hinterlässt. Läuft die Kopie neben dem Original und enthält sie den BackupZit-Agenten, siehe <a href="/docs/agents#duplicate">Zwei Maschinen mit einem Agenten</a>. Ein Name, den schon eine andere VM auf dem Host hat, wird abgelehnt (Hyper-V würde zwei VMs gleichen Namens zulassen). Schlägt die Wiederherstellung nach dem Anlegen der VM fehl, wird nur diese neue VM wieder entfernt, nie eine andere.</p>
 <p>Netzwerkeinstellungen im Gast, die an eine MAC-Adresse gebunden sind, gelten nicht für die neuen Adapter. Ein Beispiel ist <code>match: macaddress</code> von netplan, das Linux-Cloud-Images verwenden.</p>
 
 <h3>Anstelle der Original-VM</h3>

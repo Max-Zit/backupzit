@@ -264,8 +264,9 @@ func (s *Store) QueueVMRestore(ctx context.Context, backupRunID, agentID int64, 
 		if o.NewVMID != 0 && o.NewVMID != -1 {
 			return 0, errors.New("Hyper-V VMs are restored as a new VM or in place of the original")
 		}
-		if len(o.Name) > 100 || strings.ContainsAny(o.Name, "\t\r\n\\/:*?\"<>|") {
-			return 0, errors.New(`the VM name has at most 100 characters and none of \ / : * ? " < > |`)
+		// [ and ] are wildcards for Get-VM -Name (A2).
+		if len(o.Name) > 100 || strings.ContainsAny(o.Name, "\t\r\n\\/:*?\"<>|[]") {
+			return 0, errors.New(`the VM name has at most 100 characters and none of \ / : * ? " < > | [ ]`)
 		}
 	} else if len(o.Name) > 63 || strings.ContainsAny(o.Name, " \t\r\n:,=") {
 		return 0, errors.New("the name may not contain spaces or : , = and has at most 63 characters")

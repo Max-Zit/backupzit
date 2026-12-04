@@ -46,7 +46,7 @@
 <p>Otevřete běh zálohy VM (ze stránky úlohy nebo z <a href="/runs">Aktivita</a>) a použijte <b>Obnovit VM Hyper-V</b>.</p>
 
 <h3>Jako nový VM vedle originálu</h3>
-<p>Vytvoří druhý VM s novými MAC adresami, aby mohl běžet ve stejné síti jako originál. Ve výchozím stavu dostane název originálu s dodatkem „restored“ a datem. Automatické kontrolní body se u něj vypnou (Windows je u nových VM zapínají), takže jeho spuštění nezanechá soubory kontrolních bodů. Pokud kopie běží vedle originálu a obsahuje agenta BackupZit, viz <a href="/docs/agents#duplicate">Dva počítače s jedním agentem</a>.</p>
+<p>Vytvoří druhý VM s novými MAC adresami, aby mohl běžet ve stejné síti jako originál. Ve výchozím stavu dostane název originálu s dodatkem „restored“ a datem. Automatické kontrolní body se u něj vypnou (Windows je u nových VM zapínají), takže jeho spuštění nezanechá soubory kontrolních bodů. Pokud kopie běží vedle originálu a obsahuje agenta BackupZit, viz <a href="/docs/agents#duplicate">Dva počítače s jedním agentem</a>. Název, který už má jiný VM na hostiteli, je odmítnut (Hyper-V by povolil dva VM stejného názvu). Pokud obnovení selže po vytvoření VM, odstraní se znovu jen tento nový VM, nikdy jiný.</p>
 <p>Síťová nastavení hosta vázaná na MAC adresu se na nové adaptéry nevztahují. Příkladem je <code>match: macaddress</code> v netplan, který používají linuxové cloudové obrazy.</p>
 
 <h3>Místo původního VM</h3>

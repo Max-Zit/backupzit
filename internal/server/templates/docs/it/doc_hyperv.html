@@ -46,7 +46,7 @@
 <p>Apri l'esecuzione del backup della VM (dalla pagina del job o da <a href="/runs">Attività</a>) e usa <b>Ripristina una VM Hyper-V</b>.</p>
 
 <h3>Come nuova VM accanto all'originale</h3>
-<p>Crea una seconda VM con nuovi indirizzi MAC, così può girare sulla stessa rete dell'originale. Per impostazione predefinita prende il nome dell'originale più "restored" e la data. I checkpoint automatici vengono disattivati su di essa (Windows li attiva per le nuove VM), così avviarla non lascia file di checkpoint. Se la copia gira accanto all'originale e contiene l'agente BackupZit, vedi <a href="/docs/agents#duplicate">Due macchine che usano lo stesso agente</a>.</p>
+<p>Crea una seconda VM con nuovi indirizzi MAC, così può girare sulla stessa rete dell'originale. Per impostazione predefinita prende il nome dell'originale più "restored" e la data. I checkpoint automatici vengono disattivati su di essa (Windows li attiva per le nuove VM), così avviarla non lascia file di checkpoint. Se la copia gira accanto all'originale e contiene l'agente BackupZit, vedi <a href="/docs/agents#duplicate">Due macchine che usano lo stesso agente</a>. Un nome già usato da un’altra VM dell’host viene rifiutato (Hyper-V ammetterebbe due VM con lo stesso nome). Se il ripristino fallisce dopo la creazione della VM, viene rimossa solo quella nuova VM, mai un’altra.</p>
 <p>Le impostazioni di rete del guest legate a un indirizzo MAC non si applicano alle nuove schede. Un esempio è <code>match: macaddress</code> di netplan, usato dalle immagini cloud Linux.</p>
 
 <h3>Al posto della VM originale</h3>

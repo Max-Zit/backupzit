@@ -46,7 +46,7 @@
 <p>Abra a execução do backup da VM (pela página da tarefa ou <a href="/runs">Atividade</a>) e use <b>Restaurar uma VM Hyper-V</b>.</p>
 
 <h3>Como nova VM ao lado da original</h3>
-<p>Cria uma segunda VM com novos endereços MAC, para que ela possa rodar na mesma rede que a original. Por padrão ela recebe o nome da original mais "restored" e a data. Os pontos de verificação automáticos são desligados nela (o Windows os liga em VMs novas), então iniciá-la não deixa arquivos de ponto de verificação. Se a cópia roda ao lado da original e tem o agente BackupZit dentro, veja <a href="/docs/agents#duplicate">Duas máquinas usando o mesmo agente</a>.</p>
+<p>Cria uma segunda VM com novos endereços MAC, para que ela possa rodar na mesma rede que a original. Por padrão ela recebe o nome da original mais "restored" e a data. Os pontos de verificação automáticos são desligados nela (o Windows os liga em VMs novas), então iniciá-la não deixa arquivos de ponto de verificação. Se a cópia roda ao lado da original e tem o agente BackupZit dentro, veja <a href="/docs/agents#duplicate">Duas máquinas usando o mesmo agente</a>. Um nome que outra VM do host já tem é recusado (o Hyper-V permitiria duas VMs com o mesmo nome). Se a restauração falhar depois de a VM ser criada, só essa nova VM é removida, nunca outra.</p>
 <p>Configurações de rede do convidado vinculadas a um endereço MAC não se aplicam aos novos adaptadores. Um exemplo é o <code>match: macaddress</code> do netplan, usado por imagens de nuvem Linux.</p>
 
 <h3>No lugar da VM original</h3>
