@@ -136,6 +136,8 @@ func TestRestoreKeepsDiskNames(t *testing.T) {
 			var created string
 			ps = func(_ context.Context, script string) ([]byte, error) {
 				switch {
+				case strings.HasPrefix(script, "@(Get-VM | Where-Object Name -eq "):
+					return []byte("0"), nil // the name of the restored VM is free
 				case strings.Contains(script, psVMInfo), strings.HasPrefix(script, "@(Get-VM | Where-Object Name -eq "):
 					if c.exists && strings.Contains(script, psVMInfo) {
 						return cfg, nil
@@ -188,5 +190,36 @@ func TestRestoreKeepsDiskNames(t *testing.T) {
 				t.Errorf("left after the failed restore: %s, want %s", got, want)
 			}
 		})
+	}
+}
+
+// S2 (0.69): a restore as a new VM with a name a VM on the host already has
+// stops before it makes a folder or reads a disk.
+func TestRestoreAsNewRefusesTakenNameFirst(t *testing.T) {
+	folder := t.TempDir()
+	vm := vmInfo{ID: "a64fb4a9-6ab2-4437-ac94-dc1964d2eca3", Name: "Win-VM1", Generation: 2, State: "Running", Path: filepath.Join(folder, "Win-VM1"),
+		Disks: []vmDisk{{Type: "SCSI", Path: filepath.Join(folder, "Win-VM1", "Win-VM1.vhdx")}}}
+	cfg, _ := json.Marshal(vm)
+	sn := &repo.Snapshot{Guests: []repo.Guest{{Platform: "hyperv", VMID: 42, ID: vm.ID, Config: string(cfg),
+		Disks: []repo.GuestDisk{{Key: "scsi0:0", Volume: vm.Disks[0].Path, Image: 0, Size: 64 << 20}}}},
+		Images: []repo.DiskImage{{Size: 64 << 20}}}
+	originalPS := ps
+	defer func() { ps = originalPS }()
+	ps = func(_ context.Context, script string) ([]byte, error) {
+		switch {
+		case strings.HasPrefix(script, "@(Get-VM | Where-Object Name -eq 'Taken VM')"):
+			return []byte("1"), nil
+		case strings.Contains(script, psVMInfo):
+			return cfg, nil
+		}
+		t.Errorf("unexpected PowerShell call before the name check: %s", script)
+		return nil, errors.New("unexpected PowerShell call")
+	}
+	_, err := Restore(context.Background(), nil, sn, RestoreOptions{VMID: 42, AsNew: true, Name: "Taken VM", Folder: folder})
+	if err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("restore with a taken name: %v", err)
+	}
+	if entries, _ := os.ReadDir(folder); len(entries) != 0 {
+		t.Errorf("left in the folder: %d entries", len(entries))
 	}
 }

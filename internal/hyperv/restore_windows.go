@@ -147,6 +147,14 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	here, _ := os.Hostname()
 	sameHost := (sn.Hostname != "" && strings.EqualFold(sn.Hostname, here)) || onCSV(cfg.Path)
 	recreate := folder == "" && !opts.AsNew && !inPlace && sameHost
+	if !inPlace && !recreate {
+		// Before any folder or disk: a restore as a new VM must not wait for
+		// its disks only to find the name taken (the check after the import
+		// below covers a recreated VM that is created anew).
+		if err := nameFree(ctx, name); err != nil {
+			return nil, err
+		}
+	}
 	vmDir := ""
 	if recreate && strings.EqualFold(name, cfg.Name) && safeWinName(filepath.Base(cfg.Path)) {
 		if _, names, abs := splitWinPath(cfg.Path); abs && len(names) > 0 {
@@ -442,10 +450,8 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	if !imported && !inPlace {
 		// A new VM never takes the name of one that exists: Hyper-V allows
 		// duplicates, and a second VM of that name is easy to confuse (A2).
-		if n, err := vmsNamed(ctx, name); err != nil {
-			return nil, fmt.Errorf("check the VM name: %w", err)
-		} else if n > 0 {
-			return nil, fmt.Errorf("a VM named %q already exists on this host: choose another name for the restored VM", name)
+		if err := nameFree(ctx, name); err != nil {
+			return nil, err
 		}
 	}
 	if !imported {
@@ -926,6 +932,18 @@ func createdVMID(out []byte) string {
 		}
 	}
 	return ""
+}
+
+// nameFree refuses a name that a VM on the host already has.
+func nameFree(ctx context.Context, name string) error {
+	n, err := vmsNamed(ctx, name)
+	if err != nil {
+		return fmt.Errorf("check the VM name: %w", err)
+	}
+	if n > 0 {
+		return fmt.Errorf("a VM named %q already exists on this host: choose another name for the restored VM", name)
+	}
+	return nil
 }
 
 // vmsNamed counts the VMs on the host whose name is exactly name.
