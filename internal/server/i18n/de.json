@@ -1,4 +1,10 @@
 {
+  "Continue": "Weiter",
+  "Recovery sheet": "Wiederherstellungsblatt",
+  "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "Mit einem Wiederherstellungscode kann sich ein vom Wiederherstellungsmedium gestarteter Rechner 30 Tage lang mit dieser Konsole verbinden. Bestätigen Sie, dass Sie es sind.",
+  "An enrollment token lets any machine join this console as an agent for 7 days. Confirm that it is you.": "Mit einem Anmeldetoken kann sich 7 Tage lang jeder Rechner als Agent bei dieser Konsole anmelden. Bestätigen Sie, dass Sie es sind.",
+  "The recovery key decrypts every backup on this storage. Confirm that it is you before it is shown.": "Der Wiederherstellungsschlüssel entschlüsselt jede Sicherung auf diesem Speicher. Bestätigen Sie, dass Sie es sind, bevor er angezeigt wird.",
+  "The recovery sheet holds the recovery key, which decrypts every backup on this storage. Confirm that it is you before it is downloaded.": "Das Wiederherstellungsblatt enthält den Wiederherstellungsschlüssel, der jede Sicherung auf diesem Speicher entschlüsselt. Bestätigen Sie vor dem Herunterladen, dass Sie es sind.",
   "Console backup key": "Schlüssel der Konsolensicherung",
   "The backup of the console is encrypted with this key, not with the storage's recovery key, which every agent backing up to that storage receives.": "Die Sicherung der Konsole ist mit diesem Schlüssel verschlüsselt, nicht mit dem Wiederherstellungsschlüssel des Speichers, den jeder Agent erhält, der auf diesen Speicher sichert.",
   "You need it to restore the console": "Sie brauchen ihn, um die Konsole wiederherzustellen",

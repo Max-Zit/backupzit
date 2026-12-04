@@ -168,3 +168,21 @@ func (s *Store) revokeTokens(ctx context.Context, userID int64) (int64, error) {
 	tag, err := s.db.Exec(ctx, `DELETE FROM api_tokens WHERE user_id=$1`, userID)
 	return tag.RowsAffected(), err
 }
+
+// stepUp asks the signed-in administrator to confirm with password or
+// 2FA code before something sensitive (security review B3): showing a
+// recovery key or sheet, creating enrollment or recovery codes. Without a
+// confirmation in the request it shows the confirmation page and returns
+// false; with a wrong one it sends the user back with the error.
+func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, user, heading, text, back string) bool {
+	if r.FormValue("confirm") != "1" {
+		s.render(w, r, "confirm_admin", pageData{Title: heading, User: user, Data: map[string]any{
+			"Heading": heading, "Text": text, "Action": r.URL.Path, "Back": back}})
+		return false
+	}
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, back, err)
+		return false
+	}
+	return true
+}

@@ -1,4 +1,10 @@
 {
+  "Continue": "继续",
+  "Recovery sheet": "恢复单",
+  "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "恢复代码可让从恢复介质启动的计算机在 30 天内连接到此控制台。请确认是您本人。",
+  "An enrollment token lets any machine join this console as an agent for 7 days. Confirm that it is you.": "注册令牌可让任何计算机在 7 天内作为代理加入此控制台。请确认是您本人。",
+  "The recovery key decrypts every backup on this storage. Confirm that it is you before it is shown.": "恢复密钥可解密此存储上的所有备份。显示前请确认是您本人。",
+  "The recovery sheet holds the recovery key, which decrypts every backup on this storage. Confirm that it is you before it is downloaded.": "恢复单包含可解密此存储上所有备份的恢复密钥。下载前请确认是您本人。",
   "Console backup key": "控制台备份密钥",
   "The backup of the console is encrypted with this key, not with the storage's recovery key, which every agent backing up to that storage receives.": "控制台备份使用此密钥加密，而不是使用存储的恢复密钥（每个向该存储备份的代理都会收到恢复密钥）。",
   "You need it to restore the console": "还原控制台时需要它",

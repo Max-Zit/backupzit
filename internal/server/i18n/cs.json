@@ -1,4 +1,10 @@
 {
+  "Continue": "Pokračovat",
+  "Recovery sheet": "List pro obnovu",
+  "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "Kód pro obnovu umožní počítači spuštěnému z média pro obnovu připojovat se k této konzoli po dobu 30 dní. Potvrďte, že jste to vy.",
+  "An enrollment token lets any machine join this console as an agent for 7 days. Confirm that it is you.": "Registrační token umožní libovolnému počítači připojit se k této konzoli jako agent po dobu 7 dní. Potvrďte, že jste to vy.",
+  "The recovery key decrypts every backup on this storage. Confirm that it is you before it is shown.": "Klíč pro obnovu dešifruje každou zálohu na tomto úložišti. Potvrďte, že jste to vy, než se zobrazí.",
+  "The recovery sheet holds the recovery key, which decrypts every backup on this storage. Confirm that it is you before it is downloaded.": "List pro obnovu obsahuje klíč pro obnovu, který dešifruje každou zálohu na tomto úložišti. Před stažením potvrďte, že jste to vy.",
   "Console backup key": "Klíč zálohy konzole",
   "The backup of the console is encrypted with this key, not with the storage's recovery key, which every agent backing up to that storage receives.": "Záloha konzole je šifrována tímto klíčem, ne klíčem pro obnovu úložiště, který dostává každý agent zálohující na toto úložiště.",
   "You need it to restore the console": "Potřebujete ho k obnově konzole",

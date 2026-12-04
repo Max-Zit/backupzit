@@ -1,4 +1,10 @@
 {
+  "Continue": "Devam",
+  "Recovery sheet": "Kurtarma sayfası",
+  "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "Kurtarma kodu, kurtarma ortamından başlatılan bir makinenin 30 gün boyunca bu konsola bağlanmasını sağlar. Siz olduğunuzu onaylayın.",
+  "An enrollment token lets any machine join this console as an agent for 7 days. Confirm that it is you.": "Kayıt belirteci, herhangi bir makinenin 7 gün boyunca bu konsola ajan olarak katılmasını sağlar. Siz olduğunuzu onaylayın.",
+  "The recovery key decrypts every backup on this storage. Confirm that it is you before it is shown.": "Kurtarma anahtarı bu depolamadaki tüm yedeklerin şifresini çözer. Gösterilmeden önce siz olduğunuzu onaylayın.",
+  "The recovery sheet holds the recovery key, which decrypts every backup on this storage. Confirm that it is you before it is downloaded.": "Kurtarma sayfası, bu depolamadaki tüm yedeklerin şifresini çözen kurtarma anahtarını içerir. İndirmeden önce siz olduğunuzu onaylayın.",
   "Console backup key": "Konsol yedeği anahtarı",
   "The backup of the console is encrypted with this key, not with the storage's recovery key, which every agent backing up to that storage receives.": "Konsol yedeği, bu depolamaya yedekleyen her ajanın aldığı depolama kurtarma anahtarıyla değil, bu anahtarla şifrelenir.",
   "You need it to restore the console": "Konsolu geri yüklemek için gereklidir",

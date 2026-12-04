@@ -1,0 +1,11 @@
+{{define "content"}}
+<div class="pagehead"><h1>{{T .Data.Heading}}</h1></div>
+<div class="panel">
+  <p>{{T .Data.Text}}</p>
+  <form method="post" action="{{.Data.Action}}" class="stack">
+    <input type="hidden" name="confirm" value="1">
+    {{template "reauth_admin" $.Me}}
+    <div class="row"><button>{{T "Continue"}}</button> <a class="btn secondary-link" href="{{.Data.Back}}">{{T "Cancel"}}</a></div>
+  </form>
+</div>
+{{end}}

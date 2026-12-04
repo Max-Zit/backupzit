@@ -1,4 +1,10 @@
 {
+  "Continue": "Continua",
+  "Recovery sheet": "Foglio di ripristino",
+  "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "Un codice di ripristino permette a un computer avviato dal supporto di ripristino di collegarsi a questa console per 30 giorni. Confermate di essere voi.",
+  "An enrollment token lets any machine join this console as an agent for 7 days. Confirm that it is you.": "Un token di registrazione permette a qualsiasi computer di unirsi a questa console come agent per 7 giorni. Confermate di essere voi.",
+  "The recovery key decrypts every backup on this storage. Confirm that it is you before it is shown.": "La chiave di ripristino decifra ogni backup su questo storage. Confermate di essere voi prima che venga mostrata.",
+  "The recovery sheet holds the recovery key, which decrypts every backup on this storage. Confirm that it is you before it is downloaded.": "Il foglio di ripristino contiene la chiave di ripristino, che decifra ogni backup su questo storage. Confermate di essere voi prima di scaricarlo.",
   "Console backup key": "Chiave del backup della console",
   "The backup of the console is encrypted with this key, not with the storage's recovery key, which every agent backing up to that storage receives.": "Il backup della console è cifrato con questa chiave, non con la chiave di ripristino dello storage, che riceve ogni agent che fa backup su quello storage.",
   "You need it to restore the console": "Serve per ripristinare la console",

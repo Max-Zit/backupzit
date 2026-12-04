@@ -59,6 +59,7 @@
   <li>Keep the console on an internal network where you can. If agents at other sites must reach it, publish only port 8443 and limit the web console as described under <a href="#web-access">Web console access</a>; use a VPN for administration.</li>
   <li>Use a long, unique admin password and change the initial one.</li>
   <li>Require <b>two-factor authentication</b> for administrators (<a href="/settings/security">Settings → Sign-in &amp; security</a>).</li>
+  <li>Showing a recovery key or recovery sheet, the console backup key, and creating enrollment or recovery codes ask for your password or two-factor code first, so a session left open is not enough.</li>
   <li>Give every person their own account with the lowest role that works; use API tokens with the Viewer role for monitoring.</li>
   <li>Back up <code>secrets.key</code> separately from the database (<a href="/docs/install">Installing the server</a>).</li>
   <li>Choose a sign-in session length under <a href="/settings/security">Settings → Sign-in &amp; security</a> that suits you (shorter is safer).</li>

@@ -390,7 +390,7 @@ func TestWebUI(t *testing.T) {
 		get(p)
 	}
 	// Enrollment token page shows the fingerprint.
-	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/agents/token", strings.NewReader(""))
+	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/agents/token", strings.NewReader("confirm=1&reauth_password=admin-pass-123"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Origin", e.ts.URL)
 	resp, err = c.Do(req)
@@ -554,7 +554,7 @@ func TestRecovery(t *testing.T) {
 	post("/login", url.Values{"username": {"admin"}, "password": {"admin-pass-123"}})
 
 	// Create a recovery code and download recovery.json with it.
-	_, page := post("/recovery/token", nil)
+	_, page := post("/recovery/token", url.Values{"confirm": {"1"}, "reauth_password": {"admin-pass-123"}})
 	start := strings.Index(page, `id="rtok">`)
 	if start < 0 {
 		t.Fatal("recovery page shows no code")
@@ -874,10 +874,10 @@ func TestEncryptedTarget(t *testing.T) {
 		t.Fatalf("encrypted target: %+v", targets)
 	}
 	key := targets[0].RecoveryKey
-	if _, page := post(fmt.Sprintf("/targets/%d/recovery-key", targets[0].ID), nil); !strings.Contains(page, key) {
+	if _, page := post(fmt.Sprintf("/targets/%d/recovery-key", targets[0].ID), url.Values{"confirm": {"1"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(page, key) {
 		t.Error("recovery key page does not show the key")
 	}
-	if resp, sheet := post(fmt.Sprintf("/targets/%d/recovery-sheet", targets[0].ID), nil); !strings.Contains(sheet, "RECOVERY KEY:   "+key) ||
+	if resp, sheet := post(fmt.Sprintf("/targets/%d/recovery-sheet", targets[0].ID), url.Values{"confirm": {"1"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(sheet, "RECOVERY KEY:   "+key) ||
 		!strings.Contains(resp.Header.Get("Content-Disposition"), "recovery-sheet") {
 		t.Error("recovery sheet")
 	}
@@ -1198,7 +1198,7 @@ func TestUsersAndRoles(t *testing.T) {
 	if code, _, _ := op.do("POST", fmt.Sprintf("/targets/%d/recovery-key", tid), url.Values{}); code != http.StatusForbidden {
 		t.Errorf("operator saw a recovery key: %d", code)
 	}
-	if code, _, _ := admin.do("POST", fmt.Sprintf("/targets/%d/recovery-key", tid), url.Values{}); code != 200 {
+	if code, _, _ := admin.do("POST", fmt.Sprintf("/targets/%d/recovery-key", tid), url.Values{"confirm": {"1"}, "reauth_password": {"admin-pass-123"}}); code != 200 {
 		t.Errorf("admin recovery key: %d", code)
 	}
 	// An access package holds the storage credentials and recovery keys:
@@ -1222,7 +1222,7 @@ func TestUsersAndRoles(t *testing.T) {
 	if _, _, body := op.do("GET", "/recovery", nil); strings.Contains(body, `action="/recovery/token"`) || strings.Contains(body, `action="/recovery/recovery.json"`) {
 		t.Error("operator is offered to create a recovery code")
 	}
-	rcode, _, rpage := admin.do("POST", "/recovery/token", url.Values{})
+	rcode, _, rpage := admin.do("POST", "/recovery/token", url.Values{"confirm": {"1"}, "reauth_password": {"admin-pass-123"}})
 	i := strings.Index(rpage, `id="rtok">`)
 	if rcode != 200 || i < 0 {
 		t.Fatalf("admin recovery code: %d", rcode)

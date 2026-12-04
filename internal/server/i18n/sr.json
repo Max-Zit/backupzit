@@ -1,4 +1,10 @@
 {
+  "Continue": "Nastavi",
+  "Recovery sheet": "Recovery list",
+  "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "Recovery kod omogućava da se računar pokrenut sa medijuma za oporavak 30 dana povezuje na ovu konzolu. Potvrdite da ste to vi.",
+  "An enrollment token lets any machine join this console as an agent for 7 days. Confirm that it is you.": "Token za upis omogućava da se bilo koji računar 7 dana pridruži ovoj konzoli kao agent. Potvrdite da ste to vi.",
+  "The recovery key decrypts every backup on this storage. Confirm that it is you before it is shown.": "Recovery ključ dešifruje svaki bekap na ovom skladištu. Potvrdite da ste to vi pre nego što se prikaže.",
+  "The recovery sheet holds the recovery key, which decrypts every backup on this storage. Confirm that it is you before it is downloaded.": "Recovery list sadrži recovery ključ, koji dešifruje svaki bekap na ovom skladištu. Potvrdite da ste to vi pre preuzimanja.",
   "Console backup key": "Ključ bekapa konzole",
   "The backup of the console is encrypted with this key, not with the storage's recovery key, which every agent backing up to that storage receives.": "Bekap konzole je šifrovan ovim ključem, a ne recovery ključem skladišta, koji dobija svaki agent koji bekapuje na to skladište.",
   "You need it to restore the console": "Potreban vam je za vraćanje konzole",

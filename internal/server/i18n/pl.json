@@ -1,4 +1,10 @@
 {
+  "Continue": "Dalej",
+  "Recovery sheet": "Arkusz odzyskiwania",
+  "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "Kod odzyskiwania pozwala komputerowi uruchomionemu z nośnika odzyskiwania łączyć się z tą konsolą przez 30 dni. Potwierdź, że to Ty.",
+  "An enrollment token lets any machine join this console as an agent for 7 days. Confirm that it is you.": "Token rejestracji pozwala dowolnemu komputerowi dołączyć do tej konsoli jako agent przez 7 dni. Potwierdź, że to Ty.",
+  "The recovery key decrypts every backup on this storage. Confirm that it is you before it is shown.": "Klucz odzyskiwania odszyfrowuje każdą kopię na tym magazynie. Potwierdź, że to Ty, zanim zostanie pokazany.",
+  "The recovery sheet holds the recovery key, which decrypts every backup on this storage. Confirm that it is you before it is downloaded.": "Arkusz odzyskiwania zawiera klucz odzyskiwania, który odszyfrowuje każdą kopię na tym magazynie. Potwierdź, że to Ty, przed pobraniem.",
   "Console backup key": "Klucz kopii konsoli",
   "The backup of the console is encrypted with this key, not with the storage's recovery key, which every agent backing up to that storage receives.": "Kopia konsoli jest szyfrowana tym kluczem, a nie kluczem odzyskiwania magazynu, który dostaje każdy agent wykonujący kopie na ten magazyn.",
   "You need it to restore the console": "Jest potrzebny do przywrócenia konsoli",

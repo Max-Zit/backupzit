@@ -961,6 +961,9 @@ func (s *Server) handleAgents(w http.ResponseWriter, r *http.Request, user strin
 }
 
 func (s *Server) handleAgentToken(w http.ResponseWriter, r *http.Request, user string) {
+	if !s.stepUp(w, r, user, "Create enrollment token", "An enrollment token lets any machine join this console as an agent for 7 days. Confirm that it is you.", "/agents") {
+		return
+	}
 	tok, exp, err := s.store.CreateEnrollmentToken(r.Context(), 7*24*time.Hour)
 	if err != nil {
 		s.serverError(w, err)

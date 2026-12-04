@@ -1,4 +1,10 @@
 {
+  "Continue": "Doorgaan",
+  "Recovery sheet": "Herstelblad",
+  "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "Met een herstelcode kan een machine die vanaf het herstelmedium is gestart zich 30 dagen met deze console verbinden. Bevestig dat u het bent.",
+  "An enrollment token lets any machine join this console as an agent for 7 days. Confirm that it is you.": "Met een aanmeldtoken kan elke machine zich 7 dagen als agent bij deze console aanmelden. Bevestig dat u het bent.",
+  "The recovery key decrypts every backup on this storage. Confirm that it is you before it is shown.": "De herstelsleutel ontsleutelt elke back-up op deze opslag. Bevestig dat u het bent voordat hij wordt getoond.",
+  "The recovery sheet holds the recovery key, which decrypts every backup on this storage. Confirm that it is you before it is downloaded.": "Het herstelblad bevat de herstelsleutel, die elke back-up op deze opslag ontsleutelt. Bevestig dat u het bent voordat het wordt gedownload.",
   "Console backup key": "Sleutel van de consoleback-up",
   "The backup of the console is encrypted with this key, not with the storage's recovery key, which every agent backing up to that storage receives.": "De back-up van de console is versleuteld met deze sleutel, niet met de herstelsleutel van de opslag, die elke agent krijgt die naar die opslag back-upt.",
   "You need it to restore the console": "U hebt hem nodig om de console te herstellen",

@@ -29,6 +29,9 @@ func (s *Server) handleRecoveryKey(w http.ResponseWriter, r *http.Request, user 
 		redirectErr(w, r, "/targets", err)
 		return
 	}
+	if !s.stepUp(w, r, user, "Recovery key", "The recovery key decrypts every backup on this storage. Confirm that it is you before it is shown.", "/targets") {
+		return
+	}
 	s.log.Warn("recovery key displayed", "target", t.Name, "user", user, "remote", s.guard.ClientIP(r))
 	s.audit(r, "storage.recovery_key", "recovery key of %s displayed", t.Name)
 	s.render(w, r, "recoverykey", pageData{Title: "Recovery key", Nav: "targets", User: user, Data: t})
@@ -90,6 +93,9 @@ func (s *Server) handleRecoverySheet(w http.ResponseWriter, r *http.Request, use
 	t, err := s.encryptedTarget(r)
 	if err != nil {
 		redirectErr(w, r, "/targets", err)
+		return
+	}
+	if !s.stepUp(w, r, user, "Recovery sheet", "The recovery sheet holds the recovery key, which decrypts every backup on this storage. Confirm that it is you before it is downloaded.", "/targets") {
 		return
 	}
 	s.log.Warn("recovery sheet downloaded", "target", t.Name, "user", user, "remote", s.guard.ClientIP(r))

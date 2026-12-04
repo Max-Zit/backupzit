@@ -1,4 +1,10 @@
 {
+  "Continue": "Продолжить",
+  "Recovery sheet": "Лист восстановления",
+  "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "Код восстановления позволяет машине, загруженной с носителя восстановления, подключаться к этой консоли в течение 30 дней. Подтвердите, что это вы.",
+  "An enrollment token lets any machine join this console as an agent for 7 days. Confirm that it is you.": "Токен регистрации позволяет любой машине подключиться к этой консоли как агент в течение 7 дней. Подтвердите, что это вы.",
+  "The recovery key decrypts every backup on this storage. Confirm that it is you before it is shown.": "Ключ восстановления расшифровывает все резервные копии в этом хранилище. Подтвердите, что это вы, прежде чем он будет показан.",
+  "The recovery sheet holds the recovery key, which decrypts every backup on this storage. Confirm that it is you before it is downloaded.": "Лист восстановления содержит ключ восстановления, который расшифровывает все резервные копии в этом хранилище. Подтвердите, что это вы, перед загрузкой.",
   "Console backup key": "Ключ резервной копии консоли",
   "The backup of the console is encrypted with this key, not with the storage's recovery key, which every agent backing up to that storage receives.": "Резервная копия консоли зашифрована этим ключом, а не ключом восстановления хранилища, который получает каждый агент, копирующий данные в это хранилище.",
   "You need it to restore the console": "Он нужен для восстановления консоли",

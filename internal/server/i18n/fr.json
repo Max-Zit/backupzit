@@ -1,4 +1,10 @@
 {
+  "Continue": "Continuer",
+  "Recovery sheet": "Fiche de récupération",
+  "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "Un code de récupération permet à une machine démarrée depuis le support de récupération de se connecter à cette console pendant 30 jours. Confirmez que c’est bien vous.",
+  "An enrollment token lets any machine join this console as an agent for 7 days. Confirm that it is you.": "Un jeton d’inscription permet à n’importe quelle machine de rejoindre cette console comme agent pendant 7 jours. Confirmez que c’est bien vous.",
+  "The recovery key decrypts every backup on this storage. Confirm that it is you before it is shown.": "La clé de récupération déchiffre toutes les sauvegardes de ce stockage. Confirmez que c’est bien vous avant qu’elle soit affichée.",
+  "The recovery sheet holds the recovery key, which decrypts every backup on this storage. Confirm that it is you before it is downloaded.": "La fiche de récupération contient la clé de récupération, qui déchiffre toutes les sauvegardes de ce stockage. Confirmez que c’est bien vous avant le téléchargement.",
   "Console backup key": "Clé de la sauvegarde de la console",
   "The backup of the console is encrypted with this key, not with the storage's recovery key, which every agent backing up to that storage receives.": "La sauvegarde de la console est chiffrée avec cette clé, et non avec la clé de récupération du stockage, que reçoit chaque agent qui sauvegarde sur ce stockage.",
   "You need it to restore the console": "Elle est nécessaire pour restaurer la console",

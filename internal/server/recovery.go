@@ -94,6 +94,9 @@ func (s *Server) handleRecovery(w http.ResponseWriter, r *http.Request, user str
 }
 
 func (s *Server) handleRecoveryToken(w http.ResponseWriter, r *http.Request, user string) {
+	if !s.stepUp(w, r, user, "Create recovery code", "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.", "/recovery") {
+		return
+	}
 	tok, exp, err := s.store.CreateRecoveryToken(r.Context(), recoveryTokenTTL)
 	if err != nil {
 		s.serverError(w, err)
