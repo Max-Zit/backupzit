@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -90,15 +91,23 @@ func transientS3(ctx context.Context, err error) bool {
 }
 
 // retryS3 runs f until it succeeds, fails for good or the retries are used
-// up, pausing (with some jitter) between attempts.
-func retryS3(ctx context.Context, f func() error) error {
+// up, pausing (with some jitter) between attempts. Each retry and a final
+// give-up are logged (#120): a caught reset, or a network path going bad,
+// shows in the agent log before the retries run out. what names the
+// operation and object, never credentials.
+func retryS3(ctx context.Context, what string, f func() error) error {
 	for i := 0; ; i++ {
 		err := f()
-		if err == nil || i == len(s3Backoff) || !transientS3(ctx, err) {
+		if err == nil || !transientS3(ctx, err) {
+			return err
+		}
+		if i == len(s3Backoff) {
+			slog.Warn("storage request failed after retries", "op", what, "attempts", i+1, "err", err)
 			return err
 		}
 		d := s3Backoff[i]
 		d += time.Duration(rand.Int64N(int64(d)/5 + 1)) // #nosec G404 -- jitter, not security
+		slog.Warn("storage request failed, retrying", "op", what, "attempt", i+1, "of", len(s3Backoff)+1, "pause", d.Round(time.Millisecond), "err", err)
 		t := time.NewTimer(d)
 		select {
 		case <-ctx.Done():

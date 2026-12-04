@@ -315,7 +315,7 @@ func (h *Hardened) KeepLocked(ctx context.Context, names []string) (int, error) 
 			Missing      int      `json:"missing"`
 			MissingNames []string `json:"missing_names"`
 		}
-		err := retryS3(ctx, func() error {
+		err := retryS3(ctx, "keep restore points", func() error {
 			resp, err := h.do(ctx, http.MethodPost, "keep", body, map[string]string{"Content-Type": "application/json"})
 			if err != nil {
 				return err

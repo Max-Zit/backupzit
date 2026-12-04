@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -145,5 +147,52 @@ func TestTransientS3WindowsResetText(t *testing.T) {
 		if !transientS3(ctx, errors.New(msg)) {
 			t.Errorf("not transient: %s", msg)
 		}
+	}
+}
+
+// #120: every retry writes a WARN line with the operation, the attempt and
+// the error, and a last line when the retries run out.
+func TestRetryS3LogsEachRetry(t *testing.T) {
+	old := s3Backoff
+	s3Backoff = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { s3Backoff = old })
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	reset := &net.OpError{Op: "read", Net: "tcp", Err: errors.New("connection reset by peer")}
+
+	calls := 0
+	err := retryS3(context.Background(), "load data/ab/abc", func() error {
+		calls++
+		if calls < 2 {
+			return reset
+		}
+		return nil
+	})
+	if err != nil || calls != 2 {
+		t.Fatalf("err %v after %d calls", err, calls)
+	}
+	out := buf.String()
+	if strings.Count(out, "retrying") != 1 || !strings.Contains(out, `op="load data/ab/abc"`) || !strings.Contains(out, "attempt=1") || !strings.Contains(out, "connection reset") {
+		t.Errorf("retry not logged: %s", out)
+	}
+	if strings.Contains(out, "after retries") {
+		t.Errorf("a give-up was logged although the request succeeded: %s", out)
+	}
+
+	buf.Reset()
+	if err := retryS3(context.Background(), "save data/cd/cde", func() error { return reset }); err == nil {
+		t.Fatal("no error after the retries ran out")
+	}
+	out = buf.String()
+	if strings.Count(out, "retrying") != len(s3Backoff) || !strings.Contains(out, "failed after retries") || !strings.Contains(out, "attempts=3") {
+		t.Errorf("give-up not logged: %s", out)
+	}
+
+	buf.Reset()
+	retryS3(context.Background(), "load data/ef/efg", func() error { return errors.New("access denied") })
+	if buf.Len() != 0 {
+		t.Errorf("a permanent error was logged as a retry: %s", buf.String())
 	}
 }

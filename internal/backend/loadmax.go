@@ -93,7 +93,7 @@ func (s *SMB) LoadMax(_ context.Context, name string, max int64) ([]byte, error)
 // LoadMax implements maxLoader.
 func (s *S3) LoadMax(ctx context.Context, name string, max int64) ([]byte, error) {
 	var b []byte
-	err := retryS3(ctx, func() error {
+	err := retryS3(ctx, "load "+name, func() error {
 		o, err := s.getOpts(name)
 		if err != nil {
 			return err
