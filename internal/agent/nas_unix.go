@@ -70,9 +70,9 @@ func mountNAS(ctx context.Context, s nasShare, cred *api.NASShare, writable bool
 			_ = f.Close()
 			opts += ",credentials=" + f.Name()
 		}
-		args = []string{"-t", "cifs", "//" + s.Host + "/" + s.Share, dir, "-o", opts}
+		args = []string{"-t", "cifs", "-o", opts, "--", "//" + s.Host + "/" + s.Share, dir}
 	case "nfs":
-		args = []string{"-t", "nfs", s.Host + ":" + s.Share, dir, "-o", mode + ",nolock"}
+		args = []string{"-t", "nfs", "-o", mode + ",nolock", "--", s.Host + ":" + s.Share, dir}
 	}
 	if out, err := exec.CommandContext(ctx, "mount", args...).CombinedOutput(); err != nil { // #nosec G204 -- fixed program; arguments are separate values, no shell
 		return "", nil, fmt.Errorf("mount: %s", strings.TrimSpace(string(out)))

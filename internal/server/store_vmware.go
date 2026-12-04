@@ -179,7 +179,8 @@ func validAddress(a string) bool {
 	if h, _, err := net.SplitHostPort(a); err == nil {
 		host = h
 	}
-	return host != ""
+	// A leading "-" would read as an option to mount, ssh and other tools.
+	return host != "" && !strings.HasPrefix(host, "-")
 }
 
 // CreateVMwareHost stores a host after its connection was checked.
