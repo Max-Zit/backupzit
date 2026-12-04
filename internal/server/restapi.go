@@ -172,6 +172,10 @@ func (s *Server) api(perm Perm, h apiHandler) http.HandlerFunc {
 				u.Role = role
 			}
 		}
+		if s.tokenNeeds2FA(r.Context(), u) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "two-factor authentication is required for this account: set it up in the console first"})
+			return
+		}
 		if !u.Can(string(perm)) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "the token's role does not allow this"})
 			return
@@ -505,6 +509,12 @@ func (s *Server) handleTokenCreate(w http.ResponseWriter, r *http.Request, user 
 		redirectErr(w, r, "/account#tokens", err)
 		return
 	}
+	// A token must not get around required two-factor authentication
+	// (security review B2): set it up first.
+	if !me.TwoFactor && s.sessionSettings(r.Context()).mustUse2FA(me) {
+		redirectErr(w, r, "/account/2fa", errors.New("set up two-factor authentication first: it is required for your account"))
+		return
+	}
 	days, _ := strconv.Atoi(r.FormValue("days"))
 	tok, err := s.store.CreateAPIToken(r.Context(), *me, r.FormValue("name"), r.FormValue("role"), days)
 	if err != nil {
@@ -543,4 +553,22 @@ func withRPO(x apiJob, j Job, c *JobCoverage) apiJob {
 		x.RPOHours, x.RPOMet = st.Hours, &met
 	}
 	return x
+}
+
+// tokenNeeds2FA reports a token of an account that must use two-factor
+// authentication but has not set it up (B2): such tokens answer 403 until it
+// is set up. The account's own role decides, not the token's.
+func (s *Server) tokenNeeds2FA(ctx context.Context, u User) bool {
+	if u.TwoFactor {
+		return false
+	}
+	set := s.sessionSettings(ctx)
+	if set.Require2FA == "" {
+		return false
+	}
+	acct := u
+	if err := s.store.db.QueryRow(ctx, `SELECT role FROM users WHERE id=$1`, u.ID).Scan(&acct.Role); err != nil {
+		return true // unknown: refuse rather than let the token through
+	}
+	return set.mustUse2FA(&acct)
 }
