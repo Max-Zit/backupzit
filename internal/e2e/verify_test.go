@@ -90,3 +90,43 @@ func TestSampleVerifyOddNames(t *testing.T) {
 		}
 	}
 }
+
+// #128: a restore test of a backup with large media files picked a file
+// bigger than its size limit first and filled the temporary folder; the
+// failure then read "no snapshot entries matched". Files that fit are
+// picked now, and a failed write is reported as what it is.
+func TestSampleVerifyLargeFiles(t *testing.T) {
+	ctx := context.Background()
+	be, _ := backend.OpenLocal(filepath.Join(tempDir(t), "repo"))
+	r, err := repo.Init(ctx, be, repo.Password("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(tempDir(t), "Movies", "F9 The Fast Saga (2021) {edition-Director's Cut}")
+	os.MkdirAll(src, 0o755)
+	big := make([]byte, 8<<20)
+	rand.New(rand.NewSource(3)).Read(big)
+	os.WriteFile(filepath.Join(src, "F9 The Fast Saga (2021) {edition-Director's Cut}.mkv"), big, 0o600)
+	os.WriteFile(filepath.Join(src, "F9 The Fast Saga (2021) {edition-Director's Cut}.en.sdh.srt"), []byte("1\n00:00:01,000 --> 00:00:02,000\nHi\n"), 0o600)
+	sn, err := archiver.Run(ctx, r, archiver.Options{Paths: []string{filepath.Dir(src)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 10; i++ { // the shuffle puts the large file first half of the time
+		st, err := restorer.SampleVerify(ctx, r, sn, restorer.SampleOptions{Files: 20, MaxBytes: 1 << 20, TempDir: tempDir(t)})
+		if err != nil || st.Files != 1 || st.Bytes > 1<<20 {
+			t.Fatalf("a file over the size limit was picked or the test failed: %+v %v", st, err)
+		}
+	}
+	// Only files over the limit: the smallest is tested anyway.
+	os.Remove(filepath.Join(src, "F9 The Fast Saga (2021) {edition-Director's Cut}.en.sdh.srt"))
+	sn, _ = archiver.Run(ctx, r, archiver.Options{Paths: []string{filepath.Dir(src)}})
+	if st, err := restorer.SampleVerify(ctx, r, sn, restorer.SampleOptions{Files: 20, MaxBytes: 1 << 20, TempDir: tempDir(t)}); err != nil || st.Files != 1 {
+		t.Fatalf("only large files: %+v %v", st, err)
+	}
+	// A write that fails is reported, not "nothing matched".
+	_, err = restorer.SampleVerify(ctx, r, sn, restorer.SampleOptions{Files: 20, MaxBytes: 1 << 20, TempDir: filepath.Join(tempDir(t), "missing", "dir")})
+	if err == nil || strings.Contains(err.Error(), "no snapshot entries matched") {
+		t.Fatalf("a failed restore reads as: %v", err)
+	}
+}

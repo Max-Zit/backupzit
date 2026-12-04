@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -32,7 +33,7 @@ func (a *Agent) verifyRun(ctx context.Context, run api.Run) api.RunResult {
 		return failed(fmt.Errorf("load backup: %w", err))
 	}
 	st, err := restorer.SampleVerify(ctx, r, sn, restorer.SampleOptions{
-		Files: run.VerifyFiles, MaxBytes: run.VerifyMaxBytes, Blocks: run.VerifyBlocks, TempDir: os.TempDir(),
+		Files: run.VerifyFiles, MaxBytes: run.VerifyMaxBytes, Blocks: run.VerifyBlocks, TempDir: restoreTestDir(),
 	})
 	if err != nil {
 		return failed(fmt.Errorf("restore test: %w", err))
@@ -156,4 +157,16 @@ func (a *Agent) bootTests(ctx context.Context, run api.Run, sn *repo.Snapshot, r
 		res.Errors = append(res.Errors, failures...)
 		res.Message = "BOOT TEST FAILED: " + strings.Join(failures, "; ") + ". " + res.Message
 	}
+}
+
+// restoreTestDir is where a restore test writes its files: on Linux
+// /var/tmp, which is on disk, not /tmp, which is often in memory (tmpfs,
+// the default on Debian 13) and too small for large files (#128).
+func restoreTestDir() string {
+	if runtime.GOOS == "linux" {
+		if st, err := os.Stat("/var/tmp"); err == nil && st.IsDir() {
+			return "/var/tmp"
+		}
+	}
+	return os.TempDir()
 }

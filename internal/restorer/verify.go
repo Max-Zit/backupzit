@@ -131,15 +131,25 @@ func sampleFiles(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o S
 	rng.Shuffle(len(files), func(i, j int) { files[i], files[j] = files[j], files[i] })
 	var include [][]string
 	var total uint64
-	for _, f := range files {
+	// Only files that fit in what is left of MaxBytes (#128: a multi-GB file
+	// picked first filled the temporary folder). When none fits, the
+	// smallest file is taken, so a backup of large files is still tested.
+	smallest := -1
+	for i, f := range files {
 		if len(include) >= o.Files {
 			break
 		}
-		if total+f.size > o.MaxBytes && len(include) > 0 {
+		if smallest < 0 || f.size < files[smallest].size {
+			smallest = i
+		}
+		if o.MaxBytes > 0 && total+f.size > o.MaxBytes {
 			continue
 		}
 		include = append(include, f.comps)
 		total += f.size
+	}
+	if len(include) == 0 && smallest >= 0 {
+		include = append(include, files[smallest].comps)
 	}
 	if len(include) == 0 {
 		return st, nil

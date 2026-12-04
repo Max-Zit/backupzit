@@ -124,6 +124,12 @@ func Run(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Option
 		return &rs.stats, err
 	}
 	if len(rs.include) > 0 && rs.stats.Files+rs.stats.Dirs+rs.stats.Symlinks == 0 {
+		// Entries that matched but could not be written are errors of their
+		// own (#128: a large file in a full temporary folder), not "nothing
+		// matched".
+		if len(rs.stats.Errors) > 0 {
+			return &rs.stats, fmt.Errorf("nothing could be restored: %s", rs.stats.Errors[0])
+		}
 		return &rs.stats, errors.New("no snapshot entries matched the include paths")
 	}
 	rs.stats.Duration = time.Since(start)
