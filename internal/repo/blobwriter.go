@@ -138,6 +138,9 @@ func (w *BlobWriter) SaveHashed(ctx context.Context, t BlobType, id ID, data []b
 	if w.workers == 1 {
 		return w.r.SaveBlob(ctx, t, data)
 	}
+	if err := blobSizeOK(t, len(data)); err != nil {
+		return ID{}, false, err
+	}
 	if err := w.failed(); err != nil {
 		return ID{}, false, err
 	}

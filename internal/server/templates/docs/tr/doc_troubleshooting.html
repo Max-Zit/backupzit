@@ -111,6 +111,9 @@
 </table>
 <p>Destek talebi için <a href="/settings/diagnostics">Ayarlar → Tanılama</a> altındaki <b>Tanılamayı indir</b>, konsol günlüğü, sürümler, ajanlar, işler, son 30 günün başarısız ve uyarıyla biten çalıştırmaları ve denetim günlüğünü içeren bir zip verir — parola, anahtar veya depolama kimlik bilgisi olmadan. Bir kurtarma sistemi günlüğünü ekranda gösterir. Bir hatayı bildirmek için menünün altındaki <b>Hata bildir</b>'e tıklayın: GitHub'daki hata bildirim formu konsol sürümü doldurulmuş olarak açılır — destek sözleşmesi gerekmez. Yardımcı olacaksa tanılama zip dosyasını ekleyin. Bir MaxZit destek planıyla <b>Destekle iletişime geç</b> (üstteki altın renkli düğme), ürün ve sürüm doldurulmuş olarak portal.maxzit.com müşteri portalında yeni bir talep açar.</p>
 
+<h3 id="too-large">"too large to store"</h3>
+<p>Bir klasör, listesi 1 GiB’ı aşacak kadar çok dosya içerdiğinde (örneğin tek bir klasörde doğrudan terabaytlarca büyük dosya) yedek bu mesajla durur: böyle bir yedek geri yüklenemezdi, bu yüzden kaydedilmez. Dosyaları alt klasörlere dağıtın veya alt klasörleri ayrı yollar olarak yedekleyin.</p>
+
 <h2>SSS</h2>
 <h3>NFS kullanabilir miyim?</h3>
 <p>Bir NFS (veya SMB) paylaşımını <b>yedeklemek</b> için bir <a href="/docs/jobs#nas">NAS / dosya paylaşımı</a> işi oluşturun; bir Linux aracısı her çalıştırmada dışa aktarımı bağlar. Yedekleri NFS üzerinde <b>saklamak</b> için dışa aktarımı aracıya bağlayın (Linux: <code>/etc/fstab</code>) ve <code>/mnt/nfs-backup</code> gibi bir <i>Yerel / bağlanmış yol</i> hedefi kullanın; Windows makineler için SMB hedefi daha iyi bir seçimdir.</p>

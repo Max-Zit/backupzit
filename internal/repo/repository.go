@@ -470,6 +470,9 @@ func (r *Repository) indexFileBad(ctx context.Context, n string, sealed []byte, 
 // SaveBlob stores data unless an identical blob already exists. It returns
 // the blob ID and whether new data was written.
 func (r *Repository) SaveBlob(ctx context.Context, t BlobType, data []byte) (ID, bool, error) {
+	if err := blobSizeOK(t, len(data)); err != nil {
+		return ID{}, false, err
+	}
 	id := Hash(data)
 	h := BlobHandle{Type: t, ID: id}
 
@@ -1223,4 +1226,24 @@ func (r *Repository) saveIndexFiles(ctx context.Context, packs []indexPack) ([]s
 		names = append(names, name)
 	}
 	return names, nil
+}
+
+// ErrBlobTooLarge: a blob larger than the repository can read back
+// (maxBlobRaw). Saving it would make a backup that cannot be restored, so
+// the backup fails instead (security review E2: one folder with about 16 TiB of
+// files gives a tree blob over 1 GiB).
+var ErrBlobTooLarge = errors.New("too large to store: the repository could not read it back")
+
+// maxBlobSave is maxBlobRaw (a variable so tests need not allocate 1 GiB).
+var maxBlobSave = maxBlobRaw
+
+func blobSizeOK(t BlobType, n int) error {
+	if n > maxBlobSave {
+		what := "data block"
+		if t == TreeBlob {
+			what = "folder listing (too many files in one folder)"
+		}
+		return fmt.Errorf("%s of %d MiB: %w", what, n>>20, ErrBlobTooLarge)
+	}
+	return nil
 }

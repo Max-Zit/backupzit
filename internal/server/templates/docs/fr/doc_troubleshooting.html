@@ -111,6 +111,9 @@
 </table>
 <p>Pour une demande d'assistance, <b>Télécharger le diagnostic</b> dans <a href="/settings/diagnostics">Paramètres → Diagnostic</a> fournit un zip avec le journal de la console, les versions, les agents, les tâches, les exécutions en échec et celles avec avertissements des 30 derniers jours et le journal d'audit — sans mots de passe, clés ni identifiants de stockage. Un système de récupération affiche son journal à l'écran. Pour signaler un bug, cliquez sur <b>Signaler un bug</b> en bas du menu : le formulaire de rapport de bug s'ouvre sur GitHub avec la version de la console déjà renseignée — aucun contrat de support n'est nécessaire. Joignez le zip de diagnostic si cela aide. Avec un plan de support MaxZit, <b>Contacter le support</b> (le bouton doré au-dessus) ouvre un nouveau ticket dans le portail client portal.maxzit.com, avec le produit et la version déjà renseignés.</p>
 
+<h3 id="too-large">« too large to store »</h3>
+<p>Une sauvegarde s’arrête avec ce message quand un dossier contient tant de fichiers que sa liste dépasserait 1 Gio (par exemple de nombreux téraoctets de gros fichiers directement dans un dossier) : une telle sauvegarde ne pourrait pas être restaurée, elle n’est donc pas enregistrée. Répartissez les fichiers dans des sous-dossiers ou sauvegardez les sous-dossiers comme chemins séparés.</p>
+
 <h2>FAQ</h2>
 <h3>Puis-je utiliser NFS ?</h3>
 <p>Pour <b>sauvegarder</b> un partage NFS (ou SMB), créez une tâche <a href="/docs/jobs#nas">NAS / partage de fichiers</a> ; un agent Linux monte l'export à chaque exécution. Pour <b>stocker</b> les sauvegardes sur NFS, montez l'export sur l'agent (Linux : <code>/etc/fstab</code>) et utilisez une cible <i>Chemin local / monté</i> comme <code>/mnt/nfs-backup</code> ; pour les machines Windows, une cible SMB est un meilleur choix.</p>

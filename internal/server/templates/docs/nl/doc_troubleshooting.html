@@ -111,6 +111,9 @@
 </table>
 <p>Voor een supportaanvraag geeft <b>Diagnose downloaden</b> onder <a href="/settings/diagnostics">Instellingen → Diagnose</a> een zip met het consolelogboek, de versies, de agents, de taken, de mislukte uitvoeringen en de uitvoeringen met waarschuwingen van de laatste 30 dagen en het auditlogboek — zonder wachtwoorden, sleutels of opslaggegevens. Een herstelsysteem toont zijn logboek op het scherm. Klik om een fout te melden op <b>Fout melden</b> onderaan het menu: het foutformulier op GitHub opent met de consoleversie al ingevuld — een supportcontract is niet nodig. Voeg zo nodig de diagnose-zip toe. Met een MaxZit-supportplan opent <b>Contact met support</b> (de gouden knop erboven) een nieuw ticket in het klantenportaal portal.maxzit.com, met product en versie al ingevuld.</p>
 
+<h3 id="too-large">"too large to store"</h3>
+<p>Een back-up stopt met deze melding als één map zoveel bestanden bevat dat de lijst ervan groter dan 1 GiB zou worden (bijvoorbeeld vele terabytes aan grote bestanden direct in één map): zo’n back-up zou niet te herstellen zijn en wordt dus niet opgeslagen. Verdeel de bestanden over submappen of maak een back-up van de submappen als aparte paden.</p>
+
 <h2>Veelgestelde vragen</h2>
 <h3>Kan ik NFS gebruiken?</h3>
 <p>Om een back-up te maken van een NFS- (of SMB-)share, maakt u een taak <a href="/docs/jobs#nas">NAS / bestandsshare</a>; een Linux-agent koppelt de export voor elke run. Om back-ups op NFS <b>op te slaan</b>, koppelt u de export op de agent (Linux: <code>/etc/fstab</code>) en gebruikt u een doel <i>Lokaal / gekoppeld pad</i> zoals <code>/mnt/nfs-backup</code>; voor Windows-machines is een SMB-doel de betere keuze.</p>

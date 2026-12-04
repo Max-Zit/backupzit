@@ -111,6 +111,9 @@
 </table>
 <p>Pro žádost o podporu dá <b>Stáhnout diagnostiku</b> v <a href="/settings/diagnostics">Nastavení → Diagnostika</a> zip s protokolem konzole, verzemi, agenty, úlohami, neúspěšnými běhy a běhy s varováním za posledních 30 dní a auditním protokolem — bez hesel, klíčů a přístupových údajů k úložištím. Systém pro obnovu vypisuje svůj protokol na obrazovku. Chybu nahlásíte kliknutím na <b>Nahlásit chybu</b> dole v nabídce: otevře se formulář pro hlášení chyb na GitHubu s již vyplněnou verzí konzole — smlouva o podpoře není potřeba. Pokud to pomůže, přiložte zip s diagnostikou. S plánem podpory MaxZit otevře <b>Kontaktovat podporu</b> (zlaté tlačítko nad ním) nový tiket v zákaznickém portálu portal.maxzit.com s již vyplněným produktem a verzí.</p>
 
+<h3 id="too-large">„too large to store"</h3>
+<p>Záloha se zastaví s touto zprávou, když jedna složka obsahuje tolik souborů, že by její seznam přesáhl 1 GiB (například mnoho terabajtů velkých souborů přímo v jedné složce): takovou zálohu by nešlo obnovit, proto se neuloží. Rozdělte soubory do podsložek nebo zálohujte podsložky jako samostatné cesty.</p>
+
 <h2>Časté dotazy</h2>
 <h3>Mohu použít NFS?</h3>
 <p>Chcete-li <b>zálohovat</b> sdílenou složku NFS (nebo SMB), vytvořte úlohu <a href="/docs/jobs#nas">NAS / sdílená složka</a>; linuxový agent připojí export pro každý běh. Chcete-li zálohy na NFS <b>ukládat</b>, připojte export na agentovi (Linux: <code>/etc/fstab</code>) a použijte cíl <i>Místní / připojená cesta</i>, např. <code>/mnt/nfs-backup</code>; pro počítače s Windows je lepší volbou cíl SMB.</p>

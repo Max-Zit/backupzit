@@ -111,6 +111,9 @@
 </table>
 <p>Para um pedido de suporte, <b>Baixar diagnóstico</b> em <a href="/settings/diagnostics">Configurações → Diagnóstico</a> gera um zip com o log do console, as versões, os agentes, as tarefas, as execuções com falha e as execuções com avisos dos últimos 30 dias e o log de auditoria — sem senhas, chaves ou credenciais de armazenamento. Um sistema de recuperação mostra seu log na tela. Para relatar um erro, clique em <b>Relatar um erro</b> no fim do menu: abre-se o formulário de erros no GitHub com a versão do console já preenchida — não é preciso contrato de suporte. Anexe o zip de diagnóstico se ajudar. Com um plano de suporte MaxZit, <b>Contatar o suporte</b> (o botão dourado acima) abre um novo ticket no portal do cliente portal.maxzit.com, com o produto e a versão já preenchidos.</p>
 
+<h3 id="too-large">"too large to store"</h3>
+<p>Um backup para com esta mensagem quando uma pasta contém tantos arquivos que a lista dela passaria de 1 GiB (por exemplo, muitos terabytes de arquivos grandes direto em uma pasta): esse backup não poderia ser restaurado, então não é salvo. Distribua os arquivos em subpastas ou faça backup das subpastas como caminhos separados.</p>
+
 <h2>Perguntas frequentes</h2>
 <h3>Posso usar NFS?</h3>
 <p>Para fazer <b>backup</b> de um compartilhamento NFS (ou SMB), crie uma tarefa <a href="/docs/jobs#nas">NAS / compartilhamento de arquivos</a>; um agente Linux monta o export a cada execução. Para <b>armazenar</b> backups em NFS, monte o export no agente (Linux: <code>/etc/fstab</code>) e use um destino <i>Caminho local / montado</i> como <code>/mnt/nfs-backup</code>; para máquinas Windows um destino SMB é a melhor escolha.</p>

@@ -111,6 +111,9 @@
 </table>
 <p>Para una solicitud de soporte, <b>Descargar diagnóstico</b> en <a href="/settings/diagnostics">Configuración → Diagnóstico</a> genera un zip con el registro de la consola, las versiones, los agentes, los trabajos, las ejecuciones fallidas y las ejecuciones con advertencias de los últimos 30 días y el registro de auditoría, sin contraseñas, claves ni credenciales de almacenamiento. Un sistema de recuperación muestra su registro en pantalla. Para informar de un error, haga clic en <b>Informar de un error</b> al final del menú: se abre el formulario de errores en GitHub con la versión de la consola ya rellenada; no hace falta un contrato de soporte. Adjunte el zip de diagnóstico si ayuda. Con un plan de soporte de MaxZit, <b>Contactar con soporte</b> (el botón dorado de arriba) abre un ticket nuevo en el portal de clientes portal.maxzit.com, con el producto y la versión ya rellenados.</p>
 
+<h3 id="too-large">«too large to store»</h3>
+<p>Una copia se detiene con este mensaje cuando una carpeta contiene tantos archivos que su lista superaría 1 GiB (por ejemplo, muchos terabytes de archivos grandes directamente en una carpeta): esa copia no se podría restaurar, así que no se guarda. Reparta los archivos en subcarpetas o haga copia de las subcarpetas como rutas separadas.</p>
+
 <h2>Preguntas frecuentes</h2>
 <h3>¿Puedo usar NFS?</h3>
 <p>Para <b>copiar</b> un recurso NFS (o SMB), cree un trabajo <a href="/docs/jobs#nas">NAS / recurso compartido</a>; un agente Linux monta el export en cada ejecución. Para <b>guardar</b> copias en NFS, monte el export en el agente (Linux: <code>/etc/fstab</code>) y use un destino <i>Ruta local / montada</i> como <code>/mnt/nfs-backup</code>; para máquinas Windows es mejor un destino SMB.</p>
