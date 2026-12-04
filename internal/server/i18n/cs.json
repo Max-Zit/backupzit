@@ -1,4 +1,9 @@
 {
+  "Repositories without restore points": "Repozitáře bez bodů obnovení",
+  "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "Tyto repozitáře obsahovaly zálohy na tomto úložišti; všechny jejich body obnovení byly smazány nebo vypršely. Zůstal z nich jen index a klíče.",
+  "last backup %v": "poslední záloha %v",
+  "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "agent byl odebrán: Najít zálohy může repozitář znovu přidat, nebo smažte jeho složku na úložišti.",
+  "kept for this agent: its next backup to this storage continues in it.": "ponecháno pro tohoto agenta: jeho další záloha na toto úložiště v něm pokračuje.",
   "Files read at once": "Souborů čtených najednou",
   "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU": "prázdné: automaticky (polovina procesorů počítače, 1 až 8); 1 čte soubor po souboru; více zrychlí velké zálohy na rychlém úložišti a linkách, ale spotřebuje více procesoru",
   "Access data of %v": "Přístupové údaje k %v",

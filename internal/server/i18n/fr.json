@@ -1,4 +1,9 @@
 {
+  "Repositories without restore points": "Dépôts sans point de restauration",
+  "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "Ces dépôts contenaient des sauvegardes sur ce stockage ; tous leurs points de restauration ont été supprimés ou ont expiré. Il n’en reste que leur index et leurs clés.",
+  "last backup %v": "dernière sauvegarde %v",
+  "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "l’agent a été supprimé : Rechercher des sauvegardes peut rajouter le dépôt, ou supprimez son dossier sur le stockage.",
+  "kept for this agent: its next backup to this storage continues in it.": "conservé pour cet agent : sa prochaine sauvegarde sur ce stockage s’y poursuit.",
   "Files read at once": "Fichiers lus en même temps",
   "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU": "vide : automatique (la moitié des processeurs de l’ordinateur, de 1 à 8) ; 1 lit un fichier après l’autre ; davantage accélère les grandes sauvegardes sur un stockage et des lignes rapides, mais utilise plus de processeur",
   "Access data of %v": "Données d’accès de %v",

@@ -201,8 +201,13 @@ func (s *Server) handleTargetBackups(w http.ResponseWriter, r *http.Request, use
 			noJob++
 		}
 	}
+	empty, err := s.store.emptyRepos(r.Context(), id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	s.render(w, r, "target_backups", pageData{Title: "Backups", Nav: "targets", User: user, Data: map[string]any{
-		"Target": t, "Backups": list, "NoJob": noJob, "Deletable": vmDeleteRefusal(t) == ""}})
+		"Target": t, "Backups": list, "NoJob": noJob, "Deletable": vmDeleteRefusal(t) == "", "Empty": empty}})
 }
 
 // backupDelete is the request to delete restore points of a job (also the
@@ -338,4 +343,42 @@ func (s *Server) executeBackupDelete(ctx context.Context, ap Approval) error {
 		return errors.New(why)
 	}
 	return s.startBackupDelete(ctx, t, d, ap.RequestedBy, "")
+}
+
+// emptyRepo is a repository on a target that once held backups but has no
+// restore point left (#126): neither listed with its backups nor offered by
+// Find backups while it is known.
+type emptyRepo struct {
+	RepoURL   string
+	Hostname  string
+	AgentGone bool // the agent was removed (Find backups can add the folder again)
+	Last      time.Time
+}
+
+// emptyRepos lists the repositories on targetID whose backups are all
+// deleted or expired.
+func (s *Store) emptyRepos(ctx context.Context, targetID int64) ([]emptyRepo, error) {
+	rows, err := s.db.Query(ctx, `SELECT r.repo_url, `+agentNameSQL+`, a.removed_at IS NOT NULL, max(COALESCE(r.finished_at, r.started_at, r.queued_at))
+		FROM runs r JOIN agents a ON a.id=r.agent_id
+		WHERE r.target_id=$1 AND r.repo_url<>'' AND (r.kind IN `+backupRunKinds+` OR r.kind='vm-backup')
+		GROUP BY r.repo_url, 2, 3
+		HAVING bool_or(r.kind<>'vm-backup') AND bool_and(r.expired OR r.status NOT IN ('success','warning') OR r.snapshot_id='')
+		ORDER BY 2, 1`, targetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []emptyRepo
+	for rows.Next() {
+		var e emptyRepo
+		var last *time.Time
+		if err := rows.Scan(&e.RepoURL, &e.Hostname, &e.AgentGone, &last); err != nil {
+			return nil, err
+		}
+		if last != nil {
+			e.Last = *last
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }

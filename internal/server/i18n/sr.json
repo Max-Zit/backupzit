@@ -1,4 +1,9 @@
 {
+  "Repositories without restore points": "Repozitorijumi bez tačaka vraćanja",
+  "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "Ovi repozitorijumi su imali bekape na ovom skladištu; sve njihove tačke vraćanja su obrisane ili su istekle. Od njih je ostao samo indeks i ključevi.",
+  "last backup %v": "poslednji bekap %v",
+  "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "agent je uklonjen: Pronađi backup-e može ponovo da doda repozitorijum, ili obrišite njegov folder na skladištu.",
+  "kept for this agent: its next backup to this storage continues in it.": "čuva se za ovog agenta: njegov sledeći bekap na ovo skladište nastavlja u njemu.",
   "Files read at once": "Fajlova istovremeno",
   "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU": "prazno: automatski (polovina procesora računara, od 1 do 8); 1 čita fajl po fajl; više ubrzava velike bekape na brzom skladištu i vezama, ali troši više procesora",
   "Access data of %v": "Podaci za pristup za %v",

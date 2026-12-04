@@ -45,6 +45,10 @@ type S3 struct {
 
 	asOf     time.Time
 	versions map[string]s3Version // key -> version current at asOf
+
+	// versioned: the bucket keeps versions without Object Lock (#126).
+	versioningOnce sync.Once
+	versioned      bool
 }
 
 type s3Version struct {
@@ -359,9 +363,61 @@ func (s *S3) Remove(ctx context.Context, name string) error {
 	if _, err := s.Size(ctx, name); err != nil {
 		return err
 	}
+	if s.lockDays == 0 && s.keepsVersions(ctx) {
+		return s.removeAllVersions(ctx, name)
+	}
 	return retryS3(ctx, "remove "+name, func() error {
 		return s.client.RemoveObject(ctx, s.bucket, s.key(name), minio.RemoveObjectOptions{})
 	})
+}
+
+// keepsVersions reports whether deletes in the bucket only add a delete
+// marker and keep the data (versioning on, as Backblaze B2 always has it)
+// while no Object Lock protects the versions (#126). It is asked once per
+// backend; a provider that cannot answer counts as not versioned.
+func (s *S3) keepsVersions(ctx context.Context) bool {
+	s.versioningOnce.Do(func() {
+		cfg, err := s.client.GetBucketVersioning(ctx, s.bucket)
+		if err != nil || !cfg.Enabled() && !cfg.Suspended() {
+			return
+		}
+		if enabled, _, _, _, err := s.client.GetObjectLockConfig(ctx, s.bucket); err == nil && enabled == "Enabled" {
+			return // the lock decides what may go; keep today's delete markers
+		}
+		s.versioned = true
+	})
+	return s.versioned
+}
+
+// removeAllVersions deletes every version of the object and its delete
+// markers, so the space is really freed on a versioned bucket (#126).
+func (s *S3) removeAllVersions(ctx context.Context, name string) error {
+	key := s.key(name)
+	var ids []string
+	err := retryS3(ctx, "list versions of "+name, func() error {
+		ids = ids[:0]
+		for obj := range s.client.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{Prefix: key, WithVersions: true}) {
+			if obj.Err != nil {
+				return obj.Err
+			}
+			if obj.Key == key {
+				ids = append(ids, obj.VersionID)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		err := retryS3(ctx, "remove "+name, func() error {
+			return s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{VersionID: id})
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *S3) Close() error { return nil }

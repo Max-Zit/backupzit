@@ -219,4 +219,16 @@ func TestStorageBackups(t *testing.T) {
 	if loc := del(runOf["docs2"]); !strings.Contains(loc, "err=") || !strings.Contains(loc, "paused") {
 		t.Errorf("deleting while retention is paused: %s", loc)
 	}
+
+	// #126: when every restore point of a repository is gone, the page
+	// still names the repository instead of hiding it.
+	if strings.Contains(page(), "Repositories without restore points") {
+		t.Error("a repository with restore points is listed as empty")
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE runs SET expired=true WHERE target_id=$1`, targetID); err != nil {
+		t.Fatal(err)
+	}
+	if b := page(); !strings.Contains(b, "Repositories without restore points") || !strings.Contains(b, "kept for this agent") {
+		t.Error("the empty repository is not listed")
+	}
 }

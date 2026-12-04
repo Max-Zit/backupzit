@@ -167,8 +167,11 @@ func readRepoSnapshots(ctx context.Context, t Target, dir string) ([]*repo.Snaps
 // locations of t's folders (the disk found for rotating USB disks).
 func (s *Store) knownRepoDirs(ctx context.Context, t Target, bases ...string) (func(string) bool, error) {
 	dirs, urls := map[string]bool{}, map[string]bool{}
+	// Runs count while they still hold a restore point (#126): a removed
+	// agent's folder whose backups were all deleted can be found again.
 	rows, err := s.db.Query(ctx, `SELECT repo_dir FROM agents WHERE removed_at IS NULL UNION SELECT repo_dir FROM vmware_hosts
-		UNION SELECT DISTINCT repo_url FROM runs WHERE target_id=$1 AND repo_url<>''`, t.ID)
+		UNION SELECT DISTINCT repo_url FROM runs WHERE target_id=$1 AND repo_url<>''
+			AND NOT expired AND status IN ('success','warning','running','queued') AND (kind IN `+backupRunKinds+` OR kind='vm-backup')`, t.ID)
 	if err != nil {
 		return nil, err
 	}

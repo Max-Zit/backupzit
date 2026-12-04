@@ -1,4 +1,9 @@
 {
+  "Repositories without restore points": "没有还原点的存储库",
+  "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "这些存储库曾在此存储上保存备份；它们的所有还原点均已删除或过期。剩下的只有索引和密钥。",
+  "last backup %v": "最后备份 %v",
+  "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "代理已移除：“查找备份”可以重新添加该存储库，或删除存储上的文件夹。",
+  "kept for this agent: its next backup to this storage continues in it.": "为此代理保留：它对此存储的下一次备份将在其中继续。",
   "Files read at once": "同时读取的文件数",
   "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU": "留空：自动（计算机 CPU 数量的一半，1 到 8）；1 表示逐个读取；更多可在快速存储和线路上加快大型备份，但会占用更多 CPU",
   "Access data of %v": "%v 的访问信息",

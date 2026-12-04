@@ -1,4 +1,9 @@
 {
+  "Repositories without restore points": "Репозитории без точек восстановления",
+  "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "В этих репозиториях на этом хранилище были резервные копии; все их точки восстановления удалены или истекли. От них остались только индекс и ключи.",
+  "last backup %v": "последняя копия %v",
+  "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "агент удалён: «Найти копии» может снова добавить репозиторий, или удалите его папку на хранилище.",
+  "kept for this agent: its next backup to this storage continues in it.": "сохраняется для этого агента: его следующая копия на это хранилище продолжится в нём.",
   "Files read at once": "Файлов читается одновременно",
   "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU": "пусто: автоматически (половина процессоров компьютера, от 1 до 8); 1 читает файлы по одному; больше ускоряет большие копии на быстром хранилище и каналах, но расходует больше процессора",
   "Access data of %v": "Данные доступа к %v",

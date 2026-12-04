@@ -1,4 +1,9 @@
 {
+  "Repositories without restore points": "Geri yükleme noktası olmayan depolar",
+  "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "Bu depolarda bu depolamada yedekler vardı; tüm geri yükleme noktaları silindi veya süresi doldu. Geriye yalnızca dizinleri ve anahtarları kaldı.",
+  "last backup %v": "son yedek %v",
+  "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "ajan kaldırıldı: Yedekleri bul depoyu yeniden ekleyebilir veya depolamadaki klasörünü silin.",
+  "kept for this agent: its next backup to this storage continues in it.": "bu ajan için tutuluyor: bu depolamaya bir sonraki yedeği bunun içinde devam eder.",
   "Files read at once": "Aynı anda okunan dosya",
   "empty: automatic (half of the computer's CPUs, 1 to 8); 1 reads one file after another; more makes large backups faster on fast storage and lines but uses more CPU": "boş: otomatik (bilgisayarın işlemcilerinin yarısı, 1 ile 8 arası); 1 dosyaları tek tek okur; daha fazlası hızlı depolama ve hatlarda büyük yedekleri hızlandırır ama daha çok işlemci kullanır",
   "Access data of %v": "%v erişim bilgileri",
