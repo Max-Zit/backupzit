@@ -635,6 +635,12 @@ func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request, _
 		redirectErr(w, r, "/account", err)
 		return
 	}
+	// API tokens made with the old password go too: whoever knew it may
+	// have created them.
+	if _, err := s.store.revokeTokens(r.Context(), me.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	s.initialPasswordUsed(me.Username)
 	s.audit(r, "account.password", "changed own password")
 	http.Redirect(w, r, "/login", http.StatusSeeOther) // all sessions ended

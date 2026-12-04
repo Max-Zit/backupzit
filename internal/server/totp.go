@@ -396,6 +396,14 @@ func (s *Server) handleAccount2FADisable(w http.ResponseWriter, r *http.Request,
 		s.serverError(w, err)
 		return
 	}
+	keep := ""
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		keep = c.Value
+	}
+	if err := s.store.endOtherSessions(r.Context(), me.ID, keep); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	s.audit(r, "account.2fa_disabled", "")
 	redirectMsg(w, r, "/account/2fa", "Two-factor authentication is off.")
 }
@@ -414,7 +422,7 @@ func (s *Server) handleUser2FAReset(w http.ResponseWriter, r *http.Request, _ st
 		s.needsApproval(w, r, fmt.Sprintf("/users/%d", u.ID), "user.2fa_reset", u.ID, u.Username, nil) {
 		return
 	}
-	if err := s.store.DisableTwoFactor(r.Context(), u.ID); err != nil {
+	if err := s.store.resetTwoFactorFor(r.Context(), u.ID); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -426,16 +434,14 @@ func (s *Server) handleUser2FAReset(w http.ResponseWriter, r *http.Request, _ st
 // command line: the way back for a last administrator who lost both the
 // authenticator and the recovery codes. Whoever runs it has the server
 // itself (database and secrets key), so it gives nothing away. The user is
-// signed out everywhere, and the audit log records it.
+// signed out everywhere, their API tokens are deleted, and the audit log
+// records it.
 func (s *Store) ResetTwoFactor(ctx context.Context, username string) error {
 	var id int64
 	if err := s.db.QueryRow(ctx, `SELECT id FROM users WHERE username=$1`, username).Scan(&id); err != nil {
 		return fmt.Errorf("no user %q", username)
 	}
-	if err := s.DisableTwoFactor(ctx, id); err != nil {
-		return err
-	}
-	if _, err := s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, id); err != nil {
+	if err := s.resetTwoFactorFor(ctx, id); err != nil {
 		return err
 	}
 	_, err := s.AppendAudit(ctx, "", "user.2fa_reset", fmt.Sprintf("%s (on the server's command line)", username), "command line")

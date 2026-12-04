@@ -60,6 +60,7 @@
   <li>Koristite dugu, jedinstvenu administratorsku lozinku i promenite početnu.</li>
   <li>Zahtevajte <b>dvofaktorsku autentifikaciju</b> za administratore (<a href="/settings/security">Podešavanja → Prijava i bezbednost</a>).</li>
   <li>Prikaz recovery ključa ili recovery lista, ključa bekapa konzole i pravljenje kodova za upis ili recovery kodova prvo traže vašu lozinku ili 2FA kod, pa ostavljena otvorena sesija nije dovoljna.</li>
+  <li>Promena sopstvene lozinke briše vaše API tokene; isključivanje sopstvene 2FA prijave završava vaše ostale sesije; kada administrator resetuje nečiju 2FA prijavu, taj korisnik se svuda odjavljuje i njegovi API tokeni se brišu.</li>
   <li>Dajte svakoj osobi sopstveni nalog sa najnižom ulogom koja je dovoljna; za nadzor koristite API tokene sa ulogom Posmatrač.</li>
   <li>Bekapujte <code>secrets.key</code> odvojeno od baze (<a href="/docs/install">Instalacija servera</a>).</li>
   <li>Izaberite trajanje sesije prijave u <a href="/settings/security">Podešavanja → Prijava i bezbednost</a> koje vam odgovara (kraće je bezbednije).</li>

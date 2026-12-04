@@ -169,6 +169,27 @@ func (s *Store) revokeTokens(ctx context.Context, userID int64) (int64, error) {
 	return tag.RowsAffected(), err
 }
 
+// endOtherSessions signs a user out everywhere except the session with
+// the given token (after turning off their own two-factor sign-in).
+func (s *Store) endOtherSessions(ctx context.Context, userID int64, keepToken string) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2`, userID, hashToken(keepToken))
+	return err
+}
+
+// resetTwoFactorFor turns off the two-factor sign-in of a user for an
+// administrator, signs the user out everywhere and deletes their API
+// tokens: whoever made the reset necessary may hold either.
+func (s *Store) resetTwoFactorFor(ctx context.Context, userID int64) error {
+	if err := s.DisableTwoFactor(ctx, userID); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID); err != nil {
+		return err
+	}
+	_, err := s.revokeTokens(ctx, userID)
+	return err
+}
+
 // stepUp asks the signed-in administrator to confirm with password or
 // 2FA code before something sensitive (security review B3): showing a
 // recovery key or sheet, creating enrollment or recovery codes. Without a

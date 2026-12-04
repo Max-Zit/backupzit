@@ -60,6 +60,7 @@
   <li>Používejte dlouhé, jedinečné heslo správce a změňte počáteční.</li>
   <li>Vyžadujte <b>dvoufázové ověření</b> pro správce (<a href="/settings/security">Nastavení → Přihlášení a zabezpečení</a>).</li>
   <li>Zobrazení klíče nebo listu pro obnovu, klíče zálohy konzole a vytváření registračních kódů či kódů pro obnovu nejprve vyžadují vaše heslo nebo kód 2FA, takže otevřená relace nestačí.</li>
+  <li>Změna vlastního hesla smaže vaše tokeny API; vypnutí vlastního dvoufázového přihlášení ukončí vaše ostatní relace; když správce někomu resetuje dvoufázové přihlášení, je tento uživatel všude odhlášen a jeho tokeny API se smažou.</li>
   <li>Dejte každé osobě vlastní účet s nejnižší funkční rolí; pro monitoring používejte tokeny API s rolí Čtenář.</li>
   <li>Zálohujte <code>secrets.key</code> odděleně od databáze (<a href="/docs/install">Instalace serveru</a>).</li>
   <li>Zvolte v <a href="/settings/security">Nastavení → Přihlášení a zabezpečení</a> vhodnou délku relace (kratší je bezpečnější).</li>

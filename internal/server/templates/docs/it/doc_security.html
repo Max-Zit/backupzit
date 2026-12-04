@@ -60,6 +60,7 @@
   <li>Usa una password di amministratore lunga e univoca e cambia quella iniziale.</li>
   <li>Richiedi l'<b>autenticazione a due fattori</b> per gli amministratori (<a href="/settings/security">Impostazioni → Accesso e sicurezza</a>).</li>
   <li>Mostrare una chiave o un foglio di ripristino, la chiave del backup della console e creare codici di registrazione o di ripristino richiedono prima la password o il codice a due fattori, quindi una sessione lasciata aperta non basta.</li>
+  <li>Cambiare la propria password elimina i propri token API; disattivare il proprio accesso a due fattori chiude le altre sessioni; quando un amministratore reimposta l’accesso a due fattori di un utente, quell’utente viene disconnesso ovunque e i suoi token API vengono eliminati.</li>
   <li>Dai a ogni persona un proprio account con il ruolo più basso che funziona; usa token API con il ruolo Visualizzatore per il monitoraggio.</li>
   <li>Salva <code>secrets.key</code> separatamente dal database (<a href="/docs/install">Installare il server</a>).</li>
   <li>Scegli in <a href="/settings/security">Impostazioni → Accesso e sicurezza</a> una durata della sessione adatta (più breve è più sicura).</li>

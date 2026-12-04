@@ -60,6 +60,7 @@
   <li>Verwenden Sie ein langes, eindeutiges Administratorpasswort und ändern Sie das ursprüngliche.</li>
   <li>Verlangen Sie <b>Zwei-Faktor-Authentifizierung</b> für Administratoren (<a href="/settings/security">Einstellungen → Anmeldung &amp; Sicherheit</a>).</li>
   <li>Das Anzeigen eines Wiederherstellungsschlüssels oder -blatts und des Schlüssels der Konsolensicherung sowie das Erstellen von Anmelde- oder Wiederherstellungscodes verlangen zuerst Ihr Passwort oder Ihren 2FA-Code, sodass eine offen gelassene Sitzung nicht genügt.</li>
+  <li>Wenn Sie Ihr eigenes Passwort ändern, werden Ihre API-Tokens gelöscht; wenn Sie Ihre eigene Zwei-Faktor-Anmeldung abschalten, enden Ihre anderen Sitzungen; setzt ein Administrator die Zwei-Faktor-Anmeldung eines Benutzers zurück, wird dieser überall abgemeldet und seine API-Tokens werden gelöscht.</li>
   <li>Geben Sie jeder Person ein eigenes Konto mit der niedrigsten funktionierenden Rolle; verwenden Sie für die Überwachung API-Token mit der Rolle Betrachter.</li>
   <li>Sichern Sie <code>secrets.key</code> getrennt von der Datenbank (<a href="/docs/install">Server installieren</a>).</li>
   <li>Wählen Sie unter <a href="/settings/security">Einstellungen → Anmeldung &amp; Sicherheit</a> eine passende Sitzungsdauer (kürzer ist sicherer).</li>
