@@ -101,7 +101,7 @@ Single files and folders are restored straight from the disks of VM backups of a
 - LDAP / Active Directory and single sign-on (SAML, OpenID Connect).
 - Two-factor sign-in and a REST API with an OpenAPI specification ([openapi.json](internal/server/openapi.json)): status, agents, jobs, runs, restores (also starting a file restore), reports, storage and Prometheus metrics; webhooks for finished runs.
 - Signed self-updates of the console and of the agents.
-- A backup of the console itself.
+- A backup of the console itself, encrypted with its own key (no agent has it).
 
 ## How it works
 
