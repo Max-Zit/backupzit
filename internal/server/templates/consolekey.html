@@ -1,0 +1,12 @@
+{{define "content"}}
+<h1>{{T "Console backup key"}}</h1>
+<div class="panel">
+  <dl class="kv">
+    <dt>{{T "Console backup key"}}</dt><dd class="mono key">{{.Data.Key}}</dd>
+    {{with .Data.RepoURL}}<dt>{{T "Repository"}}</dt><dd class="mono">{{.}}</dd>{{end}}
+  </dl>
+  <p>{{T "The backup of the console is encrypted with this key, not with the storage's recovery key, which every agent backing up to that storage receives."}} <b>{{T "You need it to restore the console"}}</b> {{T "(BACKUPZIT_PASSWORD in the restore steps under Settings → Console backup)."}}</p>
+  <p class="muted">{{T "Keep it with the recovery sheets, in a password manager or safe, separate from the backups. Console backups made before 0.69 open with the recovery key until the next console backup moves them to this key."}}</p>
+  <div class="actions"><a class="btn secondary-link" href="/settings/console">{{T "Done"}}</a></div>
+</div>
+{{end}}

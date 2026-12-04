@@ -203,7 +203,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>the secrets key that decrypts the stored credentials;</li>
   <li>the console's certificate, which agents pin.</li>
 </ul>
-<p>It is encrypted with the target's recovery key and deduplicated. The newest backups are kept: 14 by default.</p>
+<p>It is encrypted with its own key, the <b>console backup key</b>, not with the storage's recovery key that every agent backing up there receives, and deduplicated. Show the key under <a href="/settings/console">Settings → Console backup</a> (after confirming with your password or code) and keep it with the recovery sheets: you need it to restore the console. Console backups made before 0.69 open with the recovery key until the next console backup moves them to the new key (on an unencrypted storage the old plain backups are deleted then). The newest backups are kept: 14 by default.</p>
 <p id="console-backup-page">On the page choose the <i>Storage target</i> (network storage the console reaches: SFTP, S3, SMB, Azure or a hardened repository, not storage reachable by agents only; the backup goes into the folder <code>backupzit-console</code> there), the hour of the daily backup (<i>At</i>, console time) and how many backups to <i>Keep</i>. <i>Back up now</i> makes one at once. The page shows the last backup with its size and the repository address you need for a restore.</p>
 <h3>Restoring the console</h3>
 <ol>
@@ -211,7 +211,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>On the new server, as root, run the following. The credentials are the ones from the storage target's recovery sheet, and the repository address is shown on the Console backup page.
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
-export BACKUPZIT_PASSWORD='&lt;recovery key&gt;'
+export BACKUPZIT_PASSWORD='&lt;console backup key&gt;'
 # the storage target's credentials: only the line of its type
 export BACKUPZIT_SMB_PASSWORD='…'                                     # SMB (domain account: also BACKUPZIT_SMB_DOMAIN='…')
 export BACKUPZIT_SFTP_PASSWORD='…' BACKUPZIT_SFTP_HOSTKEY='SHA256:…'  # SFTP (a key instead: BACKUPZIT_SFTP_KEY=/root/key)

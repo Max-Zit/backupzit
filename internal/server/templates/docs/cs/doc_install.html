@@ -203,7 +203,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>klíč tajných údajů, který dešifruje uložené přihlašovací údaje;</li>
   <li>certifikát konzole, který si agenti připínají.</li>
 </ul>
-<p>Je šifrována klíčem pro obnovení daného cíle a deduplikována. Uchovávají se nejnovější zálohy: ve výchozím stavu 14.</p>
+<p>Je šifrována vlastním klíčem, <b>klíčem zálohy konzole</b>, ne klíčem pro obnovu úložiště, který dostává každý agent, jenž tam zálohuje, a deduplikována. Klíč zobrazíte v <a href="/settings/console">Nastavení → Záloha konzole</a> (po potvrzení heslem nebo kódem) a uchovávejte ho s listy pro obnovu: potřebujete ho k obnově konzole. Zálohy konzole z doby před 0.69 se otevírají klíčem pro obnovu, dokud je další záloha konzole nepřevede na nový klíč (na nešifrovaném úložišti se staré nešifrované zálohy pak smažou). Uchovávají se nejnovější zálohy: výchozí 14.</p>
 <p id="console-backup-page">Na stránce zvolte <i>Cílové úložiště</i> (síťové úložiště, na které konzole dosáhne: SFTP, S3, SMB, Azure nebo zabezpečené úložiště, ne úložiště dostupné jen agentům; záloha jde tam do složky <code>backupzit-console</code>), hodinu denní zálohy (<i>V</i>, čas konzole) a počet záloh v poli <i>Ponechat</i>. <i>Zálohovat nyní</i> vytvoří zálohu hned. Stránka ukazuje poslední zálohu s její velikostí a adresu repozitáře, kterou potřebujete pro obnovu.</p>
 <h3>Obnova konzole</h3>
 <ol>
@@ -211,7 +211,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>Na novém serveru jako root spusťte následující. Přihlašovací údaje jsou z listu pro obnovu cíle úložiště a adresa repozitáře je zobrazena na stránce Záloha konzole.
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
-export BACKUPZIT_PASSWORD='&lt;recovery key&gt;'
+export BACKUPZIT_PASSWORD='&lt;klíč zálohy konzole&gt;'
 # the storage target's credentials: only the line of its type
 export BACKUPZIT_SMB_PASSWORD='…'                                     # SMB (domain account: also BACKUPZIT_SMB_DOMAIN='…')
 export BACKUPZIT_SFTP_PASSWORD='…' BACKUPZIT_SFTP_HOSTKEY='SHA256:…'  # SFTP (a key instead: BACKUPZIT_SFTP_KEY=/root/key)

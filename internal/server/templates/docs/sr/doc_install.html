@@ -203,7 +203,7 @@ backupzit-server --set-admin-password 'NOVA-LOZINKA'</pre>
   <li>ključ za tajne koji dešifruje sačuvane pristupne podatke;</li>
   <li>sertifikat konzole, koji agenti pamte.</li>
 </ul>
-<p>Šifrovan je ključem za oporavak skladišta i dedupliciran. Čuvaju se najnoviji bekapi: podrazumevano 14.</p>
+<p>Šifrovan je sopstvenim ključem, <b>ključem bekapa konzole</b>, a ne recovery ključem skladišta koji dobija svaki agent koji tamo bekapuje, i dedupliciran. Ključ prikažite pod <a href="/settings/console">Podešavanja → Bekap konzole</a> (posle potvrde lozinkom ili kodom) i čuvajte ga uz recovery listove: potreban vam je za vraćanje konzole. Bekapi konzole napravljeni pre 0.69 otvaraju se recovery ključem dok ih sledeći bekap konzole ne prebaci na novi ključ (na nešifrovanom skladištu se stari nešifrovani bekapi tada brišu). Čuvaju se najnoviji bekapi: podrazumevano 14.</p>
 <p id="console-backup-page">Na stranici izaberite <i>Skladište</i> (mrežno skladište do kog konzola dolazi: SFTP, S3, SMB, Azure ili ojačani repozitorijum, ne skladište dostupno samo agentima; bekap ide u folder <code>backupzit-console</code> na njemu), sat dnevnog bekapa (<i>U</i>, po vremenu konzole) i koliko bekapa da se čuva (<i>Čuvaj</i>). <i>Napravi bekap sada</i> odmah pravi jedan. Stranica prikazuje poslednji bekap sa njegovom veličinom i adresu repozitorijuma koja vam treba za vraćanje.</p>
 <h3>Vraćanje konzole</h3>
 <ol>
@@ -211,7 +211,7 @@ backupzit-server --set-admin-password 'NOVA-LOZINKA'</pre>
   <li>Na novom serveru, kao root, pokrenite sledeće. Pristupni podaci su oni sa lista za oporavak skladišta, a adresa repozitorijuma je prikazana na stranici Bekap konzole.
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
-export BACKUPZIT_PASSWORD='&lt;ključ za oporavak&gt;'
+export BACKUPZIT_PASSWORD='&lt;ključ bekapa konzole&gt;'
 # pristupni podaci skladišta: samo red njegove vrste
 export BACKUPZIT_SMB_PASSWORD='…'                                     # SMB (domenski nalog: i BACKUPZIT_SMB_DOMAIN='…')
 export BACKUPZIT_SFTP_PASSWORD='…' BACKUPZIT_SFTP_HOSTKEY='SHA256:…'  # SFTP (ključ umesto lozinke: BACKUPZIT_SFTP_KEY=/root/key)

@@ -203,7 +203,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>la clave de secretos que descifra las credenciales guardadas;</li>
   <li>el certificado de la consola, que fijan los agentes.</li>
 </ul>
-<p>Está cifrada con la clave de recuperación del destino y deduplicada. Se conservan las copias más recientes: 14 por defecto.</p>
+<p>Está cifrada con su propia clave, la <b>clave de la copia de la consola</b>, no con la clave de recuperación del almacenamiento que recibe cada agente que hace copias allí, y deduplicada. Muestre la clave en <a href="/settings/console">Ajustes → Copia de la consola</a> (tras confirmar con su contraseña o código) y guárdela con las hojas de recuperación: la necesita para restaurar la consola. Las copias de la consola anteriores a 0.69 se abren con la clave de recuperación hasta que la siguiente copia de la consola las pase a la nueva clave (en un almacenamiento sin cifrado, las copias antiguas sin cifrar se eliminan entonces). Se conservan las copias más recientes: 14 por defecto.</p>
 <p id="console-backup-page">En la página elija el <i>Destino de almacenamiento</i> (almacenamiento de red al que llegue la consola: SFTP, S3, SMB, Azure o un repositorio reforzado, no almacenamiento accesible solo para agentes; la copia va allí a la carpeta <code>backupzit-console</code>), la hora de la copia diaria (<i>A las</i>, hora de la consola) y cuántas copias se guardan (<i>Conservar</i>). <i>Copiar ahora</i> hace una al momento. La página muestra la última copia con su tamaño y la dirección del repositorio que necesita para una restauración.</p>
 <h3>Restaurar la consola</h3>
 <ol>
@@ -211,7 +211,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>En el servidor nuevo, como root, ejecute lo siguiente. Las credenciales son las de la hoja de recuperación del destino de almacenamiento, y la dirección del repositorio se muestra en la página Copia de la consola.
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
-export BACKUPZIT_PASSWORD='&lt;recovery key&gt;'
+export BACKUPZIT_PASSWORD='&lt;clave de la copia de la consola&gt;'
 # the storage target's credentials: only the line of its type
 export BACKUPZIT_SMB_PASSWORD='…'                                     # SMB (domain account: also BACKUPZIT_SMB_DOMAIN='…')
 export BACKUPZIT_SFTP_PASSWORD='…' BACKUPZIT_SFTP_HOSTKEY='SHA256:…'  # SFTP (a key instead: BACKUPZIT_SFTP_KEY=/root/key)

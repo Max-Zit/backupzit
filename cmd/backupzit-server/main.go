@@ -355,7 +355,7 @@ func runRestoreConsole(ctx context.Context, dbURL, dataDir, repoURL, snapshot st
 	r, err := repo.Open(ctx, be, repo.Password(os.Getenv("BACKUPZIT_PASSWORD")))
 	if err != nil {
 		_ = be.Close()
-		return fmt.Errorf("open repository (recovery key in BACKUPZIT_PASSWORD): %w", err)
+		return fmt.Errorf("open repository (BACKUPZIT_PASSWORD: the console backup key from Settings → Console backup; for console backups made before 0.69 the storage's recovery key): %w", err)
 	}
 	defer r.Close()
 	sn, err := server.RestoreConsole(ctx, dbURL, dataDir, r, snapshot, func(format string, args ...any) { fmt.Printf(format+"\n", args...) })

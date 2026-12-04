@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -350,6 +351,15 @@ func TestConsoleBackupRestore(t *testing.T) {
 	mustWriteFile(t, filepath.Join(data, "cert.pem"), "pinned certificate", 0o644)
 	mustWriteFile(t, filepath.Join(data, "key.pem"), "certificate key", 0o600)
 	e.srv.StartConsoleBackup(ctx, data)
+	// A console backup repository from before 0.69, encrypted with the
+	// storage's recovery key: the next console backup gives it its own key.
+	tgt0, _ := e.store.GetTarget(ctx, targetID)
+	oldBe, _ := backend.Open(ctx, "s3://"+s3.Host+"/company-backups/backupzit-console?tls=false", backend.Options{S3AccessKey: "k", S3SecretKey: "s"})
+	if old, err := repo.Init(ctx, oldBe, repo.Password(tgt0.RecoveryKey)); err != nil {
+		t.Fatal(err)
+	} else {
+		old.Close()
+	}
 	if _, err := e.store.CreateUser(ctx, server.User{Username: "ana", DisplayName: "Ana", Role: "operator"}, "ana-password-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +383,20 @@ func TestConsoleBackupRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := repo.Open(ctx, be, repo.Password(tgt.RecoveryKey))
+	// A1: the storage's recovery key (which agents receive) no longer opens
+	// the console backup; its own key, shown after confirming, does.
+	if _, err := repo.Open(ctx, be, repo.Password(tgt.RecoveryKey)); !errors.Is(err, repo.ErrWrongPassword) {
+		t.Errorf("the recovery key still opens the console backup: %v", err)
+	}
+	if _, _, page := admin.do("POST", "/settings/console/key", url.Values{}); strings.Contains(page, `class="mono key"`) {
+		t.Error("the console backup key is shown without confirmation")
+	}
+	_, _, page := admin.do("POST", "/settings/console/key", url.Values{"reauth_password": {"admin-pass-123"}})
+	m := regexp.MustCompile(`<dd class="mono key">([^<]+)</dd>`).FindStringSubmatch(page)
+	if m == nil {
+		t.Fatal("console backup key not shown")
+	}
+	r, err := repo.Open(ctx, be, repo.Password(m[1]))
 	if err != nil {
 		t.Fatal(err)
 	}

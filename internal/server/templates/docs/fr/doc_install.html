@@ -203,7 +203,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>la clé de secrets qui déchiffre les identifiants enregistrés ;</li>
   <li>le certificat de la console, que les agents épinglent.</li>
 </ul>
-<p>Elle est chiffrée avec la clé de récupération de la cible et dédupliquée. Les sauvegardes les plus récentes sont conservées : 14 par défaut.</p>
+<p>Elle est chiffrée avec sa propre clé, la <b>clé de la sauvegarde de la console</b>, et non avec la clé de récupération du stockage que reçoit chaque agent qui y sauvegarde, puis dédupliquée. Affichez la clé sous <a href="/settings/console">Paramètres → Sauvegarde de la console</a> (après confirmation par mot de passe ou code) et conservez-la avec les fiches de récupération : elle est nécessaire pour restaurer la console. Les sauvegardes de la console antérieures à 0.69 s’ouvrent avec la clé de récupération jusqu’à ce que la prochaine sauvegarde de la console les passe à la nouvelle clé (sur un stockage non chiffré, les anciennes sauvegardes en clair sont alors supprimées). Les sauvegardes les plus récentes sont conservées : 14 par défaut.</p>
 <p id="console-backup-page">Sur la page, choisissez la <i>Cible de stockage</i> (un stockage réseau que la console peut joindre : SFTP, S3, SMB, Azure ou un dépôt renforcé, pas un stockage accessible uniquement par les agents ; la sauvegarde va dans le dossier <code>backupzit-console</code> de celle-ci), l'heure de la sauvegarde quotidienne (<i>À</i>, heure de la console) et le nombre de sauvegardes à garder (<i>Conserver</i>). <i>Sauvegarder maintenant</i> en fait une tout de suite. La page affiche la dernière sauvegarde avec sa taille et l'adresse du dépôt dont vous avez besoin pour une restauration.</p>
 <h3>Restaurer la console</h3>
 <ol>
@@ -211,7 +211,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>Sur le nouveau serveur, en root, exécutez ce qui suit. Les identifiants sont ceux de la fiche de récupération de la cible de stockage, et l'adresse du dépôt est affichée sur la page Sauvegarde de la console.
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
-export BACKUPZIT_PASSWORD='&lt;recovery key&gt;'
+export BACKUPZIT_PASSWORD='&lt;clé de la sauvegarde de la console&gt;'
 # the storage target's credentials: only the line of its type
 export BACKUPZIT_SMB_PASSWORD='…'                                     # SMB (domain account: also BACKUPZIT_SMB_DOMAIN='…')
 export BACKUPZIT_SFTP_PASSWORD='…' BACKUPZIT_SFTP_HOSTKEY='SHA256:…'  # SFTP (a key instead: BACKUPZIT_SFTP_KEY=/root/key)

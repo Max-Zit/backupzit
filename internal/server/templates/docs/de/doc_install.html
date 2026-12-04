@@ -203,7 +203,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>den Geheimnisschlüssel, der die gespeicherten Zugangsdaten entschlüsselt;</li>
   <li>das Zertifikat der Konsole, das die Agenten pinnen.</li>
 </ul>
-<p>Sie ist mit dem Wiederherstellungsschlüssel des Ziels verschlüsselt und dedupliziert. Die neuesten Sicherungen werden behalten: standardmäßig 14.</p>
+<p>Sie ist mit einem eigenen Schlüssel verschlüsselt, dem <b>Schlüssel der Konsolensicherung</b>, nicht mit dem Wiederherstellungsschlüssel des Speichers, den jeder dort sichernde Agent erhält, und dedupliziert. Den Schlüssel zeigen Sie unter <a href="/settings/console">Einstellungen → Konsolensicherung</a> an (nach Bestätigung mit Passwort oder Code); bewahren Sie ihn bei den Wiederherstellungsblättern auf: Sie brauchen ihn, um die Konsole wiederherzustellen. Konsolensicherungen von vor 0.69 öffnen sich mit dem Wiederherstellungsschlüssel, bis die nächste Konsolensicherung sie auf den neuen Schlüssel umstellt (auf einem unverschlüsselten Speicher werden die alten unverschlüsselten Sicherungen dann gelöscht). Die neuesten Sicherungen werden behalten: standardmäßig 14.</p>
 <p id="console-backup-page">Wählen Sie auf der Seite das <i>Speicherziel</i> (Netzwerkspeicher, den die Konsole erreicht: SFTP, S3, SMB, Azure oder ein gehärtetes Repository, kein nur für Agenten erreichbarer Speicher; die Sicherung kommt dort in den Ordner <code>backupzit-console</code>), die Stunde der täglichen Sicherung (<i>Um</i>, Zeit der Konsole) und wie viele Sicherungen zu behalten sind (<i>Behalten</i>). <i>Jetzt sichern</i> erstellt sofort eine. Die Seite zeigt die letzte Sicherung mit ihrer Größe und die Repository-Adresse, die Sie für eine Wiederherstellung brauchen.</p>
 <h3>Die Konsole wiederherstellen</h3>
 <ol>
@@ -211,7 +211,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>Führen Sie auf dem neuen Server als root Folgendes aus. Die Zugangsdaten stammen vom Wiederherstellungsblatt des Speicherziels, und die Repository-Adresse wird auf der Seite Konsolensicherung angezeigt.
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
-export BACKUPZIT_PASSWORD='&lt;recovery key&gt;'
+export BACKUPZIT_PASSWORD='&lt;Schlüssel der Konsolensicherung&gt;'
 # the storage target's credentials: only the line of its type
 export BACKUPZIT_SMB_PASSWORD='…'                                     # SMB (domain account: also BACKUPZIT_SMB_DOMAIN='…')
 export BACKUPZIT_SFTP_PASSWORD='…' BACKUPZIT_SFTP_HOSTKEY='SHA256:…'  # SFTP (a key instead: BACKUPZIT_SFTP_KEY=/root/key)

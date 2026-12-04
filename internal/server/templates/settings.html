@@ -444,14 +444,18 @@ docker compose up -d</pre>
   </form>
   <form method="post" action="/settings/console/run" class="mt"><button class="secondary">{{T "Back up now"}}</button></form>
 
+  <h3 class="mt" id="console-key">{{T "Console backup key"}}</h3>
+  <p class="muted small">{{T "The console backup is encrypted with its own key, not with the storage's recovery key that agents receive. Keep it with the recovery sheets: you need it to restore the console."}}</p>
+  <form method="post" action="/settings/console/key" class="stack">{{template "reauth_admin" $.Me}}<div><button class="secondary">{{T "Show the key"}}</button></div></form>
+
   <h3 class="mt">{{T "Restoring the console"}}</h3>
   <ol class="steps">
     <li>{{T "Install a new console, for example from the BackupZit appliance ISO, with the same or a newer version."}}</li>
-    <li>{{T "Take the"}} <b>{{T "recovery sheet"}}</b> {{T "of the storage target. It holds the address, the access credentials and the recovery key."}}</li>
+    <li>{{T "Take the"}} <b>{{T "recovery sheet"}}</b> {{T "of the storage target (address and access credentials) and the"}} <b>{{T "console backup key"}}</b> {{T "(above)."}}</li>
     <li>{{T "On the new console server, as root, set the credentials as on the recovery sheet and run:"}}
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
-export BACKUPZIT_PASSWORD='&lt;recovery key&gt;'
+export BACKUPZIT_PASSWORD='&lt;console backup key&gt;'
 {{if not .Kind}}# the storage target's credentials: only the line of its type
 {{end}}{{if or (not .Kind) (eq .Kind "smb")}}export BACKUPZIT_SMB_PASSWORD='…'                                     # SMB (domain account: also BACKUPZIT_SMB_DOMAIN='…')
 {{end}}{{if or (not .Kind) (eq .Kind "sftp")}}export BACKUPZIT_SFTP_PASSWORD='…' BACKUPZIT_SFTP_HOSTKEY='SHA256:…'  # SFTP (a key instead: BACKUPZIT_SFTP_KEY=/root/key)

@@ -612,6 +612,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /settings/timezone", s.ui(PermSettings, s.handleTimeZoneSettings))
 	mux.HandleFunc("POST /settings/console", s.ui(PermSettings, s.handleConsoleBackupSettings))
 	mux.HandleFunc("POST /settings/console/run", s.ui(PermSettings, s.handleConsoleBackupRun))
+	mux.HandleFunc("POST /settings/console/key", s.ui(PermSettings, s.handleConsoleKey))
 	mux.HandleFunc("POST /settings/login-protection", s.ui(PermSettings, s.handleSettingsLoginProtection))
 	mux.HandleFunc("POST /settings/web-access", s.ui(PermSettings, s.handleSettingsWebAccess))
 	mux.HandleFunc("POST /settings/audit-syslog", s.ui(PermSettings, s.handleSettingsAuditSyslog))

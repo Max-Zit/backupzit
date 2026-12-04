@@ -181,15 +181,52 @@ func addKey(ctx context.Context, be backend.Backend, mk *masterKey, password str
 
 // unlock tries every key file with password.
 func unlock(ctx context.Context, be backend.Backend, password string) (*masterKey, error) {
+	mk, _, err := unlockFile(ctx, be, password)
+	return mk, err
+}
+
+// ReplaceKey makes newPassword open the repository instead of oldPassword:
+// it adds a key file for newPassword and then removes the key file that
+// oldPassword opened (the master key, and so all data, stays the same).
+// Used for the console backup, which must not open with the storage's
+// recovery key that agents receive (security review A1).
+func ReplaceKey(ctx context.Context, be backend.Backend, oldPassword, newPassword string) error {
+	if newPassword == "" || newPassword == oldPassword {
+		return errors.New("a different new key is needed")
+	}
+	mk, name, err := unlockFile(ctx, be, oldPassword)
+	if err != nil {
+		return err
+	}
+	if err := addKey(ctx, be, mk, newPassword); err != nil {
+		return fmt.Errorf("add the new key: %w", err)
+	}
+	if _, _, err := unlockFile(ctx, be, newPassword); err != nil {
+		return fmt.Errorf("check the new key: %w", err)
+	}
+	if err := be.Remove(ctx, name); err != nil {
+		// Immutable storage keeps the old key file until its lock ends; the
+		// new key works already.
+		return fmt.Errorf("%w: %v", ErrOldKeyKept, err)
+	}
+	return nil
+}
+
+// ErrOldKeyKept: ReplaceKey added the new key but could not remove the old
+// key file (immutable storage); both open the repository.
+var ErrOldKeyKept = errors.New("the new key works, but the old key file could not be removed")
+
+// unlockFile is unlock that also names the key file that opened.
+func unlockFile(ctx context.Context, be backend.Backend, password string) (*masterKey, string, error) {
 	if password == "" {
-		return nil, ErrPasswordRequired
+		return nil, "", ErrPasswordRequired
 	}
 	names, err := be.List(ctx, "keys")
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if len(names) == 0 {
-		return nil, errors.New("encrypted repository has no key files")
+		return nil, "", errors.New("encrypted repository has no key files")
 	}
 	var loadErr error
 	// A repository has a few key files; planted ones must not make every
@@ -245,16 +282,16 @@ func unlock(ctx context.Context, be backend.Backend, password string) (*masterKe
 		}
 		var mk masterKey
 		if err := json.Unmarshal(plain, &mk); err != nil || len(mk.Key) != 32 {
-			return nil, fmt.Errorf("key file %s is damaged", c.name)
+			return nil, "", fmt.Errorf("key file %s is damaged", c.name)
 		}
-		return &mk, nil
+		return &mk, c.name, nil
 	}
 	if loadErr != nil {
 		// A storage error is not a wrong recovery key.
-		return nil, fmt.Errorf("read key files: %w", loadErr)
+		return nil, "", fmt.Errorf("read key files: %w", loadErr)
 	}
 	if more {
-		return nil, ErrTooManyKeyFiles
+		return nil, "", ErrTooManyKeyFiles
 	}
-	return nil, ErrWrongPassword
+	return nil, "", ErrWrongPassword
 }
