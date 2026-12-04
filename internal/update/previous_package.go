@@ -101,7 +101,7 @@ func (a *Applier) repackInstalled(ctx context.Context) (string, error) {
 		return "", err
 	}
 	for _, dir := range []string{build, filepath.Join(build, "DEBIAN")} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G301 -- build tree inside the root-only Work directory
 			return "", err
 		}
 	}
@@ -169,18 +169,18 @@ func (a *Applier) copyPackageEntry(build, name string) error {
 	dst := filepath.Join(build, rel)
 	switch {
 	case st.IsDir():
-		return os.MkdirAll(dst, 0o755)
+		return os.MkdirAll(dst, 0o755) // #nosec G301 -- package tree inside the root-only Work directory
 	case st.Mode()&os.ModeSymlink != 0:
 		target, err := os.Readlink(src)
 		if err != nil {
 			return err
 		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil { // #nosec G301 -- package tree inside the root-only Work directory
 			return err
 		}
 		return os.Symlink(target, dst)
 	case st.Mode().IsRegular():
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil { // #nosec G301 -- package tree inside the root-only Work directory
 			return err
 		}
 		if err := copyRegular(src, dst); err != nil {
