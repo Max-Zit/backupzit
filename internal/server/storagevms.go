@@ -519,6 +519,9 @@ func (s *Server) deleteSnapshots(ctx context.Context, t Target, url string, ids 
 	if err != nil {
 		return fmt.Sprintf("deleted %d restore points; freeing the space failed: %v", len(removed), err), removed, false
 	}
+	if err := s.store.recordRepoSize(ctx, t.ID, url, r.Index().StoredBytes()); err != nil {
+		s.log.Warn("record the repository size", "repo", url, "err", err)
+	}
 	return fmt.Sprintf("deleted %d restore points, %s", len(removed), backend.FreedText(url, t.S3LockDays, humanBytes(st.BytesFreed))), removed, false
 }
 

@@ -58,8 +58,8 @@ func TestStorageUsage(t *testing.T) {
 	e.pool.Exec(ctx, `UPDATE runs SET finished_at=now()-interval '40 days' WHERE id=$1`, runID)
 	for d := 29; d >= 0; d-- {
 		used := int64(30-d) * gib
-		if _, err := e.pool.Exec(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, status, started_at, finished_at, repo_bytes, storage_total, storage_free)
-			SELECT agent_id, job_id, kind, trigger, 'synthetic', target_id, status, now()-make_interval(days => $2)-interval '1 minute', now()-make_interval(days => $2), $3, $4, $5 FROM runs WHERE id=$1`,
+		if _, err := e.pool.Exec(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, status, snapshot_id, started_at, finished_at, repo_bytes, storage_total, storage_free)
+			SELECT agent_id, job_id, kind, trigger, 'synthetic', target_id, status, snapshot_id, now()-make_interval(days => $2)-interval '1 minute', now()-make_interval(days => $2), $3, $4, $5 FROM runs WHERE id=$1`,
 			runID, d, used, 40*gib, 40*gib-used); err != nil {
 			t.Fatal(err)
 		}
@@ -76,5 +76,24 @@ func TestStorageUsage(t *testing.T) {
 	_, _, body = admin.do("GET", "/", nil)
 	if !strings.Contains(html.UnescapeString(body), "storage 75 % full, full in about 10 days") {
 		t.Error("dashboard does not warn about the filling storage")
+	}
+
+	// #127: a repository whose restore points are all gone no longer counts.
+	if _, err := e.pool.Exec(ctx, `UPDATE runs SET expired=true WHERE repo_url='synthetic'`); err != nil {
+		t.Fatal(err)
+	}
+	_, _, body = admin.do("GET", "/targets", nil)
+	if body = html.UnescapeString(body); !strings.Contains(body, "used by 1 repositor") || strings.Contains(body, "30.0 GiB used") {
+		t.Errorf("the emptied repository still counts")
+	}
+	// The console's own deletion reports the size after it.
+	var repoURL string
+	e.pool.QueryRow(ctx, `SELECT repo_url FROM runs WHERE id=$1`, runID).Scan(&repoURL)
+	before, _ := e.store.StorageUsageForTest(ctx, targetID)
+	if err := e.store.RecordRepoSizeForTest(ctx, targetID, repoURL, 1234); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := e.store.StorageUsageForTest(ctx, targetID); after != 1234 || before == 1234 {
+		t.Errorf("used %d after the console's report (before %d), want 1234", after, before)
 	}
 }

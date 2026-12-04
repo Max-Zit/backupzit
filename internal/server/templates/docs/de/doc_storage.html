@@ -119,7 +119,7 @@ backupzit-repo keys                           # Schlüssel und ihre Limits</pre>
 <h2>Speichernutzung und Prognose</h2>
 <p>Nach jeder Sicherung (und ihrer Aufbewahrung) meldet der Agent, wie viel Platz sein Repository belegt, und — bei lokalen und USB-Festplatten, SFTP-Servern (OpenSSH-Erweiterung <code>statvfs</code>) und SMB-Freigaben — Größe und freien Platz des Speichers. Unter <a href="/targets#usage">Speicher → Speichernutzung</a> zeigt jedes Ziel:</p>
 <ul>
-  <li>den von allen Repositories darauf belegten Platz (eines pro Agent; bei wechselnden USB-Festplatten zählt jede Festplatte);</li>
+  <li>den von allen Repositories darauf belegten Platz (eines pro Agent; bei wechselnden USB-Festplatten zählt jede Festplatte); Es zählen nur Repositorys, die noch Wiederherstellungspunkte enthalten; nach dem Löschen von Wiederherstellungspunkten in der Konsole wird die Größe danach angezeigt.</li>
   <li>bei Speicher mit bekannter Größe, wie voll er ist (gelb ab 75 %, rot ab 90 %), mit der Kapazität als gestrichelte rote Linie im Diagramm;</li>
   <li>ein Diagramm der letzten 90 Tage und, nach einer Woche Sicherungen, das Wachstum pro Tag (linearer Trend der letzten 30 Tage), 30 Tage im Voraus als gestrichelte Linie gezeichnet, und wann der Speicher voll sein wird — oder, ohne bekannte Größe, die erwartete Nutzung in 90 Tagen.</li>
 </ul>

@@ -119,7 +119,7 @@ backupzit-repo keys                           # keys and their limits</pre>
 <h2>Storage usage and forecast</h2>
 <p>After every backup (and its retention) the agent reports how much space its repository takes, and — for local and USB disks, SFTP servers (OpenSSH's <code>statvfs</code> extension) and SMB shares — the size and free space of the storage. Under <a href="/targets#usage">Storage → Storage usage</a> each target shows:</p>
 <ul>
-  <li>the space used by all repositories on it (one per agent; rotating USB disks count each disk);</li>
+  <li>the space used by all repositories on it (one per agent; rotating USB disks count each disk); Only repositories that still hold restore points count; after restore points are deleted in the console, the size after the deletion is shown.</li>
   <li>for storage with a known size, how full it is (yellow from 75 %, red from 90 %), with the capacity as a dashed red line in the chart;</li>
   <li>a chart of the last 90 days and, after a week of backups, the growth per day (a linear trend of the last 30 days), drawn 30 days ahead as a dashed line, and when the storage will be full — or, without a known size, the expected use in 90 days.</li>
 </ul>

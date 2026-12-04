@@ -119,7 +119,7 @@ backupzit-repo keys                           # sleutels en hun limieten</pre>
 <h2>Opslaggebruik en prognose</h2>
 <p>Na elke back-up (en de bewaring ervan) meldt de agent hoeveel ruimte zijn repository inneemt en — voor lokale en USB-schijven, SFTP-servers (OpenSSH-extensie <code>statvfs</code>) en SMB-shares — de grootte en vrije ruimte van de opslag. Onder <a href="/targets#usage">Opslag → Opslaggebruik</a> toont elk doel:</p>
 <ul>
-  <li>de ruimte die alle repositories erop innemen (één per agent; bij roterende USB-schijven telt elke schijf);</li>
+  <li>de ruimte die alle repositories erop innemen (één per agent; bij roterende USB-schijven telt elke schijf); Alleen repository’s die nog herstelpunten bevatten tellen mee; na het verwijderen van herstelpunten in de console wordt de grootte daarna getoond.</li>
   <li>bij opslag met bekende grootte hoe vol die is (geel vanaf 75 %, rood vanaf 90 %), met de capaciteit als rode stippellijn in de grafiek;</li>
   <li>een grafiek van de laatste 90 dagen en, na een week back-ups, de groei per dag (lineaire trend van de laatste 30 dagen), 30 dagen vooruit getekend als stippellijn, en wanneer de opslag vol zal zijn — of, zonder bekende grootte, het verwachte gebruik over 90 dagen.</li>
 </ul>

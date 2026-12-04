@@ -119,7 +119,7 @@ backupzit-repo keys                           # ključevi i njihova ograničenja
 <h2>Zauzeće skladišta i prognoza</h2>
 <p>Posle svakog bekapa (i njegove retencije) agent javlja koliko prostora zauzima njegov repozitorijum, a — za lokalne i USB diskove, SFTP servere (OpenSSH proširenje <code>statvfs</code>) i SMB deljene foldere — i veličinu i slobodan prostor skladišta. Pod <a href="/targets#usage">Skladište → Zauzeće skladišta</a> svako skladište prikazuje:</p>
 <ul>
-  <li>prostor koji zauzimaju svi repozitorijumi na njemu (jedan po agentu; kod USB diskova u rotaciji računa se svaki disk);</li>
+  <li>prostor koji zauzimaju svi repozitorijumi na njemu (jedan po agentu; kod USB diskova u rotaciji računa se svaki disk); Broje se samo repozitorijumi koji još imaju tačke vraćanja; posle brisanja tačaka vraćanja u konzoli prikazuje se veličina posle brisanja.</li>
   <li>za skladište poznate veličine, koliko je puno (žuto od 75 %, crveno od 90 %), sa kapacitetom kao isprekidanom crvenom linijom na grafikonu;</li>
   <li>grafikon poslednjih 90 dana i, posle nedelju dana bekapa, rast po danu (linearni trend poslednjih 30 dana), iscrtan 30 dana unapred kao isprekidana linija, i kada će se skladište popuniti — ili, bez poznate veličine, očekivano zauzeće za 90 dana.</li>
 </ul>

@@ -119,7 +119,7 @@ backupzit-repo keys                           # clés et leurs limites</pre>
 <h2>Utilisation du stockage et prévision</h2>
 <p>Après chaque sauvegarde (et sa rétention), l'agent indique l'espace occupé par son dépôt et — pour les disques locaux et USB, les serveurs SFTP (extension <code>statvfs</code> d'OpenSSH) et les partages SMB — la taille et l'espace libre du stockage. Sous <a href="/targets#usage">Stockage → Utilisation du stockage</a>, chaque cible affiche :</p>
 <ul>
-  <li>l'espace utilisé par tous les dépôts qu'elle contient (un par agent ; pour les disques USB en rotation, chaque disque compte) ;</li>
+  <li>l'espace utilisé par tous les dépôts qu'elle contient (un par agent ; pour les disques USB en rotation, chaque disque compte) ; Seuls comptent les dépôts qui contiennent encore des points de restauration ; après une suppression de points de restauration dans la console, la taille après la suppression est affichée.</li>
   <li>pour un stockage de taille connue, son taux de remplissage (jaune dès 75 %, rouge dès 90 %), avec la capacité en ligne rouge pointillée dans le graphique ;</li>
   <li>un graphique des 90 derniers jours et, après une semaine de sauvegardes, la croissance par jour (tendance linéaire des 30 derniers jours), tracée 30 jours à l'avance en pointillé, et la date où le stockage sera plein — ou, sans taille connue, l'utilisation attendue dans 90 jours.</li>
 </ul>

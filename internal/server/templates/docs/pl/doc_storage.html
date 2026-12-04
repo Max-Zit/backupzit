@@ -119,7 +119,7 @@ backupzit-repo keys                           # klucze i ich limity</pre>
 <h2>Użycie magazynu i prognoza</h2>
 <p>Po każdej kopii (i jej retencji) agent zgłasza, ile miejsca zajmuje jego repozytorium, a — dla dysków lokalnych i USB, serwerów SFTP (rozszerzenie <code>statvfs</code> OpenSSH) i udziałów SMB — rozmiar i wolne miejsce magazynu. W <a href="/targets#usage">Magazyn → Użycie magazynu</a> każde miejsce pokazuje:</p>
 <ul>
-  <li>miejsce zajęte przez wszystkie repozytoria na nim (po jednym na agenta; przy rotowanych dyskach USB liczy się każdy dysk);</li>
+  <li>miejsce zajęte przez wszystkie repozytoria na nim (po jednym na agenta; przy rotowanych dyskach USB liczy się każdy dysk); Liczą się tylko repozytoria, które wciąż mają punkty przywracania; po usunięciu punktów przywracania w konsoli widać rozmiar po usunięciu.</li>
   <li>dla magazynu o znanym rozmiarze — stopień zapełnienia (żółty od 75 %, czerwony od 90 %), z pojemnością jako czerwoną przerywaną linią na wykresie;</li>
   <li>wykres z ostatnich 90 dni i, po tygodniu kopii, przyrost na dzień (trend liniowy z ostatnich 30 dni), narysowany 30 dni naprzód jako linia przerywana, oraz kiedy magazyn się zapełni — lub, bez znanego rozmiaru, oczekiwane użycie za 90 dni.</li>
 </ul>

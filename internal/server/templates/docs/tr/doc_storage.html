@@ -119,7 +119,7 @@ backupzit-repo keys                           # anahtarlar ve sınırları</pre>
 <h2>Depolama kullanımı ve tahmin</h2>
 <p>Her yedekten (ve saklama işleminden) sonra aracı, deposunun ne kadar yer kapladığını ve — yerel ve USB diskler, SFTP sunucuları (OpenSSH'nin <code>statvfs</code> uzantısı) ve SMB paylaşımları için — depolamanın boyutunu ve boş alanını bildirir. <a href="/targets#usage">Depolama → Depolama kullanımı</a> altında her hedef şunları gösterir:</p>
 <ul>
-  <li>üzerindeki tüm depoların kullandığı alan (aracı başına bir; dönüşümlü USB disklerde her disk sayılır);</li>
+  <li>üzerindeki tüm depoların kullandığı alan (aracı başına bir; dönüşümlü USB disklerde her disk sayılır); Yalnızca hâlâ geri yükleme noktası olan depolar sayılır; konsolda geri yükleme noktaları silindikten sonra silme sonrası boyut gösterilir.</li>
   <li>boyutu bilinen depolamada ne kadar dolu olduğu (%75'ten itibaren sarı, %90'dan itibaren kırmızı), grafikte kapasite kesikli kırmızı çizgi olarak;</li>
   <li>son 90 günün grafiği ve bir haftalık yedekten sonra günlük büyüme (son 30 günün doğrusal eğilimi), 30 gün ilerisi kesikli çizgiyle çizilmiş olarak, ve depolamanın ne zaman dolacağı — ya da boyut bilinmiyorsa 90 gün sonraki beklenen kullanım.</li>
 </ul>

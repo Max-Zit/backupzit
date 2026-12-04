@@ -119,7 +119,7 @@ backupzit-repo keys                           # chaves e os seus limites</pre>
 <h2>Uso do armazenamento e previsão</h2>
 <p>Após cada backup (e a sua retenção), o agente informa quanto espaço o seu repositório ocupa e — para discos locais e USB, servidores SFTP (extensão <code>statvfs</code> do OpenSSH) e compartilhamentos SMB — o tamanho e o espaço livre do armazenamento. Em <a href="/targets#usage">Armazenamento → Uso do armazenamento</a> cada destino mostra:</p>
 <ul>
-  <li>o espaço usado por todos os repositórios nele (um por agente; em discos USB em rotação, cada disco conta);</li>
+  <li>o espaço usado por todos os repositórios nele (um por agente; em discos USB em rotação, cada disco conta); Só contam os repositórios que ainda têm pontos de restauração; depois de excluir pontos de restauração no console, aparece o tamanho após a exclusão.</li>
   <li>em armazenamento de tamanho conhecido, o quanto está cheio (amarelo a partir de 75 %, vermelho a partir de 90 %), com a capacidade como linha vermelha tracejada no gráfico;</li>
   <li>um gráfico dos últimos 90 dias e, após uma semana de backups, o crescimento por dia (tendência linear dos últimos 30 dias), desenhado 30 dias à frente como linha tracejada, e quando o armazenamento ficará cheio — ou, sem tamanho conhecido, o uso esperado em 90 dias.</li>
 </ul>

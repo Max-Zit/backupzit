@@ -48,8 +48,12 @@ func (u *TargetUsage) UsedPercent() int {
 
 // storageUsage computes the usage of every target with reports.
 func (s *Store) storageUsage(ctx context.Context, now time.Time) (map[int64]*TargetUsage, error) {
-	rows, err := s.db.Query(ctx, `SELECT target_id, repo_url, finished_at, repo_bytes, storage_total, storage_free FROM runs
-		WHERE repo_bytes IS NOT NULL AND target_id IS NOT NULL AND finished_at IS NOT NULL ORDER BY finished_at`)
+	// Reports of the agents after their backups, and of the console after it
+	// deleted restore points itself (#127).
+	rows, err := s.db.Query(ctx, `SELECT target_id, repo_url, finished_at AS at, repo_bytes, storage_total, storage_free FROM runs
+		WHERE repo_bytes IS NOT NULL AND target_id IS NOT NULL AND finished_at IS NOT NULL
+		UNION ALL SELECT target_id, repo_url, at, bytes, NULL, NULL FROM repo_size_reports
+		ORDER BY at`)
 	if err != nil {
 		return nil, err
 	}
@@ -71,6 +75,10 @@ func (s *Store) storageUsage(ctx context.Context, now time.Time) (map[int64]*Tar
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	live, err := s.liveRepos(ctx)
+	if err != nil {
 		return nil, err
 	}
 	today := midnight(now.Local())
@@ -97,8 +105,17 @@ func (s *Store) storageUsage(ctx context.Context, now time.Time) (map[int64]*Tar
 			}
 			u.Days = append(u.Days, UsagePoint{day, sum})
 		}
-		u.Repos = len(latest)
-		u.Used = u.Days[len(u.Days)-1].Bytes
+		// Today counts only repositories that still hold a restore point
+		// (#127): one whose backups were all deleted is no longer in use.
+		var sum uint64
+		for repoURL, b := range latest {
+			if live[repoURL] {
+				sum += uint64(b) // #nosec G115 -- sizes and counts for display and statistics, not negative
+				u.Repos++
+			}
+		}
+		u.Days[len(u.Days)-1].Bytes = sum
+		u.Used = sum
 		u.GrowthPerDay, u.Trend = growth(u.Days, 30)
 		if u.Trend {
 			proj := float64(u.Used) + u.GrowthPerDay*90
@@ -219,4 +236,31 @@ func usageChart(l *language, u *TargetUsage) template.HTML {
 	}
 	b.WriteString(`</svg>`)
 	return template.HTML(b.String()) // #nosec G203 -- every value is HTML-escaped before it is added
+}
+
+// liveRepos are the repositories that hold at least one restore point.
+func (s *Store) liveRepos(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT repo_url FROM runs WHERE repo_url<>'' AND NOT expired
+		AND status IN ('success','warning') AND snapshot_id<>'' AND (kind IN `+backupRunKinds+` OR kind='vm-backup')`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			return nil, err
+		}
+		out[u] = true
+	}
+	return out, rows.Err()
+}
+
+// recordRepoSize notes the size of a repository after the console deleted
+// restore points in it (#127).
+func (s *Store) recordRepoSize(ctx context.Context, targetID int64, repoURL string, bytes uint64) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO repo_size_reports (target_id, repo_url, bytes) VALUES ($1, $2, $3)`,
+		targetID, repoURL, int64(bytes)) // #nosec G115 -- a repository size, far below 2^63
+	return err
 }

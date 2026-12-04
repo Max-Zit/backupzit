@@ -141,3 +141,17 @@ func (s *Store) CheckFailedUpdate(ctx context.Context, a Agent) error {
 
 // TargetRepository is targetRepository for tests.
 func TargetRepository(t Target, url string) api.Repository { return targetRepository(t, url) }
+
+// StorageUsageForTest returns the space used on a target now (#127).
+func (s *Store) StorageUsageForTest(ctx context.Context, targetID int64) (uint64, error) {
+	u, err := s.storageUsage(ctx, time.Now())
+	if err != nil || u[targetID] == nil {
+		return 0, err
+	}
+	return u[targetID].Used, nil
+}
+
+// RecordRepoSizeForTest is recordRepoSize for tests.
+func (s *Store) RecordRepoSizeForTest(ctx context.Context, targetID int64, repoURL string, bytes uint64) error {
+	return s.recordRepoSize(ctx, targetID, repoURL, bytes)
+}
