@@ -94,6 +94,11 @@ if [ -n "${CANDIDATE:-}" ]; then
         gh release delete-asset testing "$a" --repo Max-Zit/backupzit --yes
     done
     gh release upload testing --repo Max-Zit/backupzit --clobber "$OUT"/*
+    # Consoles on the testing channel offer the Linux recovery ISO from
+    # their update source (Recovery media page): it goes there too.
+    if [ -f "$ISO" ]; then
+        gh release upload testing --repo Max-Zit/backupzit --clobber dist/backupzit-recovery-linux.iso
+    fi
     gh release edit testing --repo Max-Zit/backupzit --notes "Current candidate: BackupZit $VERSION (https://github.com/Max-Zit/backupzit/releases/tag/v$VERSION). For test consoles only. Update source: https://github.com/Max-Zit/backupzit/releases/download/testing"
     echo "published candidate v$VERSION (also on the testing channel)"
     exit 0

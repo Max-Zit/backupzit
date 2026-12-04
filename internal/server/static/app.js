@@ -673,3 +673,46 @@ document.addEventListener("change", function (e) {
 document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll("form[data-pve-restore]").forEach(syncPVERestore);
 });
+
+// Row menus (⋯): the open menu is placed with position: fixed next to its
+// button, so a table's scroll container cannot cut it off, and it opens
+// upwards when there is no room below. One menu at a time; a click
+// elsewhere, Escape, scrolling or resizing closes it.
+(function () {
+  var props = ["position", "left", "top", "right", "bottom"];
+  function closeMenus(except) {
+    document.querySelectorAll("details.row-menu[open]").forEach(function (d) {
+      if (d !== except) d.open = false;
+    });
+  }
+  function place(d) {
+    var m = d.querySelector(".menu");
+    if (!m) return;
+    props.forEach(function (p) { m.style.removeProperty(p); });
+    if (!d.open) return;
+    var s = d.querySelector("summary").getBoundingClientRect();
+    m.style.position = "fixed";
+    m.style.right = "auto";
+    m.style.bottom = "auto";
+    var w = m.offsetWidth, h = m.offsetHeight;
+    var left = Math.max(8, Math.min(s.right - w, window.innerWidth - w - 8));
+    var top = s.bottom + 4;
+    if (top + h > window.innerHeight - 8 && s.top - h - 4 >= 8) top = s.top - h - 4;
+    m.style.left = left + "px";
+    m.style.top = top + "px";
+  }
+  document.addEventListener("toggle", function (e) {
+    var d = e.target;
+    if (!d.classList || !d.classList.contains("row-menu")) return;
+    if (d.open) closeMenus(d);
+    place(d);
+  }, true);
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest || !e.target.closest("details.row-menu")) closeMenus(null);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") closeMenus(null);
+  });
+  window.addEventListener("scroll", function () { closeMenus(null); }, true);
+  window.addEventListener("resize", function () { closeMenus(null); });
+})();

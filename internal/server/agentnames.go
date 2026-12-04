@@ -216,16 +216,6 @@ func (a Agent) OSDetail() string {
 	return strings.Join(parts, " · ")
 }
 
-// FirstIP is the first local address; MoreIPs counts the others.
-func (a Agent) FirstIP() string {
-	if len(a.LocalIPs) == 0 {
-		return ""
-	}
-	return a.LocalIPs[0]
-}
-
-func (a Agent) MoreIPs() int { return max(0, len(a.LocalIPs)-1) }
-
 // SeenFromOther reports a connecting address that is none of the local
 // ones (NAT, VPN), the only case the table shows it.
 func (a Agent) SeenFromOther() bool {
