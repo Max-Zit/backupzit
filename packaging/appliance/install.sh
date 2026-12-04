@@ -14,8 +14,12 @@ printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgr
 mkdir -p /usr/share/doc/backupzit
 install -m 0644 SOURCE-CODE.txt /usr/share/doc/backupzit/SOURCE-CODE.txt
 dpkg-query -W -f '${Package} ${Version}\n' > /usr/share/doc/backupzit/debian-packages.txt
-# The administrator chooses its own password at the first sign-in.
+# The administrator chooses its own password at the first sign-in. Until
+# the first start replaces the documented installer password with a random
+# one (backupzit-appliance-boot bzadmin), the account is locked: SSH may
+# answer before that step, with the host keys of an ISO install.
 chage -d 0 bzadmin
+usermod -L bzadmin
 usermod -aG sudo bzadmin
 
 if [ -f IMAGE ]; then
