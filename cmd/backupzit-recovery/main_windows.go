@@ -97,8 +97,16 @@ func newApp() (*app, error) {
 			},
 			footer(
 				FlatButton{Button: &a.netBtn, Text: t("Netzwerk…", "Network…"), OnClicked: func() { runNetwork(a.mw); a.refreshStatus() }},
-				FlatButton{Text: t("Eingabeaufforderung", "Command prompt"), OnClicked: func() { startDetached("cmd.exe", "/k", "cd /d %SystemDrive%\\") }},
-				FlatButton{Text: "Notepad", OnClicked: func() { startDetached("notepad.exe") }},
+				FlatButton{Text: t("Eingabeaufforderung", "Command prompt"), OnClicked: func() {
+					if err := startDetached("cmd.exe", "/k", "cd /d %SystemDrive%\\"); err != nil {
+						walk.MsgBox(a.mw, "BackupZit", err.Error(), walk.MsgBoxIconError)
+					}
+				}},
+				FlatButton{Text: "Notepad", OnClicked: func() {
+					if err := startDetached("notepad.exe"); err != nil {
+						walk.MsgBox(a.mw, "BackupZit", err.Error(), walk.MsgBoxIconError)
+					}
+				}},
 				dcl.HSpacer{},
 				FlatButton{Text: t("Neu starten", "Restart"), OnClicked: func() { powerOff(a.mw, true) }},
 				FlatButton{Text: t("Herunterfahren", "Shut down"), OnClicked: func() { powerOff(a.mw, false) }},
@@ -197,31 +205,46 @@ func firstIPv4() string {
 func inWinPE() bool { return strings.EqualFold(os.Getenv("SystemDrive"), "X:") }
 
 // startDetached starts a program in a console window of its own and does
-// not wait for it.
-func startDetached(name string, args ...string) {
+// not wait for it. The error says why no window could be started (the
+// program is missing, or this session has no desktop to show it on).
+func startDetached(name string, args ...string) error {
 	// Not exec.Cmd: it always passes standard handles (NUL when none are
 	// set), so a program in a new console wrote to NUL and read an empty
 	// stdin: the agent's window stayed empty and cmd.exe closed at once.
 	// Without STARTF_USESTDHANDLES the program uses its new console.
 	exe, err := exec.LookPath(name)
 	if err != nil {
-		return
+		return fmt.Errorf("%s: %w", name, err)
 	}
 	line, err := windows.UTF16PtrFromString(windows.ComposeCommandLine(append([]string{exe}, args...)))
 	if err != nil {
-		return
+		return err
 	}
 	app, err := windows.UTF16PtrFromString(exe)
 	if err != nil {
-		return
+		return err
 	}
 	si := windows.StartupInfo{Cb: uint32(unsafe.Sizeof(windows.StartupInfo{}))}
 	var pi windows.ProcessInformation
 	if err := windows.CreateProcess(app, line, nil, nil, false, windows.CREATE_NEW_CONSOLE|windows.CREATE_UNICODE_ENVIRONMENT, nil, nil, &si, &pi); err != nil {
-		return
+		return err
 	}
 	_ = windows.CloseHandle(pi.Thread)
 	_ = windows.CloseHandle(pi.Process)
+	return nil
+}
+
+// interactiveDesktop tells whether this process runs in the session that
+// owns the active console. The services session (0) and sessions without
+// an active console have no desktop, so a console window started there is
+// never visible; the recovery program is only used in an interactive
+// session, and the console test skips elsewhere (CI runs in session 0).
+func interactiveDesktop() bool {
+	var sid uint32
+	if err := windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &sid); err != nil || sid == 0 {
+		return false
+	}
+	return windows.WTSGetActiveConsoleSessionId() == sid
 }
 
 // startConsoleMode opens the console mode of the agent in its own window,
@@ -232,7 +255,9 @@ func startConsoleMode(owner walk.Form) {
 		walk.MsgBox(owner, "BackupZit", t("backupzit-agent.exe wurde nicht gefunden.", "backupzit-agent.exe was not found."), walk.MsgBoxIconError)
 		return
 	}
-	startDetached("cmd.exe", consoleModeArgs(exe)...)
+	if err := startDetached("cmd.exe", consoleModeArgs(exe)...); err != nil {
+		walk.MsgBox(owner, "BackupZit", err.Error(), walk.MsgBoxIconError)
+	}
 }
 
 // consoleModeArgs are the arguments of cmd.exe for the console mode: the

@@ -15,12 +15,21 @@ import (
 // A program started in its own console window must write to and read
 // from that console, not from NUL: otherwise the window stays empty and a
 // command prompt closes at once (stdin at its end).
+//
+// The test needs an interactive desktop: CI runs in the services session
+// (0), where a new console window is never shown and the spawned program
+// cannot report anything. There it skips instead of failing (M-37).
 func TestStartDetachedGetsARealConsole(t *testing.T) {
+	if !interactiveDesktop() {
+		t.Skip("needs an interactive console session; the services session has no desktop")
+	}
 	out := filepath.Join(t.TempDir(), "redirected.txt")
-	startDetached("powershell.exe", "-NoProfile", "-Command",
-		"Set-Content -LiteralPath '"+out+"' -Value ([Console]::IsOutputRedirected.ToString() + ' ' + [Console]::IsInputRedirected.ToString())")
+	if err := startDetached("powershell.exe", "-NoProfile", "-Command",
+		"Set-Content -LiteralPath '"+out+"' -Value ([Console]::IsOutputRedirected.ToString() + ' ' + [Console]::IsInputRedirected.ToString())"); err != nil {
+		t.Fatalf("startDetached: %v", err)
+	}
 	var got []byte
-	for i := 0; i < 100; i++ {
+	for i := 0; i < 200; i++ {
 		if b, err := os.ReadFile(out); err == nil && len(b) > 0 {
 			got = b
 			break
@@ -29,6 +38,14 @@ func TestStartDetachedGetsARealConsole(t *testing.T) {
 	}
 	if s := strings.TrimSpace(string(got)); s != "False False" {
 		t.Fatalf("output/input redirected: %q, want \"False False\"", s)
+	}
+}
+
+// A missing program must be reported to the caller instead of leaving the
+// button silently doing nothing.
+func TestStartDetachedReportsAMissingProgram(t *testing.T) {
+	if err := startDetached("backupzit-missing-program-for-test-42.exe"); err == nil {
+		t.Fatal("startDetached accepted a program that does not exist")
 	}
 }
 
