@@ -31,7 +31,7 @@
 <h2>Bare-metal-herstel met de herstel-ISO</h2>
 <ol>
   <li>Bouw de Windows-herstel-ISO één keer (zie <a href="/docs/restore#recovery-iso">Herstel-ISO's</a>; Windows PE mag niet worden herverdeeld), of download hem onder <a href="/recovery">Herstelmedia</a> als hij naar de console is gekopieerd. Schrijf hem naar een USB-stick (Rufus in de modus <b>ISO</b>, zodat u de onderstaande map kunt toevoegen) of koppel hem aan een virtuele machine.</li>
-  <li>Maak eventueel een <b>herstelcode</b> aan en download <code>recovery.json</code>; kopieer het naar een map <code>backupzit</code> op de stick, zodat de machine zonder typen verbinding maakt.</li>
+  <li>Maak eventueel een <b>herstelcode</b> aan en download <code>recovery.json</code>; kopieer het naar een map <code>backupzit</code> op de stick, zodat de machine zonder typen verbinding maakt. Een herstelcode meldt alleen een herstelagent aan, die geen taken krijgt: met een verloren stick kan geen gewone agent worden toegevoegd.</li>
   <li>Start de te herstellen machine op vanaf de stick. Hij start de agent in herstelmodus en maakt verbinding met de console (of vraagt om het serveradres en de herstelcode).</li>
   <li>De machine verschijnt als <span class="badge">herstel</span>-agent met zijn schijven.</li>
   <li>Open de image-back-up in Activiteit, kies <b>Deze image op een schijf herstellen</b>, selecteer de herstelagent en zijn schijf en bevestig.</li>

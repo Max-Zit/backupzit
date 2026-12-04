@@ -293,6 +293,16 @@ func (s *Store) CreateEnrollmentToken(ctx context.Context, ttl time.Duration) (s
 	return tok, exp, err
 }
 
+// CreateRecoveryToken makes an enrollment code for recovery media: it
+// enrolls recovery agents only (A3), which join no job group and get no
+// jobs.
+func (s *Store) CreateRecoveryToken(ctx context.Context, ttl time.Duration) (string, time.Time, error) {
+	tok := randomToken(24)
+	exp := time.Now().Add(ttl)
+	_, err := s.db.Exec(ctx, `INSERT INTO enrollment_tokens(token_hash, expires_at, recovery) VALUES($1,$2,true)`, hashToken(tok), exp)
+	return tok, exp, err
+}
+
 // createSingleUseToken makes an enrollment code for one machine (an agent
 // installed from the console, B9): the first enrollment uses it up.
 func (s *Store) createSingleUseToken(ctx context.Context, ttl time.Duration) (string, error) {
@@ -329,16 +339,19 @@ func agentRepoDir(hostname, uuid string) string {
 
 // EnrollAgent validates a token and registers a new agent.
 func (s *Store) EnrollAgent(ctx context.Context, req api.EnrollRequest) (api.EnrollResponse, error) {
-	var ok bool
+	var single, multi *bool // the code's recovery flag, nil when it does not fit
 	// A single-use code is used up by this enrollment (B9).
-	err := s.db.QueryRow(ctx, `WITH used AS (DELETE FROM enrollment_tokens WHERE token_hash=$1 AND single_use AND expires_at > now() RETURNING 1)
-		SELECT EXISTS(SELECT 1 FROM used) OR EXISTS(SELECT 1 FROM enrollment_tokens WHERE token_hash=$1 AND NOT single_use AND expires_at > now())`,
-		hashToken(req.Token)).Scan(&ok)
+	err := s.db.QueryRow(ctx, `WITH used AS (DELETE FROM enrollment_tokens WHERE token_hash=$1 AND single_use AND expires_at > now() RETURNING recovery)
+		SELECT (SELECT recovery FROM used), (SELECT recovery FROM enrollment_tokens WHERE token_hash=$1 AND NOT single_use AND expires_at > now())`,
+		hashToken(req.Token)).Scan(&single, &multi)
 	if err != nil {
 		return api.EnrollResponse{}, err
 	}
-	if !ok {
+	if single == nil && multi == nil {
 		return api.EnrollResponse{}, errors.New("invalid or expired enrollment token")
+	}
+	if (single != nil && *single) || (multi != nil && *multi) {
+		req.Recovery = true // a recovery code enrolls a recovery agent only (A3)
 	}
 	if strings.TrimSpace(req.Hostname) == "" {
 		return api.EnrollResponse{}, errors.New("hostname is required")

@@ -31,7 +31,7 @@
 <h2>Restauration bare-metal avec l'ISO de récupération</h2>
 <ol>
   <li>Créez une fois l'ISO de récupération Windows (voir <a href="/docs/restore#recovery-iso">ISO de récupération</a> ; Windows PE ne peut pas être redistribué), ou téléchargez-la depuis <a href="/recovery">Supports de récupération</a> si elle a été copiée dans la console. Écrivez-la sur une clé USB (Rufus en mode <b>ISO</b>, pour pouvoir ajouter le dossier ci-dessous) ou attachez-la à une machine virtuelle.</li>
-  <li>Créez éventuellement un <b>code de récupération</b> et téléchargez <code>recovery.json</code> ; copiez-le dans un dossier <code>backupzit</code> sur la clé pour que la machine se connecte sans saisie.</li>
+  <li>Créez éventuellement un <b>code de récupération</b> et téléchargez <code>recovery.json</code> ; copiez-le dans un dossier <code>backupzit</code> sur la clé pour que la machine se connecte sans saisie. Un code de récupération n’inscrit qu’un agent de récupération, qui ne reçoit aucune tâche : une clé perdue ne permet pas d’ajouter un agent normal.</li>
   <li>Démarrez la machine à restaurer depuis la clé. Elle lance l'agent en mode récupération et se connecte à la console (ou demande l'adresse du serveur et le code de récupération).</li>
   <li>La machine apparaît comme agent de <span class="badge">récupération</span> avec ses disques.</li>
   <li>Ouvrez la sauvegarde image dans Activité, choisissez <b>Restaurer cette image sur un disque</b>, sélectionnez l'agent de récupération et son disque, confirmez.</li>

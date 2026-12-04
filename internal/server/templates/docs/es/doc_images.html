@@ -31,7 +31,7 @@
 <h2>Recuperación bare-metal con la ISO de recuperación</h2>
 <ol>
   <li>Genere una vez la ISO de recuperación de Windows (consulte <a href="/docs/restore#recovery-iso">ISO de recuperación</a>; Windows PE no se puede redistribuir), o descárguela de <a href="/recovery">Medios de recuperación</a> si se copió en la consola. Grábela en una memoria USB (Rufus en modo <b>ISO</b>, para poder añadir la carpeta del paso siguiente) o conéctela a una máquina virtual.</li>
-  <li>Si lo desea, cree un <b>código de recuperación</b> y descargue <code>recovery.json</code>; cópielo en una carpeta <code>backupzit</code> de la memoria para que la máquina se conecte sin escribir nada.</li>
+  <li>Si lo desea, cree un <b>código de recuperación</b> y descargue <code>recovery.json</code>; cópielo en una carpeta <code>backupzit</code> de la memoria para que la máquina se conecte sin escribir nada. Un código de recuperación solo registra un agente de recuperación, que no recibe tareas: una memoria perdida no sirve para añadir un agente normal.</li>
   <li>Arranque desde la memoria la máquina que va a restaurar. Inicia el agente en modo de recuperación y se conecta a la consola (o pide la dirección del servidor y el código de recuperación).</li>
   <li>La máquina aparece como agente de <span class="badge">recuperación</span> con sus discos.</li>
   <li>Abra la copia de imagen en Actividad, elija <b>Restaurar esta imagen en un disco</b>, seleccione el agente de recuperación y su disco, y confirme.</li>

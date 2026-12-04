@@ -31,7 +31,7 @@
 <h2>使用恢复 ISO 进行裸机恢复</h2>
 <ol>
   <li>构建一次 Windows 恢复 ISO（参见 <a href="/docs/restore#recovery-iso">恢复 ISO</a>；Windows PE 不得再分发），如果它已复制到控制台中，也可以在 <a href="/recovery">恢复介质</a> 下载。将其写入 U 盘（Rufus 使用 <b>ISO</b> 模式，以便添加下面的文件夹）或挂载到虚拟机。</li>
-  <li>可选：创建 <b>恢复代码</b> 并下载 <code>recovery.json</code>；将其复制到 U 盘上的 <code>backupzit</code> 文件夹，这样机器无需输入即可连接。</li>
+  <li>可选：创建 <b>恢复代码</b> 并下载 <code>recovery.json</code>；将其复制到 U 盘上的 <code>backupzit</code> 文件夹，这样机器无需输入即可连接。 恢复代码只能注册不接收作业的恢复代理：丢失的 U 盘无法用来添加普通代理。</li>
   <li>从 U 盘启动要还原的机器。它会以恢复模式启动代理并连接控制台（或询问服务器地址和恢复代码）。</li>
   <li>该机器会作为带有其磁盘的 <span class="badge">恢复</span> 代理出现。</li>
   <li>在活动中打开映像备份，选择 <b>将此映像还原到磁盘</b>，选择恢复代理及其磁盘，然后确认。</li>

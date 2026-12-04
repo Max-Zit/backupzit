@@ -31,7 +31,7 @@
 <h2>Ripristino bare-metal con la ISO di ripristino</h2>
 <ol>
   <li>Crea una volta la ISO di ripristino di Windows (vedi <a href="/docs/restore#recovery-iso">ISO di ripristino</a>; Windows PE non può essere ridistribuito), oppure scaricala da <a href="/recovery">Supporti di ripristino</a> se è stata copiata nella console. Scrivila su una chiavetta USB (Rufus in modalità <b>ISO</b>, così puoi aggiungere la cartella del passaggio successivo) o collegala a una macchina virtuale.</li>
-  <li>Facoltativamente crea un <b>codice di ripristino</b> e scarica <code>recovery.json</code>; copialo in una cartella <code>backupzit</code> sulla chiavetta, così la macchina si collega senza digitare nulla.</li>
+  <li>Facoltativamente crea un <b>codice di ripristino</b> e scarica <code>recovery.json</code>; copialo in una cartella <code>backupzit</code> sulla chiavetta, così la macchina si collega senza digitare nulla. Un codice di ripristino registra solo un agent di ripristino, che non riceve job: una chiavetta persa non può servire ad aggiungere un agent normale.</li>
   <li>Avvia dalla chiavetta la macchina da ripristinare. Avvia l'agente in modalità ripristino e si collega alla console (oppure chiede l'indirizzo del server e il codice di ripristino).</li>
   <li>La macchina compare come agente di <span class="badge">ripristino</span> con i suoi dischi.</li>
   <li>Apri il backup d'immagine in Attività, scegli <b>Ripristina questa immagine su un disco</b>, seleziona l'agente di ripristino e il suo disco, conferma.</li>

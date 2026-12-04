@@ -31,7 +31,7 @@
 <h2>Kurtarma ISO'su ile çıplak donanıma kurtarma</h2>
 <ol>
   <li>Windows kurtarma ISO'sunu bir kez oluşturun (bkz. <a href="/docs/restore#recovery-iso">Kurtarma ISO'ları</a>; Windows PE yeniden dağıtılamaz) veya konsola kopyalandıysa <a href="/recovery">Kurtarma ortamı</a> sayfasından indirin. Bir USB belleğe yazın (aşağıdaki klasörü ekleyebilmek için Rufus'u <b>ISO</b> modunda kullanın) ya da bir sanal makineye bağlayın.</li>
-  <li>İsteğe bağlı olarak bir <b>kurtarma kodu</b> oluşturup <code>recovery.json</code> dosyasını indirin; makinenin yazmadan bağlanması için bellekteki bir <code>backupzit</code> klasörüne kopyalayın.</li>
+  <li>İsteğe bağlı olarak bir <b>kurtarma kodu</b> oluşturup <code>recovery.json</code> dosyasını indirin; makinenin yazmadan bağlanması için bellekteki bir <code>backupzit</code> klasörüne kopyalayın. Kurtarma kodu yalnızca iş almayan bir kurtarma ajanı kaydeder: kaybolan bir bellekle normal bir ajan eklenemez.</li>
   <li>Geri yüklenecek makineyi bellekten başlatın. Aracıyı kurtarma modunda başlatır ve konsola bağlanır (ya da sunucu adresini ve kurtarma kodunu sorar).</li>
   <li>Makine, diskleriyle birlikte bir <span class="badge">kurtarma</span> aracısı olarak görünür.</li>
   <li>Görüntü yedeğini Etkinlik'te açın, <b>Bu görüntüyü bir diske geri yükle</b>'yi seçin, kurtarma aracısını ve diskini belirleyip onaylayın.</li>

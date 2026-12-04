@@ -31,7 +31,7 @@
 <h2>Odtwarzanie bare-metal z ISO odzyskiwania</h2>
 <ol>
   <li>Zbuduj raz ISO odzyskiwania Windows (zobacz <a href="/docs/restore#recovery-iso">ISO odzyskiwania</a>; Windows PE nie może być redystrybuowany) albo pobierz je ze strony <a href="/recovery">Nośniki odzyskiwania</a>, jeśli zostało skopiowane do konsoli. Zapisz je na pendrive (Rufus w trybie <b>ISO</b>, aby można było dodać poniższy folder) lub podłącz do maszyny wirtualnej.</li>
-  <li>Opcjonalnie utwórz <b>kod odzyskiwania</b> i pobierz <code>recovery.json</code>; skopiuj go do folderu <code>backupzit</code> na pendrivie, aby maszyna połączyła się bez wpisywania.</li>
+  <li>Opcjonalnie utwórz <b>kod odzyskiwania</b> i pobierz <code>recovery.json</code>; skopiuj go do folderu <code>backupzit</code> na pendrivie, aby maszyna połączyła się bez wpisywania. Kod odzyskiwania rejestruje tylko agenta odzyskiwania, który nie dostaje zadań: zgubiony pendrive nie pozwoli dodać zwykłego agenta.</li>
   <li>Uruchom przywracaną maszynę z pendrive'a. Uruchamia ona agenta w trybie odzyskiwania i łączy się z konsolą (lub pyta o adres serwera i kod odzyskiwania).</li>
   <li>Maszyna pojawia się jako agent <span class="badge">odzyskiwanie</span> ze swoimi dyskami.</li>
   <li>Otwórz kopię obrazu w Aktywność, wybierz <b>Przywróć ten obraz na dysk</b>, wskaż agenta odzyskiwania i jego dysk, potwierdź.</li>

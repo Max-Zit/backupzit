@@ -31,7 +31,7 @@
 <h2>Oporavak na „goli metal“ pomoću ISO-a za oporavak</h2>
 <ol>
   <li>Jednom napravite Windows ISO za oporavak (vidi <a href="/docs/restore#recovery-iso">ISO-i za oporavak</a>; Windows PE ne sme dalje da se distribuira), ili ga preuzmite sa stranice <a href="/recovery">Medijum za oporavak</a> ako je kopiran u konzolu. Upišite ga na USB stik (Rufus u režimu <b>ISO</b>, da biste mogli da dodate folder naveden ispod) ili ga zakačite na virtuelnu mašinu.</li>
-  <li>Po želji napravite <b>kod za oporavak</b> i preuzmite <code>recovery.json</code>; kopirajte ga u folder <code>backupzit</code> na stiku, da se mašina poveže bez kucanja.</li>
+  <li>Po želji napravite <b>kod za oporavak</b> i preuzmite <code>recovery.json</code>; kopirajte ga u folder <code>backupzit</code> na stiku, da se mašina poveže bez kucanja. Recovery kod upisuje samo recovery agenta, koji ne dobija poslove: izgubljen stik ne može da posluži za dodavanje običnog agenta.</li>
   <li>Pokrenite mašinu koju vraćate sa stika. Ona pokreće agenta u režimu oporavka i povezuje se na konzolu (ili traži adresu servera i kod za oporavak).</li>
   <li>Mašina se pojavljuje kao agent <span class="badge">oporavak</span> sa svojim diskovima.</li>
   <li>Otvorite bekap slike u Aktivnosti, izaberite <b>Vrati ovu sliku na disk</b>, izaberite agenta za oporavak i njegov disk, potvrdite.</li>

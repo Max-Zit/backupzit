@@ -94,7 +94,7 @@ func (s *Server) handleRecovery(w http.ResponseWriter, r *http.Request, user str
 }
 
 func (s *Server) handleRecoveryToken(w http.ResponseWriter, r *http.Request, user string) {
-	tok, exp, err := s.store.CreateEnrollmentToken(r.Context(), recoveryTokenTTL)
+	tok, exp, err := s.store.CreateRecoveryToken(r.Context(), recoveryTokenTTL)
 	if err != nil {
 		s.serverError(w, err)
 		return

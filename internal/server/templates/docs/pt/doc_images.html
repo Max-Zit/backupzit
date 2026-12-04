@@ -31,7 +31,7 @@
 <h2>Recuperação bare-metal com a ISO de recuperação</h2>
 <ol>
   <li>Gere a ISO de recuperação do Windows uma vez (veja <a href="/docs/restore#recovery-iso">ISOs de recuperação</a>; o Windows PE não pode ser redistribuído) ou baixe-a em <a href="/recovery">Mídia de recuperação</a>, se ela tiver sido copiada para o console. Grave-a em um pendrive (Rufus no modo <b>ISO</b>, para poder adicionar a pasta do passo seguinte) ou anexe-a a uma máquina virtual.</li>
-  <li>Opcionalmente crie um <b>código de recuperação</b> e baixe <code>recovery.json</code>; copie-o para uma pasta <code>backupzit</code> no pendrive para que a máquina se conecte sem digitar nada.</li>
+  <li>Opcionalmente crie um <b>código de recuperação</b> e baixe <code>recovery.json</code>; copie-o para uma pasta <code>backupzit</code> no pendrive para que a máquina se conecte sem digitar nada. Um código de recuperação só registra um agente de recuperação, que não recebe tarefas: um pendrive perdido não serve para adicionar um agente normal.</li>
   <li>Inicie pelo pendrive a máquina a ser restaurada. Ela inicia o agente em modo de recuperação e se conecta ao console (ou pede o endereço do servidor e o código de recuperação).</li>
   <li>A máquina aparece como agente de <span class="badge">recuperação</span> com seus discos.</li>
   <li>Abra o backup de imagem em Atividade, escolha <b>Restaurar esta imagem em um disco</b>, selecione o agente de recuperação e o disco dele, confirme.</li>
