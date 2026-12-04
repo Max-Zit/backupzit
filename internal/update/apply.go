@@ -65,6 +65,16 @@ func (a *Applier) logf(format string, args ...any) {
 	}
 }
 
+// installPackage installs a deb or rpm package.
+func (a *Applier) installPackage(ctx context.Context, format, path string) error {
+	name, args := "dpkg", []string{"-i", path}
+	if format == "rpm" {
+		name, args = "rpm", []string{"-U", "--replacepkgs", path}
+	}
+	_, err := a.Run(ctx, name, args...)
+	return err
+}
+
 // Apply handles a pending request.json, if any, and writes result.json.
 func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 	if a.Run == nil {
@@ -157,12 +167,18 @@ func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 		res.Status, res.Message = "failed", "keep the current program: "+err.Error()
 		return a.finish(res)
 	}
-	a.logf("installing %s", f.Name)
-	install := []string{"dpkg", "-i", pkg}
-	if f.Format == "rpm" {
-		install = []string{"rpm", "-U", "--replacepkgs", pkg}
+	// Keep the installed package as well: a rollback that only restores the
+	// program and the database leaves dpkg naming the failed version (T-06).
+	prevPkg, perr := a.keepPreviousPackage(ctx)
+	if perr != nil {
+		a.logf("cannot keep the installed package: %v", perr)
+		prevPkg = ""
 	}
-	_, ierr := a.Run(ctx, install[0], install[1:]...)
+	if prevPkg != "" {
+		a.logf("kept the installed package at %s", prevPkg)
+	}
+	a.logf("installing %s", f.Name)
+	ierr := a.installPackage(ctx, f.Format, pkg)
 	if ierr == nil {
 		_, ierr = a.Run(ctx, "systemctl", "restart", a.Service)
 	}
@@ -179,17 +195,26 @@ func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 		}
 		return a.finish(res)
 	}
-	// Roll back: previous program and the database as it was.
+	// Roll back: previous package, previous program and the database as it was.
 	a.logf("update failed, rolling back: %v", ierr)
 	logs, _ := a.Run(ctx, "journalctl", "-u", a.Service, "-n", "15", "--no-pager")
 	_, err1 := a.Run(ctx, "systemctl", "stop", a.Service)
 	err2 := copyRegular(prev, a.Binary)
 	_ = os.Chmod(a.Binary, 0o755) // #nosec G302 -- executable program
 	_, err3 := a.Run(ctx, "pg_restore", "--clean", "--if-exists", "--no-owner", "--dbname="+conn, dump)
+	var err5 error
+	if prevPkg != "" {
+		// dpkg names the failed version until the kept package is installed
+		// again; this also restores the package's other files.
+		err5 = a.installPackage(ctx, f.Format, prevPkg)
+	}
 	_, err4 := a.Run(ctx, "systemctl", "start", a.Service)
 	res.Status = "rolled-back"
 	res.Message = fmt.Sprintf("installing %s failed (%v); version %s and its database were restored", m.Version, ierr, a.CurrentVersion)
-	if e := errors.Join(err1, err2, err3, err4); e != nil {
+	if prevPkg == "" {
+		res.Message += "; the previous package could not be kept, reinstall it if the package manager still names " + m.Version
+	}
+	if e := errors.Join(err1, err2, err3, err4, err5); e != nil {
 		res.Status = "failed"
 		res.Message += "; the rollback had errors: " + e.Error()
 	}
