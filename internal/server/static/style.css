@@ -503,3 +503,27 @@ table.pick td .btn { padding: 6px 12px; }
 /* The VMs of "Only these:" / "except the ticked ones", set apart from the three choices above. */
 .vmlist { margin: 10px 0 6px 26px; padding-left: 14px; border-left: 2px solid var(--line-2); }
 .error-text { color: var(--bad); }
+/* Agents table (0.68): short badges in the cells, warning texts on a line under the row, aligned actions. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.agents-table .badges { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 0; }
+.agents-table td > .badges:first-child { margin-top: 0; }
+.agents-table select.narrow { width: auto; min-width: 58px; padding-right: 26px; }
+.agents-table .row-actions { white-space: nowrap; text-align: right; width: 1%; }
+.btn-group { display: inline-flex; align-items: center; gap: 14px; }
+.btn-group form { margin: 0; }
+a.danger-link { color: var(--bad); }
+a.danger-link:hover { text-decoration: underline; }
+.agents-table tr.has-notes > td { border-bottom: none; }
+.agents-table tr.agent-notes > td { padding-top: 0; }
+.agent-notes ul { margin: 0; padding: 8px 12px 8px 30px; list-style: disc; background: var(--warn-bg); border-radius: var(--radius-sm); color: var(--text); font-size: 12.5px; }
+.agent-notes li { margin: 2px 0; }
+.agent-notes li.failed { color: var(--bad); }
+@media (max-width: 700px) {
+  .agents-table, .agents-table tbody, .agents-table tr, .agents-table td { display: block; width: 100%; }
+  .agents-table tr:first-child { display: none; }
+  .agents-table tr.agent-row { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 0; margin-top: 10px; }
+  .agents-table tr.agent-row > td { border-bottom: none; padding: 5px 12px; }
+  .agents-table tr.agent-row > td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .agents-table .row-actions { text-align: left; width: 100%; }
+  .agents-table tr.agent-notes > td { padding: 0 0 4px; }
+}
