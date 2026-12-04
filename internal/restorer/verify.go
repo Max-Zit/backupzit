@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
-	"path"
 	"time"
 
 	"github.com/max-zit/backupzit/internal/repo"
@@ -99,19 +98,21 @@ func SampleVerify(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o 
 func sampleFiles(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o SampleOptions, rng *rand.Rand) (*SampleStats, error) {
 	st := &SampleStats{}
 
+	// Files are kept as their path components, not as a joined path: a name
+	// may hold a backslash or a slash (#128), which a joined path would split.
 	type file struct {
-		path string
-		size uint64
+		comps []string
+		size  uint64
 	}
 	var files []file
-	var walk func(id repo.ID, dir string) error
-	walk = func(id repo.ID, dir string) error {
+	var walk func(id repo.ID, dir []string) error
+	walk = func(id repo.ID, dir []string) error {
 		t, err := r.LoadTree(ctx, id)
 		if err != nil {
 			return err
 		}
 		for _, n := range t.Nodes {
-			p := path.Join(dir, n.Name)
+			p := append(dir[:len(dir):len(dir)], n.Name)
 			switch {
 			case n.Subtree != nil:
 				if err := walk(*n.Subtree, p); err != nil {
@@ -123,12 +124,12 @@ func sampleFiles(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o S
 		}
 		return nil
 	}
-	if err := walk(sn.Tree, ""); err != nil {
+	if err := walk(sn.Tree, nil); err != nil {
 		return st, fmt.Errorf("read file list: %w", err)
 	}
 	st.Candidates = len(files)
 	rng.Shuffle(len(files), func(i, j int) { files[i], files[j] = files[j], files[i] })
-	var include []string
+	var include [][]string
 	var total uint64
 	for _, f := range files {
 		if len(include) >= o.Files {
@@ -137,7 +138,7 @@ func sampleFiles(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o S
 		if total+f.size > o.MaxBytes && len(include) > 0 {
 			continue
 		}
-		include = append(include, f.path)
+		include = append(include, f.comps)
 		total += f.size
 	}
 	if len(include) == 0 {
@@ -148,7 +149,7 @@ func sampleFiles(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o S
 		return st, err
 	}
 	defer os.RemoveAll(dir)
-	rs, err := Run(ctx, r, sn, Options{Target: dir, Include: include, Verify: true})
+	rs, err := Run(ctx, r, sn, Options{Target: dir, IncludeComps: include, Verify: true})
 	if err != nil {
 		return st, err
 	}

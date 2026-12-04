@@ -27,6 +27,10 @@ type Options struct {
 	// Include limits the restore to these snapshot paths and everything
 	// below them. Accepts OS paths ("C:\Users\a") or snapshot paths ("C/Users/a").
 	Include []string
+	// IncludeComps are snapshot paths given as their components, for names
+	// that hold a slash or backslash themselves (#128: the restore test
+	// passes the files it picked this way).
+	IncludeComps [][]string
 	// Verify re-reads every restored file and compares it with the snapshot.
 	Verify bool
 	// Progress, if set, is called for each restored file.
@@ -83,6 +87,7 @@ func Run(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Option
 		}
 		rs.include = append(rs.include, comps)
 	}
+	rs.include = append(rs.include, opts.IncludeComps...)
 	// The folder the first level of the snapshot goes into: the restore
 	// folder, or "/" at the original location (on Windows the first level
 	// are the volumes, each opened on its own).
