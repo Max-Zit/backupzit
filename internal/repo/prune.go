@@ -531,13 +531,13 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 		if written[n] {
 			continue
 		}
-		if err := r.be.Remove(ctx, n); err != nil && !strings.Contains(err.Error(), "not found") {
+		if err := r.be.Remove(ctx, n); err != nil && !errors.Is(err, backend.ErrNotFound) {
 			return nil, fmt.Errorf("remove %s: %w", n, err)
 		}
 	}
 	say("deleting %d packs", len(deletePacks))
 	for _, p := range deletePacks {
-		if err := r.be.Remove(ctx, packName(p)); err != nil && !strings.Contains(err.Error(), "not found") {
+		if err := r.be.Remove(ctx, packName(p)); err != nil && !errors.Is(err, backend.ErrNotFound) {
 			return nil, fmt.Errorf("remove pack %s: %w", p.Short(), err)
 		}
 		st.PacksDeleted++

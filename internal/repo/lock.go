@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
@@ -301,7 +300,7 @@ func (l *Lock) Unlock() error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	err := l.r.be.Remove(ctx, l.name)
-	if err != nil && strings.Contains(err.Error(), "not found") {
+	if errors.Is(err, backend.ErrNotFound) {
 		return nil
 	}
 	return err
