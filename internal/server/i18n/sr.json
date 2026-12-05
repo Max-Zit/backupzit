@@ -1,4 +1,6 @@
 {
+  "Scheduled backup not started: %s": "Zakazani bekap nije pokrenut: %s",
+  "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "Zakazani bekap %s na %s nije mogao da se pokrene (prvi put u %s); razlog je u logu konzole.",
   "Continue": "Nastavi",
   "Recovery sheet": "Recovery list",
   "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "Recovery kod omogućava da se računar pokrenut sa medijuma za oporavak 30 dana povezuje na ovu konzolu. Potvrdite da ste to vi.",

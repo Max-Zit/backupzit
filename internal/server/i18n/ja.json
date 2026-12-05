@@ -1,4 +1,6 @@
 {
+  "Scheduled backup not started: %s": "スケジュールされたバックアップが開始されませんでした: %s",
+  "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "%s（%s）のスケジュールされたバックアップを開始できませんでした（最初は %s）。理由はコンソールのログにあります。",
   "Continue": "続行",
   "Recovery sheet": "復旧シート",
   "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "復旧コードを使うと、復旧メディアから起動したマシンが 30 日間このコンソールに接続できます。ご本人であることを確認してください。",

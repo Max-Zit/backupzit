@@ -1,4 +1,6 @@
 {
+  "Scheduled backup not started: %s": "Plánovaná záloha nebyla spuštěna: %s",
+  "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "Plánovanou zálohu %s na %s nešlo spustit (poprvé v %s); důvod je v protokolu konzole.",
   "Continue": "Pokračovat",
   "Recovery sheet": "List pro obnovu",
   "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "Kód pro obnovu umožní počítači spuštěnému z média pro obnovu připojovat se k této konzoli po dobu 30 dní. Potvrďte, že jste to vy.",

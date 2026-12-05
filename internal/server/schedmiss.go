@@ -22,6 +22,7 @@ const settingScheduleMisses = "schedule_misses"
 const (
 	missSkipped = "skipped" // previous run still active
 	missWindow  = "window"  // not started within the backup window
+	missQueue   = "queue"   // could not be queued (0.70 review L7)
 )
 
 // scheduleMiss is the state of one job's missed schedules.
@@ -89,11 +90,16 @@ func (n *Notifier) scheduleMissAlerts(ctx context.Context, l *language, e EmailS
 		}
 		var subject, text, event string
 		since := x.Since.Local().Format("2006-01-02 15:04")
-		if x.Kind == missWindow {
+		switch x.Kind {
+		case missWindow:
 			subject = "[BackupZit] " + l.T("Backup not started in its window: %s", j.Name)
 			text = l.T("The backup of %s on %s did not start within its backup window (first missed at %s).", j.Name, j.Hostname, since)
 			event = "schedule.window_missed"
-		} else {
+		case missQueue:
+			subject = "[BackupZit] " + l.T("Scheduled backup not started: %s", j.Name)
+			text = l.T("The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.", j.Name, j.Hostname, since)
+			event = "schedule.not_started"
+		default:
 			subject = "[BackupZit] " + l.T("Scheduled backup skipped: %s", j.Name)
 			text = l.T("The scheduled backup of %s on %s was skipped because its previous run is still active (first skipped at %s).", j.Name, j.Hostname, since)
 			event = "schedule.skipped"

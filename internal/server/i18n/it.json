@@ -1,4 +1,6 @@
 {
+  "Scheduled backup not started: %s": "Backup pianificato non avviato: %s",
+  "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "Il backup pianificato di %s su %s non è stato avviato (la prima volta alle %s); il motivo è nel log della console.",
   "Continue": "Continua",
   "Recovery sheet": "Foglio di ripristino",
   "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "Un codice di ripristino permette a un computer avviato dal supporto di ripristino di collegarsi a questa console per 30 giorni. Confermate di essere voi.",

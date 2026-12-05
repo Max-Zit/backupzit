@@ -170,6 +170,11 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
 			}
 		case err != nil:
 			s.log.Error("queue scheduled backup", "job", j.ID, "err", err)
+			// The marker moved on already: without this the schedule was
+			// missed with only a log line (0.70 review L7).
+			if err := s.store.noteScheduleMiss(ctx, j.ID, missQueue, now); err != nil {
+				s.log.Error("note a schedule that could not start", "job", j.ID, "err", err)
+			}
 		default:
 			s.log.Info("queued scheduled backup", "job", j.Name, "run", id)
 		}

@@ -1,4 +1,6 @@
 {
+  "Scheduled backup not started: %s": "计划备份未启动：%s",
+  "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "%s（%s 上）的计划备份无法启动（首次在 %s）；原因见控制台日志。",
   "Continue": "继续",
   "Recovery sheet": "恢复单",
   "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "恢复代码可让从恢复介质启动的计算机在 30 天内连接到此控制台。请确认是您本人。",

@@ -1,4 +1,6 @@
 {
+  "Scheduled backup not started: %s": "Запланированная резервная копия не запущена: %s",
+  "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "Запланированную резервную копию %s на %s не удалось запустить (впервые в %s); причина в журнале консоли.",
   "Continue": "Продолжить",
   "Recovery sheet": "Лист восстановления",
   "A recovery code lets a machine started from the recovery media connect to this console for 30 days. Confirm that it is you.": "Код восстановления позволяет машине, загруженной с носителя восстановления, подключаться к этой консоли в течение 30 дней. Подтвердите, что это вы.",
