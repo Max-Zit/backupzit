@@ -65,7 +65,7 @@ func (l Limits) Allows(name string) bool {
 
 // Check validates the limits, e.g. before they are saved.
 func (l Limits) Check() error {
-	if l.Path != "" && (!ValidName(l.Path) || isLockFile(l.Path+"/x")) {
+	if l.Path != "" && (!ValidName(l.Path) || strings.HasSuffix("/"+l.Path, "/locks")) {
 		return fmt.Errorf("invalid path %q: letters, digits, '.', '_', '-' and '/' between names", l.Path)
 	}
 	if l.Quota < 0 || l.Daily < 0 || l.Rate < 0 {

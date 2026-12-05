@@ -25,6 +25,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -111,11 +112,15 @@ func ValidName(name string) bool {
 }
 
 // isLockFile reports whether name is a repository lock file
-// (<repo>/locks/<id>), which clients refresh and delete freely.
+// (<repo>/locks/<16 hex digits>), which clients refresh and delete freely.
+// Only that exact form: a repository whose own folder is named "locks"
+// must not lose the protection of its config and keys (0.70 review R4).
 func isLockFile(name string) bool {
 	c := strings.Split(name, "/")
-	return len(c) >= 2 && c[len(c)-2] == "locks"
+	return len(c) >= 2 && c[len(c)-2] == "locks" && lockIDRe.MatchString(c[len(c)-1])
 }
+
+var lockIDRe = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
 func (s *Store) path(name string) string { return filepath.Join(s.root, filepath.FromSlash(name)) }
 

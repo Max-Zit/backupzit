@@ -53,16 +53,16 @@ func TestStore(t *testing.T) {
 	}
 
 	// Lock files are replaced and deleted freely.
-	if err := save("pc1/locks/l1", "a"); err != nil {
+	if err := save("pc1/locks/0123456789abcdef", "a"); err != nil {
 		t.Fatal(err)
 	}
-	if err := save("pc1/locks/l1", "b"); err != nil {
+	if err := save("pc1/locks/0123456789abcdef", "b"); err != nil {
 		t.Errorf("lock refresh: %v", err)
 	}
-	if err := s.Remove("pc1/locks/l1"); err != nil {
+	if err := s.Remove("pc1/locks/0123456789abcdef"); err != nil {
 		t.Error(err)
 	}
-	if _, err := os.Stat(s.path("pc1/locks/l1")); !os.IsNotExist(err) {
+	if _, err := os.Stat(s.path("pc1/locks/0123456789abcdef")); !os.IsNotExist(err) {
 		t.Error("lock file not removed")
 	}
 
@@ -164,5 +164,25 @@ func TestKeys(t *testing.T) {
 	}
 	if n, ok := k.Check(tok2); !ok || n != "office" {
 		t.Error("other key lost")
+	}
+}
+
+// 0.70 review R4: only <repo>/locks/<16 hex digits> is a lock file; a
+// repository whose own folder is named "locks" keeps its config protected.
+func TestLockFileName(t *testing.T) {
+	for name, want := range map[string]bool{
+		"pc1/locks/0123456789abcdef":   true,
+		"locks/0123456789abcdef":       true,
+		"acme/locks/config":            false,
+		"acme/locks/keys/0123456789ab": false,
+		"pc1/locks/0123456789ABCDEF":   false,
+		"pc1/locks/l1":                 false,
+	} {
+		if got := isLockFile(name); got != want {
+			t.Errorf("isLockFile(%q) = %v, want %v", name, got, want)
+		}
+	}
+	if err := (Limits{Path: "acme/locks"}).Check(); err == nil {
+		t.Error("a key path ending in locks accepted")
 	}
 }
