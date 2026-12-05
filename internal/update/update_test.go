@@ -75,6 +75,15 @@ func TestVerify(t *testing.T) {
 	if err := src.Download(context.Background(), got.Files[0], dst+"2"); err == nil {
 		t.Error("tampered package downloaded")
 	}
+	// 0.70 review P4: no more than the signed size is written.
+	big := append(append([]byte(nil), r.pkg...), make([]byte, 1<<20)...)
+	os.WriteFile(filepath.Join(dir, r.name), big, 0o644)
+	if err := src.Download(context.Background(), got.Files[0], dst+"3"); err == nil || !strings.Contains(err.Error(), "larger") {
+		t.Errorf("oversized package: %v", err)
+	}
+	if _, err := os.Stat(dst + "3.part"); err == nil {
+		t.Error("the oversized download was left behind")
+	}
 }
 
 func setupApply(t *testing.T, r *release, healthOK *atomic.Bool) (*Applier, *[]string) {

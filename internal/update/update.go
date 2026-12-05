@@ -242,7 +242,18 @@ func (s Source) Download(ctx context.Context, f File, dst string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, rc); err != nil {
+	// No more than the signed manifest names: an update source that sends
+	// without end must not fill the disk the database is on (0.70 review
+	// P4). The checksum is only checked afterwards.
+	src := io.Reader(rc)
+	if f.Size > 0 {
+		src = io.LimitReader(rc, f.Size+1)
+	}
+	n, err := io.Copy(out, src)
+	if err == nil && f.Size > 0 && n > f.Size {
+		err = fmt.Errorf("%s is larger than the release says (%d bytes)", f.Name, f.Size)
+	}
+	if err != nil {
 		_ = out.Close()
 		_ = os.Remove(tmp)
 		return err
