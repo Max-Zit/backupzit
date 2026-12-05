@@ -420,7 +420,13 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	failChained, err := s.store.finishRun(r.Context(), a.ID, id, res)
+	// The result is saved first; what follows from it (removed backups,
+	// missing VMs, the ransomware check, chained jobs, copies, replicas)
+	// must not stop when the agent gives up waiting or the connection
+	// drops: its retry would only get "not running" (0.70 review L2).
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Minute)
+	defer cancel()
+	failChained, err := s.store.finishRun(ctx, a.ID, id, res)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			writeAPIError(w, http.StatusNotFound, "run not found or not running")
@@ -434,19 +440,19 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 		// The agent stopped in the middle of the run (shutdown, reboot,
 		// service stop) and said so: the most common cut-off backup of a
 		// laptop. Repeat it like one the agent never finished (#91).
-		if rid, err := s.store.catchUpInterrupted(context.WithoutCancel(r.Context()), id, time.Now()); err != nil {
+		if rid, err := s.store.catchUpInterrupted(ctx, id, time.Now()); err != nil {
 			s.log.Error("queue the interrupted backup again", "run", id, "err", err)
 		} else if rid != 0 {
 			s.log.Info("interrupted backup queued again", "run", id, "new", rid)
 		}
 	}
-	if run, err := s.store.GetRun(r.Context(), id); err == nil && run.Kind == api.KindAgentUninstall {
-		s.agentUninstalled(context.WithoutCancel(r.Context()), a, id, res)
+	if run, err := s.store.GetRun(ctx, id); err == nil && run.Kind == api.KindAgentUninstall {
+		s.agentUninstalled(ctx, a, id, res)
 		writeJSON(w, http.StatusOK, struct{}{})
 		return
 	} else if err == nil && run.Kind == api.KindVMwareProbe {
 		// What the proxy saw of its VMware host (#51): no chains, no alerts.
-		if err := s.store.applyVMwareProbe(context.WithoutCancel(r.Context()), run, res); err != nil {
+		if err := s.store.applyVMwareProbe(ctx, run, res); err != nil {
 			s.log.Error("store the VMware host check", "run", id, "err", err)
 		}
 		writeJSON(w, http.StatusOK, struct{}{})
@@ -454,32 +460,32 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 	} else if err == nil && run.Kind == api.KindTargetTest {
 		// A storage test the user waits for on its page (#63): no chains,
 		// no alerts; a failure goes to the console log.
-		s.finishTargetTest(context.WithoutCancel(r.Context()), a, run, res)
+		s.finishTargetTest(ctx, a, run, res)
 		writeJSON(w, http.StatusOK, struct{}{})
 		return
 	}
-	s.chainAfterRun(r.Context(), id)
+	s.chainAfterRun(ctx, id)
 	if failChained && res.Status != api.StatusFailed {
 		// The console had given the run up as stale and chained as after a
 		// failure; it succeeded after all (MED 10).
-		if ids, err := s.store.chainAfterLateSuccess(r.Context(), id); err != nil {
+		if ids, err := s.store.chainAfterLateSuccess(ctx, id); err != nil {
 			s.log.Error("queue chained jobs after a late success", "run", id, "err", err)
 		} else if len(ids) > 0 {
 			s.log.Info("chained jobs queued after a late success", "after_run", id, "runs", ids)
 		}
 	}
-	if run, err := s.store.GetRun(r.Context(), id); err == nil && run.JobID != nil && isBackupKind(run.Kind) {
+	if run, err := s.store.GetRun(ctx, id); err == nil && run.JobID != nil && isBackupKind(run.Kind) {
 		// A backup split over several proxies is copied once, after its last
 		// part: chainAfterRun queues those copies when it decides the chain.
 		if res.Status != api.StatusFailed && run.Batch == nil {
-			if ids, err := s.store.QueueCopiesAfter(r.Context(), *run.JobID); err != nil {
+			if ids, err := s.store.QueueCopiesAfter(ctx, *run.JobID); err != nil {
 				s.log.Error("queue copy jobs", "job", *run.JobID, "err", err)
 			} else if len(ids) > 0 {
 				s.log.Info("copy jobs queued after backup", "job", *run.JobID, "runs", ids)
 			}
 		}
 		if res.Status != api.StatusFailed {
-			if rid, err := s.store.QueueReplica(r.Context(), run); err != nil {
+			if rid, err := s.store.QueueReplica(ctx, run); err != nil {
 				s.log.Error("queue replication", "job", *run.JobID, "err", err)
 			} else if rid != 0 {
 				s.log.Info("replication queued after backup", "job", *run.JobID, "run", rid)

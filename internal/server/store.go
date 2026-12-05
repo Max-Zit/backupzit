@@ -1157,26 +1157,46 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 	}
 	// A run a user cancelled ends as "cancelled" (the agent reports failed).
 	// The run's flags before this answer come from "old".
-	err = s.db.QueryRow(ctx, `WITH old AS (SELECT id AS old_id, stale_failed AS was_stale, chained AS was_chained FROM runs
+	// The notification flags stay set ("nothing to send") until the steps
+	// below have written what the run's notification must say (missing
+	// VMs, a suspicious backup): a notification pass in between saw a plain
+	// success before and marked the run sent (0.70 review L3). The flags
+	// the run should have are put back at the end, whatever happens.
+	var notified, chatNotified bool
+	err = s.db.QueryRow(ctx, `WITH old AS (SELECT id AS old_id, stale_failed AS was_stale, chained AS was_chained,
+			notified AS was_notified, chat_notified AS was_chat FROM runs
 			WHERE id=$2 AND agent_id=$1 AND (status='running' OR (status='failed' AND stale_failed)) FOR UPDATE)
 		UPDATE runs SET status=CASE WHEN cancel_reason IS NOT NULL AND $3='failed' AND cancel_by<>'' THEN 'cancelled' ELSE $3 END,
 		finished_at=now(), stats=$4, errors=$5,
 		message=CASE WHEN cancel_reason IS NOT NULL AND $3='failed' THEN cancel_reason ELSE $6 END,
-		notified=CASE WHEN cancel_reason IS NOT NULL AND $3='failed' THEN cancel_by<>'' ELSE notified AND NOT stale_failed END,
+		notified=true,
 		snapshot_id=CASE WHEN kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log') THEN $7 ELSE snapshot_id END, details=$8, commands=$9,
-		chat_notified=chat_notified AND NOT stale_failed, stale_failed=false
+		chat_notified=true, stale_failed=false
 		FROM old WHERE id=old.old_id AND agent_id=$1 AND (status='running' OR (status='failed' AND stale_failed))
-		RETURNING old.was_stale AND old.was_chained`,
-		agentID, runID, res.Status, stats, res.Errors, res.Message, res.SnapshotID, details, commands).Scan(&failChained)
+		RETURNING old.was_stale AND old.was_chained,
+			CASE WHEN cancel_reason IS NOT NULL AND $3='failed' THEN cancel_by<>'' ELSE old.was_notified AND NOT old.was_stale END,
+			old.was_chat AND NOT old.was_stale`,
+		agentID, runID, res.Status, stats, res.Errors, res.Message, res.SnapshotID, details, commands).Scan(&failChained, &notified, &chatNotified)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrNotFound
 	}
 	if err != nil {
 		return false, err
 	}
+	defer func() {
+		if err := s.afterFinish(context.WithoutCancel(ctx), "notification flags", func(ctx context.Context) error {
+			_, err := s.db.Exec(ctx, `UPDATE runs SET notified=$2, chat_notified=$3 WHERE id=$1`, runID, notified, chatNotified)
+			return err
+		}); err != nil {
+			slog.Error("put back the notification flags of a finished run", "run", runID, "err", err)
+		}
+	}()
+	// The result is saved: a step below that fails is logged and retried a
+	// few times, never answered as an error (the agent's retry would only
+	// get "not running", and the rest would never happen; 0.70 review L2).
 	if res.Status == api.StatusSuccess {
-		if err := s.endInstant(ctx, runID); err != nil {
-			return failChained, err
+		if err := s.afterFinish(ctx, "end instant recovery", func(ctx context.Context) error { return s.endInstant(ctx, runID) }); err != nil {
+			slog.Error("end instant recovery after a finished run", "run", runID, "err", err)
 		}
 	}
 	if res.RepoURL != "" {
@@ -1187,18 +1207,24 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 		if res.StorageTotal > 0 {
 			total, free = int64(res.StorageTotal), int64(res.StorageFree) // #nosec G115 -- sizes and counts for display and statistics, not negative
 		}
-		if _, err := s.db.Exec(ctx, `UPDATE runs SET repo_bytes=$2, storage_total=$3, storage_free=$4 WHERE id=$1`,
-			runID, int64(res.RepoBytes), total, free); err != nil { // #nosec G115 -- sizes and counts for display and statistics, not negative
-			return failChained, err
+		if err := s.afterFinish(ctx, "storage size", func(ctx context.Context) error {
+			_, err := s.db.Exec(ctx, `UPDATE runs SET repo_bytes=$2, storage_total=$3, storage_free=$4 WHERE id=$1`,
+				runID, int64(res.RepoBytes), total, free) // #nosec G115 -- sizes and counts for display and statistics, not negative
+			return err
+		}); err != nil {
+			slog.Error("record the storage size of a finished run", "run", runID, "err", err)
 		}
 	}
 	if len(res.Forgotten) > 0 {
 		// Only runs of the same repository: copies on other storage keep the
 		// snapshot IDs, and an agent must not hide other agents' backups.
-		if _, err := s.db.Exec(ctx, `UPDATE runs SET expired=true WHERE snapshot_id = ANY($1)
+		if err := s.afterFinish(ctx, "removed backups", func(ctx context.Context) error {
+			_, err := s.db.Exec(ctx, `UPDATE runs SET expired=true WHERE snapshot_id = ANY($1)
 			AND repo_url IS NOT DISTINCT FROM (SELECT repo_url FROM runs WHERE id=$2)
-			AND target_id IS NOT DISTINCT FROM (SELECT target_id FROM runs WHERE id=$2)`, res.Forgotten, runID); err != nil {
-			return failChained, err
+			AND target_id IS NOT DISTINCT FROM (SELECT target_id FROM runs WHERE id=$2)`, res.Forgotten, runID)
+			return err
+		}); err != nil {
+			slog.Error("mark the backups retention removed", "run", runID, "err", err)
 		}
 	}
 	// While retention is paused the job's backups get no retention rule:
@@ -1352,3 +1378,23 @@ func (s *Store) SetAgentMaxRuns(ctx context.Context, id int64, n int) error {
 
 // Parallel reports whether the agent can run several runs at once.
 func (a Agent) Parallel() bool { return !agentOlder(a, minParallelVersion) }
+
+// afterFinish runs a step that follows a saved run result, with a few
+// tries: a short database hiccup must not lose it, and the result is not
+// reported back as failed because of it.
+func (s *Store) afterFinish(ctx context.Context, what string, f func(context.Context) error) error {
+	var err error
+	for try := 0; try < 3; try++ {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return fmt.Errorf("%s: %w", what, err)
+			case <-time.After(time.Duration(try) * time.Second):
+			}
+		}
+		if err = f(ctx); err == nil {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s: %w", what, err)
+}
