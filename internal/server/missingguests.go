@@ -21,7 +21,9 @@ import (
 // neither in this backup nor named in its errors was renamed, moved to
 // another host or excluded by mistake — or removed on purpose. The run
 // becomes a warning and says so; the dashboard lists it until someone
-// confirms. The next backup compares with this one, so it warns only once.
+// confirms. The next backup compares with this one, so the run warns only
+// once; VMs nobody confirmed are carried into the newer backup while still
+// missing, so the dashboard keeps them.
 
 // missingGuestsNote starts the message part that lists them.
 const missingGuestsNote = "VMs missing compared with the previous backup: "
@@ -92,9 +94,10 @@ func (s *Store) noteMissingGuests(ctx context.Context, runID int64) error {
 	if jobID == nil || kind != "vm-backup" || (status != "success" && status != "warning") || len(details) == 0 {
 		return nil
 	}
-	var prev []byte
-	err = s.db.QueryRow(ctx, `SELECT details FROM runs WHERE job_id=$1 AND id<>$2 AND id<$2 AND kind='vm-backup' AND part=$3
-		AND status IN ('success','warning') AND details IS NOT NULL ORDER BY finished_at DESC LIMIT 1`, *jobID, runID, part).Scan(&prev)
+	var prev, prevMissing []byte
+	var prevAck bool
+	err = s.db.QueryRow(ctx, `SELECT details, missing_guests, missing_ack FROM runs WHERE job_id=$1 AND id<>$2 AND id<$2 AND kind='vm-backup' AND part=$3
+		AND status IN ('success','warning') AND details IS NOT NULL ORDER BY finished_at DESC LIMIT 1`, *jobID, runID, part).Scan(&prev, &prevMissing, &prevAck)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -102,10 +105,23 @@ func (s *Store) noteMissingGuests(ctx context.Context, runID int64) error {
 		return err
 	}
 	missing := missingGuests(prev, details, errs)
-	if len(missing) == 0 {
+	listed := missing
+	if !prevAck {
+		// VMs the previous backup already missed and nobody confirmed stay
+		// listed while they are still missing: comparing with that backup
+		// alone would drop them from the dashboard after one more backup
+		// (0.70 review L1).
+		// Only newly missing VMs make the run a warning (one alert each).
+		listed = carryMissing(missing, prevMissing, details, errs)
+	}
+	if len(listed) == 0 {
 		return nil
 	}
-	b, _ := json.Marshal(missing)
+	b, _ := json.Marshal(listed)
+	if len(missing) == 0 {
+		_, err = s.db.Exec(ctx, `UPDATE runs SET missing_guests=$2 WHERE id=$1`, runID, b)
+		return err
+	}
 	note := missingGuestsNote + strings.Join(missing, ", ") + " (renamed, moved or excluded?)"
 	if message != "" {
 		note = message + ". " + note
@@ -165,4 +181,40 @@ func (s *Server) handleMissingAck(w http.ResponseWriter, r *http.Request, _ stri
 	}
 	s.audit(r, "run.missing_ack", "run %d: missing VMs confirmed as removed on purpose", id)
 	redirectMsg(w, r, "/", "Confirmed: the next backup compares with this one.")
+}
+
+// carryMissing adds the names of prevMissing (the previous backup's
+// unconfirmed missing VMs, JSON) that the backup with details still lacks
+// and does not report errors for.
+func carryMissing(missing []string, prevMissing, details []byte, errs []string) []string {
+	missing = append([]string(nil), missing...) // never the caller's array
+	var names []string
+	if len(prevMissing) == 0 || json.Unmarshal(prevMissing, &names) != nil {
+		return missing
+	}
+	have := map[string]bool{}
+	for _, g := range guestRefs(details) {
+		have[g.name] = true
+	}
+	for _, m := range missing {
+		have[m] = true // listed already
+	}
+	for _, n := range names {
+		if n == "" || have[n] {
+			continue
+		}
+		failed := false
+		for _, e := range errs {
+			if strings.HasPrefix(e, n+":") {
+				failed = true
+				break
+			}
+		}
+		if !failed {
+			missing = append(missing, n)
+			have[n] = true
+		}
+	}
+	sort.Strings(missing)
+	return missing
 }

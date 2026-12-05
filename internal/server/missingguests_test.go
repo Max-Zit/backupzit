@@ -62,6 +62,16 @@ func TestMissingGuests(t *testing.T) {
 	if !strings.Contains(html.UnescapeString(dash), "VMs missing compared with the previous backup: web1") || !strings.Contains(dash, fmt.Sprintf(`action="/runs/%d/missing-ack"`, second)) {
 		t.Fatal("the dashboard does not list the missing VM with its confirm button")
 	}
+	// 0.70 review L1: one more backup before anyone confirms. It does not
+	// warn again, but web1 stays on the dashboard (on the newer run).
+	between := run("success", []string{"dc1", "sql1"}, []string{}, 35)
+	if r, _ := e.store.GetRun(ctx, between); r.Status != "success" || strings.Contains(r.Message, "missing") {
+		t.Errorf("the backup after the warning warns again: %s %q", r.Status, r.Message)
+	}
+	if _, _, dash = admin.do("GET", "/", nil); !strings.Contains(html.UnescapeString(dash), "web1") || !strings.Contains(dash, fmt.Sprintf(`action="/runs/%d/missing-ack"`, between)) {
+		t.Fatal("the unconfirmed missing VM left the dashboard after one more backup")
+	}
+	second = between
 	// Confirmed on purpose: gone from the dashboard.
 	if _, loc, _ := admin.do("POST", fmt.Sprintf("/runs/%d/missing-ack", second), url.Values{}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("confirm: %s", loc)
