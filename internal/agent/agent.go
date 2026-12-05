@@ -816,7 +816,26 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 		return api.RunResult{Status: api.StatusFailed, Message: "Nothing to back up: no folder or file matches " + strings.Join(unmatched, ", ")}
 	}
 	useVSS, required := vssChoice(run.VSSMode, a.VSS, runtime.GOOS)
-	return a.backupPaths(ctx, run, a.withPVEConfigCopy(paths), useVSS, required, note)
+	res := a.backupPaths(ctx, run, a.withPVEConfigCopy(paths), useVSS, required, note)
+	if res.Status == api.StatusSuccess && unmatchedWarns(unmatched) {
+		// A drive gone or a folder renamed: a source the job names matched
+		// nothing. Not a plain success, or the data stops being backed up
+		// without anyone told (0.70 review L6).
+		res.Status = api.StatusWarning
+	}
+	return res
+}
+
+// unmatchedWarns tells whether sources that matched nothing make the run a
+// warning: wildcards and missing paths do, {users} alone does not (a server
+// may have no user folders).
+func unmatchedWarns(unmatched []string) bool {
+	for _, u := range unmatched {
+		if !strings.Contains(u, "{users}") {
+			return true
+		}
+	}
+	return false
 }
 
 // vssChoice applies the job's VSS mode (#90) to files backups on Windows:
