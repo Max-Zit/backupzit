@@ -258,19 +258,31 @@ func (r *Repository) RebuildIndexWith(ctx context.Context, o RebuildOptions) (*R
 
 	// The new index: indexed packs as they are in memory, recovered ones
 	// from their own headers.
+	// Indexed packs with every blob their (readable) index files record,
+	// not only the one location per blob memory keeps (0.70 review R2).
+	names, err := r.be.List(ctx, "index")
+	if err != nil {
+		return nil, untouched(fmt.Errorf("list index: %w", err))
+	}
+	entries, err := r.indexEntries(ctx, names, true)
+	if err != nil {
+		return nil, untouched(err)
+	}
 	keep := map[ID][]PackedBlob{}
 	inPacksLeft := map[BlobHandle]bool{}
-	r.idx.Each(func(h BlobHandle, l Location) {
-		_, fromHeader := verified[l.Pack]
+	for p, blobs := range entries {
+		_, fromHeader := verified[p]
 		switch {
-		case skip[l.Pack]:
-			inPacksLeft[h] = true
-		case recovered[l.Pack] || fromHeader:
+		case skip[p]:
+			for _, b := range blobs {
+				inPacksLeft[BlobHandle{Type: b.Type, ID: b.ID}] = true
+			}
+		case recovered[p] || fromHeader:
 			// listed from the header below
 		default:
-			keep[l.Pack] = append(keep[l.Pack], PackedBlob{Type: h.Type, ID: h.ID, Offset: l.Offset, Length: l.Length, Raw: l.Raw})
+			keep[p] = blobs
 		}
-	})
+	}
 	for p, blobs := range verified {
 		keep[p] = blobs
 	}

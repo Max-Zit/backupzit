@@ -2,8 +2,10 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"strings"
+
+	"github.com/max-zit/backupzit/internal/backend"
 )
 
 // RepairResult is what DropDamagedPacks did (or, from AffectedByPacks,
@@ -151,19 +153,28 @@ func (r *Repository) needsLost(ctx context.Context, sn *Snapshot, lost map[BlobH
 // their data. It only reads; repair --dry-run shows it, DropDamagedPacks
 // acts on it.
 func (r *Repository) AffectedByPacks(ctx context.Context, packs []ID) (*RepairResult, error) {
+	names, err := r.be.List(ctx, "index")
+	if err != nil {
+		return nil, fmt.Errorf("list index: %w", err)
+	}
+	entries, err := r.indexEntries(ctx, names, true)
+	if err != nil {
+		return nil, err
+	}
+	return r.affectedByPacks(ctx, packs, entries)
+}
+
+// affectedByPacks is AffectedByPacks on the index entries read already. A
+// blob counts as lost only when no pack outside packs holds a copy.
+func (r *Repository) affectedByPacks(ctx context.Context, packs []ID, entries map[ID][]PackedBlob) (*RepairResult, error) {
 	res := &RepairResult{}
 	drop := map[ID]bool{}
 	for _, p := range packs {
 		drop[p] = true
 	}
-	lost := map[BlobHandle]bool{}
-	r.idx.Each(func(h BlobHandle, l Location) {
-		if drop[l.Pack] {
-			lost[h] = true
-		}
-	})
+	lost := lostWithout(entries, drop)
 	for p := range drop {
-		if _, ok := r.idx.Packs()[p]; ok {
+		if _, ok := entries[p]; ok {
 			res.Packs++
 		}
 	}
@@ -214,8 +225,14 @@ func (r *Repository) DropDamagedPacks(ctx context.Context, packs []ID) (*RepairR
 	if err != nil {
 		return nil, fmt.Errorf("list index: %w", err)
 	}
+	// Every pack with all its blobs as the index files record them, so
+	// that intact copies in other packs stay in the new index.
+	entries, err := r.indexEntries(ctx, oldIndexes, false)
+	if err != nil {
+		return nil, err
+	}
 	// Snapshots that need lost blobs, found before the index changes.
-	res, err := r.AffectedByPacks(ctx, packs)
+	res, err := r.affectedByPacks(ctx, packs, entries)
 	if err != nil || res.Packs == 0 {
 		return res, err
 	}
@@ -224,11 +241,11 @@ func (r *Repository) DropDamagedPacks(ctx context.Context, packs []ID) (*RepairR
 		drop[p] = true
 	}
 	keep := map[ID][]PackedBlob{}
-	r.idx.Each(func(h BlobHandle, l Location) {
-		if !drop[l.Pack] {
-			keep[l.Pack] = append(keep[l.Pack], PackedBlob{Type: h.Type, ID: h.ID, Offset: l.Offset, Length: l.Length, Raw: l.Raw})
+	for p, blobs := range entries {
+		if !drop[p] {
+			keep[p] = blobs
 		}
-	})
+	}
 
 	// New index without the dropped packs, then the old index files go.
 	list := make([]indexPack, 0, len(keep))
@@ -247,7 +264,7 @@ func (r *Repository) DropDamagedPacks(ctx context.Context, packs []ID) (*RepairR
 		if written[n] {
 			continue
 		}
-		if err := r.be.Remove(ctx, n); err != nil && !strings.Contains(err.Error(), "not found") {
+		if err := r.be.Remove(ctx, n); err != nil && !errors.Is(err, backend.ErrNotFound) {
 			return nil, fmt.Errorf("remove %s: %w", n, err)
 		}
 	}
