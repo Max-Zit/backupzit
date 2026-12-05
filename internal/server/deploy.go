@@ -839,6 +839,14 @@ func cleanCLIXML(s string) string {
 // ---- pages
 
 func (s *Server) handleDeployStart(w http.ResponseWriter, r *http.Request, user string) {
+	// An installation gives the machine a fresh enrollment code: confirm
+	// with password or 2FA code like creating one (0.70 review C1), before
+	// anything is sent to the machine. The fingerprint page continues only
+	// what a confirmed user started.
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, "/agents#install", err)
+		return
+	}
 	q := deployRequest{Host: r.FormValue("host"), OS: r.FormValue("os"), User: r.FormValue("user"), Password: r.FormValue("password"),
 		Key: r.FormValue("key"), KeyPassphrase: r.FormValue("key_passphrase"), SudoPassword: r.FormValue("sudo_password"),
 		HostKey: strings.TrimSpace(r.FormValue("host_key")), Port: atoiDefault(r.FormValue("port")), By: user}

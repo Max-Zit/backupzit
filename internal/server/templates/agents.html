@@ -186,6 +186,7 @@ echo "{{.Code}}" | sudo sh -c 'umask 077; mkdir -p "/Library/Application Support
         </div>
         <label>{{T "Host key or certificate fingerprint"}} <small>{{T "optional, SHA256:… — the SSH host key (Linux) or the WinRM certificate (Windows, port 5986). Empty: the console shows what the machine presents and asks you to confirm it before it signs in"}}</small><input name="host_key" class="mono"></label>
         <p class="muted small">{{T "The console connects once, the machine downloads the newest agent package from the console and checks its SHA-256, installs and enrolls it. The password or key is used only for this and is not stored."}}</p>
+        {{template "reauth_admin" $.Me}}
         <div><button>{{T "Install agent"}}</button></div>
       </form>
     </details>
