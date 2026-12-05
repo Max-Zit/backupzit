@@ -518,8 +518,10 @@ func (s *Server) handleUserPassword(w http.ResponseWriter, r *http.Request, _ st
 		redirectErr(w, r, back, err)
 		return
 	}
-	if u.ID != currentUser(r).ID && u.Source == "local" && !u.Disabled && s.store.fourEyes(r.Context()) && canApproveRole(u.Role) {
-		// Whoever sets the password could sign in as this approver.
+	if u.ID != currentUser(r).ID && u.Source == "local" && s.store.fourEyes(r.Context()) && canApproveRole(u.Role) {
+		// Whoever sets the password could sign in as this approver. Also
+		// for a disabled one: enabling it later looks like a routine role
+		// change to the approver (0.70 review C3).
 		hash, err := hashNewPassword(r.FormValue("password"))
 		if err != nil {
 			redirectErr(w, r, back, err)

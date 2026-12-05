@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -291,6 +292,17 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 		if err != nil {
 			return err
 		}
+		// Checked again now: two deletions requested while three admins
+		// were left and approved one after the other would leave one, and
+		// four-eyes approval could then never be passed again (0.70 review
+		// C2).
+		if u.Role == "admin" && !u.Disabled {
+			gone := u
+			gone.Disabled = true
+			if err := s.store.keepsTwoAdmins(ctx, gone); err != nil {
+				return err
+			}
+		}
 		return s.store.deleteUserChecked(ctx, u)
 	case "four_eyes.off":
 		return s.store.SetSetting(ctx, settingFourEyes, false)
@@ -302,6 +314,11 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 // Accounts created after the request cannot decide it, so an account made
 // for the purpose does not help.
 func canDecide(u *User, a Approval) bool {
+	// Nobody approves a request about their own account (deleting it,
+	// changing its role or password; 0.70 review C2).
+	if u != nil && strings.HasPrefix(a.Action, "user.") && a.ObjectID == u.ID {
+		return false
+	}
 	return u != nil && u.Username != a.RequestedBy && u.Can(string(approvalActions[a.Action].Perm)) && u.CreatedAt.Before(a.RequestedAt)
 }
 
