@@ -88,7 +88,7 @@ func (a *Agent) withNAS(ctx context.Context, run api.Run, writable bool, fn func
 	// folder below it is looked up afterwards.
 	whole := s
 	whole.Sub = ""
-	share, release, err := shareNAS(ctx, nasKey(whole), nasConfig(writable, run.NAS), func() (string, func(), error) {
+	share, release, err := shareNAS(ctx, nasKey(whole), nasMountConfig(writable, whole, run.NAS), func() (string, func(), error) {
 		return mountNAS(ctx, whole, run.NAS, writable)
 	}, func() {
 		a.log.Info("waiting for another run on the same share to finish (it is connected with other credentials or for a restore)", "run", run.ID, "share", run.NAS.URL)
@@ -157,6 +157,16 @@ var nasMounts = struct {
 	sync.Mutex
 	m map[string]*nasMount
 }{m: map[string]*nasMount{}}
+
+// nasMountConfig is nasConfig for one share: two different shares whose
+// mount points are the same on Linux (nfs://nas/volume1/data and
+// nfs://nas/volume1_data, or smb:// and nfs:// of the same name) never share
+// a mount: the second waits until the first is unmounted, instead of
+// backing up the other share's files as its own (0.70 review A3).
+func nasMountConfig(writable bool, whole nasShare, cred *api.NASShare) [32]byte {
+	c := nasConfig(writable, cred)
+	return sha256.Sum256([]byte(fmt.Sprintf("%x|%s|%s|%s", c, whole.Proto, strings.ToLower(whole.Host), whole.Share)))
+}
 
 // nasConfig identifies how a share is mounted, without keeping the
 // password itself.

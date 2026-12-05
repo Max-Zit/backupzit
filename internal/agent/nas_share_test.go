@@ -185,3 +185,19 @@ func TestNASSubfolder(t *testing.T) {
 		t.Error("a folder outside the share was accepted")
 	}
 }
+
+// 0.70 review A3: two different shares whose Linux mount points are the same
+// never share a mount.
+func TestNASMountConfigPerShare(t *testing.T) {
+	a := nasShare{Proto: "nfs", Host: "nas", Share: "/volume1/data"}
+	b := nasShare{Proto: "nfs", Host: "nas", Share: "/volume1_data"}
+	c := nasShare{Proto: "smb", Host: "nas", Share: "volume1"}
+	d := nasShare{Proto: "nfs", Host: "NAS", Share: "/volume1/data"}
+	cfg := func(s nasShare) [32]byte { return nasMountConfig(false, s, nil) }
+	if cfg(a) == cfg(b) || cfg(a) == cfg(c) {
+		t.Error("different shares get the same mount configuration")
+	}
+	if cfg(a) != cfg(d) {
+		t.Error("the same share (host case only) gets different mount configurations")
+	}
+}
