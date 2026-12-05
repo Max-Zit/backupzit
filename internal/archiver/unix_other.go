@@ -3,6 +3,7 @@
 package archiver
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -137,3 +138,7 @@ func sameAsWalked(f *os.File, walked fs.FileInfo) error {
 	}
 	return nil
 }
+
+// errChangedWhileRead: the file was replaced (by a link, a FIFO or another
+// file) between the walk and the read; only this file fails.
+var errChangedWhileRead = errors.New("the file was replaced between listing and reading it (by a link or another file); not backed up")

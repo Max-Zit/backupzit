@@ -756,10 +756,6 @@ func (e *repoError) Error() string { return e.err.Error() }
 // openSource opens a file to back up; tests replace it.
 var openSource = func(p string) (io.ReadCloser, error) { return openFile(p) }
 
-// errChangedWhileRead: the file was replaced (by a link, a FIFO or another
-// file) between the walk and the read; only this file fails.
-var errChangedWhileRead = errors.New("the file was replaced between listing and reading it (by a link or another file); not backed up")
-
 // pendingFile is a file a reader reads while the walk goes on: idx is its
 // place in its folder's tree, node and err what the reader made of it.
 type pendingFile struct {
