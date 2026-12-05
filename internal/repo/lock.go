@@ -73,11 +73,15 @@ type Lock struct {
 	done sync.WaitGroup
 	once sync.Once
 
-	// lastOK is when the lock file was last written; lastErr the error of
-	// the last failed refresh.
+	// lastOK is when the lock file was last written (wall clock: a
+	// machine that slept must count the sleep, as other hosts judging the
+	// lock do); lastErr the error of the last failed refresh. lost stays
+	// set once the lock was lost: a later successful write does not make
+	// relying on data a concurrent prune may have removed safe again.
 	mu      sync.Mutex
 	lastOK  time.Time
 	lastErr error
+	lost    error
 	now     func() time.Time
 }
 
@@ -91,12 +95,22 @@ func (l *Lock) Err() error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.checkLost()
+}
+
+// checkLost (l.mu held) marks the lock lost for good once lockLostAge
+// passed without a write, by the wall clock.
+func (l *Lock) checkLost() error {
+	if l.lost != nil {
+		return l.lost
+	}
 	now := time.Now
 	if l.now != nil {
 		now = l.now
 	}
-	if since := now().Sub(l.lastOK); since > lockLostAge {
-		return fmt.Errorf("%w for %s (%v); stopped so that data a concurrent prune may have removed is not relied on", ErrLockLost, since.Round(time.Minute), l.lastErr)
+	if since := now().Round(0).Sub(l.lastOK); since > lockLostAge {
+		l.lost = fmt.Errorf("%w for %s (%v); stopped so that data a concurrent prune may have removed is not relied on", ErrLockLost, since.Round(time.Minute), l.lastErr)
+		return l.lost
 	}
 	return nil
 }
@@ -186,7 +200,7 @@ func (r *Repository) tryLock(ctx context.Context, exclusive bool, host string) (
 	if err := l.write(ctx); err != nil {
 		return nil, err
 	}
-	l.lastOK = time.Now()
+	l.lastOK = time.Now().Round(0)
 	// Two clients may have checked at the same time; re-check now that our
 	// lock is visible and back off if there is a conflict.
 	if c, err := r.conflicting(ctx, exclusive, l.name); err != nil || c != "" {
@@ -252,6 +266,16 @@ func (l *Lock) refresh() {
 // refreshOnce writes the lock file again, with a few retries; a failure is
 // logged and kept for Err.
 func (l *Lock) refreshOnce() {
+	// After too long without a write (storage gone, the machine asleep)
+	// another host may have taken the lock as stale and pruned: writing it
+	// again would only hide that. Err reports the loss from now on.
+	l.mu.Lock()
+	lost := l.checkLost()
+	l.mu.Unlock()
+	if lost != nil {
+		logLock("repository lock lost", "lock", l.name, "location", l.r.be.Location(), "err", lost)
+		return
+	}
 	var err error
 	for try := 0; try < lockRetries; try++ {
 		if try > 0 {
@@ -267,14 +291,16 @@ func (l *Lock) refreshOnce() {
 		cancel()
 		if err == nil {
 			l.mu.Lock()
-			l.lastOK, l.lastErr = time.Now(), nil
+			if l.lost == nil {
+				l.lastOK, l.lastErr = time.Now().Round(0), nil
+			}
 			l.mu.Unlock()
 			return
 		}
 	}
 	l.mu.Lock()
 	l.lastErr = err
-	since := time.Since(l.lastOK).Round(time.Second)
+	since := time.Now().Round(0).Sub(l.lastOK).Round(time.Second)
 	l.mu.Unlock()
 	logLock("repository lock refresh failed", "lock", l.name, "location", l.r.be.Location(), "last_written", since.String()+" ago", "err", err)
 }

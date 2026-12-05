@@ -16,16 +16,22 @@ import (
 // unreachable storage would.
 type failingLockWrites struct {
 	backend.Backend
-	mu   sync.Mutex
-	fail bool
+	mu     sync.Mutex
+	fail   bool
+	writes int // lock files written while fail is off
 }
 
 func (b *failingLockWrites) Save(ctx context.Context, name string, data []byte) error {
 	b.mu.Lock()
 	fail := b.fail
 	b.mu.Unlock()
-	if fail && strings.HasPrefix(name, "locks/") {
-		return errors.New("storage unreachable")
+	if strings.HasPrefix(name, "locks/") {
+		if fail {
+			return errors.New("storage unreachable")
+		}
+		b.mu.Lock()
+		b.writes++
+		b.mu.Unlock()
 	}
 	return b.Backend.Save(ctx, name, data)
 }
@@ -72,13 +78,23 @@ func TestLockLost(t *testing.T) {
 	if _, err := r.SaveSnapshot(ctx, &Snapshot{Time: time.Now()}); !errors.Is(err, ErrLockLost) {
 		t.Fatalf("snapshot saved with a lost lock: %v", err)
 	}
-	l.now = nil
-	if _, err := r.SaveSnapshot(ctx, &Snapshot{Time: time.Now()}); err != nil {
-		t.Fatalf("snapshot with a fresh lock: %v", err)
-	}
+	// The storage comes back: the lock stays lost (a concurrent prune may
+	// have removed what this run relies on) and is not written again.
 	be.mu.Lock()
 	be.fail = false
+	be.writes = 0
 	be.mu.Unlock()
+	l.refreshOnce()
+	l.now = nil
+	if _, err := r.SaveSnapshot(ctx, &Snapshot{Time: time.Now()}); !errors.Is(err, ErrLockLost) {
+		t.Fatalf("snapshot saved after the lock came back: %v", err)
+	}
+	be.mu.Lock()
+	w := be.writes
+	be.mu.Unlock()
+	if w != 0 {
+		t.Errorf("lost lock written again %d times", w)
+	}
 	close(l.stop)
 	l.r.dropLock(l)
 	_ = l.r.be.Remove(ctx, l.name)
