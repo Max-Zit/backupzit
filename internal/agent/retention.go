@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -89,8 +91,17 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 		}
 	}
 	remove = filtered
+	// A VM that failed in the newer runs keeps its newest good restore
+	// point: the snapshots of those runs (kept because the other VMs were
+	// backed up) fill the policy's slots and would push it out while the
+	// VM keeps failing (0.70 review L4).
+	var held []string
+	remove, held = keepLastGoodOfFailing(mine, remove)
+	if len(held) > 0 {
+		note = "kept the newest restore point of " + strings.Join(held, ", ") + ": its newer backups failed"
+	}
 	if len(remove) == 0 {
-		return nil, "", false
+		return nil, note, false
 	}
 
 	lock, err := r.Lock(ctx, true, lockWait)
@@ -115,6 +126,9 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 		return forgotten, fmt.Sprintf("removed %s; freeing space failed: %v", count(len(forgotten), "old backup", "old backups"), err), true
 	}
 	msg := fmt.Sprintf("removed %s, %s", count(len(forgotten), "old backup", "old backups"), backend.FreedText(run.Repository.URL, run.Repository.S3LockDays, humanSize(st.BytesFreed)))
+	if note != "" {
+		msg += "; " + note
+	}
 	if st.PacksSkipped > 0 {
 		return forgotten, msg + fmt.Sprintf("; %s could not be read and stay as they are, the next run tries again (%s)", count(st.PacksSkipped, "pack", "packs"), st.SkipReason), true
 	}
@@ -300,4 +314,50 @@ func retentionRemove(sns []*repo.Snapshot, p repo.RetentionPolicy) []*repo.Snaps
 		out = append(out, repo.RetentionRemove(groups[k], p)...)
 	}
 	return out
+}
+
+// keepLastGoodOfFailing takes out of remove, for each VM that failed in
+// snapshots newer than its newest good one, that newest good snapshot, and
+// names those VMs. Snapshots record the VMs they hold (Guests) and those
+// whose backup failed (Stats.Failed). A VM that is simply gone (deleted,
+// renamed) is not "failed" and keeps the normal retention.
+func keepLastGoodOfFailing(mine, remove []*repo.Snapshot) ([]*repo.Snapshot, []string) {
+	removing := map[repo.ID]bool{}
+	for _, sn := range remove {
+		removing[sn.ID] = true
+	}
+	byTime := append([]*repo.Snapshot(nil), mine...)
+	sort.Slice(byTime, func(i, j int) bool { return byTime[i].Time.After(byTime[j].Time) })
+	failedNewer := map[string]bool{}
+	seen := map[string]bool{}
+	protect := map[repo.ID]bool{}
+	var held []string
+	for _, sn := range byTime {
+		for _, g := range sn.Guests {
+			if g.Name == "" || seen[g.Name] {
+				continue
+			}
+			seen[g.Name] = true // sn is the newest snapshot that holds g
+			if failedNewer[g.Name] && removing[sn.ID] {
+				protect[sn.ID] = true
+				held = append(held, g.Name)
+			}
+		}
+		for _, f := range sn.Stats.Failed {
+			if !seen[f] {
+				failedNewer[f] = true
+			}
+		}
+	}
+	if len(protect) == 0 {
+		return remove, nil
+	}
+	var out []*repo.Snapshot
+	for _, sn := range remove {
+		if !protect[sn.ID] {
+			out = append(out, sn)
+		}
+	}
+	sort.Strings(held)
+	return out, slices.Compact(held)
 }
