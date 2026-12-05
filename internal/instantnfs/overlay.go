@@ -5,6 +5,7 @@
 package instantnfs
 
 import (
+	"errors"
 	"io"
 	"os"
 	"sync"
@@ -52,6 +53,10 @@ func OpenOverlay(base io.ReaderAt, size int64, dataPath, mapPath string) (*Overl
 	return &Overlay{base: base, size: size, data: data, bm: bm, bits: bits}, nil
 }
 
+// errNegativeOffset: an NFS offset of 2^63 or more arrives negative and
+// would index the block map below zero (0.70 review A5).
+var errNegativeOffset = errors.New("negative offset")
+
 // Size is the size of the disk.
 func (o *Overlay) Size() int64 { return o.size }
 
@@ -59,6 +64,9 @@ func (o *Overlay) written(b int64) bool { return o.bits[b/8]&(1<<(b%8)) != 0 }
 
 // ReadAt reads changed blocks from the change file, others from the backup.
 func (o *Overlay) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, errNegativeOffset
+	}
 	if off >= o.size {
 		return 0, io.EOF
 	}
@@ -94,6 +102,9 @@ func (o *Overlay) ReadAt(p []byte, off int64) (int, error) {
 // WriteAt writes into the change file; a block written for the first time
 // is first copied from the backup.
 func (o *Overlay) WriteAt(p []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, errNegativeOffset
+	}
 	if off+int64(len(p)) > o.size {
 		return 0, io.ErrShortWrite
 	}

@@ -144,14 +144,19 @@ func (d *diskFile) Write(p []byte) (int, error) {
 	return n, err
 }
 func (d *diskFile) Seek(off int64, whence int) (int64, error) {
+	pos := d.pos
 	switch whence {
 	case io.SeekStart:
-		d.pos = off
+		pos = off
 	case io.SeekCurrent:
-		d.pos += off
+		pos += off
 	case io.SeekEnd:
-		d.pos = d.o.Size() + off
+		pos = d.o.Size() + off
 	}
+	if pos < 0 {
+		return d.pos, errNegativeOffset
+	}
+	d.pos = pos
 	return d.pos, nil
 }
 func (d *diskFile) Close() error  { return nil }
