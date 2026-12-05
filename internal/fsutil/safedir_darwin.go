@@ -73,7 +73,7 @@ func (d *Dir) lstat(name string) (entry, error) {
 		// folder) into a sticky folder like /Users/Shared, where it would
 		// pass for root's own link and be followed by an original-location
 		// restore.
-		e.trusted = trustedUID(lst.Uid) && lst.Nlink == 1 && parentProtected(dfd)
+		e.trusted = trustedUID(lst.Uid) && lst.Nlink == 1 && parentProtected(dfd) && !onNetworkFS(dfd)
 		buf := make([]byte, 4096)
 		n, err := unix.Readlinkat(dfd, name, buf)
 		if err != nil {
@@ -239,4 +239,19 @@ func parentProtected(dfd int) bool {
 		return true // sticky: others may not remove or rename what is not theirs
 	}
 	return st.Mode&0o002 == 0 && (st.Mode&0o020 == 0 || st.Gid == 0)
+}
+
+// onNetworkFS reports whether the folder dfd is on a network file system:
+// owners and modes there are what the server says (0.70 review A2).
+func onNetworkFS(dfd int) bool {
+	var st unix.Statfs_t
+	if err := unix.Fstatfs(dfd, &st); err != nil {
+		return true // unknown: do not trust
+	}
+	name := unix.ByteSliceToString(st.Fstypename[:])
+	switch name {
+	case "nfs", "smbfs", "afpfs", "webdav", "cifs":
+		return true
+	}
+	return false
 }

@@ -70,7 +70,7 @@ func (d *Dir) lstat(name string) (entry, error) {
 		// And it must have one name only: with fs.protected_hardlinks off,
 		// anyone may hard-link root's link (to /etc, say) into a sticky
 		// folder such as /tmp, where it would look like root's own.
-		e.trusted = trustedUID(lst.Uid) && lst.Nlink == 1 && parentProtected(dfd)
+		e.trusted = trustedUID(lst.Uid) && lst.Nlink == 1 && parentProtected(dfd) && !onNetworkFS(dfd)
 		buf := make([]byte, 4096)
 		n, err := unix.Readlinkat(lfd, "", buf)
 		if err != nil {
@@ -184,4 +184,27 @@ func parentProtected(dfd int) bool {
 func hasAccessACL(dfd int) bool {
 	n, err := unix.Fgetxattr(dfd, "system.posix_acl_access", nil)
 	return err == nil && n > 0
+}
+
+// onNetworkFS reports whether the folder dfd is on a network file system.
+// Owners and modes there are what the server says, not this machine: a
+// link that root on the NAS (or "all users are root" mapping, or SMB
+// without Unix extensions, where everything shows as root) put on the
+// share would pass as root's own, and a restore to the original location
+// would follow it onto the agent's own disk (0.70 review A2).
+func onNetworkFS(dfd int) bool {
+	var st unix.Statfs_t
+	if err := unix.Fstatfs(dfd, &st); err != nil {
+		return true // unknown: do not trust
+	}
+	switch uint32(st.Type) { // #nosec G115 -- file system magic numbers fit
+	case 0x6969, // NFS
+		0x517B,     // SMB
+		0xFF534D42, // CIFS
+		0xFE534D42, // SMB2
+		0x00C36400, // Ceph
+		0x01021997: // 9P
+		return true
+	}
+	return false
 }

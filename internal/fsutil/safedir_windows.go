@@ -5,6 +5,7 @@ package fsutil
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -58,7 +59,7 @@ func (d *Dir) lstat(name string) (entry, error) {
 			// replace the link either. And it must have one name only: a
 			// hard link of an administrator's link made elsewhere would carry
 			// the same owner and permissions.
-			e.trusted = fi.NumberOfLinks == 1 && onlyTrustedMay(h, linkRights) && onlyTrustedMay(windows.Handle(f.Fd()), parentRights)
+			e.trusted = fi.NumberOfLinks == 1 && onlyTrustedMay(h, linkRights) && onlyTrustedMay(windows.Handle(f.Fd()), parentRights) && !onNetworkVolume(d.path)
 			t, err := reparseTarget(h)
 			if err != nil {
 				return entry{}, &os.PathError{Op: "readlink", Path: d.Join(name), Err: err}
@@ -349,3 +350,26 @@ func SetTimes(f *os.File, t time.Time) error {
 
 // ClearLocks: macOS only (ClearReadOnly is what a restore needs here).
 func (d *Dir) ClearLocks(string) {}
+
+// onNetworkVolume reports whether path is on a network share (a UNC path
+// or a mapped drive): owners there are the server's, and BUILTIN\
+// Administrators is the server's administrators, not this machine's; the
+// agent resolves link targets itself, so a link to C:\ on the share would
+// lead onto the local disk (0.70 review A2).
+func onNetworkVolume(path string) bool {
+	if strings.HasPrefix(path, `\`) && !strings.HasPrefix(path, `\?\`) && !strings.HasPrefix(path, `\.\`) {
+		return true
+	}
+	vol := filepath.VolumeName(strings.TrimPrefix(path, `\?\`))
+	if vol == "" {
+		return true // unknown: do not trust
+	}
+	if strings.HasPrefix(vol, `\`) || strings.HasPrefix(strings.ToUpper(vol), `UNC\`) {
+		return true
+	}
+	p, err := windows.UTF16PtrFromString(vol + `\`)
+	if err != nil {
+		return true
+	}
+	return windows.GetDriveType(p) == windows.DRIVE_REMOTE
+}
