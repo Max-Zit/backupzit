@@ -54,6 +54,8 @@ contents:
     dst: /usr/share/backupzit/appliance/backupzit-dns.service
   - src: ./packaging/appliance/backupzit-appliance-boot.service
     dst: /usr/share/backupzit/appliance/backupzit-appliance-boot.service
+  - src: ./packaging/appliance/backupzit-firstboot.service
+    dst: /usr/share/backupzit/appliance/backupzit-firstboot.service
   - src: ./packaging/linux/server.env
     dst: /etc/backupzit/server.env
     type: config|noreplace

@@ -40,4 +40,7 @@ for i in $(seq 60); do [ -f /var/lib/backupzit/initial-admin-password.txt ] && b
 # The login screen (address, how to sign in) is written again at every
 # start by backupzit-appliance-boot (from the server package).
 /usr/local/sbin/backupzit-appliance-boot issue || true
-touch /var/lib/backupzit/.appliance-ready
+# The "first start done" mark is root's (0.70 review P2): the console's
+# service user owns /var/lib/backupzit and must not make or remove it.
+install -d -m 0700 -o root -g root /var/lib/backupzit-appliance
+touch /var/lib/backupzit-appliance/ready

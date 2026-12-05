@@ -9,6 +9,35 @@
 
 log() { echo "backupzit-appliance-boot: $*"; }
 
+# APPLIANCE_DIR holds what only root may write or read: /var/lib/backupzit
+# belongs to the console's service user, and root following a link planted
+# there would copy any file onto the login screen or overwrite it (0.70
+# review P1). It also holds the "first start done" mark (P2).
+APPLIANCE_DIR=/var/lib/backupzit-appliance
+
+# appliance_dir makes APPLIANCE_DIR and moves the bzadmin password file of
+# older versions into it, read as the service user (who owned the folder).
+appliance_dir() {
+    install -d -m 0700 -o root -g root "$APPLIANCE_DIR"
+    old=/var/lib/backupzit/initial-bzadmin-password.txt
+    if [ -e "$old" ] || [ -L "$old" ]; then
+        if [ ! -f "$APPLIANCE_DIR/initial-bzadmin-password.txt" ]; then
+            pw=$(service_file "$old")
+            if [ -n "$pw" ]; then
+                (umask 077 && echo "$pw" > "$APPLIANCE_DIR/initial-bzadmin-password.txt")
+            fi
+        fi
+        rm -f "$old"
+    fi
+}
+
+# service_file prints a short file of the console's service user, read as
+# that user (a planted link to a root-only file then reads nothing) and
+# limited to password characters.
+service_file() {
+    runuser -u backupzit -- head -c 64 "$1" 2>/dev/null | tr -cd 'A-Za-z0-9._-'
+}
+
 # grow_root extends the partition holding the root file system (and the
 # extended partition around it, on MBR disks), the LVM volume group and
 # the root logical volume to the end of the disk.
@@ -61,8 +90,12 @@ grow_root() {
 # SSH, set a password at the forced change and use sudo (H-N3). The new one
 # is shown on this screen only (the hypervisor console) until bzadmin
 # changes it, which is still required at the first sign-in.
+# The file lives in a folder only root may use: /var/lib/backupzit belongs to
+# the console's service user, and root writing or reading there could be
+# led by a planted link (0.70 review P1).
 bzadmin_password() {
-    bzfile=/var/lib/backupzit/initial-bzadmin-password.txt
+    bzfile=$APPLIANCE_DIR/initial-bzadmin-password.txt
+    appliance_dir
     entry=$(getent shadow bzadmin) || return 0
     hash=$(echo "$entry" | cut -d: -f2)
     lastchg=$(echo "$entry" | cut -d: -f3)
@@ -77,7 +110,6 @@ bzadmin_password() {
     [ "$(perl -e 'print crypt($ARGV[0], $ARGV[1])' backupzit "$hash")" = "$hash" ] || return 0
     pw=$(head -c 256 /dev/urandom | tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' | head -c 12)
     [ ${#pw} -eq 12 ] || return 1
-    mkdir -p /var/lib/backupzit
     (umask 077 && echo "$pw" > "$bzfile.new") && mv "$bzfile.new" "$bzfile" || return 1
     echo "bzadmin:$pw" | chpasswd || { rm -f "$bzfile"; return 1; }
     chage -d 0 bzadmin
@@ -125,9 +157,9 @@ console_url() {
 # password is shown only while the administrator has not changed it.
 write_issue() {
     bzadmin_password || log "could not set a random initial password for bzadmin"
-    bzfile=/var/lib/backupzit/initial-bzadmin-password.txt
+    bzfile=$APPLIANCE_DIR/initial-bzadmin-password.txt
     if [ -f "$bzfile" ]; then
-        setup="sign in here as bzadmin (initial password: $(cat "$bzfile"),
+        setup="sign in here as bzadmin (initial password: $(head -c 32 "$bzfile" | tr -cd 'a-z0-9'),
                  must be changed)"
     else
         setup="sign in here as bzadmin"
@@ -139,7 +171,7 @@ write_issue() {
         sleep 3
     fi
     if [ -f "$pwfile" ]; then
-        signin="admin   (initial password: $(cat "$pwfile"))
+        signin="admin   (initial password: $(service_file "$pwfile"))
   Change it after the first sign-in."
     else
         signin="admin   (password set by the administrator;

@@ -25,9 +25,19 @@ if command -v systemctl >/dev/null 2>&1; then
     systemctl try-restart backupzit-server.service >/dev/null 2>&1 || true
 fi
 # The BackupZit appliance (not other servers): the setup menu on its screen
-# and hardened SSH, kernel and PostgreSQL settings.
-if [ -f /var/lib/backupzit/.appliance-ready ] || [ -x /usr/local/sbin/backupzit-firstboot ]; then
+# and hardened SSH, kernel and PostgreSQL settings. It is recognised by its
+# first-start script, which its installer put where only root writes, never
+# by a file in /var/lib/backupzit: that folder belongs to the console's
+# service user (0.70 review P2).
+if [ -x /usr/local/sbin/backupzit-firstboot ] && [ "$(stat -c %u /usr/local/sbin/backupzit-firstboot)" = 0 ]; then
     a=/usr/share/backupzit/appliance
+    # The "first start done" mark moves to a folder only root may use.
+    if [ -f /var/lib/backupzit/.appliance-ready ] && [ ! -e /var/lib/backupzit-appliance/ready ]; then
+        install -d -m 0700 -o root -g root /var/lib/backupzit-appliance
+        touch /var/lib/backupzit-appliance/ready
+    fi
+    rm -f /var/lib/backupzit/.appliance-ready
+    install -m 0644 $a/backupzit-firstboot.service /etc/systemd/system/backupzit-firstboot.service
     install -m 0644 $a/backupzit-menu.sh /etc/profile.d/backupzit-menu.sh
     install -m 0440 $a/sudoers-backupzit-setup /etc/sudoers.d/backupzit-setup
     install -m 0644 $a/sysctl-backupzit.conf /etc/sysctl.d/90-backupzit-console.conf
@@ -50,7 +60,7 @@ if [ -f /var/lib/backupzit/.appliance-ready ] || [ -x /usr/local/sbin/backupzit-
     systemctl enable backupzit-appliance-boot.service >/dev/null 2>&1 || true
     systemctl enable --now backupzit-dns.path >/dev/null 2>&1 || true
     /usr/local/sbin/backupzit-appliance-boot dns >/dev/null 2>&1 || true
-    if [ -f /var/lib/backupzit/.appliance-ready ]; then
+    if [ -f /var/lib/backupzit-appliance/ready ]; then
         /usr/local/sbin/backupzit-appliance-boot >/dev/null 2>&1 || true
     fi
     if [ -d /etc/ssh/sshd_config.d ]; then

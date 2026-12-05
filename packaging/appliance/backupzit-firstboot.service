@@ -3,7 +3,7 @@ Description=Set up BackupZit on the first start
 After=network-online.target postgresql.service
 Wants=network-online.target
 Before=getty@tty1.service
-ConditionPathExists=!/var/lib/backupzit/.appliance-ready
+ConditionPathExists=!/var/lib/backupzit-appliance/ready
 
 [Service]
 Type=oneshot

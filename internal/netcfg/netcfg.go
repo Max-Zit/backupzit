@@ -23,10 +23,13 @@ import (
 // NetworkFile is the systemd-networkd file BackupZit manages.
 const NetworkFile = "/etc/systemd/network/50-dhcp.network"
 
-// ApplianceMarker exists on the BackupZit appliance (written by its first
-// start). Network settings are only offered there: on other servers they
-// belong to the administrator of that server.
-const ApplianceMarker = "/var/lib/backupzit/.appliance-ready"
+// ApplianceMarker exists only on the BackupZit appliance: its first-start
+// script, which the appliance installer puts where only root writes.
+// Network settings are only offered there: on other servers they belong to
+// the administrator of that server. Not a file in /var/lib/backupzit (the
+// console's service user owns that folder and could make one on any
+// server; 0.70 review P2).
+const ApplianceMarker = "/usr/local/sbin/backupzit-firstboot"
 
 // Config is the wanted network configuration.
 type Config struct {
@@ -67,8 +70,12 @@ func (s *System) path(p string) string { return filepath.Join(s.Root, p) }
 
 // IsAppliance tells whether this server is the BackupZit appliance.
 func (s *System) IsAppliance() bool {
-	_, err := os.Stat(s.path(ApplianceMarker))
-	return err == nil
+	fi, err := os.Lstat(s.path(ApplianceMarker))
+	if err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	// Tests use a temporary root that root does not own.
+	return s.Root != "" || ownedByRoot(fi)
 }
 
 var hostnameRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
