@@ -248,7 +248,7 @@ func (s *Server) backupConsole(ctx context.Context, cfg *ConsoleBackupSettings) 
 	if err != nil {
 		return fmt.Errorf("console backup key: %w", err)
 	}
-	if err := prepareConsoleRepo(ctx, ar, key); err != nil {
+	if err := s.prepareConsoleRepo(ctx, ar, key); err != nil {
 		return err
 	}
 	ar.Password = key
@@ -257,6 +257,16 @@ func (s *Server) backupConsole(ctx context.Context, cfg *ConsoleBackupSettings) 
 		return fmt.Errorf("open repository: %w", err)
 	}
 	defer closeRepo()
+	// The repository is the console's own now (new, or one it made): the
+	// next backup does not start over.
+	if id := r.Config().ID; id != "" {
+		var own string
+		if s.store.GetSetting(ctx, settingConsoleRepo, &own) != nil || own != id {
+			if err := s.store.SetSetting(ctx, settingConsoleRepo, id); err != nil {
+				return fmt.Errorf("remember the console backup repository: %w", err)
+			}
+		}
+	}
 	stage := filepath.Join(s.dataDir, "console-backup")
 	_ = os.RemoveAll(stage)
 	if err := os.MkdirAll(stage, 0o700); err != nil {
@@ -682,40 +692,59 @@ func (s *Server) consoleBackupKey(ctx context.Context) (string, error) {
 	return key, nil
 }
 
-// prepareConsoleRepo moves an existing console backup repository to key:
-// one that opens with the storage's recovery key (before 0.69) gets key
-// instead, so the recovery key no longer opens it; one without encryption
-// (made on an unencrypted storage before 0.69, with the console's secrets
-// in plain form) is deleted, and a new encrypted one is made.
-func prepareConsoleRepo(ctx context.Context, ar api.Repository, key string) error {
+// settingConsoleRepo holds the ID of the console backup repository this
+// console made itself with the console backup key (0.70 and newer).
+const settingConsoleRepo = "console_backup_repo"
+
+// prepareConsoleRepo makes sure the console backup goes into a repository
+// that only the console backup key ever opened. Any other one is deleted
+// and the backup starts a new one, with a new master key (0.70 review R3):
+//   - one that opens with the storage's recovery key (before 0.69);
+//   - one that opens with the console backup key but was not made by this
+//     console as a new repository: 0.69 only gave the old repository a new
+//     key file, and the master key below it, which every agent holding the
+//     recovery key could read, stayed the same;
+//   - one without encryption (an unencrypted storage before 0.69, with the
+//     console's secrets in plain form).
+//
+// On immutable storage (hardened repository, S3 Object Lock) the deleted
+// files stay readable through the storage's history until their retention
+// ends; the documentation says so.
+func (s *Server) prepareConsoleRepo(ctx context.Context, ar api.Repository, key string) error {
 	be, cleanup, err := openBackend(ctx, ar)
 	if err != nil {
 		return fmt.Errorf("open storage: %w", err)
 	}
 	defer cleanup()
 	defer be.Close()
+	startOver := func(why string) error {
+		slog.Info("console backup: deleting the old console backups and starting a new repository", "why", why)
+		if err := wipeRepository(ctx, be); err != nil {
+			return fmt.Errorf("delete the old console backups (%s): %w", why, err)
+		}
+		return nil
+	}
 	r, err := repo.Open(ctx, be, repo.Password(key))
 	switch {
 	case err == nil:
+		id := r.Config().ID
 		_ = r.Close()
-		return nil
+		var own string
+		if s.store.GetSetting(ctx, settingConsoleRepo, &own) == nil && own != "" && own == id {
+			return nil
+		}
+		return startOver("made before 0.70 with a master key the recovery key could open")
 	case errors.Is(err, repo.ErrNotInitialized):
 		return nil
 	case errors.Is(err, repo.ErrWrongPassword) && ar.Password != "":
-		err := repo.ReplaceKey(ctx, be, ar.Password, key)
-		if errors.Is(err, repo.ErrOldKeyKept) {
-			slog.Warn("console backup: own key added; the old key file stays until the storage lock ends", "err", err)
-			return nil
+		old, oerr := repo.Open(ctx, be, repo.Password(ar.Password))
+		if oerr != nil {
+			return fmt.Errorf("the console backup folder opens neither with the console backup key nor with the storage's recovery key: %w", oerr)
 		}
-		if err != nil {
-			return fmt.Errorf("give the console backup its own key: %w", err)
-		}
-		return nil
+		_ = old.Close()
+		return startOver("encrypted with the storage's recovery key")
 	case errors.Is(err, repo.ErrNotEncrypted):
-		if err := wipeRepository(ctx, be); err != nil {
-			return fmt.Errorf("delete the unencrypted console backups: %w", err)
-		}
-		return nil
+		return startOver("not encrypted")
 	}
 	return fmt.Errorf("open repository: %w", err)
 }

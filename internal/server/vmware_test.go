@@ -355,9 +355,11 @@ func TestConsoleBackupRestore(t *testing.T) {
 	// storage's recovery key: the next console backup gives it its own key.
 	tgt0, _ := e.store.GetTarget(ctx, targetID)
 	oldBe, _ := backend.Open(ctx, "s3://"+s3.Host+"/company-backups/backupzit-console?tls=false", backend.Options{S3AccessKey: "k", S3SecretKey: "s"})
+	var oldID string
 	if old, err := repo.Init(ctx, oldBe, repo.Password(tgt0.RecoveryKey)); err != nil {
 		t.Fatal(err)
 	} else {
+		oldID = old.Config().ID
 		old.Close()
 	}
 	if _, err := e.store.CreateUser(ctx, server.User{Username: "ana", DisplayName: "Ana", Role: "operator"}, "ana-password-1"); err != nil {
@@ -401,6 +403,11 @@ func TestConsoleBackupRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
+	// 0.70 review R3: a new repository (new master key), not the old one
+	// with a new key file.
+	if r.Config().ID == oldID {
+		t.Error("the console backup still uses the repository the recovery key opened")
+	}
 	if sns, _ := r.ListSnapshots(ctx); len(sns) != 2 {
 		t.Errorf("%d console backups kept, want 2", len(sns))
 	}
