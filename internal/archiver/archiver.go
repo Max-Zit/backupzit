@@ -117,6 +117,7 @@ type Archiver struct {
 // curFile is a file being read, with the bytes read of it.
 type curFile struct {
 	size, read uint64
+	walked     fs.FileInfo // what the walk saw: the reader opens the same file
 }
 
 // fileReader reads and cuts the content of one file at a time.
@@ -753,7 +754,11 @@ type repoError struct{ err error }
 func (e *repoError) Error() string { return e.err.Error() }
 
 // openSource opens a file to back up; tests replace it.
-var openSource = func(p string) (io.ReadCloser, error) { return os.Open(p) } // #nosec G304 -- a file the job backs up
+var openSource = func(p string) (io.ReadCloser, error) { return openFile(p) }
+
+// errChangedWhileRead: the file was replaced (by a link, a FIFO or another
+// file) between the walk and the read; only this file fails.
+var errChangedWhileRead = errors.New("the file was replaced between listing and reading it (by a link or another file); not backed up")
 
 // pendingFile is a file a reader reads while the walk goes on: idx is its
 // place in its folder's tree, node and err what the reader made of it.
@@ -899,7 +904,7 @@ func (a *Archiver) prepareFile(p string, fi fs.FileInfo, n *repo.Node, parent *r
 	}
 	// Counted as being read from now on (also while it waits for a reader),
 	// so the progress never goes back.
-	cur := &curFile{size: size}
+	cur := &curFile{size: size, walked: fi}
 	a.inflight[cur] = struct{}{}
 	a.progressLocked(p)
 	return cur, true, nil
@@ -932,6 +937,11 @@ func (a *Archiver) readFile(ctx context.Context, rd *fileReader, cur *curFile, p
 		return err
 	}
 	defer f.Close()
+	if osf, ok := f.(*os.File); ok && cur.walked != nil {
+		if err := sameAsWalked(osf, cur.walked); err != nil {
+			return err
+		}
+	}
 	rd.chk.Reset(f, a.r.ChunkerPolynomial())
 	var read uint64
 	// Chunks are hashed on goroutines of their own while the next ones are
