@@ -190,7 +190,9 @@ func GetInventory(ctx context.Context) (*pve.Inventory, error) {
 	if v, err := ps(ctx, `"Hyper-V on $((Get-CimInstance Win32_OperatingSystem).Caption)"`); err == nil {
 		inv.Version = strings.TrimSpace(string(v))
 	}
-	inv.ClusterName = clusterName(ctx)
+	if inv.ClusterName, err = clusterName(ctx); err != nil {
+		return nil, err
+	}
 	for _, vm := range vms {
 		status := "stopped"
 		switch vm.State {
@@ -238,11 +240,16 @@ func storageFolders(ctx context.Context, vms []vmInfo) []string {
 
 var errNoDisks = errors.New("the VM has no virtual hard disks")
 
-// clusterName is the failover cluster this host is a node of, or "".
-func clusterName(ctx context.Context) string {
-	v, err := ps(ctx, `if (Get-Command Get-Cluster -ErrorAction SilentlyContinue) { try { (Get-Cluster -ErrorAction Stop).Name } catch { "" } }`)
+// clusterName is the failover cluster this host is a node of, or "" when it
+// is none. A node is a host whose cluster service is not disabled; on a
+// node a failed query (the cluster service not up yet after a reboot, a
+// timeout) is an error, not "no cluster": the inventory is then not sent,
+// and the console keeps the last one instead of dropping the host from its
+// cluster and deleting the cluster job's member (0.70 review L5).
+func clusterName(ctx context.Context) (string, error) {
+	v, err := ps(ctx, `$s = Get-Service ClusSvc -ErrorAction SilentlyContinue; if (-not $s -or "$($s.StartType)" -eq 'Disabled') { "" } else { (Get-Cluster -ErrorAction Stop).Name }`)
 	if err != nil {
-		return ""
+		return "", fmt.Errorf("failover cluster: %w", err)
 	}
-	return strings.TrimSpace(string(v))
+	return strings.TrimSpace(string(v)), nil
 }
