@@ -66,6 +66,7 @@ func TestOverlayNegativeOffset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer o.Close()
 	p := make([]byte, 16)
 	if _, err := o.ReadAt(p, -1); err == nil {
 		t.Error("read at a negative offset")
