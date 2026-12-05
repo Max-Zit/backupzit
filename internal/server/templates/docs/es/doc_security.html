@@ -50,6 +50,15 @@
   <tr><td>Puerto 8443 solo para agentes</td><td>La consola web queda entonces solo en el puerto web con el certificado de confianza (<a href="/docs/install">Configuración → Certificado</a>, normalmente 443), de modo que un cortafuegos puede abrir 8443 a todos y 443 solo a sus direcciones. Disponible cuando el puerto web está activo; cámbielo desde el puerto web, no desde 8443.</td></tr>
 </table>
 <p>Un cortafuegos típico para una consola pública: 8443 abierto a todos (agentes), 443 solo desde sus direcciones, 80 abierto a todos solo si usa la comprobación HTTP de Let's Encrypt (Let's Encrypt la realiza desde sus propios servidores; el puerto solo responde a la comprobación y redirige a HTTPS) y, si no, cerrado, usando la comprobación DNS; SSH solo desde sus direcciones o desactivado; todo lo demás cerrado.</p>
+<h3 id="agent-port-internet">Recomendación: solo el puerto 8443 abierto a internet</h3>
+<p>Si agentes fuera de su red deben llegar a la consola, abrir a internet solo el puerto 8443 es seguro si lo configura así (lo probamos con un atacante que solo llega a ese puerto):</p>
+<ol>
+  <li>Configure el puerto web con un certificado de confianza (<a href="/docs/install">Configuración → Certificado</a>) y active <b>Puerto 8443 solo para agentes</b>. El puerto 8443 ya no muestra nada de la consola: todas las páginas, el inicio de sesión, la API REST (incluso con un token válido) y las descargas de los instaladores del agente responden «no encontrado», así que no hay dónde adivinar contraseñas. Los agentes siguen registrándose, haciendo copias y restaurando a través de él.</li>
+  <li>No abra el puerto web a internet, o limítelo con <b>Direcciones permitidas</b> a las direcciones de sus administradores o a una VPN.</li>
+  <li>Los códigos de registro son la única entrada por el 8443: déselos solo a quienes instalan agentes y, cuando los equipos estén registrados, haga clic en <b>Revocar todos los códigos de registro</b> en la página <a href="/agents">Agentes</a> (los agentes registrados siguen funcionando; además los códigos caducan a los 7 días).</li>
+  <li>Exija el inicio de sesión en dos pasos a los administradores.</li>
+</ol>
+<p>En este modo los instaladores del agente se descargan desde la página <a href="/agents">Agentes</a> en el puerto web, no desde el 8443; la instalación desde la consola (Instalar en un equipo desde aquí) sigue funcionando. Si un proxy inverso funciona en la misma máquina que la consola, añádalo en <b>Proxies inversos</b>; si no, cada solicitud parece venir del propio servidor y las direcciones permitidas no se aplican.</p>
 <p>El appliance no responde a las solicitudes ICMP timestamp, que revelarían su hora a cualquiera en la red (un hallazgo de los escáneres de red); usa para ello su propia tabla pequeña de nftables y no toca las demás reglas del cortafuegos.</p>
 <p>¿Se ha quedado fuera? En el propio servidor (<code>localhost</code>) la consola siempre responde. En el appliance, la opción 5 del menú de configuración en su pantalla levanta los bloqueos de inicio de sesión y estas restricciones.</p>
 

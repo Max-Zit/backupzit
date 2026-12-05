@@ -50,6 +50,15 @@
   <tr><td>Port 8443 réservé aux agents</td><td>La console web n'est alors disponible que sur le port web avec le certificat de confiance (<a href="/docs/install">Paramètres → Certificat</a>, généralement 443), de sorte qu'un pare-feu peut ouvrir 8443 à tous et 443 uniquement à vos adresses. Disponible une fois le port web actif ; modifiez-le depuis le port web, pas depuis 8443.</td></tr>
 </table>
 <p>Un pare-feu typique pour une console publique : 8443 ouvert à tous (agents), 443 uniquement depuis vos adresses, 80 ouvert à tous uniquement si vous utilisez la vérification HTTP Let's Encrypt (Let's Encrypt vérifie depuis ses propres serveurs ; le port ne répond qu'à la vérification et redirige vers HTTPS), sinon fermé et la vérification DNS utilisée ; SSH uniquement depuis vos adresses ou désactivé ; tout le reste fermé.</p>
+<h3 id="agent-port-internet">Recommandation : seul le port 8443 ouvert sur internet</h3>
+<p>Si des agents hors de votre réseau doivent joindre la console, n’ouvrir que le port 8443 sur internet est sûr si vous le configurez ainsi (nous l’avons testé avec un attaquant qui n’atteint que ce port) :</p>
+<ol>
+  <li>Configurez le port web avec un certificat de confiance (<a href="/docs/install">Paramètres → Certificat</a>) et activez <b>Port 8443 réservé aux agents</b>. Le port 8443 ne montre alors plus rien de la console : chaque page, la connexion, l’API REST (même avec un jeton valide) et les téléchargements des installateurs d’agent répondent « introuvable », il n’y a donc rien sur quoi deviner des mots de passe. Les agents continuent de s’inscrire, de sauvegarder et de restaurer par ce port.</li>
+  <li>N’ouvrez pas le port web sur internet, ou limitez-le avec <b>Adresses autorisées</b> aux adresses de vos administrateurs ou à un VPN.</li>
+  <li>Les codes d’inscription sont la seule entrée par le 8443 : ne les donnez qu’aux personnes qui installent les agents et, une fois les machines inscrites, cliquez sur <b>Révoquer tous les codes d'inscription</b> sur la page <a href="/agents">Agents</a> (les agents inscrits continuent de fonctionner ; les codes expirent de toute façon après 7 jours).</li>
+  <li>Exigez la connexion à deux facteurs pour les administrateurs.</li>
+</ol>
+<p>Dans ce mode, les installateurs d’agent se téléchargent depuis la page <a href="/agents">Agents</a> sur le port web, pas par le 8443 ; l’installation depuis la console (Installer sur une machine depuis ici) fonctionne toujours. Si un proxy inverse tourne sur la même machine que la console, saisissez-le sous <b>Proxys inverses</b>, sinon chaque requête semble venir du serveur lui-même et les adresses autorisées ne s’appliquent pas.</p>
 <p>L’appliance ne répond pas aux requêtes ICMP timestamp, qui donneraient son heure à n’importe qui sur le réseau (un constat des scanners réseau) ; elle utilise pour cela sa propre petite table nftables et ne touche pas aux autres règles de pare-feu.</p>
 <p>Bloqué ? Sur le serveur lui-même (<code>localhost</code>), la console répond toujours. Sur l'appliance, l'élément 5 du menu de configuration sur son écran lève les blocages de connexion et ces restrictions.</p>
 

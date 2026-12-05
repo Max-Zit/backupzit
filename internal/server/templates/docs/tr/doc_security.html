@@ -50,6 +50,15 @@
   <tr><td>8443 portu yalnızca aracılar için</td><td>Web konsolu bu durumda yalnızca güvenilir sertifikalı web portunda olur (<a href="/docs/install">Ayarlar → Sertifika</a>, genellikle 443); böylece bir güvenlik duvarı 8443'ü herkese, 443'ü yalnızca sizin adreslerinize açabilir. Web portu çalışmaya başladığında kullanılabilir; 8443'ten değil, web portundan değiştirin.</td></tr>
 </table>
 <p>Genel bir konsol için tipik güvenlik duvarı: 8443 herkese açık (aracılar), 443 yalnızca sizin adreslerinizden, 80 yalnızca Let's Encrypt HTTP denetimini kullanıyorsanız herkese açık (Let's Encrypt bunu kendi sunucularından denetler; bu port yalnızca denetime yanıt verir ve HTTPS'ye yönlendirir), aksi halde kapalı ve DNS denetimi kullanılır; SSH yalnızca sizin adreslerinizden veya kapalı; geri kalan her şey kapalı.</p>
+<h3 id="agent-port-internet">Öneri: internete yalnızca 8443 portu açık</h3>
+<p>Ağınızın dışındaki ajanların konsola ulaşması gerekiyorsa, internete yalnızca 8443 portunu açmak şu şekilde ayarlandığında güvenlidir (bunu yalnızca o porta ulaşabilen bir saldırganla test ettik):</p>
+<ol>
+  <li>Web portunu güvenilir bir sertifikayla kurun (<a href="/docs/install">Ayarlar → Sertifika</a>) ve <b>8443 portu yalnızca aracılar için</b> seçeneğini açın. 8443 portu artık konsoldan hiçbir şey göstermez: her sayfa, oturum açma, REST API (geçerli bir belirteçle bile) ve ajan yükleyicilerinin indirilmesi "bulunamadı" yanıtı verir; yani parola tahmin edilecek bir yer yoktur. Ajanlar bu port üzerinden kaydolmaya, yedeklemeye ve geri yüklemeye devam eder.</li>
+  <li>Web portunu internete açmayın ya da <b>İzin verilen adresler</b> ile yöneticilerinizin adreslerine veya bir VPN'e sınırlayın.</li>
+  <li>Kayıt kodları 8443 üzerinden tek giriş yoludur: bunları yalnızca ajan kuran kişilere verin ve makineler kaydolduktan sonra <a href="/agents">Ajanlar</a> sayfasında <b>Tüm kayıt kodlarını iptal et</b> düğmesine tıklayın (kayıtlı ajanlar çalışmaya devam eder; kodların süresi zaten 7 gün sonra dolar).</li>
+  <li>Yöneticiler için iki adımlı oturum açmayı zorunlu kılın.</li>
+</ol>
+<p>Bu modda ajan yükleyicileri 8443'ten değil, web portundaki <a href="/agents">Ajanlar</a> sayfasından indirilir; konsoldan kurulum (Buradan bir makineye kur) çalışmaya devam eder. Konsolla aynı makinede bir ters vekil sunucu çalışıyorsa onu <b>Ters vekil sunucular</b> altına girin; aksi halde her istek sunucunun kendisinden geliyormuş gibi görünür ve izin verilen adresler uygulanmaz.</p>
 <p>Appliance, saatini ağdaki herkese bildirecek ICMP timestamp isteklerini yanıtlamaz (ağ tarayıcılarının bir bulgusu); bunun için kendi küçük nftables tablosunu kullanır ve diğer güvenlik duvarı kurallarına dokunmaz.</p>
 <p>Dışarıda mı kaldınız? Sunucunun kendisinde (<code>localhost</code>) konsol her zaman yanıt verir. Cihazda (appliance), ekranındaki kurulum menüsünün 5. öğesi oturum açma engellerini ve bu kısıtlamaları kaldırır.</p>
 

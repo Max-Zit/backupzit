@@ -50,6 +50,15 @@
   <tr><td>Poort 8443 alleen voor agents</td><td>De webconsole is dan alleen beschikbaar op de webpoort met het vertrouwde certificaat (<a href="/docs/install">Instellingen → Certificaat</a>, meestal 443), zodat een firewall 8443 voor iedereen en 443 alleen voor uw adressen kan openen. Beschikbaar zodra de webpoort draait; wijzig het vanaf de webpoort, niet vanaf 8443.</td></tr>
 </table>
 <p>Een typische firewall voor een openbare console: 8443 open voor iedereen (agents), 443 alleen vanaf uw adressen, 80 alleen open voor iedereen als u de HTTP-controle van Let's Encrypt gebruikt (Let's Encrypt controleert die vanaf zijn eigen servers; de poort beantwoordt alleen de controle en stuurt door naar HTTPS), anders dicht en met de DNS-controle; SSH alleen vanaf uw adressen of uit; al het andere dicht.</p>
+<h3 id="agent-port-internet">Aanbevolen: alleen poort 8443 open naar internet</h3>
+<p>Als agents buiten uw netwerk de console moeten bereiken, is het veilig om alleen poort 8443 naar internet te openen wanneer u het zo instelt (we hebben het getest met een aanvaller die alleen die poort bereikt):</p>
+<ol>
+  <li>Stel de webpoort in met een vertrouwd certificaat (<a href="/docs/install">Instellingen → Certificaat</a>) en zet <b>Poort 8443 alleen voor agents</b> aan. Poort 8443 toont dan niets meer van de console: elke pagina, het aanmelden, de REST-API (zelfs met een geldig token) en de downloads van de agent-installatieprogramma's antwoorden "niet gevonden", dus er is niets om wachtwoorden op te raden. Agents blijven zich via deze poort registreren, back-ups maken en herstellen.</li>
+  <li>Open de webpoort niet naar internet, of beperk hem met <b>Toegestane adressen</b> tot de adressen van uw beheerders of een VPN.</li>
+  <li>Registratiecodes zijn de enige toegang via 8443: geef ze alleen aan wie agents installeert en klik op de pagina <a href="/agents">Agents</a> op <b>Alle registratiecodes intrekken</b> zodra de machines geregistreerd zijn (geregistreerde agents blijven werken; codes verlopen bovendien na 7 dagen).</li>
+  <li>Vereis aanmelden in twee stappen voor beheerders.</li>
+</ol>
+<p>In deze modus worden de agent-installatieprogramma's gedownload vanaf de pagina <a href="/agents">Agents</a> op de webpoort, niet via 8443; installeren vanuit de console (Vanaf hier op een machine installeren) werkt nog steeds. Draait er een reverse proxy op dezelfde machine als de console, vul hem dan in bij <b>Reverse proxy's</b>, anders lijkt elk verzoek van de server zelf te komen en gelden de toegestane adressen niet.</p>
 <p>De appliance beantwoordt geen ICMP-timestampverzoeken, die zijn klok aan iedereen in het netwerk zouden verraden (een bevinding van netwerkscanners); hij gebruikt daarvoor een eigen kleine nftables-tabel en laat andere firewallregels ongemoeid.</p>
 <p>Buitengesloten? Op de server zelf (<code>localhost</code>) antwoordt de console altijd. Op de appliance heft item 5 van het setupmenu op het scherm aanmeldblokkades en deze beperkingen op.</p>
 

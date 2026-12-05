@@ -50,6 +50,15 @@
   <tr><td>Port 8443 samo za agente</td><td>Web konzola je tada samo na web portu sa pouzdanim sertifikatom (<a href="/docs/install">Podešavanja → Sertifikat</a>, obično 443), pa firewall može da otvori 8443 svima, a 443 samo vašim adresama. Dostupno kada web port radi; menja se sa web porta, ne sa 8443.</td></tr>
 </table>
 <p>Tipičan firewall za javnu konzolu: 8443 otvoren svima (agenti), 443 samo sa vaših adresa, 80 otvoren svima samo ako koristite Let's Encrypt HTTP proveru (Let's Encrypt proverava sa svojih servera; port odgovara samo na proveru i preusmerava na HTTPS), inače zatvoren uz DNS proveru; SSH samo sa vaših adresa ili isključen; sve ostalo zatvoreno.</p>
+<h3 id="agent-port-internet">Preporuka: prema internetu otvoren samo port 8443</h3>
+<p>Ako agenti van vaše mreže moraju da dođu do konzole, bezbedno je prema internetu otvoriti samo port 8443 kada se podesi ovako (testirali smo to sa napadačem koji dolazi samo do tog porta):</p>
+<ol>
+  <li>Podesite web port sa pouzdanim sertifikatom (<a href="/docs/install">Podešavanja → Sertifikat</a>) i uključite <b>Port 8443 samo za agente</b>. Port 8443 tada ne pokazuje ništa od konzole: svaka stranica, prijava, REST API (čak i sa važećim tokenom) i preuzimanje instalera agenta odgovaraju „nije pronađeno”, pa nema gde da se pogađaju lozinke. Agenti se i dalje registruju, prave backup i vraćaju podatke preko njega.</li>
+  <li>Web port ne otvarajte prema internetu, ili ga pomoću <b>Dozvoljene adrese</b> ograničite na adrese administratora ili VPN.</li>
+  <li>Kodovi za registraciju su jedini ulaz na 8443: dajte ih samo onima koji instaliraju agente i kliknite <b>Opozovi sve kodove za upis</b> na stranici <a href="/agents">Agenti</a> kada se mašine registruju (registrovani agenti rade dalje; kodovi i inače ističu posle 7 dana).</li>
+  <li>Za administratore zahtevajte prijavu u dva koraka.</li>
+</ol>
+<p>U ovom režimu instaleri agenata se preuzimaju sa stranice <a href="/agents">Agenti</a> na web portu, ne sa 8443; instalacija iz konzole (Instaliraj na mašinu odavde) i dalje radi. Ako reverse proxy radi na istoj mašini kao konzola, unesite ga pod <b>Reverse proxy serveri</b>, inače svaki zahtev izgleda kao da dolazi sa samog servera i dozvoljene adrese se ne primenjuju.</p>
 <p>Appliance ne odgovara na ICMP timestamp zahteve, koji bi svakome u mreži otkrili njegov sat (nalaz mrežnih skenera); koristi svoju malu nftables tabelu i ne dira ostala firewall pravila.</p>
 <p>Zaključani ste? Na samom serveru (<code>localhost</code>) konzola uvek odgovara. Na appliance-u, stavka 5 menija za podešavanje na njegovom ekranu skida blokade prijave i ova ograničenja.</p>
 

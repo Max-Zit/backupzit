@@ -50,6 +50,15 @@
   <tr><td>Port 8443 tylko dla agentów</td><td>Konsola WWW jest wtedy dostępna tylko na porcie WWW z zaufanym certyfikatem (<a href="/docs/install">Ustawienia → Certyfikat</a>, zwykle 443), więc zapora może otworzyć 8443 dla wszystkich, a 443 tylko dla Twoich adresów. Dostępne, gdy port WWW działa; zmieniaj to z portu WWW, nie z 8443.</td></tr>
 </table>
 <p>Typowa zapora dla publicznej konsoli: 8443 otwarty dla wszystkich (agenci), 443 tylko z Twoich adresów, 80 otwarty dla wszystkich tylko wtedy, gdy używasz sprawdzenia HTTP Let's Encrypt (Let's Encrypt sprawdza go ze swoich serwerów; port odpowiada tylko na sprawdzenie i przekierowuje na HTTPS), w przeciwnym razie zamknięty, a używane jest sprawdzenie DNS; SSH tylko z Twoich adresów lub wyłączone; wszystko inne zamknięte.</p>
+<h3 id="agent-port-internet">Zalecenie: do internetu otwarty tylko port 8443</h3>
+<p>Jeśli agenci spoza Twojej sieci muszą łączyć się z konsolą, otwarcie do internetu tylko portu 8443 jest bezpieczne, gdy ustawisz to tak (przetestowaliśmy to z atakującym, który ma dostęp tylko do tego portu):</p>
+<ol>
+  <li>Skonfiguruj port WWW z zaufanym certyfikatem (<a href="/docs/install">Ustawienia → Certyfikat</a>) i włącz <b>Port 8443 tylko dla agentów</b>. Port 8443 nie pokazuje wtedy nic z konsoli: każda strona, logowanie, REST API (nawet z ważnym tokenem) i pobieranie instalatorów agenta odpowiadają „nie znaleziono”, więc nie ma gdzie zgadywać haseł. Agenci nadal się przez niego rejestrują, wykonują kopie i przywracają dane.</li>
+  <li>Nie otwieraj portu WWW do internetu albo ogranicz go za pomocą <b>Dozwolone adresy</b> do adresów administratorów lub VPN.</li>
+  <li>Kody rejestracji to jedyne wejście przez 8443: dawaj je tylko osobom, które instalują agentów, a po zarejestrowaniu maszyn kliknij <b>Odwołaj wszystkie kody rejestracji</b> na stronie <a href="/agents">Agenci</a> (zarejestrowani agenci działają dalej; kody i tak wygasają po 7 dniach).</li>
+  <li>Wymagaj od administratorów logowania dwuskładnikowego.</li>
+</ol>
+<p>W tym trybie instalatory agenta pobiera się ze strony <a href="/agents">Agenci</a> na porcie WWW, nie przez 8443; instalacja z konsoli (Zainstaluj na maszynie stąd) nadal działa. Jeśli odwrotny serwer proxy działa na tej samej maszynie co konsola, wpisz go w <b>Odwrotne serwery proxy</b>, inaczej każde żądanie wygląda, jakby pochodziło z samego serwera, i dozwolone adresy nie działają.</p>
 <p>Appliance nie odpowiada na żądania ICMP timestamp, które zdradzałyby jego zegar każdemu w sieci (wynik skanerów sieci); używa do tego własnej małej tabeli nftables i nie zmienia innych reguł zapory.</p>
 <p>Odcięty dostęp? Na samym serwerze (<code>localhost</code>) konsola zawsze odpowiada. Na urządzeniu (appliance) pozycja 5 menu konfiguracji na jego ekranie zdejmuje blokady logowania i te ograniczenia.</p>
 

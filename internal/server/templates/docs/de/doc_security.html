@@ -50,6 +50,15 @@
   <tr><td>Port 8443 nur für Agenten</td><td>Die Webkonsole ist dann nur auf dem Webport mit dem vertrauenswürdigen Zertifikat erreichbar (<a href="/docs/install">Einstellungen → Zertifikat</a>, meist 443), sodass eine Firewall 8443 für alle und 443 nur für Ihre Adressen öffnen kann. Verfügbar, sobald der Webport läuft; ändern Sie es über den Webport, nicht über 8443.</td></tr>
 </table>
 <p>Eine typische Firewall für eine öffentliche Konsole: 8443 offen für alle (Agenten), 443 nur von Ihren Adressen, 80 nur dann offen für alle, wenn Sie die Let's-Encrypt-HTTP-Prüfung verwenden (Let's Encrypt prüft von seinen eigenen Servern aus; der Port beantwortet nur die Prüfung und leitet auf HTTPS um), sonst geschlossen und die DNS-Prüfung verwendet; SSH nur von Ihren Adressen oder aus; alles andere geschlossen.</p>
+<h3 id="agent-port-internet">Empfehlung: nur Port 8443 zum Internet offen</h3>
+<p>Wenn Agenten außerhalb Ihres Netzwerks die Konsole erreichen müssen, ist es sicher, nur Port 8443 zum Internet zu öffnen, wenn Sie es so einrichten (wir haben es mit einem Angreifer getestet, der nur diesen Port erreicht):</p>
+<ol>
+  <li>Richten Sie den Web-Port mit einem vertrauenswürdigen Zertifikat ein (<a href="/docs/install">Einstellungen → Zertifikat</a>) und schalten Sie <b>Port 8443 nur für Agenten</b> ein. Port 8443 zeigt dann nichts von der Konsole: jede Seite, die Anmeldung, die REST-API (auch mit gültigem Token) und die Downloads der Agent-Installer antworten mit „nicht gefunden“, es gibt also nichts, wo Passwörter erraten werden könnten. Agenten registrieren sich, sichern und stellen weiterhin darüber wieder her.</li>
+  <li>Öffnen Sie den Web-Port nicht zum Internet, oder beschränken Sie ihn mit <b>Erlaubte Adressen</b> auf die Adressen Ihrer Administratoren oder ein VPN.</li>
+  <li>Registrierungscodes sind der einzige Zugang über 8443: Geben Sie sie nur den Personen, die Agenten installieren, und klicken Sie auf der Seite <a href="/agents">Agenten</a> auf <b>Alle Registrierungscodes widerrufen</b>, sobald die Rechner registriert sind (registrierte Agenten arbeiten weiter; Codes laufen außerdem nach 7 Tagen ab).</li>
+  <li>Verlangen Sie die Zwei-Faktor-Anmeldung für Administratoren.</li>
+</ol>
+<p>In diesem Modus werden die Agent-Installer von der Seite <a href="/agents">Agenten</a> auf dem Web-Port heruntergeladen, nicht über 8443; die Installation aus der Konsole (Von hier aus auf einem Rechner installieren) funktioniert weiterhin. Läuft ein Reverse-Proxy auf demselben Rechner wie die Konsole, tragen Sie ihn unter <b>Reverse-Proxys</b> ein, sonst sieht jede Anfrage so aus, als käme sie vom Server selbst, und die erlaubten Adressen greifen nicht.</p>
 <p>Die Appliance beantwortet keine ICMP-Timestamp-Anfragen, die jedem im Netzwerk ihre Uhrzeit verraten würden (ein Befund von Netzwerkscannern); sie verwendet dafür eine eigene kleine nftables-Tabelle und lässt andere Firewall-Regeln unverändert.</p>
 <p>Ausgesperrt? Auf dem Server selbst (<code>localhost</code>) antwortet die Konsole immer. Auf der Appliance hebt Punkt 5 des Setup-Menüs auf ihrem Bildschirm Anmeldesperren und diese Beschränkungen auf.</p>
 

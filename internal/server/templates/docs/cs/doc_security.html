@@ -50,6 +50,15 @@
   <tr><td>Port 8443 jen pro agenty</td><td>Webová konzole je pak dostupná jen na webovém portu s důvěryhodným certifikátem (<a href="/docs/install">Nastavení → Certifikát</a>, obvykle 443), takže firewall může otevřít 8443 všem a 443 jen vašim adresám. K dispozici, jakmile webový port běží; měňte to z webového portu, ne z 8443.</td></tr>
 </table>
 <p>Typický firewall pro veřejnou konzoli: 8443 otevřený všem (agenti), 443 jen z vašich adres, 80 otevřený všem jen tehdy, když používáte HTTP kontrolu Let's Encrypt (Let's Encrypt ji provádí ze svých serverů; port odpovídá jen na kontrolu a přesměrovává na HTTPS), jinak zavřený a s kontrolou DNS; SSH jen z vašich adres nebo vypnuté; vše ostatní zavřené.</p>
+<h3 id="agent-port-internet">Doporučení: do internetu otevřený jen port 8443</h3>
+<p>Pokud se ke konzoli musí dostat agenti mimo vaši síť, je bezpečné otevřít do internetu jen port 8443, když ho nastavíte takto (otestovali jsme to s útočníkem, který se dostane jen k tomuto portu):</p>
+<ol>
+  <li>Nastavte webový port s důvěryhodným certifikátem (<a href="/docs/install">Nastavení → Certifikát</a>) a zapněte <b>Port 8443 jen pro agenty</b>. Port 8443 pak z konzole neukáže nic: každá stránka, přihlášení, REST API (i s platným tokenem) i stahování instalátorů agenta odpovídají „nenalezeno“, takže není kde hádat hesla. Agenti se přes něj dál registrují, zálohují a obnovují.</li>
+  <li>Webový port do internetu neotevírejte, nebo ho pomocí <b>Povolené adresy</b> omezte na adresy svých správců nebo VPN.</li>
+  <li>Registrační kódy jsou jediný vstup přes 8443: dávejte je jen lidem, kteří instalují agenty, a jakmile jsou počítače zaregistrované, klikněte na stránce <a href="/agents">Agenti</a> na <b>Odvolat všechny kódy pro registraci</b> (zaregistrovaní agenti fungují dál; kódy navíc po 7 dnech vyprší).</li>
+  <li>U správců vyžadujte dvoufázové přihlášení.</li>
+</ol>
+<p>V tomto režimu se instalátory agentů stahují ze stránky <a href="/agents">Agenti</a> na webovém portu, ne přes 8443; instalace z konzole (Nainstalovat na počítač odsud) funguje dál. Pokud na stejném počítači jako konzole běží reverzní proxy, zadejte ji v části <b>Reverzní proxy</b>, jinak každý požadavek vypadá, jako by přišel ze samotného serveru, a povolené adresy se neuplatní.</p>
 <p>Appliance neodpovídá na požadavky ICMP timestamp, které by komukoli v síti prozradily jeho čas (nález síťových skenerů); používá k tomu vlastní malou tabulku nftables a ostatní pravidla firewallu nemění.</p>
 <p>Zablokovali jste se? Na samotném serveru (<code>localhost</code>) konzole odpovídá vždy. Na appliance položka 5 nastavovací nabídky na jeho obrazovce zruší blokace přihlášení a tato omezení.</p>
 

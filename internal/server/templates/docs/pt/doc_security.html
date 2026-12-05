@@ -50,6 +50,15 @@
   <tr><td>Porta 8443 só para agentes</td><td>O console web fica então só na porta web com o certificado confiável (<a href="/docs/install">Configurações → Certificado</a>, normalmente 443), de modo que um firewall pode abrir a 8443 para todos e a 443 só para seus endereços. Disponível quando a porta web estiver ativa; altere-a pela porta web, não pela 8443.</td></tr>
 </table>
 <p>Um firewall típico para um console público: 8443 aberta para todos (agentes), 443 só a partir dos seus endereços, 80 aberta para todos só se você usar a verificação HTTP do Let's Encrypt (o Let's Encrypt a faz a partir dos próprios servidores; a porta só responde à verificação e redireciona para HTTPS), caso contrário fechada, usando a verificação por DNS; SSH só a partir dos seus endereços ou desligado; todo o resto fechado.</p>
+<h3 id="agent-port-internet">Recomendação: só a porta 8443 aberta para a internet</h3>
+<p>Se agentes fora da sua rede precisam alcançar o console, abrir só a porta 8443 para a internet é seguro quando você configura assim (testamos com um atacante que alcança só essa porta):</p>
+<ol>
+  <li>Configure a porta web com um certificado confiável (<a href="/docs/install">Configurações → Certificado</a>) e ative <b>Porta 8443 só para agentes</b>. A porta 8443 então não mostra nada do console: todas as páginas, o login, a API REST (mesmo com um token válido) e os downloads dos instaladores do agente respondem "não encontrado", então não há onde adivinhar senhas. Os agentes continuam se registrando, fazendo backup e restaurando por ela.</li>
+  <li>Não abra a porta web para a internet, ou limite-a com <b>Endereços permitidos</b> aos endereços dos seus administradores ou a uma VPN.</li>
+  <li>Os códigos de registro são a única entrada pela 8443: entregue-os só a quem instala agentes e, quando as máquinas estiverem registradas, clique em <b>Revogar todos os códigos de registro</b> na página <a href="/agents">Agentes</a> (agentes registrados continuam funcionando; os códigos também expiram após 7 dias).</li>
+  <li>Exija login em duas etapas para administradores.</li>
+</ol>
+<p>Nesse modo os instaladores do agente são baixados da página <a href="/agents">Agentes</a> na porta web, não pela 8443; a instalação a partir do console (Instalar em uma máquina a partir daqui) continua funcionando. Se um proxy reverso roda na mesma máquina do console, informe-o em <b>Proxies reversos</b>; caso contrário, cada solicitação parece vir do próprio servidor e os endereços permitidos não se aplicam.</p>
 <p>O appliance não responde a solicitações ICMP timestamp, que revelariam o relógio dele a qualquer um na rede (um achado de scanners de rede); ele usa para isso a própria pequena tabela nftables e não mexe nas outras regras de firewall.</p>
 <p>Ficou trancado do lado de fora? No próprio servidor (<code>localhost</code>) o console sempre responde. No appliance, o item 5 do menu de configuração na tela dele remove bloqueios de login e essas restrições.</p>
 

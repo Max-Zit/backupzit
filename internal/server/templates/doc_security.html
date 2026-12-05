@@ -50,6 +50,15 @@
   <tr><td>Port 8443 serves agents only</td><td>The web console is then only on the web port with the trusted certificate (<a href="/docs/install">Settings → Certificate</a>, usually 443), so a firewall can open 8443 to everyone and 443 only to your addresses. Available once the web port is running; change it from the web port, not from 8443.</td></tr>
 </table>
 <p>A typical firewall for a public console: 8443 open to everyone (agents), 443 only from your addresses, 80 open to everyone only if you use the Let's Encrypt HTTP check (Let's Encrypt checks it from its own servers; the port only answers the check and redirects to HTTPS), otherwise closed and the DNS check used; SSH only from your addresses or off; everything else closed.</p>
+<h3 id="agent-port-internet">Recommended: only port 8443 open to the internet</h3>
+<p>If agents outside your network must reach the console, opening only port 8443 to the internet is safe when you set it up like this (we tested it with an attacker who reaches only that port):</p>
+<ol>
+  <li>Set up the web port with a trusted certificate (<a href="/docs/install">Settings → Certificate</a>) and turn on <b>Port 8443 serves agents only</b>. Port 8443 then shows nothing of the console: every page, the sign-in, the REST API (even with a valid token) and the agent installer downloads answer "not found", so there is nothing to guess passwords on. Agents keep enrolling, backing up and restoring through it.</li>
+  <li>Do not open the web port to the internet, or limit it with <b>Allowed addresses</b> to your administrators' addresses or a VPN.</li>
+  <li>Enrollment codes are the only way in on 8443: give them only to the people who install agents, and click <b>Revoke all enrollment codes</b> on the <a href="/agents">Agents</a> page once the machines are enrolled (enrolled agents keep working; codes also expire after 7 days).</li>
+  <li>Require two-factor sign-in for administrators.</li>
+</ol>
+<p>In this mode the agent installers are downloaded from the <a href="/agents">Agents</a> page on the web port, not from 8443; installing from the console (Install on a machine from here) still works. If a reverse proxy runs on the same machine as the console, enter it under <b>Reverse proxies</b>, otherwise every request looks like it comes from the server itself and the allowed addresses do not apply.</p>
 <p>The appliance does not answer ICMP timestamp requests, which would tell its clock to anyone on the network (a finding of network scanners); it uses its own small nftables table and leaves other firewall rules alone.</p>
 <p>Locked out? On the server itself (<code>localhost</code>) the console always answers. On the appliance, item 5 of the setup menu on its screen lifts sign-in blocks and these limits.</p>
 
