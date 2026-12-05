@@ -284,7 +284,7 @@ Open `https://<host>:8443` and sign in as `admin`. To update: `docker compose pu
 
 ### 6. TrueNAS SCALE
 
-BackupZit is in the TrueNAS community app catalog: *Apps → Discover Apps*, search for **BackupZit** and install it. Set a database password and the password of the user `admin`; the app brings its own PostgreSQL and keeps the console's data and the database in the app's storage. The console listens on port **30646**, and agents connect to the same port (changeable under *Network Configuration* of the app). Set *Public URL* to the address agents use, e.g. `https://truenas.example.com:30646`. Then open `https://<TrueNAS address>:30646` and sign in as `admin`. Updates come through TrueNAS (*Apps → Update*).
+BackupZit is in the TrueNAS community app catalog: *Apps → Discover Apps*, search for **BackupZit** and install it. Set a database password and the password of the user `admin`; the app brings its own PostgreSQL and keeps the console's data and the database in the app's storage. The console listens on port **30648**, and agents connect to the same port (changeable under *Network Configuration* of the app). Set *Public URL* to the address agents use, e.g. `https://truenas.example.com:30648`. Then open `https://<TrueNAS address>:30648` and sign in as `admin`. Updates come through TrueNAS (*Apps → Update*).
 
 ## First steps
 
