@@ -5,6 +5,7 @@ package agent
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -58,6 +59,10 @@ func mountNAS(ctx context.Context, s nasShare, cred *api.NASShare, writable bool
 		} else {
 			// Credentials go through a file only root can read, not the
 			// command line.
+			// One value per line in that file (0.70 review A4).
+			if strings.ContainsAny(cred.User+cred.Password+cred.Domain, "\r\n") {
+				return "", nil, errors.New("the share's user name, domain or password contains a line break")
+			}
 			f, err := os.CreateTemp("", "bz-nas-*.cred")
 			if err != nil {
 				return "", nil, err

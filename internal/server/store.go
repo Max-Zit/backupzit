@@ -621,6 +621,11 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 		if j.Options.NASUser == "" {
 			j.Options.NASDomain, j.Options.NASPassword = "", ""
 		}
+		// The agent writes them into a credentials file, one per line (0.70
+		// review A4).
+		if strings.ContainsAny(j.Options.NASUser+j.Options.NASDomain, "\r\n") || (!strings.HasPrefix(j.Options.NASPassword, secretPrefix) && strings.ContainsAny(j.Options.NASPassword, "\r\n")) {
+			return errors.New("the share's user name, domain and password cannot contain line breaks")
+		}
 		if p := j.Options.NASPassword; p != "" && !strings.HasPrefix(p, secretPrefix) {
 			j.Options.NASPassword = s.seal(ctxNASPassword, p)
 		}
