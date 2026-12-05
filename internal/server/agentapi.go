@@ -34,8 +34,11 @@ func writeAPIError(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, api.Error{Error: msg})
 }
 
-func readJSON(r *http.Request, v any) error {
-	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 4<<20))
+func readJSON(r *http.Request, v any) error { return readJSONMax(r, v, 4<<20) }
+
+// readJSONMax reads a JSON request body of at most max bytes.
+func readJSONMax(r *http.Request, v any, max int64) error {
+	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, max))
 	if err != nil {
 		return err
 	}
@@ -89,10 +92,14 @@ func agentFrom(r *http.Request) Agent { return r.Context().Value(agentKey).(Agen
 
 func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	var req api.EnrollRequest
-	if err := readJSON(r, &req); err != nil {
+	// Anyone may call it, before the token is checked: a small request
+	// only, and the fields clipped before the log and the audit chain get
+	// them (0.70 review P3).
+	if err := readJSONMax(r, &req, 64<<10); err != nil {
 		writeAPIError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
+	req.Hostname, req.OS, req.Arch, req.Version = clip(req.Hostname, 255), clip(req.OS, 255), clip(req.Arch, 32), clip(req.Version, 64)
 	resp, err := s.store.EnrollAgent(r.Context(), req)
 	if err != nil {
 		writeAPIError(w, http.StatusForbidden, err.Error())
