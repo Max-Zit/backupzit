@@ -255,6 +255,11 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 		return nil, errors.New("prune: snapshots to leave out are for a dry run only; remove them first")
 	}
 	st := &PruneStats{}
+	// Only what this prune writes is protected from its own deletions below;
+	// packs this value stored for earlier backups may be garbage by now.
+	r.indexMu.Lock()
+	r.wrote = nil
+	r.indexMu.Unlock()
 
 	say("reading the backups")
 	start := time.Now()
@@ -453,6 +458,7 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 		close(results)
 	}()
 	handled := map[ID]bool{}
+	repacked := map[BlobHandle]bool{} // blobs copied into new packs
 	stopped, inARow, step := false, 0, max(len(repack)/10, 1)
 	skip := func(p ID, err error) {
 		pi := packs[p]
@@ -484,6 +490,7 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 			if err := r.addStoredBlob(ctx, b.Type, b.ID, f.data[i], b.Raw); err != nil {
 				return nil, err
 			}
+			repacked[BlobHandle{Type: b.Type, ID: b.ID}] = true
 			st.BlobsRepacked++
 			st.BytesRemaining += uint64(b.Length)
 		}
@@ -507,6 +514,33 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 		say("%d packs could not be read and stay as they are: %s", st.PacksSkipped, st.SkipReason)
 	}
 
+	// Everything backups use that the old index lists must be in the new one
+	// (kept packs plus repacked blobs): otherwise deleting the old index files
+	// and packs below would lose it. This is checked before anything is
+	// written or deleted, so a bug in the steps above ends in an error and
+	// not in lost data.
+	inNew := map[BlobHandle]bool{}
+	for _, kp := range keep {
+		for _, b := range kp.Blobs {
+			inNew[BlobHandle{Type: b.Type, ID: b.ID}] = true
+		}
+	}
+	for h := range repacked {
+		inNew[h] = true
+	}
+	missing := 0
+	for h := range used {
+		if inNew[h] {
+			continue
+		}
+		if l, ok := r.idx.Lookup(h); ok && !gone[l.Pack] {
+			missing++
+		}
+	}
+	if missing > 0 {
+		return nil, fmt.Errorf("prune stopped before deleting anything: %d blocks that backups use would not be in the new index (this is a bug; run a data check and report it)", missing)
+	}
+
 	// Write the new index: kept packs plus the repacked ones (Flush writes
 	// those), then drop the old index files and the obsolete packs.
 	if err := r.Flush(ctx); err != nil {
@@ -528,7 +562,9 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 		written[n] = true
 	}
 	for _, n := range oldIndexes {
-		if written[n] {
+		// Also the index files Flush wrote above: with the same content as an
+		// old file they have the same name.
+		if written[n] || r.wroteObject(n) {
 			continue
 		}
 		if err := r.be.Remove(ctx, n); err != nil && !errors.Is(err, backend.ErrNotFound) {
@@ -537,12 +573,20 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	}
 	say("deleting %d packs", len(deletePacks))
 	for _, p := range deletePacks {
+		// A pack this prune wrote is in its new index. It can also be on the
+		// list: an interrupted prune left the same pack (packs are named by
+		// their content, and an unencrypted one is the same bytes every time)
+		// without an index entry, so it counted as garbage until the repack
+		// wrote it again.
+		if r.wroteObject(packName(p)) {
+			continue
+		}
 		if err := r.be.Remove(ctx, packName(p)); err != nil && !errors.Is(err, backend.ErrNotFound) {
 			return nil, fmt.Errorf("remove pack %s: %w", p.Short(), err)
 		}
 		st.PacksDeleted++
 	}
-	st.PacksDeleted -= st.PacksRepacked // reported separately
+	st.PacksDeleted = max(st.PacksDeleted-st.PacksRepacked, 0) // reported separately
 
 	// Reload the in-memory index from what is now on disk.
 	r.mu.Lock()
