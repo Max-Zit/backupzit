@@ -5,42 +5,49 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
 )
 
-// agentStatus summarises an agent's jobs for its tray app.
+// trayRunKinds are the runs that count as a job's backups for the tray
+// app (a restore or a check is not what "last backup" means).
+const trayRunKinds = `'backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log'`
+
+// agentStatus summarises an agent's jobs for its tray app. One query reads
+// the agent's jobs with the last finished run and the running state of each:
+// it used to load every job of the console and ask once more for each job of
+// the agent.
 func (s *Server) agentStatus(ctx context.Context, agentID int64) (*api.AgentStatus, error) {
-	jobs, err := s.store.ListJobs(ctx)
+	rows, err := s.store.db.Query(ctx, `SELECT j.id, j.name, j.kind, j.enabled, j.schedule,
+			COALESCE(l.status, ''), l.finished_at, COALESCE(l.message, ''),
+			EXISTS (SELECT 1 FROM runs WHERE job_id=j.id AND kind IN (`+trayRunKinds+`) AND status IN ('queued','running'))
+		FROM jobs j
+		LEFT JOIN LATERAL (SELECT status, finished_at, message FROM runs WHERE job_id=j.id
+			AND kind IN (`+trayRunKinds+`) AND status NOT IN ('queued','running')
+			ORDER BY queued_at DESC LIMIT 1) l ON true
+		WHERE j.agent_id=$1
+		ORDER BY j.name`, agentID)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	st := &api.AgentStatus{Jobs: []api.JobStatus{}, ConsoleURL: s.ConsoleURL()}
-	for _, j := range jobs {
-		if j.AgentID != agentID {
-			continue
+	for rows.Next() {
+		var j Job
+		var js api.JobStatus
+		if err := rows.Scan(&j.ID, &j.Name, &j.Kind, &j.Enabled, &j.Schedule,
+			&js.LastStatus, &js.LastFinished, &js.LastMessage, &js.Running); err != nil {
+			return nil, err
 		}
-		js := api.JobStatus{ID: j.ID, Name: j.Name, Kind: j.Kind, Enabled: j.Enabled, Schedule: DescribeSchedule(j.Schedule)}
+		js.ID, js.Name, js.Kind, js.Enabled, js.Schedule = j.ID, j.Name, j.Kind, j.Enabled, DescribeSchedule(j.Schedule)
 		if j.Enabled {
 			if t := NextRun(j.Schedule, s.clock()); !t.IsZero() {
 				js.NextRun = &t
 			}
 		}
-		// The last finished run (the job's summary would show a running one).
-		var status, msg string
-		var finished *time.Time
-		var active bool
-		_ = s.store.db.QueryRow(ctx, `SELECT COALESCE(l.status, ''), l.finished_at, COALESCE(l.message, ''),
-			EXISTS (SELECT 1 FROM runs WHERE job_id=$1 AND kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log') AND status IN ('queued','running'))
-			FROM (SELECT 1) one LEFT JOIN LATERAL (SELECT status, finished_at, message FROM runs WHERE job_id=$1
-				AND kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log') AND status NOT IN ('queued','running')
-				ORDER BY queued_at DESC LIMIT 1) l ON true`,
-			j.ID).Scan(&status, &finished, &msg, &active)
-		js.LastStatus, js.LastFinished, js.LastMessage, js.Running = status, finished, msg, active
 		st.Jobs = append(st.Jobs, js)
 	}
-	return st, nil
+	return st, rows.Err()
 }
 
 // handleAgentJobRun serves POST /api/agent/jobs/{id}/run: "Back up now"

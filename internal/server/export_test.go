@@ -166,3 +166,14 @@ func (rep *Report) ReportTextForTest() string { return rep.Text(languages[0], "h
 func (rep *Report) ReportPDFForTest() ([]byte, error) {
 	return rep.PDF(languages[0], "https://console")
 }
+
+// AgentStatusForTest is what the tray app gets for an agent (benchmarks).
+func (s *Server) AgentStatusForTest(ctx context.Context, agentID int64) (*api.AgentStatus, error) {
+	return s.agentStatus(ctx, agentID)
+}
+
+// CoverageLastForTest runs the overview's "newest run of every job" query (benchmarks).
+func (s *Store) CoverageLastForTest(ctx context.Context) (int, error) {
+	l, err := s.coverageLast(ctx)
+	return len(l), err
+}
