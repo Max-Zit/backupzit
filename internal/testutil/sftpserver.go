@@ -178,7 +178,11 @@ func (s *SFTPServer) serve(nc net.Conn, cfg *ssh.ServerConfig) {
 				ok := req.Type == "subsystem" && len(req.Payload) > 4 && string(req.Payload[4:]) == "sftp"
 				_ = req.Reply(ok, nil)
 				if ok {
-					srv := sftp.NewRequestServer(ch, s.handlers)
+					h := s.handlers
+					if s.legacy.Load() {
+						h.FileCmd = legacyCmd{h.FileCmd}
+					}
+					srv := sftp.NewRequestServer(ch, h)
 					if err := srv.Serve(); err != nil && err != io.EOF {
 						_ = err
 					}
