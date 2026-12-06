@@ -34,6 +34,11 @@ const maxPackHeader = 64 << 20
 // and block maps are the biggest blobs.
 const maxBlobRaw = 1 << 30
 
+// maxStoredBlob bounds the stored (compressed, encrypted) size of one blob: a
+// blob of maxBlobRaw that does not compress, plus the compressor's and the
+// cipher's overhead.
+const maxStoredBlob = maxBlobRaw + 1<<20
+
 type packBuilder struct {
 	buf   []byte
 	blobs []PackedBlob

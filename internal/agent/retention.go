@@ -84,11 +84,16 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 	for _, id := range run.KeepSnapshots {
 		keep[id] = true
 	}
+	// A run never removes its own backups. They are sorted by the host's
+	// clock: one set back would make the backup just made look like the
+	// oldest, and keep-last would remove it.
+	ownRun := fmt.Sprintf("run:%d", run.ID)
 	var filtered []*repo.Snapshot
 	for _, sn := range remove {
-		if !keep[sn.ID.String()] {
-			filtered = append(filtered, sn)
+		if keep[sn.ID.String()] || (run.ID != 0 && hasTag(sn, ownRun)) {
+			continue
 		}
+		filtered = append(filtered, sn)
 	}
 	remove = filtered
 	// A VM that failed in the newer runs keeps its newest good restore

@@ -206,7 +206,7 @@ func (l *Local) Save(_ context.Context, name string, data []byte) error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, p); err != nil {
+	if err := renameDurable(tmp, p); err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}

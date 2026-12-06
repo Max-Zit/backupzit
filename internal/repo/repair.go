@@ -247,6 +247,12 @@ func (r *Repository) DropDamagedPacks(ctx context.Context, packs []ID) (*RepairR
 		}
 	}
 
+	// Nothing is rewritten or deleted once the exclusive lock was lost: a
+	// backup may have started meanwhile, and the index files about to go
+	// list packs it writes to (as in Prune).
+	if err := r.lockErr(); err != nil {
+		return nil, err
+	}
 	// New index without the dropped packs, then the old index files go.
 	list := make([]indexPack, 0, len(keep))
 	for p, blobs := range keep {
