@@ -43,6 +43,8 @@ type PruneStats struct {
 	BlobsRepacked  int    `json:"blobs_repacked"`
 	BytesFreed     uint64 `json:"bytes_freed"`
 	BytesRemaining uint64 `json:"bytes_remaining"`
+	// TempRemoved leftover temporary files of cut-off uploads were removed.
+	TempRemoved int `json:"temp_removed,omitempty"`
 	// PacksUnindexed were in no index (a backup that stopped before writing
 	// one); their size is in BytesUnindexed and in BytesFreed.
 	PacksUnindexed int    `json:"packs_unindexed,omitempty"`
@@ -248,6 +250,26 @@ func (r *Repository) UsedBlobs(ctx context.Context) (map[BlobHandle]bool, int, e
 // consistent if prune is interrupted: new packs and the new index are
 // written before old index files and packs are deleted.
 func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats, error) {
+	st, err := r.prune(ctx, opts)
+	if err != nil || opts.DryRun || st == nil {
+		return st, err
+	}
+	// Under the exclusive lock no upload of a client that holds a lock is
+	// running; a temporary file older than a day is what a cut-off upload
+	// left behind. Best effort: a failure here does not fail the prune.
+	if n, err := backend.SweepTemp(ctx, r.be, tempFileAge); err != nil {
+		logLock("could not remove leftover temporary files", "location", r.be.Location(), "err", err)
+	} else {
+		st.TempRemoved = n
+	}
+	return st, nil
+}
+
+// tempFileAge is how old a temporary file of a cut-off upload must be before
+// prune removes it.
+const tempFileAge = 24 * time.Hour
+
+func (r *Repository) prune(ctx context.Context, opts PruneOptions) (*PruneStats, error) {
 	if opts.RepackUnusedRatio <= 0 {
 		opts.RepackUnusedRatio = 0.3
 	}
