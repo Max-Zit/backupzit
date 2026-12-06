@@ -1,0 +1,23 @@
+{
+  "time": "2026-12-05T21:53:58.9111606Z",
+  "hostname": "compat",
+  "username": "STEELSERIES\\EJ",
+  "paths": [
+    "C:\\Users\\EJ\\AppData\\Local\\Temp\\claude\\s\\558072398184\\scratchpad\\compat\\src-v0.60.0"
+  ],
+  "tree": "2755d9429736155adb7f812258a35571862b57891df79c12046f9bc859bce9e1",
+  "parent": "64bedb48ed4f5c2809c709dff1be871a4d8dc786f5ae6f517e696f9b4606a954",
+  "stats": {
+    "files": 9,
+    "dirs": 13,
+    "bytes": 122907,
+    "files_new": 1,
+    "files_changed": 8,
+    "files_unchanged": 0,
+    "bytes_read": 122907,
+    "bytes_added": 31966,
+    "bytes_stored": 5024,
+    "duration_ns": 40054700
+  },
+  "program_version": "dev"
+}

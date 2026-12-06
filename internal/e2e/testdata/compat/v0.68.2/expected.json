@@ -1,0 +1,82 @@
+{
+ "password": "compat-test-password",
+ "snapshots": {
+  "1": {
+   "deep/a/b/c/d/e/leaf.txt": {
+    "sha256": "26d0bac9f0c7a35b2f3322a0f4ad4517265f56b2c0f4b2ed7cb5cbd30c5868e2",
+    "size": 5
+   },
+   "dup/one.bin": {
+    "sha256": "14767c167ff3c3ae2c9413a591b48c2ed72b2fc844b8a6dbaf706e2819692279",
+    "size": 70000
+   },
+   "dup/two.bin": {
+    "sha256": "14767c167ff3c3ae2c9413a591b48c2ed72b2fc844b8a6dbaf706e2819692279",
+    "size": 70000
+   },
+   "empty.bin": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "size": 0
+   },
+   "random/a.bin": {
+    "sha256": "6a46891ee361cdbcc83a35ff11e8584b5bd668ccad502fed90a8d3564d667e6b",
+    "size": 20000
+   },
+   "random/b.bin": {
+    "sha256": "05c0d5e06736b970c2b1fd0e96553a48ba9f890f15218bd482e0055d7fca274a",
+    "size": 5000
+   },
+   "readme.txt": {
+    "sha256": "e62eeeb83b8f946400d59f4ef83723c1ef809d025e6f048bb17ee5e58d2448cc",
+    "size": 1280
+   },
+   "text/lorem.txt": {
+    "sha256": "de386ece895c4fff057eec3b66ff94cb2103fa44321793fbb7e3b8c3792372fb",
+    "size": 24300
+   },
+   "unicode/\u00fcn\u00ef/\u0107\u010d\u017e.txt": {
+    "sha256": "ba225c6d486104a405ae90992b63f664fa5696d5090a65916fc7bffe54b92f95",
+    "size": 500
+   }
+  },
+  "2": {
+   "added/new.txt": {
+    "sha256": "97ba6062abd419c26f2a2d0b3716600e5ebd82d5e6b198370fe1f943e3f5d2c3",
+    "size": 1800
+   },
+   "deep/a/b/c/d/e/leaf.txt": {
+    "sha256": "26d0bac9f0c7a35b2f3322a0f4ad4517265f56b2c0f4b2ed7cb5cbd30c5868e2",
+    "size": 5
+   },
+   "dup/one.bin": {
+    "sha256": "14767c167ff3c3ae2c9413a591b48c2ed72b2fc844b8a6dbaf706e2819692279",
+    "size": 70000
+   },
+   "empty.bin": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "size": 0
+   },
+   "random/a.bin": {
+    "sha256": "6a46891ee361cdbcc83a35ff11e8584b5bd668ccad502fed90a8d3564d667e6b",
+    "size": 20000
+   },
+   "random/b.bin": {
+    "sha256": "05c0d5e06736b970c2b1fd0e96553a48ba9f890f15218bd482e0055d7fca274a",
+    "size": 5000
+   },
+   "readme.txt": {
+    "sha256": "e62eeeb83b8f946400d59f4ef83723c1ef809d025e6f048bb17ee5e58d2448cc",
+    "size": 1280
+   },
+   "text/lorem.txt": {
+    "sha256": "2f1beb2196ae19bcbb303a49a59c21f9de1150a3b7070b2c5083e98b67cca749",
+    "size": 24322
+   },
+   "unicode/\u00fcn\u00ef/\u0107\u010d\u017e.txt": {
+    "sha256": "ba225c6d486104a405ae90992b63f664fa5696d5090a65916fc7bffe54b92f95",
+    "size": 500
+   }
+  }
+ },
+ "tag": "v0.68.2"
+}

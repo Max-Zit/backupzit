@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "id": "580f37ecc3a8d9f183997bcd420e36cb",
+  "created": "2026-12-05T21:53:59.0011941Z",
+  "pack_size": 16777216,
+  "encryption": "aes256-gcm"
+}

@@ -1,0 +1,9 @@
+{
+  "kdf": "argon2id",
+  "time": 3,
+  "memory_kib": 65536,
+  "threads": 4,
+  "salt": "NGznRXACT+FJIa0iLgnA87Ktmhph50tlEX9sTh0ch9s=",
+  "data": "embzxpJeHdSDodC0bK8A4HWp703GWG9tDgixEQeiM3vRhgXTrrTo1kwWgMxaZDvaydbKwEiBdse5zPPDyLEQTy5m4KZjsP0OOvRth+LSBdzyo0x1d7okLCHpLo4YrsrJHqsI30HRXMxKMSYAIFbID2dasvskPu5K",
+  "created": "2026-12-05T21:54:00.331799Z"
+}

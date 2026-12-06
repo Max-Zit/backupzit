@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# Repositories written by released versions: bytes must stay as they are.
+internal/e2e/testdata/compat/** -text

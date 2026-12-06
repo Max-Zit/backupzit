@@ -201,6 +201,36 @@ jobs:
             exit 1
           fi
 
+  coverage:
+    name: Test coverage (Linux, informational)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # No gate: the number is there to see where tests are missing. The
+      # console package (embedded PostgreSQL, about 36 minutes) is left out.
+      - name: Tests with a coverage profile
+        run: go test -count=1 -timeout 25m -coverprofile=coverage.out $(go list ./... | grep -v '/internal/server$')
+      - name: Coverage per package
+        run: |
+          go tool cover -func=coverage.out | tail -n 1
+          {
+            echo "### Coverage (all packages except internal/server)"
+            echo
+            echo '```'
+            go tool cover -func=coverage.out | tail -n 1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-profile
+          path: coverage.out
+          if-no-files-found: error
+          retention-days: 30
+
   race:
     name: Race detector (Linux)
     runs-on: ubuntu-latest
@@ -287,7 +317,7 @@ jobs:
         run: |
           set -e
           for t in api:FuzzDecodeEnrollCode repo:FuzzParsePackHeader repo:FuzzDecodeIndexFile repo:FuzzParseID \
-                   repo:FuzzDecodeBlob vmware:FuzzParseVMX vmware:FuzzParseDSPath update:FuzzVerify update:FuzzNewer \
+                   repo:FuzzDecodeBlob repo:FuzzLockFile repo:FuzzLoadTree repo:FuzzOpenKeyFile sysbackup:FuzzLsblkNum vmware:FuzzParseVMX vmware:FuzzParseDSPath update:FuzzVerify update:FuzzNewer \
                    fsutil:FuzzParseSnapshotPath netcfg:FuzzParseNetworkFile vmfs:FuzzParseLVMConfig vmfs:FuzzVolumes vmfs:FuzzLZO1X vmfs:FuzzBtrfsBlock \
                    hardened:FuzzValidName hardened:FuzzParseKeyLine server:FuzzParseSchedule server:FuzzLocalPath server:FuzzParseSSOState \
                    server:FuzzParseMFAToken server:FuzzParseIdPMetadata server:FuzzParseKeyPair \
