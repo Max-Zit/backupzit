@@ -122,6 +122,12 @@ func TestStaleLockIgnored(t *testing.T) {
 	}
 	old := fmt.Sprintf(`{"time":%q,"exclusive":true,"hostname":"crashed","pid":1}`, time.Now().Add(-2*time.Hour).UTC().Format(time.RFC3339))
 	be.Save(ctx, "locks/0000000000000001", []byte(old))
+	// The storage saw nothing of the lock for two hours either: a lock is
+	// only dead when the storage's own time is old as well.
+	long := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(filepath.Join(be.Location(), "locks", "0000000000000001"), long, long); err != nil {
+		t.Fatal(err)
+	}
 	l, err := r.Lock(ctx, true, 0)
 	if err != nil {
 		t.Fatalf("stale lock blocked: %v", err)
