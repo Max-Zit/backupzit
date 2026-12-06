@@ -67,6 +67,8 @@ func TestRestoreImportsDeletedVM(t *testing.T) {
 			var importScript, newVM string
 			ps = func(_ context.Context, script string) ([]byte, error) {
 				switch {
+				case strings.HasSuffix(script, ").Count"):
+					return []byte("0"), nil // no VM has the new name yet
 				case strings.Contains(script, psVMInfo), strings.HasPrefix(script, "@(Get-VM | Where-Object Name -eq "):
 					return nil, nil // the VM was deleted
 				case script == `(Get-VMHost).VirtualHardDiskPath`:
