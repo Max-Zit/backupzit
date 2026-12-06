@@ -71,6 +71,12 @@ func (s *Store) ApplySessionSettings(ctx context.Context, x SessionSettings) err
 }
 
 func (s *Server) handleSettingsSessions(w http.ResponseWriter, r *http.Request, user string) {
+	// Session length and the two-factor requirement: a stolen session could
+	// turn the requirement off or stretch every session (M-41).
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, "/settings/security", err)
+		return
+	}
 	life, err1 := strconv.Atoi(r.FormValue("lifetime_hours"))
 	idle, err2 := strconv.Atoi(r.FormValue("idle_minutes"))
 	x := SessionSettings{LifetimeHours: life, IdleMinutes: idle, Require2FA: r.FormValue("require_2fa")}

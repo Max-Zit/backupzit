@@ -108,6 +108,11 @@ func (s *Server) limitAccess(h http.Handler, main bool) http.Handler {
 
 func (s *Server) handleSettingsWebAccess(w http.ResponseWriter, r *http.Request, user string) {
 	const back = "/settings/security#web-access"
+	// Who may reach the console at all (M-41).
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
 	a := WebAccess{Allow: splitNetworks(r.FormValue("allow")), AgentPortOnly: r.FormValue("agent_port_only") == "on"}
 	if err := a.Validate(); err != nil {
 		redirectErr(w, r, back, err)

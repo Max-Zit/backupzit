@@ -1083,10 +1083,10 @@ func TestReportsCalendarDocs(t *testing.T) {
 	}
 
 	// Session settings
-	if resp, _ := do("POST", "/settings/sessions", url.Values{"lifetime_hours": {"0"}, "idle_minutes": {"5"}}); !strings.Contains(resp.Header.Get("Location"), "err=") {
+	if resp, _ := do("POST", "/settings/sessions", url.Values{"lifetime_hours": {"0"}, "idle_minutes": {"5"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(resp.Header.Get("Location"), "err=") {
 		t.Error("lifetime 0 accepted")
 	}
-	if resp, _ := do("POST", "/settings/sessions", url.Values{"lifetime_hours": {"2"}, "idle_minutes": {"15"}}); !strings.Contains(resp.Header.Get("Location"), "msg=") {
+	if resp, _ := do("POST", "/settings/sessions", url.Values{"lifetime_hours": {"2"}, "idle_minutes": {"15"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(resp.Header.Get("Location"), "msg=") {
 		t.Fatalf("save sessions: %s", resp.Header.Get("Location"))
 	}
 	if _, body := do("GET", "/settings/security", nil); !strings.Contains(body, `name="lifetime_hours" min="1" max="2160" value="2"`) {
@@ -1480,7 +1480,7 @@ func TestTwoFactor(t *testing.T) {
 	}
 
 	// Policy: required for administrators.
-	admin.do("POST", "/settings/sessions", url.Values{"lifetime_hours": {"12"}, "idle_minutes": {"0"}, "require_2fa": {"admins"}})
+	admin.do("POST", "/settings/sessions", url.Values{"lifetime_hours": {"12"}, "idle_minutes": {"0"}, "require_2fa": {"admins"}, "reauth_password": {"admin-pass-123"}})
 	if code, loc, _ := admin.do("GET", "/jobs", nil); code != http.StatusSeeOther || !strings.HasPrefix(loc, "/account/2fa") {
 		t.Errorf("admin without 2FA not sent to setup: %d %s", code, loc)
 	}
@@ -2475,11 +2475,11 @@ func TestBruteForceProtection(t *testing.T) {
 		t.Fatal("admin cannot sign in after unblock")
 	}
 	// Settings: trusted network, validation, page.
-	if _, loc, _ := admin.do("POST", "/settings/login-protection", url.Values{"max_attempts": {"2"}, "window_minutes": {"15"}, "block_minutes": {"30"}, "max_user_attempts": {"20"}}); !strings.Contains(loc, "err=") {
+	if _, loc, _ := admin.do("POST", "/settings/login-protection", url.Values{"max_attempts": {"2"}, "window_minutes": {"15"}, "block_minutes": {"30"}, "max_user_attempts": {"20"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "err=") {
 		t.Error("2 attempts accepted")
 	}
 	form := url.Values{"max_attempts": {"3"}, "window_minutes": {"10"}, "block_minutes": {"60"}, "max_user_attempts": {"30"},
-		"progressive": {"on"}, "trusted_networks": {"127.0.0.1\n10.0.0.0/8"}}
+		"progressive": {"on"}, "trusted_networks": {"127.0.0.1\n10.0.0.0/8"}, "reauth_password": {"admin-pass-123"}}
 	if _, loc, _ := admin.do("POST", "/settings/login-protection", form); !strings.Contains(loc, "msg=") {
 		t.Fatalf("save protection: %s", loc)
 	}

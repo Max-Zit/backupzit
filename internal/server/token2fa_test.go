@@ -20,7 +20,7 @@ func TestTokensNeedRequired2FA(t *testing.T) {
 	if code, _ := apiCall(t, e, old, "GET", "/api/v1/agents"); code != http.StatusOK {
 		t.Fatalf("token before the policy: %d", code)
 	}
-	if _, loc, _ := admin.do("POST", "/settings/sessions", url.Values{"lifetime_hours": {"12"}, "idle_minutes": {"0"}, "require_2fa": {"admins"}}); !strings.Contains(loc, "msg=") {
+	if _, loc, _ := admin.do("POST", "/settings/sessions", url.Values{"lifetime_hours": {"12"}, "idle_minutes": {"0"}, "require_2fa": {"admins"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("2FA policy: %s", loc)
 	}
 	code, body := apiCall(t, e, old, "GET", "/api/v1/agents")

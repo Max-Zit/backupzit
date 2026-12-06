@@ -365,6 +365,12 @@ func (s *Server) handleAuditVerify(w http.ResponseWriter, r *http.Request, user 
 
 func (s *Server) handleSettingsAuditSyslog(w http.ResponseWriter, r *http.Request, user string) {
 	const back = "/settings/security#audit-syslog"
+	// Where the off-site copy of the audit log goes, or that there is none: a
+	// stolen session could redirect or stop it before doing harm (M-41).
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
 	c := AuditSyslog{Address: strings.TrimSpace(r.FormValue("address")), Protocol: r.FormValue("protocol")}
 	if c.Address == "" {
 		c.Protocol = ""
