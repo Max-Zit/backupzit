@@ -174,6 +174,19 @@ func Init(ctx context.Context, be backend.Backend, opts ...Option) (*Repository,
 	} else if !errors.Is(err, backend.ErrNotFound) {
 		return nil, err
 	}
+	// A repository whose config is lost or unreadable still holds data: a new
+	// config would add a new master key and chunker polynomial next to it, and
+	// later opens could not read half of it (keys/ is left out: a failed Init
+	// leaves only that, and may be repeated).
+	for _, dir := range []string{"data", "index", "snapshots"} {
+		names, err := be.List(ctx, dir)
+		if err != nil && !errors.Is(err, backend.ErrNotFound) {
+			return nil, fmt.Errorf("check %s before creating a repository: %w", dir, err)
+		}
+		if len(names) > 0 {
+			return nil, fmt.Errorf("%s has no config file but holds %s/ data of an existing repository: not creating a new one over it (restore the config file, or use an empty location)", be.Location(), dir)
+		}
+	}
 	pol, err := chunker.RandomPolynomial()
 	if err != nil {
 		return nil, err
