@@ -155,8 +155,8 @@ func TestUploadsIndexedInOrder(t *testing.T) {
 			if r.Index().Has(BlobHandle{Type: DataBlob, ID: ids[4]}) {
 				t.Error("a pack filled after the failed one was indexed")
 			}
-		} else if err != nil || len(r.Index().packs) != 3 || len(r.unindexed) != 0 {
-			t.Fatalf("Flush: %v, %d packs indexed, %d not in an index file", err, len(r.Index().packs), len(r.unindexed))
+		} else if err != nil || len(r.Index().Packs()) != 3 || len(r.unindexed) != 0 {
+			t.Fatalf("Flush: %v, %d packs indexed, %d not in an index file", err, len(r.Index().Packs()), len(r.unindexed))
 		}
 		r.Close()
 	}

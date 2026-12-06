@@ -97,9 +97,7 @@ func TestLoadBlobRefusesAnImplausibleLength(t *testing.T) {
 		t.Fatal("setup: blob not indexed")
 	}
 	loc.Length = 0xFFFFFFF0
-	r.idx.mu.Lock()
-	r.idx.blobs[h] = loc
-	r.idx.mu.Unlock()
+	r.idx.setLocation(h, loc)
 	spy.biggest = 0
 	_, err = r.LoadBlob(ctx, DataBlob, ids[0])
 	if err == nil || !strings.Contains(err.Error(), "more than any blob") {

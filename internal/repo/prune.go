@@ -218,7 +218,7 @@ func (x *Index) Each(fn func(h BlobHandle, l Location)) {
 	x.mu.RLock()
 	defer x.mu.RUnlock()
 	for h, l := range x.blobs {
-		fn(h, l)
+		fn(h, x.location(l))
 	}
 }
 

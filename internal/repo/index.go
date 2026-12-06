@@ -23,11 +23,23 @@ type indexPack struct {
 	Blobs []PackedBlob `json:"blobs"`
 }
 
+// slot is a Location in the index: the pack is a number into packIDs, not
+// its 32-byte ID, so an entry takes 16 bytes of value instead of 44. A
+// repository of a few million blobs keeps that map in memory for every
+// backup, restore and check.
+type slot struct {
+	pack   uint32
+	Offset uint32
+	Length uint32
+	Raw    uint32
+}
+
 // Index maps blobs to their location. It is safe for concurrent use.
 type Index struct {
-	mu    sync.RWMutex
-	blobs map[BlobHandle]Location
-	packs map[ID]struct{}
+	mu      sync.RWMutex
+	blobs   map[BlobHandle]slot
+	packNo  map[ID]uint32 // every pack the index knows, with its number
+	packIDs []ID          // number -> pack
 	// recovered are packs that came from their own headers because an index
 	// file was damaged. Their blobs can be read, but are not reused by new
 	// backups (see Reusable) until RebuildIndex has verified the pack.
@@ -35,7 +47,7 @@ type Index struct {
 }
 
 func newIndex() *Index {
-	return &Index{blobs: map[BlobHandle]Location{}, packs: map[ID]struct{}{}, recovered: map[ID]struct{}{}}
+	return &Index{blobs: map[BlobHandle]slot{}, packNo: map[ID]uint32{}, recovered: map[ID]struct{}{}}
 }
 
 // addRecoveredPack is addPack for a pack read from its header.
@@ -69,28 +81,53 @@ func (x *Index) Reusable(h BlobHandle) bool {
 	if !ok {
 		return false
 	}
-	_, rec := x.recovered[l.Pack]
+	_, rec := x.recovered[x.packIDs[l.pack]]
 	return !rec
 }
 
 func (x *Index) addPack(pack ID, blobs []PackedBlob) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	x.packs[pack] = struct{}{}
+	no := x.numberOf(pack)
+	_, newRec := x.recovered[pack]
 	for _, b := range blobs {
 		h := BlobHandle{Type: b.Type, ID: b.ID}
 		if old, ok := x.blobs[h]; ok {
 			// Duplicate copy in another pack; first one wins, except that a
 			// copy in a recovered (unverified) pack gives way to a copy in
 			// a pack the index lists: a backup that stored the data again.
-			_, oldRec := x.recovered[old.Pack]
-			_, newRec := x.recovered[pack]
+			_, oldRec := x.recovered[x.packIDs[old.pack]]
 			if !oldRec || newRec {
 				continue
 			}
 		}
-		x.blobs[h] = Location{Pack: pack, Offset: b.Offset, Length: b.Length, Raw: b.Raw}
+		x.blobs[h] = slot{pack: no, Offset: b.Offset, Length: b.Length, Raw: b.Raw}
 	}
+}
+
+// numberOf returns the number of a pack, giving it the next one when the
+// index does not know it yet (x.mu held).
+func (x *Index) numberOf(pack ID) uint32 {
+	if no, ok := x.packNo[pack]; ok {
+		return no
+	}
+	no := uint32(len(x.packIDs)) // #nosec G115 -- a repository does not hold four billion packs
+	x.packIDs = append(x.packIDs, pack)
+	x.packNo[pack] = no
+	return no
+}
+
+// location turns a slot into the Location callers see (x.mu held).
+func (x *Index) location(l slot) Location {
+	return Location{Pack: x.packIDs[l.pack], Offset: l.Offset, Length: l.Length, Raw: l.Raw}
+}
+
+// setLocation replaces where a blob lives (tests of damaged index entries).
+func (x *Index) setLocation(h BlobHandle, loc Location) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	no := x.numberOf(loc.Pack)
+	x.blobs[h] = slot{pack: no, Offset: loc.Offset, Length: loc.Length, Raw: loc.Raw}
 }
 
 // Lookup returns the location of a blob.
@@ -98,7 +135,10 @@ func (x *Index) Lookup(h BlobHandle) (Location, bool) {
 	x.mu.RLock()
 	defer x.mu.RUnlock()
 	l, ok := x.blobs[h]
-	return l, ok
+	if !ok {
+		return Location{}, false
+	}
+	return x.location(l), true
 }
 
 // Has reports whether a blob is indexed.
@@ -130,8 +170,8 @@ func (x *Index) StoredBytes() uint64 {
 func (x *Index) Packs() map[ID]struct{} {
 	x.mu.RLock()
 	defer x.mu.RUnlock()
-	out := make(map[ID]struct{}, len(x.packs))
-	for k := range x.packs {
+	out := make(map[ID]struct{}, len(x.packNo))
+	for k := range x.packNo {
 		out[k] = struct{}{}
 	}
 	return out

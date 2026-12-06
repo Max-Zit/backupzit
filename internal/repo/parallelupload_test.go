@@ -151,7 +151,7 @@ func TestParallelPackUploadFailure(t *testing.T) {
 	for _, n := range names {
 		stored[n] = true
 	}
-	for id := range r2.Index().packs {
+	for id := range r2.Index().Packs() {
 		if !stored[packName(id)] {
 			t.Errorf("index names pack %s that was never stored", id.Short())
 		}
