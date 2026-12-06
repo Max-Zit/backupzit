@@ -479,8 +479,12 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 		o.FileReaders = atoiDefault(strings.TrimSpace(v[0]))
 	}
 	// The agent that copies (copy jobs); a form without the field keeps it.
+	// Another agent that copies receives the source storage's credentials and
+	// recovery key for every run, which operators are not meant to see: it is
+	// chosen by users who may manage storage (N-1); for others the job keeps
+	// its agent.
 	o.CopyAgentID = old.CopyAgentID
-	if _, ok := r.Form["copy_agent"]; ok {
+	if _, ok := r.Form["copy_agent"]; ok && currentUser(r).Can(string(PermStorage)) {
 		o.CopyAgentID = formID(r, "copy_agent")
 	}
 	if r.FormValue("replicate") == "on" {
@@ -707,6 +711,9 @@ func (s *Server) jobForm(r *http.Request, j Job, edit bool, agents []Agent) jobF
 		}
 		if edit {
 			f.CopyAgentFixed = s.store.copyAgentFixed(r.Context(), j)
+		}
+		if f.CopyAgentFixed == "" && !currentUser(r).Can(string(PermStorage)) {
+			f.CopyAgentFixed = "Only users who may manage storage choose another agent: it receives the storage credentials."
 		}
 	}
 	if jobs, err := s.store.ListJobs(r.Context()); err == nil {
