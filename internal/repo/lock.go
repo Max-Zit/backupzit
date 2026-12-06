@@ -165,7 +165,7 @@ func (r *Repository) conflicting(ctx context.Context, exclusive bool, ignore str
 		if json.Unmarshal(b, &lf) != nil {
 			continue
 		}
-		if time.Since(lf.Time) > staleLockAge {
+		if time.Since(lf.Time) > staleLockAge && !r.lockSeenRecently(ctx, n) {
 			continue
 		}
 		// A lock dated more than staleLockAge ahead never came from a
@@ -183,6 +183,20 @@ func (r *Repository) conflicting(ctx context.Context, exclusive bool, ignore str
 		}
 	}
 	return "", nil
+}
+
+// lockSeenRecently asks the storage whether the lock file was written within
+// staleLockAge by the storage's own clock. The time inside the lock is the
+// holder's clock; one that runs 30 minutes behind made a live lock look dead
+// and let a prune run over a backup. Only storage that can tell (see
+// backend.ModTimer) is asked, and only for a lock that looks stale. A file
+// dated further ahead than staleLockAge does not count (like B7).
+func (r *Repository) lockSeenRecently(ctx context.Context, name string) bool {
+	mt, ok := backend.ModTime(ctx, r.be, name)
+	if !ok {
+		return false
+	}
+	return time.Since(mt) <= staleLockAge && time.Until(mt) <= staleLockAge
 }
 
 func (r *Repository) tryLock(ctx context.Context, exclusive bool, host string) (*Lock, error) {
