@@ -36,7 +36,7 @@ import (
 	"github.com/max-zit/backupzit/internal/testutil"
 )
 
-func freePort(t *testing.T) uint32 {
+func freePort(t testing.TB) uint32 {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ type env struct {
 	ctx   context.Context
 }
 
-func setup(t *testing.T) *env {
+func setup(t testing.TB) *env {
 	server.SetTargetTestTimeout(3 * time.Second)
 	t.Helper()
 	dir := t.TempDir()
