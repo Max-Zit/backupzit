@@ -141,9 +141,17 @@ func TestHotAddSimulator(t *testing.T) {
 
 	// An interrupted backup (agent stopped) left a disk attached: after the
 	// restart nothing is in use, and the next backup detaches it.
-	if _, _, err := h.attach(ctx, file, uint64(len(data))); err != nil {
+	leaked, _, err := h.attach(ctx, file, uint64(len(data)))
+	if err != nil {
 		t.Fatal(err)
 	}
+	// The agent "stopped" without releasing: close the device file so that
+	// Windows can remove the temporary folder.
+	t.Cleanup(func() {
+		if c, ok := leaked.(io.Closer); ok {
+			_ = c.Close()
+		}
+	})
 	inUse.Lock()
 	clear(inUse.files) // the agent restarted
 	inUse.Unlock()
