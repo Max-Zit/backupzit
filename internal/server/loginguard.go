@@ -468,6 +468,12 @@ func (s *Server) notifyBlock(ip string, until time.Time, strikes int, reason str
 }
 
 func (s *Server) handleSettingsLoginProtection(w http.ResponseWriter, r *http.Request, user string) {
+	// The limits and the trusted networks and proxies decide who can guess
+	// passwords at will: a stolen session could lift them (M-41).
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, "/settings/security", err)
+		return
+	}
 	num := func(name string) (int, error) { return strconv.Atoi(strings.TrimSpace(r.FormValue(name))) }
 	var x LoginProtection
 	var errs [4]error
