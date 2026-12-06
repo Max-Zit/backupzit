@@ -29,7 +29,17 @@ type SFTPServer struct {
 	handlers sftp.Handlers
 	wg       sync.WaitGroup
 	latency  atomic.Int64 // nanoseconds every answer of the server is delayed
+	legacy   atomic.Bool  // no posix-rename: a rename onto an existing file fails
 }
+
+// SetLegacyRename makes the server behave like one without the
+// posix-rename extension (old embedded and NAS servers): renaming onto an
+// existing file fails with "file exists". Sessions made afterwards use it.
+func (s *SFTPServer) SetLegacyRename(on bool) { s.legacy.Store(on) }
+
+// legacyCmd hides PosixRename of the wrapped handler, so the request server
+// treats it as the plain rename of SFTP version 3.
+type legacyCmd struct{ sftp.FileCmder }
 
 // SetLatency delays everything the server sends by d (in order, without
 // limiting the bandwidth), so one request and its answer cost a round trip

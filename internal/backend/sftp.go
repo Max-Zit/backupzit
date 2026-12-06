@@ -164,6 +164,7 @@ func wrapNotFound(name string, err error) error {
 }
 
 func (s *SFTP) Save(_ context.Context, name string, data []byte) error {
+	data = padLock(name, data)
 	p := s.p(name)
 	dir := path.Dir(p)
 	// A folder is asked for once, not before every file: on a distant server
@@ -219,9 +220,16 @@ func (s *SFTP) Save(_ context.Context, name string, data []byte) error {
 					_ = s.client.Remove(tmp)
 					return nil
 				}
-				// A file that is rewritten (a lock being refreshed): keeping
-				// the old one would let the lock go stale during a long
-				// backup, and another job's prune could take the storage.
+				// A lock being refreshed: the file must exist, complete, at
+				// every moment. Removing it first left a gap in which another
+				// host's prune saw no lock; so the new content goes over the
+				// old one in place (see rewriteInPlace).
+				if strings.HasPrefix(name, "locks/") && s.rewriteInPlace(p, data) == nil {
+					_ = s.client.Remove(tmp)
+					return nil
+				}
+				// Any other file that is rewritten: keeping the old one would
+				// let it go stale, so it is replaced.
 				if err3 := s.client.Remove(p); err3 == nil {
 					if err2 = s.client.Rename(tmp, p); err2 == nil {
 						return nil
@@ -233,6 +241,45 @@ func (s *SFTP) Save(_ context.Context, name string, data []byte) error {
 		}
 	}
 	return nil
+}
+
+// lockFileSize is the size every lock file gets on SFTP: JSON padded with
+// spaces, so a refresh in place never changes the size. A reader that took
+// the size just before a refresh then still reads the whole file (a lock
+// that grew by a character was read cut off, as no valid JSON, and counted
+// as no lock).
+const lockFileSize = 512
+
+func padLock(name string, data []byte) []byte {
+	if !strings.HasPrefix(name, "locks/") || len(data) >= lockFileSize {
+		return data
+	}
+	return append(append(make([]byte, 0, lockFileSize), data...), strings.Repeat(" ", lockFileSize-len(data))...)
+}
+
+// rewriteInPlace writes data over the existing file p without ever making it
+// shorter or removing it: JSON, as a lock file is, ends in spaces up to the
+// old length when the new content is shorter. One write of a few hundred
+// bytes is one request, so a reader sees the old or the new content whole.
+func (s *SFTP) rewriteInPlace(p string, data []byte) error {
+	f, err := s.client.OpenFile(p, os.O_WRONLY)
+	if err != nil {
+		return err
+	}
+	st, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return err
+	}
+	buf := data
+	if n := st.Size(); n > int64(len(data)) && n <= 1<<20 {
+		buf = append(append(make([]byte, 0, n), data...), strings.Repeat(" ", int(n)-len(data))...)
+	}
+	if _, err := f.Write(buf); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // contentAddressed tells whether a repository file is named by the hash of
