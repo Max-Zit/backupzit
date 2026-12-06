@@ -24,6 +24,7 @@ type SFTP struct {
 	root    string
 	loc     string
 	handles handleCache // open pack handles for LoadRange (like SMB's)
+	dirs    dirCache    // folders made already (Save)
 }
 
 // ErrHostKeyUnknown is returned when no host key fingerprint was pinned.
@@ -164,13 +165,32 @@ func wrapNotFound(name string, err error) error {
 
 func (s *SFTP) Save(_ context.Context, name string, data []byte) error {
 	p := s.p(name)
-	if err := s.client.MkdirAll(path.Dir(p)); err != nil {
-		return fmt.Errorf("sftp mkdir %s: %w", path.Dir(p), err)
+	dir := path.Dir(p)
+	// A folder is asked for once, not before every file: on a distant server
+	// that was a round trip per pack.
+	mkdir := func() error {
+		return s.dirs.ensure(dir, func(d string) error {
+			if err := s.client.MkdirAll(d); err != nil {
+				return fmt.Errorf("sftp mkdir %s: %w", d, err)
+			}
+			return nil
+		})
+	}
+	if err := mkdir(); err != nil {
+		return err
 	}
 	tmp := p + ".tmp-" + randSuffix()
 	f, err := s.client.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY)
 	if err != nil {
-		return fmt.Errorf("sftp create %s: %w", tmp, err)
+		// The folder may be gone although it was made before (a prune or
+		// someone removed it): make it again and try once more.
+		s.dirs.forget(dir)
+		if merr := mkdir(); merr != nil {
+			return merr
+		}
+		if f, err = s.client.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY); err != nil {
+			return fmt.Errorf("sftp create %s: %w", tmp, err)
+		}
 	}
 	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
@@ -232,7 +252,10 @@ func (s *SFTP) Load(_ context.Context, name string) ([]byte, error) {
 		return nil, wrapNotFound(name, err)
 	}
 	defer f.Close()
-	return io.ReadAll(f)
+	// Sized from the file and read with one ReadAt, which the client splits
+	// into concurrent requests: io.ReadAll read in small, growing steps, one
+	// round trip each (34 for a 16 MiB pack, 11 for an index file of 8 KiB).
+	return readWhole(f, name, -1)
 }
 
 func (s *SFTP) LoadRange(_ context.Context, name string, offset int64, length int) ([]byte, error) {
@@ -270,33 +293,27 @@ func (s *SFTP) Size(_ context.Context, name string) (int64, error) {
 	return fi.Size(), nil
 }
 
-func (s *SFTP) List(_ context.Context, dir string) ([]string, error) {
-	var out []string
-	var walk func(rel string) error
-	walk = func(rel string) error {
+// sftpListWorkers is how many folders List reads at once.
+const sftpListWorkers = 8
+
+func (s *SFTP) List(ctx context.Context, dir string) ([]string, error) {
+	return walkListing(ctx, dir, sftpListWorkers, func(rel string) ([]walkEntry, bool, error) {
 		entries, err := s.client.ReadDir(s.p(rel))
 		if err != nil {
 			if errors.Is(wrapNotFound(rel, err), ErrNotFound) {
-				return nil
+				return nil, false, nil
 			}
-			return err
+			return nil, false, err
 		}
+		out := make([]walkEntry, 0, len(entries))
 		for _, e := range entries {
-			child := path.Join(rel, e.Name())
-			if e.IsDir() {
-				if err := walk(child); err != nil {
-					return err
-				}
+			if !e.IsDir() && isTempName(e.Name()) {
 				continue
 			}
-			if isTempName(e.Name()) {
-				continue
-			}
-			out = append(out, child)
+			out = append(out, walkEntry{name: e.Name(), dir: e.IsDir()})
 		}
-		return nil
-	}
-	return out, walk(dir)
+		return out, true, nil
+	})
 }
 
 func (s *SFTP) Remove(_ context.Context, name string) error {

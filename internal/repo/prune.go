@@ -561,17 +561,22 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	for _, n := range names {
 		written[n] = true
 	}
+	var oldGone []string
 	for _, n := range oldIndexes {
 		// Also the index files Flush wrote above: with the same content as an
 		// old file they have the same name.
 		if written[n] || r.wroteObject(n) {
 			continue
 		}
-		if err := r.be.Remove(ctx, n); err != nil && !errors.Is(err, backend.ErrNotFound) {
-			return nil, fmt.Errorf("remove %s: %w", n, err)
-		}
+		oldGone = append(oldGone, n)
+	}
+	if err := r.removeObjects(ctx, oldGone, func(n string, err error) error {
+		return fmt.Errorf("remove %s: %w", n, err)
+	}); err != nil {
+		return nil, err
 	}
 	say("deleting %d packs", len(deletePacks))
+	var packGone []string
 	for _, p := range deletePacks {
 		// A pack this prune wrote is in its new index. It can also be on the
 		// list: an interrupted prune left the same pack (packs are named by
@@ -581,11 +586,14 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 		if r.wroteObject(packName(p)) {
 			continue
 		}
-		if err := r.be.Remove(ctx, packName(p)); err != nil && !errors.Is(err, backend.ErrNotFound) {
-			return nil, fmt.Errorf("remove pack %s: %w", p.Short(), err)
-		}
-		st.PacksDeleted++
+		packGone = append(packGone, packName(p))
 	}
+	if err := r.removeObjects(ctx, packGone, func(n string, err error) error {
+		return fmt.Errorf("remove pack %s: %w", n[strings.LastIndex(n, "/")+1:][:8], err)
+	}); err != nil {
+		return nil, err
+	}
+	st.PacksDeleted += len(packGone)
 	st.PacksDeleted = max(st.PacksDeleted-st.PacksRepacked, 0) // reported separately
 
 	// Reload the in-memory index from what is now on disk.
@@ -599,6 +607,54 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 		return nil, err
 	}
 	return st, nil
+}
+
+// removeObjects deletes the named objects, several at a time: on a storage a
+// round trip away one delete after another took, for thousands of packs,
+// longer than the rest of the prune. A missing object is not an error. The
+// first failure stops the others from starting; errFmt words it.
+func (r *Repository) removeObjects(ctx context.Context, names []string, errFmt func(name string, err error) error) error {
+	workers := min(max(r.ReadConcurrency(), r.Concurrency()), len(names))
+	if workers < 1 {
+		return nil
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var (
+		mu       sync.Mutex
+		firstErr error
+		wg       sync.WaitGroup
+	)
+	jobs := make(chan string)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for n := range jobs {
+				if err := backend.RemoveQuiet(ctx, r.be, n); err != nil {
+					mu.Lock()
+					if firstErr == nil {
+						firstErr = errFmt(n, err)
+						cancel()
+					}
+					mu.Unlock()
+				}
+			}
+		}()
+	}
+feed:
+	for _, n := range names {
+		select {
+		case jobs <- n:
+		case <-ctx.Done():
+			break feed
+		}
+	}
+	close(jobs)
+	wg.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	return firstErr
 }
 
 // addStoredBlob appends an already encoded blob to the current pack,

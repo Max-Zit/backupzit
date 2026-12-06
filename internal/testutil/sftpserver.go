@@ -11,6 +11,8 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
@@ -26,6 +28,59 @@ type SFTPServer struct {
 	ln       net.Listener
 	handlers sftp.Handlers
 	wg       sync.WaitGroup
+	latency  atomic.Int64 // nanoseconds every answer of the server is delayed
+}
+
+// SetLatency delays everything the server sends by d (in order, without
+// limiting the bandwidth), so one request and its answer cost a round trip
+// of d. Connections made afterwards use it (benchmarks of the request count).
+func (s *SFTPServer) SetLatency(d time.Duration) { s.latency.Store(int64(d)) }
+
+// delayConn sends what is written after a delay, keeping the order.
+type delayConn struct {
+	net.Conn
+	d    time.Duration
+	q    chan delayed
+	done chan struct{}
+	once sync.Once
+}
+
+type delayed struct {
+	at time.Time
+	b  []byte
+}
+
+func newDelayConn(c net.Conn, d time.Duration) *delayConn {
+	dc := &delayConn{Conn: c, d: d, q: make(chan delayed, 4096), done: make(chan struct{})}
+	go func() {
+		for {
+			select {
+			case m := <-dc.q:
+				time.Sleep(time.Until(m.at))
+				if _, err := c.Write(m.b); err != nil {
+					return
+				}
+			case <-dc.done:
+				return
+			}
+		}
+	}()
+	return dc
+}
+
+func (c *delayConn) Write(b []byte) (int, error) {
+	cp := append([]byte(nil), b...)
+	select {
+	case c.q <- delayed{at: time.Now().Add(c.d), b: cp}:
+		return len(b), nil
+	case <-c.done:
+		return 0, net.ErrClosed
+	}
+}
+
+func (c *delayConn) Close() error {
+	c.once.Do(func() { close(c.done) })
+	return c.Conn.Close()
 }
 
 // StartSFTPServer starts a server with an in-memory filesystem.
@@ -77,6 +132,9 @@ func StartSFTPServer(user, password string) (*SFTPServer, error) {
 			nc, err := ln.Accept()
 			if err != nil {
 				return
+			}
+			if d := time.Duration(s.latency.Load()); d > 0 {
+				nc = newDelayConn(nc, d)
 			}
 			go s.serve(nc, cfg)
 		}

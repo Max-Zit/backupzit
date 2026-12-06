@@ -362,7 +362,10 @@ func (r *Repository) loadIndex(ctx context.Context, progress func(done, total in
 	if err != nil {
 		return fmt.Errorf("list index: %w", err)
 	}
-	workers := 1
+	// Object stores read many index files at once. Storage a network away
+	// that takes uploads one after another (SFTP, SMB) answers several reads
+	// at once as well, and one file after another cost a few round trips each.
+	workers := r.ReadConcurrency()
 	if r.Concurrency() > 1 {
 		workers = indexReaders
 	}

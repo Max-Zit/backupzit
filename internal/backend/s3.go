@@ -274,18 +274,14 @@ func (s *S3) loadRangeOnce(ctx context.Context, name string, offset int64, lengt
 	if err != nil {
 		return nil, err
 	}
+	if offset < 0 {
+		return s.loadSuffixOnce(ctx, name, o, -offset, length)
+	}
 	obj, err := s.client.GetObject(ctx, s.bucket, s.key(name), o)
 	if err != nil {
 		return nil, s3NotFound(name, err)
 	}
 	defer obj.Close()
-	if offset < 0 {
-		st, err := obj.Stat()
-		if err != nil {
-			return nil, s3NotFound(name, err)
-		}
-		offset += st.Size
-	}
 	// ReadAt issues a ranged GET for exactly the requested bytes.
 	buf := make([]byte, length)
 	n, err := obj.ReadAt(buf, offset)
@@ -296,6 +292,32 @@ func (s *S3) loadRangeOnce(ctx context.Context, name string, offset int64, lengt
 		return nil, fmt.Errorf("read %s@%d+%d: got %d bytes: %w", name, offset, length, n, errShortRead)
 	}
 	return nil, fmt.Errorf("read %s@%d+%d: %w", name, offset, length, s3NotFound(name, err))
+}
+
+// loadSuffixOnce reads length bytes that end back bytes before the end of the
+// object (the trailer and header of a pack) with one suffix range request;
+// asking the size first and then for the range took two.
+func (s *S3) loadSuffixOnce(ctx context.Context, name string, o minio.GetObjectOptions, back int64, length int) ([]byte, error) {
+	if int64(length) > back {
+		return nil, fmt.Errorf("read %s@-%d+%d: the range reaches past the end of the object", name, back, length)
+	}
+	if err := o.SetRange(0, -back); err != nil {
+		return nil, err
+	}
+	obj, err := s.client.GetObject(ctx, s.bucket, s.key(name), o)
+	if err != nil {
+		return nil, s3NotFound(name, err)
+	}
+	defer obj.Close()
+	buf := make([]byte, back)
+	n, err := io.ReadFull(obj, buf)
+	if int64(n) == back {
+		return buf[:length], nil
+	}
+	if err == nil || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil, fmt.Errorf("read %s@-%d+%d: got %d bytes: %w", name, back, length, n, errShortRead)
+	}
+	return nil, fmt.Errorf("read %s@-%d+%d: %w", name, back, length, s3NotFound(name, err))
 }
 
 func (s *S3) Size(ctx context.Context, name string) (int64, error) {
@@ -362,6 +384,15 @@ func (s *S3) Remove(ctx context.Context, name string) error {
 	// S3 deletes are idempotent; report missing objects like other backends.
 	if _, err := s.Size(ctx, name); err != nil {
 		return err
+	}
+	return s.RemoveQuiet(ctx, name)
+}
+
+// RemoveQuiet deletes an object without asking first whether it is there
+// (see QuietRemover): one request instead of two.
+func (s *S3) RemoveQuiet(ctx context.Context, name string) error {
+	if s.versions != nil {
+		return ErrReadOnly
 	}
 	if s.lockDays == 0 && s.keepsVersions(ctx) {
 		return s.removeAllVersions(ctx, name)

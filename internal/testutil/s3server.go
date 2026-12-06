@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/johannesboyne/gofakes3"
 	"github.com/johannesboyne/gofakes3/backend/s3mem"
@@ -22,6 +24,7 @@ type S3Server struct {
 	truncate map[string]int // key part -> PUTs still to store short
 	puts     map[string]int
 	be       *s3mem.Backend
+	latency  atomic.Int64 // nanoseconds every request waits before it is served
 }
 
 // StartS3Server starts an in-memory S3 server with the given buckets.
@@ -35,6 +38,9 @@ func StartS3Server(buckets ...string) (*S3Server, error) {
 	s := &S3Server{truncate: map[string]int{}, puts: map[string]int{}, be: be}
 	fake := gofakes3.New(be).Server()
 	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if d := time.Duration(s.latency.Load()); d > 0 {
+			time.Sleep(d) // a distant storage: every request costs a round trip
+		}
 		if r.Method == http.MethodPut && r.URL.RawQuery == "" {
 			s.mu.Lock()
 			short := false
@@ -67,6 +73,10 @@ func StartS3Server(buckets ...string) (*S3Server, error) {
 	s.Host = strings.TrimPrefix(s.srv.URL, "http://")
 	return s, nil
 }
+
+// SetLatency makes every request wait d before it is served, as a storage
+// a round trip away (benchmarks of the request count).
+func (s *S3Server) SetLatency(d time.Duration) { s.latency.Store(int64(d)) }
 
 // TruncateNextPuts makes the next n uploads of keys containing part be
 // stored with half their content while answering success.
