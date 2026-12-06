@@ -17,12 +17,19 @@ var DefaultRetryPause = 10 * time.Second
 // again: its size is what the storage holds, and each try would read up to
 // the limit once more.
 func Tries(ctx context.Context, pause time.Duration, read func() error) error {
+	return TriesUnless(ctx, pause, nil, read)
+}
+
+// TriesUnless is Tries, but an error for which final reports true ends the
+// tries at once, like ErrPackTooLarge does. The data check uses it to take a
+// proven verdict on a local disk as final: nothing is cut short there.
+func TriesUnless(ctx context.Context, pause time.Duration, final func(error) bool, read func() error) error {
 	if pause <= 0 {
 		pause = DefaultRetryPause
 	}
 	var err error
 	for i := 0; i < 3; i++ {
-		if err = read(); err == nil || ctx.Err() != nil || errors.Is(err, ErrPackTooLarge) {
+		if err = read(); err == nil || ctx.Err() != nil || errors.Is(err, ErrPackTooLarge) || (final != nil && final(err)) {
 			return err
 		}
 		if i < 2 {

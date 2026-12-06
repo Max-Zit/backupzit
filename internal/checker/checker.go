@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/repo"
 )
 
@@ -94,12 +95,18 @@ func (s *streak) err() error {
 	return fmt.Errorf("%w: %d data packs in a row could not be read (last: %v); nothing was judged, check the storage and the network path and run the check again", errStorageDown, s.n, s.last)
 }
 
-// tries is repo.Tries with the checker's default pause.
-func tries(ctx context.Context, pause time.Duration, read func() error) error {
+// tries is repo.Tries with the checker's default pause. On a local disk
+// (local true) a proven verdict is final: reading a damaged pack again after
+// a pause only made the check wait, since nothing there is cut short.
+func tries(ctx context.Context, pause time.Duration, local bool, read func() error) error {
 	if pause <= 0 {
 		pause = DefaultRetryPause
 	}
-	return repo.Tries(ctx, pause, read)
+	var final func(error) bool
+	if local {
+		final = func(err error) bool { return errors.Is(err, repo.ErrPackDamaged) }
+	}
+	return repo.TriesUnless(ctx, pause, final, read)
 }
 
 // headerWorkers is how many pack headers are read at once. A header is
@@ -120,6 +127,7 @@ func headerWorkers(r *repo.Repository) int {
 // Run checks r.
 func Run(ctx context.Context, r *repo.Repository, opts Options) (*Result, error) {
 	res := &Result{}
+	local := backend.IsLocal(r.Backend())
 	errf := func(f string, a ...any) { res.Errors = append(res.Errors, fmt.Sprintf(f, a...)) }
 	bad := map[repo.ID]bool{}
 	damaged := func(p repo.ID) {
@@ -161,7 +169,7 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*Result, error)
 			continue
 		}
 		var stored bool
-		err := tries(ctx, opts.RetryPause, func() (err error) {
+		err := tries(ctx, opts.RetryPause, false, func() (err error) {
 			stored, err = r.PackStored(ctx, p)
 			return err
 		})
@@ -233,7 +241,7 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*Result, error)
 					// The whole pack is read (with retries) below anyway.
 					blobs, err = r.ReadPackHeader(hctx, packs[i])
 				} else {
-					err = tries(hctx, opts.RetryPause, func() (err error) {
+					err = tries(hctx, opts.RetryPause, local, func() (err error) {
 						blobs, err = r.ReadPackHeader(hctx, packs[i])
 						return err
 					})
@@ -431,7 +439,7 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*Result, error)
 				defer wg.Done()
 				for i := range jobs {
 					var n int
-					err := tries(rctx, opts.RetryPause, func() (err error) {
+					err := tries(rctx, opts.RetryPause, local, func() (err error) {
 						n, err = r.VerifyPack(rctx, onDisk[i])
 						return err
 					})
