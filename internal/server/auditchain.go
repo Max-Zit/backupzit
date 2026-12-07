@@ -194,12 +194,16 @@ func (a *AuditSyslog) Validate() error {
 }
 
 // syslogLine formats an entry as an RFC 5424 message (facility auth,
-// severity notice) with the chain hash, so the copy can be compared.
+// severity notice) with the chain hash, so the copy can be compared. Control
+// characters (CR, LF, escapes) become spaces: one entry is always one line,
+// whatever a name in it holds (0.71 S27).
 func syslogLine(host string, e AuditEntry) string {
-	esc := func(s string) string { return strings.NewReplacer(`\`, `\\`, `"`, `\"`, `]`, `\]`).Replace(s) }
+	esc := func(s string) string {
+		return strings.NewReplacer(`\`, `\\`, `"`, `\"`, `]`, `\]`).Replace(mapControl(s, ' '))
+	}
 	return fmt.Sprintf(`<37>1 %s %s backupzit - audit [audit@32473 id="%d" user="%s" action="%s" remote="%s" hash="%s"] %s`,
-		e.At.UTC().Format(time.RFC3339Nano), host, e.ID, esc(e.Username), esc(e.Action), esc(e.Remote), e.Hash,
-		strings.ReplaceAll(e.Detail, "\n", " "))
+		e.At.UTC().Format(time.RFC3339Nano), mapControl(host, ' '), e.ID, esc(e.Username), esc(e.Action), esc(e.Remote), e.Hash,
+		mapControl(e.Detail, ' '))
 }
 
 type syslogSender struct {

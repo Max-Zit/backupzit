@@ -99,7 +99,7 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	req.Hostname, req.OS, req.Arch, req.Version = clip(req.Hostname, 255), clip(req.OS, 255), clip(req.Arch, 32), clip(req.Version, 64)
+	req.Hostname, req.OS, req.Arch, req.Version = clipAgentNames(req.Hostname, req.OS, req.Arch, req.Version)
 	resp, err := s.store.EnrollAgent(r.Context(), req)
 	if err != nil {
 		writeAPIError(w, http.StatusForbidden, err.Error())
@@ -122,13 +122,28 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	if err := s.store.TouchAgent(r.Context(), a.ID, req, remoteIP(r)); err != nil {
+	// Without control characters before anything logs them (S27).
+	req.Hostname, req.OS, req.Arch, req.Version = clipAgentNames(req.Hostname, req.OS, req.Arch, req.Version)
+	ch, err := s.store.touchAgent(r.Context(), a.ID, req, remoteIP(r))
+	if err != nil {
 		writeAPIError(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	s.noteOtherOS(r.Context(), a, ch, remoteIP(r))
+	// A new host name is audited: the offer to connect the backups of a
+	// removed agent goes by the name (S25).
+	if ch.OldHostname != "" && ch.Hostname != ch.OldHostname {
+		if _, err := s.store.AppendAudit(r.Context(), "", "agent.rename", fmt.Sprintf("agent %d reports the host name %s (was %s, enrolled as %s)", a.ID, ch.Hostname, ch.OldHostname, a.EnrollHostname), remoteIP(r)); err != nil {
+			s.log.Error("audit log", "err", err)
+		}
+	}
 	if len(req.Progress) > 0 {
-		s.live.set(a.ID, req.Progress, s.clock())
-		s.noteCopyStalls(r.Context())
+		if own, err := s.store.ownProgress(r.Context(), a.ID, req.Progress); err != nil {
+			s.log.Error("read the agent's running runs", "agent", a.ID, "err", err)
+		} else if len(own) > 0 {
+			s.live.set(a.ID, own, s.clock())
+			s.noteCopyStalls(r.Context())
+		}
 	}
 	// An update that did not take is reported as failed (F15).
 	if req.Version != "" {

@@ -83,7 +83,8 @@
   <li>stranica <a href="/agents">Agents</a> označava svaki čvor sa <i>cluster IME</i>;</li>
   <li>klaster se pojavljuje u formi za posao (sledeći korak), sa brojem svojih čvorova.</li>
 </ul>
-<p>Čvorovi dodati u klaster kasnije prepoznaju se isto tako i sami ulaze u posao čim se na njih instalira agent.</p>
+<p id="cluster-trust">Posao za klaster daje svakom čvoru repozitorijum klastera i njegov pristup skladištu, zato čvor ulazi u njega samo kao <b>pouzdan čvor</b>. Prvi čvor klastera čeka vaše odobrenje: stranica posla i kontrolna tabla prikazuju ga sa <i>Potvrdi kao čvor klastera</i>. Posle toga čvor koji pouzdan čvor navodi među čvorovima klastera (agenti 0.71.0 i noviji ih prijavljuju) ulazi sam; računar koji samo tvrdi da je čvor, a nijedan pouzdan čvor ga ne navodi, čeka vaše odobrenje. Čvorovi koji su bili u poslu klastera pre 0.71.0 ostaju u njemu.</p>
+<p>Čvorovi dodati u klaster kasnije prepoznaju se isto tako i sami ulaze u posao čim se na njih instalira agent i pouzdan čvor ih navede.</p>
 <h3>3. Napravite posao za klaster</h3>
 <ol>
   <li>Otvorite <a href="/jobs">Backup jobs</a> i formu <i>New backup job</i>.</li>

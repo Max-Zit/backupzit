@@ -83,7 +83,8 @@
   <li>a página <a href="/agents">Agents</a> marca cada nó com <i>cluster NOME</i>;</li>
   <li>o cluster aparece no formulário do job (próximo passo), com o número de nós.</li>
 </ul>
-<p>Nós adicionados depois ao cluster são reconhecidos da mesma forma e entram no job automaticamente assim que o agente é instalado.</p>
+<p id="cluster-trust">O job do cluster dá a cada nó o repositório do cluster e o seu acesso ao armazenamento, por isso um nó só entra nele como <b>nó confiável</b>. O primeiro nó de um cluster espera a sua aprovação: a página do job e o painel o mostram com <i>Confirmar como nó do cluster</i>. Depois disso, um nó que um nó confiável lista entre os nós do cluster (agentes 0.71.0 ou mais novos os informam) entra sozinho; um computador que apenas afirma ser um nó, e que nenhum nó confiável lista, espera a sua aprovação. Nós que já estavam em um job de cluster antes da 0.71.0 continuam nele.</p>
+<p>Nós adicionados depois ao cluster são reconhecidos da mesma forma e entram no job automaticamente assim que o agente é instalado e um nó confiável os lista.</p>
 <h3>3. Criar o job para o cluster</h3>
 <ol>
   <li>Abra <a href="/jobs">Backup jobs</a> e o formulário <i>New backup job</i>.</li>

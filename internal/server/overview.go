@@ -223,6 +223,8 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 	out = append(out, s.missingBackupAttention(ctx, l)...)
 	out = append(out, s.missingGuestAttention(ctx, l)...)
 	out = append(out, s.clusterVMAttention(ctx, l, agents, now)...)
+	out = append(out, s.clusterWaitAttention(ctx, l, agents)...)
+	out = append(out, osFamilyAttention(l, agents)...)
 	out = append(out, s.noJobAttention(ctx, l, now)...)
 	if bare := unprotectedAgents(agents, jobs, now); len(bare) > 0 {
 		var names []string

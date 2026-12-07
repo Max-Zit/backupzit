@@ -83,7 +83,8 @@
   <li>la page <a href="/agents">Agents</a> indique <i>cluster NOM</i> pour chaque nœud ;</li>
   <li>le cluster apparaît dans le formulaire de tâche (étape suivante), avec le nombre de ses nœuds.</li>
 </ul>
-<p>Les nœuds ajoutés plus tard au cluster sont reconnus de la même façon et rejoignent la tâche automatiquement dès que leur agent est installé.</p>
+<p id="cluster-trust">La tâche du cluster donne à chaque nœud le dépôt du cluster et son accès au stockage ; un nœud ne la rejoint donc qu'en tant que <b>nœud de confiance</b>. Le premier nœud d'un cluster attend votre accord : la page de la tâche et le tableau de bord l'affichent avec <i>Confirmer comme nœud du cluster</i>. Ensuite, un nœud qu'un nœud de confiance cite parmi les nœuds du cluster (les agents 0.71.0 ou plus récents les signalent) la rejoint seul ; un ordinateur qui prétend seulement être un nœud, et qu'aucun nœud de confiance ne cite, attend votre accord. Les nœuds qui étaient déjà dans une tâche de cluster avant 0.71.0 y restent.</p>
+<p>Les nœuds ajoutés plus tard au cluster sont reconnus de la même façon et rejoignent la tâche automatiquement dès que leur agent est installé et qu'un nœud de confiance les cite.</p>
 <h3>3. Créer la tâche pour le cluster</h3>
 <ol>
   <li>Ouvrez <a href="/jobs">Backup jobs</a> et le formulaire <i>New backup job</i>.</li>

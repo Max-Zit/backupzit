@@ -15,7 +15,7 @@ func TestCheckClusterVMs(t *testing.T) {
 	now := time.Now()
 	node := func(id int64, seen, inv time.Time, guests ...pve.Guest) Agent {
 		b, _ := json.Marshal(pve.Inventory{Platform: "hyperv", Node: "hv", ClusterName: "HVC", Guests: guests})
-		return Agent{ID: id, Hostname: "hv", LastSeen: &seen, HypervisorAt: &inv, Hypervisor: b}
+		return Agent{ID: id, Hostname: "hv", LastSeen: &seen, HypervisorAt: &inv, Hypervisor: b, HVClusterOK: "HVC"}
 	}
 	g := JobGroup{ID: 1, Name: "cluster", Enabled: true, Kind: JobVM, Scope: GroupHVCluster, Paths: []string{"101", "102", "103"},
 		Options: JobOptions{HVCluster: "HVC"}}

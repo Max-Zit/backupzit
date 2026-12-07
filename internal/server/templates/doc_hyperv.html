@@ -83,7 +83,8 @@
   <li>the <a href="/agents">Agents</a> page marks each node with <i>cluster NAME</i>;</li>
   <li>the cluster appears in the job form (next step), with the number of its nodes.</li>
 </ul>
-<p>Nodes added to the cluster later are recognised the same way and join the job automatically once their agent is installed.</p>
+<p id="cluster-trust">The job for the cluster gives every node the cluster's repository and its storage access, so a node joins it only as a <b>trusted node</b>. The first node of a cluster waits for your OK: the job's page and the dashboard show it with <i>Confirm as cluster node</i>. After that, a node that a trusted node lists among the cluster's nodes (agents 0.71.0 or newer report them) joins by itself; a computer that only claims to be a node, and no trusted node lists, waits for your OK. Nodes that were in a cluster job before 0.71.0 stay in it.</p>
+<p>Nodes added to the cluster later are recognised the same way and join the job automatically once their agent is installed and a trusted node lists them.</p>
 <h3>3. Create the job for the cluster</h3>
 <ol>
   <li>Open <a href="/jobs">Backup jobs</a> and the form <i>New backup job</i>.</li>
