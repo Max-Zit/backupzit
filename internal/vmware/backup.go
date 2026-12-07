@@ -99,9 +99,12 @@ func (c *Client) Backup(ctx context.Context, r *repo.Repository, opts BackupOpti
 	if len(sel) == 0 && len(stats.Errors) == 0 {
 		return nil, ErrNoVMs
 	}
-	prev, err := diskimg.PreviousDisks(ctx, r, "vmware")
+	prev, skipped, err := diskimg.PreviousDisks(ctx, r, "vmware")
 	if err != nil {
 		return nil, fmt.Errorf("read earlier backups: %w", err)
+	}
+	for _, s := range skipped {
+		opts.Log("unreadable snapshot file skipped", "file", s)
 	}
 	var total, done uint64
 	for _, v := range sel {

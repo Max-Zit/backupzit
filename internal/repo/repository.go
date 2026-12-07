@@ -934,9 +934,16 @@ func (r *Repository) LoadSnapshot(ctx context.Context, ref string) (*Snapshot, e
 	if err != nil {
 		return nil, err
 	}
+	// A full ID names exactly one file: a planted "<id>x" next to it must
+	// not make the restore of a real backup "ambiguous" (0.71 S4).
+	_, perr := ParseID(ref)
+	full := perr == nil
 	var match string
 	for _, n := range names {
 		base := n[strings.LastIndex(n, "/")+1:]
+		if full && base != ref {
+			continue
+		}
 		if strings.HasPrefix(base, ref) {
 			if match != "" {
 				return nil, fmt.Errorf("snapshot prefix %q is ambiguous", ref)
@@ -967,8 +974,41 @@ func (r *Repository) loadSnapshotFile(ctx context.Context, name string) (*Snapsh
 	if err := json.Unmarshal(b, &sn); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", name, err)
 	}
+	// Every writer sets both. A file without them is no snapshot, e.g. an
+	// index file (sealed with the same key, named by its hash as well)
+	// moved into snapshots/ by someone with write access to the storage
+	// (0.71 S5).
+	if sn.Tree.IsNull() || sn.Time.IsZero() {
+		return nil, fmt.Errorf("snapshot %s: not a snapshot (no file tree or time)", id.Short())
+	}
 	sn.ID = id
 	return &sn, nil
+}
+
+// ListReadableSnapshots is ListSnapshots without the snapshot files that
+// cannot be read (garbage planted in snapshots/, a damaged file), for
+// backups that only look for an earlier backup to read less: one bad file
+// must not stop them (0.71 S2, like A11 for file backups). It still fails
+// when the folder cannot be listed or ctx ends. Prune, check and repair use
+// ListSnapshots and stay strict.
+func (r *Repository) ListReadableSnapshots(ctx context.Context) (sns []*Snapshot, skipped []string, err error) {
+	names, err := r.be.List(ctx, "snapshots")
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, n := range names {
+		sn, err := r.loadSnapshotFile(ctx, n)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, nil, ctx.Err()
+			}
+			skipped = append(skipped, fmt.Sprintf("%s: %v", n, err))
+			continue
+		}
+		sns = append(sns, sn)
+	}
+	sort.Slice(sns, func(i, j int) bool { return sns[i].Time.Before(sns[j].Time) })
+	return sns, skipped, nil
 }
 
 // ListSnapshots returns all snapshots sorted by time (oldest first).

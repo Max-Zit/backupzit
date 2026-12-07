@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/imaging"
@@ -55,10 +56,11 @@ func newImageRepo(t *testing.T, dir, password string) {
 			{Number: 2, Offset: 2 << 20, Length: 1 << 20},
 			{Number: 3, Offset: 4 << 20, Length: 16 * 4096, Included: true, BlockSize: 4096, Blocks: 16, Maps: maps, StoredBytes: 12 * 4096},
 		}}
-	if _, err := r.SaveSnapshot(ctx, &repo.Snapshot{Hostname: "pc1", Tree: tree, Images: []repo.DiskImage{img}}); err != nil {
+	now := time.Now().UTC()
+	if _, err := r.SaveSnapshot(ctx, &repo.Snapshot{Time: now, Hostname: "pc1", Tree: tree, Images: []repo.DiskImage{img}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.SaveSnapshot(ctx, &repo.Snapshot{Hostname: "pc1", Tree: tree, Paths: []string{`C:\data`}}); err != nil {
+	if _, err := r.SaveSnapshot(ctx, &repo.Snapshot{Time: now.Add(time.Second), Hostname: "pc1", Tree: tree, Paths: []string{`C:\data`}}); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/checker"
@@ -58,7 +59,7 @@ func TestImageSnapshotRoundTrip(t *testing.T) {
 	if err := r.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	sn := &repo.Snapshot{Paths: []string{`\\.\PhysicalDrive0`}, Tree: tree, Images: []repo.DiskImage{{
+	sn := &repo.Snapshot{Time: time.Now().UTC(), Paths: []string{`\\.\PhysicalDrive0`}, Tree: tree, Images: []repo.DiskImage{{
 		Number: 0, Size: 1 << 30, SectorSize: 512, Style: "gpt", GPTDiskID: "C6552194-B882-49DD-884D-1100B1A5FE52", Head: head,
 		Partitions: []repo.PartitionImage{
 			{Number: 1, Offset: 1 << 20, Length: blocks * 4096, Included: true, BlockSize: 4096, Blocks: blocks, Maps: maps},

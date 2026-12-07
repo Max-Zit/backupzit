@@ -81,9 +81,12 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 		}
 		return nil, errors.New("no virtual machines on this Hyper-V host")
 	}
-	prev, err := diskimg.PreviousDisks(ctx, r, "hyperv")
+	prev, skipped, err := diskimg.PreviousDisks(ctx, r, "hyperv")
 	if err != nil {
 		return nil, fmt.Errorf("read earlier backups: %w", err)
+	}
+	for _, s := range skipped {
+		opts.Log("unreadable snapshot file skipped", "file", s)
 	}
 	var total, done uint64
 	for _, vm := range sel {
