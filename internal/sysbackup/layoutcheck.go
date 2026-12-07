@@ -1,0 +1,84 @@
+package sysbackup
+
+import (
+	"fmt"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/max-zit/backupzit/internal/repo"
+)
+
+// checkLayout refuses a disk layout whose file systems could make the
+// restore, which runs as root, write outside the restored disk or run
+// mkfs with options a backup never records (S10): the layout is read from
+// the backup, which whoever can write to the storage could change. Mount
+// points must be clean absolute paths ("/", "/boot/efi"; no ".." that
+// mounts a file system on a folder of the machine doing the restore), and
+// the mkfs options must be those the capture records (block and inode size
+// and features of ext2/3/4, the FAT size, xfs metadata features).
+func checkLayout(lay *repo.SystemLayout) error {
+	for _, fs := range lay.FileSystems {
+		mp := fs.MountPoint
+		if !strings.HasPrefix(mp, "/") || path.Clean(mp) != mp || strings.ContainsRune(mp, 0) {
+			return fmt.Errorf("the backup's disk layout has an invalid mount point %q (damaged or changed backup)", mp)
+		}
+		if err := checkMkfsArgs(fs.Type, fs.MkfsArgs); err != nil {
+			return fmt.Errorf("file system %s: %w", mp, err)
+		}
+	}
+	for _, sw := range lay.Swap {
+		if len(sw.MkfsArgs) > 0 {
+			return fmt.Errorf("swap %s: unexpected mkfs options %q in the backup (damaged or changed backup)", sw.Device, sw.MkfsArgs)
+		}
+	}
+	return nil
+}
+
+var (
+	mkfsNumber     = regexp.MustCompile(`^[0-9]{1,6}$`)
+	ext4Features   = regexp.MustCompile(`^[a-z0-9_^]+(,[a-z0-9_^]+)*$`)
+	xfsMetaOptions = regexp.MustCompile(`^[a-z]+=[0-9]+$`)
+	xfsMetaNames   = []string{"crc", "finobt", "rmapbt", "reflink", "bigtime", "inobtcount"}
+)
+
+// checkMkfsArgs allows the options the capture records for the type, each
+// as an option and its value.
+func checkMkfsArgs(typ string, args []string) error {
+	bad := func() error {
+		return fmt.Errorf("unexpected mkfs options %q in the backup (damaged or changed backup)", args)
+	}
+	if len(args)%2 != 0 {
+		return bad()
+	}
+	for i := 0; i < len(args); i += 2 {
+		opt, val := args[i], args[i+1]
+		ok := false
+		switch typ {
+		case "ext2", "ext3", "ext4":
+			switch opt {
+			case "-b", "-I":
+				ok = mkfsNumber.MatchString(val)
+			case "-O":
+				ok = ext4Features.MatchString(val)
+			}
+		case "vfat":
+			ok = opt == "-F" && (val == "12" || val == "16" || val == "32")
+		case "xfs":
+			if opt == "-m" {
+				ok = true
+				for _, o := range strings.Split(val, ",") {
+					name, _, _ := strings.Cut(o, "=")
+					if !xfsMetaOptions.MatchString(o) || !slices.Contains(xfsMetaNames, name) {
+						ok = false
+					}
+				}
+			}
+		}
+		if !ok {
+			return bad()
+		}
+	}
+	return nil
+}
