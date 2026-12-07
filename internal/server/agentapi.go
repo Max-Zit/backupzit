@@ -180,7 +180,11 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if free {
-		run, err := s.store.claimRunIdle(r.Context(), a.ID, held, !req.Busy)
+		var active []int64
+		if req.ReportsRuns {
+			active = req.Runs
+		}
+		run, err := s.store.claimRunIdle(r.Context(), a.ID, held, !req.Busy, active)
 		if err != nil {
 			s.log.Error("claim run", "err", err)
 			writeAPIError(w, http.StatusInternalServerError, "database error")

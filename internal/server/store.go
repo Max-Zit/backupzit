@@ -1088,14 +1088,20 @@ func (s *Store) ClaimRun(ctx context.Context, agentID int64) (*Run, error) {
 // claimRun hands out the next queued run; onlyUpdate limits it to agent
 // updates (an agent whose other runs are held).
 func (s *Store) claimRun(ctx context.Context, agentID int64, onlyUpdate bool) (*Run, error) {
-	return s.claimRunIdle(ctx, agentID, onlyUpdate, true)
+	return s.claimRunIdle(ctx, agentID, onlyUpdate, true, nil)
 }
+
+// jobBackupKinds are the runs that write a job's backups (one at a time).
+const jobBackupKinds = `('backup','image-backup','vm-backup','system-backup','sql-backup','sql-log','copy')`
 
 // claimRunIdle is claimRun for an agent that is idle or already runs
 // something (then no agent update, which restarts the agent, and no
 // uninstall, which stops it in the middle of its runs: LOW, agents that
-// run several jobs at once).
-func (s *Store) claimRunIdle(ctx context.Context, agentID int64, onlyUpdate, idle bool) (*Run, error) {
+// run several jobs at once). active are the runs the agent reports it is
+// working on: a backup of a job whose run the console failed as stale but
+// the agent still works on waits until that one ends, or the job had two
+// backups at once (0.71 S30).
+func (s *Store) claimRunIdle(ctx context.Context, agentID int64, onlyUpdate, idle bool, active []int64) (*Run, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -1112,8 +1118,10 @@ func (s *Store) claimRunIdle(ctx context.Context, agentID int64, onlyUpdate, idl
 	err = tx.QueryRow(ctx, `UPDATE runs SET status='running', started_at=now()
 		WHERE id = (SELECT r.id FROM runs r LEFT JOIN jobs j ON j.id=r.job_id WHERE r.agent_id=$1 AND r.status='queued' AND (NOT $2 OR r.kind='agent-update')
 			AND ($3 OR r.kind NOT IN ('agent-update','agent-uninstall')) AND NOT `+windowClosed(4)+` AND NOT `+vmwareBusySQL+`
+			AND NOT (r.kind IN `+jobBackupKinds+` AND EXISTS (SELECT 1 FROM runs o WHERE o.id = ANY($5) AND o.agent_id=$1
+				AND o.job_id=r.job_id AND o.kind IN `+jobBackupKinds+` AND o.status='failed' AND o.stale_failed))
 			ORDER BY r.kind IN ('verify','repo-check'), r.queued_at LIMIT 1 FOR UPDATE OF r SKIP LOCKED)
-		RETURNING id`, agentID, onlyUpdate, idle, time.Now().Hour()).Scan(&id)
+		RETURNING id`, agentID, onlyUpdate, idle, time.Now().Hour(), active).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -1183,6 +1191,18 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 			old.was_chat AND NOT old.was_stale`,
 		agentID, runID, res.Status, stats, res.Errors, res.Message, res.SnapshotID, details, commands).Scan(&failChained, &notified, &chatNotified)
 	if errors.Is(err, pgx.ErrNoRows) {
+		// The console ended the run already (a stop the agent did not
+		// confirm in time, a run it gave up). The result is not taken, but
+		// the backups its retention removed are gone from the storage all
+		// the same: they must not stay listed as restore points (0.71 S16).
+		if len(res.Forgotten) > 0 {
+			if _, err := s.db.Exec(ctx, `UPDATE runs r SET expired=true FROM runs e
+				WHERE e.id=$2 AND e.agent_id=$3 AND e.status IN ('failed','cancelled')
+				AND r.snapshot_id = ANY($1) AND r.repo_url IS NOT DISTINCT FROM e.repo_url
+				AND r.target_id IS NOT DISTINCT FROM e.target_id`, res.Forgotten, runID, agentID); err != nil {
+				slog.Error("mark the backups retention removed in a run the console ended", "run", runID, "err", err)
+			}
+		}
 		return false, ErrNotFound
 	}
 	if err != nil {
