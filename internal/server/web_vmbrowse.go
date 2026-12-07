@@ -29,6 +29,7 @@ type cachedVMDisk struct {
 	fss   map[string]vmfs.FS
 	disk  string
 	disks []string
+	r     *repo.Repository // the repository vols read from
 	used  time.Time
 }
 
@@ -45,11 +46,7 @@ func (s *Server) vmDisk(ctx context.Context, run Run, vmid int, disk string) (*c
 	if s.cache.vm == nil {
 		s.cache.vm = map[string]*cachedVMDisk{}
 	}
-	for k, c := range s.cache.vm {
-		if time.Since(c.used) > cacheTTL {
-			delete(s.cache.vm, k)
-		}
-	}
+	s.cache.expire()
 	if c, ok := s.cache.vm[key]; ok {
 		c.used = time.Now()
 		s.cache.mu.Unlock()
@@ -68,8 +65,9 @@ func (s *Server) vmDisk(ctx context.Context, run Run, vmid int, disk string) (*c
 	var rd io.ReaderAt
 	var size int64
 	var d *repo.GuestDisk
+	var rp *repo.Repository
 	if err := s.openRunSnapshot(ctx, t, run, func(r *repo.Repository, s2 *repo.Snapshot) (err error) {
-		sn = s2
+		sn, rp = s2, r
 		rd, size, d, err = vmfs.GuestDisk(bg, r, s2, vmid, disk)
 		return err
 	}); err != nil {
@@ -79,7 +77,7 @@ func (s *Server) vmDisk(ctx context.Context, run Run, vmid int, disk string) (*c
 	if err != nil {
 		return nil, err
 	}
-	c := &cachedVMDisk{vols: vols, fss: map[string]vmfs.FS{}, disk: d.Key, disks: vmfs.GuestDisks(sn, vmid), used: time.Now()}
+	c := &cachedVMDisk{vols: vols, fss: map[string]vmfs.FS{}, disk: d.Key, disks: vmfs.GuestDisks(sn, vmid), r: rp, used: time.Now()}
 	s.cache.mu.Lock()
 	s.cache.vm[key] = c
 	s.cache.mu.Unlock()
