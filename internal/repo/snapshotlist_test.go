@@ -34,7 +34,8 @@ func (s *slowSnapshots) Load(ctx context.Context, name string) ([]byte, error) {
 func saveSnapshots(t *testing.T, r *Repository, n int) {
 	t.Helper()
 	for i := range n {
-		sn := &Snapshot{Time: time.Unix(int64(1000+i), 0).UTC(), Hostname: "h", Paths: []string{"/x"}}
+		// 0.71 refuses a snapshot file without a tree, so each gets one.
+		sn := &Snapshot{Time: time.Unix(int64(1000+i), 0).UTC(), Tree: ID{1}, Hostname: "h", Paths: []string{"/x"}}
 		if _, err := r.SaveSnapshot(context.Background(), sn); err != nil {
 			t.Fatal(err)
 		}
