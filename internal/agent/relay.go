@@ -34,6 +34,13 @@ const (
 	relayReadTimeout = 5 * time.Minute
 )
 
+// relayLoadMax bounds a whole-object read for the console (0.71 S7): a huge
+// file planted on the storage must not exhaust the agent's memory. The
+// largest file BackupZit reads whole is an index file, read up to 1 GiB
+// (packs up to 512 MiB, snapshots up to 128 MiB). A variable so that tests
+// can lower it.
+var relayLoadMax int64 = 1 << 30
+
 // startRelay starts fetching the console's storage reads, unless that runs
 // already.
 func (a *Agent) startRelay(ctx context.Context) {
@@ -131,7 +138,7 @@ func relayRead(ctx context.Context, bes *relayBackends, rq api.RelayRequest) ([]
 	}
 	switch rq.Op {
 	case api.RelayLoad:
-		return be.Load(ctx, rq.Name)
+		return backend.LoadMax(ctx, be, rq.Name, relayLoadMax)
 	case api.RelayLoadRange:
 		if rq.Length < 0 || rq.Length > 512<<20 {
 			return nil, fmt.Errorf("refused read of %d bytes", rq.Length)

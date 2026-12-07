@@ -32,6 +32,9 @@ func (r *Repository) indexEntries(ctx context.Context, names []string, skipDamag
 	}
 	for _, n := range names {
 		sealed, err := backend.LoadMax(ctx, r.be, n, maxIndexSize)
+		if skipDamaged && errors.Is(err, backend.ErrTooLarge) {
+			continue // damaged like a file that does not parse (0.71 S3)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("load %s: %w", n, err)
 		}

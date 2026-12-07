@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/backend"
@@ -38,7 +39,7 @@ func TestRestoreTestOfEmptyDisks(t *testing.T) {
 	if err := r.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	id, err := r.SaveSnapshot(ctx, &repo.Snapshot{Hostname: "h", Tags: []string{"hyperv"}, Images: []repo.DiskImage{img}, Tree: tree})
+	id, err := r.SaveSnapshot(ctx, &repo.Snapshot{Time: time.Now().UTC(), Hostname: "h", Tags: []string{"hyperv"}, Images: []repo.DiskImage{img}, Tree: tree})
 	if err != nil {
 		t.Fatal(err)
 	}

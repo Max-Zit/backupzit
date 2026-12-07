@@ -327,11 +327,15 @@ type Previous struct {
 }
 
 // PreviousDisks finds, per VM ID and disk key ("<id>/<key>", lower case),
-// the newest backup of each disk of the platform's guests in r.
-func PreviousDisks(ctx context.Context, r *repo.Repository, platform string) (map[string]Previous, error) {
-	snaps, err := r.ListSnapshots(ctx)
+// the newest backup of each disk of the platform's guests in r. Snapshot
+// files that cannot be read are left out and named in skipped (0.71 S2):
+// one garbage file in snapshots/ must not fail every VM backup of the
+// repository. A disk whose newest backup is among them is compared with an
+// older one (changes since then, a superset) or read whole.
+func PreviousDisks(ctx context.Context, r *repo.Repository, platform string) (prev map[string]Previous, skipped []string, err error) {
+	snaps, skipped, err := r.ListReadableSnapshots(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := map[string]Previous{}
 	for i := len(snaps) - 1; i >= 0; i-- { // newest first
@@ -350,7 +354,7 @@ func PreviousDisks(ctx context.Context, r *repo.Repository, platform string) (ma
 			}
 		}
 	}
-	return out, nil
+	return out, skipped, nil
 }
 
 // PreviousKey is the key of PreviousDisks.

@@ -87,7 +87,10 @@ func (r *Repository) SaveBlockMap(ctx context.Context, ids []ID) ([]ID, error) {
 
 // LoadBlockMap returns the block IDs of a partition image.
 func (r *Repository) LoadBlockMap(ctx context.Context, p *PartitionImage) ([]ID, error) {
-	ids := make([]ID, 0, p.Blocks)
+	// Blocks comes from the snapshot: reserve for at most 1 Mi entries up
+	// front (a 1 TiB disk in 1 MiB blocks), the rest grows with what the maps
+	// really hold (0.71 S9).
+	ids := make([]ID, 0, min(p.Blocks, 1<<20))
 	for _, m := range p.Maps {
 		b, err := r.LoadBlob(ctx, MapBlob, m)
 		if err != nil {

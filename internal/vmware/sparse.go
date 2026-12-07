@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 
 	"github.com/max-zit/backupzit/internal/repo"
@@ -34,10 +35,26 @@ type sparseLayout struct {
 	desc      []byte
 }
 
-func newSparseLayout(size uint64, grains []uint64, adapter string) *sparseLayout {
+// maxSparseCapacity is above the largest virtual disk vSphere allows (62
+// TB). The metadata of a sparse VMDK grows with the capacity (about 12 KiB
+// per GiB), so a disk size from a forged backup must not reach further
+// (0.71 S9).
+const maxSparseCapacity = 64 << 40
+
+// maxSparseGrains: grain tables hold the sector of each grain as 32 bits,
+// so a monolithicSparse file addresses at most 2 TiB of grains.
+const maxSparseGrains = math.MaxUint32 / sparseGrainSectors
+
+func newSparseLayout(size uint64, grains []uint64, adapter string) (*sparseLayout, error) {
+	if size > maxSparseCapacity {
+		return nil, fmt.Errorf("disk size %d is larger than vSphere allows", size)
+	}
 	l := &sparseLayout{capacity: (size + 511) / 512, grains: grains}
 	totalGrains := (l.capacity + sparseGrainSectors - 1) / sparseGrainSectors
 	l.gtCount = (totalGrains + sparseGTEs - 1) / sparseGTEs
+	if n := len(grains); n > 0 && grains[n-1] >= l.gtCount*sparseGTEs {
+		return nil, fmt.Errorf("the disk image has data beyond its size of %d bytes", size)
+	}
 	l.gdSectors = (l.gtCount*4 + 511) / 512
 	gtSectors := l.gtCount * sparseGTEs * 4 / 512
 	// Header, descriptor, then the redundant directory and its tables, then
@@ -46,6 +63,11 @@ func newSparseLayout(size uint64, grains []uint64, adapter string) *sparseLayout
 	l.gdOffset = l.rgdOffset + l.gdSectors + gtSectors
 	end := l.gdOffset + l.gdSectors + gtSectors
 	l.overhead = (end + sparseGrainSectors - 1) / sparseGrainSectors * sparseGrainSectors
+	if l.overhead+uint64(len(grains))*sparseGrainSectors > math.MaxUint32 {
+		// The sectors would not fit the grain tables: the file would be
+		// written with wrong grain positions.
+		return nil, errors.New("more than 2 TiB of data does not fit a sparse VMDK")
+	}
 	cyl := l.capacity / (255 * 63)
 	if cyl < 1 {
 		cyl = 1
@@ -54,7 +76,7 @@ func newSparseLayout(size uint64, grains []uint64, adapter string) *sparseLayout
 		"# Extent description\nRW %d SPARSE \"disk.vmdk\"\n\n# The Disk Data Base\n#DDB\n\n"+
 		"ddb.adapterType = \"%s\"\nddb.geometry.cylinders = \"%d\"\nddb.geometry.heads = \"255\"\nddb.geometry.sectors = \"63\"\nddb.virtualHWVersion = \"13\"\n",
 		l.capacity, adapter, cyl))
-	return l
+	return l, nil
 }
 
 // Size is the length of the VMDK file in bytes.
@@ -109,6 +131,9 @@ func sparseImage(ctx context.Context, r *repo.Repository, img *repo.DiskImage) (
 	if p.BlockSize == 0 || p.BlockSize%sparseGrainBytes != 0 {
 		return nil, nil, fmt.Errorf("unsupported block size %d", p.BlockSize)
 	}
+	if p.Length > maxSparseCapacity {
+		return nil, nil, fmt.Errorf("disk size %d is larger than vSphere allows", p.Length)
+	}
 	ids, err := r.LoadBlockMap(ctx, p)
 	if err != nil {
 		return nil, nil, err
@@ -120,9 +145,15 @@ func sparseImage(ctx context.Context, r *repo.Repository, img *repo.DiskImage) (
 			continue
 		}
 		off := uint64(i) * uint64(p.BlockSize)
+		if off >= p.Length {
+			return nil, nil, fmt.Errorf("block %d lies beyond the disk size of %d bytes", i, p.Length)
+		}
 		n := min(uint64(p.BlockSize), p.Length-off)
 		for g := uint64(0); g < (n+sparseGrainBytes-1)/sparseGrainBytes; g++ {
 			grains = append(grains, uint64(i)*per+g)
+		}
+		if len(grains) > maxSparseGrains {
+			return nil, nil, errors.New("more than 2 TiB of data does not fit a sparse VMDK")
 		}
 	}
 	return ids, grains, nil
@@ -186,7 +217,10 @@ func (c *Client) uploadSparse(ctx context.Context, r *repo.Repository, img *repo
 	if err != nil {
 		return err
 	}
-	l := newSparseLayout(img.Size, grains, adapter)
+	l, err := newSparseLayout(img.Size, grains, adapter)
+	if err != nil {
+		return err
+	}
 	if progress == nil {
 		progress = func(uint64) {}
 	}

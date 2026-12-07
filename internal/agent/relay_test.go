@@ -58,3 +58,26 @@ func TestRelayRead(t *testing.T) {
 		t.Error("the repository was changed")
 	}
 }
+
+// 0.71 S7: a whole-object read for the console has a size limit, so a huge
+// file planted on the storage cannot exhaust the agent's memory.
+func TestRelayLoadHasASizeLimit(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "config"), []byte("0123456789"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := relayLoadMax
+	relayLoadMax = 5
+	t.Cleanup(func() { relayLoadMax = old })
+	bes := &relayBackends{m: map[string]*relayBackend{}}
+	defer bes.closeAll()
+	rq := api.RelayRequest{Repository: api.Repository{URL: dir}, Op: api.RelayLoad, Name: "config"}
+	if b, err := relayRead(ctx, bes, rq); !errors.Is(err, backend.ErrTooLarge) {
+		t.Fatalf("load over the limit: %q %v", b, err)
+	}
+	relayLoadMax = 10
+	if b, err := relayRead(ctx, bes, rq); err != nil || string(b) != "0123456789" {
+		t.Fatalf("load at the limit: %q %v", b, err)
+	}
+}
