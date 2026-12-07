@@ -24,6 +24,14 @@ type repoCache struct {
 	repos map[string]*cachedRepo
 	vols  map[string]*cachedVolume
 	vm    map[string]*cachedVMDisk
+	// retired are repositories no longer handed out (dropped) that may still
+	// be read by a cached volume or a request in progress: closed only once
+	// neither can use them (0.71 S11).
+	retired []*cachedRepo
+	// opening are connections in progress, one per key: the storage is
+	// connected outside mu, so one slow storage does not block browsing of
+	// all the others (0.71 S12).
+	opening map[string]*openingRepo
 	// relay opens storage reachable by agents only through an agent (#63);
 	// nil: such storage is not browsed.
 	relay func(ctx context.Context, t Target, url string) (backend.Backend, error)
@@ -34,42 +42,89 @@ type cachedRepo struct {
 	used time.Time
 }
 
+// openingRepo is a connection in progress; done is closed when r and err
+// are set.
+type openingRepo struct {
+	done    chan struct{}
+	r       *repo.Repository
+	err     error
+	dropped bool // dropped while connecting: not cached
+}
+
 type cachedVolume struct {
 	v    *imaging.Volume
 	p    *repo.PartitionImage
+	r    *repo.Repository // the repository v reads from
 	used time.Time
 }
 
 const cacheTTL = 10 * time.Minute
 
 func newRepoCache() *repoCache {
-	return &repoCache{repos: map[string]*cachedRepo{}, vols: map[string]*cachedVolume{}}
+	return &repoCache{repos: map[string]*cachedRepo{}, vols: map[string]*cachedVolume{}, opening: map[string]*openingRepo{}}
 }
 
-// drop forgets a repository (before it is changed outside the cache).
+// drop forgets a repository (before it is changed outside the cache). It is
+// not closed while cached volumes or requests may still read from it.
 func (c *repoCache) drop(url string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, k := range []string{url, relayCacheKey + url} {
 		if cr, ok := c.repos[k]; ok {
-			_ = cr.r.Close()
+			cr.used = time.Now()
+			c.retired = append(c.retired, cr)
 			delete(c.repos, k)
+		}
+		if o, ok := c.opening[k]; ok {
+			o.dropped = true
 		}
 	}
 }
 
+// inUse reports the repositories cached volumes read from.
+func (c *repoCache) inUse() map[*repo.Repository]bool {
+	used := map[*repo.Repository]bool{}
+	for _, v := range c.vols {
+		used[v.r] = true
+	}
+	for _, v := range c.vm {
+		used[v.r] = true
+	}
+	return used
+}
+
+// expire forgets volumes and repositories not used for cacheTTL. A
+// repository a cached volume still reads from stays open: closing it under
+// the volume broke browsing after ten minutes (0.71 S11).
 func (c *repoCache) expire() {
 	for k, v := range c.vols {
 		if time.Since(v.used) > cacheTTL {
 			delete(c.vols, k)
 		}
 	}
+	for k, v := range c.vm {
+		if time.Since(v.used) > cacheTTL {
+			delete(c.vm, k)
+		}
+	}
+	used := c.inUse()
 	for k, r := range c.repos {
-		if time.Since(r.used) > cacheTTL {
+		if time.Since(r.used) > cacheTTL && !used[r.r] {
 			_ = r.r.Close()
 			delete(c.repos, k)
 		}
 	}
+	keep := c.retired[:0]
+	for _, r := range c.retired {
+		// A request that got r before it was dropped is long done after
+		// cacheTTL.
+		if time.Since(r.used) > cacheTTL && !used[r.r] {
+			_ = r.r.Close()
+			continue
+		}
+		keep = append(keep, r)
+	}
+	c.retired = keep
 }
 
 // ErrBrowseLocal means the repository lives on the agent's own disk.
@@ -120,26 +175,57 @@ func (c *repoCache) repo(ctx context.Context, t Target, url string) (*repo.Repos
 		open = func() (backend.Backend, error) { return c.relay(ctx, t, url) }
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.expire()
 	if cr, ok := c.repos[key]; ok {
 		cr.used = time.Now()
+		c.mu.Unlock()
 		return cr.r, nil
 	}
-	be, err := open()
-	if err != nil && t.AgentsOnly {
-		return nil, err // says which agent is missing or too old
+	// Connect outside the lock, once per key: other requests for the same
+	// repository wait for this connection, all others go on (0.71 S12).
+	if o, ok := c.opening[key]; ok {
+		c.mu.Unlock()
+		select {
+		case <-o.done:
+			return o.r, o.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
-	if err != nil {
-		return nil, fmt.Errorf("connect to storage: %w", err)
+	o := &openingRepo{done: make(chan struct{})}
+	c.opening[key] = o
+	c.mu.Unlock()
+
+	r, err := func() (*repo.Repository, error) {
+		be, err := open()
+		if err != nil && t.AgentsOnly {
+			return nil, err // says which agent is missing or too old
+		}
+		if err != nil {
+			return nil, fmt.Errorf("connect to storage: %w", err)
+		}
+		r, err := repo.Open(context.WithoutCancel(ctx), be, repo.Password(t.RecoveryKey))
+		if err != nil {
+			_ = be.Close()
+			return nil, fmt.Errorf("open repository: %w", err)
+		}
+		return r, nil
+	}()
+
+	c.mu.Lock()
+	delete(c.opening, key)
+	if err == nil {
+		cr := &cachedRepo{r: r, used: time.Now()}
+		if o.dropped {
+			c.retired = append(c.retired, cr) // changed while connecting: used once
+		} else {
+			c.repos[key] = cr
+		}
 	}
-	r, err := repo.Open(context.WithoutCancel(ctx), be, repo.Password(t.RecoveryKey))
-	if err != nil {
-		_ = be.Close()
-		return nil, fmt.Errorf("open repository: %w", err)
-	}
-	c.repos[key] = &cachedRepo{r: r, used: time.Now()}
-	return r, nil
+	o.r, o.err = r, err
+	c.mu.Unlock()
+	close(o.done)
+	return r, err
 }
 
 // relayCacheKey prefixes the cache key of a repository read through an agent.
@@ -171,14 +257,16 @@ func (s *Server) imageVolume(ctx context.Context, run Run, part int) (*imaging.V
 	}
 	var p *repo.PartitionImage
 	var v *imaging.Volume
+	var rp *repo.Repository
 	if err := s.openRunSnapshot(ctx, t, run, func(r *repo.Repository, sn *repo.Snapshot) (err error) {
+		rp = r
 		p, v, err = imaging.OpenSnapshotVolume(context.WithoutCancel(ctx), r, sn, part)
 		return err
 	}); err != nil {
 		return nil, nil, err
 	}
 	s.cache.mu.Lock()
-	s.cache.vols[key] = &cachedVolume{v: v, p: p, used: time.Now()}
+	s.cache.vols[key] = &cachedVolume{v: v, p: p, r: rp, used: time.Now()}
 	s.cache.mu.Unlock()
 	return v, p, nil
 }

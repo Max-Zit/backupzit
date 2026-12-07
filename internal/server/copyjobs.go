@@ -99,18 +99,22 @@ func (s *Store) QueueCopiesAfter(ctx context.Context, jobID int64) ([]int64, err
 	if err != nil {
 		return nil, err
 	}
+	// One copy job that cannot be queued does not keep the others from
+	// running; each error is reported (0.71 S15).
 	var queued []int64
+	var errs []error
 	for _, id := range ids {
 		rid, err := s.QueueBackup(ctx, id, "after-backup")
 		if errors.Is(err, ErrRunActive) {
 			continue
 		}
 		if err != nil {
-			return queued, err
+			errs = append(errs, fmt.Errorf("copy job %d: %w", id, err))
+			continue
 		}
 		queued = append(queued, rid)
 	}
-	return queued, nil
+	return queued, errors.Join(errs...)
 }
 
 // addCopySource fills the source repository of a copy run.

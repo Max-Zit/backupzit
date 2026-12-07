@@ -180,7 +180,11 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if free {
-		run, err := s.store.claimRunIdle(r.Context(), a.ID, held, !req.Busy)
+		var active []int64
+		if req.ReportsRuns {
+			active = req.Runs
+		}
+		run, err := s.store.claimRunIdle(r.Context(), a.ID, held, !req.Busy, active)
 		if err != nil {
 			s.log.Error("claim run", "err", err)
 			writeAPIError(w, http.StatusInternalServerError, "database error")
@@ -475,9 +479,11 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 	if failChained && res.Status != api.StatusFailed {
 		// The console had given the run up as stale and chained as after a
 		// failure; it succeeded after all (MED 10).
-		if ids, err := s.store.chainAfterLateSuccess(ctx, id); err != nil {
+		ids, err := s.store.chainAfterLateSuccess(ctx, id)
+		if err != nil {
 			s.log.Error("queue chained jobs after a late success", "run", id, "err", err)
-		} else if len(ids) > 0 {
+		}
+		if len(ids) > 0 {
 			s.log.Info("chained jobs queued after a late success", "after_run", id, "runs", ids)
 		}
 	}
@@ -485,9 +491,11 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 		// A backup split over several proxies is copied once, after its last
 		// part: chainAfterRun queues those copies when it decides the chain.
 		if res.Status != api.StatusFailed && run.Batch == nil {
-			if ids, err := s.store.QueueCopiesAfter(ctx, *run.JobID); err != nil {
+			ids, err := s.store.QueueCopiesAfter(ctx, *run.JobID)
+			if err != nil {
 				s.log.Error("queue copy jobs", "job", *run.JobID, "err", err)
-			} else if len(ids) > 0 {
+			}
+			if len(ids) > 0 {
 				s.log.Info("copy jobs queued after backup", "job", *run.JobID, "runs", ids)
 			}
 		}

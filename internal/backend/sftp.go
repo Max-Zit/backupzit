@@ -109,6 +109,14 @@ func OpenSFTP(ctx context.Context, u *url.URL, opts Options) (*SFTP, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sftp: dial %s: %w", host, err)
 	}
+	// The SSH handshake and the start of the SFTP subsystem have a deadline
+	// too: a server that accepts the connection and then says nothing
+	// stalled the caller for good (0.71 S12).
+	deadline := time.Now().Add(cfg.Timeout)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	_ = nc.SetDeadline(deadline)
 	c, chans, reqs, err := ssh.NewClientConn(nc, host, cfg)
 	if err != nil {
 		_ = nc.Close()
@@ -122,6 +130,7 @@ func OpenSFTP(ctx context.Context, u *url.URL, opts Options) (*SFTP, error) {
 		_ = conn.Close()
 		return nil, fmt.Errorf("sftp: start subsystem: %w", err)
 	}
+	_ = nc.SetDeadline(time.Time{})
 
 	root := u.Path
 	if root == "" {

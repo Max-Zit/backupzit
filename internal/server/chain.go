@@ -74,7 +74,11 @@ func (s *Store) queueChain(ctx context.Context, jobID int64, want func(Schedule)
 		cands = append(cands, c)
 	}
 	rows.Close()
+	// The chain is decided once (chained=true): one job that cannot be
+	// queued does not keep the others from running; each error is
+	// reported (0.71 S15).
 	var queued []int64
+	var errs []error
 	for _, c := range cands {
 		sc, err := ParseSchedule(c.sched)
 		if err != nil || sc.Kind != SchedChain || sc.AfterJob != jobID || !want(sc) {
@@ -85,18 +89,21 @@ func (s *Store) queueChain(ctx context.Context, jobID int64, want func(Schedule)
 			continue
 		}
 		if err != nil {
-			return queued, err
+			errs = append(errs, fmt.Errorf("chained job %d: %w", c.id, err))
+			continue
 		}
 		queued = append(queued, rid)
 	}
-	return queued, nil
+	return queued, errors.Join(errs...)
 }
 
 // chainAfterRun starts the jobs chained after a finished run's job.
 func (s *Server) chainAfterRun(ctx context.Context, runID int64) {
-	if ids, err := s.store.chainAfterRun(ctx, runID); err != nil {
+	ids, err := s.store.chainAfterRun(ctx, runID)
+	if err != nil {
 		s.log.Error("queue chained jobs", "run", runID, "err", err)
-	} else if len(ids) > 0 {
+	}
+	if len(ids) > 0 { // also those queued before another one failed
 		s.log.Info("chained jobs queued", "after_run", runID, "runs", ids)
 	}
 }
@@ -140,11 +147,12 @@ func (s *Store) chainAfterRun(ctx context.Context, runID int64) ([]int64, error)
 		}
 		ok = allOK
 		// "After each backup" copies follow once too, when a part has a
-		// backup to copy (also when the console ended the last part).
+		// backup to copy (also when the console ended the last part). A copy
+		// that cannot be queued does not stop the chain (decided now, once).
 		if anyOK && isBackupKind(run.Kind) {
-			if _, err := s.QueueCopiesAfter(ctx, *run.JobID); err != nil {
-				return nil, err
-			}
+			_, cerr := s.QueueCopiesAfter(ctx, *run.JobID)
+			queued, err := s.QueueChainAfter(ctx, *run.JobID, ok)
+			return queued, errors.Join(cerr, err)
 		}
 	}
 	return s.QueueChainAfter(ctx, *run.JobID, ok)
