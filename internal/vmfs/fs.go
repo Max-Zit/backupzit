@@ -17,6 +17,7 @@ import (
 
 	"github.com/masahiro331/go-ext4-filesystem/ext4"
 	"github.com/masahiro331/go-xfs-filesystem/xfs"
+	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/imaging"
 )
 
@@ -39,6 +40,9 @@ type Entry struct {
 	// elsewhere): the DOS attributes and the kind of reparse point.
 	Attrs      uint32 `json:"-"`
 	ReparseTag uint32 `json:"-"`
+	// symlink marks an ext4, XFS or btrfs symbolic link in a listing
+	// (List), which reading follows.
+	symlink bool
 }
 
 // IsLink reports whether the entry is an NTFS symbolic link or junction
@@ -165,6 +169,7 @@ func (f *ioFS) List(dir string) ([]Entry, error) {
 			if fi.Mode()&fs.ModeSymlink != 0 {
 				e.IsDir = false
 				e.Size = 0
+				e.symlink = true
 			}
 		}
 		if e.IsDir {
@@ -217,6 +222,116 @@ func (f *ioFS) resolve(p string) (string, error) {
 		p = Clean(t)
 	}
 	return "", fmt.Errorf("%s: too many levels of symbolic links", p)
+}
+
+// realPath is p with every symbolic link in it followed, also links to
+// folders on the way.
+func (f *ioFS) realPath(p string) (string, error) {
+	todo := strings.Split(strings.TrimPrefix(Clean(p), "/"), "/")
+	done := "/"
+	for links := 0; len(todo) > 0; {
+		name := todo[0]
+		todo = todo[1:]
+		if name == "" {
+			continue
+		}
+		next := path.Join(done, name)
+		if !f.isLink(next) {
+			done = next
+			continue
+		}
+		if links++; links > maxLinks {
+			return "", fmt.Errorf("%s: too many levels of symbolic links", p)
+		}
+		lr, ok := f.fsys.(linkReader)
+		if !ok {
+			return "", fmt.Errorf("%s is a symbolic link, which cannot be followed in this file system", next)
+		}
+		t, err := lr.ReadLink(rel(next))
+		if err != nil {
+			return "", fmt.Errorf("read the symbolic link %s: %w", next, err)
+		}
+		t = strings.ReplaceAll(t, `\`, "/")
+		if !strings.HasPrefix(t, "/") {
+			t = path.Join(done, t)
+		}
+		todo = append(strings.Split(strings.TrimPrefix(Clean(t), "/"), "/"), todo...)
+		done = "/"
+	}
+	return done, nil
+}
+
+// RealPath returns the path p names in fsys: on NTFS by the names the
+// volume lists (no short 8.3 names, in their own case; links are not
+// followed there), on ext4, XFS and btrfs with every symbolic link
+// followed. Checks on a path (the agent's configuration, X2) are made on
+// it, so a link or another spelling does not get past them.
+func RealPath(fsys FS, p string) (s string, err error) {
+	defer guard(&err)
+	if sf, ok := fsys.(safeFS); ok {
+		fsys = sf.fs
+	}
+	switch f := fsys.(type) {
+	case ntfsFS:
+		rp, err := f.v.RealPath(toWin(p))
+		if err != nil {
+			return "", err
+		}
+		return Clean(rp), nil
+	case *ioFS:
+		return f.realPath(p)
+	}
+	return Clean(p), nil
+}
+
+// AgentConfigCheck finds the configuration files of a BackupZit agent
+// (agent.json with the agent's secret, X2) at and below a selected path:
+// they are never handed out file by file (downloads, file restores). The
+// selected path is resolved once (RealPath); the entries listed below it
+// are checked by where they really are, and a symbolic link by where it
+// points.
+type AgentConfigCheck struct {
+	fsys       FS
+	base, real string
+}
+
+// NewAgentConfigCheck prepares the check for the selected path sel.
+func NewAgentConfigCheck(fsys FS, sel string) AgentConfigCheck {
+	c := AgentConfigCheck{fsys: fsys, base: Clean(sel)}
+	if rp, err := RealPath(fsys, sel); err == nil {
+		c.real = rp
+	}
+	return c
+}
+
+// Selected tells whether the selected path is (or is a link to) a
+// configuration file of an agent.
+func (c AgentConfigCheck) Selected() bool {
+	return fsutil.IsAgentConfigVolumePath(c.base) || c.real != "" && fsutil.IsAgentConfigVolumePath(c.real)
+}
+
+// Entry tells whether e, the selected path or an entry listed below it, is
+// (or is a link to) a configuration file of an agent.
+func (c AgentConfigCheck) Entry(e Entry) bool {
+	if fsutil.IsAgentConfigVolumePath(e.Path) {
+		return true
+	}
+	p := e.Path
+	if c.real != "" {
+		if p == c.base {
+			p = c.real
+		} else if rest, ok := strings.CutPrefix(p, strings.TrimSuffix(c.base, "/")+"/"); ok {
+			p = path.Join(c.real, rest)
+		}
+		if fsutil.IsAgentConfigVolumePath(p) {
+			return true
+		}
+	}
+	if e.symlink {
+		rp, err := RealPath(c.fsys, p)
+		return err == nil && fsutil.IsAgentConfigVolumePath(rp)
+	}
+	return false
 }
 
 // Stat describes p; for a symbolic link, the file or folder it points to.

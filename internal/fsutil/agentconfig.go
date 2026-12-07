@@ -1,6 +1,9 @@
 package fsutil
 
-import "strings"
+import (
+	"path"
+	"strings"
+)
 
 // agentConfigDirs are the folders of the configuration of a BackupZit agent
 // at its default location (agent.DefaultConfigPath), as components of a
@@ -27,8 +30,9 @@ func IsAgentConfigName(name string) bool {
 // configuration file of a BackupZit agent at its default location (X2): it
 // holds the agent's secret, with which anyone could act as that agent and
 // get its jobs' storage keys, so it is never handed out by a download or a
-// restore. Agents leave it out of their backups since 0.71; older backups
-// still hold it. Case is ignored (Windows and macOS).
+// restore. File backups of agents 0.71 and newer leave it out; older ones
+// and system backups (which keep it, so a whole system comes back
+// enrolled) hold it. Case is ignored (Windows and macOS).
 func IsAgentConfigPath(comps []string) bool {
 	if len(comps) < 2 || !IsAgentConfigName(comps[len(comps)-1]) {
 		return false
@@ -53,4 +57,21 @@ func IsAgentConfigPath(comps []string) bool {
 		}
 	}
 	return false
+}
+
+// IsAgentConfigVolumePath tells whether p, a path inside the file system of
+// a disk image or a VM disk (`\ProgramData\backupzit\agent.json`,
+// "/etc/backupzit/agent.json": without a drive or volume), is a
+// configuration file of a BackupZit agent at its default location, or an
+// NTFS stream of one ("agent.json:name"). Disk-image, system and VM backups
+// keep the file, so that a whole machine comes back enrolled; it is only
+// never handed out file by file (X2). Case is ignored.
+func IsAgentConfigVolumePath(p string) bool {
+	p = path.Clean("/" + strings.ReplaceAll(p, `\`, "/"))
+	comps := strings.Split(strings.TrimPrefix(p, "/"), "/")
+	last := comps[len(comps)-1]
+	if i := strings.IndexByte(last, ':'); i > 0 {
+		comps[len(comps)-1] = last[:i]
+	}
+	return IsAgentConfigPath(comps)
 }

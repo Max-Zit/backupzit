@@ -31,3 +31,33 @@ func TestIsAgentConfigPath(t *testing.T) {
 		}
 	}
 }
+
+func TestIsAgentConfigVolumePath(t *testing.T) {
+	for _, c := range []struct {
+		p    string
+		want bool
+	}{
+		{`\ProgramData\backupzit\agent.json`, true},
+		{`\PROGRAMDATA\BackupZit\Agent.JSON`, true},
+		{`\ProgramData\backupzit\agent.json:secret`, true},
+		{`\ProgramData\backupzit\agent.json.replaced-20261201-120000`, true},
+		{`\ProgramData\backupzit\pending-enrollment.json`, true},
+		{`ProgramData/backupzit/agent.json`, true},
+		{"/etc/backupzit/agent.json", true},
+		{"/etc//backupzit/./agent.json", true},
+		{"/tmp/../etc/backupzit/agent.json", true},
+		{"/etc/backupzit/pending-enrollment.json", true},
+		{"/Library/Application Support/BackupZit/agent.json", true},
+		{"/System/Volumes/Data/Library/Application Support/BackupZit/agent.json", true},
+		{"/etc/backupzit/server.env", false},
+		{`\ProgramData\backupzit\agent.log`, false},
+		{`\Users\bob\agent.json`, false},
+		{"/home/bob/etc/backupzit/agent.json", false},
+		{"/", false},
+		{"", false},
+	} {
+		if got := IsAgentConfigVolumePath(c.p); got != c.want {
+			t.Errorf("%q: %v, want %v", c.p, got, c.want)
+		}
+	}
+}

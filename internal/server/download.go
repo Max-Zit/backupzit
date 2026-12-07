@@ -8,10 +8,12 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/imaging"
 )
 
@@ -116,16 +118,31 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 		redirectErr(w, r, back, errors.New("tick the files and folders to download"))
 		return
 	}
+	if slices.ContainsFunc(sel, fsutil.IsAgentConfigVolumePath) {
+		redirectErr(w, r, back, errAgentConfig)
+		return
+	}
 	v, _, err := s.imageVolume(r.Context(), run, part)
 	if err != nil {
 		redirectErr(w, r, back, err)
 		return
 	}
 	// Find every ticked entry before anything is sent: a read error must
-	// show as a message, not as a broken download.
+	// show as a message, not as a broken download. By the names the volume
+	// lists: a short (8.3) name must not get past the agent configuration
+	// check (X2).
 	entries := make([]imaging.Entry, 0, len(sel))
 	for _, sp := range sel {
-		e, err := v.Stat(sp)
+		rp, err := v.RealPath(sp)
+		if err != nil {
+			redirectErr(w, r, back, err)
+			return
+		}
+		if fsutil.IsAgentConfigVolumePath(rp) {
+			redirectErr(w, r, back, errAgentConfig)
+			return
+		}
+		e, err := v.Stat(rp)
 		if err != nil {
 			redirectErr(w, r, back, err)
 			return
@@ -176,6 +193,9 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 				}
 			}
 			return nil
+		}
+		if fsutil.IsAgentConfigVolumePath(e.Path) {
+			return nil // left out of a folder (X2)
 		}
 		rd, _, err := v.ReadFile(e.Path)
 		if err != nil {

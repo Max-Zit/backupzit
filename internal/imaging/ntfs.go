@@ -407,6 +407,47 @@ func (v *Volume) Stat(p string) (Entry, error) {
 	return Entry{}, fmt.Errorf("%s: not found", p)
 }
 
+// RealPath returns p with every component as the volume lists it: its long
+// name in its own case. go-ntfs also opens a folder by its short (8.3)
+// name, so `\PROGRA~2\backupzit\agent.json` would read as the agent's
+// configuration under another path; checks on a path (X2) are made on the
+// one RealPath returns. A component that is not listed is an error.
+func (v *Volume) RealPath(p string) (string, error) {
+	p = CleanPath(p)
+	if p == `\` {
+		return p, nil
+	}
+	cur := `\`
+	for _, name := range strings.Split(strings.TrimPrefix(p, `\`), `\`) {
+		entries, err := v.List(cur)
+		if err != nil {
+			return "", err
+		}
+		found := ""
+		for _, e := range entries {
+			if strings.EqualFold(e.Name, name) {
+				found = e.Path
+				break
+			}
+		}
+		if found == "" {
+			return "", fmt.Errorf("%s: not found", p)
+		}
+		cur = found
+	}
+	return cur, nil
+}
+
+// agentConfigPath tells whether a path inside the volume is a
+// configuration file of a BackupZit agent (a variable for tests).
+var agentConfigPath = fsutil.IsAgentConfigVolumePath
+
+// AgentConfigSkipped is how a file restore lists a configuration file of a
+// BackupZit agent it left out (X2).
+func AgentConfigSkipped(p string) string {
+	return p + ": configuration of a BackupZit agent (holds its secret), not restored"
+}
+
 // ExtractStats summarises an extraction.
 type ExtractStats struct {
 	Files    uint64
@@ -425,7 +466,9 @@ func (v *Volume) Extract(ctx context.Context, paths []string, dest func(p string
 
 // ExtractBelow is Extract into the restore folder root: every folder from
 // root down is a real folder (a link or junction there is replaced, see
-// MkdirBelow), so nothing is written outside root through a link.
+// MkdirBelow), so nothing is written outside root through a link. The
+// configuration of a BackupZit agent (agent.json, X2) is left out and
+// listed in the errors: a file restore never hands it out.
 func (v *Volume) ExtractBelow(ctx context.Context, paths []string, root string, dest func(p string) string, progress func(*ExtractStats)) (*ExtractStats, error) {
 	st := &ExtractStats{}
 	tg, err := OpenTarget(root)
@@ -496,6 +539,10 @@ func (v *Volume) ExtractBelow(ctx context.Context, paths []string, root string, 
 			setAttrs(Written{Path: e.Path, Target: target, Attrs: e.Attrs})
 			return Written{}, false, nil
 		}
+		if agentConfigPath(e.Path) {
+			st.Errors = append(st.Errors, AgentConfigSkipped(e.Path))
+			return Written{}, false, nil
+		}
 		n, key, err := v.extractFile(e, tg, target)
 		if err != nil {
 			st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
@@ -515,7 +562,14 @@ func (v *Volume) ExtractBelow(ctx context.Context, paths []string, root string, 
 		return Written{Path: e.Path, Target: target, Attrs: e.Attrs, Key: key}, true, nil
 	}
 	for _, p := range paths {
-		e, err := v.Stat(p)
+		// By the names the volume lists, so that a short name does not
+		// pass the agent configuration check (X2).
+		rp, err := v.RealPath(p)
+		if err != nil {
+			st.Errors = append(st.Errors, err.Error())
+			continue
+		}
+		e, err := v.Stat(rp)
 		if err != nil {
 			st.Errors = append(st.Errors, err.Error())
 			continue

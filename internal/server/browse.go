@@ -13,6 +13,7 @@ import (
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/backend"
+	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/repo"
 )
@@ -358,6 +359,21 @@ func (s *Server) handleFilesRestore(w http.ResponseWriter, r *http.Request, _ st
 		redirectErr(w, r, back, errors.New("enter a folder to restore into, or choose original location"))
 		return
 	}
+	// The ticked paths by the names the volume lists, when the console can
+	// read it: a short (8.3) name must not get past the agent
+	// configuration check (X2; agents 0.71 and newer check again).
+	if run, err := s.store.GetRun(r.Context(), id); err == nil {
+		if v, _, err := s.imageVolume(r.Context(), run, part); err == nil {
+			for i, p := range paths {
+				rp, err := v.RealPath(p)
+				if err != nil {
+					redirectErr(w, r, back, err)
+					return
+				}
+				paths[i] = rp
+			}
+		}
+	}
 	rid, err := s.store.QueueImageFileRestore(r.Context(), id, formID(r, "agent_id"), part, paths, target)
 	if err != nil {
 		redirectErr(w, r, back, err)
@@ -386,6 +402,9 @@ func (s *Store) QueueImageFileRestore(ctx context.Context, backupRunID, agentID 
 	clean := make([]string, len(paths))
 	for i, p := range paths {
 		clean[i] = imaging.CleanPath(p)
+		if fsutil.IsAgentConfigVolumePath(clean[i]) {
+			return 0, errAgentConfig
+		}
 	}
 	var id int64
 	err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, snapshot_id, paths, restore_target, image_partitions)

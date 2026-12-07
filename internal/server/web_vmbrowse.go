@@ -9,12 +9,14 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/vmfs"
 )
@@ -238,6 +240,10 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 		redirectErr(w, r, vmBack(p), errors.New("tick the files and folders to download"))
 		return
 	}
+	if slices.ContainsFunc(sel, fsutil.IsAgentConfigVolumePath) {
+		redirectErr(w, r, vmBack(p), errAgentConfig)
+		return
+	}
 	c, err := s.vmDisk(r.Context(), p.run, p.vmid, p.disk)
 	if err != nil {
 		redirectErr(w, r, vmBack(p), err)
@@ -250,9 +256,17 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 	}
 	// Find every ticked entry before anything is sent: a read error must
 	// show as a message, not as a broken download.
-	for _, sp := range sel {
+	// The configuration of an agent (X2) is refused by where a ticked path
+	// really is: a link to it, or a path through a link to its folder, too.
+	checks := make([]vmfs.AgentConfigCheck, len(sel))
+	for i, sp := range sel {
 		if _, err := f.Stat(sp); err != nil {
 			redirectErr(w, r, vmBack(p), err)
+			return
+		}
+		checks[i] = vmfs.NewAgentConfigCheck(f, sp)
+		if checks[i].Selected() {
+			redirectErr(w, r, vmBack(p), errAgentConfig)
 			return
 		}
 	}
@@ -278,6 +292,7 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 	// A folder already in the archive (a loop in a damaged or crafted file
 	// system) is not walked again (P6).
 	seen := vmfs.Visited{}
+	var agentCfg vmfs.AgentConfigCheck // of the ticked path being added
 	var add func(e vmfs.Entry, depth int) error
 	add = func(e vmfs.Entry, depth int) error {
 		if err := r.Context().Err(); err != nil {
@@ -309,6 +324,9 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 			}
 			return nil
 		}
+		if agentCfg.Entry(e) {
+			return nil // left out of a folder (X2)
+		}
 		rd, _, err := f.ReadFile(e.Path)
 		if err != nil {
 			return err
@@ -320,10 +338,11 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 		_, err = io.Copy(zf, rd)
 		return err
 	}
-	for _, sp := range sel {
+	for i, sp := range sel {
 		e, err := f.Stat(sp)
 		if err == nil {
 			e.Path = vmfs.Clean(sp)
+			agentCfg = checks[i]
 			seen = vmfs.Visited{}
 			err = add(e, 0)
 		}
@@ -354,12 +373,18 @@ func (s *Server) handleVMFilesRestore(w http.ResponseWriter, r *http.Request, _ 
 		redirectErr(w, r, back, err)
 		return
 	}
-	v, _, err := c.fs(p.volume)
+	v, f, err := c.fs(p.volume)
 	if err != nil {
 		redirectErr(w, r, back, err)
 		return
 	}
 	for i := range sel {
+		// Also a link to the agent's configuration (X2; agents 0.71 and
+		// newer leave it out of ticked folders too).
+		if vmfs.NewAgentConfigCheck(f, sel[i]).Selected() {
+			redirectErr(w, r, back, errAgentConfig)
+			return
+		}
 		sel[i] = vmfs.Clean(sel[i])
 	}
 	rid, err := s.store.QueueVMFileRestore(r.Context(), p.run.ID, formID(r, "agent_id"),
@@ -383,6 +408,9 @@ func (s *Store) QueueVMFileRestore(ctx context.Context, backupRunID, agentID int
 	}
 	if _, err := s.GetAgent(ctx, agentID); err != nil {
 		return 0, errors.New("unknown agent")
+	}
+	if slices.ContainsFunc(o.Paths, fsutil.IsAgentConfigVolumePath) {
+		return 0, errAgentConfig
 	}
 	opts, _ := json.Marshal(o)
 	var id int64

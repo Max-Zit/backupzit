@@ -72,9 +72,12 @@ type ExtractStats struct {
 }
 
 // Extract copies paths (files or folders) from fsys below target, keeping
-// their path inside the volume (target/etc/nginx/...).
+// their path inside the volume (target/etc/nginx/...). The configuration
+// of a BackupZit agent (agent.json, or a link to it, X2) is left out and
+// listed in the errors: a file restore never hands it out.
 func Extract(ctx context.Context, fsys FS, paths []string, target string) (*ExtractStats, error) {
 	st := &ExtractStats{}
+	var agentCfg AgentConfigCheck // of the selected path being restored
 	// Every write goes through the restore folder (imaging.Target): a link
 	// in it cannot send the restored files elsewhere with the agent's
 	// rights, not even one swapped in while the restore runs.
@@ -160,6 +163,10 @@ func Extract(ctx context.Context, fsys FS, paths []string, target string) (*Extr
 			setAttrs(imaging.Written{Path: e.Path, Target: dst, Attrs: e.Attrs})
 			return imaging.Written{}, false, nil
 		}
+		if agentCfg.Entry(e) {
+			st.Errors = append(st.Errors, imaging.AgentConfigSkipped(e.Path))
+			return imaging.Written{}, false, nil
+		}
 		n, key, err := extractFile(fsys, e, tg, dst)
 		if err != nil {
 			st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
@@ -184,6 +191,8 @@ func Extract(ctx context.Context, fsys FS, paths []string, target string) (*Extr
 		if e.Path == "" {
 			e.Path = Clean(p)
 		}
+		agentCfg = NewAgentConfigCheck(fsys, p)
+		agentCfg.base = e.Path // the entries below are listed from it
 		// Per selected path: one selected inside another is copied again,
 		// as before, instead of being reported as a loop.
 		seen = Visited{}
