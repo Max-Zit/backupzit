@@ -2,11 +2,8 @@ package repo
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
-
-	"github.com/max-zit/backupzit/internal/backend"
 )
 
 // U1 (0.63): index files are read with a size limit (B7, 0.62) while prune,
@@ -314,10 +311,16 @@ func TestBigIndexFileOfEarlierVersionsOpens(t *testing.T) {
 	}
 	big := len(mem.objects("index/")[name])
 
-	// The limit of 0.62.x below the file: the repository does not open.
+	// The limit of 0.62.x below the file: the repository did not open.
+	// Since 0.71 (S3) the file counts as damaged and its packs come from
+	// their headers.
 	setIndexLimits(t, 0, int64(big-1))
-	if _, err := Open(ctx, mem); !errors.Is(err, backend.ErrTooLarge) {
+	if rd, err := Open(ctx, mem); err != nil {
 		t.Fatalf("open with the file above the limit: %v", err)
+	} else if got := rd.DamagedIndexFiles(); len(got) != 1 || got[0] != name {
+		t.Fatalf("damaged index files %v, want [%s]", got, name)
+	} else {
+		requireBlobs(t, rd, keep)
 	}
 	// The limit above it (1 GiB for real files): it opens, and prune
 	// rewrites the index.

@@ -401,6 +401,12 @@ func (r *Repository) loadIndex(ctx context.Context, progress func(done, total in
 
 func (r *Repository) loadIndexFile(ctx context.Context, n string) error {
 	sealed, err := backend.LoadMax(ctx, r.be, n, maxIndexSize)
+	if errors.Is(err, backend.ErrTooLarge) {
+		// Larger than any version ever wrote one (planted or damaged on the
+		// storage): damaged, its packs are recovered from their headers
+		// instead of the repository failing to open (0.71 S3).
+		return fmt.Errorf("load %s: %w: %w", n, errIndexDamaged, err)
+	}
 	if err != nil {
 		return fmt.Errorf("load %s: %w", n, err)
 	}
