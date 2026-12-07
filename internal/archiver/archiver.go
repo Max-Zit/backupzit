@@ -168,7 +168,11 @@ func (a *Archiver) progressLocked(p string) {
 	}
 	a.lastProgress = time.Now()
 	st := a.stats
-	st.Errors = slices.Clone(a.stats.Errors)
+	// The error list only grows, so the callback gets it as it is, with its
+	// capacity cut off so that an append of its own cannot write into ours.
+	// A copy per file made a backup with many unreadable files quadratic.
+	// The cloud-only list is edited in place, but holds 50 folders at most.
+	st.Errors = slices.Clip(a.stats.Errors)
 	st.CloudOnly = slices.Clone(a.stats.CloudOnly)
 	for c := range a.inflight {
 		st.Files--
