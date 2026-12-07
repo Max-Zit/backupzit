@@ -422,19 +422,62 @@ func restoreConsoleRoot(ctx context.Context, dbURL, dataDir, root string, logf f
 		if err != nil {
 			return err
 		}
-		dst := filepath.Join(dataDir, filepath.FromSlash(name))
-		_ = os.MkdirAll(filepath.Dir(dst), 0o700)
 		mode := os.FileMode(0o600)
 		if strings.HasSuffix(name, "cert.pem") {
 			mode = 0o644
 		}
-		if err := os.WriteFile(dst, data, mode); err != nil { // #nosec G703 -- fixed names below the console's data directory or the unpacked console backup
+		if err := writeDataFile(dataDir, name, data, mode); err != nil {
 			return err
 		}
-		matchOwner(dst, dataDir)
 		logf("restored %s", name)
 	}
 	return nil
+}
+
+// writeDataFile writes a file of the console's data directory as a new
+// file, owned like the directory (S18). The restore runs as root, but the
+// directory belongs to the service user: a link the service user put in
+// place of the file (or of the folder web) must not make root write, and
+// then give to the service user, a file elsewhere (/etc/shadow). Whatever
+// is in the file's place is removed (a link itself, not what it points to),
+// the file is created exclusively inside the opened directory, which never
+// leads out of it, and its owner is set on the open file.
+func writeDataFile(dataDir, name string, data []byte, mode os.FileMode) error {
+	root, err := os.OpenRoot(dataDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	rel := filepath.FromSlash(name)
+	if d := filepath.Dir(rel); d != "." {
+		if fi, err := root.Lstat(d); err == nil && !fi.IsDir() {
+			// Not a folder (a link): set aside, a new folder is made.
+			if err := root.Remove(d); err != nil {
+				return fmt.Errorf("%s is not a folder: %w", filepath.Join(dataDir, d), err)
+			}
+		}
+		if err := root.Mkdir(d, 0o700); err == nil {
+			if f, err := root.Open(d); err == nil {
+				matchOwnerFile(f, dataDir)
+				_ = f.Close()
+			}
+		} else if !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+	}
+	if err := root.Remove(rel); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("replace %s: %w", filepath.Join(dataDir, rel), err)
+	}
+	f, err := root.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	matchOwnerFile(f, dataDir)
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // importConsoleDB replaces the database's contents with the backup.
