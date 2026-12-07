@@ -514,6 +514,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /targets/{id}/agents-only", s.ui(PermStorage, s.handleTargetAgentsOnly))
 	mux.HandleFunc("GET /targets/{id}/backups", s.ui(PermView, s.handleTargetBackups))
 	mux.HandleFunc("POST /targets/{id}/backups/delete", s.ui(PermStorage, s.handleTargetBackupsDelete))
+	mux.HandleFunc("POST /targets/{id}/repos/delete", s.ui(PermStorage, s.handleEmptyRepoDelete))
 	mux.HandleFunc("GET /targets/{id}/vms", s.ui(PermView, s.handleTargetVMs))
 	mux.HandleFunc("POST /targets/{id}/vms/delete", s.ui(PermStorage, s.handleTargetVMsDelete))
 	mux.HandleFunc("GET /targets/{id}/scan", s.ui(PermStorage, s.handleTargetScan))

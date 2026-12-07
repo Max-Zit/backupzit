@@ -363,6 +363,8 @@ func (s *Store) emptyRepos(ctx context.Context, targetID int64) ([]emptyRepo, er
 		WHERE r.target_id=$1 AND r.repo_url<>'' AND (r.kind IN `+backupRunKinds+` OR r.kind='vm-backup')
 		GROUP BY r.repo_url, 2, 3
 		HAVING bool_or(r.kind<>'vm-backup') AND bool_and(r.expired OR r.status NOT IN ('success','warning') OR r.snapshot_id='')
+			AND NOT EXISTS (SELECT 1 FROM repo_deletions d WHERE d.target_id=$1 AND d.repo_url=r.repo_url
+				AND d.deleted_at >= max(COALESCE(r.finished_at, r.started_at, r.queued_at)))
 		ORDER BY 2, 1`, targetID)
 	if err != nil {
 		return nil, err

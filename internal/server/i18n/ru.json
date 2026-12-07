@@ -1,4 +1,10 @@
 {
+  "Delete the repository": "Удалить репозиторий",
+  "Delete the repository %v on the storage? This cannot be undone.": "Удалить репозиторий %v в хранилище? Это действие нельзя отменить.",
+  "Deletes what is left of the repository on the storage (its index and keys, and on a versioned S3 bucket the old versions of its files). An agent that backs up to this storage again starts a new repository with a full backup.": "Удаляет то, что осталось от репозитория в хранилище (его индекс и ключи, а в бакете S3 с версиями — и старые версии его файлов). Агент, который снова создаёт копии в этом хранилище, начнёт новый репозиторий с полной копии.",
+  "the repository is no longer listed without restore points; reload the page": "репозиторий больше не числится среди репозиториев без точек восстановления; обновите страницу",
+  "the repository holds restore points again or a backup, copy or restore uses it right now": "в репозитории снова есть точки восстановления, либо его сейчас использует резервное копирование, копирование или восстановление",
+  "The repository is being deleted on the storage; the audit log shows the result.": "Репозиторий удаляется в хранилище; результат появится в журнале аудита.",
   "the clock of %s is off by %d minutes from the console's, so its repository locks cannot be judged: turn on time synchronization there, then try again": "часы %s расходятся с часами консоли на %d мин., поэтому его блокировки репозитория нельзя оценить: включите там синхронизацию времени и повторите попытку",
   "Warning: the key cannot read whether the bucket keeps old versions (%v). On a versioned bucket (Backblaze B2 always keeps versions) deleted backups then only get hidden and keep their space. Give the key the right to read the bucket settings (s3:GetBucketVersioning).": "Внимание: ключ не может прочитать, хранит ли бакет старые версии (%v). В бакете с версиями (Backblaze B2 хранит версии всегда) удалённые резервные копии тогда только скрываются и продолжают занимать место. Дайте ключу право читать настройки бакета (s3:GetBucketVersioning).",
   "Scheduled backup not started: %s": "Запланированная резервная копия не запущена: %s",

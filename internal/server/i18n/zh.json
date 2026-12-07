@@ -1,4 +1,10 @@
 {
+  "Delete the repository": "删除存储库",
+  "Delete the repository %v on the storage? This cannot be undone.": "删除存储上的存储库 %v？此操作无法撤销。",
+  "Deletes what is left of the repository on the storage (its index and keys, and on a versioned S3 bucket the old versions of its files). An agent that backs up to this storage again starts a new repository with a full backup.": "删除存储库在存储上剩余的内容（其索引和密钥；在启用版本控制的 S3 存储桶上还包括其文件的旧版本）。再次备份到此存储的代理会以一次完整备份开始新的存储库。",
+  "the repository is no longer listed without restore points; reload the page": "该存储库已不再列在没有还原点的存储库中；请重新加载页面",
+  "the repository holds restore points again or a backup, copy or restore uses it right now": "该存储库又有了还原点，或者备份、复制或还原正在使用它",
+  "The repository is being deleted on the storage; the audit log shows the result.": "正在删除存储上的存储库；审计日志会显示结果。",
   "the clock of %s is off by %d minutes from the console's, so its repository locks cannot be judged: turn on time synchronization there, then try again": "%s 的时钟与控制台相差 %d 分钟，因此无法判断它的存储库锁：请在那台计算机上开启时间同步，然后重试",
   "Warning: the key cannot read whether the bucket keeps old versions (%v). On a versioned bucket (Backblaze B2 always keeps versions) deleted backups then only get hidden and keep their space. Give the key the right to read the bucket settings (s3:GetBucketVersioning).": "警告：该密钥无法读取存储桶是否保留旧版本（%v）。在启用版本控制的存储桶上（Backblaze B2 始终保留版本），删除的备份只会被隐藏并继续占用空间。请授予该密钥读取存储桶设置的权限（s3:GetBucketVersioning）。",
   "Scheduled backup not started: %s": "计划备份未启动：%s",

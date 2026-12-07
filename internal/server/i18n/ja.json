@@ -1,4 +1,10 @@
 {
+  "Delete the repository": "リポジトリを削除",
+  "Delete the repository %v on the storage? This cannot be undone.": "ストレージ上のリポジトリ %v を削除しますか？元に戻せません。",
+  "Deletes what is left of the repository on the storage (its index and keys, and on a versioned S3 bucket the old versions of its files). An agent that backs up to this storage again starts a new repository with a full backup.": "ストレージに残っているリポジトリの内容 (インデックスとキー、バージョニングが有効な S3 バケットではファイルの古いバージョンも) を削除します。このストレージに再びバックアップするエージェントは、フルバックアップで新しいリポジトリを開始します。",
+  "the repository is no longer listed without restore points; reload the page": "このリポジトリは復元ポイントのないリポジトリとして表示されなくなりました。ページを再読み込みしてください",
+  "the repository holds restore points again or a backup, copy or restore uses it right now": "リポジトリに再び復元ポイントがあるか、バックアップ、コピー、または復元が現在使用しています",
+  "The repository is being deleted on the storage; the audit log shows the result.": "ストレージ上のリポジトリを削除しています。結果は監査ログに表示されます。",
   "the clock of %s is off by %d minutes from the console's, so its repository locks cannot be judged: turn on time synchronization there, then try again": "%s の時計がコンソールと %d 分ずれているため、そのリポジトリロックを判断できません。そのコンピューターで時刻同期を有効にしてから、もう一度お試しください",
   "Warning: the key cannot read whether the bucket keeps old versions (%v). On a versioned bucket (Backblaze B2 always keeps versions) deleted backups then only get hidden and keep their space. Give the key the right to read the bucket settings (s3:GetBucketVersioning).": "警告: このキーではバケットが古いバージョンを保持するかどうかを読み取れません (%v)。バージョニングが有効なバケット (Backblaze B2 は常にバージョンを保持) では、削除したバックアップは非表示になるだけで容量を使い続けます。キーにバケット設定を読み取る権限 (s3:GetBucketVersioning) を与えてください。",
   "Scheduled backup not started: %s": "スケジュールされたバックアップが開始されませんでした: %s",

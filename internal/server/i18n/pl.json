@@ -1,4 +1,10 @@
 {
+  "Delete the repository": "Usuń repozytorium",
+  "Delete the repository %v on the storage? This cannot be undone.": "Usunąć repozytorium %v w magazynie? Tej operacji nie można cofnąć.",
+  "Deletes what is left of the repository on the storage (its index and keys, and on a versioned S3 bucket the old versions of its files). An agent that backs up to this storage again starts a new repository with a full backup.": "Usuwa to, co zostało z repozytorium w magazynie (jego indeks i klucze, a w buckecie S3 z wersjonowaniem także stare wersje jego plików). Agent, który znów wykona kopię do tego magazynu, zaczyna nowe repozytorium od pełnej kopii.",
+  "the repository is no longer listed without restore points; reload the page": "repozytorium nie jest już na liście repozytoriów bez punktów przywracania; odśwież stronę",
+  "the repository holds restore points again or a backup, copy or restore uses it right now": "repozytorium znów zawiera punkty przywracania albo właśnie korzysta z niego kopia zapasowa, kopiowanie lub przywracanie",
+  "The repository is being deleted on the storage; the audit log shows the result.": "Repozytorium jest usuwane z magazynu; wynik pokaże dziennik audytu.",
   "the clock of %s is off by %d minutes from the console's, so its repository locks cannot be judged: turn on time synchronization there, then try again": "zegar komputera %s różni się od zegara konsoli o %d min, więc nie da się ocenić jego blokad repozytorium: włącz tam synchronizację czasu i spróbuj ponownie",
   "Warning: the key cannot read whether the bucket keeps old versions (%v). On a versioned bucket (Backblaze B2 always keeps versions) deleted backups then only get hidden and keep their space. Give the key the right to read the bucket settings (s3:GetBucketVersioning).": "Ostrzeżenie: klucz nie może odczytać, czy bucket przechowuje stare wersje (%v). W buckecie z wersjonowaniem (Backblaze B2 zawsze przechowuje wersje) usunięte kopie są wtedy tylko ukrywane i nadal zajmują miejsce. Nadaj kluczowi prawo odczytu ustawień bucketu (s3:GetBucketVersioning).",
   "Scheduled backup not started: %s": "Zaplanowana kopia nie została uruchomiona: %s",

@@ -1,4 +1,10 @@
 {
+  "Delete the repository": "Depoyu sil",
+  "Delete the repository %v on the storage? This cannot be undone.": "Depolamadaki %v deposu silinsin mi? Bu işlem geri alınamaz.",
+  "Deletes what is left of the repository on the storage (its index and keys, and on a versioned S3 bucket the old versions of its files). An agent that backs up to this storage again starts a new repository with a full backup.": "Deponun depolamada kalanını siler (dizinini ve anahtarlarını, sürümlemeli bir S3 bucket'ta dosyalarının eski sürümlerini de). Bu depolamaya yeniden yedekleyen bir ajan, tam yedekle yeni bir depo başlatır.",
+  "the repository is no longer listed without restore points; reload the page": "depo artık geri yükleme noktası olmayan depolar arasında listelenmiyor; sayfayı yeniden yükleyin",
+  "the repository holds restore points again or a backup, copy or restore uses it right now": "depoda yeniden geri yükleme noktaları var ya da şu anda bir yedekleme, kopyalama veya geri yükleme onu kullanıyor",
+  "The repository is being deleted on the storage; the audit log shows the result.": "Depo, depolamada siliniyor; sonucu denetim günlüğü gösterir.",
   "the clock of %s is off by %d minutes from the console's, so its repository locks cannot be judged: turn on time synchronization there, then try again": "%s saati konsolunkinden %d dakika farklı, bu yüzden depo kilitleri değerlendirilemiyor: orada saat eşitlemesini açın, sonra yeniden deneyin",
   "Warning: the key cannot read whether the bucket keeps old versions (%v). On a versioned bucket (Backblaze B2 always keeps versions) deleted backups then only get hidden and keep their space. Give the key the right to read the bucket settings (s3:GetBucketVersioning).": "Uyarı: anahtar, bucket'ın eski sürümleri saklayıp saklamadığını okuyamıyor (%v). Sürümlemeli bir bucket'ta (Backblaze B2 sürümleri her zaman saklar) silinen yedekler o zaman yalnızca gizlenir ve yer kaplamaya devam eder. Anahtara bucket ayarlarını okuma hakkı verin (s3:GetBucketVersioning).",
   "Scheduled backup not started: %s": "Zamanlanmış yedek başlatılmadı: %s",
