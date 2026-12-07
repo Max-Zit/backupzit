@@ -68,6 +68,7 @@
   "crash-consistent": "coherente ante fallos",
   "consistency unknown": "coherencia desconocida",
   "Repositories without restore points": "Repositorios sin puntos de restauración",
+  "Delete a repository without restore points": "Eliminar un repositorio sin puntos de restauración",
   "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "Estos repositorios tenían copias en este almacenamiento; todos sus puntos de restauración se eliminaron o caducaron. Solo quedan su índice y sus claves.",
   "last backup %v": "última copia %v",
   "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "el agente se quitó: Buscar copias puede añadir el repositorio de nuevo, o elimine su carpeta en el almacenamiento.",

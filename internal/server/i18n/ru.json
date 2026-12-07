@@ -68,6 +68,7 @@
   "crash-consistent": "согласована как после сбоя",
   "consistency unknown": "согласованность неизвестна",
   "Repositories without restore points": "Репозитории без точек восстановления",
+  "Delete a repository without restore points": "Удаление репозитория без точек восстановления",
   "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "В этих репозиториях на этом хранилище были резервные копии; все их точки восстановления удалены или истекли. От них остались только индекс и ключи.",
   "last backup %v": "последняя копия %v",
   "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "агент удалён: «Найти копии» может снова добавить репозиторий, или удалите его папку на хранилище.",

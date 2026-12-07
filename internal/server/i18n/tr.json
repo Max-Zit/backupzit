@@ -68,6 +68,7 @@
   "crash-consistent": "çökme tutarlı",
   "consistency unknown": "tutarlılık bilinmiyor",
   "Repositories without restore points": "Geri yükleme noktası olmayan depolar",
+  "Delete a repository without restore points": "Geri yükleme noktası olmayan bir depoyu silme",
   "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "Bu depolarda bu depolamada yedekler vardı; tüm geri yükleme noktaları silindi veya süresi doldu. Geriye yalnızca dizinleri ve anahtarları kaldı.",
   "last backup %v": "son yedek %v",
   "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "ajan kaldırıldı: Yedekleri bul depoyu yeniden ekleyebilir veya depolamadaki klasörünü silin.",

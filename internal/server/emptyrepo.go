@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -111,8 +112,26 @@ func (s *Server) handleEmptyRepoDelete(w http.ResponseWriter, r *http.Request, u
 		redirectErr(w, r, back, errors.New(l.T(err.Error())))
 		return
 	}
-	remote := s.guard.ClientIP(r)
-	s.audit(r, "storage.repo_delete", "%s on %s: deleting the repository without restore points", url, t.Name)
+	// Like deleting restore points: with four-eyes approval on, a second
+	// user approves first.
+	if s.needsApproval(w, r, back, "storage.repo_delete", t.ID, t.Name+": "+url, emptyRepoDelete{Repo: url}) {
+		return
+	}
+	s.startEmptyRepoDelete(t, url, user, s.guard.ClientIP(r))
+	redirectMsg(w, r, back, l.T("The repository is being deleted on the storage; the audit log shows the result."))
+}
+
+// emptyRepoDelete is the request of an approval to delete a repository
+// without restore points.
+type emptyRepoDelete struct {
+	Repo string `json:"repo"`
+}
+
+// startEmptyRepoDelete deletes the repository at url on t in the
+// background (deleteEmptyRepo checks it once more), for the user by (from
+// the address remote).
+func (s *Server) startEmptyRepoDelete(t Target, url, by, remote string) {
+	_, _ = s.store.AppendAudit(context.Background(), by, "storage.repo_delete", fmt.Sprintf("%s on %s: deleting the repository without restore points", url, t.Name), remote)
 	s.cleanups.Add(1)
 	go func() { // #nosec G118 -- background work that outlives the request on purpose
 		defer s.cleanups.Done()
@@ -121,14 +140,31 @@ func (s *Server) handleEmptyRepoDelete(w http.ResponseWriter, r *http.Request, u
 		detail, gone := s.deleteEmptyRepo(cctx, t, url)
 		if gone {
 			if _, err := s.store.db.Exec(cctx, `INSERT INTO repo_deletions(target_id, repo_url, deleted_by) VALUES($1,$2,$3)
-				ON CONFLICT (target_id, repo_url) DO UPDATE SET deleted_at=now(), deleted_by=EXCLUDED.deleted_by`, t.ID, url, user); err != nil {
+				ON CONFLICT (target_id, repo_url) DO UPDATE SET deleted_at=now(), deleted_by=EXCLUDED.deleted_by`, t.ID, url, by); err != nil {
 				s.log.Error("record the deleted repository", "repo", url, "err", err)
 			}
 		}
-		_, _ = s.store.AppendAudit(cctx, user, "storage.repo_delete", fmt.Sprintf("%s on %s: %s", url, t.Name, detail), remote)
+		_, _ = s.store.AppendAudit(cctx, by, "storage.repo_delete", fmt.Sprintf("%s on %s: %s", url, t.Name, detail), remote)
 		s.log.Info("repository without restore points deleted", "repo", url, "target", t.Name, "result", detail)
 	}()
-	redirectMsg(w, r, back, l.T("The repository is being deleted on the storage; the audit log shows the result."))
+}
+
+// executeEmptyRepoDelete carries out an approved deletion of a repository
+// without restore points.
+func (s *Server) executeEmptyRepoDelete(ctx context.Context, a Approval) error {
+	t, err := s.store.GetTarget(ctx, a.ObjectID)
+	if err != nil {
+		return err
+	}
+	var d emptyRepoDelete
+	if err := json.Unmarshal(a.Payload, &d); err != nil {
+		return err
+	}
+	if err := s.emptyRepoRefusal(ctx, t, d.Repo); err != nil {
+		return err
+	}
+	s.startEmptyRepoDelete(t, d.Repo, a.RequestedBy, "")
+	return nil
 }
 
 // deleteEmptyRepo deletes everything of the repository at url on t under

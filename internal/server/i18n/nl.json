@@ -68,6 +68,7 @@
   "crash-consistent": "crashconsistent",
   "consistency unknown": "consistentie onbekend",
   "Repositories without restore points": "Repository’s zonder herstelpunten",
+  "Delete a repository without restore points": "Repository zonder herstelpunten verwijderen",
   "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "Deze repository’s hadden back-ups op deze opslag; al hun herstelpunten zijn verwijderd of verlopen. Alleen hun index en sleutels zijn over.",
   "last backup %v": "laatste back-up %v",
   "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "de agent is verwijderd: Back-ups zoeken kan de repository opnieuw toevoegen, of verwijder de map op de opslag.",

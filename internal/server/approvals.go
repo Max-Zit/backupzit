@@ -55,6 +55,8 @@ var approvalActions = map[string]approvalAction{
 	"repair.forget":         {"Repair and remove the backups that need the lost data", PermJobs},
 	"storage.vm_delete":     {"Delete restore points of a VM", PermStorage},
 	"storage.backup_delete": {"Delete restore points of a backup job", PermStorage},
+	"storage.free_versions": {"Free hidden versions", PermStorage},
+	"storage.repo_delete":   {"Delete a repository without restore points", PermStorage},
 	"missing.forget":        {"Remove backups missing from immutable storage from the console", PermJobs},
 }
 
@@ -62,7 +64,8 @@ var approvalActions = map[string]approvalAction{
 // DeletesBackups reports whether carrying out the request deletes backups
 // (the approver then confirms their identity, like the requester).
 func (a Approval) DeletesBackups() bool {
-	if a.Action == "repair.forget" || a.Action == "storage.vm_delete" || a.Action == "storage.backup_delete" || a.Action == "missing.forget" {
+	if a.Action == "repair.forget" || a.Action == "storage.vm_delete" || a.Action == "storage.backup_delete" || a.Action == "missing.forget" ||
+		a.Action == "storage.free_versions" || a.Action == "storage.repo_delete" {
 		return true
 	}
 	if a.Action != "agent.delete" {
@@ -285,6 +288,10 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 		return s.executeBackupDelete(ctx, a)
 	case "storage.vm_delete":
 		return s.executeVMDelete(ctx, a, "")
+	case "storage.free_versions":
+		return s.executeFreeHidden(ctx, a)
+	case "storage.repo_delete":
+		return s.executeEmptyRepoDelete(ctx, a)
 	case "missing.forget":
 		return s.executeForgetMissing(ctx, a)
 	case "user.delete":

@@ -68,6 +68,7 @@
   "crash-consistent": "konzistentan kao posle pada",
   "consistency unknown": "konzistentnost nepoznata",
   "Repositories without restore points": "Repozitorijumi bez tačaka vraćanja",
+  "Delete a repository without restore points": "Brisanje repozitorijuma bez tačaka vraćanja",
   "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "Ovi repozitorijumi su imali bekape na ovom skladištu; sve njihove tačke vraćanja su obrisane ili su istekle. Od njih je ostao samo indeks i ključevi.",
   "last backup %v": "poslednji bekap %v",
   "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "agent je uklonjen: Pronađi backup-e može ponovo da doda repozitorijum, ili obrišite njegov folder na skladištu.",

@@ -68,6 +68,7 @@
   "crash-consistent": "クラッシュ整合",
   "consistency unknown": "整合性不明",
   "Repositories without restore points": "復元ポイントのないリポジトリ",
+  "Delete a repository without restore points": "復元ポイントのないリポジトリの削除",
   "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "これらのリポジトリにはこのストレージ上のバックアップがありましたが、復元ポイントはすべて削除されたか期限切れです。残っているのはインデックスとキーだけです。",
   "last backup %v": "最終バックアップ %v",
   "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "エージェントは削除されています。「バックアップを検索」でリポジトリを再追加するか、ストレージ上のフォルダーを削除してください。",

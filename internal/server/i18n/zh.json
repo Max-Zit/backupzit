@@ -68,6 +68,7 @@
   "crash-consistent": "崩溃一致",
   "consistency unknown": "一致性未知",
   "Repositories without restore points": "没有还原点的存储库",
+  "Delete a repository without restore points": "删除没有还原点的存储库",
   "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "这些存储库曾在此存储上保存备份；它们的所有还原点均已删除或过期。剩下的只有索引和密钥。",
   "last backup %v": "最后备份 %v",
   "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "代理已移除：“查找备份”可以重新添加该存储库，或删除存储上的文件夹。",

@@ -250,12 +250,28 @@ func (s *Server) handleHiddenVersions(w http.ResponseWriter, r *http.Request, us
 		redirectErr(w, r, back, errors.New(l.T(err.Error())))
 		return
 	}
-	if _, busy := freeingTargets.LoadOrStore(t.ID, true); busy {
-		redirectErr(w, r, back, errors.New(l.T("Hidden versions are already being freed on this storage; the audit log shows the result.")))
+	// Like deleting restore points: with four-eyes approval on, a second
+	// user approves first.
+	if s.needsApproval(w, r, back, "storage.free_versions", t.ID, t.Name, nil) {
 		return
 	}
-	remote := s.guard.ClientIP(r)
-	s.audit(r, "storage.free_versions", "%s: freeing hidden versions", t.Name)
+	if err := s.startFreeHidden(ctx, t, user, s.guard.ClientIP(r)); err != nil {
+		redirectErr(w, r, back, errors.New(l.T(err.Error())))
+		return
+	}
+	redirectMsg(w, r, "/targets", l.T("Hidden versions are being freed on the storage; the audit log shows the result."))
+}
+
+// errHiddenBusy: freeing already runs on the target. English catalog key.
+var errHiddenBusy = errors.New("Hidden versions are already being freed on this storage; the audit log shows the result.")
+
+// startFreeHidden frees the hidden versions of t in the background, for
+// the user by (from the address remote).
+func (s *Server) startFreeHidden(ctx context.Context, t Target, by, remote string) error {
+	if _, busy := freeingTargets.LoadOrStore(t.ID, true); busy {
+		return errHiddenBusy
+	}
+	_, _ = s.store.AppendAudit(ctx, by, "storage.free_versions", t.Name+": freeing hidden versions", remote)
 	s.cleanups.Add(1)
 	go func() { // #nosec G118 -- background work that outlives the request on purpose
 		defer s.cleanups.Done()
@@ -263,10 +279,22 @@ func (s *Server) handleHiddenVersions(w http.ResponseWriter, r *http.Request, us
 		cctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
 		defer cancel()
 		detail := s.freeHidden(cctx, t)
-		_, _ = s.store.AppendAudit(cctx, user, "storage.free_versions", t.Name+": "+detail, remote)
+		_, _ = s.store.AppendAudit(cctx, by, "storage.free_versions", t.Name+": "+detail, remote)
 		s.log.Info("hidden versions freed", "target", t.Name, "result", detail)
 	}()
-	redirectMsg(w, r, "/targets", l.T("Hidden versions are being freed on the storage; the audit log shows the result."))
+	return nil
+}
+
+// executeFreeHidden carries out an approved "Free hidden versions".
+func (s *Server) executeFreeHidden(ctx context.Context, a Approval) error {
+	t, err := s.store.GetTarget(ctx, a.ObjectID)
+	if err != nil {
+		return err
+	}
+	if why := hiddenRefusal(t); why != "" {
+		return errors.New(why)
+	}
+	return s.startFreeHidden(ctx, t, a.RequestedBy, "")
 }
 
 // freeHidden frees the hidden versions of every repository of t and

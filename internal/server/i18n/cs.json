@@ -68,6 +68,7 @@
   "crash-consistent": "konzistentní jako po pádu",
   "consistency unknown": "konzistence neznámá",
   "Repositories without restore points": "Repozitáře bez bodů obnovení",
+  "Delete a repository without restore points": "Smazat repozitář bez bodů obnovení",
   "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys.": "Tyto repozitáře obsahovaly zálohy na tomto úložišti; všechny jejich body obnovení byly smazány nebo vypršely. Zůstal z nich jen index a klíče.",
   "last backup %v": "poslední záloha %v",
   "the agent was removed: Find backups can add the repository again, or delete its folder on the storage.": "agent byl odebrán: Najít zálohy může repozitář znovu přidat, nebo smažte jeho složku na úložišti.",
