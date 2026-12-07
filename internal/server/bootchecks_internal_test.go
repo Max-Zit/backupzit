@@ -27,3 +27,27 @@ func TestJobBootChecks(t *testing.T) {
 		t.Errorf("user without commands changed the checks: %+v", o.BootChecks)
 	}
 }
+
+// Only commands or boot checks that are added or changed ask for the
+// password (X3); unchanged or removed ones do not.
+func TestCommandsChanged(t *testing.T) {
+	base := JobOptions{PreCommand: "a", PostCommand: "b", BootChecks: []string{"port 22"}}
+	for _, c := range []struct {
+		name     string
+		old, cur JobOptions
+		want     bool
+	}{
+		{"nothing", JobOptions{}, JobOptions{LimitMBps: 5}, false},
+		{"unchanged", base, base, false},
+		{"removed", base, JobOptions{}, false},
+		{"pre added", JobOptions{}, JobOptions{PreCommand: "x"}, true},
+		{"post changed", base, JobOptions{PreCommand: "a", PostCommand: "c", BootChecks: []string{"port 22"}}, true},
+		{"check added", base, JobOptions{PreCommand: "a", PostCommand: "b", BootChecks: []string{"port 22", "service x"}}, true},
+		{"check changed", base, JobOptions{PreCommand: "a", PostCommand: "b", BootChecks: []string{"port 23"}}, true},
+		{"time limit only", base, JobOptions{PreCommand: "a", PostCommand: "b", BootChecks: []string{"port 22"}, CommandMinutes: 9}, false},
+	} {
+		if got := commandsChanged(c.old, c.cur); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}

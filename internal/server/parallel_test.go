@@ -40,7 +40,7 @@ func TestParallelRuns(t *testing.T) {
 		src := t.TempDir()
 		os.WriteFile(filepath.Join(src, "a.txt"), []byte("a"), 0o644)
 		_, loc, _ := admin.do("POST", "/jobs", url.Values{"name": {fmt.Sprintf("job%d", i)}, "kind": {"files"}, "agent_id": {fmt.Sprint(aid)},
-			"target_id": {fmt.Sprint(target)}, "paths": {src}, "sched_kind": {"manual"}, "keep_last": {"5"}, "pre_command": {wait}})
+			"target_id": {fmt.Sprint(target)}, "paths": {src}, "sched_kind": {"manual"}, "keep_last": {"5"}, "pre_command": {wait}, "reauth_password": {"admin-pass-123"}})
 		if !strings.Contains(loc, "msg=") {
 			t.Fatalf("create job: %s", loc)
 		}

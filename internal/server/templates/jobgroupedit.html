@@ -27,6 +27,7 @@
     {{if eq .Kind "image"}}<p class="muted">{{T "Disk image"}} — {{T "all internal disks of every Windows agent"}}</p>{{else if eq .Kind "vm"}}{{else}}<label>{{T "Exclude"}} <small>{{T "one per line: a name pattern (*.tmp, node_modules) or a full path (C:\\Data\\Temp, /srv/cache)"}}</small><textarea name="excludes">{{join .Excludes "\n"}}</textarea></label>{{end}}
     {{template "job_common" $.Data.Form}}
     <p class="muted small">{{T "The storage cannot be changed: backups stay where they are."}}</p>
+    {{if $.Data.Form.CanCommands}}{{template "reauth_commands" $.Me}}{{end}}
     <div class="actions"><button>{{T "Save changes"}}</button> <a class="btn secondary-link" href="/job-groups/{{.ID}}">{{T "Cancel"}}</a></div>
   </form>
 </div>

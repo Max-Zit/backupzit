@@ -2596,5 +2596,13 @@
   "— choose —": "— vyberte —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— pokud o tento server přijdete, k obnově agentem příkazové řádky stačí klíč a umístění úložiště.",
   "— the user cannot sign in; open sessions end immediately": "— uživatel se nemůže přihlásit; otevřené relace okamžitě končí",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "needed only when you add or change commands or boot test checks": "nutné jen při přidání nebo změně příkazů či kontrol testu spuštění",
+  "Only administrators can see the output of the commands.": "Výstup příkazů mohou vidět jen administrátoři.",
+  "a console backup is running already; try again when it has finished": "záloha konzole už běží; zkuste to znovu, až skončí",
+  "Time limit of a run from now on: %s h": "Časový limit běhu od nynějška: %s h",
+  "Uploads limited to %s MB/s from now on": "Odesílání od nynějška omezeno na %s MB/s",
+  "Console address for SAML": "Adresa konzole pro SAML",
+  "the address the identity provider knows the console by; the entity ID and the assertion consumer service are made from it. Empty: for a new set-up the address of this page, for an existing one the address of its first accepted sign-in.": "adresa, pod kterou poskytovatel identity konzoli zná; vychází z ní ID entity i služba příjmu asercí. Prázdné: u nového nastavení adresa této stránky, u stávajícího adresa jeho prvního přijatého přihlášení.",
+  "the console address for single sign-on must be like https://backup.example.com or https://backup.example.com:8443, without a path": "adresa konzole pro jednotné přihlášení musí mít tvar https://backup.example.com nebo https://backup.example.com:8443, bez cesty"
 }

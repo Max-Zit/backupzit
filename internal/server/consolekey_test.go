@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/repo"
@@ -122,5 +123,67 @@ func TestConsoleBackupLeaves069Repository(t *testing.T) {
 	}
 	if ids[oldID] || len(ids) != 1 {
 		t.Errorf("repository IDs %v, old %s: want one new repository kept", ids, oldID)
+	}
+}
+
+// S13: Backup now while a console backup runs is refused (they would share
+// the staging folder). S14: the result of a backup changes only the fields
+// the backup owns, so settings an admin saved during the run stay.
+func TestConsoleBackupOneAtATimeKeepsSettings(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	s3, err := testutil.StartS3Server("company")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s3.Close()
+	targetID, err := e.store.CreateTarget(ctx, server.Target{Name: "s3", Kind: "s3", URL: "s3://" + s3.Host + "/company?tls=false", S3AccessKey: "k", S3SecretKey: "s", Encrypted: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := t.TempDir()
+	mustWriteFile(t, filepath.Join(data, server.SecretKeyFile), "secret key bytes", 0o600)
+	e.srv.StartConsoleBackup(ctx, data)
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	admin.do("POST", "/settings/console", url.Values{"enabled": {"on"}, "target_id": {fmt.Sprint(targetID)}, "hour": {"3"}, "keep": {"2"}})
+
+	release := e.srv.HoldConsoleBackup()
+	if _, loc, _ := admin.do("POST", "/settings/console/run", url.Values{}); !strings.Contains(loc, "err=") || !strings.Contains(loc, "running+already") {
+		t.Errorf("second console backup at once: %s", loc)
+	}
+	release()
+	if _, loc, _ := admin.do("POST", "/settings/console/run", url.Values{}); !strings.Contains(loc, "msg=") {
+		t.Fatalf("backup: %s", loc)
+	}
+	var done server.ConsoleBackupSettings
+	if err := e.store.GetSetting(ctx, "console_backup", &done); err != nil || done.LastSnapshot == "" || done.LastError != "" {
+		t.Fatalf("after the backup: %+v %v", done, err)
+	}
+
+	// An admin changes the settings while a (stale) backup run finishes:
+	// its result does not bring back the old hour, keep or target.
+	admin.do("POST", "/settings/console", url.Values{"target_id": {fmt.Sprint(targetID)}, "hour": {"5"}, "keep": {"9"}})
+	stale := done // what the run read when it started
+	stale.LastAt, stale.LastError = time.Now().UTC(), "storage gone"
+	if err := e.srv.SaveConsoleBackupResult(ctx, stale, false); err != nil {
+		t.Fatal(err)
+	}
+	var got server.ConsoleBackupSettings
+	_ = e.store.GetSetting(ctx, "console_backup", &got)
+	if got.Enabled || got.Hour != 5 || got.Keep != 9 || got.TargetID != targetID {
+		t.Errorf("the backup result undid the admin's change: %+v", got)
+	}
+	if got.LastError != "storage gone" || got.LastSnapshot != done.LastSnapshot || !got.LastAt.After(done.LastAt) {
+		t.Errorf("result not stored, or a failed run replaced the last good snapshot: %+v", got)
+	}
+	ok := got
+	ok.Hour, ok.LastAt, ok.LastError, ok.LastSnapshot = 1, time.Now().UTC(), "", "abc"
+	if err := e.srv.SaveConsoleBackupResult(ctx, ok, true); err != nil {
+		t.Fatal(err)
+	}
+	_ = e.store.GetSetting(ctx, "console_backup", &got)
+	if got.LastError != "" || got.LastSnapshot != "abc" || got.Hour != 5 {
+		t.Errorf("after a good run: %+v", got)
 	}
 }

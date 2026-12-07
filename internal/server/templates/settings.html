@@ -543,6 +543,7 @@ systemctl start backupzit-server</pre></li>
     <fieldset>
       <legend>{{T "SAML 2.0"}}</legend>
       <p class="small muted">{{T "Add the console at the identity provider with its metadata:"}} <code>{{.Metadata}}</code> ({{T "assertion consumer service:"}} <code>{{.ACS}}</code>). {{T "Needs HTTPS."}}</p>
+      <label>{{T "Console address for SAML"}} <small>{{T "the address the identity provider knows the console by; the entity ID and the assertion consumer service are made from it. Empty: for a new set-up the address of this page, for an existing one the address of its first accepted sign-in."}}</small><input name="sp_base_url" value="{{.SPBaseURL}}" class="mono" placeholder="{{.Here}}"></label>
       <label>{{T "Metadata URL of the identity provider"}}<input name="metadata_url" value="{{.MetadataURL}}" class="mono" placeholder="https://adfs.example.com/FederationMetadata/2007-06/FederationMetadata.xml"></label>
       <label>{{T "or paste its metadata XML"}}<textarea name="metadata_xml" rows="3" class="mono">{{.MetadataXML}}</textarea></label>
     </fieldset>

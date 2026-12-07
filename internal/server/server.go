@@ -51,6 +51,9 @@ type Server struct {
 	// identity (B3).
 	pending     *pendingStore
 	pendingOnce sync.Once
+	// consoleBackupMu: one console backup at a time (the daily one and
+	// Backup now share the staging folder, S13).
+	consoleBackupMu sync.Mutex
 	// ldapTokens caches the directory checks of API tokens (B8).
 	ldapTokens ldapTokenCache
 	seen       seenURL // the address users open the console with (ConsoleURL)
@@ -1262,6 +1265,10 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request, _ strin
 		Schedule:  sched,
 		Enabled:   true,
 	}
+	if err := s.confirmCommands(r, JobOptions{}, job.Options); err != nil {
+		redirectErr(w, r, "/jobs", err)
+		return
+	}
 	if job.Kind == JobSQL {
 		job.Paths, job.Excludes = lines(r.FormValue("sql_databases")), nil
 	}
@@ -1494,6 +1501,9 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) 
 		return
 	}
 	run = s.withProgress(r.Context(), []Run{run})[0]
+	if !canCommands(r) {
+		run = run.withoutCommandOutput() // like the commands, admin-only (S22)
+	}
 	var backupStats *repo.SnapshotStats
 	var restoreStats *restorer.Stats
 	var copyStats *CopyRunStats

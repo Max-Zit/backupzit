@@ -301,7 +301,12 @@ func toAPIJob(j Job) apiJob {
 	return x
 }
 
-func toAPIRunJSON(r Run) apiRun {
+// toAPIRunJSON is a run for the REST API; without withCommands (a token
+// whose role may not see the commands) without their output (S22).
+func toAPIRunJSON(r Run, withCommands bool) apiRun {
+	if !withCommands {
+		r = r.withoutCommandOutput()
+	}
 	return apiRun{ID: r.ID, Kind: r.Kind, Status: r.Status, Trigger: r.Trigger, AgentID: r.AgentID, Agent: r.Hostname,
 		JobID: r.JobID, Job: deref(r.JobName), QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 		DurationS: int(r.Duration().Seconds()), Snapshot: r.SnapshotID, Message: r.Message, Errors: r.Errors,
@@ -437,7 +442,7 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 		list, err := s.store.ListRuns(r.Context(), RunFilter{JobID: job, AgentID: agent, Status: st, Limit: limit})
 		out := []apiRun{}
 		for _, x := range list {
-			out = append(out, toAPIRunJSON(x))
+			out = append(out, toAPIRunJSON(x, canCommands(r)))
 		}
 		return out, err
 	}))
@@ -450,7 +455,7 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 		if err != nil {
 			return nil, err
 		}
-		return toAPIRunJSON(x), nil
+		return toAPIRunJSON(x, canCommands(r)), nil
 	}))
 	mux.HandleFunc("POST /api/v1/runs/{id}/cancel", s.api(PermRun, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := pathInt(r, "id")

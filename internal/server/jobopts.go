@@ -561,6 +561,26 @@ func retentionFromForm(r *http.Request) repo.RetentionPolicy {
 
 func canCommands(r *http.Request) bool { return currentUser(r).Can(string(PermSettings)) }
 
+// commandsChanged reports whether a job form adds or changes what runs as
+// root / SYSTEM: the commands before and after the backup or the checks of
+// the boot test. Removing them, or saving them unchanged, is not a change.
+func commandsChanged(old, cur JobOptions) bool {
+	return (cur.PreCommand != "" && cur.PreCommand != old.PreCommand) ||
+		(cur.PostCommand != "" && cur.PostCommand != old.PostCommand) ||
+		(len(cur.BootChecks) > 0 && !slices.Equal(cur.BootChecks, old.BootChecks))
+}
+
+// confirmCommands asks for the password or two-factor code (like the other
+// step-up actions) when a job form adds or changes commands: otherwise a
+// stolen admin session runs anything as root / SYSTEM on the agents (X3).
+// A normal save with the commands unchanged asks nothing.
+func (s *Server) confirmCommands(r *http.Request, old, cur JobOptions) error {
+	if !commandsChanged(old, cur) {
+		return nil
+	}
+	return s.confirmAdmin(r)
+}
+
 // handleJobEdit serves POST /jobs/{id}/edit.
 func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string) {
 	_ = r.ParseForm()
@@ -582,6 +602,10 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 	j := old
 	j.Name, j.Schedule, j.Retention = r.FormValue("name"), sched, retentionFromForm(r)
 	j.Options = optionsFromForm(r, old.Options, canCommands(r))
+	if err := s.confirmCommands(r, old.Options, j.Options); err != nil {
+		redirectErr(w, r, back+"/edit", err)
+		return
+	}
 	switch old.Kind {
 	case JobFiles:
 		j.Paths, j.Excludes = lines(r.FormValue("paths")), lines(r.FormValue("excludes"))

@@ -2596,5 +2596,13 @@
   "— choose —": "— kiezen —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— als deze server verloren gaat, hebt u alleen de sleutel en de opslaglocatie nodig om met de opdrachtregelagent te herstellen.",
   "— the user cannot sign in; open sessions end immediately": "— de gebruiker kan zich niet aanmelden; open sessies eindigen direct",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "needed only when you add or change commands or boot test checks": "alleen nodig als u opdrachten of controles van de opstarttest toevoegt of wijzigt",
+  "Only administrators can see the output of the commands.": "Alleen beheerders kunnen de uitvoer van de opdrachten zien.",
+  "a console backup is running already; try again when it has finished": "er loopt al een back-up van de console; probeer het opnieuw als die klaar is",
+  "Time limit of a run from now on: %s h": "Tijdslimiet van een run vanaf nu: %s u",
+  "Uploads limited to %s MB/s from now on": "Uploads vanaf nu beperkt tot %s MB/s",
+  "Console address for SAML": "Adres van de console voor SAML",
+  "the address the identity provider knows the console by; the entity ID and the assertion consumer service are made from it. Empty: for a new set-up the address of this page, for an existing one the address of its first accepted sign-in.": "het adres waaronder de identiteitsprovider de console kent; de entiteits-ID en de assertion consumer service worden ervan afgeleid. Leeg: bij een nieuwe configuratie het adres van deze pagina, bij een bestaande het adres van de eerste geaccepteerde aanmelding.",
+  "the console address for single sign-on must be like https://backup.example.com or https://backup.example.com:8443, without a path": "het adres van de console voor single sign-on moet zijn zoals https://backup.example.com of https://backup.example.com:8443, zonder pad"
 }

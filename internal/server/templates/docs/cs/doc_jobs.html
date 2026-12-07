@@ -122,6 +122,7 @@
 sqlcmd -S . -Q "BACKUP DATABASE app TO DISK='D:\dump\app.bak'"   # Windows, before</pre>
 <ul>
   <li>Příkazy běží pod servisním účtem agenta (root v Linuxu, SYSTEM ve Windows) přes <code>sh</code> nebo <code>cmd</code>; je povoleno více řádků. Vidět a měnit je mohou jen <b>Správci</b> — jinak by operátor záloh mohl spustit cokoli na každém počítači.</li>
+  <li>Přidání nebo změna příkazu (nebo kontroly testu spuštění) vyžaduje vaše heslo nebo aktuální dvoufázový kód — uživatelé jednotného přihlášení: přihlášení před méně než 10 minutami — takže ukradená relace nemůže agenty přimět spustit cokoli. Uložení úlohy, jejíž příkazy zůstávají stejné, nic nevyžaduje. Výstup příkazů (stránka běhu, REST API) vidí jen ti, kdo smějí vidět příkazy.</li>
   <li>Pokud příkaz <b>před</b> selže (návratový kód není 0) nebo běží déle než časový limit (výchozí 30 minut), záloha se nespustí a běh selže s výstupem příkazu.</li>
   <li>Příkaz <b>po</b> běží i tehdy, když záloha selhala, aby mohl znovu spustit to, co první příkaz zastavil. Selhání příkazu po záloze změní běh na varování.</li>
   <li>Oba dostanou <code>BACKUPZIT_STAGE</code> (pre nebo post), <code>BACKUPZIT_JOB</code>, <code>BACKUPZIT_JOB_ID</code>, <code>BACKUPZIT_RUN_ID</code> a po záloze <code>BACKUPZIT_STATUS</code> (success, warning nebo failed). Běží ve složce, kterou může měnit jen účet služby (<code>C:\ProgramData\backupzit\commands</code>, <code>/var/lib/backupzit-agent/commands</code>); pro vlastní soubory použijte úplné cesty.</li>

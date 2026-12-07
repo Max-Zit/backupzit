@@ -713,7 +713,7 @@ func (s *Server) cleanupRepo(ctx context.Context, x agentRepo, mode string) (det
 	}
 	defer be.Close()
 	if mode == removeAllBackups {
-		detail, gone = deleteRepository(ctx, be)
+		detail, gone = deleteAllBackups(ctx, be, t.RecoveryKey, 2*time.Minute)
 		if gone && backend.ImmutableLocation(x.URL, t.S3LockDays) {
 			// Deleting there only hides the files (#86).
 			detail += "; the storage frees the space when the locks end"
@@ -728,21 +728,67 @@ func (s *Server) cleanupRepo(ctx context.Context, x agentRepo, mode string) (det
 	return detail, removed, false
 }
 
+// deleteAllBackups deletes a whole repository with its exclusive lock
+// (S17): not while a backup, copy, restore, check or prune still works in
+// it (waiting up to wait for them). A repository the console cannot open
+// (damaged, another key) nobody else can work in either: it is deleted
+// without the lock, as before.
+func deleteAllBackups(ctx context.Context, be backend.Backend, recoveryKey string, wait time.Duration) (detail string, gone bool) {
+	var lock *repo.Lock
+	if r, err := repo.Open(ctx, be, repo.Password(recoveryKey)); err == nil {
+		if lock, err = r.Lock(ctx, true, wait); err != nil {
+			return "not deleted: " + err.Error(), false
+		}
+	}
+	return deleteRepository(ctx, be, lock)
+}
+
 // deleteRepository removes every object of a repository (immutable storage
-// refuses what is still locked); gone reports that all of them went.
-func deleteRepository(ctx context.Context, be backend.Backend) (detail string, gone bool) {
+// refuses what is still locked); gone reports that all of them went. With
+// lock (the console's exclusive lock of the repository) the lock files
+// stay until everything else is deleted; then lock is released and they
+// go too.
+func deleteRepository(ctx context.Context, be backend.Backend, lock *repo.Lock) (detail string, gone bool) {
 	names, err := be.List(ctx, "")
 	if err != nil {
+		if lock != nil {
+			_ = lock.Unlock()
+		}
 		return "not deleted: " + err.Error(), false
 	}
 	var failed int
 	var first error
-	for _, n := range names {
+	remove := func(n string) {
 		if err := be.Remove(ctx, n); err != nil {
 			failed++
 			if first == nil {
 				first = err
 			}
+		}
+	}
+	var locks []string
+	for _, n := range names {
+		if lock != nil && strings.HasPrefix(n, "locks/") {
+			locks = append(locks, n)
+			continue
+		}
+		remove(n)
+	}
+	if lock != nil {
+		_ = lock.Unlock() // removes the console's own lock file
+		if failed == 0 {
+			// Stale lock files of others; the repository is gone, so
+			// nobody can lock it again.
+			for _, n := range locks {
+				if err := be.Remove(ctx, n); err != nil && !errors.Is(err, backend.ErrNotFound) {
+					failed++
+					if first == nil {
+						first = err
+					}
+				}
+			}
+		} else {
+			names = slices.DeleteFunc(names, func(n string) bool { return slices.Contains(locks, n) })
 		}
 	}
 	if dr, ok := be.(backend.DirRemover); ok && failed == 0 {

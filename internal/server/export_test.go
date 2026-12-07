@@ -166,3 +166,18 @@ func (rep *Report) ReportTextForTest() string { return rep.Text(languages[0], "h
 func (rep *Report) ReportPDFForTest() ([]byte, error) {
 	return rep.PDF(languages[0], "https://console")
 }
+
+// HoldConsoleBackup holds the lock of a running console backup (tests);
+// it returns the function that releases it.
+func (s *Server) HoldConsoleBackup() func() {
+	s.consoleBackupMu.Lock()
+	return s.consoleBackupMu.Unlock
+}
+
+// LearnSAMLBase is learnSAMLBase for tests.
+func (s *Server) LearnSAMLBase(ctx context.Context, base string) { s.learnSAMLBase(ctx, base) }
+
+// SaveConsoleBackupResult is saveConsoleBackupResult for tests.
+func (s *Server) SaveConsoleBackupResult(ctx context.Context, cfg ConsoleBackupSettings, ok bool) error {
+	return s.saveConsoleBackupResult(ctx, cfg, ok)
+}

@@ -35,11 +35,41 @@ func TestWeakens(t *testing.T) {
 		{"disk taken back", JobImage, protectSet{ImageExclude: []imaging.DiskKey{games}}, protectSet{}, ""},
 		{"VM disk left out", JobVM, protectSet{Paths: []string{"*"}}, protectSet{Paths: []string{"*"}, ExcludeDisks: []string{"*-data.vhdx"}}, "exclude_disks"},
 		{"VM disk taken back", JobVM, protectSet{ExcludeDisks: []string{"*-data.vhdx", "temp.vhdx"}}, protectSet{ExcludeDisks: []string{"temp.vhdx"}}, ""},
+		{"time limit set", JobFiles, protectSet{}, protectSet{MaxHours: 4}, "max_hours"},
+		{"time limit shorter", JobFiles, protectSet{MaxHours: 8}, protectSet{MaxHours: 2}, "max_hours"},
+		{"time limit longer", JobFiles, protectSet{MaxHours: 2}, protectSet{MaxHours: 8}, ""},
+		{"time limit removed", JobFiles, protectSet{MaxHours: 2}, protectSet{}, ""},
+		{"speed limit set", JobFiles, protectSet{}, protectSet{Limit: &speedLimit{MBps: 1}}, "limit"},
+		{"speed limit lower", JobFiles, protectSet{Limit: &speedLimit{MBps: 50}}, protectSet{Limit: &speedLimit{MBps: 5}}, "limit"},
+		{"speed limit higher", JobFiles, protectSet{Limit: &speedLimit{MBps: 5}}, protectSet{Limit: &speedLimit{MBps: 50}}, ""},
+		{"speed limit removed", JobFiles, protectSet{Limit: &speedLimit{MBps: 5}}, protectSet{}, ""},
+		{"speed limit all day", JobFiles, protectSet{Limit: &speedLimit{MBps: 5, From: 8, To: 18}}, protectSet{Limit: &speedLimit{MBps: 5}}, "limit"},
+		{"speed limit shorter window", JobFiles, protectSet{Limit: &speedLimit{MBps: 5, From: 8, To: 18}}, protectSet{Limit: &speedLimit{MBps: 5, From: 9, To: 17}}, ""},
+		{"speed limit until midnight", JobFiles, protectSet{Limit: &speedLimit{MBps: 5, From: 8, To: 18}}, protectSet{Limit: &speedLimit{MBps: 5, From: 8, To: 0}}, "limit"},
 	} {
 		held, _ := weakens(c.kind, c.old, c.cur)
 		if got := strings.Join(held, ","); got != c.want {
 			t.Errorf("%s: held %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// S23: a shorter time limit and a lower speed limit wait for the second
+// user; the request holds the new values.
+func TestHoldWeakenedLimits(t *testing.T) {
+	old := Job{Kind: JobFiles, Name: "docs", Paths: []string{"/a"}, Options: JobOptions{MaxHours: 10}}
+	cur := old
+	cur.Name = "documents"
+	cur.Options.MaxHours, cur.Options.LimitMBps, cur.Options.LimitFrom, cur.Options.LimitTo = 1, 2, 8, 18
+	c, ok := holdWeakened(old, &cur)
+	if !ok || strings.Join(c.Held, ",") != "max_hours,limit" || len(c.Reasons) != 2 {
+		t.Fatalf("held %v %v %+v", c.Held, ok, c.Reasons)
+	}
+	if o := cur.Options; o.MaxHours != 10 || o.LimitMBps != 0 || o.LimitFrom != 0 || o.LimitTo != 0 || cur.Name != "documents" {
+		t.Errorf("saved now: %+v %q", o, cur.Name)
+	}
+	if c.After.MaxHours != 1 || c.After.Limit == nil || *c.After.Limit != (speedLimit{MBps: 2, From: 8, To: 18}) || c.Reasons[1].Value != "2 (08:00–18:00)" {
+		t.Errorf("request: %+v %+v", c.After, c.Reasons)
 	}
 }
 

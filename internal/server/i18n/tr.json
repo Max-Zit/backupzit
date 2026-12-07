@@ -2596,5 +2596,13 @@
   "— choose —": "— seçin —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— bu sunucu kaybolursa komut satırı aracısıyla geri yüklemek için yalnızca anahtar ve depolama konumu gerekir.",
   "— the user cannot sign in; open sessions end immediately": "— kullanıcı oturum açamaz; açık oturumlar hemen sona erer",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "needed only when you add or change commands or boot test checks": "yalnızca komut veya önyükleme testi denetimi eklerken ya da değiştirirken gerekli",
+  "Only administrators can see the output of the commands.": "Komutların çıktısını yalnızca yöneticiler görebilir.",
+  "a console backup is running already; try again when it has finished": "bir konsol yedeği zaten çalışıyor; bittiğinde yeniden deneyin",
+  "Time limit of a run from now on: %s h": "Bundan sonra bir çalıştırmanın süre sınırı: %s sa",
+  "Uploads limited to %s MB/s from now on": "Yüklemeler bundan sonra %s MB/sn ile sınırlı",
+  "Console address for SAML": "SAML için konsol adresi",
+  "the address the identity provider knows the console by; the entity ID and the assertion consumer service are made from it. Empty: for a new set-up the address of this page, for an existing one the address of its first accepted sign-in.": "kimlik sağlayıcının konsolu tanıdığı adres; varlık kimliği ve onay tüketici hizmeti bundan oluşturulur. Boş: yeni bir kurulumda bu sayfanın adresi, mevcut bir kurulumda ilk kabul edilen oturum açmanın adresi.",
+  "the console address for single sign-on must be like https://backup.example.com or https://backup.example.com:8443, without a path": "çoklu oturum açma için konsol adresi https://backup.example.com veya https://backup.example.com:8443 gibi olmalı, yol içermemeli"
 }

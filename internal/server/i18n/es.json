@@ -2596,5 +2596,13 @@
   "— choose —": "— elegir —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— si se pierde este servidor, la clave y la ubicación del almacenamiento es todo lo que necesita para restaurar con el agente de línea de comandos.",
   "— the user cannot sign in; open sessions end immediately": "— el usuario no puede iniciar sesión; las sesiones abiertas terminan de inmediato",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "needed only when you add or change commands or boot test checks": "solo necesario al añadir o cambiar comandos o comprobaciones de la prueba de arranque",
+  "Only administrators can see the output of the commands.": "Solo los administradores pueden ver la salida de los comandos.",
+  "a console backup is running already; try again when it has finished": "ya hay una copia de la consola en curso; vuelva a intentarlo cuando termine",
+  "Time limit of a run from now on: %s h": "Límite de tiempo de una ejecución a partir de ahora: %s h",
+  "Uploads limited to %s MB/s from now on": "Subidas limitadas a %s MB/s a partir de ahora",
+  "Console address for SAML": "Dirección de la consola para SAML",
+  "the address the identity provider knows the console by; the entity ID and the assertion consumer service are made from it. Empty: for a new set-up the address of this page, for an existing one the address of its first accepted sign-in.": "la dirección con la que el proveedor de identidad conoce la consola; de ella se forman el ID de entidad y el servicio consumidor de aserciones. Vacío: en una configuración nueva, la dirección de esta página; en una existente, la de su primer inicio de sesión aceptado.",
+  "the console address for single sign-on must be like https://backup.example.com or https://backup.example.com:8443, without a path": "la dirección de la consola para el inicio de sesión único debe ser como https://backup.example.com o https://backup.example.com:8443, sin ruta"
 }
