@@ -29,6 +29,7 @@
     {{end}}
     {{template "job_common" $.Data.Form}}
     {{if eq .Kind "copy"}}<p class="muted small">{{T "The source job and the storage cannot be changed: the copies stay where they are."}}</p>{{else}}<p class="muted small">{{T "The agent and the storage cannot be changed: backups stay where they are. To move a job, create a new one (and a copy job to bring older backups along)."}}</p>{{end}}
+    {{if $.Data.Form.CanCommands}}{{template "reauth_commands" $.Me}}{{end}}
     <div class="actions"><button>{{T "Save changes"}}</button> <a class="btn secondary-link" href="/jobs/{{.ID}}">{{T "Cancel"}}</a></div>
   </form>
 </div>

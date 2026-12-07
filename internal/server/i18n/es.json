@@ -2596,5 +2596,7 @@
   "— choose —": "— elegir —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— si se pierde este servidor, la clave y la ubicación del almacenamiento es todo lo que necesita para restaurar con el agente de línea de comandos.",
   "— the user cannot sign in; open sessions end immediately": "— el usuario no puede iniciar sesión; las sesiones abiertas terminan de inmediato",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "needed only when you add or change commands or boot test checks": "solo necesario al añadir o cambiar comandos o comprobaciones de la prueba de arranque",
+  "Only administrators can see the output of the commands.": "Solo los administradores pueden ver la salida de los comandos."
 }

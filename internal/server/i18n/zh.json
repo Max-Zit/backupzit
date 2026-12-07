@@ -2596,5 +2596,7 @@
   "— choose —": "— 请选择 —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— 如果此服务器丢失，只需密钥和存储位置即可使用命令行代理进行还原。",
   "— the user cannot sign in; open sessions end immediately": "— 该用户无法登录；已打开的会话会立即结束",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "needed only when you add or change commands or boot test checks": "仅在添加或更改命令或启动测试检查时需要",
+  "Only administrators can see the output of the commands.": "只有管理员可以查看命令的输出。"
 }

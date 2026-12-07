@@ -2596,5 +2596,7 @@
   "— choose —": "— vyberte —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— pokud o tento server přijdete, k obnově agentem příkazové řádky stačí klíč a umístění úložiště.",
   "— the user cannot sign in; open sessions end immediately": "— uživatel se nemůže přihlásit; otevřené relace okamžitě končí",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "needed only when you add or change commands or boot test checks": "nutné jen při přidání nebo změně příkazů či kontrol testu spuštění",
+  "Only administrators can see the output of the commands.": "Výstup příkazů mohou vidět jen administrátoři."
 }

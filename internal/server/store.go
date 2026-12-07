@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -1346,6 +1347,33 @@ func (r Run) CommandResults() []api.CommandResult {
 		_ = json.Unmarshal(r.Commands, &c)
 	}
 	return c
+}
+
+// commandOutputPrefix starts the run errors in which agents report the
+// output of a failed command before or after the backup.
+const commandOutputPrefix = "command output: "
+
+// withoutCommandOutput is the run as users see it who may not see the
+// commands (S22): the commands only ran and succeeded or failed, their
+// output (which may print what the commands hold, such as passwords) is
+// left out, also from the errors.
+func (r Run) withoutCommandOutput() Run {
+	if c := r.CommandResults(); len(c) > 0 {
+		for i := range c {
+			c[i].Output = ""
+		}
+		r.Commands, _ = json.Marshal(c)
+	}
+	if slices.ContainsFunc(r.Errors, func(e string) bool { return strings.HasPrefix(e, commandOutputPrefix) }) {
+		errs := make([]string, 0, len(r.Errors))
+		for _, e := range r.Errors {
+			if !strings.HasPrefix(e, commandOutputPrefix) {
+				errs = append(errs, e)
+			}
+		}
+		r.Errors = errs
+	}
+	return r
 }
 
 // RecoveryAgentTTL is how long an agent started from recovery media stays in

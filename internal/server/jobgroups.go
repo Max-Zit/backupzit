@@ -416,6 +416,10 @@ func (s *Server) handleGroupCreate(w http.ResponseWriter, r *http.Request, sched
 	}
 	g := groupFromForm(r, JobGroup{Kind: k, TargetID: formID(r, "target_id"), Schedule: sched, Retention: retentionFromForm(r),
 		Options: optionsFromForm(r, JobOptions{}, canCommands(r))})
+	if err := s.confirmCommands(r, JobOptions{}, g.Options); err != nil {
+		redirectErr(w, r, "/jobs", err)
+		return
+	}
 	id, err := s.store.CreateJobGroup(r.Context(), g)
 	if err != nil {
 		redirectErr(w, r, "/jobs", err)
@@ -532,6 +536,10 @@ func (s *Server) handleGroupEdit(w http.ResponseWriter, r *http.Request, _ strin
 	g := groupFromForm(r, old)
 	g.Schedule, g.Retention = sched, retentionFromForm(r)
 	g.Options = optionsFromForm(r, old.Options, canCommands(r))
+	if err := s.confirmCommands(r, old.Options, g.Options); err != nil {
+		redirectErr(w, r, back+"/edit", err)
+		return
+	}
 	if err := g.check(); err != nil {
 		redirectErr(w, r, back+"/edit", err)
 		return

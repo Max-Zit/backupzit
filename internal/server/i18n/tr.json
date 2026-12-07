@@ -2596,5 +2596,7 @@
   "— choose —": "— seçin —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— bu sunucu kaybolursa komut satırı aracısıyla geri yüklemek için yalnızca anahtar ve depolama konumu gerekir.",
   "— the user cannot sign in; open sessions end immediately": "— kullanıcı oturum açamaz; açık oturumlar hemen sona erer",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "needed only when you add or change commands or boot test checks": "yalnızca komut veya önyükleme testi denetimi eklerken ya da değiştirirken gerekli",
+  "Only administrators can see the output of the commands.": "Komutların çıktısını yalnızca yöneticiler görebilir."
 }

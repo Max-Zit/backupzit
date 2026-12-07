@@ -110,6 +110,7 @@
     <script type="application/json" id="pve-inventory">{{.Data.PVE}}</script>
     <script type="application/json" id="inventory">{{.Data.Inventory}}</script>
     {{template "job_common" .Data.Form}}
+    {{if .Data.Form.CanCommands}}{{template "reauth_commands" $.Me}}{{end}}
     <div><button>{{T "Create job"}}</button></div>
   </form>
   {{else}}<p class="muted">{{T "You need at least one"}} <a href="/agents">{{T "agent"}}</a> {{T "and one"}} <a href="/targets">{{T "storage target"}}</a>.</p>{{end}}

@@ -45,7 +45,7 @@ func TestJobEditAndCommands(t *testing.T) {
 	_, loc, _ := admin.do("POST", "/jobs", url.Values{"name": {"docs"}, "kind": {"files"}, "agent_id": {fmt.Sprint(agents[0].ID)},
 		"target_id": {fmt.Sprint(target)}, "paths": {src}, "sched_kind": {"manual"}, "keep_last": {"5"},
 		"limit_mbps": {"50"}, "limit_window": {"on"}, "limit_from": {"8"}, "limit_to": {"18"},
-		"pre_command": {pre}, "post_command": {post}, "command_minutes": {"5"}})
+		"pre_command": {pre}, "post_command": {post}, "command_minutes": {"5"}, "reauth_password": {"admin-pass-123"}})
 	if !strings.Contains(loc, "msg=") {
 		t.Fatalf("create job: %s", loc)
 	}
@@ -76,6 +76,15 @@ func TestJobEditAndCommands(t *testing.T) {
 	// The run page shows the commands and their output also when they succeed.
 	if _, _, body := admin.do("GET", fmt.Sprintf("/runs/%d", runID), nil); !strings.Contains(body, "Before the backup") || !strings.Contains(body, "prepared the dump") || !strings.Contains(body, "After the backup") {
 		t.Error("run page lacks the output of the commands")
+	}
+	// Viewers do not see the commands, so not their output either (S22).
+	if _, err := e.store.CreateUser(ctx, server.User{Username: "vic", DisplayName: "Vic", Role: "viewer"}, "viewer-pass-123"); err != nil {
+		t.Fatal(err)
+	}
+	viewer := newClient(t, e)
+	viewer.login("vic", "viewer-pass-123")
+	if _, _, body := viewer.do("GET", fmt.Sprintf("/runs/%d", runID), nil); strings.Contains(body, "prepared the dump") || !strings.Contains(body, "Only administrators can see the output of the commands") {
+		t.Error("viewer sees the output of the commands")
 	}
 
 	// Compression: the run shows the ratio; with "off" new data is stored
@@ -116,7 +125,7 @@ func TestJobEditAndCommands(t *testing.T) {
 	}
 
 	// A failing command before the backup stops it.
-	failing := url.Values{"name": {"docs"}, "paths": {src}, "sched_kind": {"manual"}, "keep_last": {"5"}, "pre_command": {"exit 4"}, "post_command": {post}}
+	failing := url.Values{"name": {"docs"}, "paths": {src}, "sched_kind": {"manual"}, "keep_last": {"5"}, "pre_command": {"exit 4"}, "post_command": {post}, "reauth_password": {"admin-pass-123"}}
 	if _, loc, _ := admin.do("POST", fmt.Sprintf("/jobs/%d/edit", j.ID), failing); !strings.Contains(loc, "msg=") {
 		t.Fatalf("edit: %s", loc)
 	}
@@ -148,8 +157,27 @@ func TestJobEditAndCommands(t *testing.T) {
 		t.Error("job without paths accepted")
 	}
 
+	// Adding or changing commands needs the password (X3): a stolen
+	// session alone cannot make the agents run anything as root/SYSTEM.
+	for _, pw := range []string{"", "wrong-password"} {
+		v := url.Values{"name": {"docs nightly"}, "paths": {src}, "sched_kind": {"manual"}, "pre_command": {"echo stolen"}, "reauth_password": {pw}}
+		if _, loc, _ := admin.do("POST", fmt.Sprintf("/jobs/%d/edit", j.ID), v); !strings.Contains(loc, "err=") {
+			t.Errorf("commands set with password %q: %s", pw, loc)
+		}
+	}
+	if _, loc, _ := admin.do("POST", "/jobs", url.Values{"name": {"sneaky"}, "kind": {"files"}, "agent_id": {fmt.Sprint(agents[0].ID)},
+		"target_id": {fmt.Sprint(target)}, "paths": {src}, "sched_kind": {"manual"}, "post_command": {"echo stolen"}}); !strings.Contains(loc, "err=") {
+		t.Errorf("job with commands created without the password: %s", loc)
+	}
+	if j2, _ := e.store.GetJob(ctx, j.ID); j2.Options.HasCommands() {
+		t.Fatalf("commands stored without the password: %+v", j2.Options)
+	}
 	// Operators manage jobs but cannot set commands that run as root/SYSTEM.
-	admin.do("POST", fmt.Sprintf("/jobs/%d/edit", j.ID), url.Values{"name": {"docs nightly"}, "paths": {src}, "sched_kind": {"manual"}, "pre_command": {"echo admin"}})
+	admin.do("POST", fmt.Sprintf("/jobs/%d/edit", j.ID), url.Values{"name": {"docs nightly"}, "paths": {src}, "sched_kind": {"manual"}, "pre_command": {"echo admin"}, "reauth_password": {"admin-pass-123"}})
+	// Saving again with the same commands asks nothing.
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/jobs/%d/edit", j.ID), url.Values{"name": {"docs nightly"}, "paths": {src}, "sched_kind": {"manual"}, "pre_command": {"echo admin"}}); !strings.Contains(loc, "msg=") {
+		t.Errorf("save with unchanged commands asked for the password: %s", loc)
+	}
 	if _, err := e.store.CreateUser(ctx, server.User{Username: "ana", DisplayName: "Ana", Role: "operator"}, "ana-password-1"); err != nil {
 		t.Fatal(err)
 	}

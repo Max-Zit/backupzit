@@ -53,7 +53,7 @@ func TestCancelRuns(t *testing.T) {
 	}
 	_, loc, _ := admin.do("POST", "/jobs", url.Values{"name": {"slow"}, "kind": {"files"}, "agent_id": {fmt.Sprint(agents[0].ID)},
 		"target_id": {fmt.Sprint(target)}, "paths": {src}, "sched_kind": {"manual"}, "keep_last": {"5"},
-		"pre_command": {pre}, "post_command": {post}, "max_hours": {"2"}})
+		"pre_command": {pre}, "post_command": {post}, "max_hours": {"2"}, "reauth_password": {"admin-pass-123"}})
 	if !strings.Contains(loc, "msg=") {
 		t.Fatalf("create job: %s", loc)
 	}
