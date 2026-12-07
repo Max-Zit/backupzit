@@ -34,6 +34,7 @@ func cmdEnroll(ctx context.Context, args []string) error {
 	ifNot := fs.Bool("if-not-enrolled", false, "do nothing if the agent is already enrolled (used by installers)")
 	code := fs.String("code", "", "enrollment code from the console (BZ1-...), instead of --server/--token/--fingerprint; - reads it from the input")
 	pending := fs.Bool("pending-ok", false, "if the console cannot be reached now, keep the code and let the service retry (used by installers)")
+	keep := fs.Bool("keep-enrolled", false, "do nothing if the agent is enrolled or waits to enroll, whatever console the code is for (used by installer repairs)")
 	_ = fs.Parse(args)
 	if *code == "-" {
 		c, err := readEnrollCode(os.Stdin)
@@ -60,6 +61,12 @@ func cmdEnroll(ctx context.Context, args []string) error {
 		return err
 	} else if aside != "" {
 		fmt.Printf("%s was not the agent's own folder (made by another user, or a link); it was set aside unread as %s\n", filepath.Dir(*cfgPath), aside)
+	}
+	if *keep && !*force {
+		if why := keptEnrollment(*cfgPath); why != "" {
+			fmt.Println(why)
+			return nil
+		}
 	}
 	if old, err := agent.LoadConfig(*cfgPath); err == nil && !*force {
 		switch {
@@ -121,6 +128,24 @@ func readEnrollCode(in io.Reader) (string, error) {
 		return "", errors.New("--code -: no enrollment code in the input")
 	}
 	return c, nil
+}
+
+// keptEnrollment says why "enroll --keep-enrolled" leaves the agent as it
+// is (empty: not enrolled, the code is used). The MSI runs it on a repair
+// or a reinstall of the same version (X4): Windows lets a standard user
+// start a repair, whose actions run as SYSTEM with the properties given on
+// the command line, so a repair never moves an enrolled machine to another
+// console, also not one that only waits to enroll. A first installation or
+// an upgrade still does (--if-not-enrolled), and so do set-server and
+// "enroll --force" run by an administrator.
+func keptEnrollment(cfgPath string) string {
+	if _, err := os.Lstat(cfgPath); err == nil {
+		return "agent is already enrolled; a repair keeps the existing enrollment (an administrator changes it with set-server or enroll --force)"
+	}
+	if s := agent.PendingServer(cfgPath); s != "" {
+		return "agent waits to enroll with " + s + "; a repair keeps that enrollment"
+	}
+	return ""
 }
 
 // program adapts the agent loop to the service manager.

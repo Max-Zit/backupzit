@@ -20,6 +20,7 @@
   <li>Makine bir dakika içinde aracı listesinde görünür.</li>
 </ol>
 <p>Kurulum sırasında konsola ulaşılamazsa aracı kodu saklar ve kaydolabilene kadar yeniden dener. Yükseltmeler kaydı korur ve yeniden sormaz. Zaten kayıtlı bir makinede <code>ENROLLCODE</code> ile sessiz kurulum, kod aynı konsol içinse kaydı korur (GPO veya RMM bunu güvenle tekrarlayabilir), kod başka bir konsol içinse makineyi taşır; önceki kayıt <code>agent.json</code> yanında <code>agent.json.replaced-<i>tarih</i></code> olarak saklanır, böylece adını geri değiştirmek makineyi aynı aracı olarak eski konsoluna döndürür.</p>
+<p>Yüklü sürümün onarılması veya yeniden yüklenmesi (örneğin Windows'un her kullanıcının başlatmasına izin verdiği <code>msiexec /fa</code>) bir kaydı asla değiştirmez (0.71 ve daha yeni yükleyiciler): <code>ENROLLCODE</code> ile yalnızca ne kayıtlı ne de kayıt bekleyen bir bilgisayarı kaydeder. Kayıtlı bir bilgisayarı başka bir konsola taşımak için aracıyı yeni kodla baştan yükleyin veya daha yeni bir sürüme yükseltin ya da yönetici olarak <code>backupzit-agent set-server</code> (aynı konsolun yeni adresi) veya <code>backupzit-agent enroll --force --code …</code> çalıştırın.</p>
 <h3>Windows, sessiz (GPO, Intune, RMM)</h3>
 <pre>msiexec /i backupzit-agent.msi /qn ENROLLCODE="BZ1-..."</pre>
 <p>Eski biçim <code>SERVER="..." TOKEN="..." FINGERPRINT="SHA256:..."</code> hâlâ çalışır. Bu özellikler olmadan yapılan sessiz kurulum hizmeti kurar; hizmet, bir yönetici komut isteminde <code>backupzit-agent enroll --code "BZ1-..."</code> ile kaydedene kadar bekler.</p>

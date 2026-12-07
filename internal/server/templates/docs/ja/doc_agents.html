@@ -20,6 +20,7 @@
   <li>1 分以内にマシンがエージェント一覧に表示されます。</li>
 </ol>
 <p>インストール中にコンソールに接続できない場合、エージェントはコードを保持し、登録できるまで再試行します。アップグレードでは登録が保持され、再度尋ねられることはありません。登録済みのマシンで <code>ENROLLCODE</code> を指定してサイレント インストールすると、コードが同じコンソールのものなら登録を保持し（GPO や RMM で安全に繰り返せます）、別のコンソールのものならマシンを移行します。以前の登録は <code>agent.json</code> の隣に <code>agent.json.replaced-<i>日付</i></code> として保存されるため、名前を元に戻せばマシンは同じエージェントとして元のコンソールに戻ります。</p>
+<p>インストール済みバージョンの修復または再インストール (たとえば Windows がどのユーザーにも開始を許す <code>msiexec /fa</code>) では、登録は決して変更されません (インストーラー 0.71 以降)。<code>ENROLLCODE</code> を指定しても、登録されておらず登録待ちでもないコンピューターだけを登録します。登録済みのコンピューターを別のコンソールに移すには、新しいコードでエージェントを新規インストールするか新しいバージョンにアップグレードするか、管理者として <code>backupzit-agent set-server</code> (同じコンソールの新しいアドレス) または <code>backupzit-agent enroll --force --code …</code> を実行してください。</p>
 <h3>Windows、サイレント（GPO、Intune、RMM）</h3>
 <pre>msiexec /i backupzit-agent.msi /qn ENROLLCODE="BZ1-..."</pre>
 <p>旧形式の <code>SERVER="..." TOKEN="..." FINGERPRINT="SHA256:..."</code> も引き続き使えます。これらのプロパティなしでサイレント インストールするとサービスが設定され、管理者のコマンド プロンプトで <code>backupzit-agent enroll --code "BZ1-..."</code> により登録されるまで待機します。</p>
