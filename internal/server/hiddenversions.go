@@ -101,6 +101,7 @@ type hiddenSummary struct {
 	Skipped  int
 	Failed   int
 	Errors   []string // per repository: location: error
+	Notes    []string // per repository skipped on purpose: location: why
 }
 
 // Size and FreedSize are the sizes for people.
@@ -143,6 +144,36 @@ func (s *Server) previewHidden(ctx context.Context, t Target) (hiddenSummary, er
 	return sum, nil
 }
 
+// errNoConsoleKey: the console backup repository opens with the console
+// backup key only, and this console has none (it never made a console
+// backup with 0.70 or newer): that repository is skipped.
+var errNoConsoleKey = errors.New("skipped: the console backup key is not set on this console (it is made with the first console backup)")
+
+// openHiddenRepo opens the repository at u below t for its exclusive lock:
+// with the storage's recovery key, the console backup repository with the
+// console backup key (0.70 and newer). One made before, which a console
+// backup has not replaced yet, still opens with the recovery key. Without
+// a console backup key a console backup repository that does not open
+// with the recovery key is skipped (errNoConsoleKey).
+func (s *Server) openHiddenRepo(ctx context.Context, t Target, u string, be backend.Backend) (*repo.Repository, error) {
+	if u != consoleRepoURL(t) {
+		return repo.Open(ctx, be, repo.Password(t.RecoveryKey))
+	}
+	var key string
+	haveKey := s.store.GetSetting(ctx, settingConsoleKey, &key) == nil && len(key) >= 32
+	if haveKey {
+		r, err := repo.Open(ctx, be, repo.Password(key))
+		if !errors.Is(err, repo.ErrWrongPassword) && !errors.Is(err, repo.ErrNotEncrypted) {
+			return r, err
+		}
+	}
+	r, err := repo.Open(ctx, be, repo.Password(t.RecoveryKey))
+	if !haveKey && (errors.Is(err, repo.ErrWrongPassword) || errors.Is(err, repo.ErrPasswordRequired)) {
+		return nil, errNoConsoleKey
+	}
+	return r, err
+}
+
 // hiddenIn counts (or with remove frees) the hidden versions of one
 // repository; freeing holds the repository's exclusive lock.
 func (s *Server) hiddenIn(ctx context.Context, t Target, u string, remove bool) (backend.HiddenStats, error) {
@@ -154,7 +185,7 @@ func (s *Server) hiddenIn(ctx context.Context, t Target, u string, remove bool) 
 		defer be.Close()
 		return backend.FreeHiddenOf(ctx, be, false)
 	}
-	r, err := repo.Open(ctx, be, repo.Password(t.RecoveryKey))
+	r, err := s.openHiddenRepo(ctx, t, u, be)
 	switch {
 	case errors.Is(err, repo.ErrNotInitialized):
 		// The repository itself was deleted: only its old versions are
@@ -260,6 +291,10 @@ func (s *Server) freeHidden(ctx context.Context, t Target) string {
 		}
 		s.cache.drop(u)
 		st, err := s.hiddenIn(ctx, t, u, true)
+		if errors.Is(err, errNoConsoleKey) {
+			sum.Notes = append(sum.Notes, u+": "+err.Error())
+			continue
+		}
 		sum.add(st)
 		if st.Removed > 0 {
 			sum.Repos++
@@ -280,6 +315,9 @@ func (s *Server) freeHidden(ctx context.Context, t Target) string {
 	}
 	if sum.Failed > 0 {
 		detail += fmt.Sprintf("; %d deletes refused by the storage", sum.Failed)
+	}
+	if len(sum.Notes) > 0 {
+		detail += "; " + strings.Join(sum.Notes, "; ")
 	}
 	if len(sum.Errors) > 0 {
 		detail += "; problems: " + strings.Join(sum.Errors, "; ")

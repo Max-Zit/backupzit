@@ -5,9 +5,12 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/minio/minio-go/v7"
 
+	"github.com/max-zit/backupzit/internal/backend"
+	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/server"
 )
 
@@ -104,5 +107,79 @@ func TestFreeHiddenVersions(t *testing.T) {
 	}
 	if _, loc, _ := admin.do("POST", path, url.Values{}); !strings.Contains(loc, "err=") {
 		t.Errorf("immutable target: %s", loc)
+	}
+}
+
+// V3: the console backup repository opens with the console backup key
+// (0.70), not with the storage's recovery key: freeing used to fail there.
+// A console without that key skips the repository with a note.
+func TestFreeHiddenVersionsConsoleRepo(t *testing.T) {
+	f := newS3Fixture(t, true)
+	e, ctx := f.e, f.e.ctx
+	const key = "console-backup-key-for-the-test-0123456789"
+	be, err := backend.Open(ctx, "s3://"+f.s3.Host+"/backups/files/backupzit-console?tls=false", backend.Options{S3AccessKey: "AK", S3SecretKey: "SK"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := repo.Init(ctx, be, repo.Password(key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = r.Close()
+	const hidden = "files/backupzit-console/data/zz/pruned"
+	if _, err := f.mc.PutObject(ctx, "backups", hidden, strings.NewReader("old data"), 8, minio.PutObjectOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.mc.RemoveObject(ctx, "backups", hidden, minio.RemoveObjectOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	versions := func() int {
+		n := 0
+		for obj := range f.mc.ListObjects(ctx, "backups", minio.ListObjectsOptions{Prefix: hidden, WithVersions: true}) {
+			if obj.Err != nil {
+				t.Fatal(obj.Err)
+			}
+			n++
+		}
+		return n
+	}
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	path := fmt.Sprintf("/targets/%d/versions", f.targetID)
+	free := func() {
+		t.Helper()
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			_, loc, _ := admin.do("POST", path, url.Values{"confirm": {"1"}, "reauth_password": {"admin-pass-123"}})
+			loc, _ = url.QueryUnescape(loc)
+			if strings.Contains(loc, "msg=") {
+				return
+			}
+			if !strings.Contains(loc, "already being freed") || time.Now().After(deadline) {
+				t.Fatalf("free: %s", loc)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+
+	free()
+	detail := waitAudit(t, e, "storage.free_versions", "freed ")
+	if !strings.Contains(detail, "backupzit-console?tls=false: skipped: the console backup key is not set") || strings.Contains(detail, "problems") {
+		t.Errorf("without the console backup key: %q", detail)
+	}
+	if versions() != 2 {
+		t.Error("the skipped console backup repository was changed")
+	}
+
+	if err := e.store.SetSetting(ctx, "console_backup_key", key); err != nil {
+		t.Fatal(err)
+	}
+	free()
+	detail = waitAudit(t, e, "storage.free_versions", "freed 2 ")
+	if strings.Contains(detail, "problems") || strings.Contains(detail, "skipped") {
+		t.Errorf("with the console backup key: %q", detail)
+	}
+	if n := versions(); n != 0 {
+		t.Errorf("%d hidden versions left in the console backup repository", n)
 	}
 }
