@@ -447,6 +447,8 @@ func (s *Server) deleteInBackground(t Target, repos map[string][]string, what, b
 			vanished := false
 			if err := s.store.deleteBlocked(cctx, t.ID, url); err != nil {
 				detail = "not deleted: " + err.Error()
+			} else if err := s.writerClockOff(cctx, url); err != nil {
+				detail = "not deleted: " + err.Error()
 			} else {
 				detail, removed, vanished = s.deleteSnapshots(cctx, t, url, ids)
 			}

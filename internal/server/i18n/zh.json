@@ -1,4 +1,5 @@
 {
+  "the clock of %s is off by %d minutes from the console's, so its repository locks cannot be judged: turn on time synchronization there, then try again": "%s 的时钟与控制台相差 %d 分钟，因此无法判断它的存储库锁：请在那台计算机上开启时间同步，然后重试",
   "Warning: the key cannot read whether the bucket keeps old versions (%v). On a versioned bucket (Backblaze B2 always keeps versions) deleted backups then only get hidden and keep their space. Give the key the right to read the bucket settings (s3:GetBucketVersioning).": "警告：该密钥无法读取存储桶是否保留旧版本（%v）。在启用版本控制的存储桶上（Backblaze B2 始终保留版本），删除的备份只会被隐藏并继续占用空间。请授予该密钥读取存储桶设置的权限（s3:GetBucketVersioning）。",
   "Scheduled backup not started: %s": "计划备份未启动：%s",
   "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "%s（%s 上）的计划备份无法启动（首次在 %s）；原因见控制台日志。",

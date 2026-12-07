@@ -1,8 +1,11 @@
 package server
 
 import (
+	"context"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Agents send their own time with every poll (0.44.0 and newer). A clock
@@ -51,6 +54,63 @@ func (c *clockTracker) skewed(now time.Time) map[int64]time.Duration {
 		}
 	}
 	return out
+}
+
+// offset is how far an agent's clock was off at its last poll within the
+// last hour (ok false: no recent report).
+func (c *clockTracker) offset(agentID int64, now time.Time) (time.Duration, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.m[agentID]
+	if !ok || now.Sub(e.at) > time.Hour {
+		return 0, false
+	}
+	return e.offset, true
+}
+
+// Repository locks carry the time of the machine that wrote them, and a
+// lock older than 30 minutes counts as left behind by a crashed holder
+// (repo/lock.go). A backup or restore on an agent whose clock is far
+// behind writes a lock that looks expired to the console, and one far
+// ahead a lock the console ignores as planted, so a deletion by the
+// console could remove data that backup still relies on (S29). The
+// console knows each agent's clock offset from its polls; it refuses its
+// own deletions in a repository while an agent that uses it is off by
+// lockSkewLimit or more (a lock is refreshed every 5 minutes, which leaves
+// a margin to the 30). The storage's own file times would also tell the
+// age, but not every storage has them (S3 and Azure differ, a hardened
+// repository hides them) and a storage clock can be off as well.
+const lockSkewLimit = 15 * time.Minute
+
+// writerClockOff says why the console must not delete in repoURL now: an
+// agent that backs up to it, copies from it or restores from it has a
+// clock off by lockSkewLimit or more (nil: none).
+func (s *Server) writerClockOff(ctx context.Context, repoURL string) error {
+	rows, err := s.store.db.Query(ctx, `SELECT DISTINCT a.id, `+agentNameSQL+` FROM runs r JOIN agents a ON a.id=r.agent_id
+		WHERE (r.repo_url=$1 OR r.source_repo_url=$1) AND a.removed_at IS NULL`, repoURL)
+	if err != nil {
+		return err
+	}
+	type writer struct {
+		id   int64
+		name string
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (writer, error) {
+		var w writer
+		err := r.Scan(&w.id, &w.name)
+		return w, err
+	})
+	if err != nil {
+		return err
+	}
+	now := s.clock()
+	for _, w := range list {
+		off, ok := s.clocks.offset(w.id, now)
+		if ok && (off >= lockSkewLimit || off <= -lockSkewLimit) {
+			return textError{"the clock of %s is off by %d minutes from the console's, so its repository locks cannot be judged: turn on time synchronization there, then try again", []any{w.name, int(off.Abs().Minutes())}}
+		}
+	}
+	return nil
 }
 
 // skewText says how far and in which direction a clock is off.
