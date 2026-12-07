@@ -1,0 +1,29 @@
+{{define "content"}}
+{{$t := .Data.Target}}
+<h1>{{T "Free hidden versions on %v" $t.Name}}</h1>
+<div class="panel">
+  <p>{{T "On an S3 bucket that keeps old versions (versioning, as Backblaze B2 always has it), backups deleted before BackupZit 0.71, or while the key could not read the bucket settings, may only have been hidden behind delete markers: their data still takes space. This finds the old versions of files below the repositories of this storage that have no current version any more, and deletes them."}} <a href="/docs/storage#hidden-versions">{{T "More"}}</a></p>
+  <p class="muted small">{{T "Files in use, other folders of the bucket and versions that an Object Lock retention or legal hold protects are never touched. What the provider then really frees depends on its own versioning and lifecycle rules."}}</p>
+  {{if .Data.Refusal}}
+  <p class="muted">{{T "Not available on this storage: %s." (T .Data.Refusal)}}</p>
+  {{else if .Data.Preview}}{{with .Data.Preview}}
+  {{if .Versions}}
+  <p><b>{{T "Found: %d old versions and delete markers of %d files, %s, in %d repositories." .Versions .Objects .Size .Repos}}</b></p>
+  {{if .LockOn}}<p class="muted small">{{T "The bucket has Object Lock: versions that a retention or legal hold still protects are skipped and counted in the result."}}</p>{{end}}
+  {{else}}
+  <p><b>{{T "No hidden versions below the repositories of this storage."}}</b></p>
+  {{end}}
+  {{if .Errors}}<p class="muted small">{{T "Could not be read:"}}</p><ul class="small">{{range .Errors}}<li class="mono">{{.}}</li>{{end}}</ul>{{end}}
+  {{if .Versions}}
+  <form method="post" action="/targets/{{$t.ID}}/versions" class="stack" data-confirm="{{T "Delete these hidden versions? They cannot be restored afterwards."}}">
+    <input type="hidden" name="confirm" value="1">
+    {{template "reauth_admin" $.Me}}
+    <div class="actions"><button class="danger">{{T "Free hidden versions"}}</button></div>
+  </form>
+  {{end}}
+  {{end}}{{else}}
+  <form method="post" action="/targets/{{$t.ID}}/versions"><div class="actions"><button>{{T "Count hidden versions"}}</button></div></form>
+  {{end}}
+  <p><a href="/targets">{{T "Back to storage"}}</a></p>
+</div>
+{{end}}
