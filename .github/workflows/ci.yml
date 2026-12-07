@@ -286,7 +286,7 @@ jobs:
       - name: Fuzz each target for 20 s
         run: |
           set -e
-          for t in api:FuzzDecodeEnrollCode repo:FuzzParsePackHeader repo:FuzzDecodeIndexFile repo:FuzzParseID \
+          for t in api:FuzzDecodeEnrollCode repo:FuzzParsePackHeader repo:FuzzDecodeIndexFile repo:FuzzParseID repo:FuzzLoadSnapshotFile \
                    repo:FuzzDecodeBlob vmware:FuzzParseVMX vmware:FuzzParseDSPath update:FuzzVerify update:FuzzNewer \
                    fsutil:FuzzParseSnapshotPath netcfg:FuzzParseNetworkFile vmfs:FuzzParseLVMConfig vmfs:FuzzVolumes vmfs:FuzzLZO1X vmfs:FuzzBtrfsBlock \
                    hardened:FuzzValidName hardened:FuzzParseKeyLine server:FuzzParseSchedule server:FuzzLocalPath server:FuzzParseSSOState \
