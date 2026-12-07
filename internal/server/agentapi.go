@@ -129,8 +129,12 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 	}
 	s.noteOtherOS(r.Context(), a, ch, remoteIP(r))
 	if len(req.Progress) > 0 {
-		s.live.set(a.ID, req.Progress, s.clock())
-		s.noteCopyStalls(r.Context())
+		if own, err := s.store.ownProgress(r.Context(), a.ID, req.Progress); err != nil {
+			s.log.Error("read the agent's running runs", "agent", a.ID, "err", err)
+		} else if len(own) > 0 {
+			s.live.set(a.ID, own, s.clock())
+			s.noteCopyStalls(r.Context())
+		}
 	}
 	// An update that did not take is reported as failed (F15).
 	if req.Version != "" {

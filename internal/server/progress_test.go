@@ -85,3 +85,39 @@ func TestRunProgress(t *testing.T) {
 		t.Fatal("progress shown for a finished run")
 	}
 }
+
+// 0.71 X5: the console keeps progress only of the agent's own running
+// runs, at most 64 per poll: a long list of made-up run IDs, a run that is
+// only queued or one that has finished is not kept.
+func TestRunProgressOwnRunsOnly(t *testing.T) {
+	x := newRemoveEnv(t, "0.71.0")
+	ctx := x.e.ctx
+	jobs, _ := x.e.store.ListJobs(ctx)
+	runID, _ := x.e.store.QueueBackup(ctx, jobs[0].ID, "manual")
+	if run, err := x.e.store.ClaimRun(ctx, x.agentID); err != nil || run == nil || run.ID != runID {
+		t.Fatalf("claim: %+v %v", run, err)
+	}
+	queued, _ := x.e.store.QueueBackup(ctx, jobs[0].ID, "manual")
+	poll := func(list []api.RunProgress) {
+		if code := x.call("POST", api.PathPoll, api.PollRequest{Hostname: "PC-17", OS: "Windows 11", Arch: "amd64", Version: "0.71.0", Running: 1, Progress: list}, nil); code != 200 {
+			t.Fatalf("poll: %d", code)
+		}
+	}
+	var junk []api.RunProgress
+	for i := int64(1); i <= 5000; i++ {
+		junk = append(junk, api.RunProgress{RunID: runID + 1000 + i, Done: 1})
+	}
+	poll(append(junk, api.RunProgress{RunID: queued, Done: 1}))
+	if n := x.e.srv.LiveProgressRuns(); n != 0 {
+		t.Fatalf("progress of %d runs kept from made-up and queued run IDs", n)
+	}
+	// Past the first 64 entries even the own run is not read.
+	poll(append(junk[:64:64], api.RunProgress{RunID: runID, Done: 5}))
+	if n := x.e.srv.LiveProgressRuns(); n != 0 {
+		t.Fatalf("progress of %d runs kept past the limit", n)
+	}
+	poll(append([]api.RunProgress{{RunID: runID, Done: 5}, {RunID: runID, Done: 6}}, junk[:100]...))
+	if n := x.e.srv.LiveProgressRuns(); n != 1 {
+		t.Fatalf("progress of %d runs kept, want the own running one", n)
+	}
+}

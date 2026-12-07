@@ -167,5 +167,12 @@ func (rep *Report) ReportPDFForTest() ([]byte, error) {
 	return rep.PDF(languages[0], "https://console")
 }
 
+// LiveProgressRuns is how many runs the console holds progress of (tests).
+func (s *Server) LiveProgressRuns() int {
+	s.live.mu.Lock()
+	defer s.live.mu.Unlock()
+	return len(s.live.m)
+}
+
 // SyncGroups is syncGroups for tests.
 func (s *Store) SyncGroups(ctx context.Context) error { return s.syncGroups(ctx) }

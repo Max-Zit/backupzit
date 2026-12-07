@@ -3,8 +3,11 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/max-zit/backupzit/internal/api"
 )
@@ -74,6 +77,46 @@ func (p *liveProgress) set(agentID int64, list []api.RunProgress, now time.Time)
 			delete(p.m, id)
 		}
 	}
+}
+
+// maxProgress is how many runs one poll reports the progress of (an agent
+// runs a few at once).
+const maxProgress = 64
+
+// ownProgress keeps the progress of the agent's own running runs, each
+// once and at most maxProgress: a poll can neither fill the console's
+// memory nor report on the runs of other agents (0.71 X5).
+func (s *Store) ownProgress(ctx context.Context, agentID int64, list []api.RunProgress) ([]api.RunProgress, error) {
+	seen := map[int64]bool{}
+	var ids []int64
+	for _, p := range list {
+		if len(ids) == maxProgress {
+			break
+		}
+		if !seen[p.RunID] {
+			seen[p.RunID] = true
+			ids = append(ids, p.RunID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT id FROM runs WHERE agent_id=$1 AND status='running' AND id = ANY($2)`, agentID, ids)
+	if err != nil {
+		return nil, err
+	}
+	running, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return nil, err
+	}
+	var out []api.RunProgress
+	for _, p := range list {
+		if i := slices.Index(running, p.RunID); i >= 0 {
+			running = slices.Delete(running, i, i+1) // each run once
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 // get is the progress of the run; only its own agent can report it.
