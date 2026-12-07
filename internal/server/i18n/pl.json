@@ -1,4 +1,9 @@
 {
+  "The current agent with that name enrolled as %v and reports this name only since. Connect the backups and jobs of the removed %v to it only if it is the same computer: it gets their storage access. Connect?": "Obecny agent o tej nazwie zarejestrował się jako %v i zgłasza tę nazwę dopiero od tamtej pory. Połącz kopie i zadania usuniętego %v z nim tylko wtedy, gdy to ten sam komputer: dostanie ich dostęp do magazynu. Połączyć?",
+  "the current agent with this name enrolled as %v": "obecny agent o tej nazwie zarejestrował się jako %v",
+  "The computer reported another host name later": "Komputer zgłosił później inną nazwę hosta",
+  "enrolled as %v": "zarejestrowany jako %v",
+  "This agent enrolled as %v and reports this name only since: connect only if it is the same computer.": "Ten agent zarejestrował się jako %v i zgłasza tę nazwę dopiero od tamtej pory: łącz tylko wtedy, gdy to ten sam komputer.",
   "reports itself as a node of the Hyper-V cluster %s; the cluster's jobs wait until a trusted node lists it or you confirm it": "podaje się za węzeł klastra Hyper-V %s; zadania klastra czekają, aż zaufany węzeł go wymieni lub Ty go potwierdzisz",
   "Confirm as cluster node": "Potwierdź jako węzeł klastra",
   "The agent then gets the cluster's jobs, with the storage access of the cluster's repository": "Agent dostaje wtedy zadania klastra wraz z dostępem do magazynu repozytorium klastra",

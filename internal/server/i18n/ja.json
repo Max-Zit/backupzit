@@ -1,4 +1,9 @@
 {
+  "The current agent with that name enrolled as %v and reports this name only since. Connect the backups and jobs of the removed %v to it only if it is the same computer: it gets their storage access. Connect?": "この名前の現在のエージェントは %v として登録され、それ以降にこの名前を報告しています。削除された %v のバックアップとジョブは、同じコンピューターの場合にのみ接続してください。接続するとそのストレージ アクセスを得ます。接続しますか?",
+  "the current agent with this name enrolled as %v": "この名前の現在のエージェントは %v として登録されました",
+  "The computer reported another host name later": "コンピューターが後から別のホスト名を報告しました",
+  "enrolled as %v": "%v として登録",
+  "This agent enrolled as %v and reports this name only since: connect only if it is the same computer.": "このエージェントは %v として登録され、それ以降にこの名前を報告しています。同じコンピューターの場合にのみ接続してください。",
   "reports itself as a node of the Hyper-V cluster %s; the cluster's jobs wait until a trusted node lists it or you confirm it": "Hyper-V クラスター %s のノードだと名乗っています。信頼済みノードが挙げるか、あなたが承認するまで、クラスターのジョブは待機します",
   "Confirm as cluster node": "クラスター ノードとして承認",
   "The agent then gets the cluster's jobs, with the storage access of the cluster's repository": "エージェントはクラスターのジョブを、クラスターのリポジトリのストレージ アクセスとともに受け取ります",

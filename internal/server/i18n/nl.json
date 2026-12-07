@@ -1,4 +1,9 @@
 {
+  "The current agent with that name enrolled as %v and reports this name only since. Connect the backups and jobs of the removed %v to it only if it is the same computer: it gets their storage access. Connect?": "De huidige agent met die naam werd ingeschreven als %v en meldt deze naam pas sindsdien. Koppel de back-ups en taken van de verwijderde %v alleen aan hem als het dezelfde computer is: hij krijgt hun toegang tot de opslag. Koppelen?",
+  "the current agent with this name enrolled as %v": "de huidige agent met deze naam werd ingeschreven als %v",
+  "The computer reported another host name later": "De computer meldde later een andere hostnaam",
+  "enrolled as %v": "ingeschreven als %v",
+  "This agent enrolled as %v and reports this name only since: connect only if it is the same computer.": "Deze agent werd ingeschreven als %v en meldt deze naam pas sindsdien: koppel alleen als het dezelfde computer is.",
   "reports itself as a node of the Hyper-V cluster %s; the cluster's jobs wait until a trusted node lists it or you confirm it": "meldt zich als knooppunt van het Hyper-V-cluster %s; de taken van het cluster wachten tot een vertrouwd knooppunt het noemt of u het bevestigt",
   "Confirm as cluster node": "Bevestigen als clusterknooppunt",
   "The agent then gets the cluster's jobs, with the storage access of the cluster's repository": "De agent krijgt dan de taken van het cluster, met de toegang tot de opslag van de repository van het cluster",

@@ -1,4 +1,9 @@
 {
+  "The current agent with that name enrolled as %v and reports this name only since. Connect the backups and jobs of the removed %v to it only if it is the same computer: it gets their storage access. Connect?": "使用此名称的当前代理注册时为 %v，之后才报告此名称。只有确认是同一台计算机时，才将已删除的 %v 的备份和作业连接到它：它将获得这些备份的存储访问权限。要连接吗？",
+  "the current agent with this name enrolled as %v": "使用此名称的当前代理注册时为 %v",
+  "The computer reported another host name later": "该计算机后来报告了另一个主机名",
+  "enrolled as %v": "注册时为 %v",
+  "This agent enrolled as %v and reports this name only since: connect only if it is the same computer.": "此代理注册时为 %v，之后才报告此名称：只有确认是同一台计算机时才连接。",
   "reports itself as a node of the Hyper-V cluster %s; the cluster's jobs wait until a trusted node lists it or you confirm it": "自称是 Hyper-V 群集 %s 的节点；在受信任节点列出它或您确认之前，群集的作业会等待",
   "Confirm as cluster node": "确认为群集节点",
   "The agent then gets the cluster's jobs, with the storage access of the cluster's repository": "该代理随后会获得群集的作业，以及群集存储库的存储访问权限",

@@ -359,8 +359,8 @@ func (s *Store) EnrollAgent(ctx context.Context, req api.EnrollRequest) (api.Enr
 	}
 	req.Hostname, req.OS, req.Arch, req.Version = clipAgentNames(req.Hostname, req.OS, req.Arch, req.Version)
 	resp := api.EnrollResponse{AgentUUID: newUUID(), Secret: randomToken(32)}
-	_, err = s.db.Exec(ctx, `INSERT INTO agents(uuid, secret_hash, hostname, repo_dir, os, arch, version, last_seen_at, recovery)
-		VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8)`,
+	_, err = s.db.Exec(ctx, `INSERT INTO agents(uuid, secret_hash, hostname, repo_dir, os, arch, version, last_seen_at, recovery, enroll_hostname)
+		VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8,$3)`,
 		resp.AgentUUID, hashToken(resp.Secret), req.Hostname, agentRepoDir(req.Hostname, resp.AgentUUID), req.OS, req.Arch, req.Version, req.Recovery)
 	return resp, err
 }
@@ -452,6 +452,16 @@ type Agent struct {
 	// node of: a trusted node of the cluster lists it, or a user confirmed
 	// it. Cluster jobs take only trusted nodes (0.71 X1).
 	HVClusterOK string
+	// EnrollHostname is the host name the agent enrolled with ("" for
+	// agents imported from storage); the pages show when it reports another
+	// one later (0.71 S25).
+	EnrollHostname string
+}
+
+// Renamed reports whether the agent reports another host name than the one
+// it enrolled with.
+func (a Agent) Renamed() bool {
+	return a.EnrollHostname != "" && !strings.EqualFold(a.EnrollHostname, a.Hostname)
 }
 
 // Disks decodes the reported disk inventory.
@@ -468,11 +478,11 @@ func (a Agent) Online() bool {
 	return a.LastSeen != nil && time.Since(*a.LastSeen) < 3*time.Minute
 }
 
-const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after, os_family, hv_cluster_ok`
+const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after, os_family, hv_cluster_ok, enroll_hostname`
 
 func scanAgent(r pgx.Row, extra ...any) (Agent, error) {
 	var a Agent
-	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter, &a.OSFamily, &a.HVClusterOK}, extra...)
+	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter, &a.OSFamily, &a.HVClusterOK, &a.EnrollHostname}, extra...)
 	err := r.Scan(dest...)
 	return a, err
 }
@@ -497,7 +507,8 @@ func (s *Store) TouchAgent(ctx context.Context, id int64, req api.PollRequest, r
 
 // agentChange is what a poll changed of an agent, for the audit log.
 type agentChange struct {
-	OldOS, OS string
+	OldOS, OS             string
+	OldHostname, Hostname string
 	// OSFamily is the family pinned at the first report (0.71 X1).
 	OSFamily string
 }
@@ -539,9 +550,9 @@ func (s *Store) touchAgent(ctx context.Context, id int64, req api.PollRequest, r
 		arch=COALESCE(NULLIF($4,''),a.arch), version=COALESCE(NULLIF($5,''),a.version),
 		machine_uuid=COALESCE(NULLIF($6,''),a.machine_uuid),
 		os_family=CASE WHEN a.os_family='' THEN $7 ELSE a.os_family END
-		FROM (SELECT os AS old_os FROM agents WHERE id=$1 FOR UPDATE) o
-		WHERE a.id=$1 RETURNING o.old_os, a.os, a.os_family`,
-		id, req.Hostname, req.OS, req.Arch, req.Version, strings.ToLower(clip(req.MachineUUID, 64)), osFamily(req.OS)).Scan(&ch.OldOS, &ch.OS, &ch.OSFamily)
+		FROM (SELECT os AS old_os, hostname AS old_host FROM agents WHERE id=$1 FOR UPDATE) o
+		WHERE a.id=$1 RETURNING o.old_os, a.os, a.os_family, o.old_host, a.hostname`,
+		id, req.Hostname, req.OS, req.Arch, req.Version, strings.ToLower(clip(req.MachineUUID, 64)), osFamily(req.OS)).Scan(&ch.OldOS, &ch.OS, &ch.OSFamily, &ch.OldHostname, &ch.Hostname)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ch, nil
 	}

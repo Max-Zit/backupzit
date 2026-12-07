@@ -168,6 +168,9 @@ type removedAgent struct {
 	Successor int64
 	// Jobs is how many of its jobs Connect brings back (#110).
 	Jobs int
+	// SuccessorEnrolledAs is the host name the successor enrolled with when
+	// it reports this name only since (S25): Connect then warns.
+	SuccessorEnrolledAs string
 }
 
 // listRemovedAgents lists the removed agents kept for their backups.
@@ -175,6 +178,7 @@ func (s *Store) listRemovedAgents(ctx context.Context) ([]removedAgent, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+agentCols+`,
 			(SELECT count(*) FROM runs r WHERE r.agent_id=agents.id AND r.status IN ('success','warning') AND r.snapshot_id<>'' AND NOT r.expired),
 			COALESCE((SELECT n.id FROM agents n WHERE n.removed_at IS NULL AND lower(n.hostname)=lower(agents.hostname) ORDER BY n.enrolled_at DESC LIMIT 1), 0),
+			COALESCE((SELECT n.enroll_hostname FROM agents n WHERE n.removed_at IS NULL AND lower(n.hostname)=lower(agents.hostname) ORDER BY n.enrolled_at DESC LIMIT 1), ''),
 			COALESCE(jsonb_array_length(removed_jobs), 0)
 		FROM agents WHERE removed_at IS NOT NULL ORDER BY hostname, removed_at DESC`)
 	if err != nil {
@@ -182,10 +186,14 @@ func (s *Store) listRemovedAgents(ctx context.Context) ([]removedAgent, error) {
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (removedAgent, error) {
 		var x removedAgent
-		a, err := scanAgent(r, &x.Backups, &x.Successor, &x.Jobs)
+		var enrolledAs string
+		a, err := scanAgent(r, &x.Backups, &x.Successor, &enrolledAs, &x.Jobs)
 		x.Agent = a
 		if !a.ownRepo() {
 			x.Successor = 0
+		}
+		if x.Successor != 0 && enrolledAs != "" && !strings.EqualFold(enrolledAs, a.Hostname) {
+			x.SuccessorEnrolledAs = enrolledAs
 		}
 		return x, err
 	})
@@ -402,7 +410,11 @@ func (s *Server) handleAgentAdopt(w http.ResponseWriter, r *http.Request, user s
 	for _, j := range jobs.Restored {
 		names = append(names, j.Name)
 	}
-	s.audit(r, "agent.adopt", "%s (agent %d) took over the backups of removed agent %d; jobs back: %s; not back: %s", a.Hostname, a.ID, old.ID, strings.Join(names, ", "), strings.Join(jobs.Skipped, ", "))
+	renamed := ""
+	if a.Renamed() {
+		renamed = fmt.Sprintf(" (it enrolled as %s)", a.EnrollHostname)
+	}
+	s.audit(r, "agent.adopt", "%s (agent %d)%s took over the backups of removed agent %d; jobs back: %s; not back: %s", a.Hostname, a.ID, renamed, old.ID, strings.Join(names, ", "), strings.Join(jobs.Skipped, ", "))
 	msg := l.T("The backups of the removed agent %s are connected: they appear under it, and its jobs continue in the same repositories.", a.Hostname)
 	if !moved {
 		msg = l.T("The backups of the removed agent %s are connected: they appear under it. Its jobs keep their own repositories, as it already has backups.", a.Hostname)

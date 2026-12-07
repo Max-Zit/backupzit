@@ -1,4 +1,9 @@
 {
+  "The current agent with that name enrolled as %v and reports this name only since. Connect the backups and jobs of the removed %v to it only if it is the same computer: it gets their storage access. Connect?": "Текущий агент с этим именем зарегистрирован как %v и сообщает это имя только с тех пор. Подключайте к нему резервные копии и задания удалённого %v, только если это тот же компьютер: он получит их доступ к хранилищу. Подключить?",
+  "the current agent with this name enrolled as %v": "текущий агент с этим именем зарегистрирован как %v",
+  "The computer reported another host name later": "Компьютер позже сообщил другое имя хоста",
+  "enrolled as %v": "зарегистрирован как %v",
+  "This agent enrolled as %v and reports this name only since: connect only if it is the same computer.": "Этот агент зарегистрирован как %v и сообщает это имя только с тех пор: подключайте, только если это тот же компьютер.",
   "reports itself as a node of the Hyper-V cluster %s; the cluster's jobs wait until a trusted node lists it or you confirm it": "выдаёт себя за узел кластера Hyper-V %s; задания кластера ждут, пока его не назовёт доверенный узел или вы его не подтвердите",
   "Confirm as cluster node": "Подтвердить как узел кластера",
   "The agent then gets the cluster's jobs, with the storage access of the cluster's repository": "Тогда агент получит задания кластера вместе с доступом к хранилищу репозитория кластера",

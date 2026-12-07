@@ -1,4 +1,9 @@
 {
+  "The current agent with that name enrolled as %v and reports this name only since. Connect the backups and jobs of the removed %v to it only if it is the same computer: it gets their storage access. Connect?": "Současný agent s tímto názvem se zaregistroval jako %v a tento název hlásí teprve od té doby. Zálohy a úlohy odebraného %v k němu připojte jen v případě, že jde o stejný počítač: získá jejich přístup k úložišti. Připojit?",
+  "the current agent with this name enrolled as %v": "současný agent s tímto názvem se zaregistroval jako %v",
+  "The computer reported another host name later": "Počítač později nahlásil jiný název hostitele",
+  "enrolled as %v": "zaregistrován jako %v",
+  "This agent enrolled as %v and reports this name only since: connect only if it is the same computer.": "Tento agent se zaregistroval jako %v a tento název hlásí teprve od té doby: připojte jen v případě, že jde o stejný počítač.",
   "reports itself as a node of the Hyper-V cluster %s; the cluster's jobs wait until a trusted node lists it or you confirm it": "hlásí se jako uzel clusteru Hyper-V %s; úlohy clusteru čekají, dokud jej důvěryhodný uzel neuvede nebo jej nepotvrdíte",
   "Confirm as cluster node": "Potvrdit jako uzel clusteru",
   "The agent then gets the cluster's jobs, with the storage access of the cluster's repository": "Agent pak dostane úlohy clusteru i s přístupem k úložišti repozitáře clusteru",

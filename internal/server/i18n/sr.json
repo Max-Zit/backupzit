@@ -1,4 +1,9 @@
 {
+  "The current agent with that name enrolled as %v and reports this name only since. Connect the backups and jobs of the removed %v to it only if it is the same computer: it gets their storage access. Connect?": "Trenutni agent sa tim imenom prijavljen je kao %v i ovo ime prijavljuje tek od tada. Povežite bekape i poslove uklonjenog %v sa njim samo ako je to isti računar: on dobija njihov pristup skladištu. Povezati?",
+  "the current agent with this name enrolled as %v": "trenutni agent sa ovim imenom prijavljen je kao %v",
+  "The computer reported another host name later": "Računar je kasnije prijavio drugo ime hosta",
+  "enrolled as %v": "prijavljen kao %v",
+  "This agent enrolled as %v and reports this name only since: connect only if it is the same computer.": "Ovaj agent je prijavljen kao %v i ovo ime prijavljuje tek od tada: povežite samo ako je to isti računar.",
   "reports itself as a node of the Hyper-V cluster %s; the cluster's jobs wait until a trusted node lists it or you confirm it": "prijavljuje se kao čvor Hyper-V klastera %s; poslovi klastera čekaju dok ga pouzdan čvor ne navede ili ga vi ne potvrdite",
   "Confirm as cluster node": "Potvrdi kao čvor klastera",
   "The agent then gets the cluster's jobs, with the storage access of the cluster's repository": "Agent tada dobija poslove klastera, sa pristupom skladištu repozitorijuma klastera",

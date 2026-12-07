@@ -1,4 +1,9 @@
 {
+  "The current agent with that name enrolled as %v and reports this name only since. Connect the backups and jobs of the removed %v to it only if it is the same computer: it gets their storage access. Connect?": "Bu ada sahip geçerli aracı %v olarak kaydoldu ve bu adı ancak o zamandan beri bildiriyor. Kaldırılan %v aracısının yedeklerini ve işlerini ona yalnızca aynı bilgisayarsa bağlayın: onların depolama erişimini alır. Bağlansın mı?",
+  "the current agent with this name enrolled as %v": "bu ada sahip geçerli aracı %v olarak kaydoldu",
+  "The computer reported another host name later": "Bilgisayar daha sonra başka bir ana bilgisayar adı bildirdi",
+  "enrolled as %v": "%v olarak kaydedildi",
+  "This agent enrolled as %v and reports this name only since: connect only if it is the same computer.": "Bu aracı %v olarak kaydoldu ve bu adı ancak o zamandan beri bildiriyor: yalnızca aynı bilgisayarsa bağlayın.",
   "reports itself as a node of the Hyper-V cluster %s; the cluster's jobs wait until a trusted node lists it or you confirm it": "kendini Hyper-V kümesi %s düğümü olarak bildiriyor; kümenin işleri, güvenilir bir düğüm onu sayana veya siz onaylayana kadar bekler",
   "Confirm as cluster node": "Küme düğümü olarak onayla",
   "The agent then gets the cluster's jobs, with the storage access of the cluster's repository": "Aracı bu durumda kümenin işlerini, küme deposunun depolama erişimiyle birlikte alır",

@@ -130,6 +130,13 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.noteOtherOS(r.Context(), a, ch, remoteIP(r))
+	// A new host name is audited: the offer to connect the backups of a
+	// removed agent goes by the name (S25).
+	if ch.OldHostname != "" && ch.Hostname != ch.OldHostname {
+		if _, err := s.store.AppendAudit(r.Context(), "", "agent.rename", fmt.Sprintf("agent %d reports the host name %s (was %s, enrolled as %s)", a.ID, ch.Hostname, ch.OldHostname, a.EnrollHostname), remoteIP(r)); err != nil {
+			s.log.Error("audit log", "err", err)
+		}
+	}
 	if len(req.Progress) > 0 {
 		if own, err := s.store.ownProgress(r.Context(), a.ID, req.Progress); err != nil {
 			s.log.Error("read the agent's running runs", "agent", a.ID, "err", err)
