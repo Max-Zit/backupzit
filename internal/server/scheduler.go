@@ -202,9 +202,11 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
 // a split start once its last part ended (L-14, L-N20, M-N3).
 func (s *Scheduler) chainAfter(ctx context.Context, ids []int64) {
 	for _, id := range ids {
-		if queued, err := s.store.chainAfterRun(ctx, id); err != nil {
+		queued, err := s.store.chainAfterRun(ctx, id)
+		if err != nil {
 			s.log.Error("chain after run", "run", id, "err", err)
-		} else if len(queued) > 0 {
+		}
+		if len(queued) > 0 {
 			s.log.Info("chained jobs queued", "after", id, "runs", queued)
 		}
 	}
