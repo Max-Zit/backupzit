@@ -271,9 +271,29 @@ func (c *Client) getJSON(ctx context.Context, path string, v any) error {
 	return json.NewDecoder(resp.Body).Decode(v)
 }
 
+// maxPages bounds the pages of one list (S8): a tenant's answers, or one
+// that sends the same next page again, cannot keep a backup reading for
+// ever. At the smallest page size used (100) that is 10 million items.
+var maxPages = 100000 // a variable for tests
+
+// checkNextLink accepts an @odata.nextLink only on the host of Graph and
+// with its scheme (https outside tests) (S8): the backup sends its access
+// token with the request, so a link to another host would hand it out.
+func checkNextLink(next string) error {
+	u, err := url.Parse(next)
+	g, gerr := url.Parse(GraphURL)
+	if err != nil || gerr != nil || u.Scheme != g.Scheme || !strings.EqualFold(u.Host, g.Host) || u.User != nil {
+		return fmt.Errorf("the next page Microsoft Graph sent is on another address (%.100q); not followed", next)
+	}
+	return nil
+}
+
 // list follows @odata.nextLink and calls fn for each page's items.
 func list[T any](ctx context.Context, c *Client, path string, fn func([]T) error) error {
-	for path != "" {
+	for pages := 0; path != ""; pages++ {
+		if pages == maxPages {
+			return fmt.Errorf("more than %d pages from Microsoft Graph for one list; stopped", maxPages)
+		}
 		var page struct {
 			Value []T    `json:"value"`
 			Next  string `json:"@odata.nextLink"`
@@ -283,6 +303,11 @@ func list[T any](ctx context.Context, c *Client, path string, fn func([]T) error
 		}
 		if err := fn(page.Value); err != nil {
 			return err
+		}
+		if page.Next != "" {
+			if err := checkNextLink(page.Next); err != nil {
+				return err
+			}
 		}
 		path = page.Next
 	}
