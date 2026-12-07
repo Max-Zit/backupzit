@@ -13,6 +13,7 @@
   <tr><td><b>Rotowane dyski USB</b></td><td>Kopie offline dla małych biur: dwa lub więcej dysków wymienianych co tydzień</td><td>Rozpoznawane po etykiecie woluminu (BZBACKUP1, BZBACKUP2 …), nie po literze dysku.</td></tr>
   <tr><td><b>Ścieżka lokalna / zamontowana</b></td><td>Dysk USB, drugi dysk lub wolumin NFS/iSCSI zamontowany na agencie</td><td>Ścieżka widziana przez agenta, np. <code>E:\Backups</code> lub <code>/mnt/backup</code>. Poniżej tego folderu agent używa tylko prawdziwych folderów i plików: dowiązania prowadzące poza niego, dowiązania do folderów, połączenia (junction) i punkty montowania w nim są pomijane (0.59).</td></tr>
 </table>
+<p id="local-access">W systemie Windows folder, który agent tworzy dla ścieżki lokalnej (agenci 0.71 i nowsi), otrzymuje dostęp tylko dla SYSTEM, Administratorów i swojego właściciela: folder utworzony pod <code>D:\</code> odziedziczyłby w przeciwnym razie <i>Użytkownicy uwierzytelnieni: Modyfikacja</i>, a każdy użytkownik komputera mógłby zmieniać lub usuwać kopie. Istniejący już folder zachowuje swój dostęp; jeśli każdy użytkownik może do niego zapisywać (Wszyscy, Użytkownicy uwierzytelnieni lub Użytkownicy), każda kopia do niego kończy się ostrzeżeniem z nazwą folderu, dopóki nie ograniczysz dostępu do SYSTEM i Administratorów.</p>
 <div class="callout tip"><p><b>Zasada 3-2-1:</b> trzymaj 3 kopie danych, na 2 różnych nośnikach, w tym 1 poza siedzibą — na przykład jedno zadanie na lokalny NAS i drugie do S3 lub utwardzonego repozytorium w innym budynku.</p></div>
 
 <h2 id="test">Testowanie połączenia</h2>
