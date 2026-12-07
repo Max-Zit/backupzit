@@ -11,6 +11,7 @@
 </ul>
 <p>Stejně jako Relax-and-Recover BackupZit nekopíruje běžící disk blok po bloku: Linux nemá vestavěný snímek běžícího disku, takže surová kopie by byla nekonzistentní. Každý soubor se přečte celý a rozložení zajistí, že obnovený disk bude znovu zaváděcí. Databáze je třeba před zálohou vyexportovat nebo zálohovat jejich vlastními nástroji.</p>
 <p>Jednotlivé soubory a složky se ze zálohy systému obnovují jako z kterékoli zálohy souborů (<b>Obnovit soubory z této zálohy</b> na stránce běhu).</p>
+<p>Vlastní konfigurace agenta (<code>/etc/backupzit/agent.json</code> s tajemstvím agenta) se do systémových záloh agentů 0.71 a novějších nezahrnuje (viz <a href="/docs/agents#config-not-in-backups">Agenti</a>). Po obnově celého systému z takové zálohy na disk proto agent obnoveného systému není zaregistrován: zaregistrujte ho znovu novým kódem. Starší zálohy soubor stále obsahují a obnova celého systému ho vrátí jako dříve.</p>
 <h3>Zatím nepodporováno</h3>
 <p>Šifrované disky (LUKS), softwarový RAID (mdadm) a btrfs: úloha to jasně ohlásí, místo aby vytvořila neúplnou zálohu. Systémy rozložené na více disků se zálohují, ale obnova celého systému znovu vytvoří jeden disk (na příkazovém řádku se volí pomocí <code>--disk</code>); disky MBR s logickými oddíly nelze obnovit jako celek. Pole <b>Vyloučit</b> v úloze vynechá cesty, stejně jako <code>--exclude</code> na příkazovém řádku.</p>
 

@@ -1,4 +1,5 @@
 {
+  "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "konfigurace agenta BackupZit (agent.json s tajemstvím agenta) se nikdy nestahuje ani neobnovuje; zrušte její zaškrtnutí",
   "Scheduled backup not started: %s": "Plánovaná záloha nebyla spuštěna: %s",
   "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "Plánovanou zálohu %s na %s nešlo spustit (poprvé v %s); důvod je v protokolu konzole.",
   "Continue": "Pokračovat",

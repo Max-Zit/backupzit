@@ -73,7 +73,7 @@
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Show the host's VMs, license mode, certificate and SSH key fingerprints, and datastores.</td></tr>
   <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Back up VMs (default: all) from snapshots; with changed block tracking only changed blocks are read. <code>--hot-add</code> reads the disks of running VMs through this agent's own VM instead of copying them on the datastore (see <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Restore a VM in place (default) or as a new VM with <code>--new</code>. <code>--overwrite</code> replaces the disks of an existing VM; the old ones are kept renamed. See <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
-  <tr><td><code>esxi-nfs-serve</code></td><td>Serve the instant VMs of ESXi hosts over NFS from <code>/var/lib/backupzit/instant-esxi</code> (Linux; started by instant recovery as the systemd unit <code>backupzit-esxi-nfs</code>).</td></tr>
+  <tr><td><code>esxi-nfs-serve</code></td><td>Serve the instant VMs of ESXi hosts over NFS from <code>/var/lib/backupzit-agent/instant-esxi</code> (Linux; started by instant recovery as the systemd unit <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
 <p>Pin the host with <code>--thumbprint SHA256:…</code> and <code>--ssh-host-key SHA256:…</code> (shown by <code>vmware list</code>).</p>
 

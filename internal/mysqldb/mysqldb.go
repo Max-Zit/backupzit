@@ -29,6 +29,13 @@ import (
 // Binlog is the entry name of stored binary logs in a backup.
 const Binlog = "(binlog)"
 
+// WorkDir holds the dumps and binary logs of a backup and the files of a
+// restore while they are used: the agent's own folder (S19). Before 0.71
+// it was /var/lib/backupzit, the console's folder when the console runs on
+// the same machine, whose service user could have read the dumps or
+// swapped them before a restore.
+var WorkDir = "/var/lib/backupzit-agent"
+
 // System databases, never dumped.
 var systemDBs = map[string]bool{"information_schema": true, "performance_schema": true, "sys": true, "mysql": true}
 
@@ -207,7 +214,7 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 	if err != nil {
 		return nil, nil, err
 	}
-	stage := filepath.Join("/var/lib/backupzit", fmt.Sprintf("mysqlstage-%d", time.Now().UnixNano()))
+	stage := filepath.Join(WorkDir, fmt.Sprintf("mysqlstage-%d", time.Now().UnixNano()))
 	if err := os.MkdirAll(stage, 0o700); err != nil {
 		return nil, nil, err
 	}
@@ -355,7 +362,7 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 	if err != nil {
 		return 0, err
 	}
-	work := filepath.Join("/var/lib/backupzit", fmt.Sprintf("mysql-restore-%d", time.Now().UnixNano()))
+	work := filepath.Join(WorkDir, fmt.Sprintf("mysql-restore-%d", time.Now().UnixNano()))
 	if err := os.MkdirAll(work, 0o700); err != nil {
 		return 0, err
 	}

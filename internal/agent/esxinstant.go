@@ -27,10 +27,35 @@ import (
 // over NFS from esxiInstantDir; each running VM has a configuration file in
 // vms/ and a directory in export/.
 
-const (
-	esxiInstantDir  = "/var/lib/backupzit/instant-esxi"
-	esxiInstantUnit = "backupzit-esxi-nfs"
+const esxiInstantUnit = "backupzit-esxi-nfs"
+
+// The folder of the instant VMs is the agent's own (S19). Before 0.71 it
+// was in /var/lib/backupzit, which belongs to the console's service user
+// when the console runs on the same machine: that user could plant VM files
+// and configurations there for the agent (root) to read and remove. VMs
+// that run from the old folder at the update are served and finished from
+// it as long as the folder is root's own; the next instant VM after them
+// uses the new folder (the NFS server stops with the last VM).
+var (
+	esxiInstantDir       = filepath.Join(stateDir(), "instant-esxi")
+	esxiInstantDirBefore = "/var/lib/backupzit/instant-esxi"
 )
+
+// esxiBase is the folder the instant VMs are kept in now.
+func esxiBase() string {
+	if rootOwnedDir(esxiInstantDirBefore) {
+		if files, _ := filepath.Glob(filepath.Join(esxiInstantDirBefore, "vms", "*.json")); len(files) > 0 {
+			return esxiInstantDirBefore
+		}
+	}
+	return esxiInstantDir
+}
+
+// validInstantDir tells whether d may name the folder of an instant VM: a
+// name the agent makes (badDirChars), never a path or a dot folder.
+func validInstantDir(d string) bool {
+	return d != "" && !strings.HasPrefix(d, ".") && !badDirChars.MatchString(d)
+}
 
 // esxiInstant describes a VM running from a backup on an ESXi host.
 type esxiInstant struct {
@@ -48,7 +73,7 @@ type esxiInstant struct {
 }
 
 func esxiPath(parts ...string) string {
-	return filepath.Join(append([]string{esxiInstantDir}, parts...)...)
+	return filepath.Join(append([]string{esxiBase()}, parts...)...)
 }
 
 func loadESXiInstants() []esxiInstant {
@@ -60,7 +85,9 @@ func loadESXiInstants() []esxiInstant {
 			continue
 		}
 		var c esxiInstant
-		if json.Unmarshal(b, &c) == nil {
+		// Dir names files and folders the agent reads, writes and removes:
+		// a name, never a path (S19).
+		if json.Unmarshal(b, &c) == nil && validInstantDir(c.Dir) {
 			out = append(out, c)
 		}
 	}

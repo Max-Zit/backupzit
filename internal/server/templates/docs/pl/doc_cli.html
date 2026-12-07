@@ -73,7 +73,7 @@
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Pokazuje maszyny wirtualne hosta, tryb licencji, odciski certyfikatu i klucza SSH oraz magazyny danych.</td></tr>
   <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Tworzy kopie maszyn wirtualnych (domyślnie: wszystkich) z migawek; z Changed Block Tracking czytane są tylko zmienione bloki. <code>--hot-add</code> czyta dyski działających maszyn przez własną maszynę wirtualną tego agenta zamiast kopiować je w datastore (zobacz <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Przywraca maszynę wirtualną na miejscu (domyślnie) lub jako nową z <code>--new</code>. <code>--overwrite</code> zastępuje dyski istniejącej maszyny; stare są zachowywane pod zmienioną nazwą. Zobacz <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
-  <tr><td><code>esxi-nfs-serve</code></td><td>Udostępnia natychmiastowe maszyny wirtualne hostom ESXi przez NFS z <code>/var/lib/backupzit/instant-esxi</code> (Linux; uruchamiane przez natychmiastowe odzyskiwanie jako jednostka systemd <code>backupzit-esxi-nfs</code>).</td></tr>
+  <tr><td><code>esxi-nfs-serve</code></td><td>Udostępnia natychmiastowe maszyny wirtualne hostom ESXi przez NFS z <code>/var/lib/backupzit-agent/instant-esxi</code> (Linux; uruchamiane przez natychmiastowe odzyskiwanie jako jednostka systemd <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
 <p>Przypnij host za pomocą <code>--thumbprint SHA256:…</code> i <code>--ssh-host-key SHA256:…</code> (pokazywane przez <code>vmware list</code>).</p>
 

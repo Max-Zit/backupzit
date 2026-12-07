@@ -1,4 +1,5 @@
 {
+  "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "de configuratie van een BackupZit-agent (agent.json, met het geheim van de agent) wordt nooit gedownload of teruggezet; vink deze uit",
   "Scheduled backup not started: %s": "Geplande back-up niet gestart: %s",
   "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "De geplande back-up van %s op %s kon niet starten (eerst om %s); het consolelogboek bevat de reden.",
   "Continue": "Doorgaan",

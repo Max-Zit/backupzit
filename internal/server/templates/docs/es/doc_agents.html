@@ -20,6 +20,7 @@
   <li>El equipo aparece en la lista de agentes en menos de un minuto.</li>
 </ol>
 <p>Si la consola no está accesible durante la instalación, el agente guarda el código y reintenta hasta poder registrarse. Las actualizaciones conservan el registro y no vuelven a preguntar. Una instalación silenciosa con <code>ENROLLCODE</code> en un equipo ya registrado conserva el registro cuando el código es de la misma consola (GPO o RMM pueden repetirla sin riesgo), y mueve el equipo cuando el código es de otra consola; el registro anterior se guarda como <code>agent.json.replaced-<i>fecha</i></code> junto a <code>agent.json</code>, de modo que al renombrarlo el equipo vuelve a su antigua consola como el mismo agente.</p>
+<p>Una reparación o reinstalación de la versión instalada (por ejemplo <code>msiexec /fa</code>, que Windows permite iniciar a cualquier usuario) nunca cambia una inscripción (instaladores 0.71 y posteriores): con <code>ENROLLCODE</code> solo inscribe un equipo que ni está inscrito ni espera inscribirse. Para mover un equipo inscrito a otra consola, instale el agente de nuevo o actualícelo a una versión más reciente con el código nuevo, o ejecute como administrador <code>backupzit-agent set-server</code> (nueva dirección de la misma consola) o <code>backupzit-agent enroll --force --code …</code>.</p>
 <h3>Windows, silenciosa (GPO, Intune, RMM)</h3>
 <pre>msiexec /i backupzit-agent.msi /qn ENROLLCODE="BZ1-..."</pre>
 <p>La forma antigua <code>SERVER="..." TOKEN="..." FINGERPRINT="SHA256:..."</code> sigue funcionando. Una instalación silenciosa sin estas propiedades configura el servicio, que espera hasta que lo registre con <code>backupzit-agent enroll --code "BZ1-..."</code> en un símbolo del sistema de administrador.</p>
@@ -116,6 +117,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (solo root).</li>
 </ul>
 <p>El archivo contiene el secreto del agente. Quien pueda leerlo puede actuar como ese agente, así que mantenga estos permisos.</p>
+<p id="config-not-in-backups">Los agentes 0.71 y posteriores dejan estos archivos (<code>agent.json</code>, las inscripciones apartadas junto a él y una inscripción pendiente) fuera de sus copias de archivos y de sistema, y la consola nunca los descarga ni los restaura desde copias más antiguas: una restauración los omite y los indica como omitidos. Un equipo restaurado desde una copia de archivos o de sistema conserva la inscripción que tiene, o se inscribe de nuevo. Las copias de imágenes de disco y de VM contienen el disco entero, también este archivo: asigne el rol de restauración solo a personas a las que confiaría las propias máquinas.</p>
 
 <h2>Registro del agente</h2>
 <ul>

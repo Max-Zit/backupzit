@@ -14,8 +14,16 @@ import (
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/repo"
 )
+
+// errAgentConfig refuses to hand out the configuration of a BackupZit agent
+// from a backup made before 0.71 (X2): agent.json holds the agent's secret,
+// with which a restore user could act as that agent and get its jobs'
+// storage keys. A folder above it is downloaded without it, and an agent
+// restoring the folder leaves it out.
+var errAgentConfig = errors.New("the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it")
 
 // Browsing file backups (files, NAS shares, Linux systems) in the console:
 // the console reads the snapshot from the storage, like image browsing.
@@ -247,6 +255,10 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request, user
 	// Find every ticked entry before anything is sent: a read error must
 	// show as a message, not as an empty archive.
 	for _, sp := range sel {
+		if fsutil.IsAgentConfigPath(snapshotComps(sp)) {
+			redirectErr(w, r, fileBack(run, dir), errAgentConfig)
+			return
+		}
 		if _, _, err := lookupNode(ctx, repoR, sn.Tree, snapshotComps(sp)); err != nil {
 			redirectErr(w, r, fileBack(run, dir), err)
 			return
@@ -303,6 +315,9 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request, user
 				}
 			}
 		case repo.NodeFile:
+			if fsutil.IsAgentConfigPath(comps) {
+				return nil // left out of a folder (X2)
+			}
 			zf, err := zw.CreateHeader(&zip.FileHeader{Name: zipEntryName(rel), Method: zip.Deflate, Modified: n.ModTime})
 			if err != nil {
 				return err
@@ -406,6 +421,9 @@ func followLink(ctx context.Context, r *repo.Repository, root repo.ID, comps []s
 		}
 		next = path.Clean("/" + next)
 		target := snapshotComps(next)
+		if fsutil.IsAgentConfigPath(target) {
+			return nil, errAgentConfig
+		}
 		if volume != nil && (len(target) < len(volume) || !slices.Equal(target[:len(volume)], volume)) {
 			return nil, fmt.Errorf("%s is a link to %s, outside its container volume", strings.Join(comps, "/"), n.LinkTarget)
 		}

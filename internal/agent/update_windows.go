@@ -32,3 +32,6 @@ func installerCommand(path string) (func() error, error) {
 // checksum check and msiexec, and the folder may have been created by
 // someone else before the agent (M-N10).
 func privateDir(dir string) error { return protectDir(dir) }
+
+// rootOwnedDir: the folders it checks are Linux paths (/var/lib/...).
+func rootOwnedDir(string) bool { return false }

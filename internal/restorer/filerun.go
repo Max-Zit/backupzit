@@ -64,6 +64,10 @@ func (rs *restorer) entries(t *repo.Tree, prefix []string, dir *fsutil.Dir) []en
 			e.ignore = true
 			continue
 		}
+		if rs.opts.SkipAgentConfig && !rs.dir && n.Type != repo.NodeDir && fsutil.IsAgentConfigPath(comps) {
+			e.skip, e.skipPath = errors.New("configuration of a BackupZit agent (holds its secret), not restored"), rs.dest(comps)
+			continue
+		}
 		if n.Type != repo.NodeDir && dir == nil {
 			e.skip, e.skipPath = errors.New("not inside a folder, skipped"), rs.dest(comps)
 		}

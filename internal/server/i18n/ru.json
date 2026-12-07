@@ -1,4 +1,5 @@
 {
+  "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "конфигурация агента BackupZit (agent.json с секретом агента) никогда не скачивается и не восстанавливается; снимите с неё отметку",
   "Scheduled backup not started: %s": "Запланированная резервная копия не запущена: %s",
   "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "Запланированную резервную копию %s на %s не удалось запустить (впервые в %s); причина в журнале консоли.",
   "Continue": "Продолжить",

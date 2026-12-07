@@ -20,6 +20,7 @@
   <li>机器会在一分钟内出现在代理列表中。</li>
 </ol>
 <p>如果安装期间无法连接控制台，代理会保留注册码并不断重试，直到注册成功。升级会保留注册，不会再次询问。在已注册的机器上使用 <code>ENROLLCODE</code> 进行静默安装时，如果注册码属于同一控制台，则保留注册（GPO 或 RMM 可以安全地重复执行）；如果属于其他控制台，则迁移该机器；之前的注册会以 <code>agent.json.replaced-<i>日期</i></code> 保存在 <code>agent.json</code> 旁边，将其改回原名即可让机器以同一代理身份回到旧控制台。</p>
+<p>修复或重新安装已安装的版本（例如 Windows 允许任何用户启动的 <code>msiexec /fa</code>）绝不会更改注册（0.71 及更新版本的安装程序）：带 <code>ENROLLCODE</code> 时，它只注册既未注册也未在等待注册的计算机。要将已注册的计算机移到另一个控制台，请使用新代码重新安装代理或将其升级到更新版本，或以管理员身份运行 <code>backupzit-agent set-server</code>（同一控制台的新地址）或 <code>backupzit-agent enroll --force --code …</code>。</p>
 <h3>Windows 静默安装（GPO、Intune、RMM）</h3>
 <pre>msiexec /i backupzit-agent.msi /qn ENROLLCODE="BZ1-..."</pre>
 <p>旧形式 <code>SERVER="..." TOKEN="..." FINGERPRINT="SHA256:..."</code> 仍然可用。不带这些属性的静默安装会设置服务，服务会等待您在管理员命令提示符中用 <code>backupzit-agent enroll --code "BZ1-..."</code> 进行注册。</p>
@@ -116,6 +117,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS：<code>/Library/Application Support/BackupZit/agent.json</code>（仅 root）。</li>
 </ul>
 <p>该文件包含代理的机密。任何能读取它的人都可以冒充该代理，因此请保持这些权限。</p>
+<p id="config-not-in-backups">0.71 及更新版本的代理会将这些文件（<code>agent.json</code>、放在其旁边的已替换注册以及待处理的注册）排除在文件和系统备份之外，控制台也绝不会从较旧的备份中下载或还原它们：还原会跳过它们并将其列为已跳过。从文件或系统备份还原的计算机会保留其现有注册，或重新注册。磁盘映像和虚拟机备份包含整个磁盘，也包括此文件：只将还原角色授予您愿意托付这些计算机本身的人员。</p>
 
 <h2>代理日志</h2>
 <ul>

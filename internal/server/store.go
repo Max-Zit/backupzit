@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/repo"
 	"golang.org/x/crypto/bcrypt"
@@ -947,6 +948,11 @@ func (s *Store) QueueRestore(ctx context.Context, backupRunID, agentID int64, ta
 	}
 	if target == "" && s.isM365Run(ctx, b) {
 		return 0, errors.New("Microsoft 365 backups are restored into a folder (as .eml messages and files) or downloaded; enter a folder")
+	}
+	for _, p := range includes {
+		if comps, err := fsutil.ParseSnapshotPath(p); err == nil && fsutil.IsAgentConfigPath(comps) {
+			return 0, errAgentConfig
+		}
 	}
 	if includes == nil {
 		includes = []string{}

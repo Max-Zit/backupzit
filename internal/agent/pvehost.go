@@ -16,8 +16,10 @@ import (
 // moment of a write could store a torn copy, so a backup whose paths
 // include it also gets a consistent copy made just before.
 var (
-	pveConfigDB      = "/var/lib/pve-cluster/config.db"
-	pveConfigCopyDir = "/var/lib/backupzit/pve-config"
+	pveConfigDB = "/var/lib/pve-cluster/config.db"
+	// The agent's own folder (S19): /var/lib/backupzit (before 0.71) is the
+	// console's when it runs on the same machine.
+	pveConfigCopyDir = filepath.Join(stateDir(), "pve-config")
 	pveHostOS        = runtime.GOOS == "linux"
 )
 

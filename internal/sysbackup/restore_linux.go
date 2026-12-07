@@ -84,6 +84,9 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	if os.Geteuid() != 0 {
 		return nil, errors.New("a system restore must run as root")
 	}
+	if err := checkLayout(sn.System); err != nil { // before anything is written (S10)
+		return nil, err
+	}
 	j := &restoreJob{ctx: ctx, r: r, sn: sn, lay: sn.System, opts: opts, res: &RestoreResult{Target: opts.Target},
 		parts: map[int]repo.SystemPartition{}, sizes: map[int]uint64{}}
 	if err := j.pickDisk(); err != nil {

@@ -20,6 +20,7 @@
   <li>The machine appears in the agent list within a minute.</li>
 </ol>
 <p>If the console cannot be reached during installation, the agent keeps the code and retries until it can enroll. Upgrades keep the enrollment and do not ask again. A silent install with <code>ENROLLCODE</code> on a machine that is already enrolled keeps the enrollment when the code is for the same console (GPO or RMM can repeat it safely), and moves the machine when the code is for another console; the previous enrollment is kept as <code>agent.json.replaced-<i>date</i></code> next to <code>agent.json</code>, so renaming it back returns the machine to its old console as the same agent.</p>
+<p>A repair or a reinstall of the installed version (for example <code>msiexec /fa</code>, which Windows lets any user start) never changes an enrollment (installers 0.71 and newer): with <code>ENROLLCODE</code> it enrolls only a computer that is neither enrolled nor waiting to enroll. To move an enrolled computer to another console, install the agent anew or upgrade it to a newer version with the new code, or run <code>backupzit-agent set-server</code> (new address of the same console) or <code>backupzit-agent enroll --force --code …</code> as an administrator.</p>
 <h3>Windows, silent (GPO, Intune, RMM)</h3>
 <pre>msiexec /i backupzit-agent.msi /qn ENROLLCODE="BZ1-..."</pre>
 <p>The older form <code>SERVER="..." TOKEN="..." FINGERPRINT="SHA256:..."</code> still works. A silent install without these properties sets up the service, which waits until you enroll it with <code>backupzit-agent enroll --code "BZ1-..."</code> in an administrator prompt.</p>
@@ -116,6 +117,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (root only).</li>
 </ul>
 <p>The file contains the agent's secret. Anyone who can read it can act as that agent, so keep these permissions.</p>
+<p id="config-not-in-backups">Agents 0.71 and newer leave these files (<code>agent.json</code>, the enrollments set aside next to it and a pending enrollment) out of their file and system backups, and the console never downloads or restores them from older backups: a restore leaves them out and lists them as skipped. A machine restored from a file or system backup keeps the enrollment it has, or is enrolled again. Disk image and VM backups hold the whole disk, this file included: give the restore role only to people you would trust with the machines themselves.</p>
 
 <h2>Agent log</h2>
 <ul>

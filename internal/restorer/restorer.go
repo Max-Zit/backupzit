@@ -46,6 +46,11 @@ type Options struct {
 	// its recorded mode or ACL a setuid bit or a write entry would come
 	// back on a file of root.
 	Private bool
+	// SkipAgentConfig leaves the configuration files of a BackupZit agent
+	// out (fsutil.IsAgentConfigPath), listed as skipped: backups made
+	// before 0.71 hold the agent's secret (X2). Restores the console asks
+	// for set it; a system restore does not.
+	SkipAgentConfig bool
 }
 
 // Stats summarises a restore.

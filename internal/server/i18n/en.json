@@ -1,4 +1,5 @@
 {
+  "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it",
   "%d jobs": "%d job|%d jobs",
   "%d VMs without a job": "%d VM without a job|%d VMs without a job",
   "%d changes wait for a second user's approval": "%d change waits for a second user's approval|%d changes wait for a second user's approval",

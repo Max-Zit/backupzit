@@ -73,7 +73,7 @@
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Mostra le VM dell'host, la modalità di licenza, le impronte del certificato e della chiave SSH e i datastore.</td></tr>
   <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Esegue il backup delle VM (predefinito: tutte) da snapshot; con il Changed Block Tracking vengono letti solo i blocchi modificati. <code>--hot-add</code> legge i dischi delle VM in esecuzione tramite la VM di questo agente invece di copiarli sul datastore (vedi <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Ripristina una VM sul posto (predefinito) o come nuova VM con <code>--new</code>. <code>--overwrite</code> sostituisce i dischi di una VM esistente; i vecchi vengono conservati rinominati. Vedete <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
-  <tr><td><code>esxi-nfs-serve</code></td><td>Serve le VM istantanee degli host ESXi via NFS da <code>/var/lib/backupzit/instant-esxi</code> (Linux; avviato dal ripristino istantaneo come unità systemd <code>backupzit-esxi-nfs</code>).</td></tr>
+  <tr><td><code>esxi-nfs-serve</code></td><td>Serve le VM istantanee degli host ESXi via NFS da <code>/var/lib/backupzit-agent/instant-esxi</code> (Linux; avviato dal ripristino istantaneo come unità systemd <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
 <p>Fissate l'host con <code>--thumbprint SHA256:…</code> e <code>--ssh-host-key SHA256:…</code> (mostrati da <code>vmware list</code>).</p>
 

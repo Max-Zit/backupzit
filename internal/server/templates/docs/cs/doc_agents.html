@@ -20,6 +20,7 @@
   <li>Počítač se do minuty objeví v seznamu agentů.</li>
 </ol>
 <p>Pokud konzole během instalace není dostupná, agent si kód ponechá a zkouší to znovu, dokud se nezaregistruje. Upgrady registraci zachovávají a znovu se neptají. Tichá instalace s <code>ENROLLCODE</code> na již registrovaném počítači registraci zachová, když je kód pro stejnou konzoli (GPO nebo RMM ji mohou bezpečně opakovat), a přesune počítač, když je kód pro jinou konzoli; předchozí registrace se uchová jako <code>agent.json.replaced-<i>datum</i></code> vedle <code>agent.json</code>, takže jejím přejmenováním zpět se počítač vrátí ke staré konzoli jako tentýž agent.</p>
+<p>Oprava nebo přeinstalace nainstalované verze (například <code>msiexec /fa</code>, kterou Windows dovolí spustit každému uživateli) nikdy nemění registraci (instalátory 0.71 a novější): s <code>ENROLLCODE</code> zaregistruje jen počítač, který není zaregistrován ani na registraci nečeká. Chcete-li zaregistrovaný počítač přesunout do jiné konzole, nainstalujte agenta znovu nebo ho aktualizujte na novější verzi s novým kódem, nebo jako správce spusťte <code>backupzit-agent set-server</code> (nová adresa téže konzole) či <code>backupzit-agent enroll --force --code …</code>.</p>
 <h3>Windows, tiše (GPO, Intune, RMM)</h3>
 <pre>msiexec /i backupzit-agent.msi /qn ENROLLCODE="BZ1-..."</pre>
 <p>Starší forma <code>SERVER="..." TOKEN="..." FINGERPRINT="SHA256:..."</code> stále funguje. Tichá instalace bez těchto vlastností nainstaluje službu, která čeká, dokud ji nezaregistrujete příkazem <code>backupzit-agent enroll --code "BZ1-..."</code> v příkazovém řádku správce.</p>
@@ -116,6 +117,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (jen root).</li>
 </ul>
 <p>Soubor obsahuje tajný údaj agenta. Kdo ho může číst, může vystupovat jako tento agent, proto tato oprávnění zachovejte.</p>
+<p id="config-not-in-backups">Agenti 0.71 a novější tyto soubory (<code>agent.json</code>, odložené registrace vedle něj a čekající registraci) vynechávají ze svých záloh souborů a systému a konzole je ze starších záloh nikdy nestahuje ani neobnovuje: obnova je vynechá a uvede je jako přeskočené. Počítač obnovený ze zálohy souborů nebo systému si ponechá registraci, kterou má, nebo se zaregistruje znovu. Zálohy obrazů disků a VM obsahují celý disk včetně tohoto souboru: roli pro obnovu dávejte jen lidem, kterým byste svěřili samotné počítače.</p>
 
 <h2>Protokol agenta</h2>
 <ul>

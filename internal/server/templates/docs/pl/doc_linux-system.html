@@ -11,6 +11,7 @@
 </ul>
 <p>Podobnie jak Relax-and-Recover, BackupZit nie kopiuje działającego dysku blok po bloku: Linux nie ma wbudowanej migawki działającego dysku, więc surowa kopia byłaby niespójna. Każdy plik jest odczytywany w całości, a układ sprawia, że przywrócony dysk znów się uruchamia. Bazy danych należy przed kopią zrzucić lub kopiować ich własnymi narzędziami.</p>
 <p>Pojedyncze pliki i foldery przywraca się z kopii systemu jak z każdej kopii plików (<b>Przywróć pliki z tej kopii</b> na stronie uruchomienia).</p>
+<p>Własna konfiguracja agenta (<code>/etc/backupzit/agent.json</code>, z sekretem agenta) jest pomijana w kopiach systemu tworzonych przez agentów 0.71 i nowszych (zob. <a href="/docs/agents#config-not-in-backups">Agenci</a>). Po przywróceniu całego systemu z takiej kopii na dysk agent przywróconego systemu nie jest więc zarejestrowany: zarejestruj go ponownie nowym kodem. Starsze kopie nadal zawierają ten plik, a przywracanie całego systemu przywraca go jak dotąd.</p>
 <h3>Jeszcze nieobsługiwane</h3>
 <p>Szyfrowane dyski (LUKS), programowy RAID (mdadm) i btrfs: zadanie wyraźnie to zgłasza, zamiast tworzyć niepełną kopię. Systemy rozłożone na kilka dysków są kopiowane, ale przywracanie całego systemu odtwarza jeden dysk (w wierszu poleceń wybiera się go opcją <code>--disk</code>); dysków MBR z partycjami logicznymi nie da się przywrócić w całości. Pole <b>Wyklucz</b> zadania pomija ścieżki, podobnie jak <code>--exclude</code> w wierszu poleceń.</p>
 

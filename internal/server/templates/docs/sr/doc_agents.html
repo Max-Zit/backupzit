@@ -20,6 +20,7 @@
   <li>Mašina se pojavljuje u listi agenata za manje od minuta.</li>
 </ol>
 <p>Ako konzola nije dostupna tokom instalacije, agent čuva kod i pokušava ponovo dok ne uspe da se registruje. Nadogradnje zadržavaju registraciju i ne pitaju ponovo. Tiha instalacija sa <code>ENROLLCODE</code> na mašini koja je već registrovana zadržava registraciju kada je kod za istu konzolu (GPO ili RMM mogu bezbedno da je ponavljaju), a premešta mašinu kada je kod za drugu konzolu; prethodna registracija se čuva kao <code>agent.json.replaced-<i>datum</i></code> pored <code>agent.json</code>, pa vraćanje starog imena vraća mašinu na staru konzolu kao istog agenta.</p>
+<p>Popravka ili ponovna instalacija instalirane verzije (na primer <code>msiexec /fa</code>, koju Windows dozvoljava svakom korisniku da pokrene) nikad ne menja registraciju (instalateri 0.71 i noviji): sa <code>ENROLLCODE</code> registruje samo računar koji nije registrovan niti čeka registraciju. Da biste registrovani računar premestili na drugu konzolu, instalirajte agenta iznova ili ga ažurirajte na noviju verziju sa novim kodom, ili kao administrator pokrenite <code>backupzit-agent set-server</code> (nova adresa iste konzole) ili <code>backupzit-agent enroll --force --code …</code>.</p>
 <h3>Windows, tiha instalacija (GPO, Intune, RMM)</h3>
 <pre>msiexec /i backupzit-agent.msi /qn ENROLLCODE="BZ1-..."</pre>
 <p>Stariji oblik <code>SERVER="..." TOKEN="..." FINGERPRINT="SHA256:..."</code> i dalje radi. Tiha instalacija bez ovih svojstava postavlja servis, koji čeka dok ga ne registrujete komandom <code>backupzit-agent enroll --code "BZ1-..."</code> u administratorskom komandnom prozoru.</p>
@@ -116,6 +117,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (samo root).</li>
 </ul>
 <p>Fajl sadrži tajnu agenta. Ko god može da ga pročita, može da se predstavi kao taj agent, pa zadržite ove dozvole.</p>
+<p id="config-not-in-backups">Agenti 0.71 i noviji izostavljaju ove fajlove (<code>agent.json</code>, registracije sklonjene pored njega i registraciju na čekanju) iz svojih bekapa fajlova i sistema, a konzola ih iz starijih bekapa nikad ne preuzima niti vraća: vraćanje ih izostavlja i navodi kao preskočene. Mašina vraćena iz bekapa fajlova ili sistema zadržava registraciju koju ima, ili se registruje ponovo. Bekapi slika diskova i VM-ova sadrže ceo disk, pa i ovaj fajl: ulogu za vraćanje dajte samo ljudima kojima biste poverili i same mašine.</p>
 
 <h2>Log agenta</h2>
 <ul>

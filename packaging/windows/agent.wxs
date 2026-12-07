@@ -12,7 +12,9 @@
   trying to enroll. Upgrades keep the existing enrollment. Uninstalling sets
   the enrollment aside (agent.json.removed-*), so a new installation asks for
   a code; on a computer enrolled before, the dialog keeps the old enrollment
-  unless a new code is pasted.
+  unless a new code is pasted. A repair or a reinstall of the installed
+  version enrolls only a computer that is not enrolled yet (X4); moving to
+  another console is done by a new installation, an upgrade or set-server.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util"
@@ -132,13 +134,31 @@
                   FileRef="AgentExeFile"
                   ExeCommand="enroll --force --server &quot;[SERVER]&quot; --token &quot;[TOKEN]&quot; --fingerprint &quot;[FINGERPRINT]&quot;"
                   Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
+    <!-- Repair or reinstall of the installed version (X4): a standard user
+         may start one, and its actions run as SYSTEM with the properties of
+         the command line, so it enrolls only an agent that is neither
+         enrolled nor waiting to enroll (enroll keeps both). -->
+    <CustomAction Id="EnrollCodeRepair"
+                  FileRef="AgentExeFile"
+                  ExeCommand="enroll --keep-enrolled --pending-ok --code &quot;[ENROLLCODE]&quot;"
+                  Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
+    <CustomAction Id="EnrollRepair"
+                  FileRef="AgentExeFile"
+                  ExeCommand="enroll --keep-enrolled --pending-ok --server &quot;[SERVER]&quot; --token &quot;[TOKEN]&quot; --fingerprint &quot;[FINGERPRINT]&quot;"
+                  Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
 
+    <!-- "Installed" is set only in maintenance mode (repair, reinstall or
+         change of this very version); a first installation and an upgrade
+         to another version run without it and may move the machine to the
+         console of the code, as before. -->
     <InstallExecuteSequence>
-      <Custom Action="EnrollCode" Before="StartServices" Condition="ENROLLCODE AND NOT (ALREADYENROLLED AND UILevel &gt;= 5) AND NOT REMOVE~=&quot;ALL&quot;" />
-      <Custom Action="EnrollCodeForce" Before="StartServices" Condition="ENROLLCODE AND ALREADYENROLLED AND UILevel &gt;= 5 AND NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="EnrollCode" Before="StartServices" Condition="ENROLLCODE AND NOT Installed AND NOT (ALREADYENROLLED AND UILevel &gt;= 5) AND NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="EnrollCodeForce" Before="StartServices" Condition="ENROLLCODE AND NOT Installed AND ALREADYENROLLED AND UILevel &gt;= 5 AND NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="EnrollCodeRepair" Before="StartServices" Condition="ENROLLCODE AND Installed AND NOT ALREADYENROLLED AND NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="ForgetEnrollment" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
-      <Custom Action="Enroll" Before="StartServices" Condition="TOKEN AND NOT ENROLLCODE AND NOT FORCEENROLL AND NOT REMOVE~=&quot;ALL&quot;" />
-      <Custom Action="EnrollForce" Before="StartServices" Condition="TOKEN AND NOT ENROLLCODE AND FORCEENROLL AND NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="Enroll" Before="StartServices" Condition="TOKEN AND NOT ENROLLCODE AND NOT FORCEENROLL AND NOT Installed AND NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="EnrollForce" Before="StartServices" Condition="TOKEN AND NOT ENROLLCODE AND FORCEENROLL AND NOT Installed AND NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="EnrollRepair" Before="StartServices" Condition="TOKEN AND NOT ENROLLCODE AND Installed AND NOT ALREADYENROLLED AND NOT REMOVE~=&quot;ALL&quot;" />
     </InstallExecuteSequence>
 
     <!-- Installer dialogs: welcome/enrollment, progress, finish. -->

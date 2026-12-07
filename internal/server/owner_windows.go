@@ -1,3 +1,5 @@
 package server
 
-func matchOwner(string, string) {}
+import "os"
+
+func matchOwnerFile(*os.File, string) {}

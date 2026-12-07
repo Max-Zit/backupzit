@@ -20,6 +20,7 @@
   <li>Der Rechner erscheint innerhalb einer Minute in der Agentenliste.</li>
 </ol>
 <p>Ist die Konsole während der Installation nicht erreichbar, behält der Agent den Code und versucht es erneut, bis er sich registrieren kann. Upgrades behalten die Registrierung und fragen nicht erneut. Eine stille Installation mit <code>ENROLLCODE</code> auf einem bereits registrierten Rechner behält die Registrierung, wenn der Code für dieselbe Konsole ist (GPO oder RMM können sie gefahrlos wiederholen), und verschiebt den Rechner, wenn der Code für eine andere Konsole ist; die vorherige Registrierung bleibt als <code>agent.json.replaced-<i>Datum</i></code> neben <code>agent.json</code> erhalten, sodass das Zurückbenennen den Rechner als denselben Agenten zu seiner alten Konsole zurückbringt.</p>
+<p>Eine Reparatur oder Neuinstallation der installierten Version (zum Beispiel <code>msiexec /fa</code>, das Windows jedem Benutzer erlaubt) ändert nie eine Registrierung (Installationsprogramme ab 0.71): Mit <code>ENROLLCODE</code> registriert sie nur einen Rechner, der weder registriert ist noch auf seine Registrierung wartet. Um einen registrierten Rechner in eine andere Konsole zu verschieben, installieren Sie den Agenten neu oder aktualisieren ihn mit dem neuen Code auf eine neuere Version, oder führen Sie als Administrator <code>backupzit-agent set-server</code> (neue Adresse derselben Konsole) oder <code>backupzit-agent enroll --force --code …</code> aus.</p>
 <h3>Windows, still (GPO, Intune, RMM)</h3>
 <pre>msiexec /i backupzit-agent.msi /qn ENROLLCODE="BZ1-..."</pre>
 <p>Die ältere Form <code>SERVER="..." TOKEN="..." FINGERPRINT="SHA256:..."</code> funktioniert weiterhin. Eine stille Installation ohne diese Eigenschaften richtet den Dienst ein, der wartet, bis Sie ihn mit <code>backupzit-agent enroll --code "BZ1-..."</code> in einer Administrator-Eingabeaufforderung registrieren.</p>
@@ -116,6 +117,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (nur root).</li>
 </ul>
 <p>Die Datei enthält das Geheimnis des Agenten. Wer sie lesen kann, kann als dieser Agent auftreten, behalten Sie also diese Berechtigungen bei.</p>
+<p id="config-not-in-backups">Agenten ab 0.71 lassen diese Dateien (<code>agent.json</code>, die daneben beiseitegelegten Registrierungen und eine ausstehende Registrierung) aus ihren Datei- und Systemsicherungen weg, und die Konsole lädt sie aus älteren Sicherungen nie herunter und stellt sie nie wieder her: Eine Wiederherstellung lässt sie weg und führt sie als übersprungen auf. Ein aus einer Datei- oder Systemsicherung wiederhergestellter Rechner behält seine vorhandene Registrierung oder wird neu registriert. Sicherungen von Datenträger-Images und VMs enthalten den ganzen Datenträger, auch diese Datei: Geben Sie die Wiederherstellungsrolle nur Personen, denen Sie auch die Rechner selbst anvertrauen würden.</p>
 
 <h2>Agentenprotokoll</h2>
 <ul>

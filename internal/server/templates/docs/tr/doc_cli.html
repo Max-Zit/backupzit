@@ -73,7 +73,7 @@
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Ana bilgisayarın VM'lerini, lisans modunu, sertifika ve SSH anahtarı parmak izlerini ve veri depolarını gösterir.</td></tr>
   <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>VM'leri (varsayılan: tümü) anlık görüntülerden yedekler; Changed Block Tracking ile yalnızca değişen bloklar okunur. <code>--hot-add</code>, çalışan VM'lerin disklerini datastore üzerinde kopyalamak yerine bu aracının kendi VM'i üzerinden okur (bkz. <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Bir VM'yi yerinde (varsayılan) veya <code>--new</code> ile yeni VM olarak geri yükler. <code>--overwrite</code> mevcut bir VM'nin disklerini değiştirir; eskileri yeniden adlandırılarak saklanır. Bkz. <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
-  <tr><td><code>esxi-nfs-serve</code></td><td>Anında VM'leri ESXi ana bilgisayarlarına NFS üzerinden <code>/var/lib/backupzit/instant-esxi</code> konumundan sunar (Linux; anında kurtarma tarafından <code>backupzit-esxi-nfs</code> systemd birimi olarak başlatılır).</td></tr>
+  <tr><td><code>esxi-nfs-serve</code></td><td>Anında VM'leri ESXi ana bilgisayarlarına NFS üzerinden <code>/var/lib/backupzit-agent/instant-esxi</code> konumundan sunar (Linux; anında kurtarma tarafından <code>backupzit-esxi-nfs</code> systemd birimi olarak başlatılır).</td></tr>
 </table>
 <p>Ana bilgisayarı <code>--thumbprint SHA256:…</code> ve <code>--ssh-host-key SHA256:…</code> ile sabitleyin (<code>vmware list</code> gösterir).</p>
 

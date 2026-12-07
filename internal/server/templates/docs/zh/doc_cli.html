@@ -73,7 +73,7 @@
   <tr><td><code>vmware list --host H [--user root]</code></td><td>显示主机的虚拟机、许可证模式、证书和 SSH 密钥指纹以及数据存储。</td></tr>
   <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>从快照备份虚拟机（默认：全部）；启用 Changed Block Tracking 时只读取更改的块。<code>--hot-add</code> 通过此代理自身所在的虚拟机读取运行中虚拟机的磁盘，而不是在数据存储上复制（参见<a href="/docs/vmware#hot-add">热添加</a>）。</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>就地还原虚拟机（默认），或使用 <code>--new</code> 作为新虚拟机还原。<code>--overwrite</code> 替换现有虚拟机的磁盘；旧磁盘会改名保留。参见 <a href="/docs/vmware">VMware ESXi</a>。</td></tr>
-  <tr><td><code>esxi-nfs-serve</code></td><td>通过 NFS 从 <code>/var/lib/backupzit/instant-esxi</code> 向 ESXi 主机提供即时虚拟机（Linux；由即时恢复作为 systemd 单元 <code>backupzit-esxi-nfs</code> 启动）。</td></tr>
+  <tr><td><code>esxi-nfs-serve</code></td><td>通过 NFS 从 <code>/var/lib/backupzit-agent/instant-esxi</code> 向 ESXi 主机提供即时虚拟机（Linux；由即时恢复作为 systemd 单元 <code>backupzit-esxi-nfs</code> 启动）。</td></tr>
 </table>
 <p>用 <code>--thumbprint SHA256:…</code> 和 <code>--ssh-host-key SHA256:…</code> 固定主机（由 <code>vmware list</code> 显示）。</p>
 

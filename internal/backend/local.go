@@ -48,6 +48,32 @@ func (l *Local) RemoveDirs(_ context.Context) error {
 	return nil
 }
 
+// firstMissing returns the topmost folder of dir that does not exist yet
+// ("" when dir exists): the folder a MkdirAll of dir creates first.
+func firstMissing(dir string) string {
+	top := ""
+	for d := dir; ; {
+		if _, err := os.Lstat(d); !errors.Is(err, fs.ErrNotExist) {
+			if err != nil {
+				return "" // cannot tell: an existing folder is never changed
+			}
+			return top
+		}
+		top = d
+		up := filepath.Dir(d)
+		if up == d {
+			return top
+		}
+		d = up
+	}
+}
+
+// OpenToAllUsers tells whether every user of the computer may change the
+// repository folder (Windows: Everyone, Authenticated Users or Users may
+// write to it): a folder made before by someone else, which BackupZit
+// leaves as it is and warns about (S20).
+func (l *Local) OpenToAllUsers() bool { return openToAllUsers(l.root) }
+
 func (l *Local) path(name string) string {
 	return filepath.Join(l.root, filepath.FromSlash(name))
 }
@@ -181,8 +207,15 @@ func (l *Local) Save(_ context.Context, name string, data []byte) error {
 	if err := l.realFolders(name); err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}
+	top := firstMissing(l.root)
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
+	}
+	if top != "" {
+		// Created now: only SYSTEM and the Administrators get in (S20).
+		if err := protectNewFolder(top); err != nil {
+			return fmt.Errorf("limit the access of the new folder %s: %w", top, err)
+		}
 	}
 	if err := l.realFolders(name); err != nil {
 		return err

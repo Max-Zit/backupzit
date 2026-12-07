@@ -272,6 +272,9 @@ type Agent struct {
 	active map[int64]bool
 	// LogPath is the agent's log file, sent to the console on request.
 	LogPath string
+	// ConfigPath is the agent's configuration file (empty: the default
+	// one); its files are left out of file and system backups (X2).
+	ConfigPath string
 	// cancels stops a running run when the console cancels it.
 	cancels map[int64]context.CancelFunc
 	// userCancelled are the runs among them that a user cancelled (not the
@@ -595,6 +598,12 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 			res.Message = strings.TrimSpace("Disk " + backend.USBLabel(loc) + ". " + res.Message)
 		}
 	}
+	if backupKind(run.Kind) && (res.Status == api.StatusSuccess || res.Status == api.StatusWarning) {
+		if w := localTargetWarning(run.Repository.URL); w != "" {
+			res.Status = api.StatusWarning
+			res.Message = strings.TrimSpace(res.Message + " " + w)
+		}
+	}
 	// The agent's own context ends when the service stops (shutdown,
 	// reboot, update): say so instead of a bare "context canceled".
 	if res.Status == api.StatusFailed && parent.Err() != nil && strings.Contains(res.Message, context.Canceled.Error()) {
@@ -872,7 +881,7 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 	var warns []string
 	sn, err := archiver.Run(ctx, r, archiver.Options{
 		Paths:       paths,
-		Excludes:    run.Excludes,
+		Excludes:    append(slices.Clip(run.Excludes), a.ownConfigExcludes()...),
 		Version:     a.version,
 		Tags:        []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)},
 		VSS:         useVSS,
@@ -949,6 +958,8 @@ func (a *Agent) restore(ctx context.Context, run api.Run) api.RunResult {
 		Target:  run.RestoreTarget,
 		Include: run.Includes,
 		Verify:  run.Verify,
+		// Backups made before 0.71 hold agent.json (X2).
+		SkipAgentConfig: true,
 		Progress: func(_ string, s *restorer.Stats) {
 			a.progress(ctx, s.Bytes, max(total, s.Bytes), s.Files)
 		},

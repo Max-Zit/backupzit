@@ -32,3 +32,14 @@ func privateDir(dir string) error {
 	// can let others in although the mode says 0700.
 	return clearACL(dir)
 }
+
+// rootOwnedDir tells whether dir is a real folder (not a link) of the
+// agent's user that nobody else may write to.
+func rootOwnedDir(dir string) bool {
+	fi, err := os.Lstat(dir)
+	if err != nil {
+		return false
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return fi.IsDir() && ok && int(st.Uid) == os.Geteuid() && fi.Mode().Perm()&0o022 == 0
+}
