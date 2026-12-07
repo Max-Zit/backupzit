@@ -85,4 +85,48 @@ func TestMacFullDiskAccess(t *testing.T) {
 	if code, _, body := admin.do("GET", "/agents/"+itoa(agents[0].ID), nil); code != 200 || !strings.Contains(body, "has no Full Disk Access") {
 		t.Errorf("agent page: %d", code)
 	}
+
+	// S24: a flapping state gives at most one notice (audit entry and
+	// email) a day.
+	for i := 0; i < 3; i++ {
+		poll("granted")
+		poll("denied")
+	}
+	if notices() != 1 {
+		t.Errorf("flapping: %d notices within a day", notices())
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE agents SET fda_notified_at = now() - interval '25 hours'`); err != nil {
+		t.Fatal(err)
+	}
+	poll("granted")
+	poll("denied")
+	if notices() != 2 {
+		t.Errorf("a day later: %d notices", notices())
+	}
+
+	// Only Macs have Full Disk Access: other agents' reports are ignored.
+	token2, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+	cfg2, err := agent.Enroll(ctx, e.ts.URL, token2, e.fp, "0.61.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fda := range []string{"granted", "denied"} {
+		b, _ := json.Marshal(api.PollRequest{Hostname: "linux-box", OS: "Ubuntu 24.04.1 LTS", Arch: "amd64", Version: "0.61.0", FullDiskAccess: fda})
+		req, _ := http.NewRequest("POST", e.ts.URL+api.PathPoll, bytes.NewReader(b))
+		req.Header.Set("Authorization", "Bearer "+cfg2.AgentUUID+":"+cfg2.Secret)
+		resp, err := e.ts.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+	}
+	agents, _ = e.store.ListAgents(ctx)
+	for _, a := range agents {
+		if a.Hostname == "linux-box" && a.FullDiskAccess != "" {
+			t.Errorf("Linux agent stored Full Disk Access %q", a.FullDiskAccess)
+		}
+	}
+	if notices() != 2 {
+		t.Errorf("Linux agent made a notice: %d", notices())
+	}
 }
