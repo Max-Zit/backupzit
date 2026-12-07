@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -59,5 +60,118 @@ func TestDeleteAllBackupsTakesExclusiveLock(t *testing.T) {
 	}
 	if detail, gone := deleteAllBackups(ctx, be2, key, 0); !gone {
 		t.Errorf("repository with another key: %q", detail)
+	}
+}
+
+// failingLoads is a backend whose reads of names with the prefix fail
+// with err (a storage error), and that counts Close.
+type failingLoads struct {
+	backend.Backend
+	prefix string
+	err    error
+	closed int
+}
+
+func (f *failingLoads) Load(ctx context.Context, name string) ([]byte, error) {
+	if f.prefix != "" && strings.HasPrefix(name, f.prefix) {
+		return nil, f.err
+	}
+	return f.Backend.Load(ctx, name)
+}
+
+func (f *failingLoads) Close() error { f.closed++; return nil }
+
+// S17: only a repository that cannot be opened because of itself (no or a
+// damaged config, damaged key files, another key) is deleted without the
+// lock; a storage error, a timeout or a cancelled request refuses the
+// deletion, since another client may be working in it. The backend stays
+// open for the caller.
+func TestDeleteAllBackupsUnlockedOnlyWhenUnusable(t *testing.T) {
+	ctx := context.Background()
+	const key = "recovery-key-for-the-test"
+	newRepo := func(t *testing.T) backend.Backend {
+		t.Helper()
+		be, err := backend.Open(ctx, filepath.Join(t.TempDir(), "repo"), backend.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = be.Close() })
+		r, err := repo.Init(ctx, be, repo.Password(key))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := r.SaveBlob(ctx, repo.DataBlob, []byte("backup data")); err != nil || r.Flush(ctx) != nil {
+			t.Fatal(err)
+		}
+		return be
+	}
+	left := func(be backend.Backend) int {
+		names, _ := be.List(ctx, "")
+		return len(names)
+	}
+	for _, c := range []struct {
+		name   string
+		prefix string
+		err    error
+	}{
+		{"storage error on config", "config", errors.New("connection reset by peer")},
+		{"timeout on config", "config", context.DeadlineExceeded},
+		{"storage error on key files", "keys/", errors.New("503 SlowDown")},
+		{"storage error on the index", "index/", errors.New("i/o timeout")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			be := newRepo(t)
+			f := &failingLoads{Backend: be, prefix: c.prefix, err: c.err}
+			detail, gone := deleteAllBackups(ctx, f, key, 0)
+			if gone || !strings.HasPrefix(detail, "not deleted: ") || left(be) < 3 {
+				t.Fatalf("deleted after %v: %q, %d files left", c.err, detail, left(be))
+			}
+			if f.closed != 0 {
+				t.Error("the backend was closed")
+			}
+		})
+	}
+	t.Run("cancelled", func(t *testing.T) {
+		be := newRepo(t)
+		cctx, cancel := context.WithCancel(ctx)
+		cancel()
+		if detail, gone := deleteAllBackups(cctx, &failingLoads{Backend: be, prefix: "config", err: context.Canceled}, key, 0); gone || left(be) < 3 {
+			t.Fatalf("deleted with a cancelled request: %q", detail)
+		}
+	})
+	for _, c := range []struct {
+		name  string
+		setup func(t *testing.T, be backend.Backend)
+	}{
+		{"damaged config", func(t *testing.T, be backend.Backend) {
+			if err := be.Remove(ctx, "config"); err != nil || be.Save(ctx, "config", []byte("{not json")) != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"no config", func(t *testing.T, be backend.Backend) {
+			if err := be.Remove(ctx, "config"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"no key files", func(t *testing.T, be backend.Backend) {
+			keys, _ := be.List(ctx, "keys")
+			for _, k := range keys {
+				if err := be.Remove(ctx, k); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			be := newRepo(t)
+			c.setup(t, be)
+			f := &failingLoads{Backend: be}
+			if detail, gone := deleteAllBackups(ctx, f, key, 0); !gone || left(be) != 0 {
+				t.Fatalf("not deleted: %q, %d files left", detail, left(be))
+			}
+			if f.closed != 0 {
+				t.Error("the backend was closed")
+			}
+		})
 	}
 }

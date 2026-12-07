@@ -746,17 +746,42 @@ func (s *Server) cleanupRepo(ctx context.Context, x agentRepo, mode string) (det
 // deleteAllBackups deletes a whole repository with its exclusive lock
 // (S17): not while a backup, copy, restore, check or prune still works in
 // it (waiting up to wait for them). A repository the console cannot open
-// (damaged, another key) nobody else can work in either: it is deleted
-// without the lock, as before.
+// because it is damaged, has no config or opens with another key nobody
+// else can work in either: it is deleted without the lock, as before. Any
+// other failure to open it (the storage not reachable, a timeout,
+// throttling) refuses the deletion: another client may be working in it.
 func deleteAllBackups(ctx context.Context, be backend.Backend, recoveryKey string, wait time.Duration) (detail string, gone bool) {
 	var lock *repo.Lock
-	if r, err := repo.Open(ctx, be, repo.Password(recoveryKey)); err == nil {
+	r, err := repo.Open(ctx, keepOpen{be}, repo.Password(recoveryKey))
+	switch {
+	case err == nil:
+		defer r.Close() // keepOpen: the backend stays open for the caller
 		if lock, err = r.Lock(ctx, true, wait); err != nil {
 			return "not deleted: " + err.Error(), false
 		}
+	case !unusableRepo(err) || ctx.Err() != nil:
+		return "not deleted: " + err.Error(), false
 	}
 	return deleteRepository(ctx, be, lock)
 }
+
+// unusableRepo tells whether repo.Open failed because of the repository
+// itself (no config, damaged config or key files, another key or none),
+// not because of the storage.
+func unusableRepo(err error) bool {
+	for _, e := range []error{repo.ErrNotInitialized, repo.ErrUnreadable, repo.ErrWrongPassword, repo.ErrPasswordRequired, repo.ErrNotEncrypted} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
+}
+
+// keepOpen is a backend whose Close leaves it open, for a repository
+// opened on a backend its caller still uses and closes.
+type keepOpen struct{ backend.Backend }
+
+func (keepOpen) Close() error { return nil }
 
 // deleteRepository removes every object of a repository (immutable storage
 // refuses what is still locked); gone reports that all of them went. With

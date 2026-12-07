@@ -226,7 +226,7 @@ func unlockFile(ctx context.Context, be backend.Backend, password string) (*mast
 		return nil, "", err
 	}
 	if len(names) == 0 {
-		return nil, "", errors.New("encrypted repository has no key files")
+		return nil, "", unreadable{errors.New("encrypted repository has no key files")}
 	}
 	var loadErr error
 	// A repository has a few key files; planted ones must not make every
@@ -282,7 +282,7 @@ func unlockFile(ctx context.Context, be backend.Backend, password string) (*mast
 		}
 		var mk masterKey
 		if err := json.Unmarshal(plain, &mk); err != nil || len(mk.Key) != 32 {
-			return nil, "", fmt.Errorf("key file %s is damaged", c.name)
+			return nil, "", unreadable{fmt.Errorf("key file %s is damaged", c.name)}
 		}
 		return &mk, c.name, nil
 	}

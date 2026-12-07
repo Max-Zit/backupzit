@@ -47,6 +47,17 @@ type Config struct {
 // ErrNotInitialized means no config exists at the location.
 var ErrNotInitialized = errors.New("repository not initialized")
 
+// ErrUnreadable marks a repository whose config or key files were read but
+// cannot be used: damaged, or not a BackupZit repository of a known
+// version. Unlike a storage error, trying again does not help. The
+// message of the error stays that of the cause.
+var ErrUnreadable = errors.New("repository config or key files cannot be used")
+
+// unreadable marks err as ErrUnreadable.
+type unreadable struct{ error }
+
+func (e unreadable) Unwrap() []error { return []error{e.error, ErrUnreadable} }
+
 // Repository stores deduplicated, compressed blobs in pack files.
 type Repository struct {
 	be  backend.Backend
@@ -209,10 +220,10 @@ func Open(ctx context.Context, be backend.Backend, opts ...Option) (*Repository,
 	}
 	var cfg Config
 	if err := json.Unmarshal(b, &cfg); err != nil {
-		return nil, fmt.Errorf("parse config: %w", err)
+		return nil, unreadable{fmt.Errorf("parse config: %w", err)}
 	}
 	if cfg.Version != FormatVersion {
-		return nil, fmt.Errorf("unsupported repository version %d", cfg.Version)
+		return nil, unreadable{fmt.Errorf("unsupported repository version %d", cfg.Version)}
 	}
 	polStr, key := cfg.ChunkerPolynomial, []byte(nil)
 	switch cfg.Encryption {
@@ -231,11 +242,11 @@ func Open(ctx context.Context, be backend.Backend, opts ...Option) (*Repository,
 		}
 		polStr, key = mk.ChunkerPolynomial, mk.Key
 	default:
-		return nil, fmt.Errorf("unsupported encryption %q", cfg.Encryption)
+		return nil, unreadable{fmt.Errorf("unsupported encryption %q", cfg.Encryption)}
 	}
 	r, err := newRepository(be, cfg, polStr, key)
 	if err != nil {
-		return nil, err
+		return nil, unreadable{err} // a bad chunker polynomial
 	}
 	if err := r.loadIndex(ctx, o.indexProgress); err != nil {
 		return nil, err
