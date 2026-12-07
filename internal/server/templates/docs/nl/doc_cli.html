@@ -73,7 +73,7 @@
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Toont de VM's van de host, de licentiemodus, de vingerafdrukken van certificaat en SSH-sleutel, en de datastores.</td></tr>
   <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Maakt een back-up van VM's (standaard: alle) vanuit snapshots; met Changed Block Tracking worden alleen gewijzigde blokken gelezen. <code>--hot-add</code> leest de schijven van draaiende VM's via de eigen VM van deze agent in plaats van ze op de datastore te kopiëren (zie <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Herstelt een VM ter plaatse (standaard) of als nieuwe VM met <code>--new</code>. <code>--overwrite</code> vervangt de schijven van een bestaande VM; de oude blijven hernoemd bewaard. Zie <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
-  <tr><td><code>esxi-nfs-serve</code></td><td>Biedt de directe VM's van ESXi-hosts via NFS aan vanuit <code>/var/lib/backupzit/instant-esxi</code> (Linux; gestart door direct herstel als systemd-unit <code>backupzit-esxi-nfs</code>).</td></tr>
+  <tr><td><code>esxi-nfs-serve</code></td><td>Biedt de directe VM's van ESXi-hosts via NFS aan vanuit <code>/var/lib/backupzit-agent/instant-esxi</code> (Linux; gestart door direct herstel als systemd-unit <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
 <p>Pin de host met <code>--thumbprint SHA256:…</code> en <code>--ssh-host-key SHA256:…</code> (getoond door <code>vmware list</code>).</p>
 

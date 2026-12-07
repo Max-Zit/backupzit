@@ -73,7 +73,7 @@
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Prikazuje VM-ove hosta, režim licence, otiske sertifikata i SSH ključa, i datastore-ove.</td></tr>
   <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Bekap VM-ova (podrazumevano: svih) iz snimaka; sa changed block tracking-om čitaju se samo izmenjeni blokovi. <code>--hot-add</code> čita diskove VM-ova koji rade preko sopstvene VM ovog agenta umesto da ih kopira na datastore-u (vidi <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Vraća VM na mesto (podrazumevano) ili kao nov VM sa <code>--new</code>. <code>--overwrite</code> zamenjuje diskove postojećeg VM-a; stari se čuvaju preimenovani. Vidi <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
-  <tr><td><code>esxi-nfs-serve</code></td><td>Servira instant VM-ove ESXi hostova preko NFS-a iz <code>/var/lib/backupzit/instant-esxi</code> (Linux; pokreće ga instant recovery kao systemd jedinicu <code>backupzit-esxi-nfs</code>).</td></tr>
+  <tr><td><code>esxi-nfs-serve</code></td><td>Servira instant VM-ove ESXi hostova preko NFS-a iz <code>/var/lib/backupzit-agent/instant-esxi</code> (Linux; pokreće ga instant recovery kao systemd jedinicu <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
 <p>Fiksirajte host sa <code>--thumbprint SHA256:…</code> i <code>--ssh-host-key SHA256:…</code> (prikazuje ih <code>vmware list</code>).</p>
 

@@ -73,7 +73,7 @@
   <tr><td><code>vmware list --host H [--user root]</code></td><td>ホストの VM、ライセンス モード、証明書と SSH キーのフィンガープリント、データストアを表示します。</td></tr>
   <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>スナップショットから VM（既定: すべて）をバックアップします。Changed Block Tracking では変更されたブロックのみ読み取ります。<code>--hot-add</code> は、実行中の VM のディスクをデータストア上でコピーせず、このエージェント自身の VM を通して読み取ります（<a href="/docs/vmware#hot-add">ホットアド</a>を参照）。</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>VM をその場（既定）または <code>--new</code> で新しい VM として復元します。<code>--overwrite</code> は既存 VM のディスクを置き換え、古いものは名前を変えて保持します。<a href="/docs/vmware">VMware ESXi</a> を参照してください。</td></tr>
-  <tr><td><code>esxi-nfs-serve</code></td><td><code>/var/lib/backupzit/instant-esxi</code> から NFS 経由で ESXi ホストにインスタント VM を提供します（Linux。インスタント リカバリが systemd ユニット <code>backupzit-esxi-nfs</code> として起動）。</td></tr>
+  <tr><td><code>esxi-nfs-serve</code></td><td><code>/var/lib/backupzit-agent/instant-esxi</code> から NFS 経由で ESXi ホストにインスタント VM を提供します（Linux。インスタント リカバリが systemd ユニット <code>backupzit-esxi-nfs</code> として起動）。</td></tr>
 </table>
 <p>ホストは <code>--thumbprint SHA256:…</code> と <code>--ssh-host-key SHA256:…</code> で固定します（<code>vmware list</code> で表示されます）。</p>
 

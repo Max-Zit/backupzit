@@ -73,7 +73,7 @@
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Zobrazí VM hostitele, režim licence, otisky certifikátu a klíče SSH a datová úložiště.</td></tr>
   <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Zálohuje VM (výchozí: všechny) ze snímků; s Changed Block Tracking se čtou jen změněné bloky. <code>--hot-add</code> čte disky běžících VM přes vlastní VM tohoto agenta, místo aby je kopíroval na datastoru (viz <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Obnoví VM na místě (výchozí) nebo jako novou VM s <code>--new</code>. <code>--overwrite</code> nahradí disky existující VM; staré se ponechají přejmenované. Viz <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
-  <tr><td><code>esxi-nfs-serve</code></td><td>Poskytuje okamžité VM hostitelům ESXi přes NFS z <code>/var/lib/backupzit/instant-esxi</code> (Linux; spouští ho okamžitá obnova jako jednotku systemd <code>backupzit-esxi-nfs</code>).</td></tr>
+  <tr><td><code>esxi-nfs-serve</code></td><td>Poskytuje okamžité VM hostitelům ESXi přes NFS z <code>/var/lib/backupzit-agent/instant-esxi</code> (Linux; spouští ho okamžitá obnova jako jednotku systemd <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
 <p>Připněte hostitele pomocí <code>--thumbprint SHA256:…</code> a <code>--ssh-host-key SHA256:…</code> (zobrazí je <code>vmware list</code>).</p>
 

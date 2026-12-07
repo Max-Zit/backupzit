@@ -73,7 +73,7 @@
   <tr><td><code>vmware list --host H [--user root]</code></td><td>Показывает ВМ хоста, режим лицензии, отпечатки сертификата и ключа SSH, а также хранилища данных.</td></tr>
   <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Копирует ВМ (по умолчанию все) из снимков; с Changed Block Tracking читаются только изменённые блоки. <code>--hot-add</code> читает диски работающих ВМ через собственную ВМ этого агента, а не копирует их в хранилище данных (см. <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Восстанавливает ВМ на месте (по умолчанию) или как новую ВМ с <code>--new</code>. <code>--overwrite</code> заменяет диски существующей ВМ; старые сохраняются под другим именем. См. <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
-  <tr><td><code>esxi-nfs-serve</code></td><td>Отдаёт мгновенные ВМ хостам ESXi по NFS из <code>/var/lib/backupzit/instant-esxi</code> (Linux; запускается мгновенным восстановлением как unit systemd <code>backupzit-esxi-nfs</code>).</td></tr>
+  <tr><td><code>esxi-nfs-serve</code></td><td>Отдаёт мгновенные ВМ хостам ESXi по NFS из <code>/var/lib/backupzit-agent/instant-esxi</code> (Linux; запускается мгновенным восстановлением как unit systemd <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
 <p>Закрепите хост с помощью <code>--thumbprint SHA256:…</code> и <code>--ssh-host-key SHA256:…</code> (их показывает <code>vmware list</code>).</p>
 
