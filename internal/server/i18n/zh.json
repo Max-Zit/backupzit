@@ -1014,6 +1014,7 @@
   "Menu": "菜单",
   "Message": "消息",
   "Message:": "消息：",
+  "command output: see the run in the console": "命令输出：请在控制台中查看该运行",
   "Messages (.eml) and OneDrive files from Microsoft 365 backups: browse and download them, or restore them into a folder.": "Microsoft 365 备份中的邮件 (.eml) 和 OneDrive 文件：浏览并下载，或还原到文件夹。",
   "Messages are RFC 5424 with the entry's number and chain hash; a daily checkpoint message carries the newest hash.": "消息采用 RFC 5424 格式，包含记录编号和链哈希；每日检查点消息携带最新的哈希。",
   "Metadata URL of the identity provider": "身份提供方的元数据 URL",

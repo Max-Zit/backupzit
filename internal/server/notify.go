@@ -391,11 +391,11 @@ func (n *Notifier) runMessage(l *language, r Run) (string, string) {
 	if r.Message != "" {
 		fmt.Fprintf(&b, "%s %s\n", l.T("Message:"), r.Message)
 	}
-	if len(r.Errors) > 0 {
-		b.WriteString("\n" + l.T("Errors (%d):", len(r.Errors)) + "\n")
-		for i, e := range r.Errors {
+	if errs := r.notifiedErrors(l.T(commandOutputNote)); len(errs) > 0 {
+		b.WriteString("\n" + l.T("Errors (%d):", len(errs)) + "\n")
+		for i, e := range errs {
 			if i == 20 {
-				b.WriteString("  " + l.T("... and %d more", len(r.Errors)-20) + "\n")
+				b.WriteString("  " + l.T("... and %d more", len(errs)-20) + "\n")
 				break
 			}
 			fmt.Fprintf(&b, "  %s\n", e)

@@ -181,7 +181,7 @@ func (n *Notifier) sendChat(ctx context.Context, l *language, c ChatChannel, r R
 		body, _ = json.Marshal(map[string]any{"type": "message", "attachments": []any{map[string]any{"contentType": "application/vnd.microsoft.card.adaptive", "content": card}}})
 	default:
 		ev := webhookEvent{Event: "run.finished", RunID: r.ID, Kind: r.Kind, KindTitle: kindName(r.Kind), Status: r.Status, Suspicious: r.Anomaly,
-			JobID: r.JobID, Agent: r.Hostname, Message: r.Message, Errors: r.Errors, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, URL: link}
+			JobID: r.JobID, Agent: r.Hostname, Message: r.Message, Errors: r.notifiedErrors(commandOutputNote), StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, URL: link}
 		if r.JobName != nil {
 			ev.Job = *r.JobName
 		}

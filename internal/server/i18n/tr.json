@@ -1014,6 +1014,7 @@
   "Menu": "Menü",
   "Message": "İleti",
   "Message:": "Mesaj:",
+  "command output: see the run in the console": "komut çıktısı: konsoldaki çalıştırmaya bakın",
   "Messages (.eml) and OneDrive files from Microsoft 365 backups: browse and download them, or restore them into a folder.": "Microsoft 365 yedeklerindeki iletiler (.eml) ve OneDrive dosyaları: göz atıp indirin veya bir klasöre geri yükleyin.",
   "Messages are RFC 5424 with the entry's number and chain hash; a daily checkpoint message carries the newest hash.": "İletiler, kaydın numarası ve zincir özeti ile RFC 5424 biçimindedir; günlük kontrol noktası iletisi en yeni özeti taşır.",
   "Metadata URL of the identity provider": "Kimlik sağlayıcının meta veri URL’si",

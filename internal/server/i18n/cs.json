@@ -1014,6 +1014,7 @@
   "Menu": "Nabídka",
   "Message": "Zpráva",
   "Message:": "Zpráva:",
+  "command output: see the run in the console": "výstup příkazu: viz běh v konzoli",
   "Messages (.eml) and OneDrive files from Microsoft 365 backups: browse and download them, or restore them into a folder.": "Zprávy (.eml) a soubory OneDrive ze záloh Microsoft 365: procházejte a stahujte je, nebo je obnovte do složky.",
   "Messages are RFC 5424 with the entry's number and chain hash; a daily checkpoint message carries the newest hash.": "Zprávy jsou ve formátu RFC 5424 s číslem záznamu a hashem řetězce; denní kontrolní zpráva nese nejnovější hash.",
   "Metadata URL of the identity provider": "URL metadat poskytovatele identity",

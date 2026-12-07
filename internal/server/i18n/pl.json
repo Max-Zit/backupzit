@@ -1014,6 +1014,7 @@
   "Menu": "Menu",
   "Message": "Komunikat",
   "Message:": "Komunikat:",
+  "command output: see the run in the console": "wynik polecenia: zobacz przebieg w konsoli",
   "Messages (.eml) and OneDrive files from Microsoft 365 backups: browse and download them, or restore them into a folder.": "Wiadomości (.eml) i pliki OneDrive z kopii Microsoft 365: przeglądaj i pobieraj je albo przywróć do folderu.",
   "Messages are RFC 5424 with the entry's number and chain hash; a daily checkpoint message carries the newest hash.": "Wiadomości są w formacie RFC 5424 z numerem wpisu i skrótem łańcucha; codzienny komunikat punktu kontrolnego zawiera najnowszy skrót.",
   "Metadata URL of the identity provider": "URL metadanych dostawcy tożsamości",

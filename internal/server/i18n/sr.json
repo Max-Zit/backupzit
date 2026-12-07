@@ -1014,6 +1014,7 @@
   "Menu": "Meni",
   "Message": "Poruka",
   "Message:": "Poruka:",
+  "command output: see the run in the console": "izlaz komande: pogledajte pokretanje u konzoli",
   "Messages (.eml) and OneDrive files from Microsoft 365 backups: browse and download them, or restore them into a folder.": "Poruke (.eml) i OneDrive fajlovi iz Microsoft 365 backupa: pregledajte ih i preuzmite, ili ih vratite u folder.",
   "Messages are RFC 5424 with the entry's number and chain hash; a daily checkpoint message carries the newest hash.": "Poruke su u formatu RFC 5424 sa brojem zapisa i heš vrednošću lanca; dnevna kontrolna poruka nosi najnoviji heš.",
   "Metadata URL of the identity provider": "URL metapodataka provajdera identiteta",

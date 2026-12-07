@@ -1014,6 +1014,7 @@
   "Menu": "Меню",
   "Message": "Сообщение",
   "Message:": "Сообщение:",
+  "command output: see the run in the console": "вывод команды: см. запуск в консоли",
   "Messages (.eml) and OneDrive files from Microsoft 365 backups: browse and download them, or restore them into a folder.": "Письма (.eml) и файлы OneDrive из резервных копий Microsoft 365: просматривайте и скачивайте их или восстанавливайте в папку.",
   "Messages are RFC 5424 with the entry's number and chain hash; a daily checkpoint message carries the newest hash.": "Сообщения в формате RFC 5424 содержат номер записи и хеш цепочки; ежедневное контрольное сообщение несёт последний хеш.",
   "Metadata URL of the identity provider": "URL метаданных поставщика удостоверений",

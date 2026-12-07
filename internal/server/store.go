@@ -1478,6 +1478,31 @@ func (r Run) withoutCommandOutput() Run {
 	return r
 }
 
+// commandOutputNote stands in notifications for the output of a failed
+// command (S22). English catalog key.
+const commandOutputNote = "command output: see the run in the console"
+
+// notifiedErrors are the run errors for notifications (mail, chat,
+// webhooks): the output of a failed command before or after the backup,
+// which may print what the command holds (such as passwords) and goes to
+// people and services that may not see the commands, is replaced by one
+// note.
+func (r Run) notifiedErrors(note string) []string {
+	if !slices.ContainsFunc(r.Errors, func(e string) bool { return strings.HasPrefix(e, commandOutputPrefix) }) {
+		return r.Errors
+	}
+	out := make([]string, 0, len(r.Errors))
+	noted := false
+	for _, e := range r.Errors {
+		if !strings.HasPrefix(e, commandOutputPrefix) {
+			out = append(out, e)
+		} else if !noted {
+			out, noted = append(out, note), true
+		}
+	}
+	return out
+}
+
 // RecoveryAgentTTL is how long an agent started from recovery media stays in
 // the list after it was last online: it only existed for one restore.
 const RecoveryAgentTTL = 7 * 24 * time.Hour
