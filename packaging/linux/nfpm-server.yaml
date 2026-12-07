@@ -20,6 +20,8 @@ contents:
     dst: /usr/share/doc/backupzit-server/THIRD_PARTY_LICENSES.txt
   - src: ./bin/linux/agents/*
     dst: /usr/share/backupzit/dist/
+    file_info:
+      mode: 0644 # read by the service user (postinstall copies them as it)
   - src: ./bin/linux/backupzit-server
     dst: /usr/bin/backupzit-server
     file_info:
