@@ -181,6 +181,12 @@ func (a *Agent) withRetention(ctx context.Context, r *repo.Repository, run api.R
 		res.Status = api.StatusWarning
 		res.Message = strings.TrimSpace(res.Message + " " + fmt.Sprintf("The repository has %s; run repair (new data was stored again instead of reusing recovered packs).", count(len(bad), "damaged index file", "damaged index files")))
 	}
+	// The backup just written is always kept (0.71 S1): with the agent's
+	// clock far behind, its time makes it the oldest, and the policy would
+	// remove it right away.
+	if res.SnapshotID != "" {
+		run.KeepSnapshots = append(slices.Clip(run.KeepSnapshots), res.SnapshotID)
+	}
 	forgotten, msg, warn := a.applyRetention(ctx, r, run)
 	res.Forgotten = forgotten
 	if warn && res.Status == api.StatusSuccess {
