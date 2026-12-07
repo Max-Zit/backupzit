@@ -113,10 +113,14 @@ type Inventory struct {
 	Node     string `json:"node"`
 	Cluster  bool   `json:"cluster,omitempty"`
 	// ClusterName is the Hyper-V failover cluster this host is a node of.
-	ClusterName string   `json:"cluster_name,omitempty"`
-	Version     string   `json:"version,omitempty"`
-	Guests      []Guest  `json:"guests"`
-	Storage     []string `json:"storage"` // storages usable for guest disks on this node
+	ClusterName string `json:"cluster_name,omitempty"`
+	// ClusterNodes are the node names of that cluster (agents 0.71 and
+	// newer): the console takes another agent as a node of the cluster when
+	// a trusted node lists it.
+	ClusterNodes []string `json:"cluster_nodes,omitempty"`
+	Version      string   `json:"version,omitempty"`
+	Guests       []Guest  `json:"guests"`
+	Storage      []string `json:"storage"` // storages usable for guest disks on this node
 	// StorageInfo describes the storages of Storage (agents 0.53 and newer):
 	// the restore form offers each guest only the storages it can go to.
 	StorageInfo []StorageInfo `json:"storage_info,omitempty"`

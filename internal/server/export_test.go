@@ -166,3 +166,6 @@ func (rep *Report) ReportTextForTest() string { return rep.Text(languages[0], "h
 func (rep *Report) ReportPDFForTest() ([]byte, error) {
 	return rep.PDF(languages[0], "https://console")
 }
+
+// SyncGroups is syncGroups for tests.
+func (s *Store) SyncGroups(ctx context.Context) error { return s.syncGroups(ctx) }

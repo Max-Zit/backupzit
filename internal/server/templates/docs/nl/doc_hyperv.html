@@ -83,7 +83,8 @@
   <li>markeert de pagina <a href="/agents">Agents</a> elk knooppunt met <i>cluster NAAM</i>;</li>
   <li>verschijnt het cluster in het taakformulier (volgende stap), met het aantal knooppunten.</li>
 </ul>
-<p>Knooppunten die later aan het cluster worden toegevoegd, worden op dezelfde manier herkend en doen automatisch mee zodra hun agent is geïnstalleerd.</p>
+<p id="cluster-trust">De taak voor het cluster geeft elk knooppunt de repository van het cluster en de toegang tot de opslag, daarom doet een knooppunt alleen mee als <b>vertrouwd knooppunt</b>. Het eerste knooppunt van een cluster wacht op uw akkoord: de pagina van de taak en het dashboard tonen het met <i>Bevestigen als clusterknooppunt</i>. Daarna doet een knooppunt dat een vertrouwd knooppunt bij de knooppunten van het cluster noemt (agents 0.71.0 en nieuwer melden ze) vanzelf mee; een computer die alleen beweert een knooppunt te zijn en die geen vertrouwd knooppunt noemt, wacht op uw akkoord. Knooppunten die al vóór 0.71.0 in een clustertaak zaten, blijven erin.</p>
+<p>Knooppunten die later aan het cluster worden toegevoegd, worden op dezelfde manier herkend en doen automatisch mee zodra hun agent is geïnstalleerd en een vertrouwd knooppunt ze noemt.</p>
 <h3>3. Maak de taak voor het cluster</h3>
 <ol>
   <li>Open <a href="/jobs">Backup jobs</a> en het formulier <i>New backup job</i>.</li>

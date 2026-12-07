@@ -83,7 +83,8 @@
   <li>la página <a href="/agents">Agents</a> marca cada nodo con <i>cluster NOMBRE</i>;</li>
   <li>el clúster aparece en el formulario de trabajo (paso siguiente), con el número de sus nodos.</li>
 </ul>
-<p>Los nodos añadidos más tarde al clúster se reconocen igual y se unen al trabajo automáticamente en cuanto se instala su agente.</p>
+<p id="cluster-trust">El trabajo del clúster da a cada nodo el repositorio del clúster y su acceso al almacenamiento, por eso un nodo solo se une como <b>nodo de confianza</b>. El primer nodo de un clúster espera su aprobación: la página del trabajo y el panel lo muestran con <i>Confirmar como nodo del clúster</i>. Después, un nodo que un nodo de confianza incluye entre los nodos del clúster (los agentes 0.71.0 o posteriores los informan) se une solo; un equipo que solo afirma ser un nodo, y que ningún nodo de confianza incluye, espera su aprobación. Los nodos que ya estaban en un trabajo de clúster antes de 0.71.0 siguen en él.</p>
+<p>Los nodos añadidos más tarde al clúster se reconocen igual y se unen al trabajo automáticamente en cuanto se instala su agente y un nodo de confianza los incluye.</p>
 <h3>3. Crear el trabajo para el clúster</h3>
 <ol>
   <li>Abra <a href="/jobs">Backup jobs</a> y el formulario <i>New backup job</i>.</li>

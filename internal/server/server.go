@@ -481,6 +481,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("GET /agents/remove/{id}", s.ui(PermAgents, s.handleAgentRemovePage))
 	mux.HandleFunc("POST /agents/{id}/delete", s.ui(PermAgents, s.handleAgentDelete))
 	mux.HandleFunc("POST /agents/{id}/adopt", s.ui(PermAgents, s.handleAgentAdopt))
+	mux.HandleFunc("POST /agents/{id}/hvcluster-ok", s.ui(PermAgents, s.handleAgentHVClusterOK))
 	mux.HandleFunc("POST /agents/{id}/update", s.ui(PermAgents, s.handleAgentUpdate))
 	mux.HandleFunc("POST /agents/{id}/max-runs", s.ui(PermAgents, s.handleAgentMaxRuns))
 	mux.HandleFunc("GET /agents/{id}", s.ui(PermView, s.handleAgentPage))

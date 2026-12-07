@@ -247,7 +247,7 @@ func (s *Server) clusterRestoreAgent(ctx context.Context, agentID int64, vmid in
 		}
 		for _, n := range c.Nodes {
 			for _, g := range n.PVE().Guests {
-				if g.VMID == vmid && g.Node == n.PVE().Node {
+				if g.VMID == vmid && g.Node == n.PVE().Node && n.HVClusterTrusted() {
 					return n.ID, true
 				}
 			}

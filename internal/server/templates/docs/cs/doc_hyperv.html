@@ -83,7 +83,8 @@
   <li>stránka <a href="/agents">Agents</a> označí každý uzel jako <i>cluster NÁZEV</i>;</li>
   <li>cluster se objeví ve formuláři úlohy (další krok) s počtem svých uzlů.</li>
 </ul>
-<p>Uzly přidané do clusteru později se rozpoznají stejně a připojí se k úloze automaticky, jakmile se na ně nainstaluje agent.</p>
+<p id="cluster-trust">Úloha pro cluster dává každému uzlu úložiště clusteru a jeho přístup k cíli, proto se k ní uzel připojí jen jako <b>důvěryhodný uzel</b>. První uzel clusteru čeká na vaše schválení: stránka úlohy a přehled jej ukazují s <i>Potvrdit jako uzel clusteru</i>. Poté se uzel, který důvěryhodný uzel uvádí mezi uzly clusteru (agenti 0.71.0 a novější je hlásí), připojí sám; počítač, který se za uzel jen vydává a žádný důvěryhodný uzel jej neuvádí, čeká na vaše schválení. Uzly, které byly v úloze clusteru už před verzí 0.71.0, v ní zůstávají.</p>
+<p>Uzly přidané do clusteru později se rozpoznají stejně a připojí se k úloze automaticky, jakmile se na ně nainstaluje agent a důvěryhodný uzel je uvádí.</p>
 <h3>3. Vytvořte úlohu pro cluster</h3>
 <ol>
   <li>Otevřete <a href="/jobs">Backup jobs</a> a formulář <i>New backup job</i>.</li>

@@ -30,7 +30,7 @@
       {{if .Job}}{{with .Job}}<td class="nowrap">{{if .LastStatus}}{{template "status" (deref .LastStatus)}} <span class="muted small">{{ago .LastFinished}}</span>{{else}}<span class="muted">{{T "never ran"}}</span>{{end}}{{if not .Enabled}} <span class="badge">{{T "disabled"}}</span>{{end}}</td>
       <td>{{if .Enabled}}{{nextrun .Schedule}}{{else}}—{{end}}</td>
       <td><a href="/jobs/{{.ID}}">{{T "history and restores"}}</a></td>{{end}}
-      {{else}}<td colspan="3" class="muted">{{T "not included:"}} {{T .Issue}}</td>{{end}}
+      {{else}}<td colspan="3" class="muted">{{T "not included:"}} {{T .Issue}}{{if and .WaitsOK ($.Me.Can "agents")}} <form method="post" action="/agents/{{.Agent.ID}}/hvcluster-ok" class="inline" data-confirm="{{T "The agent then gets the cluster's jobs, with the storage access of the cluster's repository"}}"><input type="hidden" name="group" value="{{$.Data.Group.ID}}"><button class="link small">{{T "Confirm as cluster node"}}</button></form>{{end}}</td>{{end}}
     </tr>{{end}}
   </table></div>
   {{else}}<p class="muted">{{T "No agent matches this job yet. Agents that enroll later join automatically."}}</p>{{end}}

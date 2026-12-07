@@ -419,6 +419,15 @@ type Agent struct {
 	// before it counts as missing (#84): 0 the default (15 minutes), -1
 	// never. See Missing.
 	MissingAfter int
+	// OSFamily is GroupWindows, GroupLinux or GroupMacOS as the agent
+	// reported it with its first poll ("" until then): jobs
+	// for several agents go by it, so an agent cannot join the jobs of
+	// another system by reporting another one later (0.71 X1).
+	OSFamily string
+	// HVClusterOK is the Hyper-V failover cluster the agent is trusted as a
+	// node of: a trusted node of the cluster lists it, or a user confirmed
+	// it. Cluster jobs take only trusted nodes (0.71 X1).
+	HVClusterOK string
 }
 
 // Disks decodes the reported disk inventory.
@@ -435,11 +444,11 @@ func (a Agent) Online() bool {
 	return a.LastSeen != nil && time.Since(*a.LastSeen) < 3*time.Minute
 }
 
-const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after`
+const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after, os_family, hv_cluster_ok`
 
 func scanAgent(r pgx.Row, extra ...any) (Agent, error) {
 	var a Agent
-	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter}, extra...)
+	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter, &a.OSFamily, &a.HVClusterOK}, extra...)
 	err := r.Scan(dest...)
 	return a, err
 }
@@ -458,19 +467,33 @@ func (s *Store) AuthenticateAgent(ctx context.Context, uuid, secret string) (Age
 }
 
 func (s *Store) TouchAgent(ctx context.Context, id int64, req api.PollRequest, remote string) error {
+	_, err := s.touchAgent(ctx, id, req, remote)
+	return err
+}
+
+// agentChange is what a poll changed of an agent, for the audit log.
+type agentChange struct {
+	OldOS, OS string
+	// OSFamily is the family pinned at the first report (0.71 X1).
+	OSFamily string
+}
+
+// touchAgent is TouchAgent; it returns the reported facts before and after.
+func (s *Store) touchAgent(ctx context.Context, id int64, req api.PollRequest, remote string) (agentChange, error) {
+	var ch agentChange
 	req.Hostname, req.OS, req.Arch, req.Version = clip(req.Hostname, 255), clip(req.OS, 255), clip(req.Arch, 32), clip(req.Version, 64)
 	if len(req.Disks) > 0 {
 		if _, err := s.db.Exec(ctx, `UPDATE agents SET inventory=$2, inventory_at=now() WHERE id=$1`, id, req.Disks); err != nil {
-			return err
+			return ch, err
 		}
 	}
 	if len(req.Hypervisor) > 0 && len(req.Hypervisor) < 4<<20 {
 		if _, err := s.db.Exec(ctx, `UPDATE agents SET hypervisor=$2, hypervisor_at=now() WHERE id=$1`, id, req.Hypervisor); err != nil {
-			return err
+			return ch, err
 		}
 	}
 	if err := s.saveLeftovers(ctx, id, req.Leftovers); err != nil {
-		return err
+		return ch, err
 	}
 	if len(req.IPs) > 16 {
 		req.IPs = req.IPs[:16]
@@ -482,14 +505,30 @@ func (s *Store) TouchAgent(ctx context.Context, id int64, req api.PollRequest, r
 		req.IPs = []string{}
 	}
 	if _, err := s.db.Exec(ctx, `UPDATE agents SET local_ips=$2, remote_addr=$3 WHERE id=$1`, id, req.IPs, clip(remote, 64)); err != nil {
-		return err
+		return ch, err
 	}
-	_, err := s.db.Exec(ctx, `UPDATE agents SET last_seen_at=now(),
-		hostname=COALESCE(NULLIF($2,''),hostname), os=COALESCE(NULLIF($3,''),os),
-		arch=COALESCE(NULLIF($4,''),arch), version=COALESCE(NULLIF($5,''),version),
-		machine_uuid=COALESCE(NULLIF($6,''),machine_uuid) WHERE id=$1`,
-		id, req.Hostname, req.OS, req.Arch, req.Version, strings.ToLower(clip(req.MachineUUID, 64)))
-	return err
+	// The OS family is pinned at the first report: a later one is stored
+	// as the agent's system, but jobs for several agents keep going by the
+	// first (0.71 X1).
+	err := s.db.QueryRow(ctx, `UPDATE agents a SET last_seen_at=now(),
+		hostname=COALESCE(NULLIF($2,''),a.hostname), os=COALESCE(NULLIF($3,''),a.os),
+		arch=COALESCE(NULLIF($4,''),a.arch), version=COALESCE(NULLIF($5,''),a.version),
+		machine_uuid=COALESCE(NULLIF($6,''),a.machine_uuid),
+		os_family=CASE WHEN a.os_family='' THEN $7 ELSE a.os_family END
+		FROM (SELECT os AS old_os FROM agents WHERE id=$1 FOR UPDATE) o
+		WHERE a.id=$1 RETURNING o.old_os, a.os, a.os_family`,
+		id, req.Hostname, req.OS, req.Arch, req.Version, strings.ToLower(clip(req.MachineUUID, 64)), osFamily(req.OS)).Scan(&ch.OldOS, &ch.OS, &ch.OSFamily)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ch, nil
+	}
+	return ch, err
+}
+
+// reportsOtherOS reports whether the poll changed the reported system to
+// one of another family than the pinned one (the first poll that does).
+func (c agentChange) reportsOtherOS() bool {
+	now := osFamily(c.OS)
+	return now != "" && c.OSFamily != "" && now != c.OSFamily && osFamily(c.OldOS) != now
 }
 
 // setFullDiskAccess stores the Full Disk Access a macOS agent reported and

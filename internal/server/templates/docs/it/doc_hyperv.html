@@ -83,7 +83,8 @@
   <li>la pagina <a href="/agents">Agents</a> contrassegna ogni nodo con <i>cluster NOME</i>;</li>
   <li>il cluster compare nel modulo del job (passo successivo), con il numero dei suoi nodi.</li>
 </ul>
-<p>I nodi aggiunti in seguito al cluster vengono riconosciuti allo stesso modo ed entrano nel job automaticamente appena il loro agente è installato.</p>
+<p id="cluster-trust">Il job del cluster dà a ogni nodo il repository del cluster e il suo accesso allo storage, perciò un nodo vi entra solo come <b>nodo attendibile</b>. Il primo nodo di un cluster attende la vostra conferma: la pagina del job e la dashboard lo mostrano con <i>Conferma come nodo del cluster</i>. Dopo, un nodo che un nodo attendibile elenca tra i nodi del cluster (gli agenti 0.71.0 o più recenti li segnalano) entra da solo; un computer che afferma soltanto di essere un nodo, e che nessun nodo attendibile elenca, attende la vostra conferma. I nodi che erano già in un job del cluster prima della 0.71.0 vi restano.</p>
+<p>I nodi aggiunti in seguito al cluster vengono riconosciuti allo stesso modo ed entrano nel job automaticamente appena il loro agente è installato e un nodo attendibile li elenca.</p>
 <h3>3. Creare il job per il cluster</h3>
 <ol>
   <li>Apri <a href="/jobs">Backup jobs</a> e il modulo <i>New backup job</i>.</li>

@@ -83,7 +83,8 @@
   <li><a href="/agents">Agents</a> sayfası her düğümü <i>cluster ADI</i> ile işaretler;</li>
   <li>küme, düğüm sayısıyla birlikte iş formunda (sonraki adım) görünür.</li>
 </ul>
-<p>Kümeye sonradan eklenen düğümler de aynı şekilde tanınır ve ajanları kurulur kurulmaz işe otomatik katılır.</p>
+<p id="cluster-trust">Küme işi her düğüme kümenin deposunu ve depolama erişimini verir; bu yüzden bir düğüm işe yalnızca <b>güvenilir düğüm</b> olarak katılır. Bir kümenin ilk düğümü onayınızı bekler: işin sayfası ve pano onu <i>Küme düğümü olarak onayla</i> ile gösterir. Bundan sonra, güvenilir bir düğümün kümenin düğümleri arasında saydığı düğüm (0.71.0 ve üstü ajanlar bunları bildirir) kendiliğinden katılır; yalnızca düğüm olduğunu iddia eden ve hiçbir güvenilir düğümün saymadığı bilgisayar onayınızı bekler. 0.71.0 öncesinde bir küme işinde olan düğümler orada kalır.</p>
+<p>Kümeye sonradan eklenen düğümler de aynı şekilde tanınır ve ajanları kurulup güvenilir bir düğüm onları saydığında işe otomatik katılır.</p>
 <h3>3. Küme için işi oluşturun</h3>
 <ol>
   <li><a href="/jobs">Backup jobs</a> sayfasını ve <i>New backup job</i> formunu açın.</li>

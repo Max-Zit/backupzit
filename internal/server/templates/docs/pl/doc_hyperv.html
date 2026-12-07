@@ -83,7 +83,8 @@
   <li>strona <a href="/agents">Agents</a> oznacza każdy węzeł jako <i>cluster NAZWA</i>;</li>
   <li>klaster pojawia się w formularzu zadania (następny krok), z liczbą węzłów.</li>
 </ul>
-<p>Węzły dodane później do klastra są rozpoznawane tak samo i dołączają do zadania automatycznie, gdy tylko zostanie na nich zainstalowany agent.</p>
+<p id="cluster-trust">Zadanie klastra daje każdemu węzłowi repozytorium klastra i jego dostęp do magazynu, dlatego węzeł dołącza do niego tylko jako <b>zaufany węzeł</b>. Pierwszy węzeł klastra czeka na Twoją zgodę: strona zadania i pulpit pokazują go z <i>Potwierdź jako węzeł klastra</i>. Potem węzeł, który zaufany węzeł wymienia wśród węzłów klastra (zgłaszają je agenci 0.71.0 i nowsi), dołącza sam; komputer, który tylko podaje się za węzeł i którego żaden zaufany węzeł nie wymienia, czeka na Twoją zgodę. Węzły, które były w zadaniu klastra już przed 0.71.0, zostają w nim.</p>
+<p>Węzły dodane później do klastra są rozpoznawane tak samo i dołączają do zadania automatycznie, gdy tylko zostanie na nich zainstalowany agent i wymieni je zaufany węzeł.</p>
 <h3>3. Utwórz zadanie dla klastra</h3>
 <ol>
   <li>Otwórz <a href="/jobs">Backup jobs</a> i formularz <i>New backup job</i>.</li>

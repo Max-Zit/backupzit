@@ -83,7 +83,8 @@
   <li>kennzeichnet die Seite <a href="/agents">Agents</a> jeden Knoten mit <i>cluster NAME</i>;</li>
   <li>erscheint der Cluster im Job-Formular (nächster Schritt), mit der Zahl seiner Knoten.</li>
 </ul>
-<p>Später zum Cluster hinzugefügte Knoten werden ebenso erkannt und kommen automatisch zum Job, sobald ihr Agent installiert ist.</p>
+<p id="cluster-trust">Der Job für den Cluster gibt jedem Knoten das Repository des Clusters und dessen Speicherzugang, deshalb kommt ein Knoten nur als <b>vertrauenswürdiger Knoten</b> hinzu. Der erste Knoten eines Clusters wartet auf Ihre Bestätigung: die Seite des Jobs und die Übersicht zeigen ihn mit <i>Als Clusterknoten bestätigen</i>. Danach kommt ein Knoten, den ein vertrauenswürdiger Knoten unter den Knoten des Clusters aufführt (Agenten ab 0.71.0 melden sie), von selbst hinzu; ein Computer, der nur behauptet, ein Knoten zu sein, und den kein vertrauenswürdiger Knoten aufführt, wartet auf Ihre Bestätigung. Knoten, die schon vor 0.71.0 in einem Cluster-Job waren, bleiben darin.</p>
+<p>Später zum Cluster hinzugefügte Knoten werden ebenso erkannt und kommen automatisch zum Job, sobald ihr Agent installiert ist und ein vertrauenswürdiger Knoten sie aufführt.</p>
 <h3>3. Den Job für den Cluster anlegen</h3>
 <ol>
   <li>Öffnen Sie <a href="/jobs">Backup jobs</a> und das Formular <i>New backup job</i>.</li>

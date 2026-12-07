@@ -122,10 +122,12 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	if err := s.store.TouchAgent(r.Context(), a.ID, req, remoteIP(r)); err != nil {
+	ch, err := s.store.touchAgent(r.Context(), a.ID, req, remoteIP(r))
+	if err != nil {
 		writeAPIError(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	s.noteOtherOS(r.Context(), a, ch, remoteIP(r))
 	if len(req.Progress) > 0 {
 		s.live.set(a.ID, req.Progress, s.clock())
 		s.noteCopyStalls(r.Context())
