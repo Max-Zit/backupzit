@@ -11,6 +11,7 @@
 </ul>
 <p>Relax-and-Recover gibi BackupZit de çalışan diski blok blok kopyalamaz: Linux'ta çalışan bir diskin yerleşik anlık görüntüsü yoktur, bu yüzden ham kopya tutarsız olur. Her dosya bütün olarak okunur ve düzen, geri yüklenen diski yeniden önyüklenebilir yapar. Veritabanları yedeklemeden önce dışa aktarılmalı veya kendi araçlarıyla yedeklenmelidir.</p>
 <p>Tek tek dosyalar ve klasörler, sistem yedeğinden de herhangi bir dosya yedeğinden olduğu gibi geri yüklenir (çalıştırma sayfasında <b>Bu yedekten dosyaları geri yükle</b>).</p>
+<p>Aracının kendi yapılandırması (aracının gizli anahtarını içeren <code>/etc/backupzit/agent.json</code>) 0.71 ve daha yeni aracıların aldığı sistem yedeklerinin dışında bırakılır (bkz. <a href="/docs/agents#config-not-in-backups">Aracılar</a>). Bu nedenle böyle bir yedekten tüm sistem bir diske geri yüklendikten sonra geri yüklenen sistemin aracısı kayıtlı değildir: onu yeni bir kodla yeniden kaydedin. Eski yedekler dosyayı hâlâ içerir ve tüm sistemin geri yüklenmesi onu eskisi gibi geri getirir.</p>
 <h3>Henüz desteklenmeyenler</h3>
 <p>Şifreli diskler (LUKS), yazılım RAID'i (mdadm) ve btrfs: iş eksik bir yedek oluşturmak yerine bunları açıkça bildirir. Birden fazla diske yayılmış sistemler yedeklenir, ancak tüm sistemin geri yüklenmesi tek bir disk yeniden oluşturur (komut satırında bu disk <code>--disk</code> ile seçilir); mantıksal bölümler içeren MBR diskleri bütün olarak geri yüklenemez. İşin <b>Hariç tut</b> alanı, komut satırındaki <code>--exclude</code> gibi yolları dışarıda bırakır.</p>
 

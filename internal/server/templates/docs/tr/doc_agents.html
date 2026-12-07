@@ -116,6 +116,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (yalnızca root).</li>
 </ul>
 <p>Dosya aracının gizli bilgisini içerir. Onu okuyabilen herkes o aracı gibi davranabilir; bu nedenle bu izinleri koruyun.</p>
+<p id="config-not-in-backups">0.71 ve daha yeni aracılar bu dosyaları (<code>agent.json</code>, yanına ayrılmış kayıtlar ve bekleyen bir kayıt) dosya ve sistem yedeklerinin dışında bırakır; konsol da bunları eski yedeklerden asla indirmez veya geri yüklemez: geri yükleme bunları dışarıda bırakır ve atlanmış olarak listeler. Dosya veya sistem yedeğinden geri yüklenen bir makine mevcut kaydını korur ya da yeniden kaydedilir. Disk görüntüsü ve VM yedekleri bu dosya dahil tüm diski içerir: geri yükleme rolünü yalnızca makinelerin kendisini emanet edeceğiniz kişilere verin.</p>
 
 <h2>Aracı günlüğü</h2>
 <ul>

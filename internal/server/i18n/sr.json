@@ -1,4 +1,5 @@
 {
+  "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "konfiguracija BackupZit agenta (agent.json, sa tajnom agenta) se nikad ne preuzima niti vraća; poništite izbor",
   "Scheduled backup not started: %s": "Zakazani bekap nije pokrenut: %s",
   "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "Zakazani bekap %s na %s nije mogao da se pokrene (prvi put u %s); razlog je u logu konzole.",
   "Continue": "Nastavi",

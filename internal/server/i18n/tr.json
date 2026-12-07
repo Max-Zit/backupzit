@@ -1,4 +1,5 @@
 {
+  "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "bir BackupZit aracısının yapılandırması (aracının gizli anahtarını içeren agent.json) asla indirilmez veya geri yüklenmez; işaretini kaldırın",
   "Scheduled backup not started: %s": "Zamanlanmış yedek başlatılmadı: %s",
   "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "%s yedeği %s üzerinde başlatılamadı (ilk kez %s); nedeni konsol günlüğündedir.",
   "Continue": "Devam",

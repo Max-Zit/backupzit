@@ -116,6 +116,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (apenas root).</li>
 </ul>
 <p>O arquivo contém o segredo do agente. Quem puder lê-lo pode agir como esse agente, por isso mantenha estas permissões.</p>
+<p id="config-not-in-backups">Os agentes 0.71 e mais recentes deixam estes ficheiros (<code>agent.json</code>, as inscrições postas de lado junto dele e uma inscrição pendente) fora das suas cópias de ficheiros e de sistema, e a consola nunca os transfere nem restaura a partir de cópias mais antigas: um restauro omite-os e indica-os como ignorados. Uma máquina restaurada a partir de uma cópia de ficheiros ou de sistema mantém a inscrição que tem, ou é inscrita de novo. As cópias de imagens de disco e de VM contêm o disco inteiro, incluindo este ficheiro: atribua a função de restauro apenas a pessoas a quem confiaria as próprias máquinas.</p>
 
 <h2>Log do agente</h2>
 <ul>

@@ -2293,6 +2293,13 @@ func TestSystemJobs(t *testing.T) {
 	if _, err := e.store.QueueRestore(ctx, runID, linux.ID, "/tmp/r", []string{"/etc"}, false); err != nil {
 		t.Errorf("file restore from a system backup: %v", err)
 	}
+	// X2: never the agent's configuration of an older backup (an agent
+	// restoring /etc leaves it out itself).
+	for _, p := range []string{"/etc/backupzit/agent.json", "/etc/backupzit/agent.json.replaced-20261201-120000", `C:\ProgramData\backupzit\agent.json`, "/etc/backupzit/pending-enrollment.json"} {
+		if _, err := e.store.QueueRestore(ctx, runID, linux.ID, "/tmp/r", []string{"/etc/hosts", p}, false); err == nil || !strings.Contains(err.Error(), "configuration of a BackupZit agent") {
+			t.Errorf("restore of %s: err = %v", p, err)
+		}
+	}
 
 	jar, _ := cookiejar.New(nil)
 	hc := e.ts.Client()

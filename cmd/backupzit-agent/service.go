@@ -175,6 +175,7 @@ func (p *program) Start(s service.Service) error {
 				}
 				ag := agent.New(cfg, logger, version)
 				ag.LogPath = agent.LogPath(p.cfgPath)
+				ag.ConfigPath = p.cfgPath
 				if p.cfgPath == agent.DefaultConfigPath() {
 					// Known object lock dates survive restarts and updates (#38).
 					backend.RetainCacheFile = agent.RetainCachePath()

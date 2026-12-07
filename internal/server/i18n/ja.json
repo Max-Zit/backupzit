@@ -1,4 +1,5 @@
 {
+  "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "BackupZit エージェントの構成 (エージェントのシークレットを含む agent.json) はダウンロードも復元もされません。チェックを外してください",
   "Scheduled backup not started: %s": "スケジュールされたバックアップが開始されませんでした: %s",
   "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "%s（%s）のスケジュールされたバックアップを開始できませんでした（最初は %s）。理由はコンソールのログにあります。",
   "Continue": "続行",

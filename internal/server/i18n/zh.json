@@ -1,4 +1,5 @@
 {
+  "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "BackupZit 代理的配置（含代理密钥的 agent.json）永远不会被下载或还原；请取消勾选",
   "Scheduled backup not started: %s": "计划备份未启动：%s",
   "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "%s（%s 上）的计划备份无法启动（首次在 %s）；原因见控制台日志。",
   "Continue": "继续",

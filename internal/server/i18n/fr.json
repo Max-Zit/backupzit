@@ -1,4 +1,5 @@
 {
+  "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "la configuration d'un agent BackupZit (agent.json, avec le secret de l'agent) n'est jamais téléchargée ni restaurée ; décochez-la",
   "Scheduled backup not started: %s": "Sauvegarde planifiée non démarrée : %s",
   "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "La sauvegarde planifiée de %s sur %s n’a pas pu démarrer (la première fois à %s) ; le journal de la console en donne la raison.",
   "Continue": "Continuer",

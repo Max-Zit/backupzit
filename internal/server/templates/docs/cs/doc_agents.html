@@ -116,6 +116,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (jen root).</li>
 </ul>
 <p>Soubor obsahuje tajný údaj agenta. Kdo ho může číst, může vystupovat jako tento agent, proto tato oprávnění zachovejte.</p>
+<p id="config-not-in-backups">Agenti 0.71 a novější tyto soubory (<code>agent.json</code>, odložené registrace vedle něj a čekající registraci) vynechávají ze svých záloh souborů a systému a konzole je ze starších záloh nikdy nestahuje ani neobnovuje: obnova je vynechá a uvede je jako přeskočené. Počítač obnovený ze zálohy souborů nebo systému si ponechá registraci, kterou má, nebo se zaregistruje znovu. Zálohy obrazů disků a VM obsahují celý disk včetně tohoto souboru: roli pro obnovu dávejte jen lidem, kterým byste svěřili samotné počítače.</p>
 
 <h2>Protokol agenta</h2>
 <ul>
