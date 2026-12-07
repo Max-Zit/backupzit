@@ -28,6 +28,9 @@ func RepositoryDirs(ctx context.Context, be Backend) ([]string, error) {
 			return nil, err
 		}
 		for _, d := range list {
+			if !validEntry(d) {
+				continue // S6: a folder name is used in later deletes
+			}
 			if _, err := be.Size(ctx, d+"/config"); err == nil {
 				dirs = append(dirs, d)
 			} else if !errors.Is(err, ErrNotFound) {
@@ -121,7 +124,9 @@ func (s *S3) ListDirs(ctx context.Context, dir string) ([]string, error) {
 		if obj.Err != nil {
 			return nil, fmt.Errorf("s3 list %s: %w", dir, withClockHint(obj.Err))
 		}
-		add(obj.Key[len(prefix):])
+		if strings.HasPrefix(obj.Key, prefix) { // a storage may answer with other keys
+			add(obj.Key[len(prefix):])
+		}
 	}
 	return out, nil
 }

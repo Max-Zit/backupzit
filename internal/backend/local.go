@@ -322,7 +322,7 @@ func (l *Local) List(_ context.Context, dir string) ([]string, error) {
 		out = append(out, filepath.ToSlash(rel))
 		return nil
 	})
-	return out, err
+	return validNames(out), err
 }
 
 func (l *Local) Remove(_ context.Context, name string) error {

@@ -190,6 +190,9 @@ func (s *SMB) List(_ context.Context, dir string) (out []string, err error) {
 			return err
 		}
 		for _, e := range entries {
+			if !validEntry(e.Name()) {
+				continue // neither walked nor listed (S6)
+			}
 			child := path.Join(rel, e.Name())
 			if e.IsDir() {
 				if err := walk(child); err != nil {
@@ -203,7 +206,8 @@ func (s *SMB) List(_ context.Context, dir string) (out []string, err error) {
 		}
 		return nil
 	}
-	return out, walk(dir)
+	err = walk(dir)
+	return validNames(out), err
 }
 
 func (s *SMB) Remove(_ context.Context, name string) error {

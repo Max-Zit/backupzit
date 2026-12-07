@@ -334,7 +334,7 @@ func (s *S3) List(ctx context.Context, dir string) ([]string, error) {
 			}
 		}
 		sort.Strings(out)
-		return out, nil
+		return validNames(out), nil
 	}
 	err := retryS3(ctx, "list "+dir, func() error {
 		out = out[:0]
@@ -342,14 +342,16 @@ func (s *S3) List(ctx context.Context, dir string) ([]string, error) {
 			if obj.Err != nil {
 				return obj.Err
 			}
-			out = append(out, trim(obj.Key))
+			if strings.HasPrefix(obj.Key, prefix) { // a storage may answer with other keys
+				out = append(out, trim(obj.Key))
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("s3 list %s: %w", dir, withClockHint(err))
 	}
-	return out, nil
+	return validNames(out), nil
 }
 
 // Remove deletes an object. On buckets with Object Lock this only adds a

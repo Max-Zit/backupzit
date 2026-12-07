@@ -146,3 +146,37 @@ func Open(ctx context.Context, location string, opts Options) (Backend, error) {
 		return OpenLocal(location)
 	}
 }
+
+// validName reports whether a name a storage listed is a plain relative
+// object name: no empty parts, no "." or "..", no backslash or NUL and not
+// absolute. Listings are filtered with it (S6): a storage (or whoever
+// controls it) could otherwise list a name like "data/../../other" that
+// makes a later delete reach outside the repository.
+func validName(name string) bool {
+	if name == "" || strings.ContainsAny(name, "\\\x00") {
+		return false
+	}
+	for _, p := range strings.Split(name, "/") {
+		if p == "" || p == "." || p == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+// validEntry reports whether one name of a folder listing (SFTP, SMB) is
+// a plain file or folder name; other entries are skipped, not walked.
+func validEntry(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\\\x00")
+}
+
+// validNames keeps the names that pass validName.
+func validNames(names []string) []string {
+	out := names[:0]
+	for _, n := range names {
+		if validName(n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
