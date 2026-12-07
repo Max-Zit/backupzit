@@ -41,6 +41,9 @@ func (a *Agent) targetTest(ctx context.Context, run api.Run) api.RunResult {
 	if c.RetentionErr != nil {
 		d.RetentionError = c.RetentionErr.Error()
 	}
+	if c.VersioningErr != nil {
+		d.VersioningError = c.VersioningErr.Error()
+	}
 	details, _ := json.Marshal(d)
 	return api.RunResult{Status: api.StatusSuccess, Message: c.Summary(), Details: details}
 }

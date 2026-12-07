@@ -1,4 +1,5 @@
 {
+  "Warning: the key cannot read whether the bucket keeps old versions (%v). On a versioned bucket (Backblaze B2 always keeps versions) deleted backups then only get hidden and keep their space. Give the key the right to read the bucket settings (s3:GetBucketVersioning).": "Attention : la clé ne peut pas lire si le bucket conserve les anciennes versions (%v). Sur un bucket versionné (Backblaze B2 conserve toujours les versions), les sauvegardes supprimées sont alors seulement masquées et occupent toujours de la place. Donnez à la clé le droit de lire les paramètres du bucket (s3:GetBucketVersioning).",
   "Scheduled backup not started: %s": "Sauvegarde planifiée non démarrée : %s",
   "The scheduled backup of %s on %s could not be started (first at %s); the console log has the reason.": "La sauvegarde planifiée de %s sur %s n’a pas pu démarrer (la première fois à %s) ; le journal de la console en donne la raison.",
   "Continue": "Continuer",

@@ -24,6 +24,10 @@ type ConnCheck struct {
 	RetentionMode    string
 	RetentionDays    int
 	RetentionErr     error
+	// VersioningErr: whether the S3 bucket keeps versions could not be
+	// read (the key may not read the bucket's settings), so deletes there
+	// may only hide data behind delete markers (#130).
+	VersioningErr error
 }
 
 // Summary words a passed test for people (English; the console translates
@@ -91,5 +95,25 @@ func CheckConnection(ctx context.Context, be Backend, location string, lockDays 
 	if rerr := be.Remove(ctx, name); err == nil && rerr != nil {
 		err = fmt.Errorf("remove the test file: %w", rerr)
 	}
+	if err == nil {
+		if s := s3Of(be); s != nil {
+			_, res.VersioningErr = s.VersioningCheck(ctx)
+		}
+	}
 	return res, err
+}
+
+// s3Of is the S3 bucket b is or wraps, nil for other storage.
+func s3Of(b Backend) *S3 {
+	for b != nil {
+		if s, is := b.(*S3); is {
+			return s
+		}
+		w, is := b.(interface{ Unwrap() Backend })
+		if !is {
+			return nil
+		}
+		b = w.Unwrap()
+	}
+	return nil
 }

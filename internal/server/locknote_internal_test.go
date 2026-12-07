@@ -21,6 +21,8 @@ func TestLockNote(t *testing.T) {
 		{lockNote{checked: true, mode: "GOVERNANCE", days: 30, lockDays: 30}, "no default Object Lock retention in compliance mode"},
 		{lockNote{checked: true, mode: "COMPLIANCE", days: 7, lockDays: 30}, "(7 days) is shorter than the immutability period of the target (30 days)"},
 		{lockNote{checked: true, err: errors.New("AccessDenied"), lockDays: 30}, "could not be checked (AccessDenied)"},
+		// #130: the key may not read whether the bucket keeps versions.
+		{lockNote{versioningErr: errors.New("AccessDenied")}, "s3:GetBucketVersioning"},
 	} {
 		got := c.n.text(l)
 		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
