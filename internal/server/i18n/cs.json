@@ -2598,5 +2598,6 @@
   "— the user cannot sign in; open sessions end immediately": "— uživatel se nemůže přihlásit; otevřené relace okamžitě končí",
   "— vCenter": "— vCenter",
   "needed only when you add or change commands or boot test checks": "nutné jen při přidání nebo změně příkazů či kontrol testu spuštění",
-  "Only administrators can see the output of the commands.": "Výstup příkazů mohou vidět jen administrátoři."
+  "Only administrators can see the output of the commands.": "Výstup příkazů mohou vidět jen administrátoři.",
+  "a console backup is running already; try again when it has finished": "záloha konzole už běží; zkuste to znovu, až skončí"
 }

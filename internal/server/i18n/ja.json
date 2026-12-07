@@ -2598,5 +2598,6 @@
   "— the user cannot sign in; open sessions end immediately": "— このユーザーはサインインできません。開いているセッションはすぐに終了します",
   "— vCenter": "— vCenter",
   "needed only when you add or change commands or boot test checks": "コマンドまたはブート テストのチェックを追加・変更するときだけ必要",
-  "Only administrators can see the output of the commands.": "コマンドの出力は管理者だけが表示できます。"
+  "Only administrators can see the output of the commands.": "コマンドの出力は管理者だけが表示できます。",
+  "a console backup is running already; try again when it has finished": "コンソールのバックアップがすでに実行中です。終了してからもう一度お試しください"
 }

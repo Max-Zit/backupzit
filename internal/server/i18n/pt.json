@@ -2598,5 +2598,6 @@
   "— the user cannot sign in; open sessions end immediately": "— o usuário não pode fazer login; sessões abertas terminam imediatamente",
   "— vCenter": "— vCenter",
   "needed only when you add or change commands or boot test checks": "necessário só ao adicionar ou alterar comandos ou verificações do teste de arranque",
-  "Only administrators can see the output of the commands.": "Só os administradores podem ver a saída dos comandos."
+  "Only administrators can see the output of the commands.": "Só os administradores podem ver a saída dos comandos.",
+  "a console backup is running already; try again when it has finished": "já está a decorrer um backup da consola; tente de novo quando terminar"
 }

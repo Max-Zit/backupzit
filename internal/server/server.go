@@ -51,6 +51,9 @@ type Server struct {
 	// identity (B3).
 	pending     *pendingStore
 	pendingOnce sync.Once
+	// consoleBackupMu: one console backup at a time (the daily one and
+	// Backup now share the staging folder, S13).
+	consoleBackupMu sync.Mutex
 	// ldapTokens caches the directory checks of API tokens (B8).
 	ldapTokens ldapTokenCache
 	seen       seenURL // the address users open the console with (ConsoleURL)

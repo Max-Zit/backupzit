@@ -2598,5 +2598,6 @@
   "— the user cannot sign in; open sessions end immediately": "— пользователь не может войти; открытые сеансы сразу завершаются",
   "— vCenter": "— vCenter",
   "needed only when you add or change commands or boot test checks": "нужно только при добавлении или изменении команд или проверок загрузочного теста",
-  "Only administrators can see the output of the commands.": "Вывод команд могут видеть только администраторы."
+  "Only administrators can see the output of the commands.": "Вывод команд могут видеть только администраторы.",
+  "a console backup is running already; try again when it has finished": "резервное копирование консоли уже выполняется; повторите попытку, когда оно завершится"
 }

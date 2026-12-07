@@ -2598,5 +2598,6 @@
   "— the user cannot sign in; open sessions end immediately": "— 该用户无法登录；已打开的会话会立即结束",
   "— vCenter": "— vCenter",
   "needed only when you add or change commands or boot test checks": "仅在添加或更改命令或启动测试检查时需要",
-  "Only administrators can see the output of the commands.": "只有管理员可以查看命令的输出。"
+  "Only administrators can see the output of the commands.": "只有管理员可以查看命令的输出。",
+  "a console backup is running already; try again when it has finished": "控制台备份已在运行；请在其完成后重试"
 }

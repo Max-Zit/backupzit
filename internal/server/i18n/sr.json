@@ -2598,5 +2598,6 @@
   "— the user cannot sign in; open sessions end immediately": "— korisnik ne može da se prijavi; otvorene sesije se odmah završavaju",
   "— vCenter": "— vCenter",
   "needed only when you add or change commands or boot test checks": "potrebno samo kada dodajete ili menjate komande ili provere testa pokretanja",
-  "Only administrators can see the output of the commands.": "Izlaz komandi mogu da vide samo administratori."
+  "Only administrators can see the output of the commands.": "Izlaz komandi mogu da vide samo administratori.",
+  "a console backup is running already; try again when it has finished": "bekap konzole je već u toku; pokušajte ponovo kada se završi"
 }
