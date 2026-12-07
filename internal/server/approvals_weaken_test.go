@@ -59,17 +59,17 @@ func TestFourEyesWeakenedJob(t *testing.T) {
 	// Weakening: by hand only, b removed, an exclude, shorter retention;
 	// the new name is saved now.
 	if loc := edit(admin, url.Values{"name": {"documents"}, "paths": {a + "\n" + filepath.Join(a, "x")}, "excludes": {"*.tmp"}, "keep_last": {"2"},
-		"sched_kind": {"manual"}}); !strings.Contains(loc, "msg=Waiting") {
+		"sched_kind": {"manual"}, "max_hours": {"1"}, "limit_mbps": {"3"}}); !strings.Contains(loc, "msg=Waiting") {
 		t.Fatalf("weakening edit not held: %s", loc)
 	}
 	j, _ := e.store.GetJob(ctx, jobID)
-	if j.Name != "documents" || len(j.Paths) != 3 || len(j.Excludes) != 0 || j.Retention.KeepLast != 5 || !strings.Contains(j.Schedule, "22:00") {
+	if j.Name != "documents" || len(j.Paths) != 3 || len(j.Excludes) != 0 || j.Retention.KeepLast != 5 || !strings.Contains(j.Schedule, "22:00") || j.Options.MaxHours != 0 || j.Options.LimitMBps != 0 {
 		t.Fatalf("held settings changed before approval: %+v", j)
 	}
 	admin2 := newClient(t, e)
 	admin2.login("admin2", "correct-horse-9")
 	_, _, page := admin2.do("GET", "/approvals", nil)
-	for _, want := range []string{"Change backup job so that it protects less", "Runs only when started by hand from now on", "No longer backed up: " + b, "Excluded from now on: *.tmp", "Shorter retention:"} {
+	for _, want := range []string{"Change backup job so that it protects less", "Runs only when started by hand from now on", "No longer backed up: " + b, "Excluded from now on: *.tmp", "Shorter retention:", "Time limit of a run from now on: 1 h", "Uploads limited to 3 MB/s from now on"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("approvals page lacks %q", want)
 		}
@@ -80,7 +80,7 @@ func TestFourEyesWeakenedJob(t *testing.T) {
 		t.Fatalf("approve: %s", loc)
 	}
 	j, _ = e.store.GetJob(ctx, jobID)
-	if len(j.Paths) != 2 || len(j.Excludes) != 1 || j.Retention.KeepLast != 2 || strings.Contains(j.Schedule, "daily") {
+	if len(j.Paths) != 2 || len(j.Excludes) != 1 || j.Retention.KeepLast != 2 || strings.Contains(j.Schedule, "daily") || j.Options.MaxHours != 1 || j.Options.LimitMBps != 3 {
 		t.Fatalf("approved change not carried out: %+v", j)
 	}
 

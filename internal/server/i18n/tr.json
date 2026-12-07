@@ -2599,5 +2599,7 @@
   "— vCenter": "— vCenter",
   "needed only when you add or change commands or boot test checks": "yalnızca komut veya önyükleme testi denetimi eklerken ya da değiştirirken gerekli",
   "Only administrators can see the output of the commands.": "Komutların çıktısını yalnızca yöneticiler görebilir.",
-  "a console backup is running already; try again when it has finished": "bir konsol yedeği zaten çalışıyor; bittiğinde yeniden deneyin"
+  "a console backup is running already; try again when it has finished": "bir konsol yedeği zaten çalışıyor; bittiğinde yeniden deneyin",
+  "Time limit of a run from now on: %s h": "Bundan sonra bir çalıştırmanın süre sınırı: %s sa",
+  "Uploads limited to %s MB/s from now on": "Yüklemeler bundan sonra %s MB/sn ile sınırlı"
 }

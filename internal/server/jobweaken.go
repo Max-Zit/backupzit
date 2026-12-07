@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/max-zit/backupzit/internal/imaging"
@@ -36,7 +37,50 @@ type protectSet struct {
 	ExcludeDisks []string `json:"exclude_disks,omitempty"`
 	// ImageDisk: the disk of an image job for one disk (#113).
 	ImageDisk *jobDiskChoice `json:"image_disk,omitempty"`
+	// MaxHours and Limit: a run stopped sooner, or uploading slower, backs
+	// up less (S23).
+	MaxHours int         `json:"max_hours,omitempty"`
+	Limit    *speedLimit `json:"limit,omitempty"`
 }
+
+// speedLimit is the upload speed limit of a job: MB/s, only between the
+// hours From and To (To 0: midnight) unless they are the same.
+type speedLimit struct {
+	MBps int `json:"mbps"`
+	From int `json:"from,omitempty"`
+	To   int `json:"to,omitempty"`
+}
+
+func speedLimitOf(o JobOptions) *speedLimit {
+	if o.LimitMBps <= 0 {
+		return nil
+	}
+	return &speedLimit{MBps: o.LimitMBps, From: o.LimitFrom, To: o.LimitTo}
+}
+
+// hours is how many hours of the day the limit applies.
+func (l speedLimit) hours() int {
+	if l.From == l.To {
+		return 24
+	}
+	return (l.To - l.From + 24) % 24
+}
+
+// slows tells whether l limits uploads more than old: a limit where there
+// was none, a lower one, or one over more hours of the day.
+func (l *speedLimit) slows(old *speedLimit) bool {
+	switch {
+	case l == nil:
+		return false
+	case old == nil:
+		return true
+	}
+	return l.MBps < old.MBps || l.hours() > old.hours()
+}
+
+// shortensRuns tells whether a time limit of a run (hours, 0 none) of cur
+// stops runs sooner than old.
+func shortensRuns(old, cur int) bool { return cur > 0 && (old <= 0 || cur < old) }
 
 // jobDiskChoice is the disk of an image job for one disk: its key and the
 // numbers of the disk and partitions when it was chosen.
@@ -64,7 +108,8 @@ func sameDiskChoice(a, b *jobDiskChoice) bool {
 
 func protectOf(j Job) protectSet {
 	return protectSet{Schedule: j.Schedule, Paths: nonNilStrings(j.Paths), Excludes: nonNilStrings(j.Excludes), Retention: j.Retention,
-		ImageExclude: j.Options.ImageExclude, ExcludeDisks: j.Options.ExcludeDisks, ImageDisk: diskChoiceOf(j)}
+		ImageExclude: j.Options.ImageExclude, ExcludeDisks: j.Options.ExcludeDisks, ImageDisk: diskChoiceOf(j),
+		MaxHours: j.Options.MaxHours, Limit: speedLimitOf(j.Options)}
 }
 
 func nonNilStrings(s []string) []string {
@@ -202,6 +247,18 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 		}
 		reasons = append(reasons, weakenReason{Format: "Backs up another disk or other partitions from now on: %s", Value: v})
 	}
+	if shortensRuns(old.MaxHours, cur.MaxHours) {
+		held = append(held, "max_hours")
+		reasons = append(reasons, weakenReason{Format: "Time limit of a run from now on: %s h", Value: strconv.Itoa(cur.MaxHours)})
+	}
+	if cur.Limit.slows(old.Limit) {
+		held = append(held, "limit")
+		v := strconv.Itoa(cur.Limit.MBps)
+		if cur.Limit.From != cur.Limit.To {
+			v += fmt.Sprintf(" (%02d:00–%02d:00)", cur.Limit.From, cur.Limit.To)
+		}
+		reasons = append(reasons, weakenReason{Format: "Uploads limited to %s MB/s from now on", Value: v})
+	}
 	return held, reasons
 }
 
@@ -230,6 +287,10 @@ func holdWeakened(old Job, cur *Job) (jobChange, bool) {
 			cur.Options.ExcludeDisks = old.Options.ExcludeDisks
 		case "image_disk":
 			cur.Options.ImageDiskKey, cur.ImageDisk, cur.ImagePartitions = old.Options.ImageDiskKey, old.ImageDisk, old.ImagePartitions
+		case "max_hours":
+			cur.Options.MaxHours = old.Options.MaxHours
+		case "limit":
+			cur.Options.LimitMBps, cur.Options.LimitFrom, cur.Options.LimitTo = old.Options.LimitMBps, old.Options.LimitFrom, old.Options.LimitTo
 		}
 	}
 	return jobChange{Held: held, Before: before, After: after, Reasons: reasons}, true
@@ -272,6 +333,15 @@ func (s *Store) applyJobChange(ctx context.Context, id int64, c jobChange) error
 				k, n := a.Key, a.Number
 				j.Options.ImageDiskKey, j.ImageDisk, j.ImagePartitions = &k, &n, a.Parts
 			}
+		case "max_hours":
+			same = cur.MaxHours == c.Before.MaxHours
+			j.Options.MaxHours = c.After.MaxHours
+		case "limit":
+			same = sameLimit(cur.Limit, c.Before.Limit)
+			j.Options.LimitMBps, j.Options.LimitFrom, j.Options.LimitTo = 0, 0, 0
+			if a := c.After.Limit; a != nil {
+				j.Options.LimitMBps, j.Options.LimitFrom, j.Options.LimitTo = a.MBps, a.From, a.To
+			}
 		default:
 			return errors.New("unknown setting " + f)
 		}
@@ -282,9 +352,17 @@ func (s *Store) applyJobChange(ctx context.Context, id int64, c jobChange) error
 	return s.UpdateJob(ctx, j)
 }
 
+func sameLimit(a, b *speedLimit) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
 // groupProtect are the protection settings of a job for several agents.
 func groupProtect(g JobGroup) protectSet {
-	return protectSet{Schedule: g.Schedule, Paths: nonNilStrings(g.Paths), Excludes: nonNilStrings(g.Excludes), Retention: g.Retention}
+	return protectSet{Schedule: g.Schedule, Paths: nonNilStrings(g.Paths), Excludes: nonNilStrings(g.Excludes), Retention: g.Retention,
+		MaxHours: g.Options.MaxHours, Limit: speedLimitOf(g.Options)}
 }
 
 // groupUpdate is the payload of a group.update request (0.62; before, the

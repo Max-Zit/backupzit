@@ -2599,5 +2599,7 @@
   "— vCenter": "— vCenter",
   "needed only when you add or change commands or boot test checks": "solo necesario al añadir o cambiar comandos o comprobaciones de la prueba de arranque",
   "Only administrators can see the output of the commands.": "Solo los administradores pueden ver la salida de los comandos.",
-  "a console backup is running already; try again when it has finished": "ya hay una copia de la consola en curso; vuelva a intentarlo cuando termine"
+  "a console backup is running already; try again when it has finished": "ya hay una copia de la consola en curso; vuelva a intentarlo cuando termine",
+  "Time limit of a run from now on: %s h": "Límite de tiempo de una ejecución a partir de ahora: %s h",
+  "Uploads limited to %s MB/s from now on": "Subidas limitadas a %s MB/s a partir de ahora"
 }

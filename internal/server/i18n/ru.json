@@ -2599,5 +2599,7 @@
   "— vCenter": "— vCenter",
   "needed only when you add or change commands or boot test checks": "нужно только при добавлении или изменении команд или проверок загрузочного теста",
   "Only administrators can see the output of the commands.": "Вывод команд могут видеть только администраторы.",
-  "a console backup is running already; try again when it has finished": "резервное копирование консоли уже выполняется; повторите попытку, когда оно завершится"
+  "a console backup is running already; try again when it has finished": "резервное копирование консоли уже выполняется; повторите попытку, когда оно завершится",
+  "Time limit of a run from now on: %s h": "Ограничение времени запуска отныне: %s ч",
+  "Uploads limited to %s MB/s from now on": "Отправка отныне ограничена %s МБ/с"
 }

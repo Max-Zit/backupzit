@@ -2599,5 +2599,7 @@
   "— vCenter": "— vCenter",
   "needed only when you add or change commands or boot test checks": "仅在添加或更改命令或启动测试检查时需要",
   "Only administrators can see the output of the commands.": "只有管理员可以查看命令的输出。",
-  "a console backup is running already; try again when it has finished": "控制台备份已在运行；请在其完成后重试"
+  "a console backup is running already; try again when it has finished": "控制台备份已在运行；请在其完成后重试",
+  "Time limit of a run from now on: %s h": "今后每次运行的时间限制：%s 小时",
+  "Uploads limited to %s MB/s from now on": "今后上传限速为 %s MB/s"
 }

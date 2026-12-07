@@ -2599,5 +2599,7 @@
   "— vCenter": "— vCenter",
   "needed only when you add or change commands or boot test checks": "コマンドまたはブート テストのチェックを追加・変更するときだけ必要",
   "Only administrators can see the output of the commands.": "コマンドの出力は管理者だけが表示できます。",
-  "a console backup is running already; try again when it has finished": "コンソールのバックアップがすでに実行中です。終了してからもう一度お試しください"
+  "a console backup is running already; try again when it has finished": "コンソールのバックアップがすでに実行中です。終了してからもう一度お試しください",
+  "Time limit of a run from now on: %s h": "今後の実行の時間制限: %s 時間",
+  "Uploads limited to %s MB/s from now on": "今後のアップロードは %s MB/s に制限"
 }
