@@ -888,6 +888,10 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, _ string) 
 
 // ---- dashboard
 
+// dashboardQueries is how many parts of the dashboard read the database at
+// the same time.
+const dashboardQueries = 3
+
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user string) {
 	// Attention, protection and RPO each read the jobs' coverage: once.
 	ctx := withCoverageCache(r.Context())
@@ -904,10 +908,18 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user st
 		rpo            *RPOSummary
 		sumErr, runErr error
 	)
+	// The coverage runs its three queries at once; it is read first, so the
+	// parts that use it find it ready. Then at most dashboardQueries parts
+	// run at once: the console's connection pool on a small appliance holds
+	// four, and agent polls must not wait behind one page.
+	_, _ = s.store.jobCoverage(ctx)
+	slots := make(chan struct{}, dashboardQueries)
 	spawn := func(fn func()) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
 			fn()
 		}()
 	}
