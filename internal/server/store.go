@@ -517,8 +517,9 @@ type agentChange struct {
 func (s *Store) touchAgent(ctx context.Context, id int64, req api.PollRequest, remote string) (agentChange, error) {
 	var ch agentChange
 	req.Hostname, req.OS, req.Arch, req.Version = clipAgentNames(req.Hostname, req.OS, req.Arch, req.Version)
-	if len(req.Disks) > 0 {
-		if _, err := s.db.Exec(ctx, `UPDATE agents SET inventory=$2, inventory_at=now() WHERE id=$1`, id, req.Disks); err != nil {
+	// The disk list is written when it changed, and only of a sane size (S26).
+	if len(req.Disks) > 0 && len(req.Disks) <= maxDiskInventory {
+		if _, err := s.db.Exec(ctx, `UPDATE agents SET inventory=$2, inventory_at=now() WHERE id=$1 AND inventory IS DISTINCT FROM $2::jsonb`, id, req.Disks); err != nil {
 			return ch, err
 		}
 	}
@@ -1221,6 +1222,7 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 		// A data check of immutable storage: backups missing there fail it (#99).
 		s.compareCheckedSnapshots(ctx, agentID, runID, &res)
 	}
+	capResult(&res)
 	if res.Errors == nil {
 		res.Errors = []string{}
 	}
