@@ -212,7 +212,7 @@ func (s *Server) deleteEmptyRepo(ctx context.Context, t Target, url string) (det
 	}
 	// Old versions of what was deleted before (#130): freed with it.
 	if st, err := backend.FreeHiddenOf(ctx, be, true); err == nil && st.Removed > 0 {
-		detail += fmt.Sprintf("; %d hidden old versions freed (%s)", st.Removed, humanBytes(uint64(st.Freed)))
+		detail += fmt.Sprintf("; %d hidden old versions freed (%s)", st.Removed, humanBytes(uint64(max(st.Freed, 0))))
 	}
 	return detail, true
 }
