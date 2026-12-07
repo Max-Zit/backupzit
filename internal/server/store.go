@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -356,7 +357,7 @@ func (s *Store) EnrollAgent(ctx context.Context, req api.EnrollRequest) (api.Enr
 	if strings.TrimSpace(req.Hostname) == "" {
 		return api.EnrollResponse{}, errors.New("hostname is required")
 	}
-	req.Hostname, req.OS, req.Arch, req.Version = clip(req.Hostname, 255), clip(req.OS, 255), clip(req.Arch, 32), clip(req.Version, 64)
+	req.Hostname, req.OS, req.Arch, req.Version = clipAgentNames(req.Hostname, req.OS, req.Arch, req.Version)
 	resp := api.EnrollResponse{AgentUUID: newUUID(), Secret: randomToken(32)}
 	_, err = s.db.Exec(ctx, `INSERT INTO agents(uuid, secret_hash, hostname, repo_dir, os, arch, version, last_seen_at, recovery)
 		VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8)`,
@@ -370,6 +371,29 @@ func clip(s string, n int) string {
 		return strings.ToValidUTF8(s[:n], "")
 	}
 	return s
+}
+
+// clipName bounds a name an agent reports (host name, system, version)
+// and drops its control characters: a CR or LF in it would start a forged
+// line in the syslog copy of the audit log and in other logs (0.71 S27).
+func clipName(s string, n int) string {
+	return clip(mapControl(s, -1), n)
+}
+
+// mapControl replaces the control characters of s (also the Unicode line
+// and paragraph separators) with to, or drops them when to is -1.
+func mapControl(s string, to rune) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == ' ' || r == ' ' {
+			return to
+		}
+		return r
+	}, s)
+}
+
+// clipAgentNames applies clipName to the names in an agent's report.
+func clipAgentNames(host, os, arch, version string) (string, string, string, string) {
+	return clipName(host, 255), clipName(os, 255), clipName(arch, 32), clipName(version, 64)
 }
 
 func newUUID() string {
@@ -481,7 +505,7 @@ type agentChange struct {
 // touchAgent is TouchAgent; it returns the reported facts before and after.
 func (s *Store) touchAgent(ctx context.Context, id int64, req api.PollRequest, remote string) (agentChange, error) {
 	var ch agentChange
-	req.Hostname, req.OS, req.Arch, req.Version = clip(req.Hostname, 255), clip(req.OS, 255), clip(req.Arch, 32), clip(req.Version, 64)
+	req.Hostname, req.OS, req.Arch, req.Version = clipAgentNames(req.Hostname, req.OS, req.Arch, req.Version)
 	if len(req.Disks) > 0 {
 		if _, err := s.db.Exec(ctx, `UPDATE agents SET inventory=$2, inventory_at=now() WHERE id=$1`, id, req.Disks); err != nil {
 			return ch, err
@@ -499,7 +523,7 @@ func (s *Store) touchAgent(ctx context.Context, id int64, req api.PollRequest, r
 		req.IPs = req.IPs[:16]
 	}
 	for i := range req.IPs {
-		req.IPs[i] = clip(req.IPs[i], 64)
+		req.IPs[i] = clipName(req.IPs[i], 64)
 	}
 	if req.IPs == nil {
 		req.IPs = []string{}

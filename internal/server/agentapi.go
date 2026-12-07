@@ -99,7 +99,7 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	req.Hostname, req.OS, req.Arch, req.Version = clip(req.Hostname, 255), clip(req.OS, 255), clip(req.Arch, 32), clip(req.Version, 64)
+	req.Hostname, req.OS, req.Arch, req.Version = clipAgentNames(req.Hostname, req.OS, req.Arch, req.Version)
 	resp, err := s.store.EnrollAgent(r.Context(), req)
 	if err != nil {
 		writeAPIError(w, http.StatusForbidden, err.Error())
@@ -122,6 +122,8 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
+	// Without control characters before anything logs them (S27).
+	req.Hostname, req.OS, req.Arch, req.Version = clipAgentNames(req.Hostname, req.OS, req.Arch, req.Version)
 	ch, err := s.store.touchAgent(r.Context(), a.ID, req, remoteIP(r))
 	if err != nil {
 		writeAPIError(w, http.StatusInternalServerError, "database error")
