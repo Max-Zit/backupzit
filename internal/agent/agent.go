@@ -273,7 +273,7 @@ type Agent struct {
 	// LogPath is the agent's log file, sent to the console on request.
 	LogPath string
 	// ConfigPath is the agent's configuration file (empty: the default
-	// one); its files are left out of file and system backups (X2).
+	// one); its files are left out of file backups (X2).
 	ConfigPath string
 	// cancels stops a running run when the console cancels it.
 	cancels map[int64]context.CancelFunc

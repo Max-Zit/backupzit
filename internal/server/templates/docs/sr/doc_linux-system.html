@@ -11,7 +11,7 @@
 </ul>
 <p>Kao i Relax-and-Recover, BackupZit ne kopira disk koji radi blok po blok: Linux nema ugrađen snimak diska koji radi, pa bi sirova kopija bila nekonzistentna. Svaki fajl se čita ceo, a raspored čini da se vraćeni disk ponovo pokreće. Za baze podataka napravite dump pre bekapa ili ih čuvajte njihovim alatima.</p>
 <p>Pojedinačni fajlovi i folderi se iz bekapa sistema vraćaju kao iz bilo kog bekapa fajlova (<b>Vrati fajlove iz ovog bekapa</b> na stranici pokretanja).</p>
-<p>Sopstvena konfiguracija agenta (<code>/etc/backupzit/agent.json</code>, sa tajnom agenta) izostavlja se iz sistemskih bekapa koje prave agenti 0.71 i noviji (vidi <a href="/docs/agents#config-not-in-backups">Agenti</a>). Posle vraćanja celog sistema iz takvog bekapa na disk agent vraćenog sistema zato nije registrovan: registrujte ga ponovo novim kodom. Stariji bekapi i dalje sadrže fajl, a vraćanje celog sistema ga vraća kao i ranije.</p>
+<p>Konfiguracija samog agenta (<code>/etc/backupzit/agent.json</code>, sa tajnom agenta) ostaje u sistemskim backupima, pa se posle vraćanja celog sistema agent vraća kao isti, registrovan. Konzola taj fajl nikad ne daje iz pregleda fajlova (vidi <a href="/docs/agents#config-not-in-backups">Agenti</a>).</p>
 <h3>Još nije podržano</h3>
 <p>Šifrovani diskovi (LUKS), softverski RAID (mdadm) i btrfs: posao ih jasno javlja umesto da napravi nepotpun bekap. Sistemi raspoređeni na više diskova se bekapuju, ali vraćanje celog sistema ponovo pravi jedan disk (komandna linija ga bira sa <code>--disk</code>); MBR diskovi sa logičkim particijama ne mogu da se vrate u celini. Polje <b>Izuzmi</b> u poslu izostavlja putanje, kao <code>--exclude</code> u komandnoj liniji.</p>
 

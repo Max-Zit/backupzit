@@ -7,11 +7,12 @@ import (
 )
 
 // ownConfigExcludes are the exclusion patterns that leave the agent's own
-// configuration out of its file and system backups (X2): agent.json holds
+// configuration out of its file backups (X2): agent.json holds
 // the agent's secret, with which anyone who restores or downloads it could
 // act as this agent and get its jobs' storage keys. The enrollments set
 // aside next to it and a pending enrollment (with its token) go too. The
-// console refuses to hand these files out of older backups.
+// console refuses to hand these files out of any backup. System backups
+// keep them, so a whole-system restore comes back enrolled.
 func (a *Agent) ownConfigExcludes() []string {
 	cfg := a.ConfigPath
 	if cfg == "" {

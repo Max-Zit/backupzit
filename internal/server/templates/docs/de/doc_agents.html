@@ -117,7 +117,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (nur root).</li>
 </ul>
 <p>Die Datei enthält das Geheimnis des Agenten. Wer sie lesen kann, kann als dieser Agent auftreten, behalten Sie also diese Berechtigungen bei.</p>
-<p id="config-not-in-backups">Agenten ab 0.71 lassen diese Dateien (<code>agent.json</code>, die daneben beiseitegelegten Registrierungen und eine ausstehende Registrierung) aus ihren Datei- und Systemsicherungen weg, und die Konsole lädt sie aus älteren Sicherungen nie herunter und stellt sie nie wieder her: Eine Wiederherstellung lässt sie weg und führt sie als übersprungen auf. Ein aus einer Datei- oder Systemsicherung wiederhergestellter Rechner behält seine vorhandene Registrierung oder wird neu registriert. Sicherungen von Datenträger-Images und VMs enthalten den ganzen Datenträger, auch diese Datei: Geben Sie die Wiederherstellungsrolle nur Personen, denen Sie auch die Rechner selbst anvertrauen würden.</p>
+<p id="config-not-in-backups">Agenten ab 0.71 lassen diese Dateien (<code>agent.json</code>, die daneben beiseitegelegten Registrierungen und eine ausstehende Registrierung) aus ihren Dateisicherungen weg, und die Konsole gibt sie nie heraus: Der Dateibrowser verweigert den Download, auch aus älteren Sicherungen, und Wiederherstellungen von Ordnern lassen sie weg und führen sie als übersprungen auf. System-, Disk-Image- und VM-Sicherungen behalten die Datei, damit eine Wiederherstellung des ganzen Rechners als derselbe registrierte Agent zurückkommt; geben Sie die Rolle für Wiederherstellungen nur Personen, denen Sie auch die Rechner selbst anvertrauen würden.</p>
 
 <h2>Agentenprotokoll</h2>
 <ul>

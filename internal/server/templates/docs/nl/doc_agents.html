@@ -117,7 +117,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (alleen root).</li>
 </ul>
 <p>Het bestand bevat het geheim van de agent. Wie het kan lezen, kan zich als die agent voordoen, dus behoud deze rechten.</p>
-<p id="config-not-in-backups">Agents 0.71 en nieuwer laten deze bestanden (<code>agent.json</code>, de ernaast weggezette inschrijvingen en een openstaande inschrijving) weg uit hun bestands- en systeemback-ups, en de console downloadt of herstelt ze nooit uit oudere back-ups: een herstel laat ze weg en vermeldt ze als overgeslagen. Een machine die uit een bestands- of systeemback-up is hersteld, houdt de inschrijving die ze heeft, of wordt opnieuw ingeschreven. Back-ups van schijfkopieën en VM's bevatten de hele schijf, ook dit bestand: geef de herstelrol alleen aan mensen aan wie u de machines zelf zou toevertrouwen.</p>
+<p id="config-not-in-backups">Agents 0.71 en nieuwer laten deze bestanden (<code>agent.json</code>, de registraties die ernaast opzij zijn gezet en een openstaande registratie) weg uit hun bestandsback-ups, en de console geeft ze nooit uit: de bestandsbrowser weigert ze te downloaden, ook uit oudere back-ups, en het herstellen van mappen laat ze weg en vermeldt ze als overgeslagen. Systeem-, schijfimage- en VM-back-ups houden het bestand, zodat een herstel van de hele machine terugkomt als dezelfde geregistreerde agent; geef de herstelrol alleen aan mensen aan wie u de machines zelf zou toevertrouwen.</p>
 
 <h2>Agentlogboek</h2>
 <ul>

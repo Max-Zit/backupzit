@@ -117,7 +117,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (solo root).</li>
 </ul>
 <p>Il file contiene il segreto dell'agente. Chiunque possa leggerlo può agire come quell'agente, quindi mantenete questi permessi.</p>
-<p id="config-not-in-backups">Gli agenti 0.71 e successivi lasciano questi file (<code>agent.json</code>, le registrazioni messe da parte accanto e una registrazione in sospeso) fuori dai loro backup di file e di sistema, e la console non li scarica né li ripristina mai da backup più vecchi: un ripristino li tralascia e li elenca come saltati. Una macchina ripristinata da un backup di file o di sistema mantiene la registrazione che ha, oppure viene registrata di nuovo. I backup di immagini disco e di VM contengono l'intero disco, compreso questo file: assegnate il ruolo di ripristino solo a persone a cui affidereste le macchine stesse.</p>
+<p id="config-not-in-backups">Gli agenti 0.71 e successivi lasciano questi file (<code>agent.json</code>, le registrazioni messe da parte accanto e una registrazione in sospeso) fuori dai loro backup di file, e la console non li consegna mai: il browser dei file rifiuta di scaricarli, anche da backup precedenti, e i ripristini di cartelle li omettono e li elencano come saltati. I backup di sistema, di immagine disco e di VM conservano il file, così un ripristino dell’intera macchina torna come lo stesso agente registrato; date il ruolo di ripristino solo a persone a cui affidereste le macchine stesse.</p>
 
 <h2>Log dell'agente</h2>
 <ul>
