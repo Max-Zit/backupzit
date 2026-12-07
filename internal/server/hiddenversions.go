@@ -1,0 +1,288 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/max-zit/backupzit/internal/backend"
+	"github.com/max-zit/backupzit/internal/repo"
+)
+
+// Free hidden versions (#130 V3): on an S3 bucket that keeps versions,
+// deletes before 0.71 (or while the key could not read the bucket's
+// versioning setting) only added delete markers, so the data of deleted
+// backups still takes space as old versions nobody sees. Per S3 target an
+// administrator counts them (preview) and deletes them after confirming
+// with password or two-factor code. Only objects below the repositories of
+// the target that have no current version are touched, never a version an
+// Object Lock retention or legal hold protects (backend.FreeHidden), never
+// on a target written with immutability (there they are the point-in-time
+// view), and each repository is held with an exclusive lock meanwhile.
+
+// freeingTargets are the targets whose hidden versions are being freed.
+var freeingTargets sync.Map
+
+// hiddenRefusal says why hidden versions cannot be freed on t ("" when
+// they can). The texts are English catalog keys.
+func hiddenRefusal(t Target) string {
+	switch {
+	case t.Kind != "s3":
+		return "only S3 storage keeps hidden versions"
+	case t.S3LockDays > 0:
+		return "the storage keeps backups immutable (Object Lock): there the old versions recover deleted backups, and the bucket's lifecycle rules free them when the locks end"
+	case t.AgentsOnly:
+		return "the storage is reachable by agents only"
+	}
+	return ""
+}
+
+// belowTarget reports whether the repository location u lies in a folder
+// below the location of t (same endpoint and bucket).
+func belowTarget(t Target, u string) bool {
+	tu, err := url.Parse(t.URL)
+	if err != nil {
+		return false
+	}
+	ru, err := url.Parse(u)
+	if err != nil || ru.Scheme != tu.Scheme || ru.Host != tu.Host {
+		return false
+	}
+	base := strings.Trim(tu.Path, "/") + "/"
+	p := strings.Trim(ru.Path, "/")
+	return strings.HasPrefix(p, base) && len(p) > len(base)
+}
+
+// targetRepoURLs lists the repositories below t that backups, copies or
+// the console backup wrote.
+func (s *Store) targetRepoURLs(ctx context.Context, t Target) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT repo_url FROM runs WHERE target_id=$1 AND repo_url<>''`, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	seen := map[string]bool{consoleRepoURL(t): true}
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			return nil, err
+		}
+		seen[u] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []string
+	for u := range seen {
+		if belowTarget(t, u) {
+			out = append(out, u)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// hiddenSummary adds up what FreeHidden found or did in the repositories.
+type hiddenSummary struct {
+	Repos    int
+	Objects  int
+	Versions int
+	Bytes    int64
+	LockOn   bool
+	Removed  int
+	Freed    int64
+	Locked   int
+	Skipped  int
+	Failed   int
+	Errors   []string // per repository: location: error
+}
+
+// Size and FreedSize are the sizes for people.
+func (h hiddenSummary) Size() string      { return humanBytes(uint64(max(h.Bytes, 0))) }
+func (h hiddenSummary) FreedSize() string { return humanBytes(uint64(max(h.Freed, 0))) }
+
+func (h *hiddenSummary) add(st backend.HiddenStats) {
+	h.Objects += st.Objects
+	h.Versions += st.Versions
+	h.Bytes += st.Bytes
+	h.LockOn = h.LockOn || st.LockOn
+	h.Removed += st.Removed
+	h.Freed += st.Freed
+	h.Locked += st.Locked
+	h.Skipped += st.Skipped
+	h.Failed += st.Failed
+}
+
+// hiddenPreviewTimeout bounds counting on the page.
+const hiddenPreviewTimeout = 5 * time.Minute
+
+// previewHidden counts the hidden versions below the repositories of t.
+func (s *Server) previewHidden(ctx context.Context, t Target) (hiddenSummary, error) {
+	urls, err := s.store.targetRepoURLs(ctx, t)
+	if err != nil {
+		return hiddenSummary{}, err
+	}
+	var sum hiddenSummary
+	for _, u := range urls {
+		st, err := s.hiddenIn(ctx, t, u, false)
+		if err != nil {
+			sum.Errors = append(sum.Errors, u+": "+err.Error())
+			continue
+		}
+		sum.add(st)
+		if st.Objects > 0 {
+			sum.Repos++
+		}
+	}
+	return sum, nil
+}
+
+// hiddenIn counts (or with remove frees) the hidden versions of one
+// repository; freeing holds the repository's exclusive lock.
+func (s *Server) hiddenIn(ctx context.Context, t Target, u string, remove bool) (backend.HiddenStats, error) {
+	be, err := backend.Open(ctx, u, consoleBackendOptions(t))
+	if err != nil {
+		return backend.HiddenStats{}, err
+	}
+	if !remove {
+		defer be.Close()
+		return backend.FreeHiddenOf(ctx, be, false)
+	}
+	r, err := repo.Open(ctx, be, repo.Password(t.RecoveryKey))
+	switch {
+	case errors.Is(err, repo.ErrNotInitialized):
+		// The repository itself was deleted: only its old versions are
+		// left, and nobody backs up into it.
+		defer be.Close()
+	case err != nil:
+		_ = be.Close()
+		return backend.HiddenStats{}, err
+	default:
+		defer r.Close() // closes the backend too
+		lock, err := r.Lock(ctx, true, 2*time.Minute)
+		if err != nil {
+			return backend.HiddenStats{}, err
+		}
+		defer func() { _ = lock.Unlock() }()
+	}
+	return backend.FreeHiddenOf(ctx, be, true)
+}
+
+// handleHiddenVersionsPage serves GET /targets/{id}/versions.
+func (s *Server) handleHiddenVersionsPage(w http.ResponseWriter, r *http.Request, user string) {
+	id, _ := pathID(r)
+	t, err := s.store.GetTarget(r.Context(), id)
+	if err != nil || t.Kind != "s3" {
+		http.NotFound(w, r)
+		return
+	}
+	s.render(w, r, "target_versions", pageData{Title: "Free hidden versions", Nav: "targets", User: user, Data: map[string]any{
+		"Target": t, "Refusal": hiddenRefusal(t)}})
+}
+
+// handleHiddenVersions serves POST /targets/{id}/versions: without a
+// confirmation it counts the hidden versions and shows them with the
+// confirmation form; with it, it frees them in the background.
+func (s *Server) handleHiddenVersions(w http.ResponseWriter, r *http.Request, user string) {
+	ctx := r.Context()
+	id, _ := pathID(r)
+	back := fmt.Sprintf("/targets/%d/versions", id)
+	l := requestLanguage(r)
+	t, err := s.store.GetTarget(ctx, id)
+	if err != nil || t.Kind != "s3" {
+		http.NotFound(w, r)
+		return
+	}
+	if why := hiddenRefusal(t); why != "" {
+		redirectErr(w, r, back, errors.New(l.T(why)))
+		return
+	}
+	if r.FormValue("confirm") != "1" {
+		pctx, cancel := context.WithTimeout(ctx, hiddenPreviewTimeout)
+		defer cancel()
+		sum, err := s.previewHidden(pctx, t)
+		if err != nil {
+			redirectErr(w, r, back, err)
+			return
+		}
+		s.render(w, r, "target_versions", pageData{Title: "Free hidden versions", Nav: "targets", User: user, Data: map[string]any{
+			"Target": t, "Preview": sum}})
+		return
+	}
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, back, errors.New(l.T(err.Error())))
+		return
+	}
+	if _, busy := freeingTargets.LoadOrStore(t.ID, true); busy {
+		redirectErr(w, r, back, errors.New(l.T("Hidden versions are already being freed on this storage; the audit log shows the result.")))
+		return
+	}
+	remote := s.guard.ClientIP(r)
+	s.audit(r, "storage.free_versions", "%s: freeing hidden versions", t.Name)
+	s.cleanups.Add(1)
+	go func() { // #nosec G118 -- background work that outlives the request on purpose
+		defer s.cleanups.Done()
+		defer freeingTargets.Delete(t.ID)
+		cctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
+		defer cancel()
+		detail := s.freeHidden(cctx, t)
+		_, _ = s.store.AppendAudit(cctx, user, "storage.free_versions", t.Name+": "+detail, remote)
+		s.log.Info("hidden versions freed", "target", t.Name, "result", detail)
+	}()
+	redirectMsg(w, r, "/targets", l.T("Hidden versions are being freed on the storage; the audit log shows the result."))
+}
+
+// freeHidden frees the hidden versions of every repository of t and
+// describes the result for the audit log.
+func (s *Server) freeHidden(ctx context.Context, t Target) string {
+	urls, err := s.store.targetRepoURLs(ctx, t)
+	if err != nil {
+		return "not freed: " + err.Error()
+	}
+	var sum hiddenSummary
+	for _, u := range urls {
+		// Like deleting backups: not while retention is paused after a
+		// suspicious backup, a VM runs from the repository or an agent's
+		// clock makes its locks unreliable (S29).
+		if err := s.store.deleteBlocked(ctx, t.ID, u); err != nil {
+			sum.Errors = append(sum.Errors, u+": "+err.Error())
+			continue
+		}
+		if err := s.writerClockOff(ctx, u); err != nil {
+			sum.Errors = append(sum.Errors, u+": "+err.Error())
+			continue
+		}
+		s.cache.drop(u)
+		st, err := s.hiddenIn(ctx, t, u, true)
+		sum.add(st)
+		if st.Removed > 0 {
+			sum.Repos++
+		}
+		if err == nil {
+			err = st.Err
+		}
+		if err != nil {
+			sum.Errors = append(sum.Errors, u+": "+err.Error())
+		}
+	}
+	detail := fmt.Sprintf("freed %d old versions and delete markers (%s) in %d repositories", sum.Removed, sum.FreedSize(), sum.Repos)
+	if sum.Locked > 0 {
+		detail += fmt.Sprintf("; %d versions kept: an Object Lock retention or legal hold protects them", sum.Locked)
+	}
+	if sum.Skipped > 0 {
+		detail += fmt.Sprintf("; %d files left alone (in use again or not readable)", sum.Skipped)
+	}
+	if sum.Failed > 0 {
+		detail += fmt.Sprintf("; %d deletes refused by the storage", sum.Failed)
+	}
+	if len(sum.Errors) > 0 {
+		detail += "; problems: " + strings.Join(sum.Errors, "; ")
+	}
+	return detail
+}

@@ -264,7 +264,7 @@ func (h *Hardened) List(ctx context.Context, dir string) ([]string, error) {
 	for _, n := range names {
 		out = append(out, strings.TrimPrefix(n, h.prefix+"/"))
 	}
-	return out, nil
+	return validNames(out), nil
 }
 
 // Remove deletes name; the service only hides files that are still

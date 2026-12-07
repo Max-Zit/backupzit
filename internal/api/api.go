@@ -234,6 +234,9 @@ type TargetTest struct {
 	RetentionMode    string `json:"retention_mode,omitempty"`
 	RetentionDays    int    `json:"retention_days,omitempty"`
 	RetentionError   string `json:"retention_error,omitempty"`
+	// VersioningError: whether the S3 bucket keeps versions could not be
+	// read (agents 0.71 and newer).
+	VersioningError string `json:"versioning_error,omitempty"`
 }
 
 // RepoScan is the result of a repo-scan run.

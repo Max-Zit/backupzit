@@ -275,6 +275,9 @@ func (s *SFTP) List(_ context.Context, dir string) ([]string, error) {
 			return err
 		}
 		for _, e := range entries {
+			if !validEntry(e.Name()) {
+				continue // neither walked nor listed (S6)
+			}
 			child := path.Join(rel, e.Name())
 			if e.IsDir() {
 				if err := walk(child); err != nil {
@@ -289,7 +292,8 @@ func (s *SFTP) List(_ context.Context, dir string) ([]string, error) {
 		}
 		return nil
 	}
-	return out, walk(dir)
+	err := walk(dir)
+	return validNames(out), err
 }
 
 func (s *SFTP) Remove(_ context.Context, name string) error {

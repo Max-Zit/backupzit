@@ -700,6 +700,9 @@ func (s *Server) cleanupRepo(ctx context.Context, x agentRepo, mode string) (det
 	if err := s.store.deleteBlocked(ctx, x.TargetID, x.URL); err != nil {
 		return "not deleted: " + err.Error(), nil, false
 	}
+	if err := s.writerClockOff(ctx, x.URL); err != nil { // S29
+		return "not deleted: " + err.Error(), nil, false
+	}
 	s.cache.drop(x.URL)
 	be, err := backend.Open(ctx, x.URL, backend.Options{
 		SFTPPassword: t.SFTPPassword, SFTPHostKey: t.SFTPHostKey,

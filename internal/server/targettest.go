@@ -31,18 +31,23 @@ var (
 
 // lockNote is what a connection test found about the default Object Lock
 // retention of an S3 bucket with immutability on.
+// versioningErr: whether the bucket keeps versions could not be read
+// (#130).
 type lockNote struct {
-	checked  bool
-	err      error
-	mode     string
-	days     int
-	lockDays int
+	checked       bool
+	err           error
+	mode          string
+	days          int
+	lockDays      int
+	versioningErr error
 }
 
 // text is the warning for the page, "" when the bucket protects its
 // objects by itself for at least the target's immutability period.
 func (n lockNote) text(l *language) string {
 	switch {
+	case n.versioningErr != nil:
+		return " " + l.T("Warning: the key cannot read whether the bucket keeps old versions (%v). On a versioned bucket (Backblaze B2 always keeps versions) deleted backups then only get hidden and keep their space. Give the key the right to read the bucket settings (s3:GetBucketVersioning).", n.versioningErr)
 	case !n.checked:
 		return ""
 	case n.err != nil:
@@ -57,6 +62,9 @@ func (n lockNote) text(l *language) string {
 
 // lockNoteOf is the retention note of a test of t that found c.
 func lockNoteOf(t Target, c backend.ConnCheck) lockNote {
+	if c.VersioningErr != nil {
+		return lockNote{versioningErr: c.VersioningErr}
+	}
 	if !c.RetentionChecked || t.S3LockDays <= 0 {
 		return lockNote{}
 	}
@@ -210,6 +218,9 @@ func agentTestResult(l *language, t Target, run Run) (string, error) {
 	c := backend.ConnCheck{Immutable: d.Immutable, RetentionChecked: d.RetentionChecked, RetentionMode: d.RetentionMode, RetentionDays: d.RetentionDays}
 	if d.RetentionError != "" {
 		c.RetentionErr = errors.New(d.RetentionError)
+	}
+	if d.VersioningError != "" {
+		c.VersioningErr = errors.New(d.VersioningError)
 	}
 	msg, _ := targetTestMessage(l, t.Name, run.Hostname, c.Summary(), nil)
 	return msg + lockNoteOf(t, c).text(l), nil

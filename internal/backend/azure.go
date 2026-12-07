@@ -189,7 +189,7 @@ func (a *Azure) List(ctx context.Context, dir string) ([]string, error) {
 			out = append(out, n)
 		}
 	}
-	return out, nil
+	return validNames(out), nil
 }
 
 func (a *Azure) Remove(ctx context.Context, name string) error {
