@@ -11,7 +11,7 @@
 </ul>
 <p>Stejně jako Relax-and-Recover BackupZit nekopíruje běžící disk blok po bloku: Linux nemá vestavěný snímek běžícího disku, takže surová kopie by byla nekonzistentní. Každý soubor se přečte celý a rozložení zajistí, že obnovený disk bude znovu zaváděcí. Databáze je třeba před zálohou vyexportovat nebo zálohovat jejich vlastními nástroji.</p>
 <p>Jednotlivé soubory a složky se ze zálohy systému obnovují jako z kterékoli zálohy souborů (<b>Obnovit soubory z této zálohy</b> na stránce běhu).</p>
-<p>Vlastní konfigurace agenta (<code>/etc/backupzit/agent.json</code>, s tajemstvím agenta) zůstává v systémových zálohách, takže se po obnově celého systému vrátí stejný registrovaný agent. Konzole tento soubor z prohlížeče souborů nikdy nevydá (viz <a href="/docs/agents#config-not-in-backups">Agenti</a>).</p>
+<p>Vlastní konfigurace agenta (<code>/etc/backupzit/agent.json</code>, s tajemstvím agenta) zůstává v zálohách systému, takže obnova celého systému se vrátí jako tentýž registrovaný agent. Konzole tento soubor nikdy nevydává samostatně: ani z prohlížeče souborů, ani při stahování a obnově souborů ze záloh obrazů disků a VM (viz <a href="/docs/agents#config-not-in-backups">Agenti</a>).</p>
 <h3>Zatím nepodporováno</h3>
 <p>Šifrované disky (LUKS), softwarový RAID (mdadm) a btrfs: úloha to jasně ohlásí, místo aby vytvořila neúplnou zálohu. Systémy rozložené na více disků se zálohují, ale obnova celého systému znovu vytvoří jeden disk (na příkazovém řádku se volí pomocí <code>--disk</code>); disky MBR s logickými oddíly nelze obnovit jako celek. Pole <b>Vyloučit</b> v úloze vynechá cesty, stejně jako <code>--exclude</code> na příkazovém řádku.</p>
 

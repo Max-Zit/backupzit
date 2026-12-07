@@ -118,7 +118,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (samo root).</li>
 </ul>
 <p>Fajl sadrži tajnu agenta. Ko god može da ga pročita, može da se predstavi kao taj agent, pa zadržite ove dozvole.</p>
-<p id="config-not-in-backups">Agenti 0.71 i noviji izostavljaju ove fajlove (<code>agent.json</code>, registracije sklonjene pored njega i registraciju na čekanju) iz file backupa, a konzola ih nikome ne daje: pregled fajlova odbija da ih preuzme, i iz starijih backupa, a vraćanje foldera ih izostavlja i navodi kao preskočene. Sistemski, disk image i VM backupi zadržavaju fajl, pa se mašina posle vraćanja cele mašine vraća kao isti registrovan agent; restore ulogu dajte samo ljudima kojima biste poverili i same mašine.</p>
+<p id="config-not-in-backups">Agenti 0.71 i noviji izostavljaju ove fajlove (<code>agent.json</code>, registracije sklonjene pored njega i registraciju na čekanju) iz file backupa. Sistemski, disk image i VM backupi ih zadržavaju, pa se posle vraćanja cele mašine vraća isti registrovan agent. Konzola ih nikad ne izdaje fajl po fajl: pregled fajlova i pregledi fajlova disk image i VM backupa odbijaju da ih preuzmu ili vrate, i iz starijih backupa i preko linka; ZIP arhive foldera ih izostavljaju, a vraćanje foldera ih izostavlja i navodi kao preskočene. Restore ulogu dajte samo ljudima kojima biste poverili i same mašine.</p>
 
 <h2>Log agenta</h2>
 <ul>

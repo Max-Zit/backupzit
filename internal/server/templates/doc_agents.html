@@ -118,7 +118,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (root only).</li>
 </ul>
 <p>The file contains the agent's secret. Anyone who can read it can act as that agent, so keep these permissions.</p>
-<p id="config-not-in-backups">Agents 0.71 and newer leave these files (<code>agent.json</code>, the enrollments set aside next to it and a pending enrollment) out of their file backups, and the console never hands them out: the file browser refuses to download them, also from older backups, and folder restores leave them out and list them as skipped. System, disk image and VM backups keep the file, so a whole-machine restore comes back as the same enrolled agent; give the restore role only to people you would trust with the machines themselves.</p>
+<p id="config-not-in-backups">Agents 0.71 and newer leave these files (<code>agent.json</code>, the enrollments set aside next to it and a pending enrollment) out of their file backups. System, disk image and VM backups keep them, so a whole-machine restore comes back as the same enrolled agent. The console never hands them out file by file: the file browser and the file browsers of disk image and VM backups refuse to download or restore them, also from older backups and through a link; ZIP archives of a folder leave them out, and folder restores leave them out and list them as skipped. Give the restore role only to people you would trust with the machines themselves.</p>
 
 <h2>Agent log</h2>
 <ul>
