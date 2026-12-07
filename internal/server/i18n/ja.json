@@ -2601,5 +2601,8 @@
   "Only administrators can see the output of the commands.": "コマンドの出力は管理者だけが表示できます。",
   "a console backup is running already; try again when it has finished": "コンソールのバックアップがすでに実行中です。終了してからもう一度お試しください",
   "Time limit of a run from now on: %s h": "今後の実行の時間制限: %s 時間",
-  "Uploads limited to %s MB/s from now on": "今後のアップロードは %s MB/s に制限"
+  "Uploads limited to %s MB/s from now on": "今後のアップロードは %s MB/s に制限",
+  "Console address for SAML": "SAML 用のコンソールのアドレス",
+  "the address the identity provider knows the console by; the entity ID and the assertion consumer service are made from it. Empty: for a new set-up the address of this page, for an existing one the address of its first accepted sign-in.": "ID プロバイダーがコンソールを認識しているアドレス。エンティティ ID とアサーションコンシューマーサービスはここから作られます。空欄: 新しい設定ではこのページのアドレス、既存の設定では最初に受け入れられたサインインのアドレス。",
+  "the console address for single sign-on must be like https://backup.example.com or https://backup.example.com:8443, without a path": "シングル サインオン用のコンソールのアドレスは https://backup.example.com や https://backup.example.com:8443 のような形式で、パスを含めないでください"
 }

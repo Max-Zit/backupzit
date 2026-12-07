@@ -2601,5 +2601,8 @@
   "Only administrators can see the output of the commands.": "Nur Administratoren können die Ausgabe der Befehle sehen.",
   "a console backup is running already; try again when it has finished": "eine Sicherung der Konsole läuft bereits; versuchen Sie es erneut, wenn sie fertig ist",
   "Time limit of a run from now on: %s h": "Zeitlimit eines Laufs ab jetzt: %s h",
-  "Uploads limited to %s MB/s from now on": "Uploads ab jetzt auf %s MB/s begrenzt"
+  "Uploads limited to %s MB/s from now on": "Uploads ab jetzt auf %s MB/s begrenzt",
+  "Console address for SAML": "Adresse der Konsole für SAML",
+  "the address the identity provider knows the console by; the entity ID and the assertion consumer service are made from it. Empty: for a new set-up the address of this page, for an existing one the address of its first accepted sign-in.": "die Adresse, unter der der Identitätsanbieter die Konsole kennt; daraus werden die Entity-ID und der Assertion Consumer Service gebildet. Leer: bei einer neuen Einrichtung die Adresse dieser Seite, bei einer bestehenden die Adresse ihrer ersten angenommenen Anmeldung.",
+  "the console address for single sign-on must be like https://backup.example.com or https://backup.example.com:8443, without a path": "die Adresse der Konsole für Single Sign-On muss wie https://backup.example.com oder https://backup.example.com:8443 aussehen, ohne Pfad"
 }

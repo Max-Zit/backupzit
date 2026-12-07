@@ -60,6 +60,12 @@ type SSOSettings struct {
 	// The console's SAML key and certificate (created once).
 	SPKey  string `json:"sp_key,omitempty"`
 	SPCert string `json:"sp_cert,omitempty"`
+	// SPBaseURL is the console's address as the identity provider knows it
+	// (https://host[:port]); the SAML entity ID and reply address are made
+	// from it, not from the Host header of each request (S28). Set when
+	// SAML is saved; set-ups from before take it from the first answer the
+	// identity provider sends that the console accepts.
+	SPBaseURL string `json:"sp_base_url,omitempty"`
 	// Claims or attributes: the user name and the groups.
 	UsernameClaim string `json:"username_claim,omitempty"`
 	GroupsClaim   string `json:"groups_claim,omitempty"`
@@ -162,6 +168,53 @@ func (s *Server) baseURL(r *http.Request) string {
 		scheme = "https"
 	}
 	return scheme + "://" + r.Host
+}
+
+// samlBase is the console's address for SAML: the stored one, else (a
+// set-up from before it was stored) the one of the request.
+func (s *Server) samlBase(c SSOSettings, r *http.Request) string {
+	if c.SPBaseURL != "" {
+		return c.SPBaseURL
+	}
+	return s.baseURL(r)
+}
+
+// cleanSPBaseURL checks a console address for SAML and returns it without
+// a trailing slash: http(s), a host, nothing else.
+func cleanSPBaseURL(v string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(v))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("the console address for single sign-on must be like https://backup.example.com or https://backup.example.com:8443, without a path")
+	}
+	return u.Scheme + "://" + u.Host, nil
+}
+
+// sameHost tells whether two console addresses name the same host and
+// port (the scheme aside: behind a proxy the request may look like http).
+func sameHost(a, b string) bool {
+	ua, err1 := url.Parse(a)
+	ub, err2 := url.Parse(b)
+	return err1 == nil && err2 == nil && strings.EqualFold(ua.Host, ub.Host)
+}
+
+// learnSAMLBase stores the address of an accepted SAML answer for a set-up
+// from before the address was stored (S28): the identity provider knows
+// the console by it, so nothing that works now breaks.
+func (s *Server) learnSAMLBase(ctx context.Context, base string) {
+	c := s.ssoSettings(ctx)
+	if c.Protocol != "saml" || c.SPBaseURL != "" {
+		return
+	}
+	clean, err := cleanSPBaseURL(base)
+	if err != nil {
+		return
+	}
+	c.SPBaseURL = clean
+	if err := s.store.SetSetting(ctx, settingSSO, c); err != nil {
+		s.log.Error("store the console address for SAML", "err", err)
+		return
+	}
+	_, _ = s.store.AppendAudit(ctx, "", "settings.sso", "console address for SAML taken from the first accepted sign-in: "+clean, "")
 }
 
 // ---- state cookie
@@ -307,7 +360,7 @@ func (s *Server) serviceProvider(ctx context.Context, c SSOSettings, r *http.Req
 		return nil, fmt.Errorf("the console's SAML key: %w", err)
 	}
 	cert, _ := x509.ParseCertificate(pair.Certificate[0])
-	base := s.baseURL(r)
+	base := s.samlBase(c, r)
 	meta, _ := url.Parse(base + "/login/sso/metadata")
 	acs, _ := url.Parse(base + "/login/sso/acs")
 	return &saml.ServiceProvider{EntityID: meta.String(), Key: pair.PrivateKey.(*rsa.PrivateKey), Certificate: cert,
@@ -345,6 +398,13 @@ func (s *Server) handleSSOStart(w http.ResponseWriter, r *http.Request) {
 		s.setSSOCookie(w, r, ssoState(state, nonce, verifier))
 		http.Redirect(w, r, oc.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusSeeOther)
 	case "saml":
+		// Started under another address than the one the identity provider
+		// knows: continue there, so the sign-in cookie is where its answer
+		// arrives.
+		if c.SPBaseURL != "" && !sameHost(c.SPBaseURL, s.baseURL(r)) {
+			http.Redirect(w, r, c.SPBaseURL+"/login/sso", http.StatusSeeOther) // #nosec G710 -- the address an administrator stored
+			return
+		}
 		sp, err := s.serviceProvider(r.Context(), c, r)
 		if err != nil {
 			s.ssoFailed(w, r, err)
@@ -500,6 +560,11 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 		s.ssoFailed(w, r, errors.New("the identity provider's answer was not accepted (see the server log)"))
 		return
 	}
+	// The identity provider sent a valid answer for this address: a set-up
+	// from before keeps it from now on (S28).
+	if c.SPBaseURL == "" {
+		s.learnSAMLBase(r.Context(), sp.AcsURL.Scheme+"://"+sp.AcsURL.Host)
+	}
 	attrs := map[string][]string{}
 	for _, as := range a.AttributeStatements {
 		for _, at := range as.Attributes {
@@ -545,7 +610,7 @@ func (s *Server) handleSAMLMetadata(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cert, _ := x509.ParseCertificate(pair.Certificate[0])
-	base := s.baseURL(r)
+	base := s.samlBase(c, r)
 	meta, _ := url.Parse(base + "/login/sso/metadata")
 	acs, _ := url.Parse(base + "/login/sso/acs")
 	sp := saml.ServiceProvider{EntityID: meta.String(), Key: pair.PrivateKey.(*rsa.PrivateKey), Certificate: cert, MetadataURL: *meta, AcsURL: *acs}
@@ -682,14 +747,18 @@ type ssoPage struct {
 	Callback  string // OpenID Connect redirect URI to register
 	Metadata  string // SAML metadata URL of the console
 	ACS       string
+	// Here is the address of this page, offered for SPBaseURL.
+	Here string
 }
 
 func (s *Server) ssoPage(r *http.Request) ssoPage {
 	c := s.ssoSettings(r.Context())
 	p := ssoPage{SSOSettings: c, HasSecret: c.ClientSecret != ""}
 	p.ClientSecret, p.SPKey = "", ""
-	base := s.baseURL(r)
-	p.Callback, p.Metadata, p.ACS = base+"/login/sso/callback", base+"/login/sso/metadata", base+"/login/sso/acs"
+	p.Here = s.baseURL(r)
+	p.Callback = p.Here + "/login/sso/callback"
+	saml := s.samlBase(c, r)
+	p.Metadata, p.ACS = saml+"/login/sso/metadata", saml+"/login/sso/acs"
 	return p
 }
 
@@ -713,6 +782,22 @@ func (s *Server) handleSettingsSSO(w http.ResponseWriter, r *http.Request, user 
 	if err := c.Validate(); err != nil {
 		redirectErr(w, r, back, err)
 		return
+	}
+	// The console address for SAML (S28): as entered; left empty, the one
+	// stored (or, for a set-up from before, the first accepted sign-in
+	// sets it); a new SAML set-up the address of this page.
+	c.SPBaseURL = old.SPBaseURL
+	if c.Protocol == "saml" {
+		if v := t("sp_base_url"); v != "" {
+			clean, err := cleanSPBaseURL(v)
+			if err != nil {
+				redirectErr(w, r, back, err)
+				return
+			}
+			c.SPBaseURL = clean
+		} else if old.Protocol != "saml" {
+			c.SPBaseURL, _ = cleanSPBaseURL(s.baseURL(r))
+		}
 	}
 	if c.Protocol == "saml" && c.SPKey == "" {
 		k, crt, err := newSPKey()

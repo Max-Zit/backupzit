@@ -174,6 +174,9 @@ func (s *Server) HoldConsoleBackup() func() {
 	return s.consoleBackupMu.Unlock
 }
 
+// LearnSAMLBase is learnSAMLBase for tests.
+func (s *Server) LearnSAMLBase(ctx context.Context, base string) { s.learnSAMLBase(ctx, base) }
+
 // SaveConsoleBackupResult is saveConsoleBackupResult for tests.
 func (s *Server) SaveConsoleBackupResult(ctx context.Context, cfg ConsoleBackupSettings, ok bool) error {
 	return s.saveConsoleBackupResult(ctx, cfg, ok)

@@ -2601,5 +2601,8 @@
   "Only administrators can see the output of the commands.": "只有管理员可以查看命令的输出。",
   "a console backup is running already; try again when it has finished": "控制台备份已在运行；请在其完成后重试",
   "Time limit of a run from now on: %s h": "今后每次运行的时间限制：%s 小时",
-  "Uploads limited to %s MB/s from now on": "今后上传限速为 %s MB/s"
+  "Uploads limited to %s MB/s from now on": "今后上传限速为 %s MB/s",
+  "Console address for SAML": "用于 SAML 的控制台地址",
+  "the address the identity provider knows the console by; the entity ID and the assertion consumer service are made from it. Empty: for a new set-up the address of this page, for an existing one the address of its first accepted sign-in.": "身份提供商识别控制台所用的地址；实体 ID 和断言使用者服务由此生成。留空：新配置使用本页面的地址，已有配置使用其首次被接受的登录的地址。",
+  "the console address for single sign-on must be like https://backup.example.com or https://backup.example.com:8443, without a path": "单点登录的控制台地址必须类似 https://backup.example.com 或 https://backup.example.com:8443，且不含路径"
 }
