@@ -79,7 +79,10 @@ func TestSparseVMDK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := newSparseLayout(img.Size, grains, "lsilogic")
+	l, err := newSparseLayout(img.Size, grains, "lsilogic")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var done uint64
 	s := &sparseReader{ctx: ctx, r: r, p: &img.Partitions[0], ids: ids, head: l.metadata(), progress: func(n uint64) { done += n }}
 	b, err := io.ReadAll(s)
@@ -98,5 +101,29 @@ func TestSparseVMDK(t *testing.T) {
 	got := readSparse(t, b)
 	if !bytes.Equal(got[:size], disk) {
 		t.Fatal("disk read back from the sparse VMDK differs")
+	}
+}
+
+// 0.71 S9: sizes from a forged backup must not make the restore reserve
+// gigabytes (or write a VMDK with wrong grain positions); real sizes still
+// lay out.
+func TestSparseLayoutLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		size   uint64
+		grains []uint64
+		ok     bool
+	}{
+		{"small", 70 << 20, []uint64{0, 1, 1119}, true},
+		{"62 TB capacity, little data", 62_000_000_000_000, []uint64{0, 5}, true},
+		{"over 64 TiB", 64<<40 + 1, nil, false},
+		{"grain beyond the size", 1 << 20, []uint64{0, 1 << 20}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, err := newSparseLayout(tc.size, tc.grains, "lsilogic")
+			if (err == nil) != tc.ok {
+				t.Fatalf("layout %v, err %v", l != nil, err)
+			}
+		})
 	}
 }

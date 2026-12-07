@@ -705,6 +705,11 @@ func (r *Repository) LoadBlob(ctx context.Context, t BlobType, id ID) ([]byte, e
 	if !ok {
 		return nil, fmt.Errorf("%s blob %s not found in index", t, id.Short())
 	}
+	if loc.Length > maxStoredBlob {
+		// A forged or damaged index entry must not make the agent reserve
+		// gigabytes for one read (0.71 S9).
+		return nil, fmt.Errorf("%s blob %s: invalid stored size %d", t, id.Short(), loc.Length)
+	}
 	stored, err := r.be.LoadRange(ctx, packName(loc.Pack), int64(loc.Offset), int(loc.Length))
 	if err != nil {
 		return nil, err
@@ -1239,6 +1244,12 @@ func (r *Repository) saveIndexFiles(ctx context.Context, packs []indexPack) ([]s
 // the backup fails instead (security review E2: one folder with about 16 TiB of
 // files gives a tree blob over 1 GiB).
 var ErrBlobTooLarge = errors.New("too large to store: the repository could not read it back")
+
+// maxStoredBlob bounds the stored (compressed, sealed) length of one blob
+// in the index: a blob is stored uncompressed when compression does not
+// make it smaller, so it is at most maxBlobRaw plus the encryption's nonce
+// and tag (4 KiB is ample room for those).
+const maxStoredBlob = maxBlobRaw + 4<<10
 
 // maxBlobSave is maxBlobRaw (a variable so tests need not allocate 1 GiB).
 var maxBlobSave = maxBlobRaw
