@@ -56,7 +56,7 @@ func persistentACLs(dir string) bool {
 	if err != nil {
 		return false
 	}
-	vol := make([]uint16, windows.MAX_PATH+1)
+	var vol [windows.MAX_PATH + 1]uint16
 	if windows.GetVolumePathName(p, &vol[0], uint32(len(vol))) != nil {
 		return false
 	}
