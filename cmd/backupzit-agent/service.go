@@ -20,6 +20,7 @@ import (
 	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/leftover"
 	"github.com/max-zit/backupzit/internal/logfile"
+	"github.com/max-zit/backupzit/internal/trayhide"
 )
 
 const serviceName = "backupzit-agent"
@@ -379,6 +380,7 @@ func cmdForget(args []string) error {
 	cfgPath := fs.String("config", agent.DefaultConfigPath(), "agent configuration file")
 	_ = fs.Parse(args)
 	agent.UnmarkEnrolled()
+	trayhide.Clear() // a new installation shows the tray icon unless told otherwise (#146)
 	if _, err := os.Stat(*cfgPath); err != nil {
 		return nil
 	}

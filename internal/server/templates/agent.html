@@ -53,4 +53,22 @@
   <p>{{if eq $u "never"}}{{T "Not always on (laptop, desktop): never missing"}}{{else if eq $u "days"}}{{T "missing after %d days" $a.MissingDays}}{{else if eq $u "hours"}}{{T "missing after %d hours" $a.MissingHours}}{{else}}{{T "Always on: missing after 15 minutes without contact (default)"}}{{end}}</p>
   {{end}}
 </div>
+
+{{if and $a.IsWindows (not $a.Recovery)}}
+<div class="panel" id="tray">
+  <h2>{{T "Tray icon"}}</h2>
+  {{$c := $a.TrayChoice}}
+  {{if $.Me.Can "agents"}}
+  <form method="post" action="/agents/{{$a.ID}}/tray" class="stack">
+    <label class="check"><input type="radio" name="tray" value="installed" {{if eq $c "installed"}}checked{{end}}> {{T "As set at installation (shown, hidden with the MSI property HIDETRAY=1)"}}</label>
+    <label class="check"><input type="radio" name="tray" value="show" {{if eq $c "show"}}checked{{end}}> {{T "Show the tray icon"}}</label>
+    <label class="check"><input type="radio" name="tray" value="hide" {{if eq $c "hide"}}checked{{end}}> {{T "Hide the tray icon"}}</label>
+    <div><button>{{T "Save"}}</button></div>
+  </form>
+  {{else}}
+  <p>{{if eq $c "hide"}}{{T "Hide the tray icon"}}{{else if eq $c "show"}}{{T "Show the tray icon"}}{{else}}{{T "As set at installation (shown, hidden with the MSI property HIDETRAY=1)"}}{{end}}</p>
+  {{end}}
+  <p class="muted small mt">{{with $a.TrayState}}{{if eq . "hidden"}}{{T "The icon is hidden on the computer now."}}{{else}}{{T "The icon is shown on the computer now."}}{{end}}{{else}}{{T "The agent does not report its tray icon yet (agents 0.72 and newer do)."}}{{end}} {{T "Only the icon goes: backups, restores and agent updates continue. A running icon closes within a minute after the agent's next contact with the console."}} <a href="/docs/agents#tray">{{T "help"}}</a></p>
+</div>
+{{end}}
 {{end}}

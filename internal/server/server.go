@@ -487,6 +487,8 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /agents/{id}/hvcluster-ok", s.ui(PermAgents, s.handleAgentHVClusterOK))
 	mux.HandleFunc("POST /agents/{id}/update", s.ui(PermAgents, s.handleAgentUpdate))
 	mux.HandleFunc("POST /agents/{id}/max-runs", s.ui(PermAgents, s.handleAgentMaxRuns))
+	mux.HandleFunc("POST /agents/{id}/tray", s.ui(PermAgents, s.handleAgentTray))
+	mux.HandleFunc("POST /agents/tray-default", s.ui(PermAgents, s.handleNewAgentsTray))
 	mux.HandleFunc("GET /agents/{id}", s.ui(PermView, s.handleAgentPage))
 	mux.HandleFunc("POST /agents/{id}/labels", s.ui(PermAgents, s.handleAgentLabels))
 	mux.HandleFunc("POST /agents/{id}/missing", s.ui(PermAgents, s.handleAgentMissing))
@@ -1013,6 +1015,7 @@ func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request, user string,
 	s.render(w, r, "agents", pageData{Title: "Agents", Nav: "agents", User: user, Data: map[string]any{
 		"Agents": agents, "Enroll": enroll, "Downloads": s.downloads(), "Updates": s.availableUpdates(allAgents), "VMwareHosts": hosts, "Duplicates": s.dups.current(s.clock()), "ClockSkew": s.clocks.skewed(s.clock()), "Removed": removed, "EnrolledBefore": enrolledBefore,
 		"Unprotected": unprotected, "AllTags": allTags, "Tag": tag, "ProxyChoices": s.store.proxyChoices(r.Context(), hosts, allAgents),
+		"NewAgentsHideTray": s.store.newAgentsHideTray(r.Context()),
 	}})
 }
 

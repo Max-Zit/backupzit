@@ -15,6 +15,7 @@ import (
 
 	"fyne.io/systray"
 	"github.com/max-zit/backupzit/internal/localipc"
+	"github.com/max-zit/backupzit/internal/trayhide"
 	"golang.org/x/sys/windows"
 )
 
@@ -57,6 +58,9 @@ func main() {
 	show := len(os.Args) > 1 && (os.Args[1] == "--show" || os.Args[1] == "/show")
 	if isServiceSession() {
 		return // never in session 0 (e.g. started by an installer running as SYSTEM)
+	}
+	if trayhide.Hidden() {
+		return // hidden in the console or at installation (HIDETRAY=1, #146)
 	}
 	// One instance per session; a second start opens the window of the first.
 	showEvent, _ := windows.CreateEvent(nil, 0, 0, windows.StringToUTF16Ptr(`Local\BackupZitTrayShow`))
@@ -210,6 +214,13 @@ func (t *tray) refresh() Summary {
 
 func (t *tray) loop() {
 	for {
+		// Hidden meanwhile in the console (#146): the agent sets the value
+		// at its next poll, the icon goes within seconds after that.
+		if trayhide.Hidden() {
+			t.win.close()
+			systray.Quit()
+			return
+		}
 		sum := t.refresh()
 		t.win.update(sum)
 		every := 10 * time.Second

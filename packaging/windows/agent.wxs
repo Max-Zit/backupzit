@@ -8,6 +8,11 @@
     msiexec /i backupzit-agent.msi /qn ENROLLCODE="BZ1-..."
   (older form: SERVER="https://backup:8443" TOKEN="..." FINGERPRINT="SHA256:...")
 
+  Without the tray icon (#146): add HIDETRAY=1 (HIDETRAY=0 shows it again).
+  The installer only sets the value when the property is given, so upgrades
+  and repairs without it keep it; a choice made in the console for the agent
+  wins at its next contact.
+
   If the console cannot be reached during installation, the service keeps
   trying to enroll. Upgrades keep the existing enrollment. Uninstalling sets
   the enrollment aside (agent.json.removed-*), so a new installation asks for
@@ -50,6 +55,8 @@
     <Property Id="FINGERPRINT" Secure="yes" />
     <Property Id="FORCEENROLL" Secure="yes" />
     <Property Id="SKIPENROLL" Secure="yes" />
+    <!-- 1 hides the tray icon, 0 shows it; empty leaves it as it is. -->
+    <Property Id="HIDETRAY" Secure="yes" />
     <!-- Set by the agent after a successful enrollment. -->
     <Property Id="ALREADYENROLLED" Secure="yes">
       <RegistrySearch Id="EnrolledSearch" Root="HKLM" Key="SOFTWARE\BackupZit\Agent" Name="Enrolled" Type="raw" Bitness="always64" />
@@ -146,6 +153,18 @@
                   FileRef="AgentExeFile"
                   ExeCommand="enroll --keep-enrolled --pending-ok --server &quot;[SERVER]&quot; --token &quot;[TOKEN]&quot; --fingerprint &quot;[FINGERPRINT]&quot;"
                   Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
+    <!-- Tray icon (#146): the value in HKLM\SOFTWARE\BackupZit\Agent (HideTray)
+         is written by the agent, not owned by a component, so an upgrade or
+         repair without HIDETRAY leaves it as it is. Before StartServices: the
+         service then starts no tray app in open sessions. Not vital. -->
+    <CustomAction Id="TrayHide"
+                  FileRef="AgentExeFile"
+                  ExeCommand="tray-icon hide"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="TrayShow"
+                  FileRef="AgentExeFile"
+                  ExeCommand="tray-icon show"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
 
     <!-- "Installed" is set only in maintenance mode (repair, reinstall or
          change of this very version); a first installation and an upgrade
@@ -159,6 +178,8 @@
       <Custom Action="Enroll" Before="StartServices" Condition="TOKEN AND NOT ENROLLCODE AND NOT FORCEENROLL AND NOT Installed AND NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="EnrollForce" Before="StartServices" Condition="TOKEN AND NOT ENROLLCODE AND FORCEENROLL AND NOT Installed AND NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="EnrollRepair" Before="StartServices" Condition="TOKEN AND NOT ENROLLCODE AND Installed AND NOT ALREADYENROLLED AND NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="TrayHide" Before="StartServices" Condition="HIDETRAY=&quot;1&quot; AND NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="TrayShow" Before="StartServices" Condition="HIDETRAY=&quot;0&quot; AND NOT REMOVE~=&quot;ALL&quot;" />
     </InstallExecuteSequence>
 
     <!-- Installer dialogs: welcome/enrollment, progress, finish. -->

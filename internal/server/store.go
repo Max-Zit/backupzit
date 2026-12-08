@@ -361,9 +361,15 @@ func (s *Store) EnrollAgent(ctx context.Context, req api.EnrollRequest) (api.Enr
 	}
 	req.Hostname, req.OS, req.Arch, req.Version = clipAgentNames(req.Hostname, req.OS, req.Arch, req.Version)
 	resp := api.EnrollResponse{AgentUUID: newUUID(), Secret: randomToken(32)}
-	_, err = s.db.Exec(ctx, `INSERT INTO agents(uuid, secret_hash, hostname, repo_dir, os, arch, version, last_seen_at, recovery, enroll_hostname)
-		VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8,$3)`,
-		resp.AgentUUID, hashToken(resp.Secret), req.Hostname, agentRepoDir(req.Hostname, resp.AgentUUID), req.OS, req.Arch, req.Version, req.Recovery)
+	// New Windows agents hide their tray icon when the console says so;
+	// otherwise the choice stays with the installation (#146).
+	var hideTray *bool
+	if !req.Recovery && osFamily(req.OS) == GroupWindows && s.newAgentsHideTray(ctx) {
+		hideTray = new(true)
+	}
+	_, err = s.db.Exec(ctx, `INSERT INTO agents(uuid, secret_hash, hostname, repo_dir, os, arch, version, last_seen_at, recovery, enroll_hostname, hide_tray)
+		VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8,$3,$9)`,
+		resp.AgentUUID, hashToken(resp.Secret), req.Hostname, agentRepoDir(req.Hostname, resp.AgentUUID), req.OS, req.Arch, req.Version, req.Recovery, hideTray)
 	return resp, err
 }
 
@@ -458,6 +464,11 @@ type Agent struct {
 	// agents imported from storage); the pages show when it reports another
 	// one later (0.71 S25).
 	EnrollHostname string
+	// HideTray is the console's choice for the Windows tray icon (#146): nil
+	// keeps what the installation set (HIDETRAY). TrayHidden is what the
+	// agent reports (Windows agents 0.72 and newer; nil: not reported).
+	HideTray   *bool
+	TrayHidden *bool
 }
 
 // Renamed reports whether the agent reports another host name than the one
@@ -480,11 +491,11 @@ func (a Agent) Online() bool {
 	return a.LastSeen != nil && time.Since(*a.LastSeen) < 3*time.Minute
 }
 
-const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after, os_family, hv_cluster_ok, enroll_hostname`
+const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after, os_family, hv_cluster_ok, enroll_hostname, hide_tray, tray_hidden`
 
 func scanAgent(r pgx.Row, extra ...any) (Agent, error) {
 	var a Agent
-	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter, &a.OSFamily, &a.HVClusterOK, &a.EnrollHostname}, extra...)
+	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter, &a.OSFamily, &a.HVClusterOK, &a.EnrollHostname, &a.HideTray, &a.TrayHidden}, extra...)
 	err := r.Scan(dest...)
 	return a, err
 }
@@ -544,6 +555,11 @@ func (s *Store) touchAgent(ctx context.Context, id int64, req api.PollRequest, r
 	}
 	if _, err := s.db.Exec(ctx, `UPDATE agents SET local_ips=$2, remote_addr=$3 WHERE id=$1`, id, req.IPs, clip(remote, 64)); err != nil {
 		return ch, err
+	}
+	if req.TrayHidden != nil { // Windows agents 0.72 and newer (#146)
+		if _, err := s.db.Exec(ctx, `UPDATE agents SET tray_hidden=$2 WHERE id=$1 AND tray_hidden IS DISTINCT FROM $2`, id, *req.TrayHidden); err != nil {
+			return ch, err
+		}
 	}
 	// The OS family is pinned at the first report: a later one is stored
 	// as the agent's system, but jobs for several agents keep going by the

@@ -156,7 +156,7 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		s.agentFullDiskAccess(r.Context(), a, req.FullDiskAccess, remoteIP(r))
 	}
 	s.clocks.seen(a.ID, req.Time, s.clock())
-	resp := api.PollResponse{PollIntervalSec: s.PollInterval}
+	resp := api.PollResponse{PollIntervalSec: s.PollInterval, HideTray: a.HideTray}
 	if _, ok := s.inventoryWanted.LoadAndDelete(a.ID); ok {
 		resp.SendInventory = true
 	}

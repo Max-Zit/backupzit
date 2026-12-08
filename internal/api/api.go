@@ -125,6 +125,9 @@ type PollRequest struct {
 	// Time is the agent's clock in unix milliseconds when it sent the poll
 	// (0.44.0 and newer); the console warns when it is off.
 	Time int64 `json:"time,omitempty"`
+	// TrayHidden is whether the tray icon is hidden on this computer
+	// (Windows agents 0.72 and newer, #146; nil elsewhere).
+	TrayHidden *bool `json:"tray_hidden,omitempty"`
 }
 
 // PollResponse returns work for the agent.
@@ -149,6 +152,9 @@ type PollResponse struct {
 	// Relay asks the agent to fetch the storage reads the console has waiting
 	// for it (PathRelayNext, 0.61, #63).
 	Relay bool `json:"relay,omitempty"`
+	// HideTray hides (true) or shows (false) the tray icon of a Windows
+	// agent (0.72, #146); nil keeps what the installation set (HIDETRAY).
+	HideTray *bool `json:"hide_tray,omitempty"`
 }
 
 // Run kinds.

@@ -76,6 +76,7 @@ systemctl enable --now backupzit-agent</pre>
 <p>在 Mac 上，菜单栏 App 提供同样的功能，并且还会检查 macOS 要求用户授予的权限（参见 <a href="/docs/macos#assistant">macOS 代理</a>）。</p>
 <p>用户可以通过这种方式启动其计算机的备份；作业、计划和保留只能在控制台中设置。在任何系统上，<code>backupzit-agent status</code>（以管理员或 root 身份）都会打印相同的信息。</p>
 
+<h3 id="tray">隐藏托盘图标</h3><p>在不应让用户看到图标的地方（共享计算机、服务器、自助终端），可以永久隐藏它：在代理页面的 <b>托盘图标</b> 下选择 <i>隐藏托盘图标</i>，或者在 <a href="/agents">Agent</a> → <i>添加 agent</i> 下勾选 <i>在新的 Windows 代理上隐藏托盘图标</i>，对所有新的 Windows 代理生效。正在显示的图标会在代理下次联系控制台后的一分钟内关闭，登录时也不会再启动；选择 <i>显示托盘图标</i> 会让它重新出现在已打开的会话中。静默安装时，<code>msiexec /i backupzit-agent.msi /qn ENROLLCODE="BZ1-…" HIDETRAY=1</code> 从一开始就隐藏图标（<code>HIDETRAY=0</code> 则显示）；不带该属性的升级和修复会保留此设置，卸载会将其删除。代理页面上的选择优先于安装时的设置；<i>按安装时的设置</i>（默认）由 <code>HIDETRAY</code> 决定。只隐藏图标：服务、备份、还原和代理更新不受影响，<code>backupzit-agent status</code> 仍会显示状态。代理页面会显示该计算机上的图标是否已隐藏（0.72 及更新版本的代理）。在计算机上以管理员身份运行 <code>backupzit-agent tray-icon hide</code> 或 <code>show</code>，效果与 MSI 属性相同。</p>
 <h2 id="parallel">同时运行多个作业</h2>
 <p>默认情况下，一个代理一次只运行一个作业，其余作业在队列中等待。在“代理”页面的 <b>同时作业数</b> 列中最多可允许 8 个——适用于备份多项内容的代理，例如用于 ESXi、Proxmox、Microsoft 365 或 NAS 共享的代理。同一作业的两次运行绝不会同时进行，代理更新会等到代理空闲时再执行。同时运行会共享机器的 CPU、磁盘和网络，请逐步提高该数值。在 Windows 上，VSS 快照会依次创建。需要代理 0.39.0 或更高版本。</p>
 

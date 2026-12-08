@@ -35,6 +35,7 @@ Managed mode (controlled by the BackupZit server):
   set-server     Point an enrolled agent at a new address of the console
   service        install | uninstall | start | stop | status | run
   status         Show what the running agent is doing and its backup jobs
+  tray-icon      hide | show: the tray icon on this Windows computer
   recovery       Recovery mode (started by the recovery ISO)
 
 Files and folders:
@@ -298,6 +299,8 @@ func run(ctx context.Context, args []string) error {
 		return cmdDisks(rest)
 	case "forget":
 		return cmdForget(rest)
+	case "tray-icon":
+		return cmdTrayIcon(rest)
 	case "set-server":
 		return cmdSetServer(ctx, rest)
 	case "enroll":

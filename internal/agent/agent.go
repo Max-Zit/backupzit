@@ -41,6 +41,9 @@ type Config struct {
 	Fingerprint string `json:"server_fingerprint"`
 	AgentUUID   string `json:"agent_uuid"`
 	Secret      string `json:"secret"`
+	// HideTray is the console's last choice for the Windows tray icon
+	// (#146); nil until the console made one.
+	HideTray *bool `json:"hide_tray,omitempty"`
 }
 
 // DefaultConfigPath is where the service keeps its configuration.
@@ -303,6 +306,10 @@ type Agent struct {
 	janitorAt      time.Time
 	janitorRunning bool
 	leftoversSent  json.RawMessage
+
+	// tray is where the tray icon setting lives (nil: the registry on
+	// Windows; tests set their own).
+	tray trayStore
 }
 
 func New(cfg *Config, log *slog.Logger, version string) *Agent {
@@ -355,6 +362,7 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 	}
 	req.Leftovers = a.leftoverReport(sendInventory)
 	req.Time = time.Now().UnixMilli()
+	req.TrayHidden = a.trayReport()
 	err := a.client.post(ctx, api.PathPoll, req, &resp, true)
 	a.recordPoll(err, resp.Status)
 	if err != nil {
@@ -373,6 +381,7 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 	if resp.Relay {
 		a.startRelay(ctx)
 	}
+	a.applyHideTray(resp.HideTray)
 	if resp.SendInventory {
 		a.mu.Lock()
 		a.inventoryAt = time.Time{}
