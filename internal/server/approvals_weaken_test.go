@@ -47,9 +47,9 @@ func TestFourEyesWeakenedJob(t *testing.T) {
 		return loc
 	}
 
-	// A harmless edit (another time, a new folder) is saved at once.
+	// A harmless edit (another time, a new folder; every day as before) is saved at once.
 	if loc := edit(admin, url.Values{"name": {"docs"}, "paths": {a + "\n" + b + "\n" + filepath.Join(a, "x")}, "keep_last": {"5"},
-		"sched_kind": {"daily"}, "sched_days": {"1", "2", "3", "4", "5"}, "sched_time": {"22:00"}}); !strings.Contains(loc, "msg=") || strings.Contains(loc, "Waiting") {
+		"sched_kind": {"daily"}, "sched_days": {"0", "1", "2", "3", "4", "5", "6"}, "sched_time": {"22:00"}}); !strings.Contains(loc, "msg=") || strings.Contains(loc, "Waiting") {
 		t.Fatalf("harmless edit: %s", loc)
 	}
 	if j, _ := e.store.GetJob(ctx, jobID); len(j.Paths) != 3 || !strings.Contains(j.Schedule, "22:00") {

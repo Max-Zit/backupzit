@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -46,6 +47,31 @@ func TestWeakens(t *testing.T) {
 		{"speed limit all day", JobFiles, protectSet{Limit: &speedLimit{MBps: 5, From: 8, To: 18}}, protectSet{Limit: &speedLimit{MBps: 5}}, "limit"},
 		{"speed limit shorter window", JobFiles, protectSet{Limit: &speedLimit{MBps: 5, From: 8, To: 18}}, protectSet{Limit: &speedLimit{MBps: 5, From: 9, To: 17}}, ""},
 		{"speed limit until midnight", JobFiles, protectSet{Limit: &speedLimit{MBps: 5, From: 8, To: 18}}, protectSet{Limit: &speedLimit{MBps: 5, From: 8, To: 0}}, "limit"},
+		// 0.72 review R2-2: fewer runs, a start window added or narrowed.
+		{"daily to monthly", JobFiles, protectSet{Schedule: daily}, protectSet{Schedule: `{"kind":"monthly","times":["21:00"],"day_of_month":1}`}, "schedule"},
+		{"every 15 min to 12 h", JobFiles, protectSet{Schedule: `{"kind":"interval","every_minutes":15}`}, protectSet{Schedule: `{"kind":"interval","every_minutes":720}`}, "schedule"},
+		{"interval limited to hours", JobFiles, protectSet{Schedule: `{"kind":"interval","every_minutes":60}`}, protectSet{Schedule: `{"kind":"interval","every_minutes":60,"from_hour":8,"to_hour":9}`}, "schedule"},
+		{"one more time a day", JobFiles, protectSet{Schedule: daily}, protectSet{Schedule: `{"kind":"daily","times":["21:00","09:00"],"days":[1,2,3,4,5]}`}, ""},
+		{"another time", JobFiles, protectSet{Schedule: daily}, protectSet{Schedule: `{"kind":"daily","times":["23:00"],"days":[1,2,3,4,5]}`}, ""},
+		{"window added", JobFiles, protectSet{}, protectSet{Window: &startWindow{From: 22, To: 23}}, "window"},
+		{"window narrowed", JobFiles, protectSet{Window: &startWindow{From: 22, To: 6}}, protectSet{Window: &startWindow{From: 22, To: 2}}, "window"},
+		{"window widened", JobFiles, protectSet{Window: &startWindow{From: 22, To: 2}}, protectSet{Window: &startWindow{From: 20, To: 6}}, ""},
+		{"window removed", JobFiles, protectSet{Window: &startWindow{From: 22, To: 2}}, protectSet{}, ""},
+		// 0.72 review R2-1: Microsoft 365, NAS and SQL Server.
+		{"M365 account excluded", JobM365, protectSet{M365: &m365Scope{}}, protectSet{M365: &m365Scope{ExcludeUsers: []string{"ceo@x"}}}, "m365"},
+		{"M365 exclusion taken back", JobM365, protectSet{M365: &m365Scope{ExcludeUsers: []string{"ceo@x"}}}, protectSet{M365: &m365Scope{}}, ""},
+		{"M365 mail off", JobM365, protectSet{M365: &m365Scope{}}, protectSet{M365: &m365Scope{NoMail: true}}, "m365"},
+		{"M365 OneDrive off", JobM365, protectSet{M365: &m365Scope{}}, protectSet{M365: &m365Scope{NoOneDrive: true}}, "m365"},
+		{"M365 calendar off", JobM365, protectSet{M365: &m365Scope{Calendar: true}}, protectSet{M365: &m365Scope{}}, "m365"},
+		{"M365 calendar on", JobM365, protectSet{M365: &m365Scope{}}, protectSet{M365: &m365Scope{Calendar: true}}, ""},
+		{"M365 SharePoint off", JobM365, protectSet{M365: &m365Scope{SharePoint: true}}, protectSet{M365: &m365Scope{}}, "m365"},
+		{"M365 all sites to a list", JobM365, protectSet{M365: &m365Scope{SharePoint: true}}, protectSet{M365: &m365Scope{SharePoint: true, Sites: []string{"hr"}}}, "m365"},
+		{"M365 site removed", JobM365, protectSet{M365: &m365Scope{SharePoint: true, Sites: []string{"hr", "it"}}}, protectSet{M365: &m365Scope{SharePoint: true, Sites: []string{"hr"}}}, "m365"},
+		{"M365 site excluded", JobM365, protectSet{M365: &m365Scope{SharePoint: true}}, protectSet{M365: &m365Scope{SharePoint: true, ExcludeSites: []string{"hr"}}}, "m365"},
+		{"NAS another share", JobNAS, protectSet{NASURL: "smb://nas/docs"}, protectSet{NASURL: "smb://nas/empty"}, "nas_url"},
+		{"NAS same share", JobNAS, protectSet{NASURL: "smb://nas/docs"}, protectSet{NASURL: "smb://nas/docs"}, ""},
+		{"SQL system databases off", JobSQL, protectSet{SQLSystem: true}, protectSet{SQLSystem: false}, "sql_system"},
+		{"SQL system databases on", JobSQL, protectSet{}, protectSet{SQLSystem: true}, ""},
 	} {
 		held, _ := weakens(c.kind, c.old, c.cur)
 		if got := strings.Join(held, ","); got != c.want {
@@ -106,5 +132,56 @@ func TestHoldWeakenedSQLNoData(t *testing.T) {
 	cur.Excludes = nil
 	if _, ok := holdWeakened(old, &cur); ok {
 		t.Error("removing a table without data was held")
+	}
+}
+
+// 0.72 review R2-1: M365 accounts excluded and another NAS share wait for
+// the second user; the NAS account stays with the share until then.
+func TestHoldWeakenedM365NAS(t *testing.T) {
+	old := Job{Kind: JobM365, Name: "m365", Options: JobOptions{M365Calendar: true}}
+	cur := old
+	cur.Name = "tenant"
+	cur.Options.M365ExcludeUsers = []string{"a@x", "b@x"}
+	cur.Options.M365Calendar = false
+	c, ok := holdWeakened(old, &cur)
+	if !ok || strings.Join(c.Held, ",") != "m365" || len(c.Reasons) != 2 {
+		t.Fatalf("held %v %v %+v", c.Held, ok, c.Reasons)
+	}
+	if len(cur.Options.M365ExcludeUsers) != 0 || !cur.Options.M365Calendar || cur.Name != "tenant" {
+		t.Errorf("saved now: %+v %q", cur.Options, cur.Name)
+	}
+	if c.After.M365 == nil || strings.Join(c.After.M365.ExcludeUsers, ",") != "a@x,b@x" {
+		t.Errorf("request: %+v", c.After.M365)
+	}
+
+	nas := Job{Kind: JobNAS, Name: "nas", Options: JobOptions{NASURL: "smb://nas/docs", NASUser: "bob", NASPassword: "enc-old"}}
+	cur = nas
+	cur.Options.NASURL, cur.Options.NASUser, cur.Options.NASPassword = "smb://other/x", "eve", "new"
+	c, ok = holdWeakened(nas, &cur)
+	if !ok || strings.Join(c.Held, ",") != "nas_url" {
+		t.Fatalf("NAS held %v %v", c.Held, ok)
+	}
+	if o := cur.Options; o.NASURL != "smb://nas/docs" || o.NASUser != "bob" || o.NASPassword != "enc-old" {
+		t.Errorf("NAS saved now: %+v", o)
+	}
+	if b, _ := json.Marshal(c); strings.Contains(string(b), "new") || strings.Contains(string(b), "enc-old") {
+		t.Errorf("request holds a password: %s", b)
+	}
+}
+
+// 0.72 review R2-2: a chained job moved behind a job that never starts by
+// itself waits for the second user.
+func TestHoldWeakenedChainToIdleJob(t *testing.T) {
+	idle := func(id int64) bool { return id == 9 }
+	old := Job{Kind: JobFiles, Name: "c", Schedule: `{"kind":"chain","after_job":3}`}
+	cur := old
+	cur.Schedule = `{"kind":"chain","after_job":9}`
+	c, ok := holdWeakenedIdle(old, &cur, idle)
+	if !ok || strings.Join(c.Held, ",") != "schedule" || cur.Schedule != old.Schedule {
+		t.Fatalf("held %v %v, saved %s", c.Held, ok, cur.Schedule)
+	}
+	cur.Schedule = `{"kind":"chain","after_job":4}`
+	if _, ok := holdWeakenedIdle(old, &cur, idle); ok {
+		t.Error("chain to a running job held")
 	}
 }

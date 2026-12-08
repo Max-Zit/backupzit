@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/repo"
@@ -19,7 +20,11 @@ import (
 // a shorter retention, an edit that makes a job run less (an automatic
 // schedule to a chain or by hand), back up less (a source, VM, database or
 // user removed; "all" replaced by a selection) or exclude more (also disks
-// left out of All disks, #83, and disk files of VM jobs) waits for a second user. Only the weakened
+// left out of All disks, #83, and disk files of VM jobs) waits for a second user.
+// Since 0.72 (review R2-1, R2-2) also: a schedule with fewer runs, a start
+// window added or narrowed, a chain moved behind a job that does not start
+// by itself, Microsoft 365 data kinds, sites or accounts left out, another
+// NAS share, and SQL Server system databases left out. Only the weakened
 // settings wait; the rest of the edit is saved at once. The request names
 // what changes, holds no secrets (of the job options only the disks left
 // out), and is refused when the job was changed again meanwhile, so an
@@ -41,6 +46,125 @@ type protectSet struct {
 	// up less (S23).
 	MaxHours int         `json:"max_hours,omitempty"`
 	Limit    *speedLimit `json:"limit,omitempty"`
+	// Window: the hours scheduled and chained runs may start in (nil: any
+	// time). Added or narrowed, runs outside it are cancelled (0.72 R2-2).
+	Window *startWindow `json:"window,omitempty"`
+	// What Microsoft 365, NAS and SQL Server jobs back up besides their
+	// Paths (0.72 R2-1): the M365 data kinds, sites and excluded accounts
+	// and sites, the share, the system databases.
+	M365      *m365Scope `json:"m365,omitempty"`
+	NASURL    string     `json:"nas_url,omitempty"`
+	SQLSystem bool       `json:"sql_system,omitempty"`
+}
+
+// startWindow is the start window of a job, whole hours From to To.
+type startWindow struct {
+	From int `json:"from"`
+	To   int `json:"to"`
+}
+
+func windowOf(o JobOptions) *startWindow {
+	if !o.Window || o.WindowFrom == o.WindowTo {
+		return nil
+	}
+	return &startWindow{From: o.WindowFrom, To: o.WindowTo}
+}
+
+// hours is how many hours of the day runs may start (nil: 24).
+func (w *startWindow) hours() int {
+	if w == nil {
+		return 24
+	}
+	return (w.To - w.From + 24) % 24
+}
+
+func sameWindow(a, b *startWindow) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+// m365Scope is what a Microsoft 365 job backs up besides its accounts.
+type m365Scope struct {
+	NoMail       bool     `json:"no_mail,omitempty"`
+	NoOneDrive   bool     `json:"no_onedrive,omitempty"`
+	Calendar     bool     `json:"calendar,omitempty"`
+	SharePoint   bool     `json:"sharepoint,omitempty"`
+	Sites        []string `json:"sites,omitempty"`
+	ExcludeUsers []string `json:"exclude_users,omitempty"`
+	ExcludeSites []string `json:"exclude_sites,omitempty"`
+}
+
+func m365ScopeOf(o JobOptions) *m365Scope {
+	return &m365Scope{NoMail: o.M365NoMail, NoOneDrive: o.M365NoOneDrive, Calendar: o.M365Calendar, SharePoint: o.M365SharePoint,
+		Sites: o.M365Sites, ExcludeUsers: o.M365ExcludeUsers, ExcludeSites: o.M365ExcludeSites}
+}
+
+func sameM365Scope(a, b *m365Scope) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.NoMail == b.NoMail && a.NoOneDrive == b.NoOneDrive && a.Calendar == b.Calendar && a.SharePoint == b.SharePoint &&
+		slices.Equal(a.Sites, b.Sites) && slices.Equal(a.ExcludeUsers, b.ExcludeUsers) && slices.Equal(a.ExcludeSites, b.ExcludeSites)
+}
+
+// weakens lists how cur backs up less Microsoft 365 data than old.
+func (cur *m365Scope) weakens(old *m365Scope) []weakenReason {
+	if cur == nil || old == nil {
+		return nil
+	}
+	var out []weakenReason
+	if cur.NoMail && !old.NoMail {
+		out = append(out, weakenReason{Format: "Mail is no longer backed up"})
+	}
+	if cur.NoOneDrive && !old.NoOneDrive {
+		out = append(out, weakenReason{Format: "OneDrive is no longer backed up"})
+	}
+	if !cur.Calendar && old.Calendar {
+		out = append(out, weakenReason{Format: "Calendars and contacts are no longer backed up"})
+	}
+	switch {
+	case !cur.SharePoint && old.SharePoint:
+		out = append(out, weakenReason{Format: "SharePoint is no longer backed up"})
+	case cur.SharePoint && old.SharePoint:
+		// No sites listed: every site, except the excluded ones.
+		switch {
+		case len(cur.Sites) == 0:
+		case len(old.Sites) == 0:
+			out = append(out, weakenReason{Format: "Instead of everything, only: %s", Value: listValue(cur.Sites)})
+		default:
+			if gone := missing(old.Sites, cur.Sites); len(gone) > 0 {
+				out = append(out, weakenReason{Format: "No longer backed up: %s", Value: listValue(gone)})
+			}
+		}
+		if added := missing(cur.ExcludeSites, old.ExcludeSites); len(cur.Sites) == 0 && len(added) > 0 {
+			out = append(out, weakenReason{Format: "Excluded from now on: %s", Value: listValue(added)})
+		}
+	}
+	if added := missing(cur.ExcludeUsers, old.ExcludeUsers); len(added) > 0 {
+		out = append(out, weakenReason{Format: "Excluded from now on: %s", Value: listValue(added)})
+	}
+	return out
+}
+
+// runsPerMonth counts the starts of an automatic schedule in the 28 days
+// from now (-1 when it does not run by itself or cannot be read).
+func runsPerMonth(s string) int {
+	sc, err := ParseSchedule(s)
+	if err != nil || scheduleRank(s) != 2 {
+		return -1
+	}
+	t := time.Now()
+	end := t.Add(28 * 24 * time.Hour)
+	n := 0
+	for n < 10000 {
+		if t = sc.Next(t); t.IsZero() || t.After(end) {
+			break
+		}
+		n++
+	}
+	return n
 }
 
 // speedLimit is the upload speed limit of a job: MB/s, only between the
@@ -107,9 +231,18 @@ func sameDiskChoice(a, b *jobDiskChoice) bool {
 }
 
 func protectOf(j Job) protectSet {
-	return protectSet{Schedule: j.Schedule, Paths: nonNilStrings(j.Paths), Excludes: nonNilStrings(j.Excludes), Retention: j.Retention,
+	p := protectSet{Schedule: j.Schedule, Paths: nonNilStrings(j.Paths), Excludes: nonNilStrings(j.Excludes), Retention: j.Retention,
 		ImageExclude: j.Options.ImageExclude, ExcludeDisks: j.Options.ExcludeDisks, ImageDisk: diskChoiceOf(j),
-		MaxHours: j.Options.MaxHours, Limit: speedLimitOf(j.Options)}
+		MaxHours: j.Options.MaxHours, Limit: speedLimitOf(j.Options), Window: windowOf(j.Options)}
+	switch j.Kind {
+	case JobM365:
+		p.M365 = m365ScopeOf(j.Options)
+	case JobNAS:
+		p.NASURL = j.Options.NASURL
+	case JobSQL:
+		p.SQLSystem = j.Options.SQLSystem
+	}
+	return p
 }
 
 func nonNilStrings(s []string) []string {
@@ -204,6 +337,28 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 		} else {
 			reasons = append(reasons, weakenReason{Format: "Runs only after another job from now on"})
 		}
+	} else if cur.Schedule != old.Schedule {
+		// Daily to monthly, every 15 minutes to every 12 hours (R2-2).
+		if n, o := runsPerMonth(cur.Schedule), runsPerMonth(old.Schedule); n >= 0 && n < o {
+			held = append(held, "schedule")
+			reasons = append(reasons, weakenReason{Format: "Runs less often from now on"})
+		}
+	}
+	if cur.Window.hours() < old.Window.hours() {
+		held = append(held, "window")
+		reasons = append(reasons, weakenReason{Format: "Starts only between %s from now on", Value: fmt.Sprintf("%02d:00–%02d:00", cur.Window.From, cur.Window.To)})
+	}
+	if r := cur.M365.weakens(old.M365); len(r) > 0 {
+		held = append(held, "m365")
+		reasons = append(reasons, r...)
+	}
+	if old.NASURL != "" && cur.NASURL != old.NASURL {
+		held = append(held, "nas_url")
+		reasons = append(reasons, weakenReason{Format: "Backs up another share from now on: %s", Value: cur.NASURL})
+	}
+	if old.SQLSystem && !cur.SQLSystem {
+		held = append(held, "sql_system")
+		reasons = append(reasons, weakenReason{Format: "System databases are no longer backed up"})
 	}
 	switch {
 	case allSources(kind, cur.Paths):
@@ -265,9 +420,22 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 // holdWeakened splits an edit of a job: cur keeps the old values of the
 // weakened settings (and is saved now); the returned change sets them
 // once approved. ok is false when nothing weakens.
-func holdWeakened(old Job, cur *Job) (jobChange, bool) {
+func holdWeakened(old Job, cur *Job) (jobChange, bool) { return holdWeakenedIdle(old, cur, nil) }
+
+// holdWeakenedIdle is holdWeakened that also holds a chained job moved to
+// follow a job that never starts by itself (idle: by hand only, disabled
+// or gone), so it would never run either (0.72 review R2-2).
+func holdWeakenedIdle(old Job, cur *Job, idle func(jobID int64) bool) (jobChange, bool) {
 	before, after := protectOf(old), protectOf(*cur)
 	held, reasons := weakens(old.Kind, before, after)
+	if idle != nil && !slices.Contains(held, "schedule") && cur.Schedule != old.Schedule {
+		o, oerr := ParseSchedule(old.Schedule)
+		n, nerr := ParseSchedule(cur.Schedule)
+		if oerr == nil && nerr == nil && o.Kind == SchedChain && n.Kind == SchedChain && n.AfterJob != o.AfterJob && idle(n.AfterJob) && !idle(o.AfterJob) {
+			held = append(held, "schedule")
+			reasons = append(reasons, weakenReason{Format: "Runs only after a job that does not start by itself from now on"})
+		}
+	}
 	if len(held) == 0 {
 		return jobChange{}, false
 	}
@@ -291,6 +459,16 @@ func holdWeakened(old Job, cur *Job) (jobChange, bool) {
 			cur.Options.MaxHours = old.Options.MaxHours
 		case "limit":
 			cur.Options.LimitMBps, cur.Options.LimitFrom, cur.Options.LimitTo = old.Options.LimitMBps, old.Options.LimitFrom, old.Options.LimitTo
+		case "window":
+			cur.Options.Window, cur.Options.WindowFrom, cur.Options.WindowTo = old.Options.Window, old.Options.WindowFrom, old.Options.WindowTo
+		case "m365":
+			setM365Scope(&cur.Options, m365ScopeOf(old.Options))
+		case "nas_url":
+			// The share's account stays with the share until the approval
+			// (no secret goes into the request).
+			cur.Options.NASURL, cur.Options.NASUser, cur.Options.NASDomain, cur.Options.NASPassword = old.Options.NASURL, old.Options.NASUser, old.Options.NASDomain, old.Options.NASPassword
+		case "sql_system":
+			cur.Options.SQLSystem = old.Options.SQLSystem
 		}
 	}
 	return jobChange{Held: held, Before: before, After: after, Reasons: reasons}, true
@@ -342,6 +520,23 @@ func (s *Store) applyJobChange(ctx context.Context, id int64, c jobChange) error
 			if a := c.After.Limit; a != nil {
 				j.Options.LimitMBps, j.Options.LimitFrom, j.Options.LimitTo = a.MBps, a.From, a.To
 			}
+		case "window":
+			same = sameWindow(cur.Window, c.Before.Window)
+			j.Options.Window, j.Options.WindowFrom, j.Options.WindowTo = false, 0, 0
+			if a := c.After.Window; a != nil {
+				j.Options.Window, j.Options.WindowFrom, j.Options.WindowTo = true, a.From, a.To
+			}
+		case "m365":
+			same = sameM365Scope(cur.M365, c.Before.M365)
+			if c.After.M365 != nil {
+				setM365Scope(&j.Options, c.After.M365)
+			}
+		case "nas_url":
+			same = cur.NASURL == c.Before.NASURL
+			j.Options.NASURL = c.After.NASURL
+		case "sql_system":
+			same = cur.SQLSystem == c.Before.SQLSystem
+			j.Options.SQLSystem = c.After.SQLSystem
 		default:
 			return errors.New("unknown setting " + f)
 		}
@@ -350,6 +545,11 @@ func (s *Store) applyJobChange(ctx context.Context, id int64, c jobChange) error
 		}
 	}
 	return s.UpdateJob(ctx, j)
+}
+
+func setM365Scope(o *JobOptions, m *m365Scope) {
+	o.M365NoMail, o.M365NoOneDrive, o.M365Calendar, o.M365SharePoint = m.NoMail, m.NoOneDrive, m.Calendar, m.SharePoint
+	o.M365Sites, o.M365ExcludeUsers, o.M365ExcludeSites = m.Sites, m.ExcludeUsers, m.ExcludeSites
 }
 
 func sameLimit(a, b *speedLimit) bool {
@@ -362,7 +562,7 @@ func sameLimit(a, b *speedLimit) bool {
 // groupProtect are the protection settings of a job for several agents.
 func groupProtect(g JobGroup) protectSet {
 	return protectSet{Schedule: g.Schedule, Paths: nonNilStrings(g.Paths), Excludes: nonNilStrings(g.Excludes), Retention: g.Retention,
-		MaxHours: g.Options.MaxHours, Limit: speedLimitOf(g.Options)}
+		MaxHours: g.Options.MaxHours, Limit: speedLimitOf(g.Options), Window: windowOf(g.Options)}
 }
 
 // groupUpdate is the payload of a group.update request (0.62; before, the

@@ -642,7 +642,10 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 	var change jobChange
 	held := false
 	if s.store.fourEyes(r.Context()) {
-		change, held = holdWeakened(old, &j)
+		change, held = holdWeakenedIdle(old, &j, func(id int64) bool {
+			p, err := s.store.GetJob(r.Context(), id)
+			return err != nil || !p.Enabled || scheduleRank(p.Schedule) == 0
+		})
 	}
 	note, err := s.m365Precheck(r.Context(), requestLanguage(r), j)
 	if err != nil {

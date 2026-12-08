@@ -287,6 +287,13 @@ func (s *Server) handleVMwareProxy(w http.ResponseWriter, r *http.Request, _ str
 		redirectErr(w, r, "/agents#vmware", errors.New("unknown agent"))
 		return
 	}
+	// A recovery or removed agent never runs the backups; with four-eyes
+	// approval an offline one is refused too: a proxy switch must not stop
+	// the VMware backups quietly (0.72 review R2-2).
+	if a.Recovery || a.RemovedAt != nil || (!a.Online() && s.store.fourEyes(r.Context())) {
+		redirectFlash(w, r, "/agents#vmware", "err", "Choose an installed agent that is online as the proxy agent.")
+		return
+	}
 	if err := s.store.UpdateVMwareProxy(r.Context(), id, aid); err != nil {
 		s.serverError(w, err)
 		return
