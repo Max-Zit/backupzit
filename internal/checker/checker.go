@@ -117,6 +117,28 @@ func headerWorkers(r *repo.Repository) int {
 	}
 }
 
+// headerFindings compares the header of pack with the index and returns
+// what is wrong. A read error is reported only without ReadData: then the
+// whole pack is read below, which tells a damaged pack from one that only
+// does not arrive here.
+func headerFindings(r *repo.Repository, pack repo.ID, blobs []repo.PackedBlob, err error, readData bool) []string {
+	if err != nil {
+		if readData {
+			return nil
+		}
+		return []string{err.Error()} // names the pack
+	}
+	var msgs []string
+	idx := r.Index()
+	for _, b := range blobs {
+		loc, ok := idx.Lookup(repo.BlobHandle{Type: b.Type, ID: b.ID})
+		if ok && loc.Pack == pack && (loc.Offset != b.Offset || loc.Length != b.Length) {
+			msgs = append(msgs, fmt.Sprintf("pack %s: blob %s location differs between header and index", pack.Short(), b.ID.Short()))
+		}
+	}
+	return msgs
+}
+
 // Run checks r.
 func Run(ctx context.Context, r *repo.Repository, opts Options) (*Result, error) {
 	res := &Result{}
@@ -208,11 +230,10 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*Result, error)
 			packs = append(packs, p)
 		}
 	}
-	type header struct {
-		blobs []repo.PackedBlob
-		err   error
-	}
-	out := make([]header, len(packs))
+	// Each worker compares its header with the index at once and keeps only
+	// what it found: the headers of all packs together are about as large
+	// as the index, and a check must not hold both.
+	out := make([][]string, len(packs))
 	jobs := make(chan int)
 	var (
 		wg   sync.WaitGroup
@@ -238,7 +259,7 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*Result, error)
 						return err
 					})
 				}
-				out[i] = header{blobs, err}
+				out[i] = headerFindings(r, packs[i], blobs, err, opts.ReadData)
 				if hctx.Err() == nil && hs.add(err) {
 					mu.Lock()
 					down = true
@@ -262,21 +283,8 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*Result, error)
 	if down {
 		return res, hs.err()
 	}
-	for i, h := range out {
-		if h.err != nil {
-			// With ReadData the whole pack is read below, which tells a
-			// damaged pack from one that only does not arrive here.
-			if !opts.ReadData {
-				errf("%v", h.err) // names the pack
-			}
-			continue
-		}
-		for _, b := range h.blobs {
-			loc, ok := r.Index().Lookup(repo.BlobHandle{Type: b.Type, ID: b.ID})
-			if ok && loc.Pack == packs[i] && (loc.Offset != b.Offset || loc.Length != b.Length) {
-				errf("pack %s: blob %s location differs between header and index", packs[i].Short(), b.ID.Short())
-			}
-		}
+	for _, msgs := range out {
+		res.Errors = append(res.Errors, msgs...)
 	}
 
 	// 3. Every snapshot's trees and data blobs must be present.
