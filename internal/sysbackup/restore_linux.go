@@ -203,13 +203,31 @@ func inUse(dev string) (string, error) {
 		mountCol = "MOUNTPOINT"
 	}
 	out, err := command(context.Background(), "lsblk", "-J", "-o", "NAME,"+mountCol+",TYPE", real)
+	if err != nil && mountCol == "MOUNTPOINTS" {
+		// The column list could not be read: an older lsblk refuses
+		// MOUNTPOINTS, ask for MOUNTPOINT.
+		if o, e := command(context.Background(), "lsblk", "-J", "-o", "NAME,MOUNTPOINT,TYPE", real); e == nil {
+			out, err = o, nil
+		}
+	}
+	// A device whose mounts cannot be read is not taken for unused: the
+	// restore would write over mounted file systems (0.72 review R1-3).
+	isDev := false
+	if fi, serr := os.Stat(real); serr == nil && fi.Mode()&os.ModeDevice != 0 {
+		isDev = true
+	}
 	if err != nil {
+		if isDev {
+			return "", fmt.Errorf("cannot tell whether %s has mounted file systems: %w", real, err)
+		}
 		return "", nil // not a block device (file)
 	}
 	var tree struct {
 		BlockDevices []lsblkDev `json:"blockdevices"`
 	}
-	_ = json.Unmarshal(out, &tree)
+	if err := json.Unmarshal(out, &tree); err != nil && isDev {
+		return "", fmt.Errorf("cannot tell whether %s has mounted file systems: %w", real, err)
+	}
 	var find func(d lsblkDev) string
 	find = func(d lsblkDev) string {
 		if m := d.mounts(); len(m) > 0 {

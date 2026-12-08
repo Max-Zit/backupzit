@@ -106,6 +106,21 @@ func (d lsblkDev) mounts() []string {
 	return out
 }
 
+// cLocale returns env with the C locale: the tools whose output is parsed
+// (lsblk --help, tune2fs, xfs_info) translate their texts, and services
+// inherit LANG from /etc/locale.conf (0.72 review R1-3: a German lsblk
+// hid its column list).
+func cLocale(env []string) []string {
+	out := make([]string, 0, len(env)+2)
+	for _, e := range env {
+		if strings.HasPrefix(e, "LC_ALL=") || strings.HasPrefix(e, "LANG=") || strings.HasPrefix(e, "LANGUAGE=") {
+			continue
+		}
+		out = append(out, e)
+	}
+	return append(out, "LC_ALL=C", "LANG=C")
+}
+
 // lsblkWanted are the columns a system backup reads. util-linux 2.37 added
 // MOUNTPOINTS and 2.36 FSVER; an older lsblk refuses the whole list when one
 // column is unknown (#123: Ubuntu 20.04 has 2.34, Debian 11 2.36).

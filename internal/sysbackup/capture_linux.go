@@ -33,6 +33,7 @@ const biosBootType = "21686148-6449-6e6f-744e-656564454649"
 var command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 	var stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, name, args...) // #nosec G204 -- fixed program; arguments are separate values, no shell
+	cmd.Env = cLocale(os.Environ())                // output is parsed: untranslated (review R1-3)
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
