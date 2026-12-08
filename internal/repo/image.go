@@ -65,6 +65,44 @@ type PartitionImage struct {
 	Maps []ID `json:"maps,omitempty"`
 	// StoredBytes is the size of all blocks that carry data.
 	StoredBytes uint64 `json:"stored_bytes,omitempty"`
+	// UnreadableBytes (0.72, #141) is how much of the partition the disk
+	// could not read (media errors); the image holds zeros there, so files
+	// in those places are damaged in this backup. UnreadableRanges are the
+	// first MaxUnreadableRanges of the places (offsets in the partition),
+	// UnreadableCount the number of all of them. Older programs ignore the
+	// fields; images without them were read completely.
+	UnreadableBytes  uint64      `json:"unreadable_bytes,omitempty"`
+	UnreadableRanges []ByteRange `json:"unreadable_ranges,omitempty"`
+	UnreadableCount  int         `json:"unreadable_count,omitempty"`
+}
+
+// MaxUnreadableRanges bounds the unreadable places a partition image lists.
+const MaxUnreadableRanges = 32
+
+// ByteRange is a run of bytes, Offset from the start of a partition.
+type ByteRange struct {
+	Offset uint64 `json:"offset"`
+	Length uint64 `json:"length"`
+}
+
+// UnreadableBytes is how much of the disk's partitions could not be read
+// when it was backed up (PartitionImage.UnreadableBytes).
+func (d DiskImage) UnreadableBytes() uint64 {
+	var n uint64
+	for _, p := range d.Partitions {
+		n += p.UnreadableBytes
+	}
+	return n
+}
+
+// UnreadableBytes is how much of the snapshot's disk images could not be
+// read when they were backed up; 0 for every other snapshot.
+func (sn *Snapshot) UnreadableBytes() uint64 {
+	var n uint64
+	for _, d := range sn.Images {
+		n += d.UnreadableBytes()
+	}
+	return n
 }
 
 // SaveBlockMap stores the block IDs of a partition as map blobs.

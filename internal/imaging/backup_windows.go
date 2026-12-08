@@ -170,8 +170,12 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 		Tags:           append([]string{"image"}, opts.Tags...),
 		ProgramVersion: opts.Version,
 	}
+	// A bad sector is stored as zeros instead of failing the backup; the
+	// limits on failed reads are for the whole backup (#141).
+	bad := newBadReads(0)
 	for _, disk := range disks {
-		img, err := imageDisk(ctx, r, disk, opts.Partitions, snaps, progress, addErr, &stats)
+		bad.setSector(disk.SectorSize)
+		img, err := imageDisk(ctx, r, disk, opts.Partitions, snaps, bad, progress, addErr, &stats)
 		if err != nil {
 			return nil, err
 		}
@@ -213,7 +217,7 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 
 // imageDisk stores the head (partition table, boot code) and the selected
 // partitions of one disk.
-func imageDisk(ctx context.Context, r *repo.Repository, disk *Disk, parts []int, snaps *vss.Set,
+func imageDisk(ctx context.Context, r *repo.Repository, disk *Disk, parts []int, snaps *vss.Set, bad *badReads,
 	progress func(uint64), addErr func(string, error), stats *repo.SnapshotStats) (repo.DiskImage, error) {
 
 	img := repo.DiskImage{
@@ -245,7 +249,7 @@ func imageDisk(ctx context.Context, r *repo.Repository, disk *Disk, parts []int,
 			img.Partitions = append(img.Partitions, pi)
 			continue
 		}
-		if err := imagePartition(ctx, r, diskF, p, snaps, &pi, progress, addErr); err != nil {
+		if err := imagePartition(ctx, r, diskF, p, snaps, bad, &pi, progress, addErr); err != nil {
 			return img, fmt.Errorf("disk %d partition %d: %w", disk.Number, p.Number, err)
 		}
 		stats.Files++
@@ -268,7 +272,7 @@ func vssCapable(fs string) bool {
 }
 
 // imagePartition reads one partition block by block and stores it.
-func imagePartition(ctx context.Context, r *repo.Repository, disk *os.File, p Partition, snaps *vss.Set,
+func imagePartition(ctx context.Context, r *repo.Repository, disk *os.File, p Partition, snaps *vss.Set, bad *badReads,
 	pi *repo.PartitionImage, progress func(uint64), addErr func(string, error)) error {
 
 	pi.Included = true
@@ -330,7 +334,9 @@ func imagePartition(ctx context.Context, r *repo.Repository, disk *os.File, p Pa
 			progress(n)
 			continue
 		}
-		if _, err := src.ReadAt(buf[:n], int64(i*BlockSize)); err != nil {
+		// Sectors the disk cannot read are stored as zeros and recorded in
+		// pi (#141); any other read error fails the backup.
+		if err := bad.read(src, buf[:n], int64(i*BlockSize), pi); err != nil { // #nosec G115 -- offsets in a partition are below 2^63
 			return fmt.Errorf("read block %d at %d: %w", i, i*BlockSize, err)
 		}
 		id, _, err := bw.Save(ctx, repo.DataBlob, buf[:n])
@@ -340,6 +346,9 @@ func imagePartition(ctx context.Context, r *repo.Repository, disk *os.File, p Pa
 		ids[i] = id
 		pi.StoredBytes += n
 		progress(n)
+	}
+	if pi.UnreadableBytes > 0 {
+		addErr(partitionLabel(*pi), unreadableError(pi))
 	}
 	if err := bw.Close(); err != nil {
 		return err
