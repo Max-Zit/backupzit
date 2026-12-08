@@ -79,6 +79,21 @@ func (s *Store) SetSetting(ctx context.Context, key string, v any) error {
 	return err
 }
 
+// addSetting stores v under key only when the key has no value yet: of
+// two callers that race, the first one's value stays.
+func (s *Store) addSetting(ctx context.Context, key string, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if b, err = s.sealSetting(key, b); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `INSERT INTO settings(key, value, updated_at) VALUES($1,$2,now())
+		ON CONFLICT (key) DO NOTHING`, key, b)
+	return err
+}
+
 // Validate checks settings before they are saved or used.
 func (e *EmailSettings) Validate() error {
 	if !e.Enabled {

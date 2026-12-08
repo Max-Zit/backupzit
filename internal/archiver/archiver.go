@@ -885,6 +885,12 @@ func (a *Archiver) prepareFile(p string, fi fs.FileInfo, n *repo.Node, parent *r
 	// Content only in the cloud and not in the previous backup: never
 	// opened (cloud.go).
 	cloud := !reuse && inCloud(fi, n)
+	walked := fi
+	if !reuse && !cloud {
+		// The identity of the file the walk saw, for the reader's check
+		// (Windows without VSS: 0.72 review R1-5); outside the lock.
+		walked = pinWalked(a.src(p), a.src(p) == p, fi)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.stats.Files++
@@ -904,7 +910,7 @@ func (a *Archiver) prepareFile(p string, fi fs.FileInfo, n *repo.Node, parent *r
 	}
 	// Counted as being read from now on (also while it waits for a reader),
 	// so the progress never goes back.
-	cur := &curFile{size: size, walked: fi}
+	cur := &curFile{size: size, walked: walked}
 	a.inflight[cur] = struct{}{}
 	a.progressLocked(p)
 	return cur, true, nil

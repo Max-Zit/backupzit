@@ -34,6 +34,10 @@ func (s *Store) CancelRun(ctx context.Context, id int64, by, reason string) (que
 		return false, err
 	}
 	if ct.RowsAffected() == 1 {
+		// A cancelled uninstall ends the pending removal of its agent: the
+		// remove page no longer says the agent is uninstalling itself
+		// (0.72 review R2 observation).
+		_, _ = s.db.Exec(ctx, `DELETE FROM agent_removals WHERE run_id=$1`, id)
 		return true, nil
 	}
 	ct, err = s.db.Exec(ctx, `UPDATE runs SET cancel_reason=$2, cancel_by=$3, cancel_at=now()

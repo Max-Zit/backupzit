@@ -251,6 +251,27 @@ func TestAgentRemoveUninstallFails(t *testing.T) {
 	}
 }
 
+// 0.72 review R2 observation: cancelling the queued uninstall ends the
+// pending removal; the remove page no longer says it is uninstalling.
+func TestAgentRemoveUninstallCancelled(t *testing.T) {
+	x := newRemoveEnv(t, "0.42.7")
+	x.admin.do("POST", fmt.Sprintf("/agents/%d/delete", x.agentID), url.Values{"uninstall": {"on"}, "backups": {"all"}, "confirm": {x.host}, "reauth_password": {"admin-pass-123"}})
+	var runID int64
+	if err := x.e.pool.QueryRow(x.e.ctx, `SELECT id FROM runs WHERE agent_id=$1 AND kind='agent-uninstall' AND status='queued'`, x.agentID).Scan(&runID); err != nil {
+		t.Fatal(err)
+	}
+	if _, loc, _ := x.admin.do("POST", fmt.Sprintf("/runs/%d/cancel", runID), url.Values{}); !strings.Contains(loc, "msg=") {
+		t.Fatalf("cancel: %s", loc)
+	}
+	if !x.agentExists() {
+		t.Fatal("agent removed")
+	}
+	_, _, page := x.admin.do("GET", fmt.Sprintf("/agents/remove/%d", x.agentID), nil)
+	if strings.Contains(page, "is uninstalling itself") {
+		t.Error("still shown as uninstalling after the cancel")
+	}
+}
+
 // With four-eyes approval the choices wait with the request and are
 // carried out when a second administrator approves.
 func TestAgentRemoveFourEyes(t *testing.T) {

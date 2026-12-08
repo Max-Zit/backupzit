@@ -61,6 +61,17 @@ func TestCloneJobCheck(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "cannot be the target") {
 		t.Errorf("protected target: %v", err)
 	}
+	// 0.72 review R1-10: the source is checked by identity, not only by
+	// number (a USB disk plugged in shifts the numbers).
+	id := disks[0].Identity()
+	if err := (CloneJob{SourceDisk: 0, TargetDisk: 1, SourceID: &id}).Check(disks, nil); err != nil {
+		t.Errorf("same source disk: %v", err)
+	}
+	shifted := cloneDisks()
+	shifted[0].GPTDiskID, shifted[0].Serial = "EEEE0000-0000-0000-0000-000000000000", "USB-1"
+	if err := (CloneJob{SourceDisk: 0, TargetDisk: 1, SourceID: &id}).Check(shifted, nil); err == nil || !strings.Contains(err.Error(), "not the disk chosen") {
+		t.Errorf("another disk under the source's number: %v", err)
+	}
 }
 
 // The source disk itself is the disk that has the ID the clone writes:

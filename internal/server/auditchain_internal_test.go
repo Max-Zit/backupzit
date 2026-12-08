@@ -3,10 +3,39 @@ package server
 import (
 	"bufio"
 	"net"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
+
+// 0.72 review R2-6: an append that reaches the head file after a newer one
+// does not put the older head back (it would hide deleting the newest
+// entry); parallel writers leave a readable file.
+func TestAuditHeadNeverGoesBack(t *testing.T) {
+	s := &Store{auditHeadFile: filepath.Join(t.TempDir(), "audit-head.json")}
+	s.writeAuditHead(auditHead{ID: 11, Hash: "h11"})
+	s.writeAuditHead(auditHead{ID: 10, Hash: "h10"})
+	if h, ok := s.readAuditHead(); !ok || h.ID != 11 || h.Hash != "h11" {
+		t.Fatalf("head %+v %v", h, ok)
+	}
+	var wg sync.WaitGroup
+	for i := int64(12); i < 60; i++ {
+		wg.Add(1)
+		go func(id int64) {
+			defer wg.Done()
+			s.writeAuditHead(auditHead{ID: id, Hash: "h"})
+		}(i)
+	}
+	wg.Wait()
+	if h, ok := s.readAuditHead(); !ok || h.ID != 59 {
+		t.Fatalf("after parallel writes: %+v %v", h, ok)
+	}
+	if left, _ := filepath.Glob(s.auditHeadFile + ".*"); len(left) != 0 {
+		t.Errorf("temporary files left: %v", left)
+	}
+}
 
 // A failed TLS dial must not leave a nil *tls.Conn behind (the next send
 // crashed the server).

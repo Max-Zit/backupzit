@@ -70,14 +70,32 @@ type esxiInstant struct {
 	Datastore string               `json:"datastore"`
 	MoID      string               `json:"moid,omitempty"`
 	Run       int64                `json:"run"`
+	// base is the folder the VM's files are in (esxiBase when it was
+	// loaded or started): all its paths come from the same folder, also
+	// when removing its configuration makes esxiBase switch (0.72 review
+	// R1-9).
+	base string
 }
 
 func esxiPath(parts ...string) string {
-	return filepath.Join(append([]string{esxiBase()}, parts...)...)
+	return esxiPathIn(esxiBase(), parts...)
+}
+
+func esxiPathIn(base string, parts ...string) string {
+	return filepath.Join(append([]string{base}, parts...)...)
+}
+
+// path is a path in the VM's folder.
+func (c esxiInstant) path(parts ...string) string {
+	if c.base == "" {
+		return esxiPath(parts...)
+	}
+	return esxiPathIn(c.base, parts...)
 }
 
 func loadESXiInstants() []esxiInstant {
-	files, _ := filepath.Glob(esxiPath("vms", "*.json"))
+	base := esxiBase()
+	files, _ := filepath.Glob(esxiPathIn(base, "vms", "*.json"))
 	var out []esxiInstant
 	for _, f := range files {
 		b, err := os.ReadFile(f) // #nosec G304 -- the agent's own configuration, update or work file
@@ -88,6 +106,7 @@ func loadESXiInstants() []esxiInstant {
 		// Dir names files and folders the agent reads, writes and removes:
 		// a name, never a path (S19).
 		if json.Unmarshal(b, &c) == nil && validInstantDir(c.Dir) {
+			c.base = base
 			out = append(out, c)
 		}
 	}
@@ -95,26 +114,34 @@ func loadESXiInstants() []esxiInstant {
 }
 
 func saveESXiInstant(c esxiInstant) error {
-	if err := os.MkdirAll(esxiPath("vms"), 0o700); err != nil {
+	if c.base == "" {
+		c.base = esxiBase()
+	}
+	if err := os.MkdirAll(c.path("vms"), 0o700); err != nil {
 		return err
 	}
 	b, _ := json.MarshalIndent(c, "", "  ")
-	tmp := esxiPath("vms", c.Dir+".json.tmp")
+	tmp := c.path("vms", c.Dir+".json.tmp")
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, esxiPath("vms", c.Dir+".json"))
+	return os.Rename(tmp, c.path("vms", c.Dir+".json"))
 }
 
 func removeESXiInstant(c esxiInstant) {
-	_ = os.Remove(esxiPath("vms", c.Dir+".json"))
-	_ = os.RemoveAll(esxiPath("vms", c.Dir))
-	_ = os.RemoveAll(esxiPath("export", c.Dir))
+	if c.base == "" {
+		c.base = esxiBase()
+	}
+	_ = os.Remove(c.path("vms", c.Dir+".json"))
+	_ = os.RemoveAll(c.path("vms", c.Dir))
+	_ = os.RemoveAll(c.path("export", c.Dir))
 }
 
 // ServeESXiInstant runs the NFS server of the instant VMs (the
 // esxi-nfs-serve command, started as a systemd unit).
 func ServeESXiInstant(ctx context.Context, logf func(string, ...any)) error {
+	base := esxiBase() // one folder for the whole serve (R1-9)
+	esxiPath := func(parts ...string) string { return esxiPathIn(base, parts...) }
 	export := esxiPath("export")
 	if err := os.MkdirAll(export, 0o700); err != nil {
 		return err
@@ -345,6 +372,8 @@ func (a *Agent) vmwareInstant(ctx context.Context, run api.Run) api.RunResult {
 	if dir == "" {
 		dir = "vm"
 	}
+	ebase := esxiBase() // one folder for the whole start (R1-9)
+	esxiPath := func(parts ...string) string { return esxiPathIn(ebase, parts...) }
 	base := dir
 	for i := 2; ; i++ {
 		if _, err := os.Stat(esxiPath("export", dir)); os.IsNotExist(err) {
@@ -381,7 +410,7 @@ func (a *Agent) vmwareInstant(ctx context.Context, run api.Run) api.RunResult {
 		node, allow, esxAddr = h.Name, h.Addresses, h.Addresses[0]
 	}
 	cfg := esxiInstant{Dir: dir, Name: name, Snapshot: sn.ID.String(), VMID: o.VMID, Repo: run.Repository, Disks: plan.Disks,
-		Allow: allow, Host: node, Datastore: vmware.InstantDatastore(hostnameShort()), Run: run.ID}
+		Allow: allow, Host: node, Datastore: vmware.InstantDatastore(hostnameShort()), Run: run.ID, base: ebase}
 	if err := saveESXiInstant(cfg); err != nil {
 		return failed(err)
 	}

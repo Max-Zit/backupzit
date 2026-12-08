@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -80,13 +81,7 @@ func (s *Store) AppendAudit(ctx context.Context, user, action, detail, remote st
 	if err := tx.Commit(ctx); err != nil {
 		return e, err
 	}
-	if s.auditHeadFile != "" {
-		b, _ := json.Marshal(auditHead{ID: e.ID, Hash: e.Hash})
-		tmp := s.auditHeadFile + ".tmp"
-		if os.WriteFile(tmp, b, 0o600) == nil {
-			_ = os.Rename(tmp, s.auditHeadFile)
-		}
-	}
+	s.writeAuditHead(auditHead{ID: e.ID, Hash: e.Hash})
 	if s.auditSink != nil {
 		s.auditSink(e)
 	}
@@ -153,6 +148,34 @@ func (s *Store) VerifyAudit(ctx context.Context) AuditIntegrity {
 		return fail(h.ID, "the newest entries (up to #%d) were deleted", h.ID)
 	}
 	return res
+}
+
+// writeAuditHead records h as the newest entry unless the file already
+// names a newer one: two appends commit in order, but may reach this point
+// in the other order, and an older head would hide the deletion of the
+// newest entry (0.72 review R2-6). Each write uses its own temporary file.
+func (s *Store) writeAuditHead(h auditHead) {
+	if s.auditHeadFile == "" {
+		return
+	}
+	s.auditHeadMu.Lock()
+	defer s.auditHeadMu.Unlock()
+	if cur, ok := s.readAuditHead(); ok && cur.ID >= h.ID {
+		return
+	}
+	b, _ := json.Marshal(h)
+	f, err := os.CreateTemp(filepath.Dir(s.auditHeadFile), filepath.Base(s.auditHeadFile)+".*.tmp")
+	if err != nil {
+		return
+	}
+	_, werr := f.Write(b)
+	if cerr := f.Close(); werr != nil || cerr != nil {
+		_ = os.Remove(f.Name())
+		return
+	}
+	if err := os.Rename(f.Name(), s.auditHeadFile); err != nil {
+		_ = os.Remove(f.Name())
+	}
 }
 
 func (s *Store) readAuditHead() (auditHead, bool) {

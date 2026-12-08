@@ -35,6 +35,75 @@ func dismountSource(d *Disk) []windows.Handle {
 	return hs
 }
 
+// The volume operations of a clone's source (variables for tests).
+var (
+	lockSourceVolume = func(guidPath string) (windows.Handle, error) {
+		h, err := openDevice(strings.TrimSuffix(guidPath, `\`), true)
+		if err != nil {
+			return 0, err
+		}
+		if _, err := ioctl(h, fsctlLockVolume, nil, 0); err != nil {
+			_ = windows.CloseHandle(h)
+			return 0, err
+		}
+		return h, nil
+	}
+	dismountSourceVolume = func(h windows.Handle) error {
+		_, err := ioctl(h, fsctlDismountVolume, nil, 0)
+		return err
+	}
+	usedOfLockedVolume = func(h windows.Handle, srcF *os.File, d *Disk, p *Partition) UsedBlocks {
+		if !strings.EqualFold(p.FileSystem, "NTFS") || IsBitLockerRaw(partitionReader(srcF, p.Offset, p.Length, d.SectorSize)) {
+			return nil
+		}
+		used, err := usedBlocks(h, *p, true)
+		if err != nil {
+			return nil
+		}
+		return used
+	}
+	closeSourceVolume = func(h windows.Handle) { _ = windows.CloseHandle(h) }
+)
+
+// lockCloneSource locks every volume of the clone's source disk, reads its
+// allocated blocks while it is locked (nothing can allocate clusters after
+// the read) and dismounts it; the handles stay open until the caller
+// closes them. A volume that cannot be locked is in use (an open file, a
+// log): it would change during the copy and the clone would be
+// inconsistent, so the clone is refused before the target is touched
+// (0.72 review R1-4).
+func lockCloneSource(srcF *os.File, d *Disk) ([]windows.Handle, map[int]UsedBlocks, error) {
+	var hs []windows.Handle
+	fail := func(err error) ([]windows.Handle, map[int]UsedBlocks, error) {
+		for _, h := range hs {
+			closeSourceVolume(h)
+		}
+		return nil, nil, err
+	}
+	used := map[int]UsedBlocks{}
+	for i := range d.Partitions {
+		p := &d.Partitions[i]
+		if p.VolumeGUIDPath == "" {
+			used[p.Number] = nil // no volume: copied in full
+			continue
+		}
+		name := p.VolumeGUIDPath
+		if len(p.MountPoints) > 0 {
+			name = p.MountPoints[0]
+		}
+		h, err := lockSourceVolume(p.VolumeGUIDPath)
+		if err != nil {
+			return fail(fmt.Errorf("volume %s on the source disk is in use (%v): close what uses it and start the clone again", name, err))
+		}
+		hs = append(hs, h)
+		used[p.Number] = usedOfLockedVolume(h, srcF, d, p)
+		if err := dismountSourceVolume(h); err != nil {
+			return fail(fmt.Errorf("volume %s on the source disk cannot be dismounted: %w", name, err))
+		}
+	}
+	return hs, used, nil
+}
+
 func closeHandles(hs []windows.Handle) {
 	for _, h := range hs {
 		_ = windows.CloseHandle(h)
@@ -271,6 +340,11 @@ func Clone(ctx context.Context, opts CloneOptions) (*RestoreStats, error) {
 	if src.Number == target.Number {
 		return nil, fmt.Errorf("disk %d cannot be cloned onto itself", src.Number)
 	}
+	if opts.SourceID != nil {
+		if err := opts.SourceID.Matches(*src); err != nil {
+			return nil, fmt.Errorf("source disk %d is not the disk chosen for the clone: %w", src.Number, err)
+		}
+	}
 	if src.Style != StyleGPT && src.Style != StyleMBR {
 		return nil, fmt.Errorf("source disk %d has no partition table", src.Number)
 	}
@@ -294,12 +368,12 @@ func Clone(ctx context.Context, opts CloneOptions) (*RestoreStats, error) {
 
 	// The source as the restore sees a backup: layout, allocated blocks,
 	// limits (those also decide the shrink planning). The volumes are
-	// dismounted first, so the file system metadata is at rest.
-	used := map[int]UsedBlocks{}
-	for i := range src.Partitions {
-		used[src.Partitions[i].Number] = cloneUsedBlocksOf(srcF, src, &src.Partitions[i])
+	// locked before their allocated blocks are read and dismounted after,
+	// so the file system is at rest from the read to the end of the copy.
+	handles, used, err := lockCloneSource(srcF, src)
+	if err != nil {
+		return nil, err
 	}
-	handles := dismountSource(src)
 	defer closeHandles(handles)
 	img := cloneDiskImage(src, used)
 	plan, err := restorePlan(img, RestoreOptions{TargetDisk: opts.TargetDisk, Partitions: opts.Partitions, Layout: opts.Layout})

@@ -41,6 +41,9 @@ func TestRestoreImportsDeletedVM(t *testing.T) {
 			vm: tpmVM, opts: RestoreOptions{AsNew: true}},
 		{name: "folder chosen",
 			vm: tpmVM, opts: RestoreOptions{Folder: `Chosen`}},
+		// 0.72 review R1-8: the import keeps the configuration's name.
+		{name: "another name",
+			vm: tpmVM, opts: RestoreOptions{Name: "Win-VM1 restored"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -67,6 +70,8 @@ func TestRestoreImportsDeletedVM(t *testing.T) {
 			var importScript, newVM string
 			ps = func(_ context.Context, script string) ([]byte, error) {
 				switch {
+				case strings.HasPrefix(script, "@(Get-VM | Where-Object Name -eq ") && strings.HasSuffix(script, ").Count"):
+					return []byte("0"), nil // the name is free
 				case strings.Contains(script, psVMInfo), strings.HasPrefix(script, "@(Get-VM | Where-Object Name -eq "):
 					return nil, nil // the VM was deleted
 				case script == `(Get-VMHost).VirtualHardDiskPath`:

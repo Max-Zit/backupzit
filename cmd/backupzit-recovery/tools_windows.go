@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/lxn/walk"
@@ -164,14 +165,15 @@ func unlockBitLocker(owner walk.Form) bool {
 	return true
 }
 
-// backupDir is where a boot repair of disk saves the old boot data:
-// \backupzit on a writable drive that is not on that disk (the stick or the
-// backup disk), else the temp folder.
-func backupDir(disk int) string {
+// backupDir is where a boot repair of a disk saves the old boot data, and
+// where a run keeps its log: \backupzit on a writable drive that is on none
+// of disks (the stick or the backup disk; a clone also avoids its source,
+// whose volumes must not change, 0.72 review R1-4), else the temp folder.
+func backupDir(disks ...int) string {
 	avoid := map[string]bool{}
-	if disks, err := imaging.ListDisks(); err == nil {
-		for _, d := range disks {
-			if d.Number != disk {
+	if all, err := imaging.ListDisks(); err == nil {
+		for _, d := range all {
+			if !slices.Contains(disks, d.Number) {
 				continue
 			}
 			for _, p := range d.Partitions {

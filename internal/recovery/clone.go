@@ -20,6 +20,11 @@ type CloneJob struct {
 	// disk with that number that is another one. Nil checks the number
 	// only.
 	TargetID *imaging.DiskIdentity
+	// SourceID is the source disk as read when the clone was planned. Run
+	// refuses a disk with that number that is another one (disk numbers
+	// shift when a USB disk is plugged in or out; 0.72 review R1-10). Nil
+	// checks the number only.
+	SourceID *imaging.DiskIdentity
 	// Partitions limits the clone to these partition numbers of the
 	// source; the others are created empty. With a layout it is not used.
 	Partitions []int
@@ -59,6 +64,11 @@ func (j CloneJob) Check(disks []imaging.Disk, protected map[int]string) error {
 	}
 	if src.Number == target.Number {
 		return fmt.Errorf("disk %d cannot be cloned onto itself", src.Number)
+	}
+	if j.SourceID != nil {
+		if err := j.SourceID.Matches(*src); err != nil {
+			return fmt.Errorf("source disk %d is not the disk chosen for the clone (%v); disk numbers change when disks are plugged in or out: choose the source again", src.Number, err)
+		}
 	}
 	if src.Style != imaging.StyleGPT && src.Style != imaging.StyleMBR {
 		return fmt.Errorf("source disk %d has no partition table", src.Number)
@@ -173,7 +183,7 @@ func RunClone(ctx context.Context, j CloneJob, progress Progress, log *Logger) (
 		p = func(done, total uint64) { progress("write", done, total) }
 	}
 	st, err := imaging.Clone(ctx, imaging.CloneOptions{
-		SourceDisk: j.SourceDisk, TargetDisk: j.TargetDisk, Identity: j.TargetID,
+		SourceDisk: j.SourceDisk, TargetDisk: j.TargetDisk, Identity: j.TargetID, SourceID: j.SourceID,
 		Partitions: j.Partitions, Layout: j.Layout, KeepOffline: j.KeepOffline,
 		Progress: p, Delta: j.Delta,
 	})

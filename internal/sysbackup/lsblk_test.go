@@ -6,6 +6,15 @@ import (
 	"testing"
 )
 
+// 0.72 review R1-3: parsed tools run in the C locale, whatever the
+// service inherited.
+func TestCLocale(t *testing.T) {
+	got := cLocale([]string{"PATH=/usr/bin", "LANG=de_DE.UTF-8", "LC_ALL=de_DE.UTF-8", "LANGUAGE=de", "LC_TIME=de_DE"})
+	if want := "PATH=/usr/bin LC_TIME=de_DE LC_ALL=C LANG=C"; strings.Join(got, " ") != want {
+		t.Fatalf("got %v", got)
+	}
+}
+
 // util-linux 2.37 (Rocky/Alma/RHEL 9, Ubuntu 22.04) writes fsused as a
 // string, newer versions as a number (issue #35).
 const lsblk237 = `{

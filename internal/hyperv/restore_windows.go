@@ -81,7 +81,10 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	}
 	host, _ := os.Hostname()
 	res := &RestoreResult{Host: host}
-	existing, _ := getVM(ctx, g.ID)
+	existing, err := lookupVM(ctx, g.ID)
+	if err != nil {
+		return nil, err
+	}
 	name := strings.TrimSpace(opts.Name)
 	switch {
 	case name != "":
@@ -96,7 +99,9 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	// only its disks and CPU/memory settings are replaced.
 	inPlace := false
 	if !opts.AsNew && existing == nil {
-		existing = findByName(ctx, cfg.Name)
+		if existing, err = findByName(ctx, cfg.Name); err != nil {
+			return nil, err
+		}
 	}
 	if opts.Cluster && !opts.AsNew && existing == nil {
 		// The VM may run on another node: restoring it here would create a
@@ -162,7 +167,6 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		}
 	}
 	var pinned *fsutil.Pinned
-	var err error
 	if vmDir != "" {
 		if pinned, err = fsutil.PinFolder(filepath.Dir(vmDir), true); err != nil {
 			res.Notes = append(res.Notes, fmt.Sprintf("the VM's original folder %s cannot be used (%s): it is restored to the host's default folders", vmDir, lastLine(err.Error())))
@@ -427,8 +431,14 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	// that creates the VM anew, with its note about the new vTPM.
 	var out []byte
 	imported := false
-	if recreate && max(cfg.Generation, 1) == 2 && cfg.TPM && guidRe.MatchString(cfg.ID) &&
+	// The import brings the VM back under the name in its configuration:
+	// only for a restore under that name, and only while no VM has it (two
+	// VMs of that name read as none above) (0.72 review R1-8).
+	if recreate && strings.EqualFold(name, cfg.Name) && max(cfg.Generation, 1) == 2 && cfg.TPM && guidRe.MatchString(cfg.ID) &&
 		cfg.VMConfig != "" && cfg.GuestState != "" && cfg.KeyProtector != "" {
+		if err := nameFree(ctx, cfg.Name); err != nil {
+			return nil, err
+		}
 		cx, gs, rs, err := loadImportBlobs(ctx, r, cfg)
 		if err != nil {
 			res.Notes = append(res.Notes, "the configuration and vTPM state of the backup could not be read ("+lastLine(err.Error())+"): the VM is created anew, with a new vTPM")
@@ -673,17 +683,48 @@ func importRestore(ctx context.Context, cfg vmInfo, dir string, diskPaths map[st
 	cxFile := filepath.Join(cfgDir, cfg.ID+".vmcx")
 	gsFile := filepath.Join(cfgDir, cfg.ID+".vmgs")
 	rsFile := filepath.Join(cfgDir, cfg.ID+".VMRS")
-	if err := os.WriteFile(cxFile, cx, 0o600); err != nil {
-		return nil, err
+	// Only new files: one that exists belongs to a VM this host cannot see
+	// (on another node of a Cluster Shared Volume, say) and must not be
+	// overwritten; on failure only the files written here are removed
+	// (0.72 review R1-2).
+	var created []string
+	removeCreated := func() {
+		for _, f := range created {
+			_ = os.Remove(f)
+		}
 	}
-	if err := os.WriteFile(gsFile, gs, 0o600); err != nil {
-		return nil, err
+	writeNew := func(file string, b []byte) error {
+		f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- a file named by the VM ID in this restore's folder
+		if err != nil {
+			if errors.Is(err, fs.ErrExist) {
+				return fmt.Errorf("%s exists already: the VM's configuration may still be in use", file)
+			}
+			return err
+		}
+		created = append(created, file)
+		_, werr := f.Write(b)
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		return werr
 	}
 	// The configuration names a runtime state file; Hyper-V refuses a
 	// missing one. Without a saved state (no checkpoint in the backup) no
 	// file is written: the import fails and the VM is created anew.
+	if _, err := os.Lstat(rsFile); err == nil {
+		return nil, fmt.Errorf("%s exists already: the VM's configuration may still be in use", rsFile)
+	}
+	if err := writeNew(cxFile, cx); err != nil {
+		removeCreated()
+		return nil, err
+	}
+	if err := writeNew(gsFile, gs); err != nil {
+		removeCreated()
+		return nil, err
+	}
 	if len(rs) > 0 {
-		if err := os.WriteFile(rsFile, rs, 0o600); err != nil {
+		if err := writeNew(rsFile, rs); err != nil {
+			removeCreated()
 			return nil, err
 		}
 	}
@@ -731,9 +772,7 @@ func importRestore(ctx context.Context, cfg vmInfo, dir string, diskPaths map[st
 		_, _ = ps(context.Background(), `Get-VM -Id `+psq(cfg.ID)+` -ErrorAction SilentlyContinue | Where-Object { "$($_.ConfigurationLocation)".TrimEnd('\') -eq `+psq(strings.TrimRight(dir, `\`))+` } | Remove-VM -Force; `+
 			`$svc = Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_VirtualSystemManagementService; `+
 			`Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_PlannedComputerSystem | Where-Object { $_.Name -eq `+psq(cfg.ID)+` } | ForEach-Object { Invoke-CimMethod -InputObject $svc -MethodName DestroySystem -Arguments @{AffectedSystem = $_} | Out-Null }`)
-		_ = os.Remove(cxFile)
-		_ = os.Remove(gsFile)
-		_ = os.Remove(rsFile)
+		removeCreated()
 		return nil, err
 	}
 	return out, nil
@@ -761,20 +800,38 @@ func writeVHD(ctx context.Context, r *repo.Repository, img *repo.DiskImage, file
 }
 
 // findByName returns the only VM with this name, if there is exactly one.
-func findByName(ctx context.Context, name string) *vmInfo {
+// A failed lookup is an error, not "no such VM" (0.72 review R1-2: a
+// PowerShell or WMI hiccup made the restore recreate a VM that exists).
+func findByName(ctx context.Context, name string) (*vmInfo, error) {
 	out, err := ps(ctx, `@(Get-VM | Where-Object Name -eq `+psq(name)+` | ForEach-Object { $_.Id.Guid })`)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("look for the VM %q: %w", name, err)
 	}
 	ids := strings.Fields(strings.TrimSpace(string(out)))
-	if len(ids) != 1 {
-		return nil
+	if len(ids) != 1 || !guidRe.MatchString(ids[0]) {
+		return nil, nil
 	}
-	vm, err := getVM(ctx, ids[0])
+	return getVM(ctx, ids[0])
+}
+
+// lookupVM returns the VM with this ID, nil when this host has none; a
+// failed lookup is an error (getVM fails for both).
+func lookupVM(ctx context.Context, id string) (*vmInfo, error) {
+	if !guidRe.MatchString(id) {
+		return nil, nil // not a Hyper-V VM ID (an old backup): none
+	}
+	out, err := ps(ctx, `$vm = @(Get-VM | Where-Object { $_.Id.Guid -eq `+psq(id)+` })[0]; if ($vm) { @(`+psVMInfo+`) | ConvertTo-Json -Depth 5 -Compress }`)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("look for the VM %s: %w", id, err)
 	}
-	return vm
+	vms, err := decodeVMs(out)
+	if err != nil || len(vms) > 1 {
+		return nil, fmt.Errorf("look for the VM %s: unexpected answer", id)
+	}
+	if len(vms) == 0 {
+		return nil, nil
+	}
+	return &vms[0], nil
 }
 
 // psClusterResource is the PowerShell expression for the cluster resource

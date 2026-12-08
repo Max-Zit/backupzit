@@ -1249,7 +1249,8 @@ func (w *wizard) job() recovery.Job {
 func (w *wizard) cloneJob() recovery.CloneJob {
 	td := w.target()
 	id := td.Identity()
-	j := recovery.CloneJob{SourceDisk: w.clone.Disk.Number, TargetDisk: td.Number, TargetID: &id, Protect: w.protectPaths,
+	srcID := w.clone.Disk.Identity() // as read when the wizard opened (R1-10)
+	j := recovery.CloneJob{SourceDisk: w.clone.Disk.Number, TargetDisk: td.Number, TargetID: &id, SourceID: &srcID, Protect: w.protectPaths,
 		NewHardware: w.newHW.Checked(), KeepOffline: w.keepOff.Checked()}
 	if w.delta.Checked() {
 		j.Delta = imaging.DeltaAuto
@@ -1405,7 +1406,9 @@ func (w *wizard) startClone() error {
 		return errors.New(tf("Zum Bestätigen bitte %d eintippen.", "Type %d to confirm.", d.Number))
 	}
 	cj := w.cloneJob()
-	ctx := w.beginRun(d.Number)
+	// The log stays off the source disk too: an open file there keeps its
+	// volume from being locked, and the clone is refused (R1-4).
+	ctx := w.beginRun(d.Number, cj.SourceDisk)
 	logger := w.runLogger()
 	progress := w.runProgress()
 	go func() {
@@ -1418,13 +1421,13 @@ func (w *wizard) startClone() error {
 // beginRun switches to the progress page and prepares the run: its log
 // file, the cancel context and the busy state. It returns the run's
 // context, cancelled when the user closes the dialog.
-func (w *wizard) beginRun(targetDisk int) context.Context {
+func (w *wizard) beginRun(disks ...int) context.Context {
 	w.show(len(w.pages) - 1)
 	w.running = true
 	w.back.SetEnabled(false)
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancel = cancel
-	w.runLogFile = openLogFile(targetDisk)
+	w.runLogFile = openLogFile(disks...)
 	w.runStarted = time.Now()
 	return ctx
 }
@@ -1495,11 +1498,11 @@ func (w *wizard) finishRun(res *recovery.Result, err error) {
 }
 
 // openLogFile opens a protocol file in \backupzit on a writable drive
-// that is not on the target disk (the stick or the backup disk; the target
-// is overwritten while the file is open), else in the temp folder.
-func openLogFile(targetDisk int) *os.File {
+// that is on none of disks: the target (overwritten while the file is open)
+// and a clone's source (locked during the copy); else in the temp folder.
+func openLogFile(disks ...int) *os.File {
 	name := "restore-" + time.Now().Format("20060102-150405") + ".log"
-	f, err := os.OpenFile(filepath.Join(backupDir(targetDisk), name), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600) // #nosec G304 -- fixed folder
+	f, err := os.OpenFile(filepath.Join(backupDir(disks...), name), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600) // #nosec G304 -- fixed folder
 	if err != nil {
 		return nil
 	}
