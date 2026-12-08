@@ -172,6 +172,8 @@
     <label>{{T "Allowed addresses"}} <small>{{T "IP addresses or networks, one per line or separated by commas, e.g. 203.0.113.10 or 10.0.0.0/24; empty: everyone. Your address is"}} <code>{{$.Data.ClientIP}}</code></small>
       <textarea name="allow" rows="3" class="mono">{{join $.Data.WebAccess.Allow "\n"}}</textarea></label>
     <label class="check"><input type="checkbox" name="agent_port_only" {{if $.Data.WebAccess.AgentPortOnly}}checked{{end}} {{if not $.Data.WebPort}}disabled{{end}}> {{T "Port 8443 serves agents only"}} <small>{{if $.Data.WebPort}}{{T "the web console is then only on"}} <code>{{$.Data.WebAddress}}</code>{{else}}{{T "needs the web console's own port: set up a certificate first"}} (<a href="/settings/certificate">{{T "Certificate"}}</a>){{end}}</small></label>
+    <input type="hidden" name="hsts_shown" value="1">
+    <label class="check"><input type="checkbox" name="hsts" {{if not $.Data.WebAccess.NoHSTS}}checked{{end}}> {{T "Browsers use only HTTPS for the web address (HSTS)"}} <small>{{T "sent only on the web console's own port with a trusted certificate, never on port 8443; browsers remember it for a day"}}</small></label>
     {{template "reauth_admin" $.Me}}
     <div><button>{{T "Save web console access"}}</button></div>
   </form>

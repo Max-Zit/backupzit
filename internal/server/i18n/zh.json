@@ -1,4 +1,6 @@
 {
+  "Browsers use only HTTPS for the web address (HSTS)": "浏览器对该 Web 地址只使用 HTTPS (HSTS)",
+  "sent only on the web console's own port with a trusted certificate, never on port 8443; browsers remember it for a day": "仅在具有受信任证书的 Web 控制台专用端口上发送，从不在 8443 端口发送；浏览器会记住一天",
   "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "BackupZit 代理的配置（含代理密钥的 agent.json）永远不会被下载或还原；请取消勾选",
   "Free hidden versions on %v": "释放 %v 上的隐藏版本",
   "On an S3 bucket that keeps old versions (versioning, as Backblaze B2 always has it), backups deleted before BackupZit 0.71, or while the key could not read the bucket settings, may only have been hidden behind delete markers: their data still takes space. This finds the old versions of files below the repositories of this storage that have no current version any more, and deletes them.": "在保留旧版本的 S3 存储桶上（版本控制，Backblaze B2 始终开启），BackupZit 0.71 之前或密钥无法读取存储桶设置期间删除的备份可能只是被隐藏在删除标记之后：其数据仍占用空间。此功能会找出此存储的存储库中已没有当前版本的文件的旧版本，并将其删除。",

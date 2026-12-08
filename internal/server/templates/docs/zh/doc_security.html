@@ -48,6 +48,7 @@
   <tr><th>设置</th><th>效果</th></tr>
   <tr><td>允许的地址</td><td>IP 地址或网络（例如 <code>203.0.113.10</code>、<code>10.0.0.0/24</code>）。Web 控制台、REST API 和所有页面只响应这些地址；其他地址会收到“not found”，就好像没有控制台一样。代理始终可以访问其 API（注册、轮询、结果、下载、推送安装）。留空：所有人。控制台会拒绝不包含您自己地址的列表。</td></tr>
   <tr><td>端口 8443 仅供代理使用</td><td>此时 Web 控制台只在带有受信任证书的 Web 端口上提供（<a href="/docs/install">设置 → 证书</a>，通常为 443），这样防火墙可以对所有人开放 8443，而只对您的地址开放 443。Web 端口运行后可用；请从 Web 端口而不是 8443 更改此设置。</td></tr>
+  <tr id="hsts"><td>浏览器对该 Web 地址只使用 HTTPS (HSTS)</td><td>默认开启。具有受信任证书的 Web 端口会告诉浏览器在一天内只通过 HTTPS 打开其地址（<code>Strict-Transport-Security: max-age=86400</code>，不含 <code>includeSubDomains</code> 或 <code>preload</code>）；8443 端口、自签名证书和 Let's Encrypt 测试系统从不发送它。浏览器按名称在所有端口上应用它：在这一天内，打开过 Web 地址的浏览器也会拒绝同一名称下 8443 端口上控制台自己的证书，因此请在浏览器中通过 IP 地址打开 8443（代理不受影响）。关闭后，Web 端口发送 <code>max-age=0</code>，浏览器会忘记它。</td></tr>
 </table>
 <p>公网控制台的典型防火墙：8443 对所有人开放（代理），443 只对您的地址开放；80 仅在使用 Let's Encrypt HTTP 检查时对所有人开放（Let's Encrypt 从自己的服务器进行检查；该端口只响应检查并重定向到 HTTPS），否则关闭并改用 DNS 检查；SSH 只对您的地址开放或关闭；其余全部关闭。</p>
 <h3 id="agent-port-internet">建议：只向互联网开放端口 8443</h3>
