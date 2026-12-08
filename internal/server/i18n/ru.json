@@ -1,4 +1,6 @@
 {
+  "Only users who may manage storage choose another agent: it receives the storage credentials.": "Другой агент выбирают только пользователи, которым разрешено управлять хранилищами: он получает учётные данные хранилища.",
+  "WinRM over HTTP does not authenticate the server: a machine in between could take over the sign-in. Tick the confirmation under the form to accept this, or use the HTTPS listener on port 5986 with its certificate fingerprint": "WinRM по HTTP не проверяет подлинность сервера: машина посередине может перехватить вход. Отметьте подтверждение под формой, чтобы принять это, или используйте HTTPS-прослушиватель на порту 5986 с отпечатком его сертификата",
   "Browsers use only HTTPS for the web address (HSTS)": "Браузеры используют для веб-адреса только HTTPS (HSTS)",
   "sent only on the web console's own port with a trusted certificate, never on port 8443; browsers remember it for a day": "отправляется только на собственном порту веб-консоли с доверенным сертификатом, никогда на порту 8443; браузеры запоминают это на один день",
   "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "конфигурация агента BackupZit (agent.json с секретом агента) никогда не скачивается и не восстанавливается; снимите с неё отметку",

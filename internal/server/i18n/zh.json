@@ -1,4 +1,6 @@
 {
+  "Only users who may manage storage choose another agent: it receives the storage credentials.": "只有可以管理存储的用户才能选择其他代理：该代理会获得存储的凭据。",
+  "WinRM over HTTP does not authenticate the server: a machine in between could take over the sign-in. Tick the confirmation under the form to accept this, or use the HTTPS listener on port 5986 with its certificate fingerprint": "通过 HTTP 的 WinRM 不验证服务器身份：中间的机器可能接管登录。要接受此风险，请勾选表单下方的确认；或使用 5986 端口上的 HTTPS 侦听器并提供其证书指纹",
   "Browsers use only HTTPS for the web address (HSTS)": "浏览器对该 Web 地址只使用 HTTPS (HSTS)",
   "sent only on the web console's own port with a trusted certificate, never on port 8443; browsers remember it for a day": "仅在具有受信任证书的 Web 控制台专用端口上发送，从不在 8443 端口发送；浏览器会记住一天",
   "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "BackupZit 代理的配置（含代理密钥的 agent.json）永远不会被下载或还原；请取消勾选",

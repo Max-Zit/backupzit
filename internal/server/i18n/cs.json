@@ -1,4 +1,6 @@
 {
+  "Only users who may manage storage choose another agent: it receives the storage credentials.": "Jiného agenta volí jen uživatelé, kteří smějí spravovat úložiště: dostává přístupové údaje k úložišti.",
+  "WinRM over HTTP does not authenticate the server: a machine in between could take over the sign-in. Tick the confirmation under the form to accept this, or use the HTTPS listener on port 5986 with its certificate fingerprint": "WinRM přes HTTP neověřuje server: počítač mezi nimi by mohl převzít přihlášení. Pro přijetí zaškrtněte potvrzení pod formulářem, nebo použijte HTTPS listener na portu 5986 s otiskem jeho certifikátu",
   "Browsers use only HTTPS for the web address (HSTS)": "Prohlížeče používají pro webovou adresu jen HTTPS (HSTS)",
   "sent only on the web console's own port with a trusted certificate, never on port 8443; browsers remember it for a day": "posílá se jen na vlastním portu webové konzole s důvěryhodným certifikátem, nikdy na portu 8443; prohlížeče si to pamatují jeden den",
   "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "konfigurace agenta BackupZit (agent.json s tajemstvím agenta) se nikdy nestahuje ani neobnovuje; zrušte její zaškrtnutí",
