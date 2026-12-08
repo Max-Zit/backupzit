@@ -126,6 +126,9 @@ func openFile(p string) (*os.File, error) {
 	return os.OpenFile(p, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0) // #nosec G304 -- a file the job backs up
 }
 
+// pinWalked: the walk's Lstat already holds device and inode.
+func pinWalked(_ string, _ bool, fi fs.FileInfo) fs.FileInfo { return fi }
+
 // sameAsWalked checks that the opened file is the regular file the walk
 // saw (same device and inode).
 func sameAsWalked(f *os.File, walked fs.FileInfo) error {
