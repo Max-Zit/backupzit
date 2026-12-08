@@ -47,6 +47,7 @@ Files and folders:
   restore        Restore files from a snapshot
   check          Verify repository integrity (--read-data reads everything)
   repair         Take damaged data packs (found by reading everything) out of the index
+  recover        Find what an interrupted backup finished (no snapshot); --restore <dir> or --save
   snapshot remove  Remove snapshots and free the space only they used (--yes; without it, shows what would go)
   prune          Delete the data no snapshot uses (--yes; without it, shows what it would free)
                  Both are for repositories no console manages: in the console, remove backups there
@@ -238,6 +239,8 @@ func run(ctx context.Context, args []string) error {
 		return cmdRestore(ctx, rest)
 	case "check":
 		return cmdCheck(ctx, rest)
+	case "recover":
+		return cmdRecover(ctx, rest)
 	case "repair":
 		return cmdRepair(ctx, rest)
 	case "snapshot":

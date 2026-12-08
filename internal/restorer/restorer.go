@@ -51,6 +51,11 @@ type Options struct {
 	// before 0.71 hold the agent's secret (X2). Restores the console asks
 	// for set it; a system restore does not.
 	SkipAgentConfig bool
+	// Leave, if set, leaves out the nodes it reports true for, with
+	// everything below them, without an error: the recovery of an
+	// interrupted backup leaves out the files whose data never reached the
+	// storage (#151).
+	Leave func(n *repo.Node) bool
 }
 
 // Stats summarises a restore.

@@ -27,11 +27,16 @@
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>将文件还原到 DIR 下（重建原始文件夹结构）。<code>--original</code> 则将其写回原始位置，覆盖现有文件。</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>检查存储库结构；使用 <code>--read-data</code> 时会下载并校验每个字节。</td></tr>
   <tr><td><code>repair [--dry-run]</code></td><td>读取所有数据并将损坏的数据包移出索引，使后续备份重新存储这些数据；列出需要丢失数据的备份。<code>--dry-run</code> 仅列出。</td></tr>
+  <tr><td><code>recover [--restore DIR | --save [--host NAME] [--path PATH]…] [--root ID]…</code></td><td>查找在保存快照之前被中断的文件备份的数据，并将其还原或保留为快照；见<a href="#recover">下文</a>。</td></tr>
   <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>删除快照（按 ID，至少前 8 个字符）并释放只有它们使用的空间。不加 <code>--yes</code> 时只显示将删除什么以及会释放多少空间。</td></tr>
   <tr><td><code>prune [--dry-run | --yes]</code></td><td>删除没有任何快照使用的数据，例如在存储已满时失败的备份留下的数据包。不加 <code>--yes</code> 时只显示会释放多少空间。</td></tr>
 </table>
 <p><code>snapshot remove</code> 和 <code>prune</code> 用于没有任何控制台管理的存储库（代理 0.64 或更高版本）。对于由控制台管理的存储库，请在控制台中删除备份：否则控制台的还原点会指向已删除的快照，而且控制台的保留策略在每次备份后本来就会释放空间。这两个命令都会获取存储库的独占锁，在备份、prune 或检查持有该锁时拒绝执行；在不可变存储（S3 Object Lock、加固存储库）上以及使用 <code>--as-of</code> 时也会拒绝。</p>
 <p id="cli-locks"><code>backup</code>、<code>restore</code> 和 <code>check</code> 会像控制台的运行一样获取存储库的共享锁（代理 0.72 或更高版本）：当 prune 或修复持有存储库时，它们最多等待一分钟，然后以 <i>the repository is in use by a prune or repair</i> 停止。在这台计算机只能读取的存储上（只读的共享、访问密钥或磁盘），<code>restore</code> 和 <code>check</code> 会在没有锁的情况下继续并打印警告：在此期间不要启动该存储库的 prune。<code>--as-of</code> 不获取锁。<code>init</code> 会拒绝含有 <code>data/</code>、<code>index/</code> 或 <code>snapshots/</code> 却没有 <code>config</code> 文件的位置：在那里新建存储库会使旧备份无法读取。请放回 <code>config</code> 文件，或使用空位置。</p>
+<h3 id="recover">找回中断的备份</h3>
+<p>文件备份在每个文件夹完成后立即保存该文件夹的列表，但快照（还原点）只在最后保存。如果运行在此之前中断（计算机故障、运行被取消），其数据已在存储上，却没有任何还原点指向它们。<code>backupzit-agent recover</code>（代理 0.72 或更高版本）会找出这类运行已完成的文件夹：没有任何其他列表和快照指向的列表。从未写入索引文件的数据包从其自身的头部读取；损坏的数据包会被列出并跳过。只有所有数据都已到达存储的文件才会被取用；其余文件列为不完整并被略过。</p>
+<ul><li>不带选项时只显示找到的内容，不写入任何东西：对每个文件夹 <code>recovered-&lt;id&gt;</code> 显示文件夹数、文件数和字节数、其前几个条目以及不完整的文件。真正的文件夹名称在父文件夹的列表中，而该列表从未写入。</li><li><code>--restore DIR</code> 将完整的文件连同其时间还原到 <code>DIR/recovered-&lt;id&gt;/</code>。不向存储库写入任何内容，因此也可用于只读副本。</li><li><code>--save</code> 添加一个带有标签 <i>recovered</i> 和 <i>incomplete</i> 的快照（主机 <code>--host</code>，路径 <code>--path</code>），其中以 <code>recovered-&lt;id&gt;</code> 包含这些文件夹，但不含不完整的文件；它可以像其他快照一样浏览和还原。它使用的每个数据包都会先完整读取并校验，新的索引文件列出原本没有索引的数据包；存储上的任何内容都不会被更改或删除。当其他备份、清理或检查正在使用存储库时会被拒绝，因为仍在运行的备份看起来也像是中断的。</li></ul>
+<p>只能找回文件、NAS 共享和系统备份中的文件：磁盘映像和虚拟机备份的数据只能通过其快照访问。<b>请在空间被释放之前找回：</b>自 0.72 起，向同一存储库的下一次成功备份会删除没有任何备份使用的数据，包括中断运行的残留（见<a href="/docs/jobs#interrupted">中断的备份</a>）；清理以及保留策略之后的空间释放也是如此。请先暂停该作业，或在存储库的副本上操作。之前已删除但空间尚未释放的备份的文件夹也可能出现。</p>
 
 <h2>磁盘映像（Windows）</h2>
 <table>
