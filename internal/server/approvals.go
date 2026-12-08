@@ -286,6 +286,9 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 	case "vmware.delete":
 		return s.store.DeleteVMwareHost(ctx, id)
 	case "storage.delete":
+		if err := s.consoleBackupUsesTarget(ctx, id); err != nil {
+			return err
+		}
 		return s.store.DeleteTarget(ctx, id)
 	case "repair.forget":
 		return s.executeRepoRepairForget(ctx, id)

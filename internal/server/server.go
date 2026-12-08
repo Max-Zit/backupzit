@@ -1274,6 +1274,16 @@ func (s *Server) handleTargetAgentsOnly(w http.ResponseWriter, r *http.Request, 
 	redirectMsg(w, r, "/targets", "The console connects to the storage target again: it tests it, searches it and browses the files of its backups.")
 }
 
+// consoleBackupUsesTarget refuses removing a storage target the console
+// backup uses: checked when the removal is asked for and again when it is
+// approved (0.72 review R2-4: the setting may change in between).
+func (s *Server) consoleBackupUsesTarget(ctx context.Context, id int64) error {
+	if cb := s.consoleBackupSettings(ctx); cb.Enabled && cb.TargetID == id {
+		return errors.New("the console backup uses this storage target: choose another one under Settings → Console backup first")
+	}
+	return nil
+}
+
 func (s *Server) handleTargetDelete(w http.ResponseWriter, r *http.Request, _ string) {
 	id, _ := pathID(r)
 	t, err := s.store.GetTarget(r.Context(), id)
@@ -1281,7 +1291,7 @@ func (s *Server) handleTargetDelete(w http.ResponseWriter, r *http.Request, _ st
 		http.NotFound(w, r)
 		return
 	}
-	if cb := s.consoleBackupSettings(r.Context()); cb.Enabled && cb.TargetID == id {
+	if s.consoleBackupUsesTarget(r.Context(), id) != nil {
 		redirectFlash(w, r, "/targets", "err", "The console backup uses this storage target: choose another one under Settings → Console backup first.")
 		return
 	}
