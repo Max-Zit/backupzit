@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/max-zit/backupzit/internal/backend"
@@ -69,5 +71,65 @@ func TestBackupRestoreCheckRespectPruneLock(t *testing.T) {
 		if err := commands[name](); err != nil {
 			t.Errorf("%s with the repository free: %v", name, err)
 		}
+	}
+}
+
+// noLockWrites is storage this client may read but not write locks to (a
+// read-only share, key or disk).
+type noLockWrites struct{ *backend.Local }
+
+func (n noLockWrites) Save(ctx context.Context, name string, data []byte) error {
+	if strings.HasPrefix(name, "locks/") {
+		return errors.New("permission denied")
+	}
+	return n.Local.Save(ctx, name, data)
+}
+
+// Restore and check still work from storage they may only read, with a
+// warning; a backup does not. A prune's lock still stops all of them.
+func TestReadOnlyStorageRestoresWithoutLock(t *testing.T) {
+	ctx := context.Background()
+	old, oldWarn := cliLockWait, cliWarn
+	cliLockWait = 0
+	var warn bytes.Buffer
+	cliWarn = &warn
+	t.Cleanup(func() { cliLockWait, cliWarn = old, oldWarn })
+	repoDir, _ := cliRepo(t)
+	local, err := backend.OpenLocal(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := repo.Open(ctx, noLockWrites{local}, repo.Password("pw"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	rf := &repoFlags{}
+
+	unlock, err := lockShared(ctx, rf, r, true)
+	if err != nil {
+		t.Fatalf("read-only work on read-only storage: %v", err)
+	}
+	unlock()
+	if !strings.Contains(warn.String(), "no repository lock could be written") {
+		t.Errorf("no warning: %q", warn.String())
+	}
+	if _, err := lockShared(ctx, rf, r, false); !errors.Is(err, repo.ErrLockNotWritten) {
+		t.Errorf("a backup without a lock: %v, want ErrLockNotWritten", err)
+	}
+
+	// A prune (written by another client) holds the repository.
+	w, err := repo.Open(ctx, local, repo.Password("pw"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	l, err := w.Lock(ctx, true, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Unlock()
+	if _, err := lockShared(ctx, rf, r, true); !errors.Is(err, repo.ErrLocked) {
+		t.Errorf("read-only work while a prune runs: %v, want ErrLocked", err)
 	}
 }

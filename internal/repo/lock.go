@@ -118,6 +118,11 @@ func (l *Lock) checkLost() error {
 // ErrLocked is returned when the repository is locked by someone else.
 var ErrLocked = errors.New("repository is locked")
 
+// ErrLockNotWritten: no conflicting lock was found, but this client could
+// not write its own (read-only storage or credentials). Read-only work
+// such as a restore may go on without one; writes must not.
+var ErrLockNotWritten = errors.New("the repository lock could not be written")
+
 // Lock acquires a shared or exclusive lock, waiting up to wait for
 // conflicting locks to go away.
 func (r *Repository) Lock(ctx context.Context, exclusive bool, wait time.Duration) (*Lock, error) {
@@ -212,7 +217,7 @@ func (r *Repository) tryLock(ctx context.Context, exclusive bool, host string) (
 	}
 	l.name = fmt.Sprintf("locks/%x", rnd)
 	if err := l.write(ctx); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrLockNotWritten, err)
 	}
 	l.lastOK = time.Now().Round(0)
 	// Two clients may have checked at the same time; re-check now that our
