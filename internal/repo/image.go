@@ -113,7 +113,8 @@ const mapWindow = 64
 // LoadBlockMap returns the block IDs of a partition image.
 func (r *Repository) LoadBlockMap(ctx context.Context, p *PartitionImage) ([]ID, error) {
 	readers := 1
-	if r.Concurrency() > 1 || r.ReadConcurrency() > 1 {
+	// An empty map needs no repository (callers pass nil for one).
+	if len(p.Maps) > 0 && (r.Concurrency() > 1 || r.ReadConcurrency() > 1) {
 		readers = mapReaders
 	}
 	// Blocks comes from the snapshot: reserve for at most 1 Mi entries up
