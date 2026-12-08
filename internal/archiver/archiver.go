@@ -996,7 +996,7 @@ func (a *Archiver) readFile(ctx context.Context, rd *fileReader, cur *curFile, p
 			close(ch.done)
 		}()
 		queue = append(queue, ch)
-		if len(queue) > a.bw.Workers() {
+		if len(queue) > hashAhead(a.bw.Workers(), cap(a.readers)) {
 			if err := saveFirst(); err != nil {
 				return err
 			}
@@ -1028,12 +1028,26 @@ func (a *Archiver) allBlobsKnown(ids []repo.ID) bool {
 	return true
 }
 
-// writeWorkers is how many blobs a run compresses at once: the default (the
-// CPUs, at most 4), or as many as files are read at once when that is more,
-// so that the readers are not held up by compression.
+// maxWriteWorkers bounds the compression workers of a run: each holds up to
+// two blobs, and the readers queue that many chunks for hashing.
+const maxWriteWorkers = 16
+
+// writeWorkers is how many blobs a run compresses at once: twice the files
+// read at once (several readers keep more than one core each busy with
+// compressing, #88 P4), at least the default (the CPUs, at most 4) so that
+// one large file read alone is still compressed in parallel, and never more
+// than the CPUs Go may use or maxWriteWorkers.
 func writeWorkers(readers int) int {
 	if readers <= 0 {
 		readers = FileReaders()
 	}
-	return min(runtime.GOMAXPROCS(0), max(repo.DefaultWriteWorkers(), readers))
+	return min(runtime.GOMAXPROCS(0), max(repo.DefaultWriteWorkers(), min(2*readers, maxWriteWorkers)))
+}
+
+// hashAhead is how many chunks one reader hashes ahead of saving them: as
+// many as before the workers grew with the readers (the default, or the
+// readers when there are more), so that more workers do not multiply the
+// chunks every reader holds.
+func hashAhead(workers, readers int) int {
+	return min(workers, max(repo.DefaultWriteWorkers(), readers))
 }
