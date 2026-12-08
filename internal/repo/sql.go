@@ -26,4 +26,7 @@ type SQLDatabase struct {
 	DatabaseLSN   string    `json:"database_backup_lsn,omitempty"`
 	Start         time.Time `json:"start"`
 	Finish        time.Time `json:"finish"`
+	// DataExcluded names the tables of a MySQL/MariaDB dump whose rows
+	// were left out: only their structure and triggers are in it (#145).
+	DataExcluded []string `json:"data_excluded,omitempty"`
 }

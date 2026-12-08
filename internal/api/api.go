@@ -709,7 +709,10 @@ type SQLRun struct {
 	System    bool     `json:"system,omitempty"`    // with all: also master, model, msdb
 	// Logs: the job also backs up transaction logs, so full backups start
 	// the log chain (not COPY_ONLY).
-	Logs    bool        `json:"logs,omitempty"`
+	Logs bool `json:"logs,omitempty"`
+	// NoData: MySQL/MariaDB "database.table" patterns (* and ?) of tables
+	// backed up without their rows, structure and triggers only (#145).
+	NoData  []string    `json:"no_data,omitempty"`
 	Restore *SQLRestore `json:"restore,omitempty"`
 }
 

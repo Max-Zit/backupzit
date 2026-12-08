@@ -8,6 +8,7 @@
   <li><b>Servidor de base de datos</b>: Microsoft SQL Server, PostgreSQL o MySQL/MariaDB. No se puede cambiar después.</li>
   <li><b>Instancia o puerto</b>: la instancia de SQL Server (vacío para la instancia predeterminada, p. ej. <code>SQLEXPRESS</code>) o el puerto de PostgreSQL (vacío para 5432). A MySQL/MariaDB se accede por el socket local.</li>
   <li><b>Bases de datos</b>: un nombre por línea, o vacío para todas las bases de usuario; las bases creadas más tarde se incluyen automáticamente.</li>
+  <li><b>Tablas sin datos</b> (solo MySQL/MariaDB): tablas copiadas con su estructura pero sin sus filas, véase <a href="#mysql-nodata">MySQL y MariaDB</a>.</li>
   <li><b>Copiar los registros cada … minutos</b>: de 5 a 1440, p. ej. 15: registros de transacciones (SQL Server), WAL archivado (PostgreSQL) o registros binarios (MySQL). Déjelo vacío si basta con restaurar a la hora de una copia completa.</li>
   <li>La <b>programación</b> es la de las copias completas, p. ej. a diario a las 22:00.</li>
 </ul>
@@ -47,6 +48,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Restaurar una base de datos</b>: su volcado se carga en una base nueva (o sustituye a una existente). <b>En un momento concreto</b> o <b>la más reciente</b>, los cambios de esa base registrados en los registros binarios tras el volcado se reproducen hasta ese momento, también cuando la base recibe un nombre nuevo. La reproducción no se escribe en el registro binario del servidor.</li>
   <li>Los usuarios y privilegios (la base del sistema <code>mysql</code>) no forman parte de los volcados.</li>
+  <li id="mysql-nodata"><b>Tablas sin datos</b>: las tablas cuyas filas no necesitan copia (sesiones, cachés, registros) pueden indicarse en el trabajo como <code>base_de_datos.tabla</code>, una por línea; <code>*</code> equivale a cualquier secuencia de caracteres y <code>?</code> a uno, p. ej. <code>shop.sessions</code> o <code>*.cache_*</code> (los nombres se comparan exactamente, distinguiendo mayúsculas y minúsculas). Cada volcado contiene entonces su estructura, particiones y triggers, pero no sus filas, y una restauración las crea vacías; la página de la ejecución y el formulario de restauración las nombran. Un patrón que no coincide con ninguna tabla termina la copia con una advertencia. No junto con copias de los registros (sus cambios no podrían aplicarse a las tablas vacías). Dejar fuera más tablas espera a un segundo usuario cuando la aprobación de cuatro ojos está activada. El agente necesita la versión 0.72.0 o posterior.</li>
 </ul>
 
 <h2>Restaurar</h2>

@@ -46,6 +46,46 @@ func (s *Server) addSQL(ctx context.Context, run *Run, ar *api.Run) error {
 		return err
 	}
 	ar.SQL = &api.SQLRun{Engine: j.Options.SQLEngine, Instance: j.Options.SQLInstance, Databases: j.Paths, System: j.Options.SQLSystem, Logs: j.Options.SQLLogMinutes > 0}
+	if run.Kind == api.KindSQLBackup && j.Options.SQLEngine == "mysql" && len(j.Excludes) > 0 {
+		// An older agent would dump the tables with all their rows.
+		if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && agentOlder(a, minNoDataVersion) {
+			return fmt.Errorf("the agent on %s (%s) cannot back up tables without their data yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, minNoDataVersion)
+		}
+		ar.SQL.NoData = j.Excludes
+	}
+	return nil
+}
+
+// minNoDataVersion is the first agent that backs up MySQL/MariaDB tables
+// without their data (#145).
+const minNoDataVersion = "0.72.0"
+
+// checkSQLNoData checks the tables a database job backs up without their
+// data (#145; kept in the job's excludes, so leaving out more waits for a
+// second user like any other exclude): MySQL/MariaDB only, valid
+// "database.table" patterns, no binary log backups, an agent that knows
+// them.
+func checkSQLNoData(agent Agent, j *Job) error {
+	if len(j.Excludes) == 0 {
+		return nil
+	}
+	if j.Options.SQLEngine != "mysql" {
+		return errors.New("tables without data can be set for MySQL/MariaDB jobs only")
+	}
+	if len(j.Excludes) > mysqldb.MaxNoData {
+		return fmt.Errorf("list at most %d tables without data", mysqldb.MaxNoData)
+	}
+	for _, p := range j.Excludes {
+		if err := mysqldb.CheckNoDataPattern(p); err != nil {
+			return fmt.Errorf("tables without data: %w", err)
+		}
+	}
+	if j.Options.SQLLogMinutes > 0 {
+		return errors.New("tables without data cannot be combined with log backups: point-in-time restores would replay changes into empty tables; turn the log backups off or remove the tables without data")
+	}
+	if agentOlder(agent, minNoDataVersion) {
+		return fmt.Errorf("the agent on %s (%s) cannot back up tables without their data yet; update it to %s or newer", agent.Hostname, agent.Version, minNoDataVersion)
+	}
 	return nil
 }
 
@@ -119,6 +159,8 @@ type SQLRestorePoint struct {
 	Name     string
 	Full     time.Time // end of the full backup
 	LogUntil time.Time // end of the newest usable log backup (zero: none)
+	// NoData: MySQL/MariaDB tables restored without their rows (#145).
+	NoData []string
 }
 
 // sqlRestorePoints lists the databases of a full backup run and how far
@@ -346,8 +388,9 @@ func mysqlRestorePoints(d *repo.SQLBackup, logs []Run) []SQLRestorePoint {
 		if strings.HasPrefix(db.Name, "(") {
 			continue
 		}
-		p := SQLRestorePoint{Name: db.Name, Full: db.Finish}
-		if f, _, ok := strings.Cut(db.FirstLSN, ":"); ok {
+		p := SQLRestorePoint{Name: db.Name, Full: db.Finish, NoData: db.DataExcluded}
+		// No binary logs are replayed into tables dumped without data.
+		if f, _, ok := strings.Cut(db.FirstLSN, ":"); ok && len(db.DataExcluded) == 0 {
 			want := f
 		chain:
 			for _, lr := range logs {

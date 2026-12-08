@@ -8,6 +8,7 @@
   <li><b>Databázový server</b>: Microsoft SQL Server, PostgreSQL nebo MySQL/MariaDB. Později ho nelze změnit.</li>
   <li><b>Instance nebo port</b>: instance SQL Serveru (prázdné pro výchozí instanci, např. <code>SQLEXPRESS</code>) nebo port PostgreSQL (prázdné pro 5432). K MySQL/MariaDB se agent připojuje přes místní socket.</li>
   <li><b>Databáze</b>: jeden název na řádek, nebo prázdné pro všechny uživatelské databáze — později vytvořené databáze se zahrnou automaticky.</li>
+  <li><b>Tabulky bez dat</b> (jen MySQL/MariaDB): tabulky zálohované se strukturou, ale bez řádků, viz <a href="#mysql-nodata">MySQL a MariaDB</a>.</li>
   <li><b>Zálohovat protokoly každých … minut</b>: 5 až 1440, např. 15 — transakční protokoly (SQL Server), archivovaný WAL (PostgreSQL) nebo binární protokoly (MySQL). Nechte prázdné, pokud stačí obnova k času úplné zálohy.</li>
   <li><b>Plán</b> je plánem úplných záloh, např. denně ve 22:00.</li>
 </ul>
@@ -47,6 +48,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Obnovit databázi</b>: její dump se načte do nové databáze (nebo nahradí existující). <b>K určitému okamžiku</b> nebo <b>nejnovější</b>: změny této databáze zaznamenané v binárních protokolech po dumpu se přehrají do tohoto okamžiku — i když databáze dostane nový název. Přehrávání se nezapisuje do binárního protokolu serveru.</li>
   <li>Uživatelé a oprávnění (systémová databáze <code>mysql</code>) nejsou součástí dumpů.</li>
+  <li id="mysql-nodata"><b>Tabulky bez dat</b>: tabulky, jejichž řádky není třeba zálohovat (relace, mezipaměti, logy), lze v úloze uvést jako <code>databáze.tabulka</code>, jednu na řádek; <code>*</code> znamená libovolné znaky a <code>?</code> jeden znak, např. <code>shop.sessions</code> nebo <code>*.cache_*</code> (názvy se porovnávají přesně, rozlišují se velká a malá písmena). Každý dump pak obsahuje jejich strukturu, oddíly a triggery, ale ne jejich řádky, a obnova je vytvoří prázdné; stránka běhu a formulář obnovy je uvádějí. Vzor, který neodpovídá žádné tabulce, ukončí zálohu varováním. Nelze spolu se zálohami logů (jejich změny by nešlo přehrát do prázdných tabulek). Vynechání dalších tabulek čeká na druhého uživatele, když je zapnuté schvalování čtyř očí. Agent musí mít verzi 0.72.0 nebo novější.</li>
 </ul>
 
 <h2>Obnova</h2>

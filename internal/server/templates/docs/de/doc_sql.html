@@ -8,6 +8,7 @@
   <li><b>Datenbankserver</b>: Microsoft SQL Server, PostgreSQL oder MySQL/MariaDB. Kann später nicht geändert werden.</li>
   <li><b>Instanz oder Port</b>: die SQL-Server-Instanz (leer für die Standardinstanz, z. B. <code>SQLEXPRESS</code>) oder der PostgreSQL-Port (leer für 5432). MySQL/MariaDB wird über den lokalen Socket erreicht.</li>
   <li><b>Datenbanken</b>: ein Name pro Zeile, oder leer für alle Benutzerdatenbanken — später erstellte Datenbanken werden automatisch einbezogen.</li>
+  <li><b>Tabellen ohne Daten</b> (nur MySQL/MariaDB): Tabellen, die mit ihrer Struktur, aber ohne ihre Zeilen gesichert werden, siehe <a href="#mysql-nodata">MySQL und MariaDB</a>.</li>
   <li><b>Logs alle … Minuten sichern</b>: 5 bis 1440, z. B. 15 — Transaktionslogs (SQL Server), archiviertes WAL (PostgreSQL) oder Binärlogs (MySQL). Leer lassen, wenn die Wiederherstellung auf den Zeitpunkt einer Vollsicherung genügt.</li>
   <li>Der <b>Zeitplan</b> ist der der Vollsicherungen, z. B. täglich um 22:00.</li>
 </ul>
@@ -47,6 +48,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Eine Datenbank wiederherstellen</b>: Ihr Dump wird in eine neue Datenbank geladen (oder ersetzt eine vorhandene). <b>Zu einem Zeitpunkt</b> oder <b>neuester Stand</b>: Die nach dem Dump in den Binärlogs aufgezeichneten Änderungen dieser Datenbank werden bis zu diesem Zeitpunkt eingespielt — auch wenn die Datenbank einen neuen Namen erhält. Das Einspielen wird nicht in das Binärlog des Servers geschrieben.</li>
   <li>Benutzer und Rechte (die Systemdatenbank <code>mysql</code>) sind nicht Teil der Dumps.</li>
+  <li id="mysql-nodata"><b>Tabellen ohne Daten</b>: Tabellen, deren Zeilen keine Sicherung brauchen (Sitzungen, Caches, Logs), lassen sich im Auftrag als <code>Datenbank.Tabelle</code> angeben, eine pro Zeile; <code>*</code> steht für beliebige Zeichen und <code>?</code> für eines, z. B. <code>shop.sessions</code> oder <code>*.cache_*</code> (Namen werden genau verglichen, Groß- und Kleinschreibung zählt). Jeder Dump enthält dann ihre Struktur, Partitionen und Trigger, aber nicht ihre Zeilen, und eine Wiederherstellung legt sie leer an; die Seite des Laufs und das Wiederherstellungsformular nennen sie. Ein Muster, das keine Tabelle trifft, beendet die Sicherung mit einer Warnung. Nicht zusammen mit Log-Sicherungen (ihre Änderungen ließen sich nicht in die leeren Tabellen einspielen). Weitere Tabellen auszulassen wartet auf einen zweiten Benutzer, wenn das Vier-Augen-Prinzip eingeschaltet ist. Der Agent braucht Version 0.72.0 oder neuer.</li>
 </ul>
 
 <h2>Wiederherstellen</h2>

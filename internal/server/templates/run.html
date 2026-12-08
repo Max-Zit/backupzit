@@ -305,7 +305,7 @@
   <h2>{{if eq .Kind "log"}}{{T "Transaction log backups"}}{{else}}{{T "Databases"}}{{end}}{{with .Instance}} <span class="muted small">{{T "instance"}} {{.}}</span>{{end}}</h2>
   <div class="table-wrap"><table>
     <tr><th>{{T "Database"}}</th><th>{{if eq .Engine "postgres"}}{{T "Server"}}{{else if eq .Engine ""}}{{T "Recovery model"}}{{end}}</th><th>{{T "Backup size"}}</th><th>{{T "Taken"}}</th><th class="small">{{T "LSN"}}</th></tr>
-    {{range .Databases}}<tr><td>{{.Name}}</td><td>{{.Recovery}}</td><td>{{bytes .Size}}</td><td>{{ts .Finish}}</td><td class="small mono">{{.FirstLSN}} – {{.LastLSN}}</td></tr>{{end}}
+    {{range .Databases}}<tr><td>{{.Name}}{{with .DataExcluded}}<br><small class="muted">{{T "without data:"}} <span class="mono">{{join . ", "}}</span></small>{{end}}</td><td>{{.Recovery}}</td><td>{{bytes .Size}}</td><td>{{ts .Finish}}</td><td class="small mono">{{.FirstLSN}} – {{.LastLSN}}</td></tr>{{end}}
   </table></div>
 </div>
 {{end}}

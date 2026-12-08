@@ -46,7 +46,7 @@ func (a *Agent) sqlBackup(ctx context.Context, run api.Run) api.RunResult {
 		sn, problems, err = pgsql.BackupToRepo(ctx, r, pgsql.BackupOptions{Port: port, Databases: o.Databases, Kind: kind, PITR: o.Logs,
 			Version: a.version, Tags: tags, Log: logf, Progress: prog})
 	case "mysql":
-		mo := mysqldb.BackupOptions{Databases: o.Databases, Kind: kind, PITR: o.Logs, Version: a.version, Tags: tags, Log: logf, Progress: prog}
+		mo := mysqldb.BackupOptions{Databases: o.Databases, Kind: kind, PITR: o.Logs, NoData: o.NoData, Version: a.version, Tags: tags, Log: logf, Progress: prog}
 		if kind == "log" {
 			// Where the stored binary logs of this job end.
 			all, lerr := r.ListSnapshots(ctx)
@@ -112,6 +112,9 @@ func (a *Agent) sqlBackup(ctx context.Context, run api.Run) api.RunResult {
 	default:
 		res.Message = fmt.Sprintf("Backed up %s (%s)", count(len(sn.SQL.Databases), "database", "databases"), humanSize(size))
 	}
+	if n := noDataTables(sn.SQL); n > 0 {
+		res.Message += fmt.Sprintf("; %s without data (structure and triggers only, as set in the job)", count(n, "table", "tables"))
+	}
 	if len(problems) > 0 {
 		res.Status = api.StatusWarning
 		res.Message += ". Problems: " + strings.Join(problems, "; ")
@@ -143,6 +146,16 @@ func sqlIncomplete(problems []string) bool {
 		}
 	}
 	return false
+}
+
+// noDataTables counts the tables of a MySQL/MariaDB backup dumped without
+// their rows (#145).
+func noDataTables(b *repo.SQLBackup) int {
+	n := 0
+	for _, d := range b.Databases {
+		n += len(d.DataExcluded)
+	}
+	return n
 }
 
 // sqlRestore restores one database from a full backup and log backups.
@@ -209,6 +222,11 @@ func (a *Agent) sqlRestore(ctx context.Context, run api.Run) api.RunResult {
 	}
 	if !o.StopAt.IsZero() {
 		msg += ", to " + o.StopAt.Local().Format("2006-01-02 15:04:05 MST")
+	}
+	if run.SQL.Engine == "mysql" {
+		if t := mysqldb.DataExcluded(full, o.Database); len(t) > 0 {
+			msg += fmt.Sprintf("; %s restored empty (backed up without data, as set in the job): %s", count(len(t), "table", "tables"), strings.Join(t, ", "))
+		}
 	}
 	return api.RunResult{Status: api.StatusSuccess, Message: msg}
 }

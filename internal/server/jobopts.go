@@ -612,7 +612,7 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 	case JobSystem:
 		j.Excludes = lines(r.FormValue("excludes"))
 	case JobSQL:
-		j.Paths = lines(r.FormValue("sql_databases"))
+		j.Paths, j.Excludes = lines(r.FormValue("sql_databases")), lines(r.FormValue("sql_nodata"))
 	case JobNAS:
 		j.Paths, j.Excludes = lines(r.FormValue("paths")), lines(r.FormValue("excludes"))
 	case JobM365:

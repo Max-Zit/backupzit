@@ -8,6 +8,7 @@
   <li><b>Serwer bazy danych</b>: Microsoft SQL Server, PostgreSQL lub MySQL/MariaDB. Nie można go później zmienić.</li>
   <li><b>Instancja lub port</b>: instancja SQL Server (puste dla instancji domyślnej, np. <code>SQLEXPRESS</code>) lub port PostgreSQL (puste dla 5432). Z MySQL/MariaDB agent łączy się przez lokalne gniazdo.</li>
   <li><b>Bazy danych</b>: jedna nazwa w wierszu albo puste dla wszystkich baz użytkownika — bazy utworzone później są dołączane automatycznie.</li>
+  <li><b>Tabele bez danych</b> (tylko MySQL/MariaDB): tabele kopiowane ze strukturą, ale bez wierszy, zob. <a href="#mysql-nodata">MySQL i MariaDB</a>.</li>
   <li><b>Kopiuj dzienniki co … minut</b>: od 5 do 1440, np. 15 — dzienniki transakcji (SQL Server), zarchiwizowany WAL (PostgreSQL) lub dzienniki binarne (MySQL). Pozostaw puste, jeśli wystarczy przywracanie na czas pełnej kopii.</li>
   <li><b>Harmonogram</b> dotyczy pełnych kopii, np. codziennie o 22:00.</li>
 </ul>
@@ -47,6 +48,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Przywróć bazę danych</b>: jej zrzut jest ładowany do nowej bazy (lub zastępuje istniejącą). <b>Na określoną chwilę</b> lub <b>najnowszy stan</b>: zmiany tej bazy zapisane w dziennikach binarnych po zrzucie są odtwarzane do tej chwili — także gdy baza dostaje nową nazwę. Odtwarzanie nie jest zapisywane w dzienniku binarnym serwera.</li>
   <li>Użytkownicy i uprawnienia (systemowa baza <code>mysql</code>) nie są częścią zrzutów.</li>
+  <li id="mysql-nodata"><b>Tabele bez danych</b>: tabele, których wierszy nie trzeba kopiować (sesje, pamięci podręczne, logi), można podać w zadaniu jako <code>baza.tabela</code>, jedną w wierszu; <code>*</code> oznacza dowolne znaki, a <code>?</code> jeden znak, np. <code>shop.sessions</code> lub <code>*.cache_*</code> (nazwy są porównywane dokładnie, wielkość liter ma znaczenie). Każdy zrzut zawiera wtedy ich strukturę, partycje i wyzwalacze, ale nie wiersze, a przywracanie tworzy je puste; strona przebiegu i formularz przywracania je wymieniają. Wzorzec, który nie pasuje do żadnej tabeli, kończy kopię ostrzeżeniem. Nie razem z kopiami logów (ich zmian nie dałoby się odtworzyć w pustych tabelach). Pominięcie kolejnych tabel czeka na drugiego użytkownika, gdy włączona jest zasada czterech oczu. Agent musi mieć wersję 0.72.0 lub nowszą.</li>
 </ul>
 
 <h2>Przywracanie</h2>

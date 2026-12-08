@@ -150,27 +150,23 @@ var posRe = regexp.MustCompile(`(?:MASTER_LOG_FILE|SOURCE_LOG_FILE)='([^']+)',\s
 
 // dump writes a mysqldump of db (without CREATE DATABASE, so it can be
 // loaded under any name) and returns the binary log position it matches.
-func (s *Server) dump(ctx context.Context, db, file string) (string, error) {
-	f, err := os.OpenFile(file, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- database files and dumps in the agent's working folder
-	if err != nil {
-		return "", err
-	}
-	args := []string{"--single-transaction", "--routines", "--events", "--triggers", "--hex-blob", "--default-character-set=utf8mb4"}
-	if s.LogBin {
-		if s.MariaDB {
-			args = append(args, "--master-data=2")
-		} else {
-			args = append(args, "--source-data=2")
+// The tables in noData come first, without their rows (#145).
+func (s *Server) dump(ctx context.Context, db, file string, noData []string) (string, error) {
+	var off int64
+	if len(noData) > 0 {
+		if err := s.dumpAt(ctx, file, 0, schemaDumpArgs(db, noData)); err != nil {
+			return "", err
 		}
+		fi, err := os.Stat(file)
+		if err != nil {
+			return "", err
+		}
+		off = fi.Size()
 	}
-	err = run(ctx, nil, f, s.tool["dump"], append(args, "--", db)...)
-	_ = f.Close()
+	err := s.dumpAt(ctx, file, off, dataDumpArgs(db, noData, s.LogBin, s.MariaDB, false))
 	if err != nil && s.LogBin && !s.MariaDB && strings.Contains(err.Error(), "source-data") {
 		// MySQL before 8.0.26.
-		f, _ = os.OpenFile(file, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- database files and dumps in the agent's working folder
-		args[len(args)-1] = "--master-data=2"
-		err = run(ctx, nil, f, s.tool["dump"], append(args, "--", db)...)
-		_ = f.Close()
+		err = s.dumpAt(ctx, file, off, dataDumpArgs(db, noData, s.LogBin, s.MariaDB, true))
 	}
 	if err != nil || !s.LogBin {
 		return "", err
@@ -180,6 +176,9 @@ func (s *Server) dump(ctx context.Context, db, file string) (string, error) {
 		return "", err
 	}
 	defer h.Close()
+	if _, err := h.Seek(off, io.SeekStart); err != nil {
+		return "", err
+	}
 	sc := bufio.NewScanner(h)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	for i := 0; i < 200 && sc.Scan(); i++ {
@@ -190,17 +189,39 @@ func (s *Server) dump(ctx context.Context, db, file string) (string, error) {
 	return "", nil
 }
 
+// dumpAt runs mysqldump with args into file from offset off on (what was
+// there from off on is replaced).
+func (s *Server) dumpAt(ctx context.Context, file string, off int64, args []string) error {
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_WRONLY, 0o600) // #nosec G304 -- database files and dumps in the agent's working folder
+	if err != nil {
+		return err
+	}
+	if err = f.Truncate(off); err == nil {
+		_, err = f.Seek(off, io.SeekStart)
+	}
+	if err == nil {
+		err = run(ctx, nil, f, s.tool["dump"], args...)
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
 // BackupOptions select what BackupToRepo does.
 type BackupOptions struct {
 	Databases []string // empty: all user databases
 	Kind      string   // "full" or "log" (binary logs)
 	PITR      bool
-	Previous  string // newest binary log already stored ("" = none)
-	From      string // with no Previous: the oldest binary log needed
-	Tags      []string
-	Version   string
-	Log       func(msg string, args ...any)
-	Progress  func(path string, s *repo.SnapshotStats)
+	// NoData are "database.table" patterns of tables dumped without their
+	// rows (full backups; not with PITR).
+	NoData   []string
+	Previous string // newest binary log already stored ("" = none)
+	From     string // with no Previous: the oldest binary log needed
+	Tags     []string
+	Version  string
+	Log      func(msg string, args ...any)
+	Progress func(path string, s *repo.SnapshotStats)
 }
 
 // BackupToRepo stores dumps of the databases (full) or the binary logs
@@ -273,6 +294,15 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 		meta.Databases = []repo.SQLDatabase{{Name: Binlog, File: dir, FirstLSN: stored[0], LastLSN: stored[len(stored)-1], Size: size, Start: start, Finish: time.Now()}}
 	} else {
 		meta.Kind = "full"
+		if o.PITR && len(o.NoData) > 0 {
+			return nil, nil, errNoDataWithLogs
+		}
+		for _, p := range o.NoData {
+			if err := CheckNoDataPattern(p); err != nil {
+				return nil, nil, err
+			}
+		}
+		used := make([]bool, len(o.NoData))
 		if o.PITR && !s.LogBin {
 			problems = append(problems, "point-in-time recovery is not possible: the binary log is off (add log_bin and server_id to the server configuration and restart it)")
 		} else if o.PITR && s.BinlogFormat != "" && s.BinlogFormat != "ROW" {
@@ -294,8 +324,17 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 			}
 			f := filepath.Join(stage, safeName(db)+".sql")
 			t0 := time.Now()
-			o.Log("mysqldump", "database", db)
-			pos, err := s.dump(ctx, db, f)
+			var noData []string
+			if mentionsDB(o.NoData, db) {
+				tables, err := s.baseTables(ctx, db)
+				if err != nil {
+					problems = append(problems, fmt.Sprintf("database %s: list its tables: %v", db, err))
+					continue
+				}
+				noData = noDataFor(o.NoData, db, tables, used)
+			}
+			o.Log("mysqldump", "database", db, "tables_without_data", len(noData))
+			pos, err := s.dump(ctx, db, f, noData)
 			if err != nil {
 				problems = append(problems, fmt.Sprintf("database %s: %v", db, err))
 				continue
@@ -305,7 +344,13 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 			if fi != nil {
 				size = uint64(fi.Size()) // #nosec G115 -- file sizes and counts are not negative
 			}
-			meta.Databases = append(meta.Databases, repo.SQLDatabase{Name: db, File: f, Size: size, FirstLSN: pos, LastLSN: pos, Start: t0, Finish: time.Now()})
+			meta.Databases = append(meta.Databases, repo.SQLDatabase{Name: db, File: f, Size: size, FirstLSN: pos, LastLSN: pos, Start: t0, Finish: time.Now(), DataExcluded: noData})
+		}
+		for i, p := range o.NoData {
+			if !used[i] {
+				// A typo would back up nothing less, but say so.
+				problems = append(problems, fmt.Sprintf("tables without data: %s matches no table (no data was left out for it)", p))
+			}
 		}
 		if len(meta.Databases) == 0 {
 			return nil, problems, errors.New("no database was backed up")
@@ -385,6 +430,9 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 	if o.PointInTime {
 		if d.FirstLSN == "" {
 			return 0, errors.New("this dump has no binary log position (the binary log was off); only the dump can be restored")
+		}
+		if len(d.DataExcluded) > 0 {
+			return 0, errors.New("this dump holds some tables without their data; binary logs cannot be replayed into them, only the dump can be restored")
 		}
 		startFile, startPos, _ = strings.Cut(d.FirstLSN, ":")
 		want := startFile
