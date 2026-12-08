@@ -78,32 +78,11 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 			mine = append(mine, sn)
 		}
 	}
-	remove := retentionRemove(mine, *run.Retention)
-	// Never remove a backup a VM currently runs from (instant recovery).
-	keep := map[string]bool{}
-	for _, id := range run.KeepSnapshots {
-		keep[id] = true
-	}
-	var filtered []*repo.Snapshot
-	for _, sn := range remove {
-		if !keep[sn.ID.String()] {
-			filtered = append(filtered, sn)
-		}
-	}
-	remove = filtered
-	// A VM that failed in the newer runs keeps its newest good restore
-	// point: the snapshots of those runs (kept because the other VMs were
-	// backed up) fill the policy's slots and would push it out while the
-	// VM keeps failing (0.70 review L4).
-	var held []string
-	remove, held = keepLastGoodOfFailing(mine, remove)
+	remove, held, clean := retentionPlan(mine, run)
 	if len(held) > 0 {
 		note = "kept the newest restore point of " + strings.Join(held, ", ") + ": its newer backups failed"
 	}
-	// Image backups of a disk with bad sectors hold zeros where it could
-	// not be read: they must not push the newest complete image out (#141).
-	var clean *repo.Snapshot
-	if remove, clean = keepNewestCleanImage(mine, remove); clean != nil {
+	if clean != nil {
 		n := "kept the newest image backup read without errors (" + clean.Time.Local().Format("2006-01-02 15:04") + "): newer ones have places the disk could not read"
 		if note != "" {
 			note += "; " + n
@@ -290,7 +269,11 @@ func (a *Agent) keepImmutable(ctx context.Context, r *repo.Repository, run api.R
 func keepSet(mine []*repo.Snapshot, run api.Run, snapshotID string, load func() (*repo.Snapshot, error)) ([]*repo.Snapshot, error) {
 	drop := map[repo.ID]bool{}
 	if run.Retention != nil && !run.Retention.Empty() {
-		for _, sn := range retentionRemove(mine, *run.Retention) {
+		// The same set applyRetention removes: a restore point it keeps
+		// for a failing VM or as the newest clean image keeps its lock
+		// too (0.72 review R1-6).
+		remove, _, _ := retentionPlan(mine, run)
+		for _, sn := range remove {
 			drop[sn.ID] = true
 		}
 	}
@@ -317,6 +300,33 @@ func keepSet(mine []*repo.Snapshot, run api.Run, snapshotID string, load func() 
 		out = append(out, sn)
 	}
 	return out, nil
+}
+
+// retentionPlan returns the snapshots of the job (mine) that retention
+// removes, with the failing VMs whose newest good restore point is held
+// and the newest clean image held (nil when none). run.Retention must be
+// set.
+func retentionPlan(mine []*repo.Snapshot, run api.Run) (remove []*repo.Snapshot, held []string, clean *repo.Snapshot) {
+	all := retentionRemove(mine, *run.Retention)
+	// Never remove a backup a VM currently runs from (instant recovery).
+	keep := map[string]bool{}
+	for _, id := range run.KeepSnapshots {
+		keep[id] = true
+	}
+	for _, sn := range all {
+		if !keep[sn.ID.String()] {
+			remove = append(remove, sn)
+		}
+	}
+	// A VM that failed in the newer runs keeps its newest good restore
+	// point: the snapshots of those runs (kept because the other VMs were
+	// backed up) fill the policy's slots and would push it out while the
+	// VM keeps failing (0.70 review L4).
+	remove, held = keepLastGoodOfFailing(mine, remove)
+	// Image backups of a disk with bad sectors hold zeros where it could
+	// not be read: they must not push the newest complete image out (#141).
+	remove, clean = keepNewestCleanImage(mine, remove)
+	return remove, held, clean
 }
 
 // retentionRemove selects the snapshots a policy removes (see

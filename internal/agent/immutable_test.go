@@ -175,4 +175,15 @@ func TestKeepSet(t *testing.T) {
 	if got, _ = keepSet(nil, api.Run{}, "", noLoad); len(got) != 0 {
 		t.Errorf("empty: %s", ids(got))
 	}
+	// 0.72 review R1-6: the newest good restore point of a failing VM,
+	// kept by retention, keeps its lock too.
+	f1, f2, f3 := mk(1, 1), mk(2, 2), mk(3, 3)
+	f1.Guests = []repo.Guest{{Name: "X"}, {Name: "Y"}}
+	f2.Guests, f2.Stats.Failed = []repo.Guest{{Name: "Y"}}, []string{"X"}
+	f3.Guests, f3.Stats.Failed = []repo.Guest{{Name: "Y"}}, []string{"X"}
+	run = api.Run{Retention: &repo.RetentionPolicy{KeepLast: 2}}
+	got, _ = keepSet([]*repo.Snapshot{f1, f2, f3}, run, f3.ID.String(), noLoad)
+	if ids(got) != ids([]*repo.Snapshot{f1, f2, f3}) {
+		t.Errorf("failing VM: %s", ids(got))
+	}
 }
