@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -37,6 +38,7 @@ type Store struct {
 	// receives every new entry (syslog export).
 	auditKey      []byte
 	auditHeadFile string
+	auditHeadMu   sync.Mutex // serialises writes of auditHeadFile
 	auditSink     func(AuditEntry)
 	// coverageErr makes jobCoverage fail (tests).
 	coverageErr error
