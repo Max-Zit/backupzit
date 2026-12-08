@@ -256,10 +256,10 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	}
 	st := &PruneStats{}
 	// Only what this prune writes is protected from its own deletions below;
-	// packs this value stored for earlier backups may be garbage by now.
-	r.indexMu.Lock()
-	r.wrote = nil
-	r.indexMu.Unlock()
+	// packs this value stored for earlier backups may be garbage by now. The
+	// list is kept only while the prune runs.
+	r.recordWrites(true)
+	defer r.recordWrites(false)
 
 	say("reading the backups")
 	start := time.Now()
@@ -518,22 +518,18 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	// (kept packs plus repacked blobs): otherwise deleting the old index files
 	// and packs below would lose it. This is checked before anything is
 	// written or deleted, so a bug in the steps above ends in an error and
-	// not in lost data.
-	inNew := map[BlobHandle]bool{}
+	// not in lost data. A set of the kept packs is enough (the index has
+	// one pack per blob): no second copy of every blob handle in memory.
+	keptPacks := make(map[ID]bool, len(keep))
 	for _, kp := range keep {
-		for _, b := range kp.Blobs {
-			inNew[BlobHandle{Type: b.Type, ID: b.ID}] = true
-		}
-	}
-	for h := range repacked {
-		inNew[h] = true
+		keptPacks[kp.ID] = true
 	}
 	missing := 0
 	for h := range used {
-		if inNew[h] {
+		if repacked[h] {
 			continue
 		}
-		if l, ok := r.idx.Lookup(h); ok && !gone[l.Pack] {
+		if l, ok := r.idx.Lookup(h); ok && !gone[l.Pack] && !keptPacks[l.Pack] {
 			missing++
 		}
 	}

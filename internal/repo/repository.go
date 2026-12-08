@@ -68,10 +68,11 @@ type Repository struct {
 	// written since, or everything again when one is gone: a prune).
 	indexMu    sync.Mutex
 	indexFiles map[string]bool
-	// wrote are the packs and index files (by storage name) this value
-	// stored. Packs and index files are named by their content, so storing
-	// what is already there is possible, and prune must never delete an object
-	// its own new index relies on, even if it also looked like garbage before
+	// wrote are the packs and index files (by storage name) a running
+	// prune stored; nil outside a prune, so a long backup keeps no list.
+	// Packs and index files are named by their content, so storing what is
+	// already there is possible, and prune must never delete an object its
+	// own new index relies on, even if it also looked like garbage before
 	// (guarded by indexMu).
 	wrote map[string]struct{}
 	// damagedIndex are index files that could not be read; their packs
@@ -1111,17 +1112,28 @@ func (r *Repository) saveIndexFile(ctx context.Context, packs []indexPack) (stri
 	return name, nil
 }
 
-// noteWrote records an object this value stored (see Repository.wrote).
+// noteWrote records an object a running prune stored (see
+// Repository.wrote); outside a prune it does nothing.
 func (r *Repository) noteWrote(name string) {
 	r.indexMu.Lock()
 	defer r.indexMu.Unlock()
-	if r.wrote == nil {
-		r.wrote = map[string]struct{}{}
+	if r.wrote != nil {
+		r.wrote[name] = struct{}{}
 	}
-	r.wrote[name] = struct{}{}
 }
 
-// wroteObject reports whether this value stored the object.
+// recordWrites starts (on) or ends the list of what a prune stores.
+func (r *Repository) recordWrites(on bool) {
+	r.indexMu.Lock()
+	defer r.indexMu.Unlock()
+	if on {
+		r.wrote = map[string]struct{}{}
+	} else {
+		r.wrote = nil
+	}
+}
+
+// wroteObject reports whether the running prune stored the object.
 func (r *Repository) wroteObject(name string) bool {
 	r.indexMu.Lock()
 	defer r.indexMu.Unlock()

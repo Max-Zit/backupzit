@@ -104,3 +104,31 @@ func TestPruneAfterInterruptedRepackKeepsData(t *testing.T) {
 		}
 	}
 }
+
+// Only a prune keeps the list of what it stored: a backup of many packs
+// must not hold their names in memory until the agent stops.
+func TestWritesRecordedOnlyDuringPrune(t *testing.T) {
+	ctx := context.Background()
+	mem := newMemBackend()
+	ownPackRepo(t, mem)
+	r, err := Open(ctx, mem)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if _, _, err := r.SaveBlob(ctx, DataBlob, randBlob(77, 12<<10)); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r.wrote != nil {
+		t.Fatalf("a backup recorded %d objects", len(r.wrote))
+	}
+	if _, err := r.Prune(ctx, PruneOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if r.wrote != nil {
+		t.Fatalf("the list outlived the prune: %d objects", len(r.wrote))
+	}
+}
