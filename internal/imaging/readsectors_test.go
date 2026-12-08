@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -92,7 +93,7 @@ func TestOnlyMediaErrorsAreTolerated(t *testing.T) {
 	}{
 		{"media error", mediaErr, true},
 		{"bare media errno", mediaErrnos[len(mediaErrnos)-1], true},
-		{"access denied", &os.PathError{Op: "read", Path: "x", Err: syscall.Errno(5)}, false},
+		{"access denied", &os.PathError{Op: "read", Path: "x", Err: accessDenied()}, false},
 		{"other errno", syscall.Errno(87), false},
 		{"end of file", io.EOF, false},
 		{"unexpected EOF", io.ErrUnexpectedEOF, false},
@@ -129,7 +130,7 @@ func TestMediaErrnos(t *testing.T) {
 			t.Errorf("%d not a media error", e)
 		}
 	}
-	if isMediaError(nil) || isMediaError(syscall.Errno(5)) {
+	if isMediaError(nil) || isMediaError(accessDenied()) {
 		t.Fatal("access denied counted as a media error")
 	}
 }
@@ -364,4 +365,13 @@ func TestUnreadableErrorNamesTheSize(t *testing.T) {
 			t.Errorf("%s, want %q", s, tc.want)
 		}
 	}
+}
+
+// accessDenied is the system's access-denied error: 5 on Windows, while 5
+// is EIO (a media error) elsewhere.
+func accessDenied() syscall.Errno {
+	if runtime.GOOS == "windows" {
+		return syscall.Errno(5)
+	}
+	return syscall.EACCES
 }
