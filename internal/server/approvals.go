@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -170,9 +172,9 @@ func (s *Store) requestApproval(ctx context.Context, a Approval) error {
 	if a.Payload == nil {
 		a.Payload = json.RawMessage(`{}`)
 	}
-	ct, err := s.db.Exec(ctx, `INSERT INTO approvals(action, object_id, object_name, payload, requested_by)
-		VALUES($1,$2,$3,$4,$5) ON CONFLICT (action, object_id) WHERE status='pending' DO NOTHING`,
-		a.Action, a.ObjectID, a.ObjectName, a.Payload, a.RequestedBy)
+	ct, err := s.db.Exec(ctx, `INSERT INTO approvals(action, object_id, object_name, payload, requested_by, change_key)
+		VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (action, object_id, change_key) WHERE status='pending' DO NOTHING`,
+		a.Action, a.ObjectID, a.ObjectName, a.Payload, a.RequestedBy, approvalChangeKey(a))
 	if err != nil {
 		return err
 	}
@@ -180,6 +182,30 @@ func (s *Store) requestApproval(ctx context.Context, a Approval) error {
 		return errAlreadyRequested
 	}
 	return nil
+}
+
+// approvalChangeKey tells requests of one action and object apart when the
+// object does not name the change (0.72 review R2-3): restore points or an
+// empty repository of a storage target (named by the payload: the runs or
+// the repository) and new users (object 0, named by user and role). Every
+// other action keeps one pending request per object.
+func approvalChangeKey(a Approval) string {
+	switch a.Action {
+	case "storage.backup_delete", "storage.vm_delete", "storage.repo_delete":
+		h := sha256.Sum256(a.Payload)
+		return hex.EncodeToString(h[:])
+	case "user.create":
+		return strings.ToLower(a.ObjectName)
+	}
+	return ""
+}
+
+// approvalPending tells whether a request of action for the object waits.
+func (s *Store) approvalPending(ctx context.Context, action string, objectID int64) bool {
+	var n int
+	_ = s.db.QueryRow(ctx, `SELECT count(*) FROM approvals WHERE status='pending' AND action=$1 AND object_id=$2 AND requested_at >= $3`,
+		action, objectID, time.Now().Add(-approvalTTL)).Scan(&n)
+	return n > 0
 }
 
 // decideApproval moves a pending request to a final status; it fails when

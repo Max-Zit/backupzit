@@ -647,6 +647,12 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 			return err != nil || !p.Enabled || scheduleRank(p.Schedule) == 0
 		})
 	}
+	// A second weakening edit while one waits would be refused after the
+	// rest of it was saved: refuse it as a whole (0.72 review R2-3).
+	if held && s.store.approvalPending(r.Context(), "job.update", id) {
+		redirectErr(w, r, back+"/edit", errAlreadyRequested)
+		return
+	}
 	note, err := s.m365Precheck(r.Context(), requestLanguage(r), j)
 	if err != nil {
 		redirectErr(w, r, back+"/edit", err)
