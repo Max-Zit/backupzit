@@ -56,6 +56,12 @@ type S3 struct {
 	versioned        bool
 	versioningTried  time.Time
 	versioningWarned bool
+	// lockOn: the versioned bucket has Object Lock enabled, without a
+	// default retention (#130, Backblaze B2): versions are deleted, and
+	// one the storage keeps (a retention or legal hold of its own) is
+	// hidden behind a delete marker instead. keptWarned: that was logged.
+	lockOn     bool
+	keptWarned bool
 }
 
 type s3Version struct {
@@ -365,13 +371,18 @@ func (s *S3) List(ctx context.Context, dir string) ([]string, error) {
 // delete marker; locked data versions remain until their retention ends
 // (a bucket lifecycle rule should expire noncurrent versions afterwards).
 // On a versioned bucket without Object Lock every version goes, also of an
-// object already hidden behind a delete marker (#130).
+// object already hidden behind a delete marker (#130). So it does on a
+// bucket with Object Lock enabled but no default retention, when the
+// repository is not written immutable (Options.S3LockDays): nothing locks
+// those versions, and one the storage does keep is hidden instead.
 func (s *S3) Remove(ctx context.Context, name string) error {
 	if s.versions != nil {
 		return ErrReadOnly
 	}
-	if s.lockDays == 0 && s.keepsVersions(ctx) {
-		return s.removeAllVersions(ctx, name)
+	if s.lockDays == 0 {
+		if versioned, lockOn := s.keepsVersions(ctx); versioned {
+			return s.removeAllVersions(ctx, name, lockOn)
+		}
 	}
 	// S3 deletes are idempotent; report missing objects like other backends.
 	if _, err := s.Size(ctx, name); err != nil {
@@ -388,58 +399,69 @@ var versioningRetry = time.Minute
 
 // keepsVersions reports whether deletes in the bucket only add a delete
 // marker and keep the data (versioning on, as Backblaze B2 always has it)
-// while no Object Lock protects the versions (#126). Only a definite
-// answer is remembered (#130): when the probe fails (no right to read the
-// bucket settings, a network error), this delete only adds a delete marker,
-// a warning is logged once per backend, and a later delete asks again.
-func (s *S3) keepsVersions(ctx context.Context) bool {
+// while no Object Lock retention decides what may go (#126), and lockOn
+// when the bucket has Object Lock enabled without a default retention. Only
+// a definite answer is remembered (#130): when the probe fails (no right to
+// read the bucket settings, a network error), this delete only adds a
+// delete marker, a warning is logged once per backend, and a later delete
+// asks again.
+func (s *S3) keepsVersions(ctx context.Context) (versioned, lockOn bool) {
 	s.versioningMu.Lock()
 	defer s.versioningMu.Unlock()
 	if s.versioningKnown {
-		return s.versioned
+		return s.versioned, s.lockOn
 	}
 	if !s.versioningTried.IsZero() && time.Since(s.versioningTried) < versioningRetry {
-		return false
+		return false, false
 	}
 	s.versioningTried = time.Now()
-	v, err := s.probeVersions(ctx)
+	v, lock, err := s.probeVersions(ctx)
 	if err != nil {
 		if !s.versioningWarned {
 			s.versioningWarned = true
 			slog.Warn("could not read whether the bucket keeps versions; deletes only add delete markers until it can be read (give the key the right to read the bucket settings, s3:GetBucketVersioning)",
 				"location", s.loc, "err", err)
 		}
-		return false
+		return false, false
 	}
-	s.versioningKnown, s.versioned = true, v
-	return v
+	s.versioningKnown, s.versioned, s.lockOn = true, v, lock
+	return v, lock
 }
 
 // probeVersions asks the bucket whether deletes keep versions without an
-// Object Lock deciding what may go; err is set when the answer is not
-// definite.
-func (s *S3) probeVersions(ctx context.Context) (bool, error) {
+// Object Lock retention deciding what may go; lockOn tells that Object
+// Lock is enabled on it all the same, without a default retention (#130:
+// Backblaze B2 buckets created with Object Lock "Enabled"); err is set when
+// the answer is not definite.
+func (s *S3) probeVersions(ctx context.Context) (versioned, lockOn bool, err error) {
 	cfg, err := s.client.GetBucketVersioning(ctx, s.bucket)
 	if err != nil {
 		if minio.ToErrorResponse(err).Code == "NotImplemented" {
-			return false, nil // a storage without versions
+			return false, false, nil // a storage without versions
 		}
-		return false, withClockHint(err)
+		return false, false, withClockHint(err)
 	}
 	if !cfg.Enabled() && !cfg.Suspended() {
-		return false, nil
+		return false, false, nil
 	}
-	enabled, _, _, _, err := s.client.GetObjectLockConfig(ctx, s.bucket)
+	enabled, mode, validity, _, err := s.client.GetObjectLockConfig(ctx, s.bucket)
 	switch {
+	case err == nil && enabled == "Enabled" && mode != nil && *mode != "" && validity != nil && *validity > 0:
+		// A default retention locks every new version: the lock decides
+		// what may go; keep today's delete markers.
+		return false, false, nil
 	case err == nil && enabled == "Enabled":
-		return false, nil // the lock decides what may go; keep today's delete markers
+		// Object Lock enabled, but nothing locks a version unless it was
+		// written with a retention or legal hold of its own, which the
+		// storage then refuses to delete (#130).
+		return true, true, nil
 	case err != nil && noAnswer(ctx, err):
-		return false, err // no answer from the storage (network)
+		return false, false, err // no answer from the storage (network)
 	}
 	// No Object Lock, or the storage answered with something else (no lock
 	// configuration, not implemented, a reply it does not understand): a
 	// lock would refuse the deletes anyway.
-	return true, nil
+	return true, false, nil
 }
 
 // noAnswer reports an error that came without an answer of the storage:
@@ -453,7 +475,8 @@ func noAnswer(ctx context.Context, err error) bool {
 // connection test: err tells that the key may not read the bucket's
 // settings (or the storage did not answer).
 func (s *S3) VersioningCheck(ctx context.Context) (bool, error) {
-	return s.probeVersions(ctx)
+	v, _, err := s.probeVersions(ctx)
+	return v, err
 }
 
 // s3Ver is one version or delete marker of an object.
@@ -487,7 +510,13 @@ func (s *S3) listVersions(ctx context.Context, name, key string) ([]s3Ver, error
 // versions go first and delete markers last, so a delete that stops
 // halfway never brings an older version back. A name without any version
 // is reported missing, like on other storage.
-func (s *S3) removeAllVersions(ctx context.Context, name string) error {
+//
+// lockOn (Object Lock enabled, no default retention): a version the
+// storage refuses to delete (a retention or legal hold of its own, or a key
+// that may not delete versions) does not stop the deletes of the others;
+// the delete markers then stay, the object is hidden behind one like
+// before 0.72, and the storage's answer is logged (once per backend).
+func (s *S3) removeAllVersions(ctx context.Context, name string, lockOn bool) error {
 	key := s.key(name)
 	vs, err := s.listVersions(ctx, name, key)
 	if err != nil {
@@ -503,13 +532,27 @@ func (s *S3) removeAllVersions(ctx context.Context, name string) error {
 		}
 	}
 	sort.SliceStable(vs, func(i, j int) bool { return !vs[i].marker && vs[j].marker })
+	kept, firstKept := 0, error(nil)
 	for _, v := range vs {
+		if v.marker && kept > 0 {
+			break // a version stays: its delete markers stay too
+		}
 		err := retryS3(ctx, "remove "+name, func() error {
 			return s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{VersionID: v.id})
 		})
+		if err != nil && lockOn && !v.marker && versionRefused(err) {
+			kept++
+			if firstKept == nil {
+				firstKept = err
+			}
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("s3 remove %s: %w", name, withClockHint(err))
 		}
+	}
+	if kept > 0 {
+		return s.hideKept(ctx, name, key, kept, firstKept)
 	}
 	left, err := s.listVersions(ctx, name, key)
 	if err != nil {
@@ -517,6 +560,45 @@ func (s *S3) removeAllVersions(ctx context.Context, name string) error {
 	}
 	if len(left) > 0 {
 		return fmt.Errorf("s3 remove %s: %d versions are still on the storage after the delete", name, len(left))
+	}
+	return nil
+}
+
+// versionRefused reports a delete of a version that the storage refused
+// with a definite answer: an Object Lock retention or legal hold
+// (lockRefusal), or a key that may not delete versions (AccessDenied).
+func versionRefused(err error) bool {
+	if lockRefusal(err) {
+		return true
+	}
+	var resp minio.ErrorResponse
+	return errors.As(err, &resp) && resp.Code == "AccessDenied"
+}
+
+// hideKept finishes removeAllVersions when the storage kept kept versions
+// of name (first: its answer for the first one): the object is hidden
+// behind a delete marker, as deletes on such buckets did before 0.72, so
+// the repository no longer sees it, and the storage's answer is logged once
+// per backend. "Free hidden versions" deletes the versions once the storage
+// lets them go.
+func (s *S3) hideKept(ctx context.Context, name, key string, kept int, first error) error {
+	if _, err := s.client.StatObject(ctx, s.bucket, key, minio.StatObjectOptions{}); err == nil {
+		err := retryS3(ctx, "remove "+name, func() error {
+			return s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{})
+		})
+		if err != nil {
+			return fmt.Errorf("s3 remove %s: %w", name, withClockHint(err))
+		}
+	} else if !errors.Is(s3NotFound(key, err), ErrNotFound) {
+		return fmt.Errorf("s3 remove %s: %w", name, withClockHint(err))
+	}
+	s.versioningMu.Lock()
+	warn := !s.keptWarned
+	s.keptWarned = true
+	s.versioningMu.Unlock()
+	if warn {
+		slog.Warn("the storage refused to delete old versions (an Object Lock retention or legal hold, or a key without the right to delete versions); they are hidden behind a delete marker and keep their space until the storage lets them go, then Free hidden versions on the storage page deletes them; further ones are not logged",
+			"location", s.loc, "object", name, "versions", kept, "storage", first)
 	}
 	return nil
 }

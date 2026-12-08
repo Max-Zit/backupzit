@@ -37,8 +37,12 @@ type HiddenStats struct {
 	Locked  int
 	Skipped int
 	Failed  int
-	// Err is the first error of a skipped object or failed delete.
+	// Err is the first error of a skipped object, failed delete or delete
+	// the storage refused because of a lock.
 	Err error
+	// LockErr is the storage's answer for the first version it refused to
+	// delete because of a retention or legal hold (counted in Locked).
+	LockErr error
 }
 
 // ErrNoHiddenVersions: the storage is not an S3 bucket that keeps
@@ -187,17 +191,32 @@ func (s *S3) freeObject(ctx context.Context, o hiddenObject, st *HiddenStats) {
 		}
 		if st.LockOn {
 			locked, err := s.versionLocked(ctx, o.key, v.id)
-			if err != nil || locked {
+			if err != nil {
+				// The storage did not answer: not checked. The versions
+				// deleted so far stay deleted, the markers stay.
+				skip(fmt.Errorf("%s: read its Object Lock: %w", o.key, withClockHint(err)))
+				return
+			}
+			if locked {
 				st.Locked++
 				kept = true
 				continue
 			}
 		}
 		if err := s.removeVersion(ctx, o.key, v.id); err != nil {
-			st.Failed++
 			kept = true
+			err = fmt.Errorf("%s: %w", o.key, err)
+			if lockRefusal(err) {
+				// The storage enforces a lock the check did not see.
+				st.Locked++
+				if st.LockErr == nil {
+					st.LockErr = err
+				}
+			} else {
+				st.Failed++
+			}
 			if st.Err == nil {
-				st.Err = fmt.Errorf("%s: %w", o.key, err)
+				st.Err = err
 			}
 			continue
 		}
@@ -229,22 +248,51 @@ func (s *S3) removeVersion(ctx context.Context, key, id string) error {
 }
 
 // versionLocked reports whether an Object Lock retention that has not
-// ended or a legal hold protects a version. A version whose lock cannot be
-// read counts as locked (err).
+// ended or a legal hold protects a version. Storage answers "no retention"
+// in many ways (NoSuchObjectLockConfiguration, InvalidRequest,
+// ObjectLockConfigurationNotFoundError, a reply without mode or date,
+// #130 Backblaze B2): every definite answer that is no active retention or
+// legal hold counts as unlocked, and the delete is tried; the storage
+// refuses a locked version itself (lockRefusal). err is set only when the
+// storage did not answer (the network, a timeout, a server error): the
+// version is not checked then.
 func (s *S3) versionLocked(ctx context.Context, key, id string) (bool, error) {
 	_, until, err := s.client.GetObjectRetention(ctx, s.bucket, key, id)
 	switch {
-	case err != nil && minio.ToErrorResponse(err).Code != "NoSuchObjectLockConfiguration":
-		return true, err
-	case until != nil && until.After(time.Now()):
+	case err != nil && noAnswer(ctx, err):
+		return false, err
+	case err == nil && until != nil && until.After(time.Now()):
 		return true, nil
 	}
 	hold, err := s.client.GetObjectLegalHold(ctx, s.bucket, key, minio.GetObjectLegalHoldOptions{VersionID: id})
 	switch {
-	case err != nil && minio.ToErrorResponse(err).Code != "NoSuchObjectLockConfiguration":
-		return true, err
-	case hold != nil && *hold == minio.LegalHoldEnabled:
+	case err != nil && noAnswer(ctx, err):
+		return false, err
+	case err == nil && hold != nil && *hold == minio.LegalHoldEnabled:
 		return true, nil
 	}
 	return false, nil
+}
+
+// lockRefusal reports a delete the storage refused because an Object Lock
+// retention or legal hold protects the version: ObjectLocked, or
+// AccessDenied / InvalidRequest / MethodNotAllowed with a message about
+// the retention, lock, legal hold or WORM protection.
+func lockRefusal(err error) bool {
+	var resp minio.ErrorResponse
+	if !errors.As(err, &resp) {
+		return false
+	}
+	switch resp.Code {
+	case "ObjectLocked":
+		return true
+	case "AccessDenied", "InvalidRequest", "MethodNotAllowed":
+		m := strings.ToLower(resp.Message)
+		for _, w := range []string{"retention", "lock", "legal hold", "worm", "protected"} {
+			if strings.Contains(m, w) {
+				return true
+			}
+		}
+	}
+	return false
 }
