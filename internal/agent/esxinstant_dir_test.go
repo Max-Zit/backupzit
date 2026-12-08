@@ -58,6 +58,37 @@ func TestESXiInstantFolder(t *testing.T) {
 	}
 }
 
+// 0.72 review R1-9: removing the last VM of the folder before 0.71 removes
+// its overlay and export there, although removing its configuration makes
+// the new folder the current one.
+func TestESXiInstantRemoveOldFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the old folder is a Linux path")
+	}
+	oldNew, oldBefore := esxiInstantDir, esxiInstantDirBefore
+	t.Cleanup(func() { esxiInstantDir, esxiInstantDirBefore = oldNew, oldBefore })
+	esxiInstantDir = filepath.Join(t.TempDir(), "instant-esxi")
+	esxiInstantDirBefore = filepath.Join(t.TempDir(), "old-instant-esxi")
+	for _, d := range []string{"vms/old", "export/old"} {
+		if err := os.MkdirAll(filepath.Join(esxiInstantDirBefore, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(esxiInstantDirBefore, "vms", "old.json"), []byte(`{"dir":"old","name":"old"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := loadESXiInstants()
+	if len(got) != 1 {
+		t.Fatalf("loaded %+v", got)
+	}
+	removeESXiInstant(got[0])
+	for _, d := range []string{"vms/old", "export/old", "vms/old.json"} {
+		if _, err := os.Stat(filepath.Join(esxiInstantDirBefore, d)); !os.IsNotExist(err) {
+			t.Errorf("%s left behind in the old folder", d)
+		}
+	}
+}
+
 func TestValidInstantDir(t *testing.T) {
 	for d, want := range map[string]bool{"web1-instant": true, "vm": true, "vm_2": true, "a..b": true, "": false, ".": false, "..": false, "../x": false, "a/b": false, `a\b`: false, ".hidden": false, "a b": false} {
 		if validInstantDir(d) != want {
