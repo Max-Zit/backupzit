@@ -31,6 +31,7 @@
   <tr><td><code>prune [--dry-run | --yes]</code></td><td>删除没有任何快照使用的数据，例如在存储已满时失败的备份留下的数据包。不加 <code>--yes</code> 时只显示会释放多少空间。</td></tr>
 </table>
 <p><code>snapshot remove</code> 和 <code>prune</code> 用于没有任何控制台管理的存储库（代理 0.64 或更高版本）。对于由控制台管理的存储库，请在控制台中删除备份：否则控制台的还原点会指向已删除的快照，而且控制台的保留策略在每次备份后本来就会释放空间。这两个命令都会获取存储库的独占锁，在备份、prune 或检查持有该锁时拒绝执行；在不可变存储（S3 Object Lock、加固存储库）上以及使用 <code>--as-of</code> 时也会拒绝。</p>
+<p id="cli-locks"><code>backup</code>、<code>restore</code> 和 <code>check</code> 会像控制台的运行一样获取存储库的共享锁（代理 0.72 或更高版本）：当 prune 或修复持有存储库时，它们最多等待一分钟，然后以 <i>the repository is in use by a prune or repair</i> 停止。在这台计算机只能读取的存储上（只读的共享、访问密钥或磁盘），<code>restore</code> 和 <code>check</code> 会在没有锁的情况下继续并打印警告：在此期间不要启动该存储库的 prune。<code>--as-of</code> 不获取锁。<code>init</code> 会拒绝含有 <code>data/</code>、<code>index/</code> 或 <code>snapshots/</code> 却没有 <code>config</code> 文件的位置：在那里新建存储库会使旧备份无法读取。请放回 <code>config</code> 文件，或使用空位置。</p>
 
 <h2>磁盘映像（Windows）</h2>
 <table>

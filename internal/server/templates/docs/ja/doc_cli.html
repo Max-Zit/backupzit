@@ -31,6 +31,7 @@
   <tr><td><code>prune [--dry-run | --yes]</code></td><td>どのスナップショットも使っていないデータ（ストレージが満杯で失敗したバックアップが残したパックなど）を削除します。<code>--yes</code> なしでは、解放される容量を表示するだけです。</td></tr>
 </table>
 <p><code>snapshot remove</code> と <code>prune</code> は、どのコンソールも管理していないリポジトリ用です（エージェント 0.64 以降）。コンソールが管理するリポジトリでは、バックアップはコンソールで削除してください。そうしないと、コンソールの復元ポイントが削除されたスナップショットを指すことになります。また、コンソールの保持設定はバックアップのたびに領域を解放します。どちらのコマンドもリポジトリの排他ロックを取得し、バックアップ、prune、チェックがロックを保持している間は実行を拒否します。変更不可のストレージ（S3 Object Lock、強化リポジトリ）と <code>--as-of</code> でも拒否します。</p>
+<p id="cli-locks"><code>backup</code>、<code>restore</code>、<code>check</code> は、コンソールの実行と同じくリポジトリの共有ロックを取得します（エージェント 0.72 以降）。prune または修復がリポジトリを保持している間は最大 1 分待ち、その後 <i>the repository is in use by a prune or repair</i> で停止します。このコンピューターが読み取りしかできないストレージ（読み取り専用の共有、アクセスキー、ディスク）では、<code>restore</code> と <code>check</code> はロックなしで続行し、警告を表示します。その間はそのリポジトリの prune を開始しないでください。<code>--as-of</code> はロックを取得しません。<code>init</code> は、<code>data/</code>、<code>index/</code>、<code>snapshots/</code> があるのに <code>config</code> ファイルがない場所を拒否します。そこに新しいリポジトリを作ると古いバックアップが読めなくなるためです。<code>config</code> ファイルを元に戻すか、空の場所を使ってください。</p>
 
 <h2>ディスク イメージ（Windows）</h2>
 <table>
