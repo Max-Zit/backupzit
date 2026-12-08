@@ -90,6 +90,11 @@ type backup struct {
 	c    *Client
 	opts Options
 
+	// bw is the chunk writer of the folder being stored (files): chunks
+	// are compressed and encrypted on several goroutines; closed before
+	// the folder's tree is saved.
+	bw *repo.BlobWriter
+
 	mu    sync.Mutex
 	stats repo.SnapshotStats
 	start time.Time
@@ -449,6 +454,18 @@ func (b *backup) files(ctx context.Context, at string, items []item, ptree *repo
 		todo = append(todo, i)
 	}
 	if len(todo) > 0 {
+		// Chunks are compressed and encrypted on several goroutines and
+		// reach the packs in the order they were saved (as the file
+		// archiver does): the downloads below no longer queue up on the
+		// repository lock while one item is compressed. The writer is
+		// closed before the caller saves the folder's tree: nothing may
+		// reference blobs that are not in a pack yet.
+		bw, err := repo.NewBlobWriter(ctx, b.r, 0)
+		if err != nil {
+			return nil, err
+		}
+		b.bw = bw
+		defer func() { _ = bw.Close() }()
 		work := make(chan int)
 		var wg sync.WaitGroup
 		var fatal error
@@ -510,6 +527,9 @@ func (b *backup) files(ctx context.Context, at string, items []item, ptree *repo
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		if err := bw.Close(); err != nil {
+			return nil, err // a pack upload error ends the backup
+		}
 	}
 	out := nodes[:0]
 	for i, n := range nodes {
@@ -544,7 +564,7 @@ func (b *backup) store(ctx context.Context, it item, buf []byte) ([]repo.ID, uin
 			return nil, 0, err
 		}
 		size += uint64(c.Length)
-		id, _, err := b.r.SaveBlob(ctx, repo.DataBlob, c.Data)
+		id, _, err := b.bw.Save(ctx, repo.DataBlob, c.Data)
 		if err != nil {
 			return nil, 0, &repoError{err}
 		}

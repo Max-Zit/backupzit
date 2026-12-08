@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -60,10 +61,13 @@ func (e unreadable) Unwrap() []error { return []error{e.error, ErrUnreadable} }
 
 // Repository stores deduplicated, compressed blobs in pack files.
 type Repository struct {
-	be  backend.Backend
-	cfg Config
-	pol chunker.Pol
-	idx *Index
+	snapMu    sync.Mutex
+	snapCache map[string]cachedSnapshotFile
+	snapBytes int
+	be        backend.Backend
+	cfg       Config
+	pol       chunker.Pol
+	idx       *Index
 	// indexFiles are the index files in idx (refreshIndex loads only those
 	// written since, or everything again when one is gone: a prune).
 	indexMu    sync.Mutex
@@ -360,6 +364,11 @@ func (r *Repository) Stats() WriteStats {
 // distant provider has thousands of them).
 const indexReaders = 8
 
+// indexPrefetch is how many names the listing hands to the readers ahead of
+// them: enough that a reader finishing never waits for the producer, small
+// enough that a failing load does not work through a long queue first.
+const indexPrefetch = 64
+
 func (r *Repository) loadIndex(ctx context.Context, progress func(done, total int)) error {
 	names, err := r.be.List(ctx, "index")
 	if err != nil {
@@ -371,7 +380,7 @@ func (r *Repository) loadIndex(ctx context.Context, progress func(done, total in
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	jobs := make(chan string)
+	jobs := make(chan string, indexPrefetch)
 	var (
 		mu       sync.Mutex
 		firstErr error
@@ -521,11 +530,12 @@ func (r *Repository) SaveBlob(ctx context.Context, t BlobType, data []byte) (ID,
 	}
 
 	var stored []byte
-	if !r.noCompress {
+	skip := r.noCompress || looksIncompressible(data)
+	if !skip {
 		stored = r.enc.EncodeAll(data, make([]byte, 0, len(data)))
 	}
 	rawLen := len(data)
-	if r.noCompress || len(stored) >= len(data) {
+	if skip || len(stored) >= len(data) {
 		stored, rawLen = data, 0
 	}
 	stored = r.seal(stored)
@@ -915,13 +925,48 @@ func (r *Repository) verifyPack(ctx context.Context, pack ID) ([]PackedBlob, err
 	if err != nil {
 		return nil, fmt.Errorf("pack %s is %w: its header cannot be read", pack.Short(), ErrPackDamaged)
 	}
-	for _, b := range blobs {
-		end := int(b.Offset) + int(b.Length)
-		if end > hdrStart {
+	// The blobs are decoded and hashed on a few goroutines: over fast
+	// storage a data check is CPU-bound at one core per pack otherwise.
+	// The results are independent, and each worker holds at most one
+	// decoded blob. The first failing blob in pack order is reported, as
+	// the serial check did.
+	workers := min(4, max(runtime.GOMAXPROCS(0), 1), len(blobs))
+	type result struct {
+		out bool  // out of bounds
+		err error // from decodeBlob
+	}
+	res := make([]result, len(blobs))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				b := blobs[i]
+				end := int(b.Offset) + int(b.Length)
+				if end > hdrStart {
+					res[i].out = true
+					continue
+				}
+				if _, err := r.decodeBlob(b.ID, b.Type, data[b.Offset:end], b.Raw); err != nil {
+					res[i].err = err
+				}
+			}
+		}()
+	}
+	for i := range blobs {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	for i := range res {
+		b := blobs[i]
+		if res[i].out {
 			return nil, fmt.Errorf("pack %s: blob %s out of bounds: %w", pack.Short(), b.ID.Short(), ErrPackDamaged)
 		}
-		if _, err := r.decodeBlob(b.ID, b.Type, data[b.Offset:end], b.Raw); err != nil {
-			return nil, fmt.Errorf("pack %s: %v: %w", pack.Short(), err, ErrPackDamaged)
+		if res[i].err != nil {
+			return nil, fmt.Errorf("pack %s: %v: %w", pack.Short(), res[i].err, ErrPackDamaged)
 		}
 	}
 	return blobs, nil
@@ -992,17 +1037,20 @@ func (r *Repository) LoadSnapshot(ctx context.Context, ref string) (*Snapshot, e
 }
 
 func (r *Repository) loadSnapshotFile(ctx context.Context, name string) (*Snapshot, error) {
-	sealed, err := backend.LoadMax(ctx, r.be, name, maxSnapshotSize)
-	if err != nil {
-		return nil, err
-	}
-	id := Hash(sealed)
-	if base := name[strings.LastIndex(name, "/")+1:]; base != id.String() {
-		return nil, fmt.Errorf("snapshot %s: content hash mismatch", base)
-	}
-	b, err := r.open(sealed)
-	if err != nil {
-		return nil, fmt.Errorf("snapshot %s: %w", id.Short(), err)
+	id, b, ok := r.cachedSnapshot(name)
+	if !ok {
+		sealed, err := backend.LoadMax(ctx, r.be, name, maxSnapshotSize)
+		if err != nil {
+			return nil, err
+		}
+		id = Hash(sealed)
+		if base := name[strings.LastIndex(name, "/")+1:]; base != id.String() {
+			return nil, fmt.Errorf("snapshot %s: content hash mismatch", base)
+		}
+		if b, err = r.open(sealed); err != nil {
+			return nil, fmt.Errorf("snapshot %s: %w", id.Short(), err)
+		}
+		r.cacheSnapshot(name, id, b)
 	}
 	var sn Snapshot
 	if err := json.Unmarshal(b, &sn); err != nil {
@@ -1045,19 +1093,105 @@ func (r *Repository) ListReadableSnapshots(ctx context.Context) (sns []*Snapshot
 	return sns, skipped, nil
 }
 
+// snapshotCacheLimit bounds the decrypted snapshot files kept per repository.
+const snapshotCacheLimit = 32 << 20
+
+type cachedSnapshotFile struct {
+	id   ID
+	data []byte
+}
+
+// A snapshot file is named by the hash of its content, so a name never
+// holds anything else: a job that lists the snapshots several times (the
+// backup's parent search, retention, a copy) reads each file from the
+// storage once. Callers get a new Snapshot each time, parsed from the kept
+// plain text, so nobody shares or changes another's.
+func (r *Repository) cachedSnapshot(name string) (ID, []byte, bool) {
+	r.snapMu.Lock()
+	defer r.snapMu.Unlock()
+	c, ok := r.snapCache[name]
+	return c.id, c.data, ok
+}
+
+func (r *Repository) cacheSnapshot(name string, id ID, data []byte) {
+	r.snapMu.Lock()
+	defer r.snapMu.Unlock()
+	if r.snapCache == nil {
+		r.snapCache = map[string]cachedSnapshotFile{}
+	}
+	if _, ok := r.snapCache[name]; ok || r.snapBytes+len(data) > snapshotCacheLimit {
+		return
+	}
+	r.snapCache[name] = cachedSnapshotFile{id: id, data: data}
+	r.snapBytes += len(data)
+}
+
+// keepCachedSnapshots drops the kept files that are no longer in the
+// storage listing names (forgotten or pruned, here or by another agent or
+// the console): only listed names are ever loaded, so a gone snapshot is
+// never served anyway, but its memory goes back to the snapshots still
+// there.
+func (r *Repository) keepCachedSnapshots(names []string) {
+	r.snapMu.Lock()
+	defer r.snapMu.Unlock()
+	if len(r.snapCache) == 0 {
+		return
+	}
+	listed := make(map[string]struct{}, len(names))
+	for _, n := range names {
+		listed[n] = struct{}{}
+	}
+	for n, c := range r.snapCache {
+		if _, ok := listed[n]; !ok {
+			r.snapBytes -= len(c.data)
+			delete(r.snapCache, n)
+		}
+	}
+}
+
+// snapshotLoaders is how many snapshot files ListSnapshots reads at once:
+// each is one request, and on a storage with some latency (B2, SFTP, SMB
+// over a VPN) the requests one after another are what a long snapshot list
+// waits for.
+const snapshotLoaders = 8
+
 // ListSnapshots returns all snapshots sorted by time (oldest first).
 func (r *Repository) ListSnapshots(ctx context.Context) ([]*Snapshot, error) {
 	names, err := r.be.List(ctx, "snapshots")
 	if err != nil {
 		return nil, err
 	}
-	var out []*Snapshot
-	for _, n := range names {
-		sn, err := r.loadSnapshotFile(ctx, n)
-		if err != nil {
+	r.keepCachedSnapshots(names)
+	out := make([]*Snapshot, len(names))
+	errs := make([]error, len(names))
+	var wg sync.WaitGroup
+	next := make(chan int)
+	lctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	for range min(snapshotLoaders, len(names)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				if out[i], errs[i] = r.loadSnapshotFile(lctx, names[i]); errs[i] != nil {
+					cancel() // the first error ends the listing, as it did before
+				}
+			}
+		}()
+	}
+	for i := range names {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	// The error of the first name that failed, as when they were read in order.
+	for _, err := range errs {
+		if err != nil && !errors.Is(err, context.Canceled) {
 			return nil, err
 		}
-		out = append(out, sn)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Time.Before(out[j].Time) })
 	return out, nil
