@@ -68,6 +68,13 @@ type Repository struct {
 	// written since, or everything again when one is gone: a prune).
 	indexMu    sync.Mutex
 	indexFiles map[string]bool
+	// wrote are the packs and index files (by storage name) a running
+	// prune stored; nil outside a prune, so a long backup keeps no list.
+	// Packs and index files are named by their content, so storing what is
+	// already there is possible, and prune must never delete an object its
+	// own new index relies on, even if it also looked like garbage before
+	// (guarded by indexMu).
+	wrote map[string]struct{}
 	// damagedIndex are index files that could not be read; their packs
 	// were recovered from the pack headers (see recoverIndex).
 	damagedIndex []string
@@ -167,6 +174,19 @@ func Init(ctx context.Context, be backend.Backend, opts ...Option) (*Repository,
 		return nil, errors.New("repository already initialized at " + be.Location())
 	} else if !errors.Is(err, backend.ErrNotFound) {
 		return nil, err
+	}
+	// A repository whose config is lost or unreadable still holds data: a new
+	// config would add a new master key and chunker polynomial next to it, and
+	// later opens could not read half of it (keys/ is left out: a failed Init
+	// leaves only that, and may be repeated).
+	for _, dir := range []string{"data", "index", "snapshots"} {
+		names, err := be.List(ctx, dir)
+		if err != nil && !errors.Is(err, backend.ErrNotFound) {
+			return nil, fmt.Errorf("check %s before creating a repository: %w", dir, err)
+		}
+		if len(names) > 0 {
+			return nil, fmt.Errorf("%s has no config file but holds %s/ data of an existing repository: not creating a new one over it (restore the config file, or use an empty location)", be.Location(), dir)
+		}
 	}
 	pol, err := chunker.RandomPolynomial()
 	if err != nil {
@@ -563,6 +583,9 @@ func (r *Repository) flushPackLocked(ctx context.Context) error {
 		// the next pack fills.
 		packID := Hash(data)
 		err := r.be.Save(uctx, packName(packID), data)
+		if err == nil {
+			r.noteWrote(packName(packID))
+		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		defer r.upDone.Broadcast()
@@ -1085,7 +1108,37 @@ func (r *Repository) saveIndexFile(ctx context.Context, packs []indexPack) (stri
 	if err := r.be.Save(ctx, name, sealed); err != nil {
 		return "", fmt.Errorf("save index: %w", err)
 	}
+	r.noteWrote(name)
 	return name, nil
+}
+
+// noteWrote records an object a running prune stored (see
+// Repository.wrote); outside a prune it does nothing.
+func (r *Repository) noteWrote(name string) {
+	r.indexMu.Lock()
+	defer r.indexMu.Unlock()
+	if r.wrote != nil {
+		r.wrote[name] = struct{}{}
+	}
+}
+
+// recordWrites starts (on) or ends the list of what a prune stores.
+func (r *Repository) recordWrites(on bool) {
+	r.indexMu.Lock()
+	defer r.indexMu.Unlock()
+	if on {
+		r.wrote = map[string]struct{}{}
+	} else {
+		r.wrote = nil
+	}
+}
+
+// wroteObject reports whether the running prune stored the object.
+func (r *Repository) wroteObject(name string) bool {
+	r.indexMu.Lock()
+	defer r.indexMu.Unlock()
+	_, ok := r.wrote[name]
+	return ok
 }
 
 // BlobLength returns the plaintext length of an indexed data blob.

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"strings"
@@ -352,6 +353,11 @@ func cmdBackup(ctx context.Context, args []string) error {
 		return err
 	}
 	defer r.Close()
+	unlock, err := lockShared(ctx, rf, r, false)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 
 	last := time.Now()
 	sn, err := archiver.Run(ctx, r, archiver.Options{
@@ -468,6 +474,36 @@ func cmdLs(ctx context.Context, args []string) error {
 	return walk(sn.Tree, "")
 }
 
+// cliWarn is where the commands print warnings (tests capture it).
+var cliWarn io.Writer = os.Stderr
+
+// lockShared takes the shared repository lock backup, restore and check hold
+// while they work, like the runs of the console: a prune holds the exclusive
+// lock, and without this it could delete what they are about to use.
+// The returned function releases it. A point-in-time view (--as-of) is
+// read-only and cannot be changed by a prune, so it takes no lock.
+// readOnly (restore, check): storage this client may only read (a
+// read-only share or key, a write-protected disk) must still restore, so
+// when no prune holds the repository but the lock cannot be written, the
+// command goes on without one and says so.
+func lockShared(ctx context.Context, rf *repoFlags, r *repo.Repository, readOnly bool) (func(), error) {
+	if rf.asOf != "" {
+		return func() {}, nil
+	}
+	lock, err := r.Lock(ctx, false, cliLockWait)
+	if errors.Is(err, repo.ErrLocked) {
+		return nil, fmt.Errorf("the repository is in use by a prune or repair (%w); nothing was changed, try again when it has finished", err)
+	}
+	if readOnly && errors.Is(err, repo.ErrLockNotWritten) {
+		fmt.Fprintf(cliWarn, "warning: no repository lock could be written (%v); going on without one, so do not start a prune of this repository until this has finished\n", err)
+		return func() {}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return func() { _ = lock.Unlock() }, nil
+}
+
 func cmdRestore(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("restore", flag.ExitOnError)
 	rf := addRepoFlags(fs)
@@ -493,6 +529,11 @@ func cmdRestore(ctx context.Context, args []string) error {
 		return err
 	}
 	defer r.Close()
+	unlock, err := lockShared(ctx, rf, r, true)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	sn, err := r.LoadSnapshot(ctx, fs.Arg(0))
 	if err != nil {
 		return err
@@ -526,6 +567,11 @@ func cmdCheck(ctx context.Context, args []string) error {
 		return err
 	}
 	defer r.Close()
+	unlock, err := lockShared(ctx, rf, r, true)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	res, err := checker.Run(ctx, r, checker.Options{ReadData: *readData})
 	if err != nil {
 		return err

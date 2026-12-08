@@ -118,6 +118,11 @@ func (l *Lock) checkLost() error {
 // ErrLocked is returned when the repository is locked by someone else.
 var ErrLocked = errors.New("repository is locked")
 
+// ErrLockNotWritten: no conflicting lock was found, but this client could
+// not write its own (read-only storage or credentials). Read-only work
+// such as a restore may go on without one; writes must not.
+var ErrLockNotWritten = errors.New("the repository lock could not be written")
+
 // Lock acquires a shared or exclusive lock, waiting up to wait for
 // conflicting locks to go away.
 func (r *Repository) Lock(ctx context.Context, exclusive bool, wait time.Duration) (*Lock, error) {
@@ -165,7 +170,7 @@ func (r *Repository) conflicting(ctx context.Context, exclusive bool, ignore str
 		if json.Unmarshal(b, &lf) != nil {
 			continue
 		}
-		if time.Since(lf.Time) > staleLockAge {
+		if time.Since(lf.Time) > staleLockAge && !r.lockSeenRecently(ctx, n) {
 			continue
 		}
 		// A lock dated more than staleLockAge ahead never came from a
@@ -185,6 +190,20 @@ func (r *Repository) conflicting(ctx context.Context, exclusive bool, ignore str
 	return "", nil
 }
 
+// lockSeenRecently asks the storage whether the lock file was written within
+// staleLockAge by the storage's own clock. The time inside the lock is the
+// holder's clock; one that runs 30 minutes behind made a live lock look dead
+// and let a prune run over a backup. Only storage that can tell (see
+// backend.ModTimer) is asked, and only for a lock that looks stale. A file
+// dated further ahead than staleLockAge does not count (like B7).
+func (r *Repository) lockSeenRecently(ctx context.Context, name string) bool {
+	mt, ok := backend.ModTime(ctx, r.be, name)
+	if !ok {
+		return false
+	}
+	return time.Since(mt) <= staleLockAge && time.Until(mt) <= staleLockAge
+}
+
 func (r *Repository) tryLock(ctx context.Context, exclusive bool, host string) (*Lock, error) {
 	if c, err := r.conflicting(ctx, exclusive, ""); err != nil {
 		return nil, err
@@ -198,7 +217,7 @@ func (r *Repository) tryLock(ctx context.Context, exclusive bool, host string) (
 	}
 	l.name = fmt.Sprintf("locks/%x", rnd)
 	if err := l.write(ctx); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrLockNotWritten, err)
 	}
 	l.lastOK = time.Now().Round(0)
 	// Two clients may have checked at the same time; re-check now that our
