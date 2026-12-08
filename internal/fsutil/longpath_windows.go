@@ -23,7 +23,7 @@ func LongPath(p string) string {
 	}
 	buf := make([]uint16, windows.MAX_PATH)
 	for range 3 {
-		n, err := windows.GetLongPathName(in, &buf[0], uint32(len(buf)))
+		n, err := windows.GetLongPathName(in, &buf[0], uint32(len(buf))) // #nosec G115 -- buf is at most a few times MAX_PATH long
 		if err != nil || n == 0 {
 			return p
 		}

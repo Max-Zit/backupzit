@@ -14,15 +14,11 @@ import (
 	"github.com/max-zit/backupzit/internal/update"
 )
 
-// installerCommand installs the package outside the service's control
-// group (systemd-run), so stopping the service during the upgrade does not
-// stop the package manager.
-func installerCommand(path string) (func() error, error) { return installWithFallback(path, "") }
-
-// installWithFallback is installerCommand that installs the package of
-// the running version (fallback, kept from its own update and checked
-// again; "" none) again when the new one fails to install, so the package
-// manager does not stay at a half-installed new version (#133).
+// installWithFallback installs the package outside the service's control.
+// When the new one fails to install it installs the package of the running
+// version again (fallback, kept from its own update and checked again; ""
+// none), so the package manager does not stay at a half-installed new
+// version (#133).
 func installWithFallback(path, fallback string) (func() error, error) {
 	tool := map[string]string{".deb": "dpkg", ".rpm": "rpm"}[filepath.Ext(path)]
 	if tool == "" {

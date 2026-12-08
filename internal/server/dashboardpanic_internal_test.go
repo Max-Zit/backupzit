@@ -16,8 +16,7 @@ func TestRecoverIntoTurnsPanicIntoError(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		defer recoverInto(func(err error) { got = err })
-		var m map[string]int
-		m["x"] = 1 // nil map write panics
+		panic("boom")
 	}()
 	wg.Wait()
 	if got == nil || !strings.Contains(got.Error(), "panic:") {
