@@ -259,6 +259,10 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 	// The configuration of an agent (X2) is refused by where a ticked path
 	// really is: a link to it, or a path through a link to its folder, too.
 	checks := make([]vmfs.AgentConfigCheck, len(sel))
+	// The console's configuration (server.env) likewise, for all but
+	// administrators.
+	consoleChecks := make([]vmfs.AgentConfigCheck, len(sel))
+	consoleConfigOK := mayGetConsoleConfig(r)
 	for i, sp := range sel {
 		if _, err := f.Stat(sp); err != nil {
 			redirectErr(w, r, vmBack(p), err)
@@ -268,6 +272,13 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 		if checks[i].Selected() {
 			redirectErr(w, r, vmBack(p), errAgentConfig)
 			return
+		}
+		if !consoleConfigOK {
+			consoleChecks[i] = vmfs.NewPathCheck(f, sp, isConsoleConfigVolumePath)
+			if consoleChecks[i].Selected() {
+				redirectErr(w, r, vmBack(p), errConsoleConfig)
+				return
+			}
 		}
 	}
 	s.audit(r, "restore.download", "%d paths from guest %d (%s) of backup #%d: %s", len(sel), p.vmid, v.ID, p.run.ID, auditPaths(sel))
@@ -292,7 +303,7 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 	// A folder already in the archive (a loop in a damaged or crafted file
 	// system) is not walked again (P6).
 	seen := vmfs.Visited{}
-	var agentCfg vmfs.AgentConfigCheck // of the ticked path being added
+	var agentCfg, consoleCfg vmfs.AgentConfigCheck // of the ticked path being added
 	var add func(e vmfs.Entry, depth int) error
 	add = func(e vmfs.Entry, depth int) error {
 		if err := r.Context().Err(); err != nil {
@@ -327,6 +338,9 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 		if agentCfg.Entry(e) {
 			return nil // left out of a folder (X2)
 		}
+		if !consoleConfigOK && consoleCfg.Entry(e) {
+			return nil // administrators only
+		}
 		rd, _, err := f.ReadFile(e.Path)
 		if err != nil {
 			return err
@@ -342,7 +356,7 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 		e, err := f.Stat(sp)
 		if err == nil {
 			e.Path = vmfs.Clean(sp)
-			agentCfg = checks[i]
+			agentCfg, consoleCfg = checks[i], consoleChecks[i]
 			seen = vmfs.Visited{}
 			err = add(e, 0)
 		}
@@ -383,6 +397,10 @@ func (s *Server) handleVMFilesRestore(w http.ResponseWriter, r *http.Request, _ 
 		// newer leave it out of ticked folders too).
 		if vmfs.NewAgentConfigCheck(f, sel[i]).Selected() {
 			redirectErr(w, r, back, errAgentConfig)
+			return
+		}
+		if err := vmConsoleConfigRestore(r, f, sel[i]); err != nil {
+			redirectErr(w, r, back, err)
 			return
 		}
 		sel[i] = vmfs.Clean(sel[i])

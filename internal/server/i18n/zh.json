@@ -1,4 +1,6 @@
 {
+  "the configuration of the console (/etc/backupzit/server.env, with its database password) is downloaded or restored only by an administrator; untick it": "控制台的配置（含其数据库密码的 /etc/backupzit/server.env）只能由管理员下载或还原；请取消勾选",
+  "this restore would include the configuration of the console (/etc/backupzit/server.env, with its database password), which only an administrator restores; tick the files and folders without it": "此还原会包含控制台的配置（含其数据库密码的 /etc/backupzit/server.env），只有管理员才能还原它；请勾选不含它的文件和文件夹",
   "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "BackupZit 代理的配置（含代理密钥的 agent.json）永远不会被下载或还原；请取消勾选",
   "Free hidden versions on %v": "释放 %v 上的隐藏版本",
   "On an S3 bucket that keeps old versions (versioning, as Backblaze B2 always has it), backups deleted before BackupZit 0.71, or while the key could not read the bucket settings, may only have been hidden behind delete markers: their data still takes space. This finds the old versions of files below the repositories of this storage that have no current version any more, and deletes them.": "在保留旧版本的 S3 存储桶上（版本控制，Backblaze B2 始终开启），BackupZit 0.71 之前或密钥无法读取存储桶设置期间删除的备份可能只是被隐藏在删除标记之后：其数据仍占用空间。此功能会找出此存储的存储库中已没有当前版本的文件的旧版本，并将其删除。",

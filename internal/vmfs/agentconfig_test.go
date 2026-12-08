@@ -104,3 +104,25 @@ func TestExtractSkipsAgentConfig(t *testing.T) {
 		}
 	}
 }
+
+// NewPathCheck checks other files the same way (the console's server.env
+// for users who are no administrators): ticked, by a link to it, through a
+// link to its folder, and as an entry below a ticked folder.
+func TestPathCheckOtherFile(t *testing.T) {
+	f := agentConfigGuest()
+	f.fsys.(linkMapFS).MapFS["home/bob/env"] = &fstest.MapFile{Data: []byte("/etc/backupzit/server.env"), Mode: fs.ModeSymlink | 0o777}
+	isEnv := func(p string) bool { return p == "/etc/backupzit/server.env" }
+	for p, want := range map[string]bool{"/etc/backupzit/server.env": true, "/home/bob/env": true, "/home/bob/d/server.env": true,
+		"/etc/backupzit/agent.json": false, "/home/bob/cfg": false, "/etc": false} {
+		if got := NewPathCheck(f, p, isEnv).Selected(); got != want {
+			t.Errorf("Selected(%q) = %v, want %v", p, got, want)
+		}
+	}
+	c := NewPathCheck(f, "/home/bob/d", isEnv)
+	if !c.Entry(Entry{Path: "/home/bob/d/server.env"}) || c.Entry(Entry{Path: "/home/bob/d/agent.json"}) {
+		t.Error("Entry below a link to the folder")
+	}
+	if NewAgentConfigCheck(f, "/home/bob/d").Entry(Entry{Path: "/home/bob/d/server.env"}) {
+		t.Error("the agent check matched server.env")
+	}
+}

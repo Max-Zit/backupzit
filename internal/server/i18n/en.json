@@ -1,4 +1,6 @@
 {
+  "the configuration of the console (/etc/backupzit/server.env, with its database password) is downloaded or restored only by an administrator; untick it": "the configuration of the console (/etc/backupzit/server.env, with its database password) is downloaded or restored only by an administrator; untick it",
+  "this restore would include the configuration of the console (/etc/backupzit/server.env, with its database password), which only an administrator restores; tick the files and folders without it": "this restore would include the configuration of the console (/etc/backupzit/server.env, with its database password), which only an administrator restores; tick the files and folders without it",
   "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it",
   "%d jobs": "%d job|%d jobs",
   "%d VMs without a job": "%d VM without a job|%d VMs without a job",

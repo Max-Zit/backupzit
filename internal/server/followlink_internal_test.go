@@ -59,7 +59,7 @@ func TestFollowLinkStaysInContainerVolume(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return followLink(ctx, r, *root, comps, n, containers)
+		return followLink(ctx, r, *root, comps, n, containers, true)
 	}
 	for _, name := range []string{"abs", "rel"} {
 		if n, err := follow(name, true); err != nil || n.Name != "hostname" {

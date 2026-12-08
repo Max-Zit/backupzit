@@ -239,6 +239,7 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request, user
 		return
 	}
 	ctx := context.WithoutCancel(r.Context())
+	consoleConfigOK := mayGetConsoleConfig(r)
 	s.audit(r, "restore.download", "%d paths from backup #%d: %s", len(sel), run.ID, auditPaths(sel))
 	writeFile := func(dst io.Writer, n *repo.Node) error {
 		for _, id := range n.Content {
@@ -259,6 +260,10 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request, user
 			redirectErr(w, r, fileBack(run, dir), errAgentConfig)
 			return
 		}
+		if !consoleConfigOK && isConsoleConfigPath(snapshotComps(sp)) {
+			redirectErr(w, r, fileBack(run, dir), errConsoleConfig)
+			return
+		}
 		if _, _, err := lookupNode(ctx, repoR, sn.Tree, snapshotComps(sp)); err != nil {
 			redirectErr(w, r, fileBack(run, dir), err)
 			return
@@ -267,7 +272,7 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request, user
 	if len(sel) == 1 {
 		if _, n, err := lookupNode(ctx, repoR, sn.Tree, snapshotComps(sel[0])); err == nil && n != nil && n.Type == repo.NodeSymlink {
 			name := n.Name
-			if n, err = followLink(ctx, repoR, sn.Tree, snapshotComps(sel[0]), n, containerFiles(run)); err != nil {
+			if n, err = followLink(ctx, repoR, sn.Tree, snapshotComps(sel[0]), n, containerFiles(run), consoleConfigOK); err != nil {
 				redirectErr(w, r, fileBack(run, dir), err)
 				return
 			}
@@ -318,6 +323,9 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request, user
 			if fsutil.IsAgentConfigPath(comps) {
 				return nil // left out of a folder (X2)
 			}
+			if !consoleConfigOK && isConsoleConfigPath(comps) {
+				return nil // administrators only
+			}
 			zf, err := zw.CreateHeader(&zip.FileHeader{Name: zipEntryName(rel), Method: zip.Deflate, Modified: n.ModTime})
 			if err != nil {
 				return err
@@ -326,7 +334,7 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request, user
 		case repo.NodeSymlink:
 			// A link to a file is stored as that file; links to folders are
 			// left out (they could loop).
-			if t, err := followLink(ctx, repoR, sn.Tree, comps, n, containerFiles(run)); err == nil && t.Type == repo.NodeFile {
+			if t, err := followLink(ctx, repoR, sn.Tree, comps, n, containerFiles(run), consoleConfigOK); err == nil && t.Type == repo.NodeFile {
 				zf, err := zw.CreateHeader(&zip.FileHeader{Name: zipEntryName(rel), Method: zip.Deflate, Modified: t.ModTime})
 				if err != nil {
 					return err
@@ -380,6 +388,10 @@ func (s *Server) handleFilePickRestore(w http.ResponseWriter, r *http.Request, _
 			includes = append(includes, agentSyntaxPath(c, win))
 		}
 	}
+	if err := s.checkConsoleConfigRestore(r, run, includes); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
 	rid, err := s.store.QueueRestore(r.Context(), run.ID, formID(r, "agent_id"), target, includes, r.FormValue("verify") == "on")
 	if err != nil {
 		redirectErr(w, r, back, err)
@@ -395,7 +407,7 @@ func (s *Server) handleFilePickRestore(w http.ResponseWriter, r *http.Request, _
 // backup of containers (lxc/<ID>/<volume>/...) a link stays in its volume:
 // an absolute target is inside the volume, and none leads to another
 // container or volume.
-func followLink(ctx context.Context, r *repo.Repository, root repo.ID, comps []string, n *repo.Node, containers bool) (*repo.Node, error) {
+func followLink(ctx context.Context, r *repo.Repository, root repo.ID, comps []string, n *repo.Node, containers, consoleConfigOK bool) (*repo.Node, error) {
 	var volume []string
 	if containers {
 		if len(comps) < 4 {
@@ -423,6 +435,9 @@ func followLink(ctx context.Context, r *repo.Repository, root repo.ID, comps []s
 		target := snapshotComps(next)
 		if fsutil.IsAgentConfigPath(target) {
 			return nil, errAgentConfig
+		}
+		if !consoleConfigOK && isConsoleConfigPath(target) {
+			return nil, errConsoleConfig
 		}
 		if volume != nil && (len(target) < len(volume) || !slices.Equal(target[:len(volume)], volume)) {
 			return nil, fmt.Errorf("%s is a link to %s, outside its container volume", strings.Join(comps, "/"), n.LinkTarget)

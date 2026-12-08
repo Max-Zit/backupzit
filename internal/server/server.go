@@ -1613,8 +1613,15 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request, _ string)
 		redirectErr(w, r, back, errors.New("enter a folder to restore into, or choose original location"))
 		return
 	}
+	includes := lines(r.FormValue("includes"))
+	if b, err := s.store.GetRun(r.Context(), id); err == nil {
+		if err := s.checkConsoleConfigRestore(r, b, includes); err != nil {
+			redirectErr(w, r, back, err)
+			return
+		}
+	}
 	rid, err := s.store.QueueRestore(r.Context(), id, formID(r, "agent_id"), target,
-		lines(r.FormValue("includes")), r.FormValue("verify") == "on")
+		includes, r.FormValue("verify") == "on")
 	if err != nil {
 		redirectErr(w, r, back, err)
 		return
