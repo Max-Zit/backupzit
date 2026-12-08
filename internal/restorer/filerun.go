@@ -48,6 +48,10 @@ func (rs *restorer) entries(t *repo.Tree, prefix []string, dir *fsutil.Dir) []en
 			continue
 		}
 		seen[key] = true
+		if rs.opts.Leave != nil && rs.opts.Leave(n) {
+			e.ignore = true
+			continue
+		}
 		if rs.dir && len(prefix) == 0 && n.Name == ".zfs" {
 			// The snapshot folder of a ZFS file system: writing there would
 			// create or remove ZFS snapshots, never files.
