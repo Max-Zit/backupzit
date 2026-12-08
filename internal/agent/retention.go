@@ -100,6 +100,17 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 	if len(held) > 0 {
 		note = "kept the newest restore point of " + strings.Join(held, ", ") + ": its newer backups failed"
 	}
+	// Image backups of a disk with bad sectors hold zeros where it could
+	// not be read: they must not push the newest complete image out (#141).
+	var clean *repo.Snapshot
+	if remove, clean = keepNewestCleanImage(mine, remove); clean != nil {
+		n := "kept the newest image backup read without errors (" + clean.Time.Local().Format("2006-01-02 15:04") + "): newer ones have places the disk could not read"
+		if note != "" {
+			note += "; " + n
+		} else {
+			note = n
+		}
+	}
 	if len(remove) == 0 {
 		return nil, note, false
 	}
@@ -320,6 +331,38 @@ func retentionRemove(sns []*repo.Snapshot, p repo.RetentionPolicy) []*repo.Snaps
 		out = append(out, repo.RetentionRemove(groups[k], p)...)
 	}
 	return out
+}
+
+// keepNewestCleanImage takes out of remove the newest image backup that
+// was read completely while newer ones hold places the disk could not read
+// (bad sectors, stored as zeros; #141), and returns it (nil when nothing
+// was taken out). Without it, a disk that started failing would let its
+// damaged backups fill the policy's slots and push the last complete one
+// out.
+func keepNewestCleanImage(mine, remove []*repo.Snapshot) ([]*repo.Snapshot, *repo.Snapshot) {
+	var newest *repo.Snapshot // newest image backup read completely
+	damagedNewer := false
+	for _, sn := range mine {
+		if len(sn.Images) == 0 || sn.UnreadableBytes() > 0 {
+			continue
+		}
+		if newest == nil || sn.Time.After(newest.Time) {
+			newest = sn
+		}
+	}
+	if newest == nil {
+		return remove, nil
+	}
+	for _, sn := range mine {
+		if sn.UnreadableBytes() > 0 && sn.Time.After(newest.Time) {
+			damagedNewer = true
+		}
+	}
+	i := slices.Index(remove, newest)
+	if !damagedNewer || i < 0 {
+		return remove, nil
+	}
+	return slices.Delete(slices.Clone(remove), i, i+1), newest
 }
 
 // keepLastGoodOfFailing takes out of remove, for each VM that failed in
