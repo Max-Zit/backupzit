@@ -8,6 +8,7 @@
   <li><b>Servidor de banco de dados</b>: Microsoft SQL Server, PostgreSQL ou MySQL/MariaDB. Não pode ser alterado depois.</li>
   <li><b>Instância ou porta</b>: a instância do SQL Server (vazio para a instância padrão, por ex. <code>SQLEXPRESS</code>) ou a porta do PostgreSQL (vazio para 5432). O MySQL/MariaDB é acessado pelo socket local.</li>
   <li><b>Bancos de dados</b>: um nome por linha, ou vazio para todos os bancos de usuário — bancos criados depois são incluídos automaticamente.</li>
+  <li><b>Tabelas sem dados</b> (apenas MySQL/MariaDB): tabelas copiadas com a estrutura mas sem as linhas, veja <a href="#mysql-nodata">MySQL e MariaDB</a>.</li>
   <li><b>Fazer backup dos logs a cada … minutos</b>: de 5 a 1440, por ex. 15 — logs de transação (SQL Server), WAL arquivado (PostgreSQL) ou logs binários (MySQL). Deixe vazio se restaurar no horário de um backup completo for suficiente.</li>
   <li>O <b>agendamento</b> é o dos backups completos, por ex. diariamente às 22:00.</li>
 </ul>
@@ -47,6 +48,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Restaurar um banco de dados</b>: o dump dele é carregado em um banco novo (ou substitui um existente). <b>Em um momento específico</b> ou <b>o mais recente</b>, as alterações desse banco registradas nos logs binários após o dump são reaplicadas até esse momento — também quando o banco recebe um novo nome. A reaplicação não é gravada no log binário do servidor.</li>
   <li>Usuários e privilégios (o banco de sistema <code>mysql</code>) não fazem parte dos dumps.</li>
+  <li id="mysql-nodata"><b>Tabelas sem dados</b>: as tabelas cujas linhas não precisam de cópia (sessões, caches, logs) podem ser indicadas na tarefa como <code>base_de_dados.tabela</code>, uma por linha; <code>*</code> representa quaisquer caracteres e <code>?</code> um só, p. ex. <code>shop.sessions</code> ou <code>*.cache_*</code> (os nomes são comparados exatamente, maiúsculas e minúsculas contam). Cada dump contém então a sua estrutura, partições e triggers, mas não as linhas, e um restauro cria-as vazias; a página da execução e o formulário de restauro indicam-nas. Um padrão que não corresponde a nenhuma tabela termina a cópia com um aviso. Não em conjunto com cópias dos logs (as suas alterações não poderiam ser reaplicadas às tabelas vazias). Deixar mais tabelas de fora aguarda um segundo utilizador quando a aprovação a quatro olhos está ativa. O agente precisa da versão 0.72.0 ou mais recente.</li>
 </ul>
 
 <h2>Restauração</h2>

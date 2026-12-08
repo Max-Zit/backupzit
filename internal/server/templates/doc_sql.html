@@ -8,6 +8,7 @@
   <li><b>Database server</b>: Microsoft SQL Server, PostgreSQL or MySQL/MariaDB. It cannot be changed later.</li>
   <li><b>Instance or port</b>: the SQL Server instance (empty for the default instance, e.g. <code>SQLEXPRESS</code>) or the PostgreSQL port (empty for 5432). MySQL/MariaDB is reached over the local socket.</li>
   <li><b>Databases</b>: one name per line, or empty for all user databases — databases created later are included automatically.</li>
+  <li><b>Tables without data</b> (MySQL/MariaDB only): tables backed up with their structure but without their rows, see <a href="#mysql-nodata">MySQL and MariaDB</a>.</li>
   <li><b>Back up the logs every … minutes</b>: 5 to 1440, e.g. 15 — transaction logs (SQL Server), archived WAL (PostgreSQL) or binary logs (MySQL). Leave empty if restoring to the time of a full backup is enough.</li>
   <li>The <b>schedule</b> is that of the full backups, e.g. daily at 22:00.</li>
 </ul>
@@ -47,6 +48,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Restore a database</b>: its dump is loaded into a new database (or replaces an existing one). <b>At a point in time</b> or <b>latest</b>, the changes of that database recorded in the binary logs after the dump are replayed up to that time — also when the database gets a new name. The replay is not written to the server's binary log.</li>
   <li>Users and privileges (the <code>mysql</code> system database) are not part of the dumps.</li>
+  <li id="mysql-nodata"><b>Tables without data</b>: tables whose rows need no backup (sessions, caches, logs) can be listed in the job as <code>database.table</code>, one per line; <code>*</code> stands for any characters and <code>?</code> for one, e.g. <code>shop.sessions</code> or <code>*.cache_*</code> (names are matched exactly, upper and lower case count). Each dump then holds their structure, partitions and triggers but not their rows, and a restore creates them empty; the run page and the restore form name them. A pattern that matches no table ends the backup with a warning. Not together with log backups (their changes could not be replayed into the empty tables). Leaving out more tables waits for a second user when four-eyes approval is on. The agent needs version 0.72.0 or newer.</li>
 </ul>
 
 <h2>Restoring</h2>

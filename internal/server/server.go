@@ -1274,7 +1274,8 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request, _ strin
 		return
 	}
 	if job.Kind == JobSQL {
-		job.Paths, job.Excludes = lines(r.FormValue("sql_databases")), nil
+		// Excludes: MySQL/MariaDB tables backed up without data (#145).
+		job.Paths, job.Excludes = lines(r.FormValue("sql_databases")), lines(r.FormValue("sql_nodata"))
 	}
 	if job.Kind == JobM365 {
 		job.Paths, job.Excludes = m365FormUsers(r), nil

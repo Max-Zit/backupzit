@@ -8,6 +8,7 @@
   <li><b>Databaseserver</b>: Microsoft SQL Server, PostgreSQL of MySQL/MariaDB. Dit kan later niet worden gewijzigd.</li>
   <li><b>Instantie of poort</b>: de SQL Server-instantie (leeg voor de standaardinstantie, bijv. <code>SQLEXPRESS</code>) of de PostgreSQL-poort (leeg voor 5432). MySQL/MariaDB wordt via de lokale socket bereikt.</li>
   <li><b>Databases</b>: één naam per regel, of leeg voor alle gebruikersdatabases — later aangemaakte databases worden automatisch opgenomen.</li>
+  <li><b>Tabellen zonder gegevens</b> (alleen MySQL/MariaDB): tabellen die met hun structuur maar zonder hun rijen worden geback-upt, zie <a href="#mysql-nodata">MySQL en MariaDB</a>.</li>
   <li><b>Logboeken elke … minuten back-uppen</b>: 5 tot 1440, bijv. 15 — transactielogboeken (SQL Server), gearchiveerde WAL (PostgreSQL) of binaire logboeken (MySQL). Laat leeg als herstel naar het tijdstip van een volledige back-up volstaat.</li>
   <li>Het <b>schema</b> is dat van de volledige back-ups, bijv. dagelijks om 22:00.</li>
 </ul>
@@ -47,6 +48,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Een database herstellen</b>: de dump wordt in een nieuwe database geladen (of vervangt een bestaande). <b>Naar een tijdstip</b> of <b>nieuwste</b>: de wijzigingen van die database die na de dump in de binaire logboeken zijn vastgelegd, worden tot dat tijdstip afgespeeld — ook als de database een nieuwe naam krijgt. Het afspelen wordt niet in het binaire logboek van de server geschreven.</li>
   <li>Gebruikers en rechten (de systeemdatabase <code>mysql</code>) maken geen deel uit van de dumps.</li>
+  <li id="mysql-nodata"><b>Tabellen zonder gegevens</b>: tabellen waarvan de rijen geen back-up nodig hebben (sessies, caches, logs) kunt u in de taak opgeven als <code>database.tabel</code>, één per regel; <code>*</code> staat voor willekeurige tekens en <code>?</code> voor één, bijv. <code>shop.sessions</code> of <code>*.cache_*</code> (namen worden exact vergeleken, hoofdletters en kleine letters tellen). Elke dump bevat dan hun structuur, partities en triggers, maar niet hun rijen, en een herstel maakt ze leeg aan; de pagina van de uitvoering en het herstelformulier noemen ze. Een patroon dat geen enkele tabel treft, beëindigt de back-up met een waarschuwing. Niet samen met logback-ups (hun wijzigingen zouden niet in de lege tabellen kunnen worden afgespeeld). Meer tabellen weglaten wacht op een tweede gebruiker als vier-ogengoedkeuring aan staat. De agent heeft versie 0.72.0 of nieuwer nodig.</li>
 </ul>
 
 <h2>Herstellen</h2>

@@ -32,3 +32,13 @@ func checkDirOwner(dir string, fi os.FileInfo) error {
 	}
 	return fmt.Errorf("%s belongs to user %d, neither root nor the owner of %s; the update helper does not use it", dir, st.Uid, filepath.Dir(dir))
 }
+
+// checkOwnUser: dir must belong to this process's user (root for the
+// update helper and the agent).
+func checkOwnUser(dir string, fi os.FileInfo) error {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok || int(st.Uid) != os.Geteuid() {
+		return fmt.Errorf("%s does not belong to this program's user; no package is kept there", dir)
+	}
+	return nil
+}

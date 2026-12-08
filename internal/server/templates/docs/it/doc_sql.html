@@ -8,6 +8,7 @@
   <li><b>Server di database</b>: Microsoft SQL Server, PostgreSQL o MySQL/MariaDB. Non può essere cambiato in seguito.</li>
   <li><b>Istanza o porta</b>: l'istanza SQL Server (vuoto per l'istanza predefinita, ad es. <code>SQLEXPRESS</code>) o la porta PostgreSQL (vuoto per 5432). MySQL/MariaDB si raggiunge tramite il socket locale.</li>
   <li><b>Database</b>: un nome per riga, o vuoto per tutti i database utente — i database creati in seguito sono inclusi automaticamente.</li>
+  <li><b>Tabelle senza dati</b> (solo MySQL/MariaDB): tabelle salvate con la loro struttura ma senza righe, vedi <a href="#mysql-nodata">MySQL e MariaDB</a>.</li>
   <li><b>Esegui il backup dei log ogni … minuti</b>: da 5 a 1440, ad es. 15 — log delle transazioni (SQL Server), WAL archiviati (PostgreSQL) o log binari (MySQL). Lascia vuoto se basta ripristinare all'ora di un backup completo.</li>
   <li>La <b>pianificazione</b> è quella dei backup completi, ad es. ogni giorno alle 22:00.</li>
 </ul>
@@ -47,6 +48,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Ripristina un database</b>: il suo dump viene caricato in un nuovo database (o ne sostituisce uno esistente). <b>A un momento preciso</b> o <b>il più recente</b>, le modifiche di quel database registrate nei log binari dopo il dump vengono riapplicate fino a quel momento — anche quando il database riceve un nuovo nome. La riapplicazione non viene scritta nel log binario del server.</li>
   <li>Utenti e privilegi (il database di sistema <code>mysql</code>) non fanno parte dei dump.</li>
+  <li id="mysql-nodata"><b>Tabelle senza dati</b>: le tabelle le cui righe non serve salvare (sessioni, cache, log) si possono indicare nel job come <code>database.tabella</code>, una per riga; <code>*</code> sta per qualsiasi sequenza di caratteri e <code>?</code> per uno, ad es. <code>shop.sessions</code> o <code>*.cache_*</code> (i nomi vengono confrontati esattamente, maiuscole e minuscole contano). Ogni dump contiene allora la loro struttura, le partizioni e i trigger ma non le righe, e un ripristino le crea vuote; la pagina dell'esecuzione e il modulo di ripristino le elencano. Un modello che non corrisponde a nessuna tabella termina il backup con un avviso. Non insieme ai backup dei log (le loro modifiche non potrebbero essere riapplicate alle tabelle vuote). Escludere altre tabelle attende un secondo utente quando l'approvazione a quattro occhi è attiva. L'agente deve avere la versione 0.72.0 o successiva.</li>
 </ul>
 
 <h2>Ripristino</h2>

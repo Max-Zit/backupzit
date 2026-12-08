@@ -171,6 +171,10 @@ func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 	}
 	if ierr == nil {
 		res.Status, res.Message = "installed", "BackupZit "+m.Version+" installed"
+		// For a rollback of the next update (#133).
+		if err := KeepPackage(a.keptDir(), req.Manifest, req.Signature, *f, pkg); err != nil {
+			a.logf("keep the package for a later rollback: %v", err)
+		}
 		a.prune()
 		// The appliance's login screen reflects the restarted console (it
 		// shows the initial password only while that is still valid).
@@ -179,17 +183,37 @@ func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 		}
 		return a.finish(res)
 	}
-	// Roll back: previous program and the database as it was.
+	// Roll back: the package of the running version (kept from its own
+	// update, checked again), the previous program and the database as it
+	// was. Without the package the package manager could still name the
+	// failed version, half configured (#133).
 	a.logf("update failed, rolling back: %v", ierr)
 	logs, _ := a.Run(ctx, "journalctl", "-u", a.Service, "-n", "15", "--no-pager")
 	_, err1 := a.Run(ctx, "systemctl", "stop", a.Service)
+	var err5 error
+	kept, kf, kerr := KeptPackage(a.keptDir(), a.Keys, a.CurrentVersion, []string{"server"}, f.Format)
+	if kerr == nil {
+		a.logf("installing %s again", kf.Name)
+		cmd := ReinstallCommand(kf.Format, kept)
+		if _, err := a.Run(ctx, cmd[0], cmd[1:]...); err != nil {
+			err5 = fmt.Errorf("install the package of %s again: %w", a.CurrentVersion, err)
+		}
+	} else {
+		a.logf("no package to install again: %v", kerr)
+	}
 	err2 := copyRegular(prev, a.Binary)
 	_ = os.Chmod(a.Binary, 0o755) // #nosec G302 -- executable program
 	_, err3 := a.Run(ctx, "pg_restore", "--clean", "--if-exists", "--no-owner", "--dbname="+conn, dump)
 	_, err4 := a.Run(ctx, "systemctl", "start", a.Service)
 	res.Status = "rolled-back"
 	res.Message = fmt.Sprintf("installing %s failed (%v); version %s and its database were restored", m.Version, ierr, a.CurrentVersion)
-	if e := errors.Join(err1, err2, err3, err4); e != nil {
+	switch {
+	case kerr == nil && err5 == nil:
+		res.Message += fmt.Sprintf(", and its package %s was installed again", kf.Name)
+	case kerr != nil:
+		res.Message += fmt.Sprintf("; its package could not be installed again (%v), so the package manager may still name %s: if it does, install the package of %s by hand", kerr, m.Version, a.CurrentVersion)
+	}
+	if e := errors.Join(err1, err5, err2, err3, err4); e != nil {
 		res.Status = "failed"
 		res.Message += "; the rollback had errors: " + e.Error()
 	}
@@ -236,6 +260,9 @@ func (a *Applier) healthy(ctx context.Context) error {
 	}
 	return fmt.Errorf("the new version did not start: %v", last)
 }
+
+// keptDir holds the package of the last successful update (#133).
+func (a *Applier) keptDir() string { return filepath.Join(a.Work, "last-good") }
 
 // prune keeps the three newest database dumps and previous programs.
 func (a *Applier) prune() {

@@ -763,6 +763,9 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 		if j.Options.SQLEngine == "mysql" {
 			j.Options.SQLInstance = "" // the local socket
 		}
+		if err := checkSQLNoData(agent, j); err != nil {
+			return err
+		}
 	}
 	if j.Kind != JobSQL {
 		j.Options.SQLInstance, j.Options.SQLSystem, j.Options.SQLLogMinutes = "", false, 0

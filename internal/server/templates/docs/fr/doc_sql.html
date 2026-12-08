@@ -8,6 +8,7 @@
   <li><b>Serveur de base de données</b> : Microsoft SQL Server, PostgreSQL ou MySQL/MariaDB. Il ne peut pas être modifié ensuite.</li>
   <li><b>Instance ou port</b> : l'instance SQL Server (vide pour l'instance par défaut, par ex. <code>SQLEXPRESS</code>) ou le port PostgreSQL (vide pour 5432). MySQL/MariaDB est joint via le socket local.</li>
   <li><b>Bases de données</b> : un nom par ligne, ou vide pour toutes les bases utilisateur — les bases créées plus tard sont incluses automatiquement.</li>
+  <li><b>Tables sans données</b> (MySQL/MariaDB uniquement) : tables sauvegardées avec leur structure mais sans leurs lignes, voir <a href="#mysql-nodata">MySQL et MariaDB</a>.</li>
   <li><b>Sauvegarder les journaux toutes les … minutes</b> : de 5 à 1440, par ex. 15 — journaux de transactions (SQL Server), WAL archivés (PostgreSQL) ou journaux binaires (MySQL). Laissez vide si restaurer à l'heure d'une sauvegarde complète suffit.</li>
   <li>La <b>planification</b> est celle des sauvegardes complètes, par ex. tous les jours à 22:00.</li>
 </ul>
@@ -47,6 +48,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Restaurer une base de données</b> : son dump est chargé dans une nouvelle base (ou remplace une base existante). <b>À un instant précis</b> ou <b>le plus récent</b> : les modifications de cette base enregistrées dans les journaux binaires après le dump sont rejouées jusqu'à cet instant — y compris quand la base reçoit un nouveau nom. Le rejeu n'est pas écrit dans le journal binaire du serveur.</li>
   <li>Les utilisateurs et privilèges (la base système <code>mysql</code>) ne font pas partie des dumps.</li>
+  <li id="mysql-nodata"><b>Tables sans données</b> : les tables dont les lignes n'ont pas besoin de sauvegarde (sessions, caches, journaux) peuvent être indiquées dans la tâche sous la forme <code>base.table</code>, une par ligne ; <code>*</code> remplace n'importe quels caractères et <code>?</code> un seul, p. ex. <code>shop.sessions</code> ou <code>*.cache_*</code> (les noms sont comparés exactement, majuscules et minuscules comptent). Chaque dump contient alors leur structure, leurs partitions et leurs déclencheurs, mais pas leurs lignes, et une restauration les crée vides ; la page de l'exécution et le formulaire de restauration les nomment. Un motif qui ne correspond à aucune table termine la sauvegarde par un avertissement. Pas avec les sauvegardes des journaux (leurs modifications ne pourraient pas être rejouées dans les tables vides). Exclure davantage de tables attend un second utilisateur lorsque l'approbation à quatre yeux est activée. L'agent doit être en version 0.72.0 ou plus récente.</li>
 </ul>
 
 <h2>Restauration</h2>

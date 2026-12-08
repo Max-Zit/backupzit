@@ -8,6 +8,7 @@
   <li><b>Server baze</b>: Microsoft SQL Server, PostgreSQL ili MySQL/MariaDB. Kasnije ne može da se promeni.</li>
   <li><b>Instanca ili port</b>: SQL Server instanca (prazno za podrazumevanu instancu, npr. <code>SQLEXPRESS</code>) ili PostgreSQL port (prazno za 5432). Do MySQL/MariaDB-a se stiže preko lokalnog socketa.</li>
   <li><b>Baze podataka</b>: jedno ime po redu, ili prazno za sve korisničke baze — baze napravljene kasnije uključuju se automatski.</li>
+  <li><b>Tabele bez podataka</b> (samo MySQL/MariaDB): tabele koje se čuvaju sa strukturom, ali bez redova, vidi <a href="#mysql-nodata">MySQL i MariaDB</a>.</li>
   <li><b>Bekap logova na svakih … minuta</b>: od 5 do 1440, npr. 15 — transakcioni logovi (SQL Server), arhivirani WAL (PostgreSQL) ili binarni logovi (MySQL). Ostavite prazno ako je dovoljno vraćanje na vreme punog bekapa.</li>
   <li><b>Raspored</b> je raspored punih bekapa, npr. svakog dana u 22:00.</li>
 </ul>
@@ -47,6 +48,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Vraćanje baze</b>: njen dump se učitava u novu bazu (ili zamenjuje postojeću). <b>U određenom trenutku</b> ili <b>najnovije</b>, izmene te baze zabeležene u binarnim logovima posle dump-a ponavljaju se do tog trenutka — i kada baza dobije novo ime. Ponavljanje se ne upisuje u binarni log servera.</li>
   <li>Korisnici i prava (sistemska baza <code>mysql</code>) nisu deo dump-ova.</li>
+  <li id="mysql-nodata"><b>Tabele bez podataka</b>: tabele čiji redovi ne trebaju bekap (sesije, keševi, logovi) mogu se navesti u poslu kao <code>baza.tabela</code>, jedna po redu; <code>*</code> zamenjuje bilo koje znakove, a <code>?</code> jedan znak, npr. <code>shop.sessions</code> ili <code>*.cache_*</code> (imena se porede tačno, velika i mala slova se razlikuju). Svaki dump tada sadrži njihovu strukturu, particije i okidače, ali ne i redove, a vraćanje ih pravi prazne; stranica pokretanja i obrazac za vraćanje ih navode. Obrazac koji ne odgovara nijednoj tabeli završava bekap upozorenjem. Ne zajedno sa bekapima logova (njihove izmene ne bi mogle da se ponove u praznim tabelama). Izostavljanje dodatnih tabela čeka drugog korisnika kada je uključeno odobravanje „četiri oka“. Agent mora imati verziju 0.72.0 ili noviju.</li>
 </ul>
 
 <h2>Vraćanje</h2>

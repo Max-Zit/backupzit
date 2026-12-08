@@ -38,6 +38,7 @@
     <dt>{{T "Tenant"}}</dt><dd class="mono">{{.Options.M365Tenant}}</dd>
     {{else if eq .Kind "sql"}}
     <dt>{{T "Backs up"}}</dt><dd>{{if eq .Options.SQLEngine "postgres"}}{{T "PostgreSQL"}}{{if .Options.SQLInstance}} {{T "on port"}} {{.Options.SQLInstance}}{{end}} {{T "(whole cluster and each database)"}}{{else if eq .Options.SQLEngine "mysql"}}{{T "MySQL/MariaDB"}}{{else}}{{T "SQL Server"}} {{if .Options.SQLInstance}}{{T "instance"}} {{.Options.SQLInstance}}{{else}}{{T "default instance"}}{{end}}{{end}}: {{if .Paths}}{{join .Paths ", "}}{{else}}{{T "all user databases"}}{{if .Options.SQLSystem}} {{T "and the system databases"}}{{end}}{{end}}</dd>
+    {{if .Excludes}}<dt>{{T "Tables without data"}}</dt><dd><span class="mono">{{join .Excludes ", "}}</span> <span class="muted">{{T "(structure and triggers only)"}}</span></dd>{{end}}
     <dt>{{T "Log backups"}}</dt><dd>{{if .Options.SQLLogMinutes}}{{T "every"}} {{.Options.SQLLogMinutes}} {{T "minutes (point-in-time restore)"}}{{else}}{{T "off — databases are restored to the time of a full backup"}}{{end}}</dd>
     {{else if eq .Kind "vm"}}
     <dt>{{T "Backs up"}}</dt><dd>{{vmsel .Paths .Excludes}} <span class="muted">{{T "(hypervisor host)"}}</span></dd>

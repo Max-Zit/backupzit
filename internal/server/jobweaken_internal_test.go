@@ -91,3 +91,20 @@ func TestHoldWeakenedVMDisks(t *testing.T) {
 		t.Errorf("request: %+v", c)
 	}
 }
+
+// #145: MySQL/MariaDB tables newly backed up without data are excludes of
+// the job, so they wait for the second user; fewer of them do not.
+func TestHoldWeakenedSQLNoData(t *testing.T) {
+	old := Job{Kind: JobSQL, Name: "db", Excludes: []string{"shop.sessions"}, Options: JobOptions{SQLEngine: "mysql"}}
+	cur := old
+	cur.Excludes = []string{"shop.sessions", "*.cache_*"}
+	c, ok := holdWeakened(old, &cur)
+	if !ok || strings.Join(c.Held, ",") != "excludes" || strings.Join(cur.Excludes, ",") != "shop.sessions" || c.Reasons[0].Value != "*.cache_*" {
+		t.Fatalf("held %v %v, saved now %v", c.Held, ok, cur.Excludes)
+	}
+	cur = old
+	cur.Excludes = nil
+	if _, ok := holdWeakened(old, &cur); ok {
+		t.Error("removing a table without data was held")
+	}
+}
