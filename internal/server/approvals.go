@@ -102,9 +102,14 @@ func (a Approval) Policy() repo.RetentionPolicy {
 	return p
 }
 
+// fourEyes reports whether four-eyes approval is on. When the setting
+// cannot be read, it counts as on: a change that needs approval must not go
+// through because the database or the stored value failed.
 func (s *Store) fourEyes(ctx context.Context) bool {
 	var on bool
-	_ = s.GetSetting(ctx, settingFourEyes, &on)
+	if err := s.GetSetting(ctx, settingFourEyes, &on); err != nil {
+		return true
+	}
 	return on
 }
 

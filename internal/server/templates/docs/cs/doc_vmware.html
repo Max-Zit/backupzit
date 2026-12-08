@@ -111,7 +111,7 @@
   <li><b>Dokončit</b> ho zkopíruje na datastore hostitele: VM se vypne (přes VMware Tools, pokud běží), jeho disky se zkopírují jako thin (přes API na licencovaných hostitelích, pomocí <code>vmkfstools</code> přes SSH u bezplatné licence), zaregistruje se z datastoru a znovu spustí. Samostatný hostitel nemá Storage vMotion, takže je potřeba krátký výpadek, který roste s velikostí disků. Pokud kopírování selže, VM dál běží ze zálohy.</li>
   <li><b>Zahodit</b> zastaví a smaže VM se všemi jeho změnami.</li>
 </ul>
-<p>Agent odpovídá na NFS na portu 2049 (a registruje ho v rpcbind počítače na portu 111, nebo sám odpovídá na portu 111) jen pro adresu hostitele ESXi; pokud je mezi nimi firewall, otevřete tyto porty od hostitele k agentovi. Když se poslední okamžitý VM dokončí nebo zahodí, datastore se odstraní a server NFS se zastaví.</p>
+<p>Agent odpovídá na NFS na portu 2049 (a registruje ho v rpcbind počítače na portu 111, nebo sám odpovídá na portu 111) jen pro adresu hostitele ESXi; pokud je mezi nimi firewall, otevřete tyto porty od hostitele k agentovi. Když se poslední okamžitý VM dokončí nebo zahodí, datastore se odstraní a server NFS se zastaví. NFS samo o sobě neprovádí žádné ověření: spouštějte okamžitou obnovu tam, kde je síť mezi agentem a hostitelem důvěryhodná, například v jeho vlastní síti pro správu.</p>
 
 <h3>Jednotlivé soubory</h3>
 <p><b>Procházet soubory</b> na stránce zálohy (nebo <i>Soubory z VM nebo kontejneru</i> v průvodci obnovou) otevře disky VM. Procházet lze NTFS, ext2/3/4, XFS a btrfs, i na LVM, a soubory stáhnout nebo obnovit na libovolného agenta.</p>

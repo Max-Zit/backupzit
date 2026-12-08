@@ -638,7 +638,54 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /recovery/access-package", s.ui(PermStorage, s.handleAccessPackage))
 	mux.HandleFunc("POST /recovery/access-packages/forget", s.ui(PermStorage, s.handleAccessPackagesForget))
 
-	return securityHeaders(s.limitAccess(mux, main))
+	return securityHeaders(s.limitAccess(limitBody(mux), main))
+}
+
+// Largest request bodies the console reads: before a sign-in only a form,
+// elsewhere forms and API calls, and the uploads of an offline update.
+const (
+	maxLoginBody  = 64 << 10
+	maxFormBody   = 8 << 20
+	maxUploadBody = 4 << 30
+	// A signed SAML response lists the user's groups: with hundreds of
+	// groups (Entra ID, AD FS) it is several hundred KiB of base64.
+	maxSAMLBody = 1 << 20
+)
+
+// bodyLimit is the largest body a request may carry; 0 for requests without
+// one (and the agents' paths, which limit their own bodies).
+func bodyLimit(r *http.Request) int64 {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return 0
+	}
+	p := r.URL.Path
+	switch {
+	case agentPath(p):
+		return 0
+	case p == "/settings/updates/upload":
+		return maxUploadBody
+	case p == "/login/sso/acs":
+		return maxSAMLBody
+	case p == "/login" || p == "/login/2fa" || p == "/lang":
+		return maxLoginBody
+	}
+	return maxFormBody
+}
+
+// limitBody caps the size of request bodies (bodyLimit); an oversized body
+// fails to read, so the form or the JSON is rejected.
+func limitBody(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if n := bodyLimit(r); n > 0 {
+			if r.ContentLength > n {
+				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, n)
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 func securityHeaders(h http.Handler) http.Handler {

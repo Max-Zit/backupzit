@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -258,7 +259,7 @@ func (w *webTLS) apply(cfg CertSettings) error {
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("HTTPS port %d: %v", cfg.Port, err))
 		} else {
-			hs := &http.Server{Handler: w.s.Handler(), TLSConfig: &tls.Config{GetCertificate: w.getCertificate, MinVersion: tls.VersionTLS12, CipherSuites: tlsutil.ServerCipherSuites},
+			hs := &http.Server{Handler: w.hsts(w.s.Handler()), TLSConfig: &tls.Config{GetCertificate: w.getCertificate, MinVersion: tls.VersionTLS12, CipherSuites: tlsutil.ServerCipherSuites},
 				ReadHeaderTimeout: 15 * time.Second, ReadTimeout: 5 * time.Minute, IdleTimeout: 2 * time.Minute}
 			w.https = hs
 			go hs.ServeTLS(ln, "", "")
@@ -285,6 +286,60 @@ func (w *webTLS) apply(cfg CertSettings) error {
 		return errors.New(strings.Join(errs, "; "))
 	}
 	return nil
+}
+
+// hstsMaxAge is how long browsers remember to use only HTTPS for the web
+// address (one day: modest, so that a console that goes back to its own
+// certificate is not locked for browsers for long).
+const hstsMaxAge = 24 * 60 * 60
+
+// hsts adds Strict-Transport-Security to the answers of the web port. Only
+// there, and only with a trusted certificate: the agents' port 8443 with the
+// console's own certificate never sends it (a browser that remembered it
+// would refuse the self-signed certificate on every port of the name). No
+// includeSubDomains or preload: the domain may serve other things. Turned
+// off under Settings → Sign-in & security, the web port sends max-age=0,
+// which makes browsers forget an earlier one.
+func (w *webTLS) hsts(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if v := w.hstsValue(r); v != "" {
+			rw.Header().Set("Strict-Transport-Security", v)
+		}
+		h.ServeHTTP(rw, r)
+	})
+}
+
+func (w *webTLS) hstsValue(r *http.Request) string {
+	if r.TLS == nil {
+		return ""
+	}
+	w.mu.Lock()
+	cert, cfg := w.cert, w.cfg
+	w.mu.Unlock()
+	if !trustedWebCert(cert, cfg) {
+		return ""
+	}
+	if w.s.webAccess(r.Context()).NoHSTS {
+		return "max-age=0"
+	}
+	return "max-age=" + strconv.Itoa(hstsMaxAge)
+}
+
+// trustedWebCert tells whether the web port serves a certificate browsers
+// trust: uploaded or from Let's Encrypt, not self-signed, not from the Let's
+// Encrypt test system.
+func trustedWebCert(c *tls.Certificate, cfg CertSettings) bool {
+	if c == nil || len(c.Certificate) == 0 || (cfg.Mode != "upload" && cfg.Mode != "acme") || cfg.ACMEDirectory == letsEncryptStaging {
+		return false
+	}
+	leaf := c.Leaf
+	if leaf == nil {
+		var err error
+		if leaf, err = x509.ParseCertificate(c.Certificate[0]); err != nil {
+			return false
+		}
+	}
+	return !bytes.Equal(leaf.RawIssuer, leaf.RawSubject)
 }
 
 func closeServer(hs *http.Server) {

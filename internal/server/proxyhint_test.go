@@ -29,7 +29,7 @@ func TestUnsetProxyHint(t *testing.T) {
 	}
 	// Once the proxy is set, the hint goes.
 	if _, loc, _ := admin.do("POST", "/settings/login-protection", url.Values{"max_attempts": {"5"}, "window_minutes": {"15"}, "block_minutes": {"30"},
-		"max_user_attempts": {"20"}, "trusted_proxies": {"127.0.0.1\n::1"}}); !strings.Contains(loc, "msg=") {
+		"max_user_attempts": {"20"}, "trusted_proxies": {"127.0.0.1\n::1"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("save proxies: %s", loc)
 	}
 	if _, _, body := admin.do("GET", "/settings/security", nil); strings.Contains(body, hint) {

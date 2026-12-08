@@ -27,6 +27,9 @@ type WebAccess struct {
 	// AgentPortOnly: the main port (8443) serves agents only; the web
 	// console is on the web port (Settings → Certificate).
 	AgentPortOnly bool `json:"agent_port_only,omitempty"`
+	// NoHSTS turns off Strict-Transport-Security on the web port (it is
+	// sent there only with a trusted certificate; see webTLS.hsts).
+	NoHSTS bool `json:"no_hsts,omitempty"`
 }
 
 // Validate checks the networks.
@@ -108,7 +111,15 @@ func (s *Server) limitAccess(h http.Handler, main bool) http.Handler {
 
 func (s *Server) handleSettingsWebAccess(w http.ResponseWriter, r *http.Request, user string) {
 	const back = "/settings/security#web-access"
-	a := WebAccess{Allow: splitNetworks(r.FormValue("allow")), AgentPortOnly: r.FormValue("agent_port_only") == "on"}
+	// Who may reach the console at all (M-41).
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
+	a := WebAccess{Allow: splitNetworks(r.FormValue("allow")), AgentPortOnly: r.FormValue("agent_port_only") == "on", NoHSTS: s.webAccess(r.Context()).NoHSTS}
+	if r.FormValue("hsts_shown") == "1" { // a form without the switch (scripts) keeps it
+		a.NoHSTS = r.FormValue("hsts") != "on"
+	}
 	if err := a.Validate(); err != nil {
 		redirectErr(w, r, back, err)
 		return
@@ -131,7 +142,7 @@ func (s *Server) handleSettingsWebAccess(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	s.reloadWebAccess()
-	s.audit(r, "settings.web_access", "allowed %v, agent port for agents only %v", a.Allow, a.AgentPortOnly)
+	s.audit(r, "settings.web_access", "allowed %v, agent port for agents only %v, HSTS on the web port %v", a.Allow, a.AgentPortOnly, !a.NoHSTS)
 	redirectMsg(w, r, back, "Web console access saved.")
 }
 

@@ -40,7 +40,7 @@ func TestAuditChain(t *testing.T) {
 	e.srv.StartAuditChain(ctx, t.TempDir())
 	admin := newClient(t, e)
 	admin.login("admin", "admin-pass-123")
-	if _, loc, _ := admin.do("POST", "/settings/audit-syslog", url.Values{"address": {ln.Addr().String()}, "protocol": {"tcp"}}); !strings.Contains(loc, "msg=") {
+	if _, loc, _ := admin.do("POST", "/settings/audit-syslog", url.Values{"address": {ln.Addr().String()}, "protocol": {"tcp"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("syslog settings: %s", loc)
 	}
 	for i := 0; i < 3; i++ {

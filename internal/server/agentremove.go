@@ -578,7 +578,7 @@ func (s *Server) startAgentRemoval(ctx context.Context, a Agent, o removalOpts, 
 		if err := s.store.setAgentRemoval(ctx, a.ID, rid, o.Backups, by); err != nil {
 			return "", err
 		}
-		_, _ = s.store.AppendAudit(ctx, by, "agent.uninstall", fmt.Sprintf("%s (agent %d), backups: %s", a.Hostname, a.ID, o.Backups), remote)
+		s.appendAudit(ctx, by, "agent.uninstall", fmt.Sprintf("%s (agent %d), backups: %s", a.Hostname, a.ID, o.Backups), remote)
 		return "The agent uninstalls itself from the computer and is then removed here.", nil
 	}
 	if err := s.completeAgentRemoval(ctx, a, o.Backups, by, remote); err != nil {
@@ -607,7 +607,7 @@ func (s *Server) completeAgentRemoval(ctx context.Context, a Agent, backups, by,
 		// After an uninstall things may have changed since the request: the
 		// agent goes, its backups stay (U4).
 		if err := s.removalBlocked(ctx, a.ID); err != nil {
-			_, _ = s.store.AppendAudit(ctx, by, "agent.backups", fmt.Sprintf("%s (agent %d): backups kept: %v", a.Hostname, a.ID, err), remote)
+			s.appendAudit(ctx, by, "agent.backups", fmt.Sprintf("%s (agent %d): backups kept: %v", a.Hostname, a.ID, err), remote)
 			backups = removeKeepBackups
 		}
 	}
@@ -628,7 +628,7 @@ func (s *Server) completeAgentRemoval(ctx context.Context, a Agent, backups, by,
 	if err != nil {
 		return err
 	}
-	_, _ = s.store.AppendAudit(ctx, by, "agent.delete", fmt.Sprintf("%s (agent %d), backups: %s", a.Hostname, a.ID, backups), remote)
+	s.appendAudit(ctx, by, "agent.delete", fmt.Sprintf("%s (agent %d), backups: %s", a.Hostname, a.ID, backups), remote)
 	if backups == removeKeepBackups || len(repos) == 0 {
 		return nil
 	}
@@ -648,7 +648,7 @@ func (s *Server) completeAgentRemoval(ctx context.Context, a Agent, backups, by,
 			case len(removed) > 0:
 				s.store.expireTargetSnapshots(cctx, x.TargetID, x.URL, removed)
 			}
-			_, _ = s.store.AppendAudit(cctx, by, "agent.backups", fmt.Sprintf("%s, %s on %s: %s", a.Hostname, x.URL, x.TargetName, detail), remote)
+			s.appendAudit(cctx, by, "agent.backups", fmt.Sprintf("%s, %s on %s: %s", a.Hostname, x.URL, x.TargetName, detail), remote)
 			s.log.Info("backups of a removed agent", "agent", a.Hostname, "repo", x.URL, "result", detail)
 		}
 	}()
@@ -683,7 +683,7 @@ func (s *Server) agentUninstalled(ctx context.Context, a Agent, runID int64, res
 	}
 	if res.Status == api.StatusFailed {
 		s.store.clearAgentRemoval(ctx, a.ID)
-		_, _ = s.store.AppendAudit(ctx, by, "agent.uninstall", fmt.Sprintf("%s: uninstall failed (%s); the agent was not removed", a.Hostname, res.Message), "")
+		s.appendAudit(ctx, by, "agent.uninstall", fmt.Sprintf("%s: uninstall failed (%s); the agent was not removed", a.Hostname, res.Message), "")
 		return
 	}
 	if err := s.completeAgentRemoval(ctx, a, backups, by, ""); err != nil {
@@ -931,4 +931,12 @@ func (s *Server) handleRevokeEnrollmentTokens(w http.ResponseWriter, r *http.Req
 	}
 	s.audit(r, "enrollment.revoke", "%d enrollment codes revoked", n)
 	redirectMsg(w, r, "/agents", "All enrollment codes were revoked.")
+}
+
+// appendAudit writes an audit entry; a failure is logged (the action it
+// records has happened already), not dropped silently.
+func (s *Server) appendAudit(ctx context.Context, user, action, detail, remote string) {
+	if _, err := s.store.AppendAudit(ctx, user, action, detail, remote); err != nil {
+		s.log.Error("audit log", "action", action, "err", err)
+	}
 }

@@ -126,17 +126,24 @@ func (s *Store) setPendingSecret(ctx context.Context, userID int64, secret strin
 }
 
 func hashCode(c string) string {
-	c = strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(c), "-", ""))
+	// Dashes and spaces are only for reading: "K7QM-2XRD-5P3F-AB9W",
+	// "k7qm 2xrd 5p3f ab9w" and the 8-character codes of versions before
+	// 0.72 are compared without them.
+	c = strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(c)))
 	h := sha256.Sum256([]byte("backupzit-recovery-code:" + c))
 	return hex.EncodeToString(h[:])
 }
 
+// newRecoveryCodes returns ten codes with 80 bits of entropy each
+// (10 bytes, 16 base32 characters). A database dump must not make unused
+// codes guessable offline: the login guard throttles online attempts, but
+// it does not reach into a stolen copy of the database.
 func newRecoveryCodes() (plain, hashed []string) {
 	for i := 0; i < 10; i++ {
-		b := make([]byte, 5)
+		b := make([]byte, 10)
 		rand.Read(b)
-		c := strings.ToUpper(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)) // 8 chars
-		plain = append(plain, c[:4]+"-"+c[4:])
+		c := strings.ToUpper(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)) // 16 chars
+		plain = append(plain, c[:4]+"-"+c[4:8]+"-"+c[8:12]+"-"+c[12:])
 		hashed = append(hashed, hashCode(c))
 	}
 	return

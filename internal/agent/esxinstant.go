@@ -186,29 +186,13 @@ func ServeESXiInstant(ctx context.Context, logf func(string, ...any)) error {
 	if err != nil {
 		return err
 	}
-	var allowMu sync.Mutex
-	var allowIPs []net.IP
-	var allowAt time.Time
-	h.Allowed = func(ip net.IP) bool {
-		allowMu.Lock()
-		defer allowMu.Unlock()
-		if time.Since(allowAt) > 30*time.Second {
-			allowIPs, allowAt = nil, time.Now()
-			for _, c := range loadESXiInstants() {
-				for _, host := range c.Allow {
-					if ips, err := net.LookupIP(host); err == nil {
-						allowIPs = append(allowIPs, ips...)
-					}
-				}
-			}
+	h.Allowed = instantAllowList(func() []string {
+		var hosts []string
+		for _, c := range loadESXiInstants() {
+			hosts = append(hosts, c.Allow...)
 		}
-		for _, a := range allowIPs {
-			if a.Equal(ip) {
-				return true
-			}
-		}
-		return false
-	}
+		return hosts
+	}, net.LookupIP, time.Now, logf)
 	// Close the disks of VMs that were finished or discarded.
 	go func() {
 		t := time.NewTicker(30 * time.Second)
@@ -448,4 +432,42 @@ var badDirChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 func hostnameShort() string {
 	h, _ := os.Hostname()
 	return h
+}
+
+// instantAllowList returns the rule for the NFS and portmapper clients: the
+// ESXi hosts of the instant recoveries running now. The list is built again
+// from the running recoveries every 30 seconds, so a host whose recovery
+// was finished or discarded loses access and a host that could not be
+// resolved is tried again (logged once until it resolves).
+func instantAllowList(hosts func() []string, lookup func(string) ([]net.IP, error), now func() time.Time, logf func(string, ...any)) func(net.IP) bool {
+	var mu sync.Mutex
+	var at time.Time
+	var ips []net.IP
+	failed := map[string]bool{}
+	return func(ip net.IP) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if t := now(); at.IsZero() || t.Sub(at) > 30*time.Second {
+			at, ips = t, nil
+			stillFailed := map[string]bool{}
+			for _, host := range hosts() {
+				found, err := lookup(host)
+				if err != nil {
+					if !failed[host] {
+						logf("cannot resolve %s for the allowed clients of the instant recovery: %v", host, err)
+					}
+					stillFailed[host] = true
+					continue
+				}
+				ips = append(ips, found...)
+			}
+			failed = stillFailed
+		}
+		for _, a := range ips {
+			if a.Equal(ip) {
+				return true
+			}
+		}
+		return false
+	}
 }

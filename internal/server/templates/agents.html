@@ -190,6 +190,7 @@ echo "{{.Code}}" | sudo sh -c 'umask 077; mkdir -p "/Library/Application Support
           <label>{{T "Sudo password"}} <small>{{T "Linux, only if sudo asks for a password that differs from the one above (or a key is used)"}}</small><input name="sudo_password" type="password" autocomplete="new-password"></label>
         </div>
         <label>{{T "Host key or certificate fingerprint"}} <small>{{T "optional, SHA256:… — the SSH host key (Linux) or the WinRM certificate (Windows, port 5986). Empty: the console shows what the machine presents and asks you to confirm it before it signs in"}}</small><input name="host_key" class="mono"></label>
+        <label class="check"><input type="checkbox" name="winrm_http"> {{T "Windows over HTTP (port 5985): nothing authenticates the server, and a machine in between could take over the sign-in"}} <small>{{T "recommended: the HTTPS listener on port 5986 with the certificate fingerprint above"}}</small></label>
         <p class="muted small">{{T "The console connects once, the machine downloads the newest agent package from the console and checks its SHA-256, installs and enrolls it. The password or key is used only for this and is not stored."}}</p>
         {{template "reauth_admin" $.Me}}
         <div><button>{{T "Install agent"}}</button></div>

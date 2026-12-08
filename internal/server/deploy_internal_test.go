@@ -26,9 +26,17 @@ func TestDeployHelpers(t *testing.T) {
 			t.Errorf("accepted %+v", q)
 		}
 	}
-	q := deployRequest{Host: " srv ", OS: "windows", User: "admin", Password: "p"}
+	q := deployRequest{Host: " srv ", OS: "windows", User: "admin", Password: "p", WinRMHTTP: true}
 	if err := q.validate(); err != nil || q.Port != 5985 || q.Host != "srv" {
 		t.Errorf("windows defaults: %+v %v", q, err)
+	}
+	q = deployRequest{Host: "srv", OS: "windows", User: "admin", Password: "p"}
+	if err := q.validate(); err == nil || !strings.Contains(err.Error(), "does not authenticate") {
+		t.Errorf("windows over HTTP without the confirmation: %v", err)
+	}
+	q = deployRequest{Host: "srv", OS: "windows", User: "admin", Password: "p", Port: 5986}
+	if err := q.validate(); err != nil {
+		t.Errorf("windows over HTTPS: %v", err)
 	}
 	q = deployRequest{Host: "srv", OS: "linux", User: "root", Key: "KEY"}
 	if err := q.validate(); err != nil || q.Port != 22 {

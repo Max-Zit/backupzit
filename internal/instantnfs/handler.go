@@ -83,6 +83,12 @@ func (h *Handler) allowed(c net.Conn) bool {
 	return ok && h.Allowed(a.IP)
 }
 
+// allowedIP is the rule for a client address, as allowed applies it to
+// connections; the portmapper uses it for its UDP and TCP clients.
+func (h *Handler) allowedIP(ip net.IP) bool {
+	return h.Allowed != nil && h.Allowed(ip)
+}
+
 // Change sets attributes.
 func (h *Handler) Change(billy.Filesystem) billy.Change { return h.fs }
 
