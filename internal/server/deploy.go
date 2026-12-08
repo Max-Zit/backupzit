@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -786,23 +787,7 @@ Restart-Service backupzit-agent
 	tok := s.deployState().offerFile(pkg.path)
 	name, sum := pkg.name, pkg.sum
 	url := strings.TrimRight(consoleURL, "/") + "/api/deploy/" + tok + "/" + name
-	// The target pins the console's own certificate by its SHA-256
-	// fingerprint, exactly as an enrolled agent does (the enroll code
-	// carries the same fingerprint): the download no longer switches
-	// certificate validation off, and the package is also checked against
-	// its SHA-256 below.
-	pin := `$fp = '` + s.CertFingerprint + `'
-[Net.ServicePointManager]::ServerCertificateValidationCallback = {
-	param($sender, $cert, $chain, $errors)
-	$sha = [System.Security.Cryptography.SHA256]::Create()
-	('SHA256:' + [Convert]::ToBase64String($sha.ComputeHash($cert.RawData))) -eq $fp
-}
-`
-	if s.CertFingerprint == "" {
-		// No console certificate (should not happen): the old acceptance,
-		// the checksum below stays the protection.
-		pin = "[Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }\n"
-	}
+	pin := psCertPin(s.CertFingerprint)
 	ps := `$ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 ` + pin + `$f = Join-Path $env:TEMP '` + name + `'
@@ -833,6 +818,30 @@ if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw ('msiexec exit code ' +
 		return "", fmt.Errorf("installation failed: %s", cleanCLIXML(msg))
 	}
 	return hostname, nil
+}
+
+// psCertPin is the PowerShell that makes the target accept only the
+// console's own certificate for the package download, exactly as an
+// enrolled agent pins it (the enroll code carries the same fingerprint);
+// the package is also checked against its SHA-256. The console's
+// fingerprint is "SHA256:" and unpadded base64, PowerShell's
+// [Convert]::ToBase64String pads with "=", so the expected value is written
+// in PowerShell's form; base64 is case-sensitive, so the comparison is -ceq
+// (PowerShell's -eq ignores case).
+func psCertPin(fingerprint string) string {
+	sum, err := base64.RawStdEncoding.DecodeString(strings.TrimPrefix(fingerprint, "SHA256:"))
+	if err != nil || len(sum) != sha256.Size || !strings.HasPrefix(fingerprint, "SHA256:") {
+		// No usable console fingerprint (should not happen): the old
+		// acceptance, the checksum of the package stays the protection.
+		return "[Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }\n"
+	}
+	return `$fp = '` + base64.StdEncoding.EncodeToString(sum) + `'
+[Net.ServicePointManager]::ServerCertificateValidationCallback = {
+	param($sender, $cert, $chain, $errors)
+	$sha = [System.Security.Cryptography.SHA256]::Create()
+	[Convert]::ToBase64String($sha.ComputeHash($cert.GetRawCertData())) -ceq $fp
+}
+`
 }
 
 // cleanCLIXML extracts the error text from PowerShell's CLIXML stderr.
