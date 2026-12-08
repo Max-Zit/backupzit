@@ -72,7 +72,7 @@ Then open `https://<address>:8443`, sign in as `admin`, add storage, enroll an a
 | **Proxmox VE** VMs and containers | agentless, changed blocks only (containers on ZFS file by file, changed files only); the node's own configuration (`/etc/pve`, `config.db`) with a files job | new VM or in place, **instant recovery** (the VM runs from the backup in seconds), replication, automatic boot tests |
 | **VMware ESXi** and **vCenter** VMs | agentless through a proxy agent (one per ESXi host under vCenter, all at once), changed block tracking, hot-add (no copy on the datastore); the console needs no route to the host when the proxy connects to it | new VM or in place, instant recovery over NFS |
 | **Hyper-V** VMs, also **failover clusters** | agentless, resilient change tracking (also for VMs that are off); optionally application-consistent only (VSS in the guest, for AD and SQL Server); all VMs except chosen ones; data disks can be left out; a clustered VM keeps its history when it moves to another node, also during a backup | new VM on the same or another Hyper-V host, also onto a Cluster Shared Volume as a cluster role; restored over the existing VM, the vTPM (BitLocker) is kept |
-| **Databases** | SQL Server, PostgreSQL, MySQL/MariaDB with native tools; log backups | a single database to any point in time, under a new name or in place |
+| **Databases** | SQL Server, PostgreSQL, MySQL/MariaDB with native tools; log backups; MySQL/MariaDB tables without their data | a single database to any point in time, under a new name or in place |
 | **NAS shares** | SMB or NFS share read by any agent, nothing installed on the NAS | into a folder or back onto the share |
 | **Microsoft 365** | Exchange Online mail (.eml), calendars (.ics), contacts (.vcf), OneDrive and SharePoint through Microsoft Graph, read-only permissions | browse and download, or restore into a folder |
 
@@ -94,7 +94,7 @@ Single files and folders are restored straight from the disks of VM backups of a
 - Email, Slack, Teams and webhook notifications.
 - Reports (PDF and CSV, emailed on a schedule) and a calendar of runs; each run shows its compression ratio and how much data was already stored.
 - The dashboard warns about computers without a backup job, agents whose clock is off, and two machines using one agent (for example a cloned VM).
-- A Windows tray icon and a macOS menu bar app with the backup status and *Back up now*.
+- A Windows tray icon (can be hidden per agent, or with `HIDETRAY=1` at installation) and a macOS menu bar app with the backup status and *Back up now*.
 - Removing an agent can also uninstall it from the computer, keeping or deleting its backups.
 - A diagnostics zip for support requests (without passwords or keys), and a light and dark theme.
 - Roles (Administrator, Backup operator, Restore operator, Viewer).
@@ -510,7 +510,9 @@ snapshots/<id>         one JSON document per backup run
   index can always be rebuilt from the packs themselves.
 - Every object is named by its SHA-256; every read is verified against it.
 - Writes are atomic (temp file + rename). Order: packs → index → snapshot, so
-  an interrupted backup never produces a snapshot that references missing data.
+  an interrupted backup never produces a snapshot that references missing data. What it
+  finished can still be found and restored with `backupzit-agent recover`
+  (until the next prune of that repository).
 - Incremental backups skip files whose size and mtime are unchanged since the
   parent snapshot; changed files are re-read but only new chunks are uploaded.
   Every snapshot is a full, independent restore point.
