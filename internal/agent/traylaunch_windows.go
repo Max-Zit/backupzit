@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unsafe"
 
+	"github.com/max-zit/backupzit/internal/trayhide"
 	"golang.org/x/sys/windows"
 )
 
@@ -18,6 +19,9 @@ const TrayExe = "backupzit-tray.exe"
 // installer sets; this covers installation and updates, which happen while
 // users are logged on.
 func StartTrayInSessions(log *slog.Logger) {
+	if trayhide.Hidden() { // hidden in the console or at installation (#146)
+		return
+	}
 	self, err := os.Executable()
 	if err != nil {
 		return

@@ -277,6 +277,67 @@ type apiRun struct {
 	Expired    bool            `json:"expired"`
 	// Commands: outcome and output of the commands before and after a backup.
 	Commands json.RawMessage `json:"commands,omitempty"`
+	// Progress of a running run, once its agent reports it (0.72).
+	Progress *apiProgress `json:"progress,omitempty"`
+}
+
+// apiProgress is how far a running run is: the same figures as the run page.
+type apiProgress struct {
+	Stage string `json:"stage"`
+	// Unit is what done and total count: bytes, or packs for a data check
+	// or repair; total is left out while not known.
+	Unit    string `json:"unit"`
+	Done    uint64 `json:"done"`
+	Total   uint64 `json:"total,omitempty"`
+	Percent *int   `json:"percent,omitempty"`
+	// Estimated: percent and seconds_left of a file backup are estimated
+	// from its previous backup.
+	Estimated bool `json:"estimated,omitempty"`
+	// Count is the files done so far (items for Microsoft 365, count_unit).
+	Count     uint64 `json:"count,omitempty"`
+	CountUnit string `json:"count_unit,omitempty"`
+	// SpeedPerS is unit per second over the last minutes.
+	SpeedPerS   uint64 `json:"speed_per_s,omitempty"`
+	SecondsLeft *int64 `json:"seconds_left,omitempty"`
+	// Step is the agent's own step name ("locks", "copy-plan", "copy") with
+	// its count; vm, vms_done and vms_total for VM backups.
+	Step      string `json:"step,omitempty"`
+	StepDone  uint64 `json:"step_done,omitempty"`
+	StepTotal uint64 `json:"step_total,omitempty"`
+	VM        string `json:"vm,omitempty"`
+	VMsDone   int    `json:"vms_done,omitempty"`
+	VMsTotal  int    `json:"vms_total,omitempty"`
+	// StalledMinutes: a copy has moved no data for this long while its
+	// agent still reports.
+	StalledMinutes int       `json:"stalled_minutes,omitempty"`
+	ReportedAt     time.Time `json:"reported_at"`
+}
+
+// apiProgressOf is the progress of a running run for the REST API, nil
+// while there is none.
+func (s *Server) apiProgressOf(ctx context.Context, r Run) *apiProgress {
+	f, ok := s.progressFigures(ctx, r)
+	if !ok {
+		return nil
+	}
+	p := &apiProgress{Stage: f.Stage, Unit: f.Unit, Done: f.Done, Total: f.Total, Estimated: f.Estimated,
+		Count: f.Count, Step: f.Step, StepDone: f.StepDone, StepTotal: f.StepTotal,
+		VM: f.VM, VMsDone: f.VMsDone, VMsTotal: f.VMsTotal, StalledMinutes: int(f.Stalled.Minutes()), ReportedAt: f.Reported}
+	if f.Count > 0 {
+		p.CountUnit = f.CountUnit
+	}
+	if f.Percent >= 0 {
+		pc := f.Percent
+		p.Percent = &pc
+	}
+	if f.Rate > 0 {
+		p.SpeedPerS = uint64(f.Rate)
+	}
+	if f.HasLeft {
+		left := int64(f.Left.Seconds())
+		p.SecondsLeft = &left
+	}
+	return p
 }
 
 func toAPIAgent(a Agent) apiAgent {
@@ -442,7 +503,9 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 		list, err := s.store.ListRuns(r.Context(), RunFilter{JobID: job, AgentID: agent, Status: st, Limit: limit})
 		out := []apiRun{}
 		for _, x := range list {
-			out = append(out, toAPIRunJSON(x, canCommands(r)))
+			a := toAPIRunJSON(x, canCommands(r))
+			a.Progress = s.apiProgressOf(r.Context(), x)
+			out = append(out, a)
 		}
 		return out, err
 	}))
@@ -455,7 +518,9 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 		if err != nil {
 			return nil, err
 		}
-		return toAPIRunJSON(x, canCommands(r)), nil
+		a := toAPIRunJSON(x, canCommands(r))
+		a.Progress = s.apiProgressOf(r.Context(), x)
+		return a, nil
 	}))
 	mux.HandleFunc("POST /api/v1/runs/{id}/cancel", s.api(PermRun, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := pathInt(r, "id")

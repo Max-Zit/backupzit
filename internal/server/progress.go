@@ -157,6 +157,9 @@ type runProgress struct {
 	// has read, not bytes, so the page shows PacksDone of PacksTotal (#64).
 	Packs                 bool
 	PacksDone, PacksTotal uint64
+	// PacksPerMin is the packs read per minute over the last minutes, 0
+	// when not known yet (0.72).
+	PacksPerMin int
 	// Stage is a step after the data ("locks": extending object locks)
 	// with its own count.
 	Stage                 string
@@ -167,7 +170,8 @@ type runProgress struct {
 	VMNumber, VMsTotal int
 	VMsFinished        []api.VMFinished
 	// Speed is the bytes per second over the last minutes and LeftH and
-	// LeftM the time left at that speed (runs that know their size, #75).
+	// LeftM the time left: at that speed for runs that know their size
+	// (#75), from the time so far and the estimate for file backups (0.72).
 	Speed        string
 	Left         bool
 	LeftH, LeftM int
@@ -184,61 +188,192 @@ type runProgress struct {
 // pause and recover).
 const copyStallAfter = 30 * time.Minute
 
-// withProgress adds the reported progress to the running runs.
+// Progress units and stages, as the REST API names them (0.72).
+const (
+	progressUnitBytes = "bytes" // done and total are bytes
+	progressUnitPacks = "packs" // done and total are data packs (data check, repair)
+
+	progressCountFiles = "files" // the count is files (backups, restores)
+	progressCountItems = "items" // the count is mails, files and other items (Microsoft 365)
+
+	stageScanning  = "scanning"  // going through files; nothing new to read yet
+	stageReading   = "reading"   // reading the source and storing new data
+	stageFinishing = "finishing" // the data is read: last uploads, index, object locks
+	stageRestoring = "restoring" // writing restored data
+	stageComparing = "comparing" // a copy compares with the destination
+	stageCopying   = "copying"   // a copy transfers data
+	stageChecking  = "checking"  // a data check or repair reads the stored packs
+	stageRunning   = "running"   // any other run
+)
+
+// progressFigures is how far a running run is, worked out once from what
+// its agent reports: the run pages and the REST API both show these (0.72).
+type progressFigures struct {
+	Stage string // one of the stage* names
+	// Unit is what Done and Total count; Total is 0 when not known.
+	Unit        string
+	Done, Total uint64
+	// Percent is 0–100, or -1 when not known; Estimated marks a file
+	// backup's estimate from its previous backup.
+	Percent   int
+	Estimated bool
+	// Count is the files (or items) done so far; CountAll those of the
+	// previous backup, 0 if not known.
+	Count     uint64
+	CountUnit string
+	CountAll  uint64
+	// Rate is Unit per second over the last minutes, 0 when not known;
+	// Left is the time left when HasLeft.
+	Rate    float64
+	Left    time.Duration
+	HasLeft bool
+	// Step is the agent's own name of a step ("locks", "copy", …) with its
+	// count.
+	Step                string
+	StepDone, StepTotal uint64
+	VM                  string
+	VMsDone, VMsTotal   int
+	VMsFinished         []api.VMFinished
+	Backup              *time.Time
+	First               bool
+	// Stalled is how long a copy has moved no data while its agent reports.
+	Stalled time.Duration
+	// Reported is when the agent last reported.
+	Reported time.Time
+}
+
+// progressFigures works out the progress of a running run; false when the
+// run is not running or its agent has reported nothing yet. Only the run's
+// own agent's reports count (0.71 X5).
+func (s *Server) progressFigures(ctx context.Context, run Run) (progressFigures, bool) {
+	if run.Status != "running" {
+		return progressFigures{}, false
+	}
+	x, ok := s.live.get(run.AgentID, run.ID)
+	if !ok || (x.Done == 0 && x.Total == 0 && x.Files == 0 && x.Stage == "" && x.VMsTotal == 0) {
+		return progressFigures{}, false
+	}
+	now := s.now()
+	f := progressFigures{Unit: progressUnitBytes, Done: x.Done, Total: x.Total, Percent: -1,
+		Count: x.Files, CountUnit: progressCountFiles,
+		Step: x.Stage, StepDone: x.StageDone, StepTotal: x.StageTotal,
+		VM: x.VM, VMsDone: x.VMsDone, VMsTotal: x.VMsTotal, VMsFinished: x.VMsFinished,
+		Backup: x.Backup, First: x.First, Reported: x.at}
+	if countsPacks(run.Kind) {
+		f.Unit = progressUnitPacks
+	}
+	fileBackup := run.Kind == api.KindBackup || run.Kind == api.KindSystemBackup
+	if run.Kind == api.KindBackup && run.JobID != nil && s.store.jobKind(ctx, *run.JobID) == JobM365 {
+		f.CountUnit = progressCountItems
+	}
+	if run.Kind == api.KindCopy && x.Stage == "copy" {
+		if d := now.Sub(x.movedAt); d >= copyStallAfter {
+			f.Stalled = d
+		}
+	}
+	switch {
+	case x.Total > 0:
+		f.Percent = int(min(x.Done*100/x.Total, 100))
+	case (x.Files > 0 || x.Scanned > 0) && run.JobID != nil && fileBackup:
+		// Agents 0.64 and newer count a file when it is done and report
+		// the bytes read of a large file while it is read (#88): the
+		// first file may still be in progress.
+		files, bytes := s.store.lastBackupSize(ctx, *run.JobID, run.ID)
+		f.CountAll = files
+		if pc, ok := estimatePercent(x.Files, files, x.Scanned, bytes); ok {
+			f.Percent, f.Estimated = pc, true
+		}
+	}
+	f.Stage = progressStage(run.Kind, x.RunProgress)
+	// No speed in a step after the data (it would be the data's speed).
+	if f.Stage != stageFinishing {
+		f.Rate = x.rate()
+	}
+	switch {
+	case f.Rate > 0 && x.Total > 0 && x.Done < x.Total:
+		f.Left, f.HasLeft = time.Duration(float64(x.Total-x.Done)/f.Rate*float64(time.Second)), true
+	case f.Estimated && f.Percent >= 5 && run.StartedAt != nil:
+		// A file backup does not know its size: the time so far scaled by
+		// the estimated share still to do, once a minute has passed.
+		if el := now.Sub(*run.StartedAt); el >= time.Minute {
+			f.Left, f.HasLeft = time.Duration(float64(el)*float64(100-f.Percent)/float64(f.Percent)), true
+		}
+	}
+	return f, true
+}
+
+// progressStage names the stage of a running run from what its agent
+// reports.
+func progressStage(kind string, x api.RunProgress) string {
+	switch {
+	case countsPacks(kind):
+		return stageChecking
+	case x.Stage == "copy-plan":
+		return stageComparing
+	case x.Stage == "copy":
+		return stageCopying
+	case x.Stage == "locks" || x.Stage == "locks-read":
+		return stageFinishing
+	}
+	switch kind {
+	case api.KindBackup, api.KindSystemBackup, api.KindImageBackup, api.KindVMBackup, api.KindSQLBackup, api.KindSQLLog, api.KindVMReplica:
+		switch {
+		case x.Total > 0 && x.Done >= x.Total:
+			return stageFinishing
+		case x.Done == 0 && x.Total == 0 && (x.Files > 0 || x.Scanned > 0):
+			return stageScanning
+		}
+		return stageReading
+	case api.KindRestore, api.KindImageRestore, api.KindImageFileRestore, api.KindVMRestore, api.KindSystemRestore, api.KindVMFileRestore, api.KindSQLRestore:
+		if x.Total > 0 && x.Done >= x.Total {
+			return stageFinishing
+		}
+		return stageRestoring
+	}
+	return stageRunning
+}
+
+// now is the console's clock (tests may leave it unset).
+func (s *Server) now() time.Time {
+	if s.clock != nil {
+		return s.clock()
+	}
+	return time.Now()
+}
+
+// withProgress adds the reported progress to the running runs, for the
+// pages.
 func (s *Server) withProgress(ctx context.Context, runs []Run) []Run {
 	for i := range runs {
-		if runs[i].Status != "running" {
+		f, ok := s.progressFigures(ctx, runs[i])
+		if !ok {
 			continue
 		}
-		x, ok := s.live.get(runs[i].AgentID, runs[i].ID)
-		if !ok || (x.Done == 0 && x.Total == 0 && x.Files == 0 && x.Stage == "" && x.VMsTotal == 0) {
-			continue
+		p := &runProgress{Percent: f.Percent, Estimated: f.Estimated, Done: humanBytes(f.Done), Files: int(f.Count), FilesAll: f.CountAll, // #nosec G115 -- sizes and counts for display and statistics, not negative
+			Stage: f.Step, StageDone: f.StepDone, StageTotal: f.StepTotal,
+			VM: f.VM, VMsTotal: f.VMsTotal, VMsFinished: f.VMsFinished, First: f.First}
+		if f.VM != "" {
+			p.VMNumber = min(f.VMsDone+1, f.VMsTotal)
 		}
-		p := &runProgress{Percent: -1, Done: humanBytes(x.Done), Files: int(x.Files), // #nosec G115 -- sizes and counts for display and statistics, not negative
-			Stage: x.Stage, StageDone: x.StageDone, StageTotal: x.StageTotal,
-			VM: x.VM, VMsTotal: x.VMsTotal, VMsFinished: x.VMsFinished}
-		if x.VM != "" {
-			p.VMNumber = min(x.VMsDone+1, x.VMsTotal)
+		if f.Backup != nil {
+			p.Backup = f.Backup.Local().Format("2006-01-02 15:04")
 		}
-		if x.Backup != nil {
-			p.Backup = x.Backup.Local().Format("2006-01-02 15:04")
+		if f.Stalled > 0 {
+			p.StalledMin = int(f.Stalled.Minutes())
 		}
-		p.First = x.First
-		if runs[i].Kind == api.KindCopy && x.Stage == "copy" {
-			if d := s.clock().Sub(x.movedAt); d >= copyStallAfter {
-				p.StalledMin = int(d.Minutes())
+		if f.Unit == progressUnitPacks {
+			p.Packs, p.PacksDone, p.PacksTotal = true, f.Done, f.Total
+			if f.Rate > 0 {
+				p.PacksPerMin = max(int(f.Rate*60), 1)
 			}
+		} else if f.Rate > 0 {
+			p.Speed = humanBytes(uint64(f.Rate)) + "/s"
 		}
-		if countsPacks(runs[i].Kind) {
-			p.Packs, p.PacksDone, p.PacksTotal = true, x.Done, x.Total
+		if f.Total > 0 {
+			p.Total = humanBytes(f.Total)
 		}
-		switch {
-		case x.Total > 0:
-			p.Total = humanBytes(x.Total)
-			p.Percent = int(min(x.Done*100/x.Total, 100))
-			if r := x.rate(); r > 0 && !p.Packs {
-				p.Speed = humanBytes(uint64(r)) + "/s"
-				if x.Done < x.Total {
-					left := time.Duration(float64(x.Total-x.Done) / r * float64(time.Second))
-					p.Left, p.LeftH, p.LeftM = true, int(left.Hours()), int(left.Minutes())%60
-				}
-			}
-		case (x.Files > 0 || x.Scanned > 0) && runs[i].JobID != nil && (runs[i].Kind == api.KindBackup || runs[i].Kind == api.KindSystemBackup):
-			// Agents 0.64 and newer count a file when it is done and report
-			// the bytes read of a large file while it is read (#88): the
-			// first file may still be in progress.
-			files, bytes := s.store.lastBackupSize(ctx, *runs[i].JobID, runs[i].ID)
-			p.FilesAll = files
-			if pc, ok := estimatePercent(x.Files, files, x.Scanned, bytes); ok {
-				p.Percent, p.Estimated = pc, true
-			}
-		}
-		if x.Total == 0 && !p.Packs && x.Stage == "" && (runs[i].Kind == api.KindBackup || runs[i].Kind == api.KindSystemBackup) {
-			// A file backup does not know its size: the speed alone, now
-			// that the bytes read move inside large files too (#88).
-			if r := x.rate(); r > 0 {
-				p.Speed = humanBytes(uint64(r)) + "/s"
-			}
+		if f.HasLeft {
+			p.Left, p.LeftH, p.LeftM = true, int(f.Left.Hours()), int(f.Left.Minutes())%60
 		}
 		runs[i].Progress = p
 	}
@@ -297,4 +432,11 @@ func (s *Store) lastBackupSize(ctx context.Context, jobID, runID int64) (files, 
 	}
 	_ = json.Unmarshal(stats, &st)
 	return st.Files, st.Bytes
+}
+
+// jobKind is the kind of the job ("" if it is gone).
+func (s *Store) jobKind(ctx context.Context, jobID int64) string {
+	var kind string
+	_ = s.db.QueryRow(ctx, `SELECT kind FROM jobs WHERE id=$1`, jobID).Scan(&kind)
+	return kind
 }

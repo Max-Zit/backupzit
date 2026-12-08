@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"runtime/debug"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -45,10 +47,105 @@ func (c JobCoverage) SummaryIn(l *language) string {
 	return l.T(format, len(c.Items), list)
 }
 
-// jobCoverage returns the coverage of every job.
+// jobCoverage returns the coverage of every job. One request asks for it in
+// three places (dashboard: attention, protection, RPO), so a request may
+// carry a cache and the history is read once.
 func (s *Store) jobCoverage(ctx context.Context) (map[int64]*JobCoverage, error) {
+	if c, ok := ctx.Value(coverageKey{}).(*coverageResult); ok {
+		c.once.Do(func() { c.m, c.err = s.loadCoverage(ctx) })
+		return c.m, c.err
+	}
+	return s.loadCoverage(ctx)
+}
+
+type coverageKey struct{}
+
+type coverageResult struct {
+	once sync.Once
+	m    map[int64]*JobCoverage
+	err  error
+}
+
+// withCoverageCache makes one request compute the jobs' coverage once.
+func withCoverageCache(ctx context.Context) context.Context {
+	return context.WithValue(ctx, coverageKey{}, &coverageResult{})
+}
+
+// lastCoverage is one row of the newest good backup of a job (or its split
+// VMware parts).
+type lastCoverage struct {
+	jobID      int64
+	kind       string
+	finishedAt time.Time
+	details    []byte
+	stats      []byte
+}
+
+// recoverInto turns a panic in a helper goroutine of a request into an error:
+// such a goroutine has no net/http recovery, so a panic there would stop the
+// whole console instead of failing one page. Defer it directly.
+func recoverInto(fail func(error)) {
+	if p := recover(); p != nil {
+		fail(fmt.Errorf("panic: %v\n%s", p, debug.Stack()))
+	}
+}
+
+func (s *Store) loadCoverage(ctx context.Context) (map[int64]*JobCoverage, error) {
 	if s.coverageErr != nil {
 		return nil, s.coverageErr
+	}
+	// The three questions are independent, and each reads the whole history:
+	// asked at the same time, the dashboard waits for the slowest instead of
+	// for the sum (124, 150 and 50 ms at 200 000 runs).
+	var (
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		firstErr error
+		points   map[int64]int
+		lasts    []lastCoverage
+		sqlByJob map[int64][]byte
+	)
+	fail := func(err error) {
+		mu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		mu.Unlock()
+	}
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		defer recoverInto(fail)
+		m, err := s.coveragePoints(ctx)
+		if err != nil {
+			fail(err)
+			return
+		}
+		points = m
+	}()
+	go func() {
+		defer wg.Done()
+		defer recoverInto(fail)
+		l, err := s.coverageLast(ctx)
+		if err != nil {
+			fail(err)
+			return
+		}
+		lasts = l
+	}()
+	go func() {
+		defer wg.Done()
+		defer recoverInto(fail)
+		m, err := s.coverageSQL(ctx)
+		if err != nil {
+			fail(err)
+			return
+		}
+		sqlByJob = m
+	}()
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
 	}
 	out := map[int64]*JobCoverage{}
 	get := func(id int64) *JobCoverage {
@@ -59,76 +156,32 @@ func (s *Store) jobCoverage(ctx context.Context) (map[int64]*JobCoverage, error)
 		}
 		return c
 	}
-	// The parts of a split VMware backup are one restore point.
-	rows, err := s.db.Query(ctx, `SELECT job_id, count(DISTINCT coalesce(batch, id)) FROM runs
-		WHERE job_id IS NOT NULL AND kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup')
-		AND status IN ('success','warning') AND coalesce(snapshot_id,'') <> '' AND NOT expired GROUP BY job_id`)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var id int64
-		var n int
-		if err := rows.Scan(&id, &n); err != nil {
-			rows.Close()
-			return nil, err
-		}
+	for id, n := range points {
 		get(id).Points = n
 	}
-	rows.Close()
 	// The newest good backup; of a split VMware backup all its parts (sizes
 	// and VMs add up), and only once every part succeeded.
-	rows, err = s.db.Query(ctx, `WITH last AS (SELECT DISTINCT ON (job_id) job_id, id, batch, finished_at FROM runs
-		WHERE job_id IS NOT NULL AND kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
-		AND status IN ('success','warning') AND finished_at IS NOT NULL AND `+batchOK("runs")+` ORDER BY job_id, finished_at DESC)
-		SELECT l.job_id, r.kind, l.finished_at, r.details, r.stats FROM last l JOIN runs r ON r.id=l.id OR (l.batch IS NOT NULL AND r.batch=l.batch)
-		ORDER BY l.job_id, r.id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		var kind string
-		var fin time.Time
-		var details, stats []byte
-		if err := rows.Scan(&id, &kind, &fin, &details, &stats); err != nil {
-			return nil, err
-		}
-		c := get(id)
-		c.LastOK = &fin
+	for _, l := range lasts {
+		c := get(l.jobID)
+		c.LastOK = &l.finishedAt
 		var st struct {
 			Bytes     uint64 `json:"bytes"`
 			BytesRead uint64 `json:"bytes_read"`
 		}
-		_ = json.Unmarshal(stats, &st)
+		_ = json.Unmarshal(l.stats, &st)
 		c.Size += max(st.Bytes, st.BytesRead)
 		var d struct {
 			Guests []struct {
 				Name string `json:"name"`
 			} `json:"guests"`
 		}
-		_ = json.Unmarshal(details, &d)
+		_ = json.Unmarshal(l.details, &d)
 		for _, g := range d.Guests {
 			c.Unit, c.Items = "VM", append(c.Items, g.Name)
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
 	// SQL Server: the databases of the newest full backup.
-	rows2, err := s.db.Query(ctx, `SELECT DISTINCT ON (job_id) job_id, details FROM runs
-		WHERE kind='sql-backup' AND status IN ('success','warning') AND details IS NOT NULL ORDER BY job_id, finished_at DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows2.Close()
-	for rows2.Next() {
-		var id int64
-		var b []byte
-		if err := rows2.Scan(&id, &b); err != nil {
-			return nil, err
-		}
+	for id, b := range sqlByJob {
 		if d := sqlDetails(Run{Kind: api.KindSQLBackup, Details: b}); d != nil {
 			c := get(id)
 			c.Unit, c.Items = "database", nil
@@ -139,7 +192,67 @@ func (s *Store) jobCoverage(ctx context.Context) (map[int64]*JobCoverage, error)
 			}
 		}
 	}
-	return out, rows2.Err()
+	return out, nil
+}
+
+func (s *Store) coveragePoints(ctx context.Context) (map[int64]int, error) {
+	rows, err := s.db.Query(ctx, `SELECT job_id, count(DISTINCT coalesce(batch, id)) FROM runs
+		WHERE job_id IS NOT NULL AND kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup')
+		AND status IN ('success','warning') AND coalesce(snapshot_id,'') <> '' AND NOT expired GROUP BY job_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) coverageLast(ctx context.Context) ([]lastCoverage, error) {
+	rows, err := s.db.Query(ctx, `WITH last AS (SELECT DISTINCT ON (job_id) job_id, id, batch, finished_at FROM runs
+		WHERE job_id IS NOT NULL AND kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
+		AND status IN ('success','warning') AND finished_at IS NOT NULL AND `+batchOK("runs")+` ORDER BY job_id, finished_at DESC)
+		SELECT l.job_id, r.kind, l.finished_at, r.details, r.stats FROM last l JOIN runs r ON r.id=l.id OR (l.batch IS NOT NULL AND r.batch=l.batch)
+		ORDER BY l.job_id, r.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []lastCoverage
+	for rows.Next() {
+		var l lastCoverage
+		if err := rows.Scan(&l.jobID, &l.kind, &l.finishedAt, &l.details, &l.stats); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) coverageSQL(ctx context.Context) (map[int64][]byte, error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (job_id) job_id, details FROM runs
+		WHERE kind='sql-backup' AND status IN ('success','warning') AND details IS NOT NULL ORDER BY job_id, finished_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]byte{}
+	for rows.Next() {
+		var id int64
+		var b []byte
+		if err := rows.Scan(&id, &b); err != nil {
+			return nil, err
+		}
+		out[id] = b
+	}
+	return out, rows.Err()
 }
 
 // Attention is something on the dashboard that needs a look.

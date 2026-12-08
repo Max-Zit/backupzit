@@ -487,6 +487,8 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /agents/{id}/hvcluster-ok", s.ui(PermAgents, s.handleAgentHVClusterOK))
 	mux.HandleFunc("POST /agents/{id}/update", s.ui(PermAgents, s.handleAgentUpdate))
 	mux.HandleFunc("POST /agents/{id}/max-runs", s.ui(PermAgents, s.handleAgentMaxRuns))
+	mux.HandleFunc("POST /agents/{id}/tray", s.ui(PermAgents, s.handleAgentTray))
+	mux.HandleFunc("POST /agents/tray-default", s.ui(PermAgents, s.handleNewAgentsTray))
 	mux.HandleFunc("GET /agents/{id}", s.ui(PermView, s.handleAgentPage))
 	mux.HandleFunc("POST /agents/{id}/labels", s.ui(PermAgents, s.handleAgentLabels))
 	mux.HandleFunc("POST /agents/{id}/missing", s.ui(PermAgents, s.handleAgentMissing))
@@ -888,20 +890,73 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, _ string) 
 
 // ---- dashboard
 
+// dashboardQueries is how many parts of the dashboard read the database at
+// the same time.
+const dashboardQueries = 3
+
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user string) {
-	sum, err := s.store.Summary(r.Context())
-	if err != nil {
-		s.serverError(w, err)
+	// Attention, protection and RPO each read the jobs' coverage: once.
+	ctx := withCoverageCache(r.Context())
+	// The parts below do not depend on each other (they only read), so the
+	// page waits for its slowest part instead of the sum of all.
+	now, lang := time.Now(), requestLanguage(r)
+	var (
+		wg             sync.WaitGroup
+		sum            Summary
+		runs           []Run
+		instant        []InstantVM
+		att            []Attention
+		prot           Protection
+		rpo            *RPOSummary
+		sumErr, runErr error
+	)
+	// The coverage runs its three queries at once; it is read first, so the
+	// parts that use it find it ready. Then at most dashboardQueries parts
+	// run at once: the console's connection pool on a small appliance holds
+	// four, and agent polls must not wait behind one page.
+	_, _ = s.store.jobCoverage(ctx)
+	slots := make(chan struct{}, dashboardQueries)
+	var panicMu sync.Mutex
+	var panicErr error
+	failPart := func(err error) {
+		panicMu.Lock()
+		if panicErr == nil {
+			panicErr = err
+		}
+		panicMu.Unlock()
+	}
+	spawn := func(fn func()) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			defer recoverInto(failPart) // one broken part fails the page, not the console
+			fn()
+		}()
+	}
+	spawn(func() { sum, sumErr = s.store.Summary(ctx) })
+	spawn(func() { runs, runErr = s.store.ListRuns(ctx, RunFilter{Limit: 15}) })
+	spawn(func() { instant, _ = s.store.RunningInstantVMs(ctx) })
+	spawn(func() { att = s.attention(ctx, now, lang) })
+	spawn(func() { prot = s.protection(ctx) })
+	spawn(func() { rpo = s.rpoSummary(ctx, now) })
+	wg.Wait()
+	if panicErr != nil {
+		s.serverError(w, panicErr)
 		return
 	}
-	runs, err := s.store.ListRuns(r.Context(), RunFilter{Limit: 15})
-	if err != nil {
-		s.serverError(w, err)
+	if sumErr != nil {
+		s.serverError(w, sumErr)
 		return
 	}
-	instant, _ := s.store.RunningInstantVMs(r.Context())
+	if runErr != nil {
+		s.serverError(w, runErr)
+		return
+	}
+	prog := s.withProgress(ctx, runs)
 	s.render(w, r, "dashboard", pageData{Title: "Dashboard", Nav: "dashboard", User: user,
-		Data: map[string]any{"Summary": sum, "Runs": s.withProgress(r.Context(), runs), "Instant": instant, "Attention": s.attention(r.Context(), time.Now(), requestLanguage(r)), "Protection": s.protection(r.Context()), "RPO": s.rpoSummary(r.Context(), time.Now())}})
+		Data: map[string]any{"Summary": sum, "Runs": prog, "Instant": instant, "Attention": att, "Protection": prot, "RPO": rpo}})
 }
 
 // ---- agents
@@ -960,6 +1015,7 @@ func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request, user string,
 	s.render(w, r, "agents", pageData{Title: "Agents", Nav: "agents", User: user, Data: map[string]any{
 		"Agents": agents, "Enroll": enroll, "Downloads": s.downloads(), "Updates": s.availableUpdates(allAgents), "VMwareHosts": hosts, "Duplicates": s.dups.current(s.clock()), "ClockSkew": s.clocks.skewed(s.clock()), "Removed": removed, "EnrolledBefore": enrolledBefore,
 		"Unprotected": unprotected, "AllTags": allTags, "Tag": tag, "ProxyChoices": s.store.proxyChoices(r.Context(), hosts, allAgents),
+		"NewAgentsHideTray": s.store.newAgentsHideTray(r.Context()),
 	}})
 }
 

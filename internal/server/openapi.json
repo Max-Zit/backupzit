@@ -449,6 +449,102 @@
             "description": "A backup or copy of a job whose retention is paused (Job.retention_paused) ends with \"Retention paused after a suspicious backup\": it removed no older backups.",
             "type": "string"
           },
+          "progress": {
+            "description": "How far a running run is, once its agent reports it (0.72): the same figures as the run page. Left out for runs that are not running.",
+            "properties": {
+              "count": {
+                "description": "Files done so far (items for Microsoft 365, see count_unit)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "count_unit": {
+                "enum": [
+                  "files",
+                  "items"
+                ],
+                "type": "string"
+              },
+              "done": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "estimated": {
+                "description": "percent and seconds_left of a file backup are estimated from its previous backup",
+                "type": "boolean"
+              },
+              "percent": {
+                "description": "0–100; left out while not known",
+                "type": "integer"
+              },
+              "reported_at": {
+                "description": "When the agent last reported",
+                "format": "date-time",
+                "type": "string"
+              },
+              "seconds_left": {
+                "description": "Time left; left out while not known",
+                "format": "int64",
+                "type": "integer"
+              },
+              "speed_per_s": {
+                "description": "unit per second over the last minutes; left out while not known",
+                "format": "int64",
+                "type": "integer"
+              },
+              "stage": {
+                "enum": [
+                  "scanning",
+                  "reading",
+                  "finishing",
+                  "restoring",
+                  "comparing",
+                  "copying",
+                  "checking",
+                  "running"
+                ],
+                "type": "string"
+              },
+              "stalled_minutes": {
+                "description": "A copy has moved no data for this long while its agent still reports",
+                "type": "integer"
+              },
+              "step": {
+                "description": "The agent's own step: locks, locks-read, copy-plan, copy",
+                "type": "string"
+              },
+              "step_done": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "step_total": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "total": {
+                "description": "Left out while not known",
+                "format": "int64",
+                "type": "integer"
+              },
+              "unit": {
+                "description": "What done and total count",
+                "enum": [
+                  "bytes",
+                  "packs"
+                ],
+                "type": "string"
+              },
+              "vm": {
+                "type": "string"
+              },
+              "vms_done": {
+                "type": "integer"
+              },
+              "vms_total": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
           "queued_at": {
             "format": "date-time",
             "type": "string"
