@@ -13,7 +13,7 @@
   <tr><td><b>轮换 USB 磁盘</b></td><td>小型办公室的离线副本：两块或更多磁盘每周轮换</td><td>按卷标（BZBACKUP1、BZBACKUP2 …）识别，而不是按驱动器号。</td></tr>
   <tr><td><b>本地 / 挂载路径</b></td><td>USB 磁盘、第二块磁盘，或挂载在代理上的 NFS/iSCSI 卷</td><td>代理看到的路径，例如 <code>E:\Backups</code> 或 <code>/mnt/backup</code>。在该文件夹下，代理只使用真实的文件夹和文件：指向其外部的链接、指向文件夹的链接、联接（junction）以及其中的装载点都会被忽略（0.59）。</td></tr>
 </table>
-<p id="local-access">在 Windows 上，代理为本地路径创建的文件夹（0.71 及更新版本的代理）只授予 SYSTEM、Administrators 及其所有者访问权限：否则在 <code>D:\</code> 下创建的文件夹会继承 <i>Authenticated Users：修改</i>，计算机的每个用户都可以更改或删除备份。已存在的文件夹保留其访问权限；如果每个用户（Everyone、Authenticated Users 或 Users）都可以写入，则每次备份到该文件夹都会以一条指出该文件夹的警告结束，直到您将其访问权限限制为 SYSTEM 和 Administrators。</p>
+<p id="local-access">在 Windows 上，代理为本地路径创建的文件夹（0.71 及更新版本的代理）只授予 SYSTEM、Administrators 及其所有者访问权限：否则在 <code>D:\</code> 下创建的文件夹会继承 <i>Authenticated Users：修改</i>，计算机的每个用户都可以更改或删除备份。已存在的文件夹保留其访问权限；如果每个用户（Everyone、Authenticated Users 或 Users）都可以写入，则在您将其访问权限限制为 SYSTEM 和 Administrators 之前，每次备份到该文件夹的消息都会提及该文件夹（备份仍为成功）。</p>
 <div class="callout tip"><p><b>3-2-1 规则：</b>保留 3 份数据副本，存放在 2 种不同介质上，其中 1 份异地存放——例如一个作业备份到本地 NAS，另一个备份到 S3 或另一栋楼中的加固存储库。</p></div>
 
 <h2 id="test">测试连接</h2>

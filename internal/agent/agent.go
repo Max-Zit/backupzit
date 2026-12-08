@@ -599,10 +599,7 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 		}
 	}
 	if backupKind(run.Kind) && (res.Status == api.StatusSuccess || res.Status == api.StatusWarning) {
-		if w := localTargetWarning(run.Repository.URL); w != "" {
-			res.Status = api.StatusWarning
-			res.Message = strings.TrimSpace(res.Message + " " + w)
-		}
+		noteLocalTarget(&res, run.Repository.URL)
 	}
 	// The agent's own context ends when the service stops (shutdown,
 	// reboot, update): say so instead of a bare "context canceled".
