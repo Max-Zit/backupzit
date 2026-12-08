@@ -914,12 +914,22 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user st
 	// four, and agent polls must not wait behind one page.
 	_, _ = s.store.jobCoverage(ctx)
 	slots := make(chan struct{}, dashboardQueries)
+	var panicMu sync.Mutex
+	var panicErr error
+	failPart := func(err error) {
+		panicMu.Lock()
+		if panicErr == nil {
+			panicErr = err
+		}
+		panicMu.Unlock()
+	}
 	spawn := func(fn func()) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
+			defer recoverInto(failPart) // one broken part fails the page, not the console
 			fn()
 		}()
 	}
@@ -930,6 +940,10 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user st
 	spawn(func() { prot = s.protection(ctx) })
 	spawn(func() { rpo = s.rpoSummary(ctx, now) })
 	wg.Wait()
+	if panicErr != nil {
+		s.serverError(w, panicErr)
+		return
+	}
 	if sumErr != nil {
 		s.serverError(w, sumErr)
 		return

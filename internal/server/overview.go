@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"sync"
@@ -80,6 +81,15 @@ type lastCoverage struct {
 	stats      []byte
 }
 
+// recoverInto turns a panic in a helper goroutine of a request into an error:
+// such a goroutine has no net/http recovery, so a panic there would stop the
+// whole console instead of failing one page. Defer it directly.
+func recoverInto(fail func(error)) {
+	if p := recover(); p != nil {
+		fail(fmt.Errorf("panic: %v\n%s", p, debug.Stack()))
+	}
+}
+
 func (s *Store) loadCoverage(ctx context.Context) (map[int64]*JobCoverage, error) {
 	if s.coverageErr != nil {
 		return nil, s.coverageErr
@@ -105,6 +115,7 @@ func (s *Store) loadCoverage(ctx context.Context) (map[int64]*JobCoverage, error
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
+		defer recoverInto(fail)
 		m, err := s.coveragePoints(ctx)
 		if err != nil {
 			fail(err)
@@ -114,6 +125,7 @@ func (s *Store) loadCoverage(ctx context.Context) (map[int64]*JobCoverage, error
 	}()
 	go func() {
 		defer wg.Done()
+		defer recoverInto(fail)
 		l, err := s.coverageLast(ctx)
 		if err != nil {
 			fail(err)
@@ -123,6 +135,7 @@ func (s *Store) loadCoverage(ctx context.Context) (map[int64]*JobCoverage, error
 	}()
 	go func() {
 		defer wg.Done()
+		defer recoverInto(fail)
 		m, err := s.coverageSQL(ctx)
 		if err != nil {
 			fail(err)

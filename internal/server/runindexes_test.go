@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Migration 058: the queries over the whole run history use their indexes
+// Migration 063: the queries over the whole run history use their indexes
 // (a sequential scan of every run was the plan before).
 func TestRunQueriesUseTheirIndexes(t *testing.T) {
 	e := setup(t)
