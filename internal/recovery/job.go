@@ -291,6 +291,46 @@ func (j Job) bitLockerWarnings() []string {
 	return out
 }
 
+// WarnUnreadable is the warning of a restore that wrote a partition the
+// disk could not read completely when it was backed up (#141): %d its
+// number in the backup, %d the KiB stored as zeros. The recovery program
+// translates it by this text.
+const WarnUnreadable = "partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged"
+
+// UnreadableKiB is p.UnreadableBytes in KiB, rounded up.
+func UnreadableKiB(p *repo.PartitionImage) uint64 { return (p.UnreadableBytes + 1023) / 1024 }
+
+// UnreadableOrigin returns the partitions of img a restore writes (only,
+// nil for every backed up one) that the disk could not read completely
+// when they were backed up.
+func UnreadableOrigin(img *repo.DiskImage, only []int) []*repo.PartitionImage {
+	var out []*repo.PartitionImage
+	for i := range img.Partitions {
+		p := &img.Partitions[i]
+		if p.Included && p.UnreadableBytes > 0 && (only == nil || slices.Contains(only, p.Number)) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// UnreadableWarnings are the WarnUnreadable warnings for those partitions.
+func UnreadableWarnings(img *repo.DiskImage, only []int) []string {
+	var out []string
+	for _, p := range UnreadableOrigin(img, only) {
+		out = append(out, fmt.Sprintf(WarnUnreadable, p.Number, UnreadableKiB(p)))
+	}
+	return out
+}
+
+// Unreadable is UnreadableOrigin for the partitions the job writes.
+func (j Job) Unreadable() []*repo.PartitionImage {
+	if j.Snapshot == nil || j.Image < 0 || j.Image >= len(j.Snapshot.Images) {
+		return nil
+	}
+	return UnreadableOrigin(&j.Snapshot.Images[j.Image], j.restoredPartitions())
+}
+
 // Progress reports a phase ("verify", "write", "hardware") and bytes.
 type Progress func(phase string, done, total uint64)
 
@@ -523,6 +563,7 @@ func Run(ctx context.Context, s *Session, j Job, progress Progress, log *Logger)
 		}
 	}
 	res.Warnings = append(res.Warnings, j.bitLockerWarnings()...)
+	res.Warnings = append(res.Warnings, UnreadableWarnings(img, j.restoredPartitions())...)
 	if len(st.Shrunk) > 0 {
 		res.Warnings = append(res.Warnings, WarnShrunk)
 		for _, sh := range st.Shrunk {

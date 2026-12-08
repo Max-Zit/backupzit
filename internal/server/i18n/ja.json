@@ -1,4 +1,8 @@
 {
+  "%v unreadable": "%v 読み取り不可",
+  "The disk could not read %v of this disk when it was backed up (bad sectors). Those places are stored as zeros, so files there are damaged in this backup. Check the disk; an older backup may still hold those files intact.": "バックアップ時に、このディスクの %v をディスクが読み取れませんでした (不良セクター)。その場所はゼロとして保存されているため、そこにあるファイルはこのバックアップでは破損しています。ディスクを確認してください。古いバックアップにはそれらのファイルが無傷で残っている可能性があります。",
+  "Disk %v of this backup has %v the disk could not read when it was backed up (bad sectors): those places are restored as zeros, files there may be damaged.": "このバックアップのディスク %v には、バックアップ時にディスクが読み取れなかった %v があります (不良セクター): その場所はゼロとして復元され、そこにあるファイルは破損している可能性があります。",
+  "This partition has %v the disk could not read when it was backed up (bad sectors), stored as zeros: files there may be damaged.": "このパーティションには、バックアップ時にディスクが読み取れなかった %v があり、ゼロとして保存されています (不良セクター): その場所のファイルは破損している可能性があります。",
   "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "BackupZit エージェントの構成 (エージェントのシークレットを含む agent.json) はダウンロードも復元もされません。チェックを外してください",
   "Free hidden versions on %v": "%v の非表示バージョンを解放",
   "On an S3 bucket that keeps old versions (versioning, as Backblaze B2 always has it), backups deleted before BackupZit 0.71, or while the key could not read the bucket settings, may only have been hidden behind delete markers: their data still takes space. This finds the old versions of files below the repositories of this storage that have no current version any more, and deletes them.": "古いバージョンを保持する S3 バケット (Backblaze B2 では常に有効なバージョニング) では、BackupZit 0.71 より前に、またはキーがバケット設定を読み取れなかった間に削除したバックアップが、削除マーカーの後ろに隠されただけの場合があり、そのデータは容量を使い続けます。この機能は、このストレージのリポジトリ内で現在のバージョンがなくなったファイルの古いバージョンを見つけて削除します。",

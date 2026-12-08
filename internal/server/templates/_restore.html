@@ -155,6 +155,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
 
 {{define "restore_image"}}
 <p class="muted">{{T "The partition table is recreated with the original disk and partition IDs and all imaged partitions are written."}} <b>{{T "Everything on the target disk is erased."}}</b> {{T "The disk running Windows on the agent cannot be selected; to restore a system disk in place, boot the machine from"}} <a href="/recovery">{{T "recovery media"}}</a>.</p>
+{{range $img := .Data.Image}}{{with .UnreadableBytes}}<div class="flash err">{{template "icon" "warn"}}<span>{{T "Disk %v of this backup has %v the disk could not read when it was backed up (bad sectors): those places are restored as zeros, files there may be damaged." $img.Number (bytes .)}}</span></div>{{end}}{{end}}
 <form method="post" action="/runs/{{.Data.Run.ID}}/restore" class="stack" data-confirm="{{T "Erase the selected disk and restore this image onto it?"}}">
   {{template "restore_back" .}}
   <input type="hidden" name="kind" value="image">

@@ -150,6 +150,11 @@ func warningText(s string) string {
 			"partitions were restored smaller: Windows checks their file systems (chkdsk) once at the next start")
 	}
 	var part, disk int
+	var kib uint64
+	if _, err := fmt.Sscanf(s, recovery.WarnUnreadable, &part, &kib); err == nil && fmt.Sprintf(recovery.WarnUnreadable, part, kib) == s {
+		return tf("Partition %d des Backups hat %d KiB, die die Disk beim Backup nicht lesen konnte (als Nullen gespeichert): Dateien dort können beschädigt sein",
+			"partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged", part, kib)
+	}
 	if _, err := fmt.Sscanf(s, recovery.WarnBitLockerOff, &part); err == nil && fmt.Sprintf(recovery.WarnBitLockerOff, part) == s {
 		return tf("Partition %d des Backups war mit BitLocker verschlüsselt und ist nach dem Restore unverschlüsselt: BitLocker in Windows wieder einschalten",
 			"partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows", part)
@@ -182,6 +187,18 @@ func bitLockerNoteText(on []int, unknown bool) string {
 			"Note: a partition encrypted with BitLocker and backed up through VSS is unencrypted after the restore. Turn BitLocker on again in Windows afterwards.")
 	}
 	return ""
+}
+
+// unreadableNoteText is the note before a restore for each partition it
+// writes that the disk could not read completely when it was backed up
+// (recovery.UnreadableOrigin, #141); "" when there is none.
+func unreadableNoteText(parts []*repo.PartitionImage) string {
+	var notes []string
+	for _, p := range parts {
+		notes = append(notes, tf("Hinweis: Partition %d konnte beim Backup nicht vollständig gelesen werden (defekte Sektoren): %s werden als Nullen wiederhergestellt, Dateien dort können beschädigt sein.",
+			"Note: partition %d could not be read completely when it was backed up (bad sectors): %s are restored as zeros, files there may be damaged.", p.Number, humanBytes(p.UnreadableBytes)))
+	}
+	return strings.Join(notes, "\r\n")
 }
 
 // bitLockerRowText marks a partition on the sizes page that was a
@@ -605,6 +622,8 @@ var translations = uilang.Catalog{
 		"Note: partition %d was encrypted with BitLocker when it was backed up and is not encrypted after the restore. Turn BitLocker on again in Windows afterwards.":       "Poznámka: oddíl %d byl při zálohování šifrovaný nástrojem BitLocker a po obnově nebude šifrovaný. Poté BitLocker ve Windows znovu zapněte.",
 		"Note: partitions %s were encrypted with BitLocker when they were backed up and are not encrypted after the restore. Turn BitLocker on again in Windows afterwards.": "Poznámka: oddíly %s byly při zálohování šifrované nástrojem BitLocker a po obnově nebudou šifrované. Poté BitLocker ve Windows znovu zapněte.",
 		"partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows":                                 "oddíl %d zálohy byl šifrovaný nástrojem BitLocker a po obnově není šifrovaný: BitLocker ve Windows znovu zapněte",
+		"partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged":                                  "oddíl %d zálohy obsahuje %d KiB, které disk při zálohování nedokázal přečíst (uloženo jako nuly): soubory v těchto místech mohou být poškozené",
+		"Note: partition %d could not be read completely when it was backed up (bad sectors): %s are restored as zeros, files there may be damaged.":                         "Poznámka: oddíl %d se při zálohování nepodařilo přečíst celý (vadné sektory): %s se obnoví jako nuly, soubory v těchto místech mohou být poškozené.",
 		"was encrypted with BitLocker: not encrypted after the restore":                                                                                                      "byl šifrovaný nástrojem BitLocker: po obnově nešifrovaný",
 	},
 	"es": { // #nosec G101 -- interface texts; "password" and "key" in them are field labels
@@ -837,6 +856,8 @@ var translations = uilang.Catalog{
 		"Note: partition %d was encrypted with BitLocker when it was backed up and is not encrypted after the restore. Turn BitLocker on again in Windows afterwards.":       "Nota: la partición %d estaba cifrada con BitLocker cuando se respaldó y no estará cifrada tras la restauración. Vuelva a activar BitLocker en Windows después.",
 		"Note: partitions %s were encrypted with BitLocker when they were backed up and are not encrypted after the restore. Turn BitLocker on again in Windows afterwards.": "Nota: las particiones %s estaban cifradas con BitLocker cuando se respaldaron y no estarán cifradas tras la restauración. Vuelva a activar BitLocker en Windows después.",
 		"partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows":                                 "la partición %d del respaldo estaba cifrada con BitLocker y no está cifrada tras la restauración: vuelva a activar BitLocker en Windows",
+		"partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged":                                  "la partición %d del respaldo tiene %d KiB que el disco no pudo leer al hacer el respaldo (guardados como ceros): los archivos de esas zonas pueden estar dañados",
+		"Note: partition %d could not be read completely when it was backed up (bad sectors): %s are restored as zeros, files there may be damaged.":                         "Nota: la partición %d no se pudo leer por completo al hacer el respaldo (sectores defectuosos): %s se restauran como ceros; los archivos de esas zonas pueden estar dañados.",
 		"was encrypted with BitLocker: not encrypted after the restore":                                                                                                      "estaba cifrada con BitLocker: sin cifrar tras la restauración",
 	},
 	"fr": { // #nosec G101 -- interface texts; "password" and "key" in them are field labels
@@ -1069,6 +1090,8 @@ var translations = uilang.Catalog{
 		"Note: partition %d was encrypted with BitLocker when it was backed up and is not encrypted after the restore. Turn BitLocker on again in Windows afterwards.":       "Remarque : la partition %d était chiffrée avec BitLocker lors de la sauvegarde et ne sera plus chiffrée après la restauration. Réactivez ensuite BitLocker dans Windows.",
 		"Note: partitions %s were encrypted with BitLocker when they were backed up and are not encrypted after the restore. Turn BitLocker on again in Windows afterwards.": "Remarque : les partitions %s étaient chiffrées avec BitLocker lors de la sauvegarde et ne seront plus chiffrées après la restauration. Réactivez ensuite BitLocker dans Windows.",
 		"partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows":                                 "la partition %d de la sauvegarde était chiffrée avec BitLocker et n’est plus chiffrée après la restauration : réactivez BitLocker dans Windows",
+		"partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged":                                  "la partition %d de la sauvegarde contient %d KiB que le disque n’a pas pu lire lors de la sauvegarde (enregistrés comme des zéros) : les fichiers à ces endroits peuvent être endommagés",
+		"Note: partition %d could not be read completely when it was backed up (bad sectors): %s are restored as zeros, files there may be damaged.":                         "Remarque : la partition %d n’a pas pu être lue entièrement lors de la sauvegarde (secteurs défectueux) : %s sont restaurés comme des zéros, les fichiers à ces endroits peuvent être endommagés.",
 		"was encrypted with BitLocker: not encrypted after the restore":                                                                                                      "était chiffrée avec BitLocker : non chiffrée après la restauration",
 	},
 	"it": { // #nosec G101 -- interface texts; "password" and "key" in them are field labels
@@ -1301,6 +1324,8 @@ var translations = uilang.Catalog{
 		"Note: partition %d was encrypted with BitLocker when it was backed up and is not encrypted after the restore. Turn BitLocker on again in Windows afterwards.":       "Nota: la partizione %d era cifrata con BitLocker al momento del backup e dopo il ripristino non sarà cifrata. Riattiva poi BitLocker in Windows.",
 		"Note: partitions %s were encrypted with BitLocker when they were backed up and are not encrypted after the restore. Turn BitLocker on again in Windows afterwards.": "Nota: le partizioni %s erano cifrate con BitLocker al momento del backup e dopo il ripristino non saranno cifrate. Riattiva poi BitLocker in Windows.",
 		"partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows":                                 "la partizione %d del backup era cifrata con BitLocker e dopo il ripristino non è cifrata: riattiva BitLocker in Windows",
+		"partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged":                                  "la partizione %d del backup ha %d KiB che il disco non è riuscito a leggere durante il backup (salvati come zeri): i file in quei punti possono essere danneggiati",
+		"Note: partition %d could not be read completely when it was backed up (bad sectors): %s are restored as zeros, files there may be damaged.":                         "Nota: la partizione %d non è stata letta completamente durante il backup (settori danneggiati): %s vengono ripristinati come zeri, i file in quei punti possono essere danneggiati.",
 		"was encrypted with BitLocker: not encrypted after the restore":                                                                                                      "era cifrata con BitLocker: non cifrata dopo il ripristino",
 	},
 	"ja": { // #nosec G101 -- interface texts; "password" and "key" in them are field labels
@@ -1533,6 +1558,8 @@ var translations = uilang.Catalog{
 		"Note: partition %d was encrypted with BitLocker when it was backed up and is not encrypted after the restore. Turn BitLocker on again in Windows afterwards.":       "注意：パーティション %d はバックアップ時に BitLocker で暗号化されていましたが、復元後は暗号化されていません。復元後に Windows で BitLocker を再度有効にしてください。",
 		"Note: partitions %s were encrypted with BitLocker when they were backed up and are not encrypted after the restore. Turn BitLocker on again in Windows afterwards.": "注意：パーティション %s はバックアップ時に BitLocker で暗号化されていましたが、復元後は暗号化されていません。復元後に Windows で BitLocker を再度有効にしてください。",
 		"partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows":                                 "バックアップのパーティション %d は BitLocker で暗号化されていましたが、復元後は暗号化されていません: Windows で BitLocker を再度有効にしてください",
+		"partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged":                                  "バックアップのパーティション %d には、バックアップ時にディスクが読み取れなかった %d KiB があります (ゼロとして保存): その場所のファイルは破損している可能性があります",
+		"Note: partition %d could not be read completely when it was backed up (bad sectors): %s are restored as zeros, files there may be damaged.":                         "注意: パーティション %d はバックアップ時に完全には読み取れませんでした (不良セクター): %s はゼロとして復元され、その場所のファイルは破損している可能性があります。",
 		"was encrypted with BitLocker: not encrypted after the restore":                                                                                                      "BitLocker で暗号化されていました：復元後は暗号化されていません",
 	},
 	"nl": { // #nosec G101 -- interface texts; "password" and "key" in them are field labels
@@ -1765,6 +1792,8 @@ var translations = uilang.Catalog{
 		"Note: partition %d was encrypted with BitLocker when it was backed up and is not encrypted after the restore. Turn BitLocker on again in Windows afterwards.":       "Let op: partitie %d was bij de back-up met BitLocker versleuteld en is na het herstel niet meer versleuteld. Schakel BitLocker daarna in Windows weer in.",
 		"Note: partitions %s were encrypted with BitLocker when they were backed up and are not encrypted after the restore. Turn BitLocker on again in Windows afterwards.": "Let op: de partities %s waren bij de back-up met BitLocker versleuteld en zijn na het herstel niet meer versleuteld. Schakel BitLocker daarna in Windows weer in.",
 		"partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows":                                 "partitie %d van de back-up was met BitLocker versleuteld en is na het herstel niet meer versleuteld: schakel BitLocker in Windows weer in",
+		"partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged":                                  "partitie %d van de back-up bevat %d KiB die de schijf bij de back-up niet kon lezen (als nullen opgeslagen): bestanden op die plekken kunnen beschadigd zijn",
+		"Note: partition %d could not be read completely when it was backed up (bad sectors): %s are restored as zeros, files there may be damaged.":                         "Let op: partitie %d kon bij de back-up niet volledig worden gelezen (slechte sectoren): %s worden als nullen hersteld, bestanden op die plekken kunnen beschadigd zijn.",
 		"was encrypted with BitLocker: not encrypted after the restore":                                                                                                      "was met BitLocker versleuteld: na het herstel niet versleuteld",
 	},
 	"pl": { // #nosec G101 -- interface texts; "password" and "key" in them are field labels
@@ -1997,6 +2026,8 @@ var translations = uilang.Catalog{
 		"Note: partition %d was encrypted with BitLocker when it was backed up and is not encrypted after the restore. Turn BitLocker on again in Windows afterwards.":       "Uwaga: partycja %d była w chwili tworzenia kopii zaszyfrowana funkcją BitLocker i po przywróceniu nie będzie zaszyfrowana. Włącz potem ponownie funkcję BitLocker w systemie Windows.",
 		"Note: partitions %s were encrypted with BitLocker when they were backed up and are not encrypted after the restore. Turn BitLocker on again in Windows afterwards.": "Uwaga: partycje %s były w chwili tworzenia kopii zaszyfrowane funkcją BitLocker i po przywróceniu nie będą zaszyfrowane. Włącz potem ponownie funkcję BitLocker w systemie Windows.",
 		"partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows":                                 "partycja %d z kopii była zaszyfrowana funkcją BitLocker i po przywróceniu nie jest zaszyfrowana: włącz ponownie funkcję BitLocker w systemie Windows",
+		"partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged":                                  "partycja %d z kopii zawiera %d KiB, których dysk nie mógł odczytać podczas tworzenia kopii (zapisane jako zera): pliki w tych miejscach mogą być uszkodzone",
+		"Note: partition %d could not be read completely when it was backed up (bad sectors): %s are restored as zeros, files there may be damaged.":                         "Uwaga: partycji %d nie udało się w całości odczytać podczas tworzenia kopii (uszkodzone sektory): %s zostanie przywrócone jako zera, pliki w tych miejscach mogą być uszkodzone.",
 		"was encrypted with BitLocker: not encrypted after the restore":                                                                                                      "była zaszyfrowana funkcją BitLocker: po przywróceniu niezaszyfrowana",
 	},
 	"pt": { // #nosec G101 -- interface texts; "password" and "key" in them are field labels
@@ -2229,6 +2260,8 @@ var translations = uilang.Catalog{
 		"Note: partition %d was encrypted with BitLocker when it was backed up and is not encrypted after the restore. Turn BitLocker on again in Windows afterwards.":       "Observação: a partição %d estava criptografada com BitLocker no momento do backup e ficará sem criptografia após a restauração. Ative o BitLocker novamente no Windows depois.",
 		"Note: partitions %s were encrypted with BitLocker when they were backed up and are not encrypted after the restore. Turn BitLocker on again in Windows afterwards.": "Observação: as partições %s estavam criptografadas com BitLocker no momento do backup e ficarão sem criptografia após a restauração. Ative o BitLocker novamente no Windows depois.",
 		"partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows":                                 "a partição %d do backup estava criptografada com BitLocker e está sem criptografia após a restauração: ative o BitLocker novamente no Windows",
+		"partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged":                                  "a partição %d do backup tem %d KiB que o disco não conseguiu ler durante o backup (gravados como zeros): os arquivos nesses locais podem estar danificados",
+		"Note: partition %d could not be read completely when it was backed up (bad sectors): %s are restored as zeros, files there may be damaged.":                         "Observação: a partição %d não pôde ser lida por completo durante o backup (setores defeituosos): %s são restaurados como zeros, os arquivos nesses locais podem estar danificados.",
 		"was encrypted with BitLocker: not encrypted after the restore":                                                                                                      "estava criptografada com BitLocker: sem criptografia após a restauração",
 	},
 	"ru": { // #nosec G101 -- interface texts; "password" and "key" in them are field labels
@@ -2461,6 +2494,8 @@ var translations = uilang.Catalog{
 		"Note: partition %d was encrypted with BitLocker when it was backed up and is not encrypted after the restore. Turn BitLocker on again in Windows afterwards.":       "Примечание: раздел %d при резервном копировании был зашифрован BitLocker и после восстановления не будет зашифрован. Затем снова включите BitLocker в Windows.",
 		"Note: partitions %s were encrypted with BitLocker when they were backed up and are not encrypted after the restore. Turn BitLocker on again in Windows afterwards.": "Примечание: разделы %s при резервном копировании были зашифрованы BitLocker и после восстановления не будут зашифрованы. Затем снова включите BitLocker в Windows.",
 		"partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows":                                 "раздел %d резервной копии был зашифрован BitLocker и после восстановления не зашифрован: снова включите BitLocker в Windows",
+		"partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged":                                  "раздел %d резервной копии содержит %d KiB, которые диск не смог прочитать при резервном копировании (сохранены как нули): файлы в этих местах могут быть повреждены",
+		"Note: partition %d could not be read completely when it was backed up (bad sectors): %s are restored as zeros, files there may be damaged.":                         "Примечание: раздел %d не удалось полностью прочитать при резервном копировании (сбойные секторы): %s восстанавливаются нулями, файлы в этих местах могут быть повреждены.",
 		"was encrypted with BitLocker: not encrypted after the restore":                                                                                                      "был зашифрован BitLocker: после восстановления не зашифрован",
 	},
 	"sr": { // #nosec G101 -- interface texts; "password" and "key" in them are field labels
@@ -2693,6 +2728,8 @@ var translations = uilang.Catalog{
 		"Note: partition %d was encrypted with BitLocker when it was backed up and is not encrypted after the restore. Turn BitLocker on again in Windows afterwards.":       "Napomena: particija %d je pri bekapu bila šifrovana BitLocker-om i posle vraćanja neće biti šifrovana. Posle toga ponovo uključite BitLocker u Windows-u.",
 		"Note: partitions %s were encrypted with BitLocker when they were backed up and are not encrypted after the restore. Turn BitLocker on again in Windows afterwards.": "Napomena: particije %s su pri bekapu bile šifrovane BitLocker-om i posle vraćanja neće biti šifrovane. Posle toga ponovo uključite BitLocker u Windows-u.",
 		"partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows":                                 "particija %d iz bekapa je bila šifrovana BitLocker-om i posle vraćanja nije šifrovana: ponovo uključite BitLocker u Windows-u",
+		"partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged":                                  "particija %d iz bekapa ima %d KiB koje disk nije mogao da pročita pri bekapu (sačuvano kao nule): fajlovi na tim mestima mogu biti oštećeni",
+		"Note: partition %d could not be read completely when it was backed up (bad sectors): %s are restored as zeros, files there may be damaged.":                         "Napomena: particija %d nije mogla cela da se pročita pri bekapu (loši sektori): %s se vraća kao nule, fajlovi na tim mestima mogu biti oštećeni.",
 		"was encrypted with BitLocker: not encrypted after the restore":                                                                                                      "bila je šifrovana BitLocker-om: posle vraćanja nije šifrovana",
 	},
 	"tr": { // #nosec G101 -- interface texts; "password" and "key" in them are field labels
@@ -2925,6 +2962,8 @@ var translations = uilang.Catalog{
 		"Note: partition %d was encrypted with BitLocker when it was backed up and is not encrypted after the restore. Turn BitLocker on again in Windows afterwards.":       "Not: %d numaralı bölüm yedeklendiğinde BitLocker ile şifreliydi ve geri yüklemeden sonra şifresiz olacak. Ardından BitLocker'ı Windows'ta yeniden açın.",
 		"Note: partitions %s were encrypted with BitLocker when they were backed up and are not encrypted after the restore. Turn BitLocker on again in Windows afterwards.": "Not: %s numaralı bölümler yedeklendiğinde BitLocker ile şifreliydi ve geri yüklemeden sonra şifresiz olacak. Ardından BitLocker'ı Windows'ta yeniden açın.",
 		"partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows":                                 "yedekteki %d numaralı bölüm BitLocker ile şifreliydi ve geri yüklemeden sonra şifresiz: BitLocker'ı Windows'ta yeniden açın",
+		"partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged":                                  "yedekteki %d numaralı bölümde, yedekleme sırasında diskin okuyamadığı %d KiB var (sıfır olarak kaydedildi): bu yerlerdeki dosyalar bozuk olabilir",
+		"Note: partition %d could not be read completely when it was backed up (bad sectors): %s are restored as zeros, files there may be damaged.":                         "Not: %d numaralı bölüm yedeklenirken tamamen okunamadı (bozuk sektörler): %s sıfır olarak geri yüklenir, bu yerlerdeki dosyalar bozuk olabilir.",
 		"was encrypted with BitLocker: not encrypted after the restore":                                                                                                      "BitLocker ile şifreliydi: geri yüklemeden sonra şifresiz",
 	},
 	"zh": { // #nosec G101 -- interface texts; "password" and "key" in them are field labels
@@ -3157,6 +3196,8 @@ var translations = uilang.Catalog{
 		"Note: partition %d was encrypted with BitLocker when it was backed up and is not encrypted after the restore. Turn BitLocker on again in Windows afterwards.":       "注意：分区 %d 在备份时已使用 BitLocker 加密，还原后将处于未加密状态。还原后请在 Windows 中重新启用 BitLocker。",
 		"Note: partitions %s were encrypted with BitLocker when they were backed up and are not encrypted after the restore. Turn BitLocker on again in Windows afterwards.": "注意：分区 %s 在备份时已使用 BitLocker 加密，还原后将处于未加密状态。还原后请在 Windows 中重新启用 BitLocker。",
 		"partition %d of the backup was encrypted with BitLocker and is not encrypted after the restore: turn BitLocker on again in Windows":                                 "备份中的分区 %d 曾使用 BitLocker 加密，还原后未加密：请在 Windows 中重新启用 BitLocker",
+		"partition %d of the backup has %d KiB the disk could not read when it was backed up (stored as zeros): files there may be damaged":                                  "备份中的分区 %d 有 %d KiB 在备份时磁盘无法读取（已存为零）：这些位置的文件可能已损坏",
+		"Note: partition %d could not be read completely when it was backed up (bad sectors): %s are restored as zeros, files there may be damaged.":                         "注意：分区 %d 在备份时未能完整读取（坏扇区）：%s 将以零还原，这些位置的文件可能已损坏。",
 		"was encrypted with BitLocker: not encrypted after the restore":                                                                                                      "曾使用 BitLocker 加密：还原后未加密",
 	},
 }

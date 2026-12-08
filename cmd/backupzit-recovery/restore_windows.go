@@ -1369,6 +1369,9 @@ func (w *wizard) checkOptions() error {
 		if note := bitLockerNoteText(j.BitLocker()); note != "" {
 			b.WriteString("\r\n" + note + "\r\n")
 		}
+		if note := unreadableNoteText(j.Unreadable()); note != "" {
+			b.WriteString("\r\n" + note + "\r\n")
+		}
 	}
 	_ = w.summary.SetText(b.String())
 	_ = w.confirm.SetText("")

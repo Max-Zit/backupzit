@@ -290,6 +290,30 @@ func TestWarningText(t *testing.T) {
 	}
 }
 
+// #141: the warning after and the note before restoring a partition the
+// disk could not read completely are in the program's language.
+func TestUnreadableTexts(t *testing.T) {
+	w := fmt.Sprintf(recovery.WarnUnreadable, 3, 12)
+	parts := []*repo.PartitionImage{{Number: 3, UnreadableBytes: 12 << 10}, {Number: 4, UnreadableBytes: 3 << 20}}
+	withLang(t, "en")
+	if got := warningText(w); got != w {
+		t.Errorf("en: %q became %q", w, got)
+	}
+	for _, l := range uilang.Languages {
+		withLang(t, l)
+		if got := warningText(w); (l != "en" && got == w) || !strings.Contains(got, "3") || !strings.Contains(got, "12 KiB") {
+			t.Errorf("%s: warning: %q", l, got)
+		}
+		note := unreadableNoteText(parts)
+		if !strings.Contains(note, "3") || !strings.Contains(note, "4") || !strings.Contains(note, "\r\n") || !strings.Contains(note, "MiB") {
+			t.Errorf("%s: note: %q", l, note)
+		}
+		if unreadableNoteText(nil) != "" {
+			t.Errorf("%s: note without damaged partitions", l)
+		}
+	}
+}
+
 // #61 finding 2: the warning before a restore next to the backed up disk
 // names that disk and the option and the button it refers to, as the
 // program calls them in each language.

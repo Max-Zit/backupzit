@@ -471,7 +471,7 @@ func TestImageJobs(t *testing.T) {
 	}
 	details := `{"number":0,"model":"Msft Virtual Disk","size":68719476736,"sector_size":512,"style":"gpt","head":"` + strings.Repeat("ab", 32) + `",
 	  "partitions":[{"number":1,"offset":1048576,"length":209715200,"included":false},
-	                {"number":3,"offset":227540992,"length":67554508800,"mount_points":["C:\\"],"file_system":"NTFS","included":true,"method":"used-blocks","source":"vss","stored_bytes":25000000000}]}`
+	                {"number":3,"offset":227540992,"length":67554508800,"mount_points":["C:\\"],"file_system":"NTFS","included":true,"method":"used-blocks","source":"vss","stored_bytes":25000000000,"unreadable_bytes":8192,"unreadable_count":1,"unreadable_ranges":[{"offset":4096,"length":8192}]}]}`
 	if err := e.store.FinishRun(ctx, a.ID, runID, api.RunResult{Status: api.StatusSuccess, SnapshotID: strings.Repeat("cd", 32),
 		Stats: json.RawMessage(`{"bytes_read":25000000000}`), Details: json.RawMessage(details)}); err != nil {
 		t.Fatal(err)
@@ -530,6 +530,12 @@ func TestImageJobs(t *testing.T) {
 	if p := body(fmt.Sprintf("/runs/%d", runID)); !strings.Contains(p, "Image backup #") || !strings.Contains(p, "VSS snapshot, used blocks") ||
 		!strings.Contains(p, "layout only") || !strings.Contains(p, "Restore this image to a disk") {
 		t.Error("image run page lacks layout or restore form")
+	}
+	// A partition the disk could not read completely (#141) is marked on
+	// the run page and warned about before a restore and in the file list.
+	if p := body(fmt.Sprintf("/runs/%d", runID)); !strings.Contains(p, "8.0 KiB unreadable") || !strings.Contains(p, "The disk could not read 8.0 KiB of this disk") ||
+		!strings.Contains(p, "Disk 0 of this backup has 8.0 KiB the disk could not read") {
+		t.Error("image run page does not warn about unreadable places")
 	}
 }
 

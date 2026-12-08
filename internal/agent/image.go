@@ -113,6 +113,7 @@ func (a *Agent) imageRestore(ctx context.Context, run api.Run) api.RunResult {
 	}
 	res := api.RunResult{Status: api.StatusSuccess, Stats: stats, Message: msg}
 	warnBitLockerOff(&res, sn, run.ImageIndex)
+	warnUnreadable(&res, sn, run.ImageIndex)
 	if run.NewHardware && !run.KeepOffline {
 		dirs := imaging.RecoveryDriverDirs()
 		for _, d := range strings.Split(run.DriverPath, ";") {
@@ -155,6 +156,19 @@ func warnBitLockerOff(res *api.RunResult, sn *repo.Snapshot, idx int) {
 	}
 }
 
+// warnUnreadable adds a warning for each partition of image idx that the
+// disk could not read completely when it was backed up: the restored
+// partition holds zeros there (#141).
+func warnUnreadable(res *api.RunResult, sn *repo.Snapshot, idx int) {
+	if idx < 0 || idx >= len(sn.Images) {
+		return
+	}
+	for _, w := range recovery.UnreadableWarnings(&sn.Images[idx], nil) {
+		res.Status = api.StatusWarning
+		res.Errors = append(res.Errors, w)
+	}
+}
+
 func (a *Agent) imageFileRestore(ctx context.Context, run api.Run) api.RunResult {
 	r, closeRepo, err := a.openRepo(ctx, run.Repository, false)
 	if err != nil {
@@ -185,7 +199,11 @@ func (a *Agent) imageFileRestore(ctx context.Context, run api.Run) api.RunResult
 	stats, _ := json.Marshal(st)
 	res := api.RunResult{Status: api.StatusSuccess, Stats: stats, Errors: st.Errors,
 		Message: fmt.Sprintf("Restored %s and %s from the image", count(int(st.Files), "file", "files"), count(int(st.Dirs), "folder", "folders"))} // #nosec G115 -- counts and sizes for display, not negative
-	if len(st.Errors) > 0 {
+	if p.UnreadableBytes > 0 {
+		// Files in the places the disk could not read hold zeros (#141).
+		res.Errors = append(res.Errors, fmt.Sprintf(recovery.WarnUnreadable, p.Number, recovery.UnreadableKiB(p)))
+	}
+	if len(res.Errors) > 0 {
 		res.Status = api.StatusWarning
 	}
 	return res

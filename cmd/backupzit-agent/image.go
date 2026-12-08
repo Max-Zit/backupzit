@@ -125,6 +125,9 @@ func printImage(img repo.DiskImage) {
 		state := "layout only"
 		if p.Included {
 			state = fmt.Sprintf("%s, %s, %s stored", p.Source, p.Method, humanBytes(p.StoredBytes))
+			if p.UnreadableBytes > 0 {
+				state += fmt.Sprintf(", %s UNREADABLE (bad sectors, stored as zeros)", humanBytes(p.UnreadableBytes))
+			}
 		}
 		label := strings.Join(p.MountPoints, " ")
 		if p.Label != "" {
@@ -303,6 +306,9 @@ func openImageVolume(ctx context.Context, r *repo.Repository, ref string, disk, 
 	for i := range sn.Images[idx].Partitions {
 		p := &sn.Images[idx].Partitions[i]
 		if p.Number == part {
+			if p.UnreadableBytes > 0 {
+				fmt.Fprintf(os.Stderr, "warning: partition %d has %s the disk could not read when it was backed up (stored as zeros): files there may be damaged\n", p.Number, humanBytes(p.UnreadableBytes))
+			}
 			v, err := imaging.OpenVolume(ctx, r, p)
 			return sn, p, v, err
 		}

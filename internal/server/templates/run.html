@@ -151,6 +151,7 @@
   {{range .Data.Image}}{{$img := .}}
   <div class="panel">
     <h2>{{T "Disk"}} {{.Number}} — {{.Model}}, {{bytes .Size}}, {{upper .Style}}</h2>
+    {{with .UnreadableBytes}}<div class="flash err">{{template "icon" "warn"}}<span>{{T "The disk could not read %v of this disk when it was backed up (bad sectors). Those places are stored as zeros, so files there are damaged in this backup. Check the disk; an older backup may still hold those files intact." (bytes .)}}</span></div>{{end}}
     <div class="table-wrap"><table>
       <tr><th>#</th><th>{{T "Size"}}</th><th>{{T "Volume"}}</th><th>{{T "File system"}}</th><th>{{T "Imaged"}}</th><th>{{T "Stored"}}</th><th></th></tr>
       {{range .Partitions}}
@@ -160,7 +161,7 @@
         <td>{{join .MountPoints " "}}{{if .Label}} “{{.Label}}”{{end}} <span class="muted">{{partkind .GPTType .MBRType}}</span></td>
         <td>{{.FileSystem}}</td>
         <td>{{if .Included}}{{if eq .Source "vss"}}{{T "VSS snapshot"}}{{else}}{{T "live"}}{{end}}, {{if eq .Method "used-blocks"}}{{T "used blocks"}}{{else if eq .Method "changed-blocks"}}{{T "changed blocks"}}{{else}}{{T "all blocks"}}{{end}}{{else}}<span class="muted">{{T "layout only"}}</span>{{end}}</td>
-        <td>{{if .Included}}{{bytes .StoredBytes}}{{end}}</td>
+        <td>{{if .Included}}{{bytes .StoredBytes}}{{with .UnreadableBytes}} <span class="badge warning"><i></i>{{T "%v unreadable" (bytes .)}}</span>{{end}}{{end}}</td>
         <td>{{if and .Included (eq .FileSystem "NTFS") $.Data.Run.SnapshotID (not $.Data.Run.Expired) ($.Me.Can "restore")}}<a href="/runs/{{$.Data.Run.ID}}/browse?part={{partref $img.Index .Number}}">{{T "Browse files"}}</a>{{end}}</td>
       </tr>
       {{end}}

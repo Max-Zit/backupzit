@@ -3,6 +3,7 @@
 <h1>{{T "Files in image #"}}{{.ID}}</h1>
 <p class="muted">{{.Hostname}} · {{ts .FinishedAt}} {{T "· partition"}} {{$.Data.PartLabel}}{{with $.Data.Partition}} — {{join .MountPoints " "}}{{if .Label}} “{{.Label}}”{{end}} {{.FileSystem}}{{end}} · <a href="/runs/{{.ID}}">{{T "back to the backup"}}</a></p>
 {{end}}
+{{with .Data.Partition}}{{with .UnreadableBytes}}<div class="flash err">{{template "icon" "warn"}}<span>{{T "This partition has %v the disk could not read when it was backed up (bad sectors), stored as zeros: files there may be damaged." (bytes .)}}</span></div>{{end}}{{end}}
 
 <form method="post" action="/runs/{{.Data.Run.ID}}/files-restore" class="stack" id="imgfiles">
 <input type="hidden" name="part" value="{{.Data.Part}}">

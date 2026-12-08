@@ -40,3 +40,28 @@ func TestImageRestoreWarnsBitLockerOff(t *testing.T) {
 		}
 	}
 }
+
+// An image restore started from the console warns for each restored
+// partition the disk could not read completely when it was backed up
+// (#141); an image read completely restores as before.
+func TestImageRestoreWarnsUnreadable(t *testing.T) {
+	sn := &repo.Snapshot{Images: []repo.DiskImage{
+		{Partitions: []repo.PartitionImage{
+			{Number: 1, Included: true},
+			{Number: 2, Included: true, UnreadableBytes: 8192, UnreadableCount: 2},
+		}},
+		{Partitions: []repo.PartitionImage{{Number: 1, Included: true}}},
+	}}
+	res := api.RunResult{Status: api.StatusSuccess}
+	warnUnreadable(&res, sn, 0)
+	if want := []string{fmt.Sprintf(recovery.WarnUnreadable, 2, 8)}; res.Status != api.StatusWarning || !slices.Equal(res.Errors, want) {
+		t.Errorf("damaged partition: %s %q, want warning %q", res.Status, res.Errors, want)
+	}
+	for _, idx := range []int{1, -1, 2} {
+		res := api.RunResult{Status: api.StatusSuccess}
+		warnUnreadable(&res, sn, idx)
+		if res.Status != api.StatusSuccess || len(res.Errors) != 0 {
+			t.Errorf("image %d: %s %q, want success without warnings", idx, res.Status, res.Errors)
+		}
+	}
+}

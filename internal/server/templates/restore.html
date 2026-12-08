@@ -86,7 +86,7 @@
     {{if $d.Image}}<div class="table-wrap"><table>
       <tr><th>#</th><th>{{T "Size"}}</th><th>{{T "Volume"}}</th><th>{{T "File system"}}</th><th></th></tr>
       {{range $img := $d.Image}}{{range .Partitions}}{{if and .Included (eq .FileSystem "NTFS")}}
-      <tr><td>{{if gt (len $d.Image) 1}}{{T "Disk"}} {{$img.Number}} · {{end}}{{.Number}}</td><td>{{bytes .Length}}</td><td>{{join .MountPoints " "}}{{if .Label}} “{{.Label}}”{{end}}</td><td>{{.FileSystem}}</td>
+      <tr><td>{{if gt (len $d.Image) 1}}{{T "Disk"}} {{$img.Number}} · {{end}}{{.Number}}</td><td>{{bytes .Length}}</td><td>{{join .MountPoints " "}}{{if .Label}} “{{.Label}}”{{end}}{{with .UnreadableBytes}} <span class="badge warning"><i></i>{{T "%v unreadable" (bytes .)}}</span>{{end}}</td><td>{{.FileSystem}}</td>
         <td><a href="/runs/{{$d.Run.ID}}/browse?part={{partref $img.Index .Number}}" class="btn secondary-link">{{T "Browse files"}}{{template "icon" "chevr"}}</a></td></tr>
       {{end}}{{end}}{{end}}
     </table></div>{{end}}
