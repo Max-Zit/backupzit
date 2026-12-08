@@ -18,6 +18,9 @@ type CloneOptions struct {
 	// Identity, when set, is the target disk the clone was confirmed for:
 	// a disk with the same number that is another one is refused.
 	Identity *DiskIdentity
+	// SourceID, when set, is the source disk the clone was planned for: a
+	// disk with the same number that is another one is refused.
+	SourceID *DiskIdentity
 	// Partitions limits the clone to these partition numbers of the
 	// source; the others are created empty. Layout is not used then.
 	Partitions []int

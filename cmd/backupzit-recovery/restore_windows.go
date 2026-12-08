@@ -1249,7 +1249,8 @@ func (w *wizard) job() recovery.Job {
 func (w *wizard) cloneJob() recovery.CloneJob {
 	td := w.target()
 	id := td.Identity()
-	j := recovery.CloneJob{SourceDisk: w.clone.Disk.Number, TargetDisk: td.Number, TargetID: &id, Protect: w.protectPaths,
+	srcID := w.clone.Disk.Identity() // as read when the wizard opened (R1-10)
+	j := recovery.CloneJob{SourceDisk: w.clone.Disk.Number, TargetDisk: td.Number, TargetID: &id, SourceID: &srcID, Protect: w.protectPaths,
 		NewHardware: w.newHW.Checked(), KeepOffline: w.keepOff.Checked()}
 	if w.delta.Checked() {
 		j.Delta = imaging.DeltaAuto

@@ -61,7 +61,8 @@ func cmdDiskClone(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	job := recovery.CloneJob{SourceDisk: *src, TargetDisk: *target, KeepOffline: *keepOffline, Delta: dm,
+	srcID := cs.Disk.Identity() // the disk the layout was planned from (R1-10)
+	job := recovery.CloneJob{SourceDisk: *src, TargetDisk: *target, SourceID: &srcID, KeepOffline: *keepOffline, Delta: dm,
 		Protect: recovery.BootMediumPaths()}
 	if *fit || *resize != "" || *style != "" {
 		var size uint64

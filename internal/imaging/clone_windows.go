@@ -271,6 +271,11 @@ func Clone(ctx context.Context, opts CloneOptions) (*RestoreStats, error) {
 	if src.Number == target.Number {
 		return nil, fmt.Errorf("disk %d cannot be cloned onto itself", src.Number)
 	}
+	if opts.SourceID != nil {
+		if err := opts.SourceID.Matches(*src); err != nil {
+			return nil, fmt.Errorf("source disk %d is not the disk chosen for the clone: %w", src.Number, err)
+		}
+	}
 	if src.Style != StyleGPT && src.Style != StyleMBR {
 		return nil, fmt.Errorf("source disk %d has no partition table", src.Number)
 	}
