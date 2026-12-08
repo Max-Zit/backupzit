@@ -741,7 +741,7 @@ func (s *Server) ui(perm Perm, h func(w http.ResponseWriter, r *http.Request, us
 		// Pages of a signed-in user stay out of browser and proxy caches.
 		w.Header().Set("Cache-Control", "no-store")
 		r = r.WithContext(context.WithValue(r.Context(), userCtxKey, &u))
-		if !u.TwoFactor && s.sessionSettings(r.Context()).mustUse2FA(&u) && !twoFactorExempt(r.URL.Path) && r.URL.Path != "/logout" && !strings.HasPrefix(r.URL.Path, "/docs") {
+		if !u.TwoFactor && s.sessionSettings(r.Context()).mustUse2FA(&u) && !strings.HasPrefix(r.URL.Path, "/account") && r.URL.Path != "/logout" && !strings.HasPrefix(r.URL.Path, "/docs") {
 			redirectErr(w, r, "/account/2fa", errors.New("set up two-factor authentication to continue — it is required for your account"))
 			return
 		}
@@ -1692,11 +1692,4 @@ func Shutdown(srv *http.Server) {
 // kindTitleEN names a run kind for people (English).
 func kindTitleEN(k string) string {
 	return map[string]string{"backup": "Backup", "restore": "Restore", "image-backup": "Image backup", "image-restore": "Image restore", "image-file-restore": "File restore from image", "copy": "Backup copy", "verify": "Restore test", "vm-backup": "VM backup", "vm-restore": "VM restore", "agent-update": "Agent update", "agent-log": "Agent log", "agent-uninstall": "Agent uninstall", "repo-check": "Data check", "repo-repair": "Data repair", "repo-scan": "Find backups", "target-test": "Connection test", "system-backup": "System backup", "system-restore": "System restore", "vm-file-restore": "File restore from VM", "vm-instant": "Instant VM recovery", "vm-instant-finish": "Instant recovery finish", "vm-instant-discard": "Instant recovery discard", "vm-replica": "Replication", "vm-replica-start": "Replica start", "sql-backup": "Database backup", "sql-log": "Database log backup", "sql-restore": "Database restore", "leftover-cleanup": "Leftover clean-up"}[k]
-}
-
-// twoFactorExempt: the pages a user without two-factor authentication may
-// still open when it is required: the set-up itself, the password and the
-// language. Creating API tokens (under /account/tokens) is not among them.
-func twoFactorExempt(p string) bool {
-	return p == "/account" || p == "/account/2fa" || strings.HasPrefix(p, "/account/2fa/") || p == "/account/password" || p == "/account/language"
 }
