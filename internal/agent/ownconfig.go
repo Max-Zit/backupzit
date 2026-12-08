@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/max-zit/backupzit/internal/fsutil"
 )
 
 // ownConfigExcludes are the exclusion patterns that leave the agent's own
@@ -21,6 +23,7 @@ func (a *Agent) ownConfigExcludes() []string {
 	if abs, err := filepath.Abs(cfg); err == nil {
 		cfg = abs // the archiver matches absolute paths
 	}
+	cfg = fsutil.LongPath(cfg) // the sources carry long names too (longPaths)
 	return configExcludes(cfg, runtime.GOOS)
 }
 

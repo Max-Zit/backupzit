@@ -629,10 +629,7 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 		}
 	}
 	if backupKind(run.Kind) && (res.Status == api.StatusSuccess || res.Status == api.StatusWarning) {
-		if w := localTargetWarning(run.Repository.URL); w != "" {
-			res.Status = api.StatusWarning
-			res.Message = strings.TrimSpace(res.Message + " " + w)
-		}
+		noteLocalTarget(&res, run.Repository.URL)
 	}
 	// The agent's own context ends when the service stops (shutdown,
 	// reboot, update): say so instead of a bare "context canceled".
@@ -847,6 +844,7 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 	// {users} and wildcards become the folders that exist now, so new users
 	// and new folders are included without editing the job.
 	paths, unmatched := fsutil.ExpandSources(run.Paths)
+	paths = longPaths(paths)
 	note := ""
 	if len(unmatched) > 0 {
 		note = "Nothing matched " + strings.Join(unmatched, ", ") + "."
@@ -863,6 +861,24 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 		res.Status = api.StatusWarning
 	}
 	return res
+}
+
+// longPaths writes the sources with their long names on Windows
+// (C:\PROGRA~3\backupzit → C:\ProgramData\backupzit), so that the backup
+// records the real names and its own configuration is left out by name
+// (X2) also when a job names it by 8.3 short names. A source named twice
+// that way is backed up once.
+func longPaths(paths []string) []string {
+	out := make([]string, 0, len(paths))
+	seen := map[string]bool{}
+	for _, p := range paths {
+		p = fsutil.LongPath(p)
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // unmatchedWarns tells whether sources that matched nothing make the run a

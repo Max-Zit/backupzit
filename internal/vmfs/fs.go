@@ -293,27 +293,42 @@ func RealPath(fsys FS, p string) (s string, err error) {
 type AgentConfigCheck struct {
 	fsys       FS
 	base, real string
+	match      func(string) bool // nil: fsutil.IsAgentConfigVolumePath
 }
 
 // NewAgentConfigCheck prepares the check for the selected path sel.
 func NewAgentConfigCheck(fsys FS, sel string) AgentConfigCheck {
-	c := AgentConfigCheck{fsys: fsys, base: Clean(sel)}
+	return NewPathCheck(fsys, sel, nil)
+}
+
+// NewPathCheck is NewAgentConfigCheck for other files that are not handed
+// out to everyone: match tells whether a path in the volume is one.
+func NewPathCheck(fsys FS, sel string, match func(string) bool) AgentConfigCheck {
+	c := AgentConfigCheck{fsys: fsys, base: Clean(sel), match: match}
 	if rp, err := RealPath(fsys, sel); err == nil {
 		c.real = rp
 	}
 	return c
 }
 
+// is tells whether p is one of the files checked for.
+func (c AgentConfigCheck) is(p string) bool {
+	if c.match == nil {
+		return fsutil.IsAgentConfigVolumePath(p)
+	}
+	return c.match(p)
+}
+
 // Selected tells whether the selected path is (or is a link to) a
 // configuration file of an agent.
 func (c AgentConfigCheck) Selected() bool {
-	return fsutil.IsAgentConfigVolumePath(c.base) || c.real != "" && fsutil.IsAgentConfigVolumePath(c.real)
+	return c.is(c.base) || c.real != "" && c.is(c.real)
 }
 
 // Entry tells whether e, the selected path or an entry listed below it, is
 // (or is a link to) a configuration file of an agent.
 func (c AgentConfigCheck) Entry(e Entry) bool {
-	if fsutil.IsAgentConfigVolumePath(e.Path) {
+	if c.is(e.Path) {
 		return true
 	}
 	p := e.Path
@@ -323,13 +338,13 @@ func (c AgentConfigCheck) Entry(e Entry) bool {
 		} else if rest, ok := strings.CutPrefix(p, strings.TrimSuffix(c.base, "/")+"/"); ok {
 			p = path.Join(c.real, rest)
 		}
-		if fsutil.IsAgentConfigVolumePath(p) {
+		if c.is(p) {
 			return true
 		}
 	}
 	if e.symlink {
 		rp, err := RealPath(c.fsys, p)
-		return err == nil && fsutil.IsAgentConfigVolumePath(rp)
+		return err == nil && c.is(rp)
 	}
 	return false
 }

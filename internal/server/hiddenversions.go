@@ -101,7 +101,10 @@ type hiddenSummary struct {
 	Skipped  int
 	Failed   int
 	Errors   []string // per repository: location: error
-	Notes    []string // per repository skipped on purpose: location: why
+	// LockReason is the storage's answer for the first version it
+	// refused to delete because of a lock (in Locked).
+	LockReason string
+	Notes      []string // per repository skipped on purpose: location: why
 }
 
 // Size and FreedSize are the sizes for people.
@@ -118,6 +121,9 @@ func (h *hiddenSummary) add(st backend.HiddenStats) {
 	h.Locked += st.Locked
 	h.Skipped += st.Skipped
 	h.Failed += st.Failed
+	if h.LockReason == "" && st.LockErr != nil {
+		h.LockReason = st.LockErr.Error()
+	}
 }
 
 // hiddenPreviewTimeout bounds counting on the page.
@@ -327,8 +333,8 @@ func (s *Server) freeHidden(ctx context.Context, t Target) string {
 		if st.Removed > 0 {
 			sum.Repos++
 		}
-		if err == nil {
-			err = st.Err
+		if err == nil && st.Err != st.LockErr {
+			err = st.Err // a lock refusal is named with the kept versions
 		}
 		if err != nil {
 			sum.Errors = append(sum.Errors, u+": "+err.Error())
@@ -337,9 +343,12 @@ func (s *Server) freeHidden(ctx context.Context, t Target) string {
 	detail := fmt.Sprintf("freed %d old versions and delete markers (%s) in %d repositories", sum.Removed, sum.FreedSize(), sum.Repos)
 	if sum.Locked > 0 {
 		detail += fmt.Sprintf("; %d versions kept: an Object Lock retention or legal hold protects them", sum.Locked)
+		if sum.LockReason != "" {
+			detail += " (the storage answered: " + sum.LockReason + ")"
+		}
 	}
 	if sum.Skipped > 0 {
-		detail += fmt.Sprintf("; %d files left alone (in use again or not readable)", sum.Skipped)
+		detail += fmt.Sprintf("; %d files left alone (in use again, or the storage did not answer)", sum.Skipped)
 	}
 	if sum.Failed > 0 {
 		detail += fmt.Sprintf("; %d deletes refused by the storage", sum.Failed)

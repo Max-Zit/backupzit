@@ -54,6 +54,9 @@ func (s *Server) registerAPIRestore(mux *http.ServeMux) {
 				paths = append(paths, p)
 			}
 		}
+		if err := s.checkConsoleConfigRestore(r, b, paths); err != nil {
+			return nil, apiErr(http.StatusForbidden, "%s", err.Error())
+		}
 		rid, err := s.store.QueueRestore(r.Context(), id, req.AgentID, req.Target, paths, req.Verify)
 		if err != nil {
 			if errors.Is(err, ErrNotFound) {
