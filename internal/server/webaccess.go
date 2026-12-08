@@ -163,9 +163,14 @@ func (s *Server) onMainPort(r *http.Request) bool {
 }
 
 // ResetWebAccess lets everyone use the web console again on every port
-// (the appliance's setup menu, for a lock-out).
+// (the appliance's setup menu, for a lock-out). The HSTS switch is not an
+// access limit and is kept.
 func (s *Store) ResetWebAccess(ctx context.Context) error {
-	return s.SetSetting(ctx, settingWebAccess, WebAccess{})
+	var old WebAccess
+	if err := s.GetSetting(ctx, settingWebAccess, &old); err != nil {
+		old = WebAccess{}
+	}
+	return s.SetSetting(ctx, settingWebAccess, WebAccess{NoHSTS: old.NoHSTS})
 }
 
 // noteUnsetProxy remembers a request from this machine that names another
