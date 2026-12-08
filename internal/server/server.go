@@ -645,6 +645,9 @@ const (
 	maxLoginBody  = 64 << 10
 	maxFormBody   = 8 << 20
 	maxUploadBody = 4 << 30
+	// A signed SAML response lists the user's groups: with hundreds of
+	// groups (Entra ID, AD FS) it is several hundred KiB of base64.
+	maxSAMLBody = 1 << 20
 )
 
 // bodyLimit is the largest body a request may carry; 0 for requests without
@@ -660,7 +663,9 @@ func bodyLimit(r *http.Request) int64 {
 		return 0
 	case p == "/settings/updates/upload":
 		return maxUploadBody
-	case p == "/login" || p == "/login/2fa" || p == "/lang" || p == "/login/sso/acs":
+	case p == "/login/sso/acs":
+		return maxSAMLBody
+	case p == "/login" || p == "/login/2fa" || p == "/lang":
 		return maxLoginBody
 	}
 	return maxFormBody
