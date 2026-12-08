@@ -606,6 +606,7 @@
   "Data": "Данные",
   "Data check": "Проверка данных",
   "Data packs checked: %d / %d": "Проверено пакетов данных: %d / %d",
+  "%d data packs per minute": "%d пакетов данных в минуту",
   "Data read: %s": "Прочитано данных: %s",
   "Data repair": "Исправление данных",
   "Database": "База данных",

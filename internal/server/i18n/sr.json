@@ -606,6 +606,7 @@
   "Data": "Podaci",
   "Data check": "Provera podataka",
   "Data packs checked: %d / %d": "Provereni paketi podataka: %d / %d",
+  "%d data packs per minute": "%d paketa podataka u minuti",
   "Data read: %s": "Pročitano podataka: %s",
   "Data repair": "Popravka podataka",
   "Database": "Baza",

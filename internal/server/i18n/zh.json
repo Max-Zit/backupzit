@@ -606,6 +606,7 @@
   "Data": "数据",
   "Data check": "数据检查",
   "Data packs checked: %d / %d": "已检查的数据包：%d / %d",
+  "%d data packs per minute": "每分钟 %d 个数据包",
   "Data read: %s": "读取的数据：%s",
   "Data repair": "数据修复",
   "Database": "数据库",

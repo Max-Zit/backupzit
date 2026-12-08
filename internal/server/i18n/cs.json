@@ -606,6 +606,7 @@
   "Data": "Data",
   "Data check": "Kontrola dat",
   "Data packs checked: %d / %d": "Zkontrolované datové balíky: %d / %d",
+  "%d data packs per minute": "%d datových balíčků za minutu",
   "Data read: %s": "Přečtená data: %s",
   "Data repair": "Oprava dat",
   "Database": "Databáze",

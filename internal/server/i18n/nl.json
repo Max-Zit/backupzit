@@ -606,6 +606,7 @@
   "Data": "Gegevens",
   "Data check": "Gegevenscontrole",
   "Data packs checked: %d / %d": "Gecontroleerde gegevenspakketten: %d / %d",
+  "%d data packs per minute": "%d datapakketten per minuut",
   "Data read: %s": "Gelezen gegevens: %s",
   "Data repair": "Gegevensherstel",
   "Database": "Database",

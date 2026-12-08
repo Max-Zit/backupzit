@@ -606,6 +606,7 @@
   "Data": "データ",
   "Data check": "データ確認",
   "Data packs checked: %d / %d": "確認したデータパック: %d / %d",
+  "%d data packs per minute": "毎分 %d データパック",
   "Data read: %s": "読み取ったデータ: %s",
   "Data repair": "データ修復",
   "Database": "データベース",

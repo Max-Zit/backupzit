@@ -606,6 +606,7 @@
   "Data": "Dane",
   "Data check": "Sprawdzenie danych",
   "Data packs checked: %d / %d": "Sprawdzone pakiety danych: %d / %d",
+  "%d data packs per minute": "%d pakietów danych na minutę",
   "Data read: %s": "Odczytane dane: %s",
   "Data repair": "Naprawa danych",
   "Database": "Baza danych",
