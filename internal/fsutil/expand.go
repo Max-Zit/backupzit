@@ -160,7 +160,7 @@ func glob(pattern string) []string {
 		if goos == "windows" {
 			matches = globFold(pattern)
 		} else {
-			matches, _ = filepath.Glob(pattern)
+			matches, _ = filepath.Glob(literalBrackets(pattern))
 		}
 	} else if _, err := os.Lstat(pattern); err == nil {
 		matches = []string{pattern}
@@ -173,6 +173,14 @@ func glob(pattern string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// literalBrackets makes [ and ] match themselves in a pattern for
+// filepath.Match and filepath.Glob: only * and ? are wildcards in a source
+// (IsPattern), and folder names such as "Projects [2024]" are common. "[" is
+// written as the class "[[]"; "]" outside a class already matches itself.
+func literalBrackets(pattern string) string {
+	return strings.ReplaceAll(pattern, "[", "[[]")
 }
 
 // readDirFold lists a folder (a variable so that tests can hide entries).
@@ -195,13 +203,13 @@ func globFold(pattern string) []string {
 	}
 	for _, part := range parts {
 		var next []string
-		literal := !strings.ContainsAny(part, "*?[")
+		literal := !strings.ContainsAny(part, "*?")
 		for _, dir := range cur {
 			entries, err := readDirFold(dir)
 			if err != nil && !literal {
 				continue
 			}
-			pat := strings.ToLower(part)
+			pat := literalBrackets(strings.ToLower(part))
 			found := false
 			for _, e := range entries {
 				if ok, err := filepath.Match(pat, strings.ToLower(e.Name())); err == nil && ok {

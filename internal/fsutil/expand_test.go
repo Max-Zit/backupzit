@@ -141,3 +141,61 @@ func TestExpandWildcardsThroughAnUnlistedName(t *testing.T) {
 		t.Fatalf("users = %v", r)
 	}
 }
+
+// Brackets in a source are part of the name, not a character class: only *
+// and ? are wildcards (IsPattern). "Projects [2024]\*\Docs" finds the folders
+// under "Projects [2024]", on Windows (case folding) and elsewhere.
+func TestExpandWildcardsBracketsAreLiteral(t *testing.T) {
+	for _, os_ := range []string{"linux", "windows"} {
+		t.Run(os_, func(t *testing.T) {
+			root := t.TempDir()
+			mkdirs(t, root, "Projects [2024]/a/Docs", "Projects [2024]/b/Docs", "Projects 2/a/Docs",
+				"x]y [z/c/Docs", "[ab]/d/Docs", "a/d/Docs")
+			setProfiles(t, os_, root)
+			pat := "Projects [2024]"
+			if os_ == "windows" {
+				pat = "projects [2024]" // case folded
+			}
+			got, unmatched := ExpandSources([]string{
+				filepath.Join(root, pat, "*", "Docs"),
+				filepath.Join(root, "x]y [z", "*", "Docs"),
+				filepath.Join(root, "[ab]", "*", "Docs"), // not "a" or "b"
+				filepath.Join(root, "Projects [2024]", "?"),
+			})
+			want := []string{"Projects [2024]/a/Docs", "Projects [2024]/b/Docs", "x]y [z/c/Docs", "[ab]/d/Docs",
+				"Projects [2024]/a", "Projects [2024]/b"}
+			if r := rel(t, root, got); !slices.Equal(r, want) {
+				t.Fatalf("paths = %v, want %v", r, want)
+			}
+			if len(unmatched) != 0 {
+				t.Fatalf("unmatched = %v", unmatched)
+			}
+		})
+	}
+}
+
+// A bracket name the folder listing does not show (behind an 8.3 short
+// name, or a folder that may be entered but not listed) is still followed,
+// and its brackets stay literal.
+func TestExpandWildcardsShortNameAndBrackets(t *testing.T) {
+	root := t.TempDir()
+	mkdirs(t, root, "PROGRA~3/Projects [2024]/a/Docs", "PROGRA~3/Projects 2/a/Docs")
+	setProfiles(t, "windows", root)
+	saved := readDirFold
+	readDirFold = func(dir string) ([]os.DirEntry, error) {
+		entries, err := saved(dir)
+		var out []os.DirEntry
+		for _, e := range entries {
+			if e.Name() != "PROGRA~3" && e.Name() != "Projects [2024]" { // not listed
+				out = append(out, e)
+			}
+		}
+		return out, err
+	}
+	t.Cleanup(func() { readDirFold = saved })
+
+	got, _ := ExpandSources([]string{filepath.Join(root, "PROGRA~3", "Projects [2024]", "*", "docs")})
+	if r := rel(t, root, got); !slices.Equal(r, []string{"PROGRA~3/Projects [2024]/a/Docs"}) {
+		t.Fatalf("paths = %v", r)
+	}
+}
