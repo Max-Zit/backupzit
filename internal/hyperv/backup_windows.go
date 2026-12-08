@@ -483,6 +483,7 @@ func backupVM(ctx context.Context, r *repo.Repository, vm vmInfo, sn *repo.Snaps
 	var ci checkpointInfo
 	var consistency string
 	var withRCT bool
+	cpUsed := "" // the backup's checkpoint the disks are read from (its vTPM state too, R1-7)
 	cleanup := func() {}
 	switch {
 	case off && replica(vm):
@@ -510,6 +511,7 @@ func backupVM(ctx context.Context, r *repo.Repository, vm vmInfo, sn *repo.Snaps
 		default:
 			defer removeBackupCheckpoint(vm, name, &warns)
 			disks, g.Consistency, rct = c.Disks, "VM was off, disks read from a recovery checkpoint", rctOK
+			cpUsed = name
 		}
 	default:
 		// A prefixed checkpoint may still belong to another process or to a
@@ -531,6 +533,7 @@ func backupVM(ctx context.Context, r *repo.Repository, vm vmInfo, sn *repo.Snaps
 			return nil, warns, err
 		}
 		cleanup = func() { removeBackupCheckpoint(vm, name, &warns) }
+		cpUsed = name
 	}
 	defer func() { cleanup() }()
 	if !off {
@@ -568,7 +571,7 @@ func backupVM(ctx context.Context, r *repo.Repository, vm vmInfo, sn *repo.Snaps
 		g.Disks = append(g.Disks, gd)
 	}
 	if vm.Generation == 2 && vm.TPM {
-		if err := saveTPM(ctx, r, &vm, vmcx); err != nil {
+		if err := saveTPM(ctx, r, &vm, vmcx, cpUsed); err != nil {
 			warns = append(warns, "vTPM state not saved ("+lastLine(err.Error())+"); a restored VM gets a new, empty vTPM")
 		} else if len(vmcx) == 0 {
 			warns = append(warns, "the VM's configuration file was not saved; a VM restored after it was deleted gets a new vTPM")

@@ -56,21 +56,27 @@ func readVMConfig(ctx context.Context, vm vmInfo) ([]byte, error) {
 // and its configuration file (VMCX, read by readVMConfig before the
 // backup's checkpoint), in vm.GuestState, vm.KeyProtector and vm.VMConfig.
 //
-// The guest state comes from the VM's newest checkpoint when there is one:
-// Hyper-V writes that copy when the checkpoint is taken, while the file in
-// the VM's own folder is written when the VM starts, so keys the guest
-// created since may be missing from it (#100). The checkpoint's runtime
-// state file (VMRS) goes with them: the configuration names one, and
-// Import-VM refuses one that is missing or empty. The configuration is what
-// brings a deleted VM back by Import-VM, which is the only way Hyper-V
-// keeps the vTPM.
-func saveTPM(ctx context.Context, r *repo.Repository, vm *vmInfo, vmcx []byte) error {
-	out, err := ps(ctx, `$vm = Get-VM -Id `+psq(vm.ID)+`; $cp = @(Get-VMSnapshot -VM $vm | Sort-Object CreationTime -Descending)[0];
+// The guest state comes from the backup's own checkpoint (checkpoint, its
+// name) when the disks were read from one: Hyper-V writes that copy when
+// the checkpoint is taken, while the file in the VM's own folder is written
+// when the VM starts, so keys the guest created since may be missing from
+// it (#100). The checkpoint's runtime state file (VMRS) goes with them: the
+// configuration names one, and Import-VM refuses one that is missing or
+// empty. Without a checkpoint of the backup ("") the VM's own files are
+// used, never another (older, user's) checkpoint's (0.72 review R1-7). The
+// configuration is what brings a deleted VM back by Import-VM, which is the
+// only way Hyper-V keeps the vTPM.
+func saveTPM(ctx context.Context, r *repo.Repository, vm *vmInfo, vmcx []byte, checkpoint string) error {
+	cpSel := `$cp = $null;`
+	if checkpoint != "" {
+		cpSel = `$cp = @(Get-VMSnapshot -VM $vm | Where-Object Name -eq ` + psq(checkpoint) + `)[0];`
+	}
+	out, err := ps(ctx, `$vm = Get-VM -Id `+psq(vm.ID)+`; `+cpSel+`
 [pscustomobject]@{ kp = [Convert]::ToBase64String((Get-VMKeyProtector -VM $vm));
  gs = "$(@(Get-ChildItem (Join-Path $vm.ConfigurationLocation 'Virtual Machines') -Filter ($vm.Id.Guid + '.vmgs'))[0].FullName)";
  rs = "$(@(Get-ChildItem (Join-Path $vm.ConfigurationLocation 'Virtual Machines') -Filter ($vm.Id.Guid + '.VMRS'))[0].FullName)";
- cpgs = $(try { "$((Join-Path (Join-Path $cp.Path 'Snapshots') ("$($cp.Id)" + '.vmgs')))" } catch { "" });
- cprs = $(try { "$((Join-Path (Join-Path $cp.Path 'Snapshots') ("$($cp.Id)" + '.VMRS')))" } catch { "" }) } | ConvertTo-Json -Compress`)
+ cpgs = $(if (-not $cp) { "" } else { try { "$((Join-Path (Join-Path $cp.Path 'Snapshots') ("$($cp.Id)" + '.vmgs')))" } catch { "" } });
+ cprs = $(if (-not $cp) { "" } else { try { "$((Join-Path (Join-Path $cp.Path 'Snapshots') ("$($cp.Id)" + '.VMRS')))" } catch { "" } }) } | ConvertTo-Json -Compress`)
 	if err != nil {
 		return err
 	}
