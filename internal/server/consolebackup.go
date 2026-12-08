@@ -755,13 +755,25 @@ const settingConsoleKey = "console_backup_key"
 // every agent backing up to that storage receives (security review A1).
 // It is shown under Settings → Console backup for safekeeping.
 func (s *Server) consoleBackupKey(ctx context.Context) (string, error) {
+	// A key is made only when none is stored, and never over one that
+	// could not be read: the console backup is encrypted with it, and a
+	// second key made by a racing caller (the key page during the first
+	// backup) or after a database error would leave the backup unreadable
+	// (0.72 review R2-5).
 	var key string
-	if err := s.store.GetSetting(ctx, settingConsoleKey, &key); err == nil && len(key) >= 32 {
-		return key, nil
+	if err := s.store.GetSetting(ctx, settingConsoleKey, &key); err != nil {
+		return "", fmt.Errorf("read the console backup key: %w", err)
 	}
-	key = randomToken(32)
-	if err := s.store.SetSetting(ctx, settingConsoleKey, key); err != nil {
-		return "", err
+	if key == "" {
+		if err := s.store.addSetting(ctx, settingConsoleKey, randomToken(32)); err != nil {
+			return "", err
+		}
+		if err := s.store.GetSetting(ctx, settingConsoleKey, &key); err != nil {
+			return "", fmt.Errorf("read the console backup key: %w", err)
+		}
+	}
+	if len(key) < 32 {
+		return "", errors.New("the stored console backup key is not valid")
 	}
 	return key, nil
 }

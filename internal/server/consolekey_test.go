@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -185,5 +186,41 @@ func TestConsoleBackupOneAtATimeKeepsSettings(t *testing.T) {
 	_ = e.store.GetSetting(ctx, "console_backup", &got)
 	if got.LastError != "" || got.LastSnapshot != "abc" || got.Hour != 5 {
 		t.Errorf("after a good run: %+v", got)
+	}
+}
+
+// 0.72 review R2-5: a console backup key that cannot be read is never
+// replaced by a new one (the backup stays encrypted with the stored key);
+// a missing key is made once, and every caller gets the same one.
+func TestConsoleBackupKeyNotReplaced(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	show := func() string {
+		_, _, page := admin.do("POST", "/settings/console/key", url.Values{"reauth_password": {"admin-pass-123"}})
+		if m := regexp.MustCompile(`<dd class="mono key">([^<]+)</dd>`).FindStringSubmatch(page); m != nil {
+			return m[1]
+		}
+		return ""
+	}
+	first := show()
+	if len(first) < 32 {
+		t.Fatalf("no key made: %q", first)
+	}
+	if again := show(); again != first {
+		t.Fatalf("second call: another key")
+	}
+	// A value that does not decrypt (e.g. a damaged setting).
+	const bad = `"enc:v1:not-decryptable"`
+	if _, err := e.pool.Exec(ctx, `UPDATE settings SET value=$1 WHERE key='console_backup_key'`, []byte(bad)); err != nil {
+		t.Fatal(err)
+	}
+	if k := show(); k != "" {
+		t.Error("a new key was shown over one that could not be read")
+	}
+	var v []byte
+	if err := e.pool.QueryRow(ctx, `SELECT value FROM settings WHERE key='console_backup_key'`).Scan(&v); err != nil || string(v) != bad {
+		t.Errorf("stored key replaced: %s %v", v, err)
 	}
 }
