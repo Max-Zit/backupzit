@@ -546,6 +546,10 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 	if j.RetentionHold {
 		return // paused after a suspicious backup
 	}
+	// The agent may free what an interrupted backup left (0.72, #143 idea):
+	// it deletes under its own exclusive lock and judges other agents'
+	// locks by its clock, so not while one of them is off (S29).
+	ar.AutoPrune = s.writerClockOff(ctx, ar.Repository.URL) == nil
 	if j.Kind == "copy" && j.SourceJobID != nil {
 		// A copy job removes nothing while its source job is paused after a
 		// suspicious backup: the damaged backups it copies must not push the

@@ -166,6 +166,7 @@ func (a *Agent) withRetention(ctx context.Context, r *repo.Repository, run api.R
 			if reasons := anomaly.DetectWith(run.Kind, cur, run.RecentStats, anomaly.Options{ScopeGrew: grew}); len(reasons) > 0 {
 				a.log.Warn("suspicious backup: retention skipped", "run", run.ID, "why", strings.Join(reasons, "; "))
 				run.Retention = nil
+				run.AutoPrune = false // nothing is deleted after it
 				res.Message = strings.TrimSpace(strings.TrimSuffix(res.Message, ".") + ". Retention skipped: this backup looks suspicious (" + strings.Join(reasons, "; ") + ")")
 			}
 		}
@@ -191,6 +192,16 @@ func (a *Agent) withRetention(ctx context.Context, r *repo.Repository, run api.R
 	res.Forgotten = forgotten
 	if warn && res.Status == api.StatusSuccess {
 		res.Status = api.StatusWarning
+	}
+	// What an earlier failed backup left (0.72, idea from gtawelt #143).
+	if note, failed := a.autoPrune(ctx, r, run, len(forgotten) > 0 && !warn); note != "" {
+		if msg != "" {
+			msg += "; "
+		}
+		msg += note
+		if failed && res.Status == api.StatusSuccess {
+			res.Status = api.StatusWarning
+		}
 	}
 	if msg != "" {
 		if res.Message != "" {

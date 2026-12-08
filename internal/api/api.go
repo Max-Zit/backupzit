@@ -283,6 +283,13 @@ type Run struct {
 	// does not count the new data and new files (anomaly.Options).
 	ScopeGrew   bool     `json:"scope_grew,omitempty"`
 	KnownGuests []string `json:"known_guests,omitempty"`
+	// AutoPrune lets the agent free, after this backup, what an earlier
+	// backup to the same repository left when it failed or was cut off,
+	// and sweep old temporary files (0.72, idea from gtawelt #143). The
+	// console sets it only when no agent using the repository has a clock
+	// its locks cannot be judged by (S29) and retention is not paused; an
+	// older console never sets it, so the agent then leaves it alone.
+	AutoPrune bool `json:"auto_prune,omitempty"`
 	// Part: a VMware backup split over several proxies (0.55) tags its
 	// snapshot with Part; retention (and a copy) deals with that part only,
 	// and every policy applies to each part on its own.

@@ -262,6 +262,11 @@ type Agent struct {
 	VSS bool
 	// InventoryInterval is how often disks are reported (default 15 min).
 	InventoryInterval time.Duration
+	// RepoStatePath keeps which repositories need an automatic clean-up
+	// (autoprune.go); empty: in memory only.
+	RepoStatePath string
+	repoMu        sync.Mutex
+	marks         repoMarks
 
 	mu sync.Mutex
 	// running counts the runs in progress (the console may hand out several
@@ -509,6 +514,12 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 			kind = "" // skip the backup
 		}
 	}
+	// A backup that does not finish leaves data in its repository: the next
+	// successful one there frees it (autoprune.go).
+	writes := writesRepo(kind)
+	if writes {
+		a.repoStarted(run)
+	}
 	switch kind {
 	case "":
 		// The command before the backup failed.
@@ -576,6 +587,9 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 		a.mu.Unlock()
 	default:
 		res = api.RunResult{Status: api.StatusFailed, Message: "unsupported run kind " + run.Kind}
+	}
+	if writes {
+		a.repoFinished(run, res.Status)
 	}
 	if run.PostCommand != "" && backupKind(run.Kind) {
 		// Runs also after failures, e.g. to restart services the command

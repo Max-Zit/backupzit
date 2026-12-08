@@ -207,6 +207,9 @@ func (p *program) Start(s service.Service) error {
 					// What backups create on the hypervisor is recorded until its
 					// removal is verified (snapshot clean-up, 0.56).
 					leftover.Open(agent.LeftoverPath())
+					// Repositories a backup left data in, freed after the
+					// next successful backup there (0.72).
+					ag.RepoStatePath = agent.RepoStatePath()
 				}
 				go ag.ServeLocal(ctx)
 				if !service.Interactive() {
