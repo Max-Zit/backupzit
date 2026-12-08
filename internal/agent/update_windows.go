@@ -26,6 +26,9 @@ func installerCommand(path string) (func() error, error) {
 	}, nil
 }
 
+// installWithFallback: Windows Installer rolls a failed MSI back itself.
+func installWithFallback(path, _ string) (func() error, error) { return installerCommand(path) }
+
 // privateDir: the update folder below ProgramData\backupzit. It is
 // protected like the agent's own folder (owner SYSTEM, access for
 // SYSTEM and Administrators only): the MSI waits there between its

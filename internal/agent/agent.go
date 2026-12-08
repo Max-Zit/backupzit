@@ -440,6 +440,13 @@ func (a *Agent) Wait() { a.wg.Wait() }
 // continues as a heartbeat.
 func (a *Agent) Run(ctx context.Context) {
 	a.log.Info("agent started", "server", a.client.cfg.ServerURL, "version", a.version)
+	// After an update from the console: keep its package for a rollback of
+	// the next one (#133; deb and rpm in root's own update folder).
+	if dir := updateDir(); rootOwnedDir(dir) {
+		if err := keepUpdatedPackage(dir, a.version, updateKeys, runtime.GOOS, runtime.GOARCH); err != nil {
+			a.log.Warn("keep the package of the update", "err", err)
+		}
+	}
 	failed := 0
 	for {
 		iv, err := a.PollOnce(ctx)

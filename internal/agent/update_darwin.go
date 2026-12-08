@@ -24,6 +24,9 @@ func installerCommand(path string) (func() error, error) {
 	return prepareDetached(filepath.Dir(path), "update", pkgInstallScript(path))
 }
 
+// installWithFallback: no package is kept for macOS (deb and rpm only).
+func installWithFallback(path, _ string) (func() error, error) { return installerCommand(path) }
+
 // pkgInstallScript installs a package on the startup volume. The package
 // is the update folder's own file (checked by privateDir, verified against
 // the signed release); its path is quoted for the shell.

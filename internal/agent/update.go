@@ -105,7 +105,23 @@ func (a *Agent) selfUpdate(ctx context.Context, run api.Run) (api.RunResult, fun
 		_ = os.Remove(path)
 		return failed(fmt.Errorf("installer %s is damaged or was changed (SHA-256 %s, the signed release lists %s)", name, got, want.SHA256)), nil
 	}
-	install, err := installerCommand(path)
+	// Deb and rpm (#133): the signed list goes with the download, so the
+	// new version keeps the package once it runs; the package of this
+	// version, kept from its own update, is installed again if the new one
+	// fails to install.
+	fallback := ""
+	if want.Format == "deb" || want.Format == "rpm" {
+		if err := update.WriteJSON(filepath.Join(dir, pendingUpdateFile), pendingUpdate{Manifest: run.UpdateManifest, Signature: run.UpdateManifestSig, File: name}, 0o600); err != nil {
+			a.log.Warn("keep the signed list of the update", "err", err)
+		}
+		p, _, kerr := update.KeptPackage(keptUpdateDir(dir), updateKeys, strings.TrimSuffix(a.version, "-legacy"), agentKinds, want.Format)
+		if kerr == nil {
+			fallback = p
+		} else {
+			a.log.Info("no package of this version to install again if the update fails", "reason", kerr)
+		}
+	}
+	install, err := installWithFallback(path, fallback)
 	if err != nil {
 		_ = os.Remove(path)
 		return failed(err), nil
@@ -118,6 +134,61 @@ func (a *Agent) selfUpdate(ctx context.Context, run api.Run) (api.RunResult, fun
 			a.log.Error("start agent update", "err", err)
 		}
 	}
+}
+
+// pendingUpdateFile, in the update folder, holds the signed list of the
+// deb or rpm being installed (#133).
+const pendingUpdateFile = "pending-update.json"
+
+type pendingUpdate struct {
+	Manifest  string `json:"manifest"`
+	Signature string `json:"signature"`
+	File      string `json:"file"`
+}
+
+// agentKinds are the release kinds of agent installers.
+var agentKinds = []string{"agent", "agent-legacy"}
+
+// keptUpdateDir holds the package of the last successful update.
+func keptUpdateDir(dir string) string { return filepath.Join(dir, "last-good") }
+
+// keepUpdatedPackage runs when the agent starts: if the update named in
+// the pending list of dir is the running version (own), its package is
+// checked again and kept as the package of the last successful update
+// (#133). An update that did not take (another version runs) changes
+// nothing kept. The pending list is consumed in any case.
+func keepUpdatedPackage(dir, own string, keys []string, goos, goarch string) error {
+	p := filepath.Join(dir, pendingUpdateFile)
+	var pu pendingUpdate
+	if err := update.ReadJSON(p, &pu); err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		_ = os.Remove(p)
+		return err
+	}
+	defer os.Remove(p)
+	if pu.File == "" || pu.File != filepath.Base(pu.File) {
+		return fmt.Errorf("invalid installer name %q", pu.File)
+	}
+	f, err := update.VerifyAgentInstaller([]byte(pu.Manifest), pu.Signature, keys, strings.TrimSuffix(own, "-legacy"), pu.File)
+	if err != nil {
+		return err
+	}
+	if err := forThisAgent(f, goos, goarch); err != nil {
+		return err
+	}
+	if f.Format != "deb" && f.Format != "rpm" {
+		return nil
+	}
+	pkg := filepath.Join(dir, f.Name)
+	if fi, err := os.Lstat(pkg); err != nil || !fi.Mode().IsRegular() {
+		return fmt.Errorf("the installed package %s is no longer in %s", f.Name, dir)
+	}
+	if err := update.CheckFile(pkg, f); err != nil {
+		return err
+	}
+	return update.KeepPackage(keptUpdateDir(dir), []byte(pu.Manifest), pu.Signature, f, pkg)
 }
 
 // RetainCachePath is the service's file of known object lock dates: in its
