@@ -72,22 +72,26 @@ func TestNoDataEndToEnd(t *testing.T) {
 	if got := DataExcluded(sn, "bz145_src"); !slices.Equal(got, []string{"sessions"}) {
 		t.Errorf("DataExcluded %v", got)
 	}
-	if _, err := RestoreFromRepo(ctx, r, sn, nil, RestoreOptions{Database: "bz145_src", Target: "bz145_dst"}); err != nil {
+	// Back under the original name: the trigger above is named with its
+	// database (bz145_src.sess_ai), which a dump keeps, so it can only be
+	// loaded where it came from.
+	q("DROP DATABASE bz145_src")
+	if _, err := RestoreFromRepo(ctx, r, sn, nil, RestoreOptions{Database: "bz145_src"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := q("SELECT COUNT(*) FROM bz145_dst.orders"); got != "2" {
+	if got := q("SELECT COUNT(*) FROM bz145_src.orders"); got != "2" {
 		t.Errorf("orders: %s rows", got)
 	}
-	if got := q("SELECT COUNT(*) FROM bz145_dst.sessions"); got != "0" {
+	if got := q("SELECT COUNT(*) FROM bz145_src.sessions"); got != "0" {
 		t.Errorf("sessions: %s rows, want none", got)
 	}
-	if got := q("SELECT COUNT(*) FROM information_schema.partitions WHERE table_schema='bz145_dst' AND table_name='sessions' AND partition_name IS NOT NULL"); got != "2" {
+	if got := q("SELECT COUNT(*) FROM information_schema.partitions WHERE table_schema='bz145_src' AND table_name='sessions' AND partition_name IS NOT NULL"); got != "2" {
 		t.Errorf("sessions partitions: %s", got)
 	}
-	if got := q("SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema='bz145_dst' AND trigger_name='sess_ai'"); got != "1" {
+	if got := q("SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema='bz145_src' AND trigger_name='sess_ai'"); got != "1" {
 		t.Errorf("trigger: %s", got)
 	}
-	if got := q("SELECT COUNT(*) FROM information_schema.views WHERE table_schema='bz145_dst' AND table_name='recent'"); got != "1" {
+	if got := q("SELECT COUNT(*) FROM information_schema.views WHERE table_schema='bz145_src' AND table_name='recent'"); got != "1" {
 		t.Errorf("view: %s", got)
 	}
 	// Binary logs are never replayed into the empty tables.
