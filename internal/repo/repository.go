@@ -1103,6 +1103,29 @@ func (r *Repository) cacheSnapshot(name string, id ID, data []byte) {
 	r.snapBytes += len(data)
 }
 
+// keepCachedSnapshots drops the kept files that are no longer in the
+// storage listing names (forgotten or pruned, here or by another agent or
+// the console): only listed names are ever loaded, so a gone snapshot is
+// never served anyway, but its memory goes back to the snapshots still
+// there.
+func (r *Repository) keepCachedSnapshots(names []string) {
+	r.snapMu.Lock()
+	defer r.snapMu.Unlock()
+	if len(r.snapCache) == 0 {
+		return
+	}
+	listed := make(map[string]struct{}, len(names))
+	for _, n := range names {
+		listed[n] = struct{}{}
+	}
+	for n, c := range r.snapCache {
+		if _, ok := listed[n]; !ok {
+			r.snapBytes -= len(c.data)
+			delete(r.snapCache, n)
+		}
+	}
+}
+
 // snapshotLoaders is how many snapshot files ListSnapshots reads at once:
 // each is one request, and on a storage with some latency (B2, SFTP, SMB
 // over a VPN) the requests one after another are what a long snapshot list
@@ -1115,6 +1138,7 @@ func (r *Repository) ListSnapshots(ctx context.Context) ([]*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
+	r.keepCachedSnapshots(names)
 	out := make([]*Snapshot, len(names))
 	errs := make([]error, len(names))
 	var wg sync.WaitGroup
