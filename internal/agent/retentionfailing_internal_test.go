@@ -42,3 +42,26 @@ func TestKeepLastGoodOfFailing(t *testing.T) {
 		t.Fatalf("Z gone: remove %d, held %v", len(out), held)
 	}
 }
+
+// 0.72 review R1-1: Proxmox records failed guests as "VM 101 (web)" or
+// "CT 105", not by name; the failing guest's last good point must be held.
+func TestKeepLastGoodOfFailingProxmox(t *testing.T) {
+	web := repo.Guest{Platform: "proxmox", Type: "qemu", VMID: 101, Name: "web"}
+	ct := repo.Guest{Platform: "proxmox", Type: "lxc", VMID: 105}
+	db := repo.Guest{Platform: "proxmox", Type: "qemu", VMID: 102, Name: "db"}
+	day := func(d int, guests []repo.Guest, failed ...string) *repo.Snapshot {
+		sn := &repo.Snapshot{Time: time.Date(2026, 12, d, 22, 0, 0, 0, time.UTC), Guests: guests}
+		sn.ID[0] = byte(d)
+		sn.Stats.Failed = failed
+		return sn
+	}
+	d1 := day(1, []repo.Guest{web, ct, db})
+	mine := []*repo.Snapshot{d1}
+	for d := 2; d <= 7; d++ {
+		mine = append(mine, day(d, []repo.Guest{db}, "VM 101 (web)", "CT 105"))
+	}
+	out, held := keepLastGoodOfFailing(mine, []*repo.Snapshot{d1})
+	if len(out) != 0 || len(held) != 2 || held[0] != "CT 105" || held[1] != "VM 101 (web)" {
+		t.Fatalf("PVE guests failing: remove %d, held %v", len(out), held)
+	}
+}

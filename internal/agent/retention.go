@@ -394,13 +394,14 @@ func keepLastGoodOfFailing(mine, remove []*repo.Snapshot) ([]*repo.Snapshot, []s
 	var held []string
 	for _, sn := range byTime {
 		for _, g := range sn.Guests {
-			if g.Name == "" || seen[g.Name] {
+			k := failKey(g)
+			if k == "" || seen[k] {
 				continue
 			}
-			seen[g.Name] = true // sn is the newest snapshot that holds g
-			if failedNewer[g.Name] && removing[sn.ID] {
+			seen[k] = true // sn is the newest snapshot that holds g
+			if failedNewer[k] && removing[sn.ID] {
 				protect[sn.ID] = true
-				held = append(held, g.Name)
+				held = append(held, k)
 			}
 		}
 		for _, f := range sn.Stats.Failed {
@@ -420,4 +421,22 @@ func keepLastGoodOfFailing(mine, remove []*repo.Snapshot) ([]*repo.Snapshot, []s
 	}
 	sort.Strings(held)
 	return out, slices.Compact(held)
+}
+
+// failKey is how a guest is named in Stats.Failed: Proxmox records
+// "VM 101 (web)" / "CT 105" (pve guestLabel), Hyper-V and VMware the plain
+// VM name (0.72 review R1-1: matching Proxmox guests by name never held
+// anything).
+func failKey(g repo.Guest) string {
+	if g.Platform != "proxmox" {
+		return g.Name
+	}
+	kind := "VM"
+	if g.Type == "lxc" {
+		kind = "CT"
+	}
+	if g.Name != "" {
+		return fmt.Sprintf("%s %d (%s)", kind, g.VMID, g.Name)
+	}
+	return fmt.Sprintf("%s %d", kind, g.VMID)
 }
