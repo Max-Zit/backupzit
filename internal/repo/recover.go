@@ -40,15 +40,31 @@ type RecoverOptions struct {
 	// Names is how many entries of each root are listed (default 5),
 	// Incomplete how many incomplete files (default 20).
 	Names, Incomplete int
+	// Run keeps only the folders the recover notes attribute to this run
+	// of the console; when the notes attribute none to it, the folders no
+	// note attributes to any run (backups without notes) are kept.
+	Run int64
 }
 
 // RecoveredRoot is one finished folder of an interrupted backup.
 type RecoveredRoot struct {
 	Tree ID
-	// Name is the folder the root gets in a restore or the saved snapshot:
-	// "recovered-" and the start of the tree ID (the real name was in the
-	// parent folder's listing, which was never written).
+	// Name is "recovered-" and the start of the tree ID: the folder the root
+	// gets in a restore or the saved snapshot when its real path is not
+	// known (it was in the parent folder's listing, which was never
+	// written, and no recover note names it).
 	Name string
+	// Comps is the root's real path as snapshot components ("C", "Users",
+	// …), from the recover notes; Path the same for people. Empty: unknown.
+	Comps []string
+	Path  string
+	// Top: the root is the whole file tree of the interrupted backup (it
+	// finished every folder; only its snapshot is missing): its entries go
+	// to the top of the saved snapshot, as in the backup. Path then lists
+	// the backup's sources.
+	Top bool
+	// Run is the console run the notes attribute the root to (0: none).
+	Run int64
 	// Folders, Files and Bytes count what can be restored below the root
 	// (the root itself not counted as a folder).
 	Folders, Files, Bytes uint64
@@ -83,7 +99,11 @@ type RecoverResult struct {
 	OtherLock string
 	// Verified: the unindexed packs were verified (RecoverOptions.Verify).
 	Verified bool
+	// NoteProblem: the recover notes could not be read (folders then keep
+	// their recovered-<id> names).
+	NoteProblem string
 
+	notes      []*RecoverNote
 	r          *Repository
 	unreadable map[ID]bool
 	recovered  map[ID][]PackedBlob // unindexed packs used, with their header
@@ -306,9 +326,14 @@ func (r *Repository) RecoverPartial(ctx context.Context, o RecoverOptions) (*Rec
 	// stored without its incomplete files (another tree): it is not
 	// offered again.
 	saved := map[string]bool{}
+	savedTrees := map[ID]bool{}
 	var queue []ID
 	for _, sn := range sns {
-		if slices.Contains(sn.Tags, RecoveredTags[0]) {
+		for _, id := range sn.RecoveredTrees {
+			savedTrees[id] = true
+		}
+		if slices.Contains(sn.Tags, RecoveredTags[0]) && len(sn.RecoveredTrees) == 0 {
+			// Saved by 0.72: the roots are the top folders, by name.
 			if t, err := r.LoadTree(ctx, sn.Tree); err == nil {
 				for _, n := range t.Nodes {
 					saved[n.Name] = true
@@ -399,7 +424,7 @@ func (r *Repository) RecoverPartial(ctx context.Context, o RecoverOptions) (*Rec
 	names := map[string]bool{}
 	for _, id := range ids {
 		ti := infos[id]
-		if ti == nil || referenced[id] || reached[id] || saved["recovered-"+id.Short()] || saved["recovered-"+id.String()] {
+		if ti == nil || referenced[id] || reached[id] || savedTrees[id] || saved["recovered-"+id.Short()] || saved["recovered-"+id.String()] {
 			continue
 		}
 		a := agg(id)
@@ -434,8 +459,142 @@ func (r *Repository) RecoverPartial(ctx context.Context, o RecoverOptions) (*Rec
 		}
 		res.Roots = append(res.Roots, root)
 	}
+
+	// Real paths and runs from the recover notes.
+	if notes, _, err := r.RecoverNotes(ctx); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		res.NoteProblem = err.Error()
+	} else {
+		res.notes = notes
+		r.attributeRoots(ctx, res, infos, reached)
+	}
+	if o.Run != 0 {
+		mine := slices.ContainsFunc(res.Roots, func(root RecoveredRoot) bool { return root.Run == o.Run })
+		res.Roots = slices.DeleteFunc(res.Roots, func(root RecoveredRoot) bool {
+			if mine {
+				return root.Run != o.Run
+			}
+			return root.Run != 0
+		})
+	}
 	sort.SliceStable(res.Roots, func(i, j int) bool { return res.Roots[i].Bytes > res.Roots[j].Bytes })
 	return res, nil
+}
+
+// RunNote is the newest recover note of run (nil: none).
+func (res *RecoverResult) RunNote(run int64) *RecoverNote {
+	for i := len(res.notes) - 1; i >= 0; i-- {
+		if res.notes[i].Run == run {
+			return res.notes[i]
+		}
+	}
+	return nil
+}
+
+// maxNoteWalk bounds the folders walked up from a noted folder to its root.
+const maxNoteWalk = 256
+
+// attributeRoots gives the roots of res their real paths and runs from the
+// recover notes. A noted folder is a root itself, or lies below one: the
+// parent folders of a noted folder finished after the last note was
+// written. Walking up from it, the names on the way are cut off its path.
+func (r *Repository) attributeRoots(ctx context.Context, res *RecoverResult, infos map[ID]*treeInfo, reached map[ID]bool) {
+	if len(res.notes) == 0 || len(res.Roots) == 0 {
+		return
+	}
+	rootIdx := make(map[ID]int, len(res.Roots))
+	for i := range res.Roots {
+		rootIdx[res.Roots[i].Tree] = i
+	}
+	// One parent per folder, one that no snapshot reaches when there is one
+	// (an unchanged folder is in the last backup and in the interrupted one).
+	parent := make(map[ID]ID, len(infos))
+	for id, ti := range infos {
+		for _, s := range ti.subs {
+			if p, ok := parent[s]; !ok || (reached[p] && !reached[id]) {
+				parent[s] = id
+			}
+		}
+	}
+	trees := map[ID]*Tree{}
+	childName := func(p, child ID) string {
+		t, ok := trees[p]
+		if !ok {
+			t, _ = r.LoadTree(ctx, p)
+			trees[p] = t
+		}
+		if t == nil {
+			return ""
+		}
+		for _, n := range t.Nodes {
+			if n.Type == NodeDir && n.Subtree != nil && *n.Subtree == child {
+				return n.Name
+			}
+		}
+		return ""
+	}
+	// Newest notes first: their paths win.
+	for i := len(res.notes) - 1; i >= 0; i-- {
+		note := res.notes[i]
+		for _, f := range note.Folders {
+			cur := f.Tree
+			var names []string // from the noted folder up
+			for range maxNoteWalk {
+				if k, ok := rootIdx[cur]; ok {
+					root := &res.Roots[k]
+					if root.Run == 0 {
+						root.Run = note.Run
+					}
+					if root.Comps == nil && len(f.Comps) >= len(names) {
+						comps := f.Comps[:len(f.Comps)-len(names)]
+						ok := true
+						for j, n := range names {
+							if f.Comps[len(f.Comps)-1-j] != n {
+								ok = false // the note and the listings disagree
+								break
+							}
+						}
+						switch {
+						case !ok:
+						case len(comps) == 0:
+							root.Comps, root.Top = []string{}, true
+							root.Path = strings.Join(note.Paths, ", ")
+						default:
+							root.Comps = slices.Clone(comps)
+							root.Path = DisplayPath(comps)
+						}
+					}
+					break
+				}
+				p, ok := parent[cur]
+				if !ok || reached[p] {
+					break
+				}
+				name := childName(p, cur)
+				if name == "" {
+					break
+				}
+				names = append(names, name)
+				cur = p
+			}
+		}
+	}
+}
+
+// DisplayPath writes snapshot path components as the path they came from:
+// C:\Users\…, \\server\share\…, /home/….
+func DisplayPath(comps []string) string {
+	switch {
+	case len(comps) == 0:
+		return ""
+	case len(comps[0]) == 1 && comps[0][0] >= 'A' && comps[0][0] <= 'Z':
+		return comps[0] + `:\` + strings.Join(comps[1:], `\`)
+	case comps[0] == "UNC" && len(comps) >= 3:
+		return `\\` + strings.Join(comps[1:], `\`)
+	}
+	return "/" + strings.Join(comps, "/")
 }
 
 // Leave reports whether a restore or the saved snapshot leaves the node
@@ -463,17 +622,131 @@ type SaveRecoveredOptions struct {
 	Hostname string
 	Paths    []string
 	Version  string // the agent's version
+	// Tags are added before RecoveredTags (the job's, so that its retention
+	// counts and removes the snapshot like its other backups).
+	Tags []string
+	// Time of the snapshot (zero: now), e.g. when the interrupted run
+	// started.
+	Time time.Time
+	// Run: the recover notes of this console run are removed after the
+	// save, with those of the runs the saved folders belong to.
+	Run int64
+}
+
+// PlainComps tells whether comps is a non-empty path of plain names (no
+// "..", no separators): safe to place in a tree or below a folder.
+func PlainComps(comps []string) bool {
+	if len(comps) == 0 {
+		return false
+	}
+	for _, c := range comps {
+		if c == "" || c == "." || c == ".." || strings.ContainsAny(c, "/\\\x00") || strings.HasSuffix(c, ":") {
+			return false
+		}
+	}
+	return true
+}
+
+// recoveredDir builds the folders of a recovered snapshot.
+type recoveredDir struct {
+	kids map[string]*recoveredDir
+	leaf *Node // a recovered folder or entry (no kids then)
+}
+
+// free tells whether the path comps can take an entry: plain names, not
+// taken, not inside or above another one.
+func (d *recoveredDir) free(comps []string) bool {
+	if !PlainComps(comps) {
+		return false
+	}
+	cur := d
+	for _, c := range comps {
+		if cur.leaf != nil {
+			return false
+		}
+		if cur = cur.kids[c]; cur == nil {
+			return true
+		}
+	}
+	return false // the path exists already
+}
+
+// placeNode puts n at the path comps (free checked).
+func (d *recoveredDir) placeNode(comps []string, n Node) {
+	cur := d
+	for _, c := range comps {
+		next := cur.kids[c]
+		if next == nil {
+			if cur.kids == nil {
+				cur.kids = map[string]*recoveredDir{}
+			}
+			next = &recoveredDir{}
+			cur.kids[c] = next
+		}
+		cur = next
+	}
+	cur.leaf = &n
+}
+
+// place puts the folder tree at the path comps; false when the path is
+// empty, not a plain name or taken (by a root, or inside or above one).
+func (d *recoveredDir) place(comps []string, tree ID, now time.Time) bool {
+	if !d.free(comps) {
+		return false
+	}
+	d.placeNode(comps, Node{Type: NodeDir, Mode: uint32(fs.ModeDir | 0o755), ModTime: now, Subtree: &tree})
+	return true
+}
+
+// placeTop puts the entries of a recovered snapshot root (the interrupted
+// run had finished all its folders, only its snapshot is missing) at the
+// top, where its backup has them; false when a name is taken.
+func (d *recoveredDir) placeTop(t *Tree) bool {
+	if len(t.Nodes) == 0 {
+		return false
+	}
+	for _, n := range t.Nodes {
+		if !d.free([]string{n.Name}) {
+			return false
+		}
+	}
+	for _, n := range t.Nodes {
+		d.placeNode([]string{n.Name}, n)
+	}
+	return true
+}
+
+// save stores the folders above the recovered ones and returns the top.
+func (d *recoveredDir) save(ctx context.Context, r *Repository, now time.Time) (ID, error) {
+	t := &Tree{}
+	for name, k := range d.kids {
+		if k.leaf != nil {
+			n := *k.leaf
+			n.Name = name
+			t.Nodes = append(t.Nodes, n)
+			continue
+		}
+		sub, err := k.save(ctx, r, now)
+		if err != nil {
+			return ID{}, err
+		}
+		t.Nodes = append(t.Nodes, Node{Name: name, Type: NodeDir, Mode: uint32(fs.ModeDir | 0o755), ModTime: now, Subtree: &sub})
+	}
+	t.Sort()
+	return r.SaveTree(ctx, t)
 }
 
 // RecoveredTags are the tags of a snapshot SaveRecovered adds.
 var RecoveredTags = []string{"recovered", "incomplete"}
 
 // SaveRecovered adds one snapshot holding the roots of res (from
-// RecoverPartial with Verify) as folders recovered-<id>: files whose data
-// is missing and unreadable folders are left out (the folders holding them
-// are stored again without them). The packs no index named that the
-// snapshot uses are listed in a new index file; no existing file is
-// changed or removed. The caller holds a shared lock; the save is refused
+// RecoverPartial with Verify) under their real paths, or as folders
+// recovered-<id> where the path is not known: files whose data is missing
+// and unreadable folders are left out (the folders holding them are stored
+// again without them). The packs no index named that the snapshot uses are
+// listed in a new index file; no existing data file is changed or removed
+// (only the recover notes of the saved runs). The caller holds a shared
+// lock; the save is refused
 // while another client holds one (a running backup's packs look like those
 // of an interrupted one) and while the index has damaged files.
 func (r *Repository) SaveRecovered(ctx context.Context, res *RecoverResult, o SaveRecoveredOptions) (*Snapshot, error) {
@@ -537,21 +810,37 @@ func (r *Repository) SaveRecovered(ctx context.Context, res *RecoverResult, o Sa
 		return out, nil
 	}
 	now := time.Now().UTC()
-	top := &Tree{}
+	// Roots with a known path go where a backup puts that folder (C, Users,
+	// …), the others to the top as recovered-<id>; a path taken already, or
+	// inside or above another root, falls back to the name too.
+	top := &recoveredDir{}
 	var stats SnapshotStats
+	var trees []ID
 	for i := range res.Roots {
 		root := &res.Roots[i]
 		id, err := filtered(root.Tree)
 		if err != nil {
 			return nil, fmt.Errorf("folder %s: %w", root.Name, err)
 		}
-		top.Nodes = append(top.Nodes, Node{Name: root.Name, Type: NodeDir, Mode: uint32(fs.ModeDir | 0o755), ModTime: now, Subtree: &id})
+		placed := false
+		if root.Top {
+			t, err := r.LoadTree(ctx, id)
+			if err != nil {
+				return nil, fmt.Errorf("folder %s: %w", root.Name, err)
+			}
+			placed = top.placeTop(t)
+		} else {
+			placed = top.place(root.Comps, id, now)
+		}
+		if !placed {
+			top.place([]string{root.Name}, id, now)
+		}
+		trees = append(trees, root.Tree)
 		stats.Files += root.Files
 		stats.Dirs += root.Folders + 1
 		stats.Bytes += root.Bytes
 	}
-	top.Sort()
-	rootID, err := r.SaveTree(ctx, top)
+	rootID, err := top.save(ctx, r, now)
 	if err != nil {
 		return nil, err
 	}
@@ -565,7 +854,12 @@ func (r *Repository) SaveRecovered(ctx context.Context, res *RecoverResult, o Sa
 	if s := res.IncompleteSummary(); s != "" {
 		stats.Errors = []string{s}
 	}
-	sn := &Snapshot{Time: now, Hostname: o.Hostname, Paths: paths, Tags: append([]string(nil), RecoveredTags...), Tree: rootID, Stats: stats, ProgramVersion: o.Version}
+	when := now
+	if !o.Time.IsZero() {
+		when = o.Time.UTC()
+	}
+	tags := append(slices.Clone(o.Tags), RecoveredTags...)
+	sn := &Snapshot{Time: when, Hostname: o.Hostname, Paths: paths, Tags: tags, Tree: rootID, Stats: stats, ProgramVersion: o.Version, RecoveredTrees: trees}
 
 	// The packs no index named that hold data of the snapshot: listed in a
 	// new index file, so that it can be browsed, restored and kept by
@@ -600,6 +894,22 @@ func (r *Repository) SaveRecovered(ctx context.Context, res *RecoverResult, o Sa
 	}
 	if _, err := r.SaveSnapshot(ctx, sn); err != nil {
 		return nil, err
+	}
+	// The snapshot keeps the data now: the notes of its runs go (a note
+	// left behind only expires a few days later).
+	runs := map[int64]bool{}
+	if o.Run != 0 {
+		runs[o.Run] = true
+	}
+	for _, root := range res.Roots {
+		if root.Run != 0 {
+			runs[root.Run] = true
+		}
+	}
+	for _, n := range res.notes {
+		if runs[n.Run] {
+			_ = r.be.Remove(ctx, n.Name)
+		}
 	}
 	return sn, nil
 }

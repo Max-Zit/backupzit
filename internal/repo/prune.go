@@ -55,6 +55,12 @@ type PruneStats struct {
 	// for one by one, not only missing from the listing) and held no data
 	// backups use: they left the index (MED 4, 0.63).
 	PacksGone int `json:"packs_gone,omitempty"`
+	// RecoverHeld is how many notes of interrupted backups made prune keep
+	// their data (#151, RecoverGrace); HeldUntil is when the first of them
+	// expires. RecoverNotesRemoved are expired notes removed.
+	RecoverHeld         int       `json:"recover_held,omitempty"`
+	HeldUntil           time.Time `json:"held_until,omitzero"`
+	RecoverNotesRemoved int       `json:"recover_notes_removed,omitempty"`
 }
 
 type unindexedVerdict int
@@ -275,6 +281,25 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	}
 	st.Snapshots = nsn
 	say("read %d backups in %s", nsn, time.Since(start).Round(time.Second))
+	// The data of interrupted backups that their notes name is kept for a
+	// few days (#151): counted as used below, except for the check of data
+	// lost on the storage, which is about what the snapshots need.
+	held, expiredNotes, liveNotes, heldUntil, err := r.recoverHold(ctx, used, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	snapUsed := used
+	if len(held) > 0 {
+		used = make(map[BlobHandle]bool, len(snapUsed)+len(held))
+		for h := range snapUsed {
+			used[h] = true
+		}
+		for h := range held {
+			used[h] = true
+		}
+		st.RecoverHeld, st.HeldUntil = liveNotes, heldUntil
+		say("keeping the data of interrupted backups that can still be recovered (%d notes, until %s at the latest)", liveNotes, heldUntil.UTC().Format("2006-01-02 15:04 UTC"))
+	}
 	oldIndexes, err := r.be.List(ctx, "index")
 	if err != nil {
 		return nil, err
@@ -319,7 +344,7 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	lost := map[BlobHandle]bool{}
 	for p := range gone {
 		for _, b := range packs[p].blobs {
-			if h := (BlobHandle{Type: b.Type, ID: b.ID}); used[h] {
+			if h := (BlobHandle{Type: b.Type, ID: b.ID}); snapUsed[h] {
 				lost[h] = true
 			}
 		}
@@ -403,6 +428,7 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	// A pack indexed again needs the new index written even when nothing
 	// goes.
 	if len(deletePacks) == 0 && len(repack) == 0 && st.PacksRestored == 0 && st.PacksGone == 0 {
+		st.RecoverNotesRemoved = r.removeExpiredNotes(ctx, expiredNotes)
 		say("nothing to prune")
 		return st, nil
 	}
@@ -583,6 +609,7 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 		st.PacksDeleted++
 	}
 	st.PacksDeleted = max(st.PacksDeleted-st.PacksRepacked, 0) // reported separately
+	st.RecoverNotesRemoved = r.removeExpiredNotes(ctx, expiredNotes)
 
 	// Reload the in-memory index from what is now on disk.
 	r.mu.Lock()
@@ -613,4 +640,19 @@ func (r *Repository) addStoredBlob(ctx context.Context, t BlobType, id ID, store
 		return r.flushPackLocked(ctx)
 	}
 	return nil
+}
+
+// removeExpiredNotes removes the recover notes prune no longer honours (a
+// failure only leaves them for the next prune) and returns how many went.
+func (r *Repository) removeExpiredNotes(ctx context.Context, names []string) int {
+	if r.lockErr() != nil {
+		return 0
+	}
+	n := 0
+	for _, name := range names {
+		if err := r.be.Remove(ctx, name); err == nil || errors.Is(err, backend.ErrNotFound) {
+			n++
+		}
+	}
+	return n
 }

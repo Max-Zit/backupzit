@@ -82,6 +82,9 @@ type Snapshot struct {
 	System *SystemLayout `json:"system,omitempty"`
 	// SQL is set for SQL Server backups: which files hold which databases.
 	SQL *SQLBackup `json:"sql,omitempty"`
+	// RecoveredTrees are the folders of interrupted backups a recovered
+	// snapshot holds (SaveRecovered, 0.73): not offered again.
+	RecoveredTrees []ID `json:"recovered_trees,omitempty"`
 }
 
 // SnapshotStats summarises a backup run.

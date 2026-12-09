@@ -74,6 +74,9 @@ type Options struct {
 	OneFileSystem bool
 	// FileReaders is how many files are read at once (0: FileReaders()).
 	FileReaders int
+	// FolderDone, if set, is called with each folder (its source path) once
+	// its tree is saved: the recover notes of the run (#151).
+	FolderDone func(path string, tree repo.ID)
 }
 
 // Archiver performs one backup run.
@@ -725,6 +728,9 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 			return n, false, err
 		}
 		n.Subtree = &id
+		if a.opts.FolderDone != nil {
+			a.opts.FolderDone(p, id)
+		}
 		return n, true, nil
 
 	case fi.Mode()&fs.ModeSymlink != 0 || fi.Mode()&fs.ModeIrregular != 0:

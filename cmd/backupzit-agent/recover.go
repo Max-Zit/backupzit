@@ -89,7 +89,7 @@ func cmdRecover(ctx context.Context, args []string) error {
 		return nil
 	}
 	fmt.Println("nothing was written; restore the files with --restore <dir> or keep them as a snapshot with --save")
-	fmt.Println("the data stays on the storage only until the next prune of this repository")
+	fmt.Println("the data stays on the storage only until the next prune of this repository; a prune keeps the folders a backup of agent 0.73 or newer noted for 7 days")
 	return nil
 }
 
@@ -114,7 +114,11 @@ func printRecovered(res *repo.RecoverResult) {
 	}
 	fmt.Printf("%d finished folders of interrupted backups\n", len(res.Roots))
 	for _, root := range res.Roots {
-		fmt.Printf("  %s  %d folders, %d files, %s", root.Name, root.Folders, root.Files, humanBytes(root.Bytes))
+		name := root.Name
+		if root.Path != "" {
+			name = root.Path + " (" + root.Name + ")"
+		}
+		fmt.Printf("  %s  %d folders, %d files, %s", name, root.Folders, root.Files, humanBytes(root.Bytes))
 		if root.IncompleteFiles > 0 {
 			fmt.Printf("; %d incomplete files left out", root.IncompleteFiles)
 		}
@@ -134,8 +138,9 @@ func printRecovered(res *repo.RecoverResult) {
 	}
 }
 
-// restoreRecovered restores each root into dir/recovered-<id>, with the
-// ordinary restore, leaving out the incomplete files.
+// restoreRecovered restores each root into dir below its real path, else
+// into dir/recovered-<id>, with the ordinary restore, leaving out the
+// incomplete files.
 func restoreRecovered(ctx context.Context, r *repo.Repository, res *repo.RecoverResult, dir string) error {
 	start := time.Now()
 	var files, dirs, bytes uint64
@@ -143,6 +148,10 @@ func restoreRecovered(ctx context.Context, r *repo.Repository, res *repo.Recover
 	for i := range res.Roots {
 		root := &res.Roots[i]
 		target := filepath.Join(dir, root.Name)
+		if repo.PlainComps(root.Comps) {
+			// Below dir by its real path (C\Users\… or home/…).
+			target = filepath.Join(append([]string{dir}, root.Comps...)...)
+		}
 		if err := os.MkdirAll(target, 0o700); err != nil {
 			return err
 		}
