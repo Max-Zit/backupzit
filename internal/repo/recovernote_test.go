@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -74,8 +75,10 @@ func TestRecoverNotesNameRoots(t *testing.T) {
 	}
 }
 
-// A run's recovery takes the folders its notes attribute to it; a run
-// without any takes the folders no note attributes (backups without notes).
+// A run's recovery takes only the folders its notes attribute to it; a run
+// without any takes nothing, never the folders no note names (they may be
+// another job's, 0.73 review L2). Only without a run (the command line)
+// are those taken too.
 func TestRecoverPartialRunFilter(t *testing.T) {
 	ctx := context.Background()
 	ir := buildInterrupted(t)
@@ -83,14 +86,23 @@ func TestRecoverPartialRunFilter(t *testing.T) {
 	writeNote(t, r, 42, time.Time{}, NotedFolder{Comps: []string{"C", "Data", "Projects"}, Tree: ir.t1})
 	for _, c := range []struct {
 		run  int64
-		want ID
-	}{{42, ir.t1}, {7, ir.t2}} {
+		want []ID
+	}{{42, []ID{ir.t1}}, {7, nil}, {0, []ID{ir.t1, ir.t2}}} {
 		res, err := r.RecoverPartial(ctx, RecoverOptions{Run: c.run})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(res.Roots) != 1 || res.Roots[0].Tree != c.want {
-			t.Errorf("run %d: roots %+v, want only %s", c.run, res.Roots, c.want.Short())
+		var got, want []string
+		for _, root := range res.Roots {
+			got = append(got, root.Tree.String())
+		}
+		for _, id := range c.want {
+			want = append(want, id.String())
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("run %d: roots %+v, want %v", c.run, res.Roots, c.want)
 		}
 	}
 }
