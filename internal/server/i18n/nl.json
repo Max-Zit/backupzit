@@ -2688,5 +2688,14 @@
   "— choose —": "— kiezen —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— als deze server verloren gaat, hebt u alleen de sleutel en de opslaglocatie nodig om met de opdrachtregelagent te herstellen.",
   "— the user cannot sign in; open sessions end immediately": "— de gebruiker kan zich niet aanmelden; open sessies eindigen direct",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "As a new database": "Als nieuwe database",
+  "Name of the new database": "Naam van de nieuwe database",
+  "follows the chosen database; change it if you like": "volgt de gekozen database; u kunt hem wijzigen",
+  "Restore {db} as {name}": "{db} herstellen als {name}",
+  "Restore {db} under its original name": "{db} herstellen onder de oorspronkelijke naam",
+  "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "Als er een database met de naam {name} bestaat, wordt die vervangen en worden de gebruikers losgekoppeld. Doorgaan?",
+  "enter the name of the new database": "voer de naam van de nieuwe database in",
+  "the name of the new database must not start or end with a space": "de naam van de nieuwe database mag niet met een spatie beginnen of eindigen",
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "de nieuwe naam is de naam van de oorspronkelijke database: kies een andere naam of herstel hem onder de oorspronkelijke naam"
 }

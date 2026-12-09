@@ -2688,5 +2688,14 @@
   "— choose —": "— izaberite —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— ako se ovaj server izgubi, ključ i lokacija skladišta su sve što vam treba za vraćanje agentom iz komandne linije.",
   "— the user cannot sign in; open sessions end immediately": "— korisnik ne može da se prijavi; otvorene sesije se odmah završavaju",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "As a new database": "Kao nova baza",
+  "Name of the new database": "Naziv nove baze",
+  "follows the chosen database; change it if you like": "prati izabranu bazu; možete ga promeniti",
+  "Restore {db} as {name}": "Vrati {db} kao {name}",
+  "Restore {db} under its original name": "Vrati {db} pod originalnim nazivom",
+  "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "Ako baza pod nazivom {name} postoji, biće zamenjena, a njeni korisnici isključeni. Nastaviti?",
+  "enter the name of the new database": "unesite naziv nove baze",
+  "the name of the new database must not start or end with a space": "naziv nove baze ne sme da počinje ni da se završava razmakom",
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "novi naziv je naziv originalne baze: izaberite drugi naziv ili je vratite pod originalnim nazivom"
 }

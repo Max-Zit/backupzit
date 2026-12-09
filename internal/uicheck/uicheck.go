@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -170,7 +171,7 @@ func text(n *html.Node) string {
 }
 
 // CheckPage checks one parsed page p: submit buttons outside every form,
-// duplicate ids and template leftovers.
+// duplicate ids, the fields of restore forms and template leftovers.
 func CheckPage(r *Result, p string, doc *html.Node, body string) {
 	ids := map[string]int{}
 	forms := map[string]bool{}
@@ -204,11 +205,71 @@ func CheckPage(r *Result, p string, doc *html.Node, body string) {
 		sort.Strings(dup)
 		r.add("%s: duplicate ids %s", p, strings.Join(dup, ", "))
 	}
+	walk(doc, func(n *html.Node) {
+		if n.Type == html.ElementNode && n.Data == "form" {
+			if a, _ := attr(n, "action"); restoreAction.MatchString(a) {
+				checkRestoreForm(r, p, a, n)
+			}
+		}
+	})
 	for _, bad := range []string{"{{", "<no value>", "%!", "MISSING"} {
 		if i := strings.Index(body, bad); i >= 0 {
 			r.add("%s: template leftover %q near %q", p, bad, body[max(0, i-60):min(len(body), i+40)])
 		}
 	}
+}
+
+// restoreAction matches the forms that restore data or download it from a
+// backup.
+var restoreAction = regexp.MustCompile(`^/runs/\d+/(restore|files-restore|files-download|vmdownload)$`)
+
+// checkRestoreForm checks the fields of a restore form (#145: the browser
+// filled "sa" into a database name field a few characters wide, and the
+// restore went to that name): the browser must not fill in typed fields,
+// and a text field (a name or path that decides where data goes) is never
+// a narrow one next to a radio or box (inside label.check or class narrow),
+// where the user cannot read what it holds.
+func checkRestoreForm(r *Result, p, action string, form *html.Node) {
+	walk(form, func(n *html.Node) {
+		if n.Type != html.ElementNode || n.Data != "input" {
+			return
+		}
+		typ, _ := attr(n, "type")
+		name, _ := attr(n, "name")
+		switch typ {
+		case "", "text", "search", "number":
+		default:
+			return
+		}
+		if ac, _ := attr(n, "autocomplete"); ac != "off" {
+			r.add("%s: field %q of the restore form %s lacks autocomplete=\"off\": the browser may fill it in", p, name, action)
+		}
+		if typ == "number" {
+			return
+		}
+		if hasClass(n, "narrow") || insideClass(n, "label", "check") {
+			r.add("%s: text field %q of the restore form %s is a narrow field next to a choice: give it a label of its own at full width", p, name, action)
+		}
+	})
+}
+
+func hasClass(n *html.Node, class string) bool {
+	c, _ := attr(n, "class")
+	for _, f := range strings.Fields(c) {
+		if f == class {
+			return true
+		}
+	}
+	return false
+}
+
+func insideClass(n *html.Node, tag, class string) bool {
+	for q := n.Parent; q != nil; q = q.Parent {
+		if q.Type == html.ElementNode && q.Data == tag && hasClass(q, class) {
+			return true
+		}
+	}
+	return false
 }
 
 // FormValues returns what a browser sends for the form posting to action:

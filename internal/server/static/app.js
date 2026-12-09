@@ -674,6 +674,52 @@ document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll("form[data-pve-restore]").forEach(syncPVERestore);
 });
 
+// ---- SQL restore (#145): the new database's name follows the chosen
+// database ("<database>_restored") until the user types another one, and
+// the button repeats what is restored where.
+
+function syncSQLRestore(form, typing) {
+  var db = form.querySelector("select[name=database]");
+  var name = form.querySelector("input[name=target]");
+  var btn = form.querySelector("button[data-sql-restore]");
+  if (!db || !name || !btn) return;
+  var cluster = db.value === "(cluster)";
+  var auto = cluster ? "" : db.value + "_restored";
+  // Still the name the page or this script put in (or empty): follow the
+  // database. A name typed (or filled in by the browser) stays, and the
+  // button shows it.
+  var prev = name.getAttribute("data-auto");
+  if (prev === null) prev = name.defaultValue;
+  if (name.value === prev || (name.value === "" && !typing)) name.value = auto;
+  name.setAttribute("data-auto", auto);
+  var mode = form.querySelector("input[name=target_mode]:checked");
+  var isNew = !mode || mode.value === "new";
+  name.disabled = cluster || !isNew;
+  if (!btn.hasAttribute("data-label")) btn.setAttribute("data-label", btn.textContent);
+  var fill = function (s, target) { return s.split("{db}").join(db.value).split("{name}").join(target); };
+  var target = isNew ? name.value.trim() : db.value;
+  if (cluster || (isNew && target === "")) btn.textContent = btn.getAttribute("data-label");
+  else btn.textContent = fill(btn.getAttribute(isNew ? "data-new" : "data-original"), target);
+  var replace = form.querySelector("input[name=replace]");
+  if (replace && replace.checked && !cluster && target !== "") form.setAttribute("data-confirm", fill(btn.getAttribute("data-replace"), target));
+  else form.removeAttribute("data-confirm");
+}
+function sqlRestoreForm(el) {
+  var form = el.closest && el.closest("form");
+  return form && form.querySelector("button[data-sql-restore]") ? form : null;
+}
+document.addEventListener("change", function (e) {
+  var form = sqlRestoreForm(e.target);
+  if (form) syncSQLRestore(form, e.target.name === "target");
+});
+document.addEventListener("input", function (e) {
+  var form = sqlRestoreForm(e.target);
+  if (form && e.target.name === "target") syncSQLRestore(form, true);
+});
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll("button[data-sql-restore]").forEach(function (b) { syncSQLRestore(b.form, false); });
+});
+
 // Row menus (⋯): the open menu is placed with position: fixed next to its
 // button, so a table's scroll container cannot cut it off, and it opens
 // upwards when there is no room below. One menu at a time; a click

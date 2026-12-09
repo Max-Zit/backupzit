@@ -2688,5 +2688,14 @@
   "— choose —": "— 请选择 —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— 如果此服务器丢失，只需密钥和存储位置即可使用命令行代理进行还原。",
   "— the user cannot sign in; open sessions end immediately": "— 该用户无法登录；已打开的会话会立即结束",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "As a new database": "作为新数据库",
+  "Name of the new database": "新数据库的名称",
+  "follows the chosen database; change it if you like": "随所选数据库变化；可以修改",
+  "Restore {db} as {name}": "将 {db} 还原为 {name}",
+  "Restore {db} under its original name": "以原名称还原 {db}",
+  "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "如果存在名为 {name} 的数据库，它将被替换，其用户会被断开连接。继续吗？",
+  "enter the name of the new database": "请输入新数据库的名称",
+  "the name of the new database must not start or end with a space": "新数据库的名称不能以空格开头或结尾",
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "新名称与原数据库的名称相同：请选择其他名称，或以原名称还原"
 }

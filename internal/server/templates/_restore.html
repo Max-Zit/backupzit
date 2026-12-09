@@ -9,7 +9,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
     <select name="agent_id">{{range .Data.Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.RestoreAgent}}selected{{end}}>{{.Label}}</option>{{end}}</select>
   </label>
   <label class="check"><input type="radio" name="mode" value="folder" checked> {{T "Restore into a folder"}}</label>
-  <label>{{T "Folder"}} <small>{{T "the original path structure is recreated below it, e.g. D:\\Restore\\C\\Users\\..."}}</small><input name="target" placeholder="{{T "C:\\Restore"}}"></label>
+  <label>{{T "Folder"}} <small>{{T "the original path structure is recreated below it, e.g. D:\\Restore\\C\\Users\\..."}}</small><input name="target" autocomplete="off" placeholder="{{T "C:\\Restore"}}"></label>
   {{if not (or .Data.M365 .Data.Containers)}}<label class="check"><input type="radio" name="mode" value="original"> {{T "Restore to original location (overwrites existing files)"}}</label>{{end}}
   <label>{{T "Only these paths"}} <small>{{T "optional, one per line, e.g. C:\\Users\\ana\\Documents"}}{{if or (eq .Data.Run.Kind "backup") (eq .Data.Run.Kind "system-backup")}} — <a href="/runs/{{.Data.Run.ID}}/files">{{T "or browse and tick them"}}</a>{{end}}</small><textarea name="includes"></textarea></label>
   <label class="check"><input type="checkbox" name="verify" checked> {{T "Verify restored files"}}</label>
@@ -33,11 +33,11 @@ page data; .Data holds the keys built by restoreFormData. */}}
     </label>
   </div>
   <div class="row">
-    <label>{{T "VM ID"}} <small>{{T "empty: next free"}}</small><input name="vmid" type="number" min="100"></label>
-    <label>{{T "Name"}} <small>{{T "default: original host name"}}</small><input name="name" maxlength="63"></label>
-    <label>{{T "Memory (MiB)"}}<input name="memory" type="number" min="256" value="2048"></label>
-    <label>{{T "CPU cores"}}<input name="cores" type="number" min="1" value="2"></label>
-    <label>{{T "Bridge"}}<input name="bridge" value="vmbr0"></label>
+    <label>{{T "VM ID"}} <small>{{T "empty: next free"}}</small><input name="vmid" type="number" min="100" autocomplete="off"></label>
+    <label>{{T "Name"}} <small>{{T "default: original host name"}}</small><input name="name" autocomplete="off" maxlength="63"></label>
+    <label>{{T "Memory (MiB)"}}<input name="memory" type="number" min="256" value="2048" autocomplete="off"></label>
+    <label>{{T "CPU cores"}}<input name="cores" type="number" min="1" value="2" autocomplete="off"></label>
+    <label>{{T "Bridge"}}<input name="bridge" value="vmbr0" autocomplete="off"></label>
   </div>
   <p class="muted small">{{T "The VM gets"}} {{if .Data.System.UEFI}}{{T "UEFI (OVMF)"}}{{else}}{{T "BIOS"}}{{end}} {{T "firmware like the original, a VirtIO SCSI disk and network card; network settings bound to the old MAC addresses are adapted."}}</p>
   <label class="check"><input type="checkbox" name="start"> {{T "Start the VM after the restore"}}</label>
@@ -53,7 +53,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
     <label>{{T "On agent"}} <small>{{T "a Linux machine with an empty disk, or the new machine booted from the Linux recovery ISO"}}</small>
       <select name="disk_agent_id">{{range .Data.LinuxAgents}}<option value="{{.ID}}">{{.Label}}{{if .Recovery}} {{T "(recovery)"}}{{end}}</option>{{end}}</select>
     </label>
-    <label>{{T "Target disk"}}<input name="device" placeholder="{{T "/dev/sdb"}}" required></label>
+    <label>{{T "Target disk"}}<input name="device" autocomplete="off" placeholder="{{T "/dev/sdb"}}" required></label>
   </div>
   <label class="check"><input type="checkbox" name="new_hardware"> {{T "Different hardware"}} <small>{{T "adapt network settings bound to MAC addresses and rebuild the initramfs"}}</small></label>
   <label class="check"><input type="checkbox" name="confirm_erase" required> {{T "I understand that all data on the target disk will be destroyed"}}</label>
@@ -81,7 +81,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
   <label class="check"><input type="checkbox" name="overwrite"> {{T "If the original VM still exists,"}} <b>{{T "turn it off and replace its disks"}}</b> {{T "with the backup"}} <small>{{T "it keeps its UUID, network adapters and MAC addresses; the old disks are kept renamed ("}}<code>.replaced-…</code>)</small></label>
   <label class="check"><input type="radio" name="id_mode" value="instant"> {{T "Instantly, running from the backup"}} <small>{{T "starts in seconds from a datastore the host's Linux proxy agent serves over NFS; then finish (move it to a datastore: with Storage vMotion on vCenter, with a short shutdown on a single host) or discard it on the run page"}}</small></label>
   <div class="row">
-    <label>{{T "Name"}} <small>{{T "optional"}}</small><input name="name" maxlength="80"></label>
+    <label>{{T "Name"}} <small>{{T "optional"}}</small><input name="name" autocomplete="off" maxlength="80"></label>
     <label>{{T "Datastore"}}
       <select name="storage"><option value="">{{T "Original datastore"}}</option>{{range .Data.VMwareHosts}}{{$h := .}}{{with .Inv}}<optgroup label="{{$h.Name}}">{{range .Storage}}<option value="{{.}}">{{.}}</option>{{end}}</optgroup>{{end}}{{end}}</select>
     </label>
@@ -110,7 +110,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
   <label class="check"><input type="radio" name="id_mode" value="original"> {{T "In place of the original VM"}} <small>{{T "or recreate it if it was deleted"}}</small></label>
   <label class="check"><input type="checkbox" name="overwrite"> {{T "If the original VM still exists,"}} <b>{{T "turn it off and replace its disks"}}</b> {{T "with the backup"}} <small>{{T "it keeps its ID, network adapters and MAC addresses; its old disk files stay where they are and the restored disks go to a new subfolder"}}</small></label>
   <div class="row">
-    <label>{{T "Name"}} <small>{{T "optional"}}</small><input name="name" maxlength="100"></label>
+    <label>{{T "Name"}} <small>{{T "optional"}}</small><input name="name" autocomplete="off" maxlength="100"></label>
     <label>{{T "Folder for the virtual disks"}}
       <select name="storage"><option value="">{{T "Original folders (a new VM: the host's default)"}}</option>{{range .Data.VMAgents}}<optgroup label="{{.Inv.Node}}">{{range .Inv.Storage}}<option value="{{.}}">{{.}}</option>{{end}}</optgroup>{{end}}</select>
     </label>
@@ -133,13 +133,13 @@ page data; .Data holds the keys built by restoreFormData. */}}
     </label>
   </div>
   <label class="check"><input type="radio" name="id_mode" value="next" checked> {{T "As a new guest with the next free ID"}} <small>{{T "the original keeps running; network cards get new MAC addresses"}}</small></label>
-  <label class="check"><input type="radio" name="id_mode" value="custom"> {{T "As a new guest with ID"}} <input name="new_vmid" type="number" min="100" max="999999999" class="narrow"></label>
+  <label class="check"><input type="radio" name="id_mode" value="custom"> {{T "As a new guest with ID"}} <input name="new_vmid" type="number" min="100" max="999999999" class="narrow" autocomplete="off"></label>
   <label class="check"><input type="radio" name="id_mode" value="original"> {{T "With its original ID"}} <small>{{T "when the guest was deleted, or to replace it"}}</small></label>
   <label class="check" data-vm-only><input type="radio" name="id_mode" value="instant"> {{T "Instantly, running from the backup"}} <small>{{T "VMs only: starts in seconds with the next free ID while its disks are read from the backup; then finish (move the disks to storage while it runs) or discard it on the run page"}}</small></label>
   <label class="check"><input type="checkbox" name="overwrite"> {{T "If a guest with that ID exists,"}} <b>{{T "stop and delete it"}}</b> {{T "and replace it with the backup"}} <small>{{T "after all disks of the backup are restored; until then it keeps running"}}</small></label>
   <label class="check sub"><input type="checkbox" name="remove_first"> {{T "Delete it before the disks are written"}} <small>{{T "needs room for one copy only, but if the restore fails the guest is gone (agents before 0.59 always do this)"}}</small></label>
   <div class="row">
-    <label>{{T "Name"}} <small>{{T "optional, default: original name"}}</small><input name="name" maxlength="63"></label>
+    <label>{{T "Name"}} <small>{{T "optional, default: original name"}}</small><input name="name" autocomplete="off" maxlength="63"></label>
     <label>{{T "Storage for the disks"}}
       <select name="storage"><option value="">{{T "Original storage of each disk"}}</option>{{range .Data.VMAgents}}<optgroup label="{{.Inv.Node}}">{{if .Inv.StorageInfo}}{{range .Inv.StorageInfo}}<option value="{{.ID}}" data-st="{{.Type}}" {{if .VMs}}data-vms{{end}} {{if .Containers}}data-cts{{end}}>{{.ID}} ({{.Type}})</option>{{end}}{{else}}{{range .Inv.Storage}}<option value="{{.}}">{{.}}</option>{{end}}{{end}}</optgroup>{{end}}</select>
     </label>
@@ -171,7 +171,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
   </label>
   <label class="check"><input type="checkbox" name="keep_offline"> {{T "Leave the disk offline afterwards"}} <small>{{T "use when the original disk is in the same machine, otherwise Windows assigns new IDs and the copy will not boot"}}</small></label>
   <label class="check"><input type="checkbox" name="new_hardware"> {{T "Restore to different hardware"}} <small>{{T "for another computer, disk controller or hypervisor (e.g. a physical PC into a Proxmox or Hyper-V VM): enables the boot drivers for common disk controllers, adds drivers and rebuilds the boot files"}}</small></label>
-  <label>{{T "Additional drivers"}} <small>{{T "optional: folders with drivers (.inf) on the target machine, separated by ; — e.g. E:\\Drivers. The recovery ISO adds its own drivers (VirtIO for Proxmox/KVM) automatically"}}</small><input name="driver_path" placeholder="{{T "E:\\Drivers"}}"></label>
+  <label>{{T "Additional drivers"}} <small>{{T "optional: folders with drivers (.inf) on the target machine, separated by ; — e.g. E:\\Drivers. The recovery ISO adds its own drivers (VirtIO for Proxmox/KVM) automatically"}}</small><input name="driver_path" autocomplete="off" placeholder="{{T "E:\\Drivers"}}"></label>
   <label class="check"><input type="checkbox" name="confirm_erase" required> {{T "I understand that all data on the target disk will be destroyed"}}</label>
   <div><button class="danger">{{T "Restore image"}}</button></div>
 </form>
@@ -189,9 +189,11 @@ page data; .Data holds the keys built by restoreFormData. */}}
     <label>{{T "Restore on"}}
       <select name="agent_id">{{range $d.WindowsAgents}}<option value="{{.ID}}" {{if eq .ID $d.RestoreAgent}}selected{{end}}>{{.Label}}</option>{{end}}</select>
     </label>
-    {{if ne $d.SQL.Engine "mysql"}}<label>{{if eq $d.SQL.Engine "postgres"}}{{T "Port"}} <small>{{T "of the PostgreSQL server to restore into; empty: 5432"}}</small>{{else}}{{T "Instance"}} <small>{{T "empty: default instance"}}</small>{{end}}<input name="instance" value="{{$d.SQLInstance}}"></label>{{end}}
+    {{if ne $d.SQL.Engine "mysql"}}<label>{{if eq $d.SQL.Engine "postgres"}}{{T "Port"}} <small>{{T "of the PostgreSQL server to restore into; empty: 5432"}}</small>{{else}}{{T "Instance"}} <small>{{T "empty: default instance"}}</small>{{end}}<input name="instance" autocomplete="off" value="{{$d.SQLInstance}}"></label>{{end}}
   </div>
-  <label class="check"><input type="radio" name="target_mode" value="new" checked> {{T "As a new database named"}} <input name="target" class="narrow" placeholder="{{T "sales_restored"}}"> <small>{{T "the original stays untouched"}}</small></label>
+  {{$sel := $d.SelectedDB}}{{if not $sel}}{{range $i, $p := $d.SQLPoints}}{{if eq $i 0}}{{$sel = $p.Name}}{{end}}{{end}}{{end}}
+  <label class="check"><input type="radio" name="target_mode" value="new" checked> {{T "As a new database"}} <small>{{T "the original stays untouched"}}</small></label>
+  <label class="indent">{{T "Name of the new database"}} <small>{{T "follows the chosen database; change it if you like"}}</small><input type="text" name="target" value="{{if and $sel (ne $sel "(cluster)")}}{{$sel}}_restored{{end}}" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
   <label class="check"><input type="radio" name="target_mode" value="original"> {{T "Under its original name"}} <small>{{T "e.g. on another server, or after the database was lost"}}</small></label>
   <label class="check"><input type="checkbox" name="replace"> {{T "If a database with that name exists,"}} <b>{{T "replace it"}}</b> {{T "(its users are disconnected)"}}</label>
   <fieldset class="sched">
@@ -204,6 +206,6 @@ page data; .Data holds the keys built by restoreFormData. */}}
       {{range $d.SQLPoints}}<tr><td>{{if eq .Name "(cluster)"}}{{T "whole cluster"}}{{else}}{{.Name}}{{end}}{{with .NoData}}<br><small class="muted">{{T "restored without data:"}} <span class="mono">{{join . ", "}}</span></small>{{end}}</td><td>{{ts .Full}}</td><td>{{if .LogUntil.IsZero}}<span class="muted">{{T "no log backups"}}</span>{{else}}{{ts .LogUntil}}{{end}}</td></tr>{{end}}
     </table></div>
   </fieldset>
-  <div><button>{{T "Restore database"}}</button></div>
+  <div><button data-sql-restore data-new="{{T "Restore {db} as {name}"}}" data-original="{{T "Restore {db} under its original name"}}" data-replace="{{T "If a database named {name} exists, it is replaced and its users are disconnected. Continue?"}}">{{T "Restore database"}}</button></div>
 </form>
 {{end}}

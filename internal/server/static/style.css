@@ -385,7 +385,10 @@ button.more:hover { background: none; text-decoration: underline; }
 /* number inputs: room for the value next to the spin buttons */
 input.narrow { width: 7.5em; padding-right: 4px; }
 input[type=number] { min-width: 5.5em; }
-label.check input[type=number], label.check input[type=text] { width: 7.5em; height: auto; padding: 6px 8px; flex: none; }
+label.check input[type=number], label.check input[type=text], label.check input:not([type]) { width: 7.5em; height: auto; padding: 6px 8px; flex: none; }
+label.check input[type=datetime-local] { width: auto; height: auto; padding: 6px 8px; flex: none; }
+/* a field that belongs to the radio or box above it (#145) */
+label.indent { margin-left: 26px; }
 
 /* ---- two-factor */
 input.otp { font-family: var(--mono); font-size: 20px; letter-spacing: .2em; max-width: 220px; text-align: center; }

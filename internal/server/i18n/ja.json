@@ -2688,5 +2688,14 @@
   "— choose —": "— 選択 —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— このサーバーが失われても、コマンドラインエージェントで復元するにはキーとストレージの場所だけがあれば十分です。",
   "— the user cannot sign in; open sessions end immediately": "— このユーザーはサインインできません。開いているセッションはすぐに終了します",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "As a new database": "新しいデータベースとして",
+  "Name of the new database": "新しいデータベースの名前",
+  "follows the chosen database; change it if you like": "選択したデータベースに合わせて変わります。変更もできます",
+  "Restore {db} as {name}": "{db} を {name} として復元",
+  "Restore {db} under its original name": "{db} を元の名前で復元",
+  "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "{name} という名前のデータベースがある場合は置き換えられ、そのユーザーの接続は切断されます。続行しますか?",
+  "enter the name of the new database": "新しいデータベースの名前を入力してください",
+  "the name of the new database must not start or end with a space": "新しいデータベースの名前の先頭や末尾に空白は使えません",
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "新しい名前が元のデータベースの名前と同じです。別の名前を選ぶか、元の名前で復元してください"
 }
