@@ -252,7 +252,7 @@ func (s *Server) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 		uid, ok = parseMFAToken(c.Value, s.clock())
 	}
 	if !ok {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		http.Redirect(w, r, loginNext(r.FormValue("next")), http.StatusSeeOther)
 		return
 	}
 	if r.Method == http.MethodGet {
@@ -289,11 +289,12 @@ func (s *Server) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 	if usedRecovery {
 		detail = "two-factor with a recovery code"
 	}
-	s.startSession(w, r, u, detail)
+	s.startSession(w, r, u, detail, r.FormValue("next"))
 }
 
-// startSession signs the user in and redirects to the dashboard.
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u User, how string) {
+// startSession signs the user in and redirects to next, the console page
+// the user came from (checked by safeNext), or to the dashboard.
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u User, how, next string) {
 	s.guard.Success(r, u.Username)
 	sess := s.sessionSettings(r.Context())
 	tok, err := s.store.newSession(r.Context(), u.ID, sess.Lifetime())
@@ -306,7 +307,11 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u User, ho
 		Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: s.guard.Secure(r),
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sess.Lifetime().Seconds()),
 	})
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	to := "/"
+	if n := safeNext(next); n != "" {
+		to = n
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther) // #nosec G710 -- safeNext allows only paths on this console
 }
 
 func (s *Server) handleAccount2FA(w http.ResponseWriter, r *http.Request, user string) {

@@ -73,7 +73,7 @@
   <li>Zmiana własnego hasła usuwa Twoje tokeny API; wyłączenie własnego logowania dwuskładnikowego kończy Twoje pozostałe sesje; gdy administrator resetuje komuś logowanie dwuskładnikowe, ten użytkownik zostaje wszędzie wylogowany, a jego tokeny API są usuwane.</li>
   <li>Daj każdej osobie własne konto z najniższą działającą rolą; do monitoringu używaj tokenów API z rolą Obserwator.</li>
   <li>Kopiuj <code>secrets.key</code> osobno od bazy danych (<a href="/docs/install">Instalacja serwera</a>).</li>
-  <li>Wybierz w <a href="/settings/security">Ustawienia → Logowanie i bezpieczeństwo</a> odpowiedni czas trwania sesji (krótszy jest bezpieczniejszy).</li>
+  <li>Wybierz w <a href="/settings/security">Ustawienia → Logowanie i bezpieczeństwo</a> odpowiedni czas trwania sesji (krótszy jest bezpieczniejszy). Gdy sesja się kończy (z powodu bezczynności lub upływu czasu sesji), otwarta strona konsoli sama przechodzi na stronę logowania i nic nie zostaje na ekranie; po ponownym zalogowaniu (także z uwierzytelnianiem dwuskładnikowym lub jednokrotnym logowaniem) wracasz na tę samą stronę. Aktywność w innej karcie tej samej przeglądarki utrzymuje sesję i pozostałe karty otwarte.</li>
   <li>Utrzymuj serwer zaktualizowany, łącznie z PostgreSQL: w <b>Ustawienia → Aktualizacje → System operacyjny</b> na każdej konsoli zainstalowanej z pakietu (urządzenie, skrypt instalacyjny, pakiet deb lub rpm; na urządzeniu aktualizacje zabezpieczeń instalują się automatycznie) albo poleceniem <code>apt upgrade</code> / <code>dnf upgrade</code>; w Dockerze aktualizuj hosta.</li>
 </ul>
 <h3>Magazyny</h3>

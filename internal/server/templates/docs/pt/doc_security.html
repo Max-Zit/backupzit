@@ -73,7 +73,7 @@
   <li>Alterar sua própria senha exclui seus tokens de API; desativar seu próprio login de dois fatores encerra suas outras sessões; quando um administrador redefine o login de dois fatores de alguém, esse usuário é desconectado em todos os lugares e seus tokens de API são excluídos.</li>
   <li>Dê a cada pessoa sua própria conta com a função mais baixa que funcione; use tokens de API com a função Visualizador para monitoramento.</li>
   <li>Faça backup do <code>secrets.key</code> separado do banco de dados (<a href="/docs/install">Instalar o servidor</a>).</li>
-  <li>Escolha em <a href="/settings/security">Configurações → Login e segurança</a> uma duração de sessão adequada (mais curta é mais segura).</li>
+  <li>Escolha em <a href="/settings/security">Configurações → Login e segurança</a> uma duração de sessão adequada (mais curta é mais segura). Quando uma sessão termina (por inatividade ou pela duração da sessão), uma página aberta do console passa sozinha para a página de login e não deixa nada na tela; depois de entrar de novo (também com dois fatores ou login único) você volta à mesma página. A atividade em outra aba do mesmo navegador mantém abertas a sessão e as outras abas.</li>
   <li>Mantenha o servidor atualizado, incluindo o PostgreSQL: em <b>Configurações → Atualizações → Sistema operacional</b> em todo console instalado a partir do pacote (o appliance, o script de instalação, o pacote deb ou rpm; no appliance as atualizações de segurança são instaladas automaticamente), ou com <code>apt upgrade</code> / <code>dnf upgrade</code>; no Docker, atualize o host.</li>
 </ul>
 <h3>Armazenamento</h3>

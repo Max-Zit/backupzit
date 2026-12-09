@@ -387,6 +387,7 @@ func newSPKey() (keyPEM, certPEM string, err error) {
 
 func (s *Server) handleSSOStart(w http.ResponseWriter, r *http.Request) {
 	c := s.ssoSettings(r.Context())
+	next := safeNext(r.FormValue("next"))
 	switch c.Protocol {
 	case "oidc":
 		oc, _, err := s.oidcConfig(r.Context(), c, r)
@@ -396,13 +397,18 @@ func (s *Server) handleSSOStart(w http.ResponseWriter, r *http.Request) {
 		}
 		state, nonce, verifier := randomString(), randomString(), oauth2.GenerateVerifier()
 		s.setSSOCookie(w, r, ssoState(state, nonce, verifier))
+		s.setNextCookie(w, r, next)
 		http.Redirect(w, r, oc.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusSeeOther)
 	case "saml":
 		// Started under another address than the one the identity provider
 		// knows: continue there, so the sign-in cookie is where its answer
 		// arrives.
 		if c.SPBaseURL != "" && !sameHost(c.SPBaseURL, s.baseURL(r)) {
-			http.Redirect(w, r, c.SPBaseURL+"/login/sso", http.StatusSeeOther) // #nosec G710 -- the address an administrator stored
+			to := c.SPBaseURL + "/login/sso"
+			if next != "" {
+				to += "?" + url.Values{"next": {next}}.Encode()
+			}
+			http.Redirect(w, r, to, http.StatusSeeOther) // #nosec G710 -- the address an administrator stored
 			return
 		}
 		sp, err := s.serviceProvider(r.Context(), c, r)
@@ -422,6 +428,7 @@ func (s *Server) handleSSOStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.setSSOCookie(w, r, ssoState(req.ID, relay))
+		s.setNextCookie(w, r, next)
 		http.Redirect(w, r, u.String(), http.StatusSeeOther)
 	default:
 		http.NotFound(w, r)
@@ -652,7 +659,7 @@ func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/login/sso", MaxAge: -1, HttpOnly: true, Secure: s.guard.Secure(r), SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure is set when the console is reached over HTTPS (guard.Secure); HttpOnly and SameSite are set
-	s.startSession(w, r, u, "single sign-on")
+	s.startSession(w, r, u, "single sign-on", s.takeNextCookie(w, r))
 }
 
 func (s *Server) ssoFailed(w http.ResponseWriter, r *http.Request, err error) {

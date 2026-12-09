@@ -73,7 +73,7 @@
   <li>Kendi parolanızı değiştirmek API belirteçlerinizi siler; kendi iki faktörlü girişinizi kapatmak diğer oturumlarınızı sonlandırır; bir yönetici birinin iki faktörlü girişini sıfırladığında o kullanıcının her yerdeki oturumu kapanır ve API belirteçleri silinir.</li>
   <li>Her kişiye işe yarayan en düşük rolle kendi hesabını verin; izleme için Görüntüleyici rollü API belirteçleri kullanın.</li>
   <li><code>secrets.key</code> dosyasını veritabanından ayrı yedekleyin (<a href="/docs/install">Sunucuyu kurma</a>).</li>
-  <li><a href="/settings/security">Ayarlar → Oturum açma ve güvenlik</a> altında size uygun bir oturum süresi seçin (daha kısa daha güvenlidir).</li>
+  <li><a href="/settings/security">Ayarlar → Oturum açma ve güvenlik</a> altında size uygun bir oturum süresi seçin (daha kısa daha güvenlidir). Bir oturum sona erdiğinde (hareketsizlik veya oturum süresi nedeniyle), açık konsol sayfası kendiliğinden oturum açma sayfasına geçer ve ekranda hiçbir şey bırakmaz; yeniden oturum açtıktan sonra (iki faktörlü oturum açma veya çoklu oturum açma ile de) aynı sayfaya dönersiniz. Aynı tarayıcının başka bir sekmesindeki etkinlik oturumu ve diğer sekmeleri açık tutar.</li>
   <li>Sunucuyu PostgreSQL dahil güncel tutun: paketten kurulan her konsolda (cihaz, kurulum betiği, deb veya rpm paketi; cihazda güvenlik güncellemeleri otomatik kurulur) <b>Ayarlar → Güncellemeler → İşletim sistemi</b> altında ya da <code>apt upgrade</code> / <code>dnf upgrade</code> ile; Docker'da ana bilgisayarı güncelleyin.</li>
 </ul>
 <h3>Depolama</h3>

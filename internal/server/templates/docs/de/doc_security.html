@@ -73,7 +73,7 @@
   <li>Wenn Sie Ihr eigenes Passwort ändern, werden Ihre API-Tokens gelöscht; wenn Sie Ihre eigene Zwei-Faktor-Anmeldung abschalten, enden Ihre anderen Sitzungen; setzt ein Administrator die Zwei-Faktor-Anmeldung eines Benutzers zurück, wird dieser überall abgemeldet und seine API-Tokens werden gelöscht.</li>
   <li>Geben Sie jeder Person ein eigenes Konto mit der niedrigsten funktionierenden Rolle; verwenden Sie für die Überwachung API-Token mit der Rolle Betrachter.</li>
   <li>Sichern Sie <code>secrets.key</code> getrennt von der Datenbank (<a href="/docs/install">Server installieren</a>).</li>
-  <li>Wählen Sie unter <a href="/settings/security">Einstellungen → Anmeldung &amp; Sicherheit</a> eine passende Sitzungsdauer (kürzer ist sicherer).</li>
+  <li>Wählen Sie unter <a href="/settings/security">Einstellungen → Anmeldung &amp; Sicherheit</a> eine passende Sitzungsdauer (kürzer ist sicherer). Endet eine Sitzung (durch Inaktivität oder die Sitzungsdauer), wechselt eine offene Seite der Konsole von selbst zur Anmeldeseite und lässt nichts auf dem Bildschirm stehen; nach der erneuten Anmeldung (auch mit Zwei-Faktor-Anmeldung oder Single Sign-on) sind Sie wieder auf derselben Seite. Aktivität in einem anderen Tab desselben Browsers hält die Sitzung und die anderen Tabs offen.</li>
   <li>Halten Sie den Server aktuell, einschließlich PostgreSQL: unter <b>Einstellungen → Updates → Betriebssystem</b> auf jeder Konsole, die aus dem Paket installiert wurde (Appliance, Installationsskript, deb- oder rpm-Paket; auf der Appliance werden Sicherheitsupdates automatisch installiert), sonst mit <code>apt upgrade</code> / <code>dnf upgrade</code>; bei Docker aktualisieren Sie den Host.</li>
 </ul>
 <h3>Speicher</h3>

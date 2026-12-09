@@ -73,7 +73,7 @@
   <li>Uw eigen wachtwoord wijzigen verwijdert uw API-tokens; uw eigen tweestapsaanmelding uitschakelen beëindigt uw andere sessies; als een beheerder de tweestapsaanmelding van iemand herstelt, wordt die gebruiker overal afgemeld en worden diens API-tokens verwijderd.</li>
   <li>Geef iedereen een eigen account met de laagste rol die werkt; gebruik voor monitoring API-tokens met de rol Kijker.</li>
   <li>Maak apart van de database een back-up van <code>secrets.key</code> (<a href="/docs/install">De server installeren</a>).</li>
-  <li>Kies onder <a href="/settings/security">Instellingen → Aanmelden en beveiliging</a> een passende sessieduur (korter is veiliger).</li>
+  <li>Kies onder <a href="/settings/security">Instellingen → Aanmelden en beveiliging</a> een passende sessieduur (korter is veiliger). Eindigt een sessie (door inactiviteit of de sessieduur), dan gaat een open pagina van de console vanzelf naar de aanmeldpagina en blijft er niets op het scherm staan; na opnieuw aanmelden (ook met tweestapsaanmelding of single sign-on) bent u terug op dezelfde pagina. Activiteit in een ander tabblad van dezelfde browser houdt de sessie en de andere tabbladen open.</li>
   <li>Houd de server up-to-date, inclusief PostgreSQL: onder <b>Instellingen → Updates → Besturingssysteem</b> op elke console die uit het pakket is geïnstalleerd (de appliance, het installatiescript, het deb- of rpm-pakket; op de appliance worden beveiligingsupdates automatisch geïnstalleerd), of met <code>apt upgrade</code> / <code>dnf upgrade</code>; bij Docker werkt u de host bij.</li>
 </ul>
 <h3>Opslag</h3>

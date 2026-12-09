@@ -280,11 +280,41 @@ func (s *Store) newSession(ctx context.Context, userID int64, ttl time.Duration)
 // SessionUser returns the user of a valid session and records the
 // activity. idle > 0 ends sessions unused for that long.
 func (s *Store) SessionUser(ctx context.Context, token string, idle time.Duration) (User, error) {
-	return scanUser(s.db.QueryRow(ctx, `UPDATE sessions s SET last_seen_at=now() FROM users u
+	u, _, err := s.sessionUserLeft(ctx, token, idle)
+	return u, err
+}
+
+// sessionUserLeft is SessionUser that also says how long the session lasts
+// from now without further activity: until the idle timeout or the
+// absolute end, whichever comes first (#153: the page signs out by itself
+// then).
+func (s *Store) sessionUserLeft(ctx context.Context, token string, idle time.Duration) (User, time.Duration, error) {
+	var secs float64
+	u, err := scanUserWith(s.db.QueryRow(ctx, `UPDATE sessions s SET last_seen_at=now() FROM users u
 		WHERE u.id=s.user_id AND s.token_hash=$1 AND s.expires_at > now() AND NOT u.disabled
 		AND ($2::bigint = 0 OR s.last_seen_at > now() - make_interval(secs => $2::bigint))
-		RETURNING u.id, u.username, u.display_name, u.email, u.role, u.source, u.disabled, u.last_login_at, u.created_at, u.totp_enabled`,
-		hashToken(token), int64(idle.Seconds())))
+		RETURNING u.id, u.username, u.display_name, u.email, u.role, u.source, u.disabled, u.last_login_at, u.created_at, u.totp_enabled,
+		EXTRACT(EPOCH FROM (CASE WHEN $2::bigint = 0 THEN s.expires_at
+			ELSE LEAST(s.expires_at, now() + make_interval(secs => $2::bigint)) END) - now())::float8`,
+		hashToken(token), int64(idle.Seconds())), &secs)
+	return u, time.Duration(secs * float64(time.Second)), err
+}
+
+// sessionLeft says how long a session lasts from now without activity
+// (0 when it has ended or does not exist). It only reads: asking does not
+// count as activity, so a page that checks does not keep its session alive.
+func (s *Store) sessionLeft(ctx context.Context, token string, idle time.Duration) time.Duration {
+	var secs float64
+	err := s.db.QueryRow(ctx, `SELECT EXTRACT(EPOCH FROM (CASE WHEN $2::bigint = 0 THEN s.expires_at
+			ELSE LEAST(s.expires_at, s.last_seen_at + make_interval(secs => $2::bigint)) END) - now())::float8
+		FROM sessions s JOIN users u ON u.id=s.user_id
+		WHERE s.token_hash=$1 AND s.expires_at > now() AND NOT u.disabled
+		AND ($2::bigint = 0 OR s.last_seen_at > now() - make_interval(secs => $2::bigint))`,
+		hashToken(token), int64(idle.Seconds())).Scan(&secs)
+	if err != nil || secs <= 0 {
+		return 0
+	}
+	return time.Duration(secs * float64(time.Second))
 }
 
 var errBadLogin = errors.New("invalid username or password")
@@ -339,6 +369,10 @@ func (s *Server) authenticate(ctx context.Context, username, password string) (U
 // ---- request context
 
 const userCtxKey ctxKey = 2
+
+// sessionLeftKey holds how long the request's session lasts without
+// further activity (a time.Duration), for the page's sign-out timer.
+const sessionLeftKey ctxKey = 3
 
 func currentUser(r *http.Request) *User {
 	u, _ := r.Context().Value(userCtxKey).(*User)

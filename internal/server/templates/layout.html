@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/static/style.css?v={{.Version}}">
 <script src="/static/app.js?v={{.Version}}" defer></script>
 </head>
-<body class="{{if .User}}app{{else}}guest{{end}}">
+<body class="{{if .User}}app{{else}}guest{{end}}"{{if .SessionLeft}} data-session-left="{{.SessionLeft}}" data-session-next="{{.SessionNext}}"{{end}}>
 {{if .User}}
 <aside class="side" id="side">
   <a class="brand" href="/">{{template "logo"}}<span>Backup<b>Zit</b></span></a>

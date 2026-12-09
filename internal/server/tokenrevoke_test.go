@@ -69,7 +69,7 @@ func TestPasswordAnd2FAChangesRevoke(t *testing.T) {
 	if code, _, _ := op.do("GET", "/account", nil); code != 200 {
 		t.Errorf("own session after turning 2FA off: %d", code)
 	}
-	if code, loc, _ := other.do("GET", "/account", nil); code != http.StatusSeeOther || loc != "/login" {
+	if code, loc, _ := other.do("GET", "/account", nil); code != http.StatusSeeOther || loc != "/login?next=%2Faccount" {
 		t.Errorf("other session after turning 2FA off: %d %s", code, loc)
 	}
 
@@ -95,7 +95,7 @@ func TestPasswordAnd2FAChangesRevoke(t *testing.T) {
 	if code, _ := apiCall(t, e, tok, "GET", "/api/v1/agents"); code != http.StatusUnauthorized {
 		t.Errorf("token after admin 2FA reset: %d", code)
 	}
-	if code, loc, _ := op.do("GET", "/account", nil); code != http.StatusSeeOther || loc != "/login" {
+	if code, loc, _ := op.do("GET", "/account", nil); code != http.StatusSeeOther || loc != "/login?next=%2Faccount" {
 		t.Errorf("session after admin 2FA reset: %d %s", code, loc)
 	}
 }

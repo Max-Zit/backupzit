@@ -73,7 +73,7 @@
   <li>Cambiar su propia contraseña elimina sus tokens de API; desactivar su propio inicio de sesión de doble factor cierra sus otras sesiones; cuando un administrador restablece el doble factor de un usuario, ese usuario sale de todas las sesiones y sus tokens de API se eliminan.</li>
   <li>Dé a cada persona su propia cuenta con el rol más bajo que funcione; use tokens de API con el rol Observador para la supervisión.</li>
   <li>Haga copia de <code>secrets.key</code> aparte de la base de datos (<a href="/docs/install">Instalar el servidor</a>).</li>
-  <li>Elija en <a href="/settings/security">Configuración → Inicio de sesión y seguridad</a> una duración de sesión que le convenga (más corta es más segura).</li>
+  <li>Elija en <a href="/settings/security">Configuración → Inicio de sesión y seguridad</a> una duración de sesión que le convenga (más corta es más segura). Cuando una sesión termina (por inactividad o por su duración), una página abierta de la consola pasa sola a la página de inicio de sesión y no deja nada en la pantalla; tras iniciar sesión de nuevo (también con dos factores o inicio de sesión único) vuelve a la misma página. La actividad en otra pestaña del mismo navegador mantiene abiertas la sesión y las demás pestañas.</li>
   <li>Mantenga el servidor actualizado, incluido PostgreSQL: en <b>Configuración → Actualizaciones → Sistema operativo</b> en toda consola instalada desde el paquete (el appliance, el script de instalación, el paquete deb o rpm; en el appliance las actualizaciones de seguridad se instalan automáticamente), o con <code>apt upgrade</code> / <code>dnf upgrade</code>; con Docker, actualice el host.</li>
 </ul>
 <h3>Almacenamiento</h3>

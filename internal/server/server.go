@@ -474,6 +474,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /login/sso/acs", s.handleSAMLACS)
 	mux.HandleFunc("GET /login/sso/metadata", s.handleSAMLMetadata)
 	mux.HandleFunc("POST /logout", s.ui("", s.handleLogout))
+	mux.HandleFunc("GET /session/left", s.handleSessionLeft)
 	mux.HandleFunc("GET /{$}", s.ui(PermView, s.handleDashboard))
 	mux.HandleFunc("GET /agents", s.ui(PermView, s.handleAgents))
 	mux.HandleFunc("POST /agents/token", s.ui(PermStorage, s.handleAgentToken))
@@ -721,6 +722,13 @@ type pageData struct {
 	SSO string
 	// Update is the "new version available" banner (set by render).
 	Update *updateBanner
+	// SessionLeft is how many milliseconds the session lasts without
+	// further activity, SessionNext the page to come back to after signing
+	// in again (set by render for signed-in pages, #153).
+	SessionLeft int64
+	SessionNext string
+	// Next is the page to go to after signing in (login pages).
+	Next string
 }
 
 // ui requires a signed-in user whose role has perm, and rejects
@@ -729,12 +737,12 @@ func (s *Server) ui(perm Perm, h func(w http.ResponseWriter, r *http.Request, us
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(sessionCookie)
 		if err != nil {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			http.Redirect(w, r, loginURL(r), http.StatusSeeOther)
 			return
 		}
-		u, err := s.store.SessionUser(r.Context(), c.Value, s.sessionSettings(r.Context()).Idle())
+		u, left, err := s.store.sessionUserLeft(r.Context(), c.Value, s.sessionSettings(r.Context()).Idle())
 		if err != nil {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			http.Redirect(w, r, loginURL(r), http.StatusSeeOther)
 			return
 		}
 		if r.Method == http.MethodPost && !sameOrigin(r) {
@@ -743,7 +751,8 @@ func (s *Server) ui(perm Perm, h func(w http.ResponseWriter, r *http.Request, us
 		}
 		// Pages of a signed-in user stay out of browser and proxy caches.
 		w.Header().Set("Cache-Control", "no-store")
-		r = r.WithContext(context.WithValue(r.Context(), userCtxKey, &u))
+		ctx := context.WithValue(r.Context(), userCtxKey, &u)
+		r = r.WithContext(context.WithValue(ctx, sessionLeftKey, left))
 		if !u.TwoFactor && s.sessionSettings(r.Context()).mustUse2FA(&u) && !strings.HasPrefix(r.URL.Path, "/account") && r.URL.Path != "/logout" && !strings.HasPrefix(r.URL.Path, "/docs") {
 			redirectErr(w, r, "/account/2fa", errors.New("set up two-factor authentication to continue — it is required for your account"))
 			return
@@ -783,6 +792,13 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, page string, d p
 		if c := s.ssoSettings(r.Context()); c.Protocol != "" {
 			d.SSO = c.label()
 		}
+	}
+	if page == "login" || page == "login2fa" {
+		d.Next = safeNext(r.FormValue("next"))
+	}
+	if left, ok := r.Context().Value(sessionLeftKey).(time.Duration); ok && d.User != "" && left > 0 {
+		d.SessionLeft = left.Milliseconds()
+		d.SessionNext = returnPath(r)
 	}
 	if !ok {
 		http.Error(w, "unknown page", http.StatusInternalServerError)
@@ -921,10 +937,14 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		// Failure counters are reset only after the second factor.
 		http.SetCookie(w, &http.Cookie{Name: mfaCookie, Value: mfaToken(u.ID, s.clock().Add(5*time.Minute)), Path: "/login", // #nosec G124 -- Secure is set when the console is reached over HTTPS (guard.Secure); HttpOnly and SameSite are set
 			HttpOnly: true, Secure: s.guard.Secure(r), SameSite: http.SameSiteStrictMode, MaxAge: 300})
-		http.Redirect(w, r, "/login/2fa", http.StatusSeeOther)
+		to := "/login/2fa"
+		if next := safeNext(r.FormValue("next")); next != "" {
+			to += "?" + url.Values{"next": {next}}.Encode()
+		}
+		http.Redirect(w, r, to, http.StatusSeeOther)
 		return
 	}
-	s.startSession(w, r, u, "password")
+	s.startSession(w, r, u, "password", r.FormValue("next"))
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, _ string) {
