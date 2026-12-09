@@ -2734,5 +2734,6 @@
   "the new name is the name of the original database: choose a different name, or restore it under its original name": "новое имя совпадает с именем исходной базы данных: выберите другое имя или восстановите её под исходным именем",
   "Downloads are confirmed for this session for a few minutes.": "Скачивание подтверждено для этого сеанса на несколько минут.",
   "This backup stopped before it saved its restore point. The agent did not report whether it noted the folders it had finished: only folders named in a recover note of this backup can be recovered, and prune keeps those until": "Эта копия остановилась до сохранения своей точки восстановления. Агент не сообщил, записал ли он завершённые папки: спасти можно только папки, указанные в заметке для спасения этой копии, и prune хранит их до",
-  "If the backup wrote no note, a prune may already have freed its data, and the recovery finds nothing.": "Если копия не записала заметку, prune мог уже освободить её данные, и спасение ничего не найдёт."
+  "If the backup wrote no note, a prune may already have freed its data, and the recovery finds nothing.": "Если копия не записала заметку, prune мог уже освободить её данные, и спасение ничего не найдёт.",
+  "Retention of a job on this storage is paused after a suspicious backup: resume it before dismissing the recovery, or recover the backup instead.": "Хранение задания в этом хранилище приостановлено после подозрительной копии: возобновите его, прежде чем отклонять спасение, или вместо этого спасите копию."
 }

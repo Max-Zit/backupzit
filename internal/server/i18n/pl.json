@@ -2734,5 +2734,6 @@
   "the new name is the name of the original database: choose a different name, or restore it under its original name": "nowa nazwa jest nazwą oryginalnej bazy danych: wybierz inną nazwę albo przywróć ją pod oryginalną nazwą",
   "Downloads are confirmed for this session for a few minutes.": "Pobieranie jest potwierdzone dla tej sesji na kilka minut.",
   "This backup stopped before it saved its restore point. The agent did not report whether it noted the folders it had finished: only folders named in a recover note of this backup can be recovered, and prune keeps those until": "Ta kopia zatrzymała się przed zapisaniem swojego punktu przywracania. Agent nie zgłosił, czy zanotował ukończone foldery: odzyskać można tylko foldery wymienione w notatce odzyskiwania tej kopii, a prune przechowuje je do",
-  "If the backup wrote no note, a prune may already have freed its data, and the recovery finds nothing.": "Jeśli kopia nie zapisała notatki, prune mógł już zwolnić jej dane i odzyskiwanie niczego nie znajdzie."
+  "If the backup wrote no note, a prune may already have freed its data, and the recovery finds nothing.": "Jeśli kopia nie zapisała notatki, prune mógł już zwolnić jej dane i odzyskiwanie niczego nie znajdzie.",
+  "Retention of a job on this storage is paused after a suspicious backup: resume it before dismissing the recovery, or recover the backup instead.": "Retencja zadania w tym magazynie jest wstrzymana po podejrzanej kopii: wznów ją przed odrzuceniem odzyskiwania albo zamiast tego odzyskaj kopię."
 }

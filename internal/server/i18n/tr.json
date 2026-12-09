@@ -2734,5 +2734,6 @@
   "the new name is the name of the original database: choose a different name, or restore it under its original name": "yeni ad, özgün veritabanının adıyla aynı: başka bir ad seçin veya onu özgün adıyla geri yükleyin",
   "Downloads are confirmed for this session for a few minutes.": "İndirmeler bu oturum için birkaç dakikalığına onaylandı.",
   "This backup stopped before it saved its restore point. The agent did not report whether it noted the folders it had finished: only folders named in a recover note of this backup can be recovered, and prune keeps those until": "Bu yedekleme geri yükleme noktasını kaydetmeden durdu. Ajan, bitirdiği klasörleri not edip etmediğini bildirmedi: yalnızca bu yedeklemenin kurtarma notunda adı geçen klasörler kurtarılabilir ve prune bunları şu zamana kadar tutar:",
-  "If the backup wrote no note, a prune may already have freed its data, and the recovery finds nothing.": "Yedekleme hiç not yazmadıysa, bir prune verilerini zaten boşaltmış olabilir ve kurtarma hiçbir şey bulamaz."
+  "If the backup wrote no note, a prune may already have freed its data, and the recovery finds nothing.": "Yedekleme hiç not yazmadıysa, bir prune verilerini zaten boşaltmış olabilir ve kurtarma hiçbir şey bulamaz.",
+  "Retention of a job on this storage is paused after a suspicious backup: resume it before dismissing the recovery, or recover the backup instead.": "Şüpheli bir yedeklemeden sonra bu depolamadaki bir işin saklama kuralı duraklatıldı: kurtarmayı reddetmeden önce sürdürün veya bunun yerine yedeklemeyi kurtarın."
 }

@@ -2734,5 +2734,6 @@
   "the new name is the name of the original database: choose a different name, or restore it under its original name": "nový název je název původní databáze: zvolte jiný název, nebo ji obnovte pod původním názvem",
   "Downloads are confirmed for this session for a few minutes.": "Stahování je pro tuto relaci na několik minut potvrzeno.",
   "This backup stopped before it saved its restore point. The agent did not report whether it noted the folders it had finished: only folders named in a recover note of this backup can be recovered, and prune keeps those until": "Tato záloha se zastavila dříve, než uložila svůj bod obnovení. Agent neoznámil, zda zaznamenal složky, které dokončila: zachránit lze jen složky uvedené v poznámce pro záchranu této zálohy a prune je uchovává do",
-  "If the backup wrote no note, a prune may already have freed its data, and the recovery finds nothing.": "Pokud záloha žádnou poznámku nezapsala, prune už mohl její data uvolnit a záchrana nic nenajde."
+  "If the backup wrote no note, a prune may already have freed its data, and the recovery finds nothing.": "Pokud záloha žádnou poznámku nezapsala, prune už mohl její data uvolnit a záchrana nic nenajde.",
+  "Retention of a job on this storage is paused after a suspicious backup: resume it before dismissing the recovery, or recover the backup instead.": "Retence úlohy na tomto úložišti je po podezřelé záloze pozastavena: obnovte ji před odmítnutím záchrany, nebo zálohu místo toho zachraňte."
 }

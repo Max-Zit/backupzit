@@ -39,6 +39,8 @@ const minRecoverVersion = "0.73.0"
 // recoverDismissFlag in the paths of a recover run: dismiss the offer.
 const recoverDismissFlag = "dismiss"
 
+var errRecoverDismissHold = errors.New("Retention of a job on this storage is paused after a suspicious backup: resume it before dismissing the recovery, or recover the backup instead.")
+
 // recoverOffer is what the run page shows about recovering an interrupted
 // files backup.
 type recoverOffer struct {
@@ -177,6 +179,12 @@ func (s *Server) handleRecover(dismiss bool) func(http.ResponseWriter, *http.Req
 			return
 		case o.Expired && !dismiss:
 			redirectErr(w, r, back, errors.New("this backup ended more than 7 days ago: a prune may have removed what it uploaded"))
+			return
+		case dismiss && s.store.repoRetentionHold(r.Context(), *run.TargetID, run.RepoURL):
+			// Like a repair that removes backups: while retention is paused
+			// after a suspicious backup, nothing on the storage is given up
+			// (0.73 review L7).
+			redirectErr(w, r, back, errRecoverDismissHold)
 			return
 		}
 		rid, err := s.store.queueRecover(r.Context(), run, dismiss)

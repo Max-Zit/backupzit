@@ -2734,5 +2734,6 @@
   "the new name is the name of the original database: choose a different name, or restore it under its original name": "novi naziv je naziv originalne baze: izaberite drugi naziv ili je vratite pod originalnim nazivom",
   "Downloads are confirmed for this session for a few minutes.": "Preuzimanja su potvrđena za ovu sesiju na nekoliko minuta.",
   "This backup stopped before it saved its restore point. The agent did not report whether it noted the folders it had finished: only folders named in a recover note of this backup can be recovered, and prune keeps those until": "Ovaj bekap se zaustavio pre nego što je sačuvao svoju tačku vraćanja. Agent nije javio da li je zabeležio završene foldere: povratiti se mogu samo folderi navedeni u belešci za povraćaj ovog bekapa, a prune ih čuva do",
-  "If the backup wrote no note, a prune may already have freed its data, and the recovery finds nothing.": "Ako bekap nije zapisao belešku, prune je možda već oslobodio njegove podatke, i povraćaj neće ništa naći."
+  "If the backup wrote no note, a prune may already have freed its data, and the recovery finds nothing.": "Ako bekap nije zapisao belešku, prune je možda već oslobodio njegove podatke, i povraćaj neće ništa naći.",
+  "Retention of a job on this storage is paused after a suspicious backup: resume it before dismissing the recovery, or recover the backup instead.": "Čuvanje posla na ovom skladištu je pauzirano posle sumnjivog bekapa: nastavite ga pre odbacivanja povraćaja ili umesto toga povratite bekap."
 }

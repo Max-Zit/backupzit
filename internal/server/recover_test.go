@@ -197,6 +197,13 @@ func TestRecoverInterruptedBackup(t *testing.T) {
 
 	// Dismissing the offer of a second interrupted backup removes its note.
 	failed2 := interrupted()
+	// Not while retention is paused after a suspicious backup, like a
+	// repair that removes backups (0.73 review L7).
+	e.pool.Exec(ctx, `UPDATE jobs SET retention_hold=true WHERE id=$1`, jobID)
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/runs/%d/recover-dismiss", failed2.ID), url.Values{}); !strings.Contains(unflash(loc), "paused after a suspicious backup") {
+		t.Errorf("dismissed while retention is paused: %s", unflash(loc))
+	}
+	e.pool.Exec(ctx, `UPDATE jobs SET retention_hold=false WHERE id=$1`, jobID)
 	_, loc, _ = admin.do("POST", fmt.Sprintf("/runs/%d/recover-dismiss", failed2.ID), url.Values{})
 	if strings.Contains(loc, "err=") {
 		t.Fatalf("dismiss: %s", loc)
