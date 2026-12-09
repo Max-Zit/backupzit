@@ -41,6 +41,20 @@
 <p><a href="/jobs">Yedekleme işleri</a> içinde ESXi ana bilgisayarını (aracı listesinde <i>VMware ESXi ana bilgisayarları</i> altında listelenir) ve <b>Sanal makineler</b>'i seçin. Ana bilgisayarın tüm VM'lerini yedekleyin (sonradan oluşturulan VM'ler otomatik dahil edilir) veya tek tek işaretleyin. İş, ana bilgisayarın vekil aracısında çalışır. Vekili değiştirirseniz mevcut işler de onu izler.</p>
 <p id="vmware-except">Tek tek VM'leri, ör. BackupZit konsolunun VM'ini dışarıda bırakmak için <b>İşaretlenenler dışında konaktaki tüm VM'ler (ve kapsayıcılar)</b> seçeneğini seçin ve onları işaretleyin.</p>
 
+<h3 id="exclude-disks">Diskleri dışarıda bırakma</h3>
+<p>Başka bir yolla yedeklenen veri diskleri (bir veritabanı dökümü, bir dosya sunucusunun kendi yedeği) bir VM işinin dışında bırakılabilir. İşin düzenleme sayfasında <b>Yedeklenmeyecek diskler</b>, işin VM'lerinin disklerini denetleyicideki konumu, adı, boyutu ve dosyasıyla listeler; dışarıda bırakılacakları işaretleyin. Ya da bunları <b>Diskleri hariç tut</b> alanına satır başına bir tane girin: bir veri deposu yolu (<code>[datastore1] SQL01/SQL01_1.vmdk</code>), herhangi bir veri deposunda bir yol (<code>SQL01/SQL01_1.vmdk</code>) veya bir dosya adı deseni (<code>*_1.vmdk</code>).</p>
+<ul>
+  <li>Değişiklik bir sonraki çalıştırmadan itibaren geçerlidir; mevcut yedekler olduğu gibi kalır. Çalıştırma sayfası her VM'nin dışarıda bıraktığı diskleri listeler.</li>
+  <li>Yeni VM olarak geri yüklenen bir VM bu diskleri almaz; yerinde geri yükleme bunları değiştirmeden bağlı bırakır.</li>
+  <li>Bir disk dosyasından tanınır. Başka bir veri deposuna taşındığında (Storage vMotion), siz yeniden işaretleyene kadar tekrar yedeklenir.</li>
+  <li>Tüm diskleri dışarıda bırakılan bir VM yedeklenmez ve çalıştırma onun için başarısız olur.</li>
+  <li><a href="/docs/users">Dört göz onayı</a> açıkken yeni dışarıda bırakılan bir disk, işten çıkarılan bir VM gibi ikinci bir kullanıcıyı bekler.</li>
+  <li>Proxy ajanı 0.73 veya daha yeni olmalıdır; daha eski bir ajan tüm diskleri yedeklemek yerine reddedilir.</li>
+</ul>
+
+<h3 id="independent">Bağımsız diskler</h3>
+<p>vSphere, <b>bağımsız</b> moddaki (kalıcı veya kalıcı olmayan) diskleri anlık görüntülere dahil etmez; bu yüzden bir yedekleme yalnızca VM'nin yazdığı canlı diski okuyabilirdi. Bu nedenle hiçbir zaman yedeklenmezler (ajan 0.73; eski ajanlar yine de okur). Çalıştırma günlüğü her birini not eder, çalıştırma sayfası onu <i>yedeklenmedi (bağımsız)</i> olarak gösterir ve çalıştırma bunun için uyarı almaz: bu modu siz seçtiniz. VM'nin geri yükleme noktaları geçerli kalır; hariç tutulan disklerde olduğu gibi, yeni VM olarak geri yüklenen bir VM bunları almaz ve yerinde geri yükleme bunları değiştirmeden bağlı bırakır. Böyle bir diski yedeklemek için VM'nin ayarlarında bağımlı moda geçirin (VM kapalı olmalıdır). Tüm diskleri bağımsız olan bir VM yedeklenmez.</p>
+
 <h3>Bir VM nasıl yedeklenir</h3>
 <ol>
   <li>Kapalıysa VM için <b>değişen blok izleme (CBT)</b> açılır.
@@ -102,7 +116,7 @@
   <li><b>ESXi ana bilgisayarı ve datastore:</b> başka bir ana bilgisayar veya aynı ana bilgisayarın başka bir datastore'u.</li>
   <li><b>Geri yüklemeden sonra VM'yi başlat.</b></li>
 </ul>
-<p>Diskler thin olarak geri yüklenir ve yalnızca veri içeren bloklar yazılır. CD/DVD sürücülerine bağlı ISO görüntüleri yedeğin parçası değildir, bu yüzden bu sürücüler boş kalır.</p>
+<p>Diskler thin olarak geri yüklenir ve yalnızca veri içeren bloklar yazılır. CD/DVD sürücülerine bağlı ISO görüntüleri yedeğin parçası değildir, bu yüzden bu sürücüler boş kalır. Yedekte olmayan diskler (<a href="#exclude-disks">iş tarafından dışarıda bırakılan</a> veya <a href="#independent">bağımsız</a>) yeni VM olarak geri yüklenen bir VM'nin parçası değildir; yerinde geri yükleme bunları değiştirmeden bağlı bırakır ve çalıştırmanın iletisi bunları belirtir.</p>
 
 <h3>Anında kurtarma</h3>
 <p>Bir VM'yi önce disklerini kopyalamadan saniyeler içinde başlatmak için <b>Anında, yedekten çalışarak</b>'ı seçin. Ana bilgisayarın vekil aracısı — bir <b>Linux</b> aracısı olmalıdır — VM'nin disklerini doğrudan yedekten NFS ile sunar; ana bilgisayar bunu <code>backupzit-&lt;agent&gt;</code> datastore'u olarak bağlar ve VM'yi oradan çalıştırır. VM'nin yaptığı değişiklikler aracıda tutulur (<code>/var/lib/backupzit-agent/instant-esxi</code>; bunlar için boş alan gerekir); yedeğin kendisi asla değiştirilmez ve VM ondan çalıştığı sürece saklama kuralı onu korur. Orijinal VM hâlâ varsa, anında VM yeni bir UUID ve yeni MAC adresleri alır.</p>
@@ -127,7 +141,7 @@ backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NA
 <ul>
   <li><b>Birden çok veri merkezi olan vCenter.</b> Yalnızca tek veri merkezli bir vCenter eklenebilir; diğerlerinin ana bilgisayarlarını doğrudan ekleyin.</li>
   <li><b>Kendi anlık görüntüleri olan VM'ler.</b> Diskleri deltadır; önce anlık görüntüleri silin veya birleştirin. (Sessize alınmış bir anlık görüntünün yazdığı küçük delta yedeğin kendisine aittir ve onunla birlikte okunur.)</li>
-  <li><b>Bazı disk türleri.</b> Ham aygıt eşlemeleri (RDM) ve bağımsız diskler.</li>
+  <li><b>Bazı disk türleri.</b> Ham aygıt eşlemeleri (RDM). Bağımsız diskler otomatik olarak dışarıda bırakılır (bkz. <a href="#independent">Bağımsız diskler</a>).</li>
   <li><b>Windows vekil aracısı üzerinden anında kurtarma.</b> Anında kurtarma bir Linux vekil aracısı gerektirir.</li>
 </ul>
 {{template "docpager" .}}

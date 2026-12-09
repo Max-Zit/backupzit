@@ -38,7 +38,8 @@ type protectSet struct {
 	Retention repo.RetentionPolicy `json:"retention"`
 	// ImageExclude: the disks an All disks job leaves out (#83).
 	ImageExclude []imaging.DiskKey `json:"image_exclude,omitempty"`
-	// ExcludeDisks: the disk files a Hyper-V VM job leaves out (F6, 0.65).
+	// ExcludeDisks: the disk files a Hyper-V (F6, 0.65) or VMware (#152,
+	// 0.73) VM job leaves out.
 	ExcludeDisks []string `json:"exclude_disks,omitempty"`
 	// ImageDisk: the disk of an image job for one disk (#113).
 	ImageDisk *jobDiskChoice `json:"image_disk,omitempty"`

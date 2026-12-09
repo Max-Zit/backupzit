@@ -64,7 +64,6 @@ func InstantPrepare(sn *repo.Snapshot, vmid int, dir, name string, asNew bool) (
 	base := filepath.Base(dir)
 	plan := &InstantPlan{Name: name}
 	v := parseVMX([]byte(cfg.VMX))
-	restored := map[string]bool{}
 	for i, d := range g.Disks {
 		if d.Image < 0 || d.Image >= len(sn.Images) {
 			return nil, fmt.Errorf("disk %s has no data in the backup", d.Key)
@@ -88,17 +87,9 @@ func InstantPrepare(sn *repo.Snapshot, vmid int, dir, name string, asNew bool) (
 			return nil, err
 		}
 		v.Set(d.Key+".fileName", file)
-		restored[strings.ToLower(d.Key)] = true
 		plan.Disks = append(plan.Disks, InstantDisk{Flat: flat, Image: d.Image, Key: d.Key})
 	}
-	for _, k := range v.Keys() {
-		if strings.HasSuffix(strings.ToLower(k), ".filename") && strings.HasSuffix(strings.ToLower(v.Get(k)), ".vmdk") {
-			if dev := k[:len(k)-len(".fileName")]; !restored[strings.ToLower(dev)] {
-				v.Set(dev+".present", "FALSE")
-				plan.Notes = append(plan.Notes, fmt.Sprintf("disk %s was not in the backup and was removed", dev))
-			}
-		}
-	}
+	plan.Notes = append(plan.Notes, dropMissingDisks(v, g)...)
 	plan.Notes = append(plan.Notes, adaptVMX(v, name, base, asNew)...)
 	if len(cfg.NVRAM) > 0 {
 		if err := os.WriteFile(filepath.Join(dir, base+".nvram"), cfg.NVRAM, 0o600); err != nil {

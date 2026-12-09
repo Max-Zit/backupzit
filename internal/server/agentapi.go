@@ -350,8 +350,12 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 					ar.AppConsistent = true
 				}
 				if len(j.Options.ExcludeDisks) > 0 {
-					if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && strings.Count(a.Version, ".") == 2 && update.Newer(minExcludeDisksVersion, a.Version) {
-						return nil, fmt.Errorf("the agent on %s (%s) cannot exclude disks yet and would back up every disk; update it to %s or newer (Agents page)", a.Hostname, a.Version, minExcludeDisksVersion)
+					need := minExcludeDisksVersion
+					if j.VMwareHostID != nil {
+						need = minVMwareExcludeDisksVersion // #152
+					}
+					if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && strings.Count(a.Version, ".") == 2 && update.Newer(need, a.Version) {
+						return nil, fmt.Errorf("the agent on %s (%s) cannot exclude disks yet and would back up every disk; update it to %s or newer (Agents page)", a.Hostname, a.Version, need)
 					}
 					ar.VMExcludeDisks = j.Options.ExcludeDisks
 				}
@@ -670,6 +674,10 @@ const minNoQuiesceVersion = "0.58.0"
 // minExcludeDisksVersion is the first agent that honours VMExcludeDisks;
 // older ones would silently back up the excluded disks.
 const minExcludeDisksVersion = "0.49.0"
+
+// minVMwareExcludeDisksVersion is the first proxy agent that honours
+// VMExcludeDisks for VMware VMs (#152); older ones would back up every disk.
+const minVMwareExcludeDisksVersion = "0.73.0"
 
 // minYearlyAgent is the first agent version that applies the yearly
 // retention rule (#77).

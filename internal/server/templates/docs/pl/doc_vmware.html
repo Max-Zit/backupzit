@@ -41,6 +41,20 @@
 <p>W <a href="/jobs">Zadania kopii</a> wybierz host ESXi (wymieniony w <i>Hosty VMware ESXi</i> na liście agentów) i <b>Maszyny wirtualne</b>. Kopiuj wszystkie maszyny hosta (maszyny utworzone później są dołączane automatycznie) albo zaznacz wybrane. Zadanie działa na agencie proxy hosta. Jeśli zmienisz proxy, istniejące zadania podążą za nim.</p>
 <p id="vmware-except">Aby pominąć pojedyncze maszyny, np. maszynę konsoli BackupZit, wybierz <b>Wszystkie maszyny wirtualne (i kontenery) na hoście oprócz zaznaczonych</b> i zaznacz je.</p>
 
+<h3 id="exclude-disks">Pomijanie dysków</h3>
+<p>Dyski z danymi kopiowane w inny sposób (zrzut bazy danych, własna kopia serwera plików) można pominąć w zadaniu maszyn. Na stronie edycji zadania pole <b>Dyski pomijane w kopii</b> wymienia dyski maszyn zadania z położeniem na kontrolerze, nazwą, rozmiarem i plikiem; zaznacz te, które mają być pominięte. Albo wpisz je w polu <b>Wyklucz dyski</b>, po jednym w wierszu: ścieżka w magazynie danych (<code>[datastore1] SQL01/SQL01_1.vmdk</code>), ścieżka w dowolnym magazynie (<code>SQL01/SQL01_1.vmdk</code>) lub wzorzec nazwy pliku (<code>*_1.vmdk</code>).</p>
+<ul>
+  <li>Zmiana obowiązuje od następnego uruchomienia; istniejące kopie pozostają bez zmian. Strona uruchomienia wymienia dyski pominięte przez każdą maszynę.</li>
+  <li>Maszyna przywrócona jako nowa VM nie dostaje tych dysków; przywracanie w miejscu pozostawia je podłączone bez zmian.</li>
+  <li>Dysk jest rozpoznawany po swoim pliku. Po przeniesieniu do innego magazynu danych (Storage vMotion) jest znów kopiowany, dopóki nie zaznaczysz go ponownie.</li>
+  <li>Maszyna, której wszystkie dyski są pominięte, nie jest kopiowana, a uruchomienie kończy się dla niej błędem.</li>
+  <li>Przy <a href="/docs/users">zatwierdzaniu na cztery oczy</a> nowo pominięty dysk czeka na drugiego użytkownika, tak jak maszyna usunięta z zadania.</li>
+  <li>Agent proxy musi mieć wersję 0.73 lub nowszą; starszy jest odrzucany, zamiast kopiować wszystkie dyski.</li>
+</ul>
+
+<h3 id="independent">Dyski niezależne</h3>
+<p>vSphere nie obejmuje migawkami dysków w trybie <b>niezależnym</b> (trwałym lub nietrwałym), więc kopia mogłaby czytać tylko działający dysk, do którego maszyna właśnie zapisuje. Dlatego nigdy nie są kopiowane (agent 0.73; starsze agenty i tak je czytają). Dziennik uruchomienia odnotowuje każdy z nich, strona uruchomienia pokazuje go jako <i>nieskopiowane (niezależne)</i>, a uruchomienie nie dostaje z tego powodu ostrzeżenia: to Ty wybrałeś ten tryb. Punkty przywracania maszyny pozostają ważne; tak jak w przypadku wykluczonych dysków, maszyna przywrócona jako nowa VM ich nie dostaje, a przywracanie w miejscu pozostawia je podłączone bez zmian. Aby kopiować taki dysk, zmień jego tryb na zależny w ustawieniach maszyny (maszyna musi być wyłączona). Maszyna, której wszystkie dyski są niezależne, nie jest kopiowana.</p>
+
 <h3>Jak kopiowana jest maszyna</h3>
 <ol>
   <li><b>Śledzenie zmienionych bloków (CBT)</b> jest włączane dla maszyny, jeśli jest wyłączone.
@@ -102,7 +116,7 @@
   <li><b>Host ESXi i datastore:</b> inny host albo inny datastore tego samego hosta.</li>
   <li><b>Uruchom VM po przywróceniu.</b></li>
 </ul>
-<p>Dyski są przywracane jako thin, a zapisywane są tylko bloki z danymi. Obrazy ISO podłączone do napędów CD/DVD nie są częścią kopii, więc te napędy pozostają puste.</p>
+<p>Dyski są przywracane jako thin, a zapisywane są tylko bloki z danymi. Obrazy ISO podłączone do napędów CD/DVD nie są częścią kopii, więc te napędy pozostają puste. Dyski, których nie ma w kopii (<a href="#exclude-disks">pominięte przez zadanie</a> lub <a href="#independent">niezależne</a>), nie wchodzą w skład maszyny przywróconej jako nowa VM; przywracanie w miejscu pozostawia je podłączone bez zmian, a komunikat uruchomienia je wymienia.</p>
 
 <h3>Natychmiastowe odzyskiwanie</h3>
 <p>Wybierz <b>Natychmiast, działając z kopii</b>, aby uruchomić maszynę w kilka sekund, bez wcześniejszego kopiowania dysków. Agent proxy hosta — musi to być agent <b>Linux</b> — udostępnia dyski maszyny wprost z kopii przez NFS; host montuje to jako datastore <code>backupzit-&lt;agent&gt;</code> i uruchamia z niego maszynę. Zmiany wprowadzane przez maszynę są przechowywane na agencie (<code>/var/lib/backupzit-agent/instant-esxi</code>, który potrzebuje na nie wolnego miejsca); sama kopia nigdy się nie zmienia, a przechowywanie zachowuje ją, dopóki maszyna z niej działa. Jeśli oryginalna maszyna nadal istnieje, natychmiastowa maszyna dostaje nowy UUID i nowe adresy MAC.</p>
@@ -127,7 +141,7 @@ backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NA
 <ul>
   <li><b>vCenter z kilkoma centrami danych.</b> Można dodać tylko vCenter z jednym centrum danych; hosty pozostałych dodaj bezpośrednio.</li>
   <li><b>Maszyny z własnymi migawkami.</b> Ich dyski są deltami; najpierw usuń lub skonsoliduj migawki. (Mała delta, którą zapisuje wyciszona migawka, należy do samej kopii i jest odczytywana razem z nią.)</li>
-  <li><b>Niektóre typy dysków.</b> Mapowania surowych urządzeń (RDM) i dyski niezależne.</li>
+  <li><b>Niektóre typy dysków.</b> Mapowania surowych urządzeń (RDM). Dyski niezależne są pomijane automatycznie (zobacz <a href="#independent">Dyski niezależne</a>).</li>
   <li><b>Natychmiastowe odzyskiwanie przez agenta proxy Windows.</b> Natychmiastowe odzyskiwanie wymaga agenta proxy Linux.</li>
 </ul>
 {{template "docpager" .}}

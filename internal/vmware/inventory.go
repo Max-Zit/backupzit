@@ -61,6 +61,35 @@ type Disk struct {
 	// Base is the base disk at the end of a delta's parent chain ("" for a
 	// base disk, or a delta whose chain is not known).
 	Base string `json:"-"`
+	// Mode is the disk mode: persistent, independent_persistent or
+	// independent_nonpersistent ("" when the backing has none).
+	Mode string `json:"mode,omitempty"`
+	// Label is the name vSphere shows, e.g. "Hard disk 2".
+	Label string `json:"label,omitempty"`
+}
+
+// Independent reports whether vSphere leaves the disk out of snapshots
+// (independent persistent or nonpersistent): a backup could only read the
+// live disk, so it is not backed up.
+func (d Disk) Independent() bool { return strings.HasPrefix(d.Mode, "independent") }
+
+// diskMode is the disk mode of a disk backing ("" if it has none).
+func diskMode(b types.BaseVirtualDeviceBackingInfo) string {
+	switch x := b.(type) {
+	case *types.VirtualDiskFlatVer2BackingInfo:
+		return x.DiskMode
+	case *types.VirtualDiskSeSparseBackingInfo:
+		return x.DiskMode
+	case *types.VirtualDiskSparseVer2BackingInfo:
+		return x.DiskMode
+	case *types.VirtualDiskFlatVer1BackingInfo:
+		return x.DiskMode
+	case *types.VirtualDiskSparseVer1BackingInfo:
+		return x.DiskMode
+	case *types.VirtualDiskRawDiskMappingVer1BackingInfo:
+		return x.DiskMode
+	}
+	return ""
 }
 
 // NIC is a network adapter.
@@ -149,7 +178,10 @@ func devices(devs object.VirtualDeviceList) ([]Disk, []NIC) {
 	for _, d := range devs {
 		switch x := d.(type) {
 		case *types.VirtualDisk:
-			disk := Disk{DevKey: x.Key, Capacity: uint64(x.CapacityInBytes)} // #nosec G115 -- disk and datastore sizes from vSphere are within range
+			disk := Disk{DevKey: x.Key, Capacity: uint64(x.CapacityInBytes), Mode: diskMode(x.Backing)} // #nosec G115 -- disk and datastore sizes from vSphere are within range
+			if x.DeviceInfo != nil {
+				disk.Label = x.DeviceInfo.GetDescription().Label
+			}
 			if x.UnitNumber != nil {
 				disk.Key = fmt.Sprintf("%s:%d", ctrl[x.ControllerKey], *x.UnitNumber)
 			}
@@ -349,8 +381,13 @@ func (c *Client) Inventory(ctx context.Context, host string) (*pve.Inventory, er
 		if c.VCenter && v.Host != "" {
 			node = v.Host
 		}
-		inv.Guests = append(inv.Guests, pve.Guest{VMID: v.VMID, FormerVMID: v.BIOSVMID, ID: v.UUID, BIOSUUID: v.BIOSUUID, Name: v.Name, Type: "vm", Node: node,
-			Status: status, MaxDisk: v.DiskSize(), MaxMem: uint64(v.MemoryMB) << 20, Template: v.Template, BackupSnapshots: v.BackupSnapshots}) // #nosec G115 -- disk and datastore sizes from vSphere are within range
+		g := pve.Guest{VMID: v.VMID, FormerVMID: v.BIOSVMID, ID: v.UUID, BIOSUUID: v.BIOSUUID, Name: v.Name, Type: "vm", Node: node,
+			Status: status, MaxDisk: v.DiskSize(), MaxMem: uint64(v.MemoryMB) << 20, Template: v.Template, BackupSnapshots: v.BackupSnapshots} // #nosec G115 -- disk and datastore sizes from vSphere are within range
+		// The disks, for the job form's choice of disks to leave out (#152).
+		for _, d := range v.Disks {
+			g.Disks = append(g.Disks, pve.InvDisk{Key: d.Key, Label: d.Label, File: d.baseFile(), Size: d.Capacity, Independent: d.Independent()})
+		}
+		inv.Guests = append(inv.Guests, g)
 	}
 	for _, d := range dss {
 		inv.Storage = append(inv.Storage, d.Name)

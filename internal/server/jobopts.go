@@ -47,8 +47,9 @@ type JobOptions struct {
 	// application-consistent checkpoint (VSS in the guest); when that fails
 	// the VM is skipped and the run fails, without a crash-consistent copy.
 	AppConsistent bool `json:"app_consistent,omitempty"`
-	// ExcludeDisks: Hyper-V VM jobs leave these disk files out (name
-	// patterns such as *-data.vhdx, or full paths).
+	// ExcludeDisks: Hyper-V and VMware (#152) VM jobs leave these disk
+	// files out (name patterns such as *-data.vhdx or *_1.vmdk, or full
+	// paths such as "[datastore1] sql/sql_1.vmdk").
 	ExcludeDisks []string `json:"exclude_disks,omitempty"`
 	// ImageExclude: All disks image jobs leave these disks out (#83), named
 	// by serial number, model and size, never by number (agents 0.64 and
@@ -176,6 +177,14 @@ func (o JobOptions) Validate() error {
 	}
 	if err := repo.ValidateVMBlockSizeKiB(o.VMBlockSizeKiB); err != nil {
 		return err
+	}
+	if len(o.ExcludeDisks) > 500 {
+		return errors.New("list at most 500 disks to exclude")
+	}
+	for _, p := range o.ExcludeDisks {
+		if len(p) > 1000 || strings.ContainsFunc(p, unicode.IsControl) {
+			return fmt.Errorf("%q is not a disk file or pattern (one per line)", p)
+		}
 	}
 	if len(o.CrashConsistentOK) > 200 {
 		return errors.New("list at most 200 VMs that may be crash-consistent")
@@ -363,6 +372,11 @@ type jobForm struct {
 	HyperV bool
 	// VMware: an edited VM job of a VMware host (quiescing option).
 	VMware bool
+	// VMDiskChoices are the disks of an edited VMware VM job's VMs, to
+	// leave out (#152); ExcludeDiskLines are the job's "Exclude disks"
+	// entries that do not name one of them exactly (shown as text).
+	VMDiskChoices    []vmDiskChoice
+	ExcludeDiskLines []string
 	// Proxmox: an edited VM job of a Proxmox node (boot test checks).
 	Proxmox bool
 	// Windows: an edited files job of a Windows agent, or a files job for
@@ -376,7 +390,8 @@ type jobForm struct {
 
 // newJobForm prepares the form for job j (a new job: defaults).
 func newJobForm(j Job, edit, canCommands bool) jobForm {
-	f := jobForm{J: j, Edit: edit, CanCommands: canCommands, Days: map[int]bool{}, From: 8, To: 18, MonthTime: "22:00", LimitFrom: 8, LimitTo: 18}
+	f := jobForm{J: j, Edit: edit, CanCommands: canCommands, Days: map[int]bool{}, From: 8, To: 18, MonthTime: "22:00", LimitFrom: 8, LimitTo: 18,
+		ExcludeDiskLines: j.Options.ExcludeDisks}
 	if !edit {
 		f.J.Retention = repo.RetentionPolicy{KeepLast: 3, KeepDaily: 7, KeepWeekly: 4, KeepMonthly: 6}
 		f.S = Schedule{Kind: SchedDaily, Times: []string{"22:00"}, EveryMinutes: 240, DayOfMonth: 1}
@@ -460,6 +475,10 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 	o.SQLLogMinutes = atoiDefault(r.FormValue("sql_log_minutes"))
 	o.AppConsistent = r.FormValue("app_consistent") == "on"
 	o.ExcludeDisks = lines(r.FormValue("exclude_disks"))
+	if r.FormValue("vmw_disk_form") != "" {
+		// The disks ticked on the edit page of a VMware VM job (#152).
+		o.ExcludeDisks = mergeDiskPicks(o.ExcludeDisks, r.Form["vmw_exclude_disk"])
+	}
 	// Disks left out of All disks (#83): the ticked ones of a form that
 	// offers the choice; other forms keep the job's.
 	o.ImageDiskKey = old.ImageDiskKey // changed only by the disk choice of the edit page (#113)
@@ -703,6 +722,9 @@ func (s *Server) jobForm(r *http.Request, j Job, edit bool, agents []Agent) jobF
 	}
 	f.ReplicaAgents = pveAgents(agents)
 	f.VMware = edit && j.Kind == JobVM && j.VMwareHostID != nil
+	if f.VMware {
+		f.VMDiskChoices, f.ExcludeDiskLines = vmDiskChoices(s.jobGuests(r.Context(), j), j)
+	}
 	if edit && j.Kind == JobVM && j.VMwareHostID == nil {
 		f.HyperV = j.Options.HVCluster != ""
 		for _, a := range agents {

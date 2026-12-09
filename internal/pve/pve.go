@@ -98,6 +98,20 @@ type Guest struct {
 	// inventory, 0.56): one that stays after its backup is a leftover the
 	// console lists.
 	BackupSnapshots []SnapRef `json:"backup_snapshots,omitempty"`
+	// Disks are the VM's virtual disks (VMware inventory, 0.73): the job
+	// edit page offers them to leave out (#152).
+	Disks []InvDisk `json:"disks,omitempty"`
+}
+
+// InvDisk is a virtual disk of a guest in the inventory.
+type InvDisk struct {
+	Key   string `json:"key"`             // controller location, e.g. scsi0:1
+	Label string `json:"label,omitempty"` // e.g. "Hard disk 2"
+	File  string `json:"file"`            // e.g. "[datastore1] sql/sql_1.vmdk"
+	Size  uint64 `json:"size"`
+	// Independent disks are never backed up (vSphere does not snapshot
+	// them).
+	Independent bool `json:"independent,omitempty"`
 }
 
 // SnapRef is a snapshot by name and creation time.

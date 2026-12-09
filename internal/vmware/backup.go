@@ -34,6 +34,9 @@ type BackupOptions struct {
 	// NoQuiesce: snapshots of running VMs are taken without VMware Tools
 	// quiescing (crash-consistent), for guests whose quiescing fails (0.58).
 	NoQuiesce bool
+	// ExcludeDisks are disks left out of the backup (see DiskExcluded,
+	// #152). Independent disks are always left out.
+	ExcludeDisks []string
 }
 
 // guestConfig is stored as repo.Guest.Config of VMware guests.
@@ -108,7 +111,7 @@ func (c *Client) Backup(ctx context.Context, r *repo.Repository, opts BackupOpti
 	}
 	var total, done uint64
 	for _, v := range sel {
-		total += v.DiskSize()
+		total += backedUpSize(v, opts.ExcludeDisks)
 	}
 	progress := func(n uint64) {
 		done += n
@@ -161,7 +164,7 @@ func (c *Client) Backup(ctx context.Context, r *repo.Repository, opts BackupOpti
 			// failed): the VM's own calls tell what is wrong.
 			opts.Log("checking the vSphere session failed", "error", err)
 		}
-		g, warns, err := c.backupVM(ctx, r, v, sn, prev, progress, ha, opts.NoQuiesce)
+		g, warns, err := c.backupVM(ctx, r, v, sn, prev, progress, ha, opts.NoQuiesce, opts.ExcludeDisks, opts.Log)
 		if c.Relogins > n {
 			opts.Log("the vSphere session had ended; signed in again", "host", c.conn.Host, "times", c.Relogins-n)
 		}
@@ -215,9 +218,15 @@ func (c *Client) Backup(ctx context.Context, r *repo.Repository, opts BackupOpti
 // through this agent run one at a time.
 func (c *Client) vmLockKey(uuid string) string { return "vmware-" + c.conn.Host + "-" + uuid }
 
-func (c *Client) backupVM(ctx context.Context, r *repo.Repository, v VM, sn *repo.Snapshot, prev map[string]diskimg.Previous, progress func(uint64), ha *hotAdd, noQuiesce bool) (_ *repo.Guest, warns []string, _ error) {
+func (c *Client) backupVM(ctx context.Context, r *repo.Repository, v VM, sn *repo.Snapshot, prev map[string]diskimg.Previous, progress func(uint64), ha *hotAdd, noQuiesce bool,
+	excludeDisks []string, log func(string, ...any)) (_ *repo.Guest, warns []string, _ error) {
 	if len(v.Disks) == 0 {
 		return nil, nil, errors.New("the VM has no virtual disks")
+	}
+	// Independent disks and those the job excludes are not read (#152);
+	// no snapshot is taken of a VM none of whose disks would be.
+	if err := checkLeftOut(v, leftOut(v, excludeDisks)); err != nil {
+		return nil, nil, err
 	}
 	// One BackupZit operation per VM on this proxy: the leftover sweep
 	// removes every backupzit snapshot and the clone path is shared, so a
@@ -253,9 +262,13 @@ func (c *Client) backupVM(ctx context.Context, r *repo.Repository, v VM, sn *rep
 	}
 	g := &repo.Guest{Platform: "vmware", Type: "vm", VMID: v.VMID, ID: v.UUID, Name: v.Name, Node: node, Running: v.Power == "poweredOn"}
 	var plans []diskPlan
+	left := leftOut(v, excludeDisks)
 	if v.Template {
 		g.Consistency = "template, disks read directly"
 		for _, d := range v.Disks {
+			if _, ok := left[d.DevKey]; ok {
+				continue
+			}
 			plans = append(plans, diskPlan{disk: d, areas: []diskimg.Area{{Offset: 0, Length: d.Capacity}}, method: "whole disk"})
 		}
 	} else {
@@ -294,6 +307,11 @@ func (c *Client) backupVM(ctx context.Context, r *repo.Repository, v VM, sn *rep
 					return nil, warns, err
 				}
 			}
+		}
+		// The VM as it is now (a disk may have been added or changed).
+		left = leftOut(v, excludeDisks)
+		if err := checkLeftOut(v, left); err != nil {
+			return nil, warns, err
 		}
 		name := snapPrefix + strconv.FormatInt(time.Now().Unix(), 10)
 		// Recorded before it exists: an agent crash or a cancel during the
@@ -361,6 +379,15 @@ func (c *Client) backupVM(ctx context.Context, r *repo.Repository, v VM, sn *rep
 			return nil, warns, err
 		}
 		for _, d := range disks {
+			// An independent disk is listed in the snapshot with its live
+			// base file: never read (#152).
+			if _, ok := left[d.DevKey]; ok {
+				continue
+			}
+			if d.Independent() {
+				left[d.DevKey] = repo.ExcludedDisk{Key: d.Key, Path: d.baseFile(), Reason: ReasonIndependent}
+				continue
+			}
 			p, err := c.planDisk(ctx, v, s, d, prev)
 			if err != nil {
 				return nil, warns, fmt.Errorf("%s: %w", d.Key, err)
@@ -418,6 +445,7 @@ func (c *Client) backupVM(ctx context.Context, r *repo.Repository, v VM, sn *rep
 		}
 		g.Disks = append(g.Disks, img)
 	}
+	recordLeftOut(g, v, left, log)
 	b, _ := json.Marshal(cfg)
 	g.Config = string(b)
 	return g, warns, nil
@@ -524,7 +552,13 @@ func (c *Client) storeDisk(ctx context.Context, r *repo.Repository, v VM, p disk
 	if err != nil {
 		return repo.GuestDisk{}, err
 	}
-	return c.storeImage(ctx, r, v, p, sn, progress, &fileReader{ctx: ctx, c: c, url: c.fileURL(flat)}, p.method)
+	return c.storeImage(ctx, r, v, p, sn, progress, openFile(ctx, c, flat), p.method)
+}
+
+// openFile opens a datastore file for reading (tests replace it: the
+// vSphere simulator answers no range requests).
+var openFile = func(ctx context.Context, c *Client, p dsPath) io.ReaderAt {
+	return &fileReader{ctx: ctx, c: c, url: c.fileURL(p)}
 }
 
 // storeDiskHotAdd reads a disk of the snapshot through the agent's VM.

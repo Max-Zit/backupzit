@@ -134,6 +134,8 @@ type vmGuestSummary struct {
 	Changed     int      `json:"changed"`
 	HotAdd      int      `json:"hot_add"`
 	Excluded    []string `json:"excluded"`
+	// Independent: VMware disks in independent mode, not backed up.
+	Independent []string `json:"independent"`
 	// Files volumes are stored as files below Path in the snapshot's tree
 	// (LXC containers on ZFS); they are browsed like a file backup.
 	Files int    `json:"files"`

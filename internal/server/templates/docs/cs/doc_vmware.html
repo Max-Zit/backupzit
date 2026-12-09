@@ -41,6 +41,20 @@
 <p>V <a href="/jobs">Úlohy zálohování</a> zvolte hostitele ESXi (uvedeného v části <i>Hostitelé VMware ESXi</i> v seznamu agentů) a <b>Virtuální počítače</b>. Zálohujte všechny VM hostitele (VM vytvořené později se zahrnou automaticky) nebo zaškrtněte jednotlivé. Úloha běží na proxy agentovi hostitele. Pokud proxy změníte, existující úlohy ho následují.</p>
 <p id="vmware-except">Chcete-li vynechat jednotlivé VM, např. VM konzole BackupZit, zvolte <b>Všechny VM (a kontejnery) na hostiteli kromě zaškrtnutých</b> a zaškrtněte je.</p>
 
+<h3 id="exclude-disks">Vynechání disků</h3>
+<p>Datové disky zálohované jiným způsobem (výpis databáze, vlastní záloha souborového serveru) lze z úlohy VM vynechat. Na stránce úpravy úlohy uvádí <b>Disky, které se nezálohují</b> disky VM úlohy s umístěním na řadiči, názvem, velikostí a souborem; zaškrtněte ty, které chcete vynechat. Nebo je zadejte do pole <b>Vyloučit disky</b>, jeden na řádek: cesta v úložišti dat (<code>[datastore1] SQL01/SQL01_1.vmdk</code>), cesta v libovolném úložišti dat (<code>SQL01/SQL01_1.vmdk</code>) nebo vzor názvu souboru (<code>*_1.vmdk</code>).</p>
+<ul>
+  <li>Změna platí od příštího spuštění; stávající zálohy zůstávají beze změny. Stránka spuštění uvádí disky, které každý VM vynechal.</li>
+  <li>VM obnovený jako nový VM disky nedostane; obnovení na místo je ponechá připojené beze změny.</li>
+  <li>Disk se rozpoznává podle svého souboru. Když se přesune na jiné úložiště dat (Storage vMotion), znovu se zálohuje, dokud ho znovu nezaškrtnete.</li>
+  <li>VM, jehož všechny disky jsou vynechány, se nezálohuje a spuštění pro něj selže.</li>
+  <li>Se <a href="/docs/users">schvalováním dvěma osobami</a> čeká nově vynechaný disk na druhého uživatele, stejně jako VM odebraný z úlohy.</li>
+  <li>Proxy agent musí mít verzi 0.73 nebo novější; starší je odmítnut, místo aby zálohoval všechny disky.</li>
+</ul>
+
+<h3 id="independent">Nezávislé disky</h3>
+<p>vSphere nezahrnuje disky v režimu <b>nezávislý</b> (trvalý i netrvalý) do snímků, takže záloha by mohla číst jen živý disk, do kterého VM právě zapisuje. Proto se nikdy nezálohují (agent 0.73; starší agenti je přesto čtou). Protokol spuštění každý z nich zaznamená, stránka spuštění ho uvádí jako <i>nezálohováno (nezávislé)</i> a spuštění kvůli němu nedostane varování: tento režim jste zvolili vy. Body obnovení VM zůstávají platné; stejně jako u vyloučených disků je VM obnovený jako nový VM nedostane a obnovení na místo je ponechá připojené beze změny. Chcete-li takový disk zálohovat, změňte v nastavení VM jeho režim na závislý (VM musí být vypnutý). VM, jehož všechny disky jsou nezávislé, se nezálohuje.</p>
+
 <h3>Jak se VM zálohuje</h3>
 <ol>
   <li><b>Sledování změněných bloků (CBT)</b> se pro VM zapne, pokud je vypnuté.
@@ -102,7 +116,7 @@
   <li><b>Hostitel ESXi a datastore:</b> jiný hostitel, nebo jiný datastore stejného hostitele.</li>
   <li><b>Po obnově spustit VM.</b></li>
 </ul>
-<p>Disky se obnovují jako thin a zapisují se jen bloky s daty. ISO obrazy připojené k jednotkám CD/DVD nejsou součástí zálohy, takže tyto jednotky zůstanou prázdné.</p>
+<p>Disky se obnovují jako thin a zapisují se jen bloky s daty. ISO obrazy připojené k jednotkám CD/DVD nejsou součástí zálohy, takže tyto jednotky zůstanou prázdné. Disky, které nejsou v záloze (<a href="#exclude-disks">vynechané úlohou</a> nebo <a href="#independent">nezávislé</a>), nejsou součástí VM obnoveného jako nový VM; obnovení na místo je ponechá připojené beze změny a zpráva spuštění je uvede.</p>
 
 <h3>Okamžitá obnova</h3>
 <p>Zvolte <b>Okamžitě, běží ze zálohy</b> a VM se spustí během několika sekund, aniž by se nejdřív kopírovaly jeho disky. Proxy agent hostitele — musí to být agent pro <b>Linux</b> — poskytuje disky VM přímo ze zálohy přes NFS; hostitel to připojí jako datastore <code>backupzit-&lt;agent&gt;</code> a spustí z něj VM. Změny, které VM provede, se ukládají na agentovi (<code>/var/lib/backupzit-agent/instant-esxi</code>, takže pro ně potřebuje volné místo); samotná záloha se nikdy nemění a uchovávání ji drží, dokud z ní VM běží. Pokud původní VM stále existuje, okamžitý VM dostane nové UUID a nové MAC adresy.</p>
@@ -127,7 +141,7 @@ backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NA
 <ul>
   <li><b>vCenter s více datacentry.</b> Přidat lze jen vCenter s jedním datacentrem; hostitele ostatních přidejte přímo.</li>
   <li><b>VM s vlastními snímky.</b> Jejich disky jsou delty; snímky nejdřív smažte nebo konsolidujte. (Malá delta, kterou zapíše uklidněný snímek, patří samotné záloze a čte se spolu s ní.)</li>
-  <li><b>Některé typy disků.</b> Raw device mapping (RDM) a nezávislé disky.</li>
+  <li><b>Některé typy disků.</b> Raw device mapping (RDM). Nezávislé disky se vynechávají automaticky (viz <a href="#independent">Nezávislé disky</a>).</li>
   <li><b>Okamžitá obnova přes proxy agenta pro Windows.</b> Okamžitá obnova potřebuje proxy agenta pro Linux.</li>
 </ul>
 {{template "docpager" .}}

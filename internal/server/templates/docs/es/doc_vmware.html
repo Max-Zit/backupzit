@@ -41,6 +41,20 @@
 <p>En <a href="/jobs">Trabajos de copia</a>, elija el host ESXi (aparece en <i>Hosts VMware ESXi</i> en la lista de agentes) y <b>Máquinas virtuales</b>. Copie todas las VM del host (las VM creadas más tarde se incluyen automáticamente) o marque algunas. El trabajo se ejecuta en el agente proxy del host. Si cambia el proxy, los trabajos existentes lo siguen.</p>
 <p id="vmware-except">Para dejar fuera VM concretas, p. ej., la VM de la consola de BackupZit, elija <b>Todas las VM (y contenedores) del host excepto las marcadas</b> y márquelas.</p>
 
+<h3 id="exclude-disks">Dejar fuera discos</h3>
+<p>Los discos de datos que se copian de otra forma (un volcado de base de datos, la copia propia de un servidor de archivos) se pueden dejar fuera de una tarea de VM. En la página de edición de la tarea, <b>Discos que se excluyen</b> lista los discos de las VM de la tarea con su posición en el controlador, nombre, tamaño y archivo; marque los que quiera dejar fuera. O introdúzcalos en <b>Excluir discos</b>, uno por línea: una ruta de almacén de datos (<code>[datastore1] SQL01/SQL01_1.vmdk</code>), una ruta en cualquier almacén (<code>SQL01/SQL01_1.vmdk</code>) o un patrón de nombre de archivo (<code>*_1.vmdk</code>).</p>
+<ul>
+  <li>El cambio se aplica desde la próxima ejecución; las copias existentes quedan como están. La página de la ejecución lista los discos que cada VM dejó fuera.</li>
+  <li>Una VM restaurada como VM nueva no recibe los discos; una restauración en el sitio los deja conectados sin cambios.</li>
+  <li>Un disco se reconoce por su archivo. Si se mueve a otro almacén de datos (Storage vMotion), vuelve a copiarse hasta que lo marque de nuevo.</li>
+  <li>Una VM con todos sus discos excluidos no se copia, y la ejecución falla para ella.</li>
+  <li>Con la <a href="/docs/users">aprobación de cuatro ojos</a>, un disco recién excluido espera a un segundo usuario, como una VM quitada de la tarea.</li>
+  <li>El agente proxy debe ser 0.73 o posterior; uno más antiguo se rechaza en lugar de copiar todos los discos.</li>
+</ul>
+
+<h3 id="independent">Discos independientes</h3>
+<p>vSphere no incluye en las instantáneas los discos en modo <b>independiente</b> (persistente o no persistente), así que una copia solo podría leer el disco en uso mientras la VM escribe en él. Por eso nunca se copian (agente 0.73; los agentes anteriores los leen igualmente). El registro de la ejecución anota cada uno, la página de la ejecución lo muestra como <i>no copiados (independientes)</i> y la ejecución no recibe una advertencia por ello: usted eligió ese modo. Los puntos de restauración de la VM siguen siendo válidos; como con los discos excluidos, una VM restaurada como VM nueva no los recibe y una restauración en el sitio los deja conectados sin cambios. Para copiar un disco así, cambie su modo a dependiente en la configuración de la VM (la VM debe estar apagada). Una VM cuyos discos son todos independientes no se copia.</p>
+
 <h3>Cómo se copia una VM</h3>
 <ol>
   <li>Se activa el <b>seguimiento de bloques cambiados (CBT)</b> para la VM si está desactivado.
@@ -102,7 +116,7 @@
   <li><b>Host ESXi y datastore:</b> otro host u otro datastore del mismo host.</li>
   <li><b>Iniciar la VM tras la restauración.</b></li>
 </ul>
-<p>Los discos se restauran thin y solo se escriben los bloques con datos. Las imágenes ISO conectadas a unidades de CD/DVD no forman parte de la copia, así que esas unidades quedan vacías.</p>
+<p>Los discos se restauran thin y solo se escriben los bloques con datos. Las imágenes ISO conectadas a unidades de CD/DVD no forman parte de la copia, así que esas unidades quedan vacías. Los discos que no están en la copia (<a href="#exclude-disks">excluidos por la tarea</a> o <a href="#independent">independientes</a>) no forman parte de una VM restaurada como VM nueva; una restauración en el sitio los deja conectados sin cambios, y el mensaje de la ejecución los nombra.</p>
 
 <h3>Recuperación instantánea</h3>
 <p>Elija <b>Al instante, ejecutándose desde la copia</b> para iniciar una VM en segundos, sin copiar antes sus discos. El agente proxy del host —debe ser un agente <b>Linux</b>— sirve los discos de la VM directamente desde la copia por NFS; el host lo monta como datastore <code>backupzit-&lt;agent&gt;</code> y ejecuta la VM desde ahí. Los cambios que hace la VM se guardan en el agente (<code>/var/lib/backupzit-agent/instant-esxi</code>, que necesita espacio libre para ellos); la copia en sí nunca se modifica y la retención la conserva mientras la VM se ejecute desde ella. Si la VM original aún existe, la VM instantánea recibe un UUID y direcciones MAC nuevos.</p>
@@ -127,7 +141,7 @@ backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NA
 <ul>
   <li><b>vCenter con varios datacenters.</b> Solo se puede añadir un vCenter con un datacenter; añada directamente los hosts de los demás.</li>
   <li><b>VM con instantáneas propias.</b> Sus discos son deltas; elimine o consolide primero las instantáneas. (El pequeño delta que escribe una instantánea puesta en reposo es de la propia copia y se lee con ella.)</li>
-  <li><b>Algunos tipos de disco.</b> Asignaciones de dispositivos sin formato (RDM) y discos independientes.</li>
+  <li><b>Algunos tipos de disco.</b> Asignaciones de dispositivos sin formato (RDM). Los discos independientes se dejan fuera automáticamente (vea <a href="#independent">Discos independientes</a>).</li>
   <li><b>Recuperación instantánea mediante un agente proxy Windows.</b> La recuperación instantánea necesita un agente proxy Linux.</li>
 </ul>
 {{template "docpager" .}}

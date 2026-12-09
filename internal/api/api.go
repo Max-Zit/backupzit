@@ -399,8 +399,10 @@ type Run struct {
 	// AppConsistent: Hyper-V only takes application-consistent checkpoints
 	// of running VMs; a VM without one is skipped and the run fails.
 	AppConsistent bool `json:"app_consistent,omitempty"`
-	// VMExcludeDisks are Hyper-V disk files left out of a VM backup: name
-	// patterns (*-data.vhdx) or full paths, case-insensitive.
+	// VMExcludeDisks are Hyper-V or VMware (agents 0.73 and newer, #152)
+	// disk files left out of a VM backup: name patterns (*-data.vhdx,
+	// *_1.vmdk) or full paths ("[datastore1] sql/sql_1.vmdk"),
+	// case-insensitive.
 	VMExcludeDisks []string `json:"vm_exclude_disks,omitempty"`
 	// VMCrashConsistentOK lists Hyper-V VMs (names or patterns) whose
 	// crash-consistent checkpoint is expected: no warning for them (0.53.0).
