@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -117,10 +118,31 @@ func TestRecoverInterruptedBackup(t *testing.T) {
 	}
 
 	// The restore operator may recover (it only adds a restore point).
-	_, loc, _ := help.do("POST", recoverURL, url.Values{})
-	if !strings.Contains(loc, "/runs/") || strings.Contains(loc, "err=") {
-		t.Fatalf("queue the recovery: %s", loc)
+	// Several clicks at once queue one recovery (0.73 review L6).
+	locs := make([]string, 8)
+	var wg sync.WaitGroup
+	for i := range locs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, locs[i], _ = help.do("POST", recoverURL, url.Values{})
+		}()
 	}
+	wg.Wait()
+	queued := 0
+	for _, l := range locs {
+		if strings.Contains(l, "/runs/") && !strings.Contains(l, "err=") {
+			queued++
+		}
+	}
+	var recoverRuns int
+	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM runs WHERE kind='recover' AND recover_of=$1`, failed.ID).Scan(&recoverRuns); err != nil {
+		t.Fatal(err)
+	}
+	if queued != 1 || recoverRuns != 1 {
+		t.Fatalf("concurrent clicks queued %d recoveries (%d runs): %v", queued, recoverRuns, locs)
+	}
+	var loc string
 	if _, loc, _ := admin.do("POST", recoverURL, url.Values{}); !strings.Contains(loc, "err=") {
 		t.Error("a second recovery was queued while one is waiting")
 	}
