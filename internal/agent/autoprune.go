@@ -207,6 +207,7 @@ func (a *Agent) autoPrune(ctx context.Context, r *repo.Repository, run api.Run, 
 
 	var notes []string
 	if prune {
+		hiddenBefore := backend.HiddenKept(r.Backend())
 		st, err := r.Prune(ctx, repo.PruneOptions{
 			// Only packs no backup uses go; none is rewritten.
 			RepackUnusedRatio: 2,
@@ -223,7 +224,13 @@ func (a *Agent) autoPrune(ctx context.Context, r *repo.Repository, run api.Run, 
 				m.FailedAt = time.Time{}
 			}
 			m.TriedAt = time.Time{}
-			if st.PacksDeleted > 0 {
+			if hidden := backend.HiddenKept(r.Backend()) - hiddenBefore; hidden > 0 && st.PacksDeleted > 0 {
+				// S3 with Object Lock (no default retention) kept versions:
+				// only delete markers were added, the space stays (X2, 0.72).
+				notes = append(notes, fmt.Sprintf("marked the data no backup uses after an earlier failed backup for deletion: %s, %s; "+
+					"the storage keeps old versions of %s hidden behind a delete marker (Object Lock): their space stays in use until the storage's retention or lifecycle lets them go, then Free hidden versions on the storage page deletes them",
+					count(st.PacksDeleted, "unused pack", "unused packs"), humanSize(st.BytesFreed), count(hidden, "object", "objects")))
+			} else if st.PacksDeleted > 0 {
 				notes = append(notes, fmt.Sprintf("freed the space no backup uses after an earlier failed backup: %s, %s",
 					count(st.PacksDeleted, "unused pack", "unused packs"), humanSize(st.BytesFreed)))
 			}

@@ -2689,5 +2689,14 @@
   "— choose —": "— vyberte —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— pokud o tento server přijdete, k obnově agentem příkazové řádky stačí klíč a umístění úložiště.",
   "— the user cannot sign in; open sessions end immediately": "— uživatel se nemůže přihlásit; otevřené relace okamžitě končí",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "As a new database": "Jako novou databázi",
+  "Name of the new database": "Název nové databáze",
+  "follows the chosen database; change it if you like": "řídí se zvolenou databází; můžete ho změnit",
+  "Restore {db} as {name}": "Obnovit {db} jako {name}",
+  "Restore {db} under its original name": "Obnovit {db} pod původním názvem",
+  "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "Pokud databáze s názvem {name} existuje, bude nahrazena a její uživatelé budou odpojeni. Pokračovat?",
+  "enter the name of the new database": "zadejte název nové databáze",
+  "the name of the new database must not start or end with a space": "název nové databáze nesmí začínat ani končit mezerou",
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "nový název je název původní databáze: zvolte jiný název, nebo ji obnovte pod původním názvem"
 }

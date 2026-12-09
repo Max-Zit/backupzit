@@ -428,6 +428,16 @@ func (s *Server) handleSQLRestore(w http.ResponseWriter, r *http.Request, runID 
 	} else if strings.TrimSpace(o.Target) == "" {
 		redirectErr(w, r, back, errors.New("enter the name of the new database"))
 		return
+	} else if strings.TrimSpace(o.Target) != o.Target {
+		// Never restored under a name that differs from the shown one only
+		// by spaces nobody sees (#145).
+		redirectErr(w, r, back, errors.New("the name of the new database must not start or end with a space"))
+		return
+	} else if strings.EqualFold(o.Target, o.Database) {
+		// "As a new database" with the original's own name would restore
+		// over the original (#145).
+		redirectErr(w, r, back, errors.New("the new name is the name of the original database: choose a different name, or restore it under its original name"))
+		return
 	} else if !dbName.MatchString(o.Target) {
 		redirectErr(w, r, back, errors.New("a database name may contain letters, digits, spaces and _ - $ . only"))
 		return

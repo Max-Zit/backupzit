@@ -2689,5 +2689,14 @@
   "— choose —": "— seçin —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— bu sunucu kaybolursa komut satırı aracısıyla geri yüklemek için yalnızca anahtar ve depolama konumu gerekir.",
   "— the user cannot sign in; open sessions end immediately": "— kullanıcı oturum açamaz; açık oturumlar hemen sona erer",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "As a new database": "Yeni bir veritabanı olarak",
+  "Name of the new database": "Yeni veritabanının adı",
+  "follows the chosen database; change it if you like": "seçilen veritabanını izler; isterseniz değiştirin",
+  "Restore {db} as {name}": "{db} veritabanını {name} olarak geri yükle",
+  "Restore {db} under its original name": "{db} veritabanını özgün adıyla geri yükle",
+  "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "{name} adlı bir veritabanı varsa değiştirilir ve kullanıcılarının bağlantısı kesilir. Devam edilsin mi?",
+  "enter the name of the new database": "yeni veritabanının adını girin",
+  "the name of the new database must not start or end with a space": "yeni veritabanının adı boşlukla başlayamaz veya bitemez",
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "yeni ad, özgün veritabanının adıyla aynı: başka bir ad seçin veya onu özgün adıyla geri yükleyin"
 }

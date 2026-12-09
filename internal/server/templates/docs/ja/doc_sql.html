@@ -50,11 +50,21 @@ expire_logs_days = 7</pre>
   <li>ユーザーと権限（<code>mysql</code> システム データベース）はダンプに含まれません。</li>
   <li id="mysql-nodata"><b>データなしのテーブル</b>: 行のバックアップが不要なテーブル（セッション、キャッシュ、ログ）は、ジョブに <code>データベース.テーブル</code> の形で 1 行に 1 つずつ指定できます。<code>*</code> は任意の文字列、<code>?</code> は 1 文字を表します（例: <code>shop.sessions</code>、<code>*.cache_*</code>。名前は大文字と小文字を区別して完全一致で比較されます）。各ダンプにはその構造、パーティション、トリガーが含まれますが行は含まれず、復元すると空のテーブルとして作成されます。実行ページと復元フォームにその名前が表示されます。どのテーブルにも一致しないパターンがあると、バックアップは警告で終わります。ログのバックアップとは併用できません（空のテーブルに変更を再適用できないため）。4 つの目の承認が有効な場合、除外するテーブルを増やす変更は 2 人目のユーザーの承認を待ちます。エージェントはバージョン 0.72.0 以降が必要です。</li>
 </ul>
+<h3 id="mysql-grants">データベースアカウントの権限</h3>
+<p><code>root</code>（既定）ならエージェントはこれらの権限をすべて持っています。<code>/root/.my.cnf</code> で専用のアカウントを使う場合は、表に挙げた権限を付与してください。復元はダンプのルーチン、トリガー、ビュー、イベントを <b>元の DEFINER</b>（例: <code>app@localhost</code>）のまま作成します。データベースサーバーは、別のアカウントを definer に設定する権限がある場合にのみこれを許可します。この権限がないと、復元は <i>Access denied; you need (at least one of) the SUPER, SET USER privilege(s)</i>（MariaDB）または <i>… SET_ANY_DEFINER …</i>（MySQL）で止まり、データベースは途中まで読み込まれた状態で残ります。権限を付与し、<i>置き換える</i> をオンにしてもう一度復元してください。</p>
+<table>
+  <tr><th>用途</th><th>MySQL 8</th><th>MariaDB 10.5 以降</th></tr>
+  <tr><td>フルバックアップ</td><td><code>*.*</code> に対する <code>SELECT</code>、<code>SHOW VIEW</code>、<code>TRIGGER</code>、<code>EVENT</code>、<code>RELOAD</code>、<code>PROCESS</code>。ルーチンにはグローバルな <code>SELECT</code> または <code>SHOW_ROUTINE</code>（8.0.20 以降）が必要</td><td><code>*.*</code> に対する <code>SELECT</code>、<code>SHOW VIEW</code>、<code>TRIGGER</code>、<code>EVENT</code>、<code>RELOAD</code>（グローバルな <code>SELECT</code> でルーチンもカバー）</td></tr>
+  <tr><td>バイナリログ（フルバックアップ内の位置、ログバックアップ）</td><td><code>REPLICATION CLIENT</code>、<code>RELOAD</code>。バイナリログのファイルはエージェントがディスクから直接読みます</td><td><code>BINLOG MONITOR</code>（<code>REPLICATION CLIENT</code> の新しい名前）、<code>RELOAD</code></td></tr>
+  <tr><td>復元</td><td colspan="2">復元先データベースに対する <code>ALL PRIVILEGES</code>。データベース自体の <code>CREATE</code> と <code>DROP</code> を含みます（エージェントが作成し、<i>置き換える</i> では削除します）。<code>*.*</code> または新しい名前をカバーする名前パターンに付与してください</td></tr>
+  <tr><td>復元: ルーチン、トリガー、ビュー、イベントの元の DEFINER</td><td><code>SET_ANY_DEFINER</code>（8.2 以降。8.0.22～8.1: <code>SET_USER_ID</code>、それ以前: <code>SUPER</code>）。definer のアカウントがこのサーバーに存在しない場合はさらに <code>ALLOW_NONEXISTENT_DEFINER</code>（8.2 以降）、definer のアカウントが <code>SYSTEM_USER</code> を持つ場合（例: <code>root@localhost</code>）はさらに <code>SYSTEM_USER</code></td><td><code>SET USER</code>（10.5.2 以降。10.11 までは <code>SUPER</code> にも含まれ、11.0 からは単独のみ。10.5.2 より前: <code>SUPER</code>）</td></tr>
+  <tr><td>特定時点または最新状態への復元（バイナリログの再生）</td><td><code>SESSION_VARIABLES_ADMIN</code>（再生はバイナリログに書き込まれません）、<code>REPLICATION_APPLIER</code>（行イベントの <code>BINLOG</code> ステートメント）</td><td><code>BINLOG ADMIN</code>（再生はバイナリログに書き込まれません）、<code>BINLOG REPLAY</code>（行イベントの <code>BINLOG</code> ステートメント）</td></tr>
+</table>
 
 <h2>復元</h2>
 <p>完全バックアップの実行を開き（または <a href="/restore">復元ウィザード</a> → <i>データベース</i> を使い）、データベース、復元先のマシン（同じサーバー、または同じデータベース サーバーを持つ別のマシン）、SQL Server では復元先の<b>インスタンス</b>（空欄: 既定のインスタンス）、PostgreSQL ではサーバーの<b>ポート</b>（空欄: 5432。どちらもジョブの値が入っています）、そして次を選びます:</p>
 <ul>
-  <li><b>新しいデータベースとして</b>（例: <code>sales_restored</code>）— 元のデータベースはそのままで、行をコピーして戻せます — または <b>元の名前で</b>。既存のデータベースを上書きするには <i>置き換える</i> をオンにします（先にユーザーの接続が切断されます）。</li>
+  <li><b>新しいデータベースとして</b>: 名前には選択したデータベース + <code>_restored</code>（例: <code>zabbix_restored</code>）が入り、別のデータベースを選ぶとそれに合わせて変わります。別の名前も入力できます。元のデータベースはそのままで、行をコピーして戻せます。または <b>元の名前で</b>。既存のデータベースを上書きするには <i>置き換える</i> をオンにします（先にユーザーの接続が切断され、コンソールがもう一度確認します）。ボタンには何が起きるかが表示されます（例: <i>zabbix を zabbix_restored として復元</i>）。クリックする前に確認してください。元のデータベースと同じ名前や、先頭または末尾に空白がある名前は拒否されます。</li>
   <li><b>状態</b>: 完全バックアップの時点、最新の状態（完全バックアップとその後のすべてのログ バックアップ）、または表に示される、完全バックアップから使用可能な最新のログ バックアップまでの間の <b>特定の時点</b>。時刻はコンソールの表示どおり、コンソール サーバーのタイムゾーンで入力します（<a href="/docs/install#setup-menu">タイムゾーン</a> を参照）。エージェントがデータベース サーバーのタイムゾーンに変換します。</li>
 </ul>
 

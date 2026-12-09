@@ -13,7 +13,14 @@ import (
 	"github.com/max-zit/backupzit/internal/agent"
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/server"
+	"github.com/max-zit/backupzit/internal/uicheck"
+	"golang.org/x/net/html"
 )
+
+func unescaped(loc string) string {
+	s, _ := url.QueryUnescape(loc)
+	return s
+}
 
 func TestSQLServerJobs(t *testing.T) {
 	e := setup(t)
@@ -110,6 +117,28 @@ func TestSQLServerJobs(t *testing.T) {
 	_, _, body := admin.do("GET", fmt.Sprintf("/runs/%d", full), nil)
 	if !strings.Contains(body, "Restore a database") || !strings.Contains(body, "no log backups") || !strings.Contains(body, "2026-10-04 10:30") {
 		t.Error("run page lacks the restore form or the log range")
+	}
+	// #145: the new name is a full-width field the browser does not fill
+	// in, preset to the first database + "_restored".
+	if !strings.Contains(body, `name="target" value="shop_restored"`) || !strings.Contains(body, "data-sql-restore") {
+		t.Error("restore form: no default name for the new database")
+	}
+	if doc, err := html.Parse(strings.NewReader(body)); err != nil {
+		t.Fatal(err)
+	} else {
+		var res uicheck.Result
+		uicheck.CheckPage(&res, "/runs", doc, body)
+		for _, p := range res.Problems {
+			t.Error(p)
+		}
+	}
+	for target, want := range map[string]string{"": "enter the name", " shop2": "start or end with a space", "shop2 ": "start or end with a space",
+		"shop": "name of the original database", "SHOP": "name of the original database"} {
+		v := url.Values{"kind": {"sql"}, "database": {"shop"}, "agent_id": {fmt.Sprint(a.ID)}, "instance": {"SQLEXPRESS"}, "target_mode": {"new"},
+			"target": {target}, "point": {"full"}}
+		if _, loc, _ := admin.do("POST", fmt.Sprintf("/runs/%d/restore", full), v); !strings.Contains(loc, "err=") || !strings.Contains(unescaped(loc), want) {
+			t.Errorf("new database named %q: %s", target, loc)
+		}
 	}
 	// Point in time beyond the log backups is refused, within is queued.
 	bad := url.Values{"kind": {"sql"}, "database": {"shop"}, "agent_id": {fmt.Sprint(a.ID)}, "instance": {"SQLEXPRESS"}, "target_mode": {"new"},

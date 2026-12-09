@@ -2689,5 +2689,14 @@
   "— choose —": "— elegir —",
   "— if this server is lost, the key and the storage location are all you need to restore with the command line agent.": "— si se pierde este servidor, la clave y la ubicación del almacenamiento es todo lo que necesita para restaurar con el agente de línea de comandos.",
   "— the user cannot sign in; open sessions end immediately": "— el usuario no puede iniciar sesión; las sesiones abiertas terminan de inmediato",
-  "— vCenter": "— vCenter"
+  "— vCenter": "— vCenter",
+  "As a new database": "Como nueva base de datos",
+  "Name of the new database": "Nombre de la nueva base de datos",
+  "follows the chosen database; change it if you like": "sigue a la base de datos elegida; puede cambiarlo",
+  "Restore {db} as {name}": "Restaurar {db} como {name}",
+  "Restore {db} under its original name": "Restaurar {db} con su nombre original",
+  "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "Si existe una base de datos llamada {name}, se sustituye y sus usuarios se desconectan. ¿Continuar?",
+  "enter the name of the new database": "introduzca el nombre de la nueva base de datos",
+  "the name of the new database must not start or end with a space": "el nombre de la nueva base de datos no puede empezar ni terminar con un espacio",
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "el nuevo nombre es el de la base de datos original: elija otro nombre o restáurela con su nombre original"
 }

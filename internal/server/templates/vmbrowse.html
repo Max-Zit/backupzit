@@ -51,7 +51,7 @@
       <label>{{T "Agent"}}
         <select name="agent_id">{{range .Data.Agents}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
       </label>
-      <label>{{T "Folder"}} <small>{{T "the path inside the volume is recreated below it"}}</small><input name="target" placeholder="{{T "/srv/restore or D:\\Restore"}}"></label>
+      <label>{{T "Folder"}} <small>{{T "the path inside the volume is recreated below it"}}</small><input name="target" autocomplete="off" placeholder="{{T "/srv/restore or D:\\Restore"}}"></label>
     </div>
     <div><button class="secondary" formaction="/runs/{{.Data.Run.ID}}/vmfiles-restore">{{T "Restore on agent"}}</button></div>
   </div>

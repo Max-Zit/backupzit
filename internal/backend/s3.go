@@ -62,6 +62,35 @@ type S3 struct {
 	// hidden behind a delete marker instead. keptWarned: that was logged.
 	lockOn     bool
 	keptWarned bool
+	// hidden counts the objects removed that way, whose versions keep
+	// their space (see HiddenKept).
+	hidden int
+}
+
+// HiddenKept is how many objects this backend removed so far only by
+// hiding them behind a delete marker because the storage kept their
+// versions: their space stays in use until the storage lets the versions
+// go.
+func (s *S3) HiddenKept() int {
+	s.versioningMu.Lock()
+	defer s.versioningMu.Unlock()
+	return s.hidden
+}
+
+// HiddenKept is S3.HiddenKept of the storage behind be (through wrappers
+// such as the speed limit); 0 for storage that frees deleted objects.
+func HiddenKept(be Backend) int {
+	for b := be; b != nil; {
+		if s, is := b.(interface{ HiddenKept() int }); is {
+			return s.HiddenKept()
+		}
+		w, is := b.(interface{ Unwrap() Backend })
+		if !is {
+			break
+		}
+		b = w.Unwrap()
+	}
+	return 0
 }
 
 type s3Version struct {
@@ -595,6 +624,7 @@ func (s *S3) hideKept(ctx context.Context, name, key string, kept int, first err
 	s.versioningMu.Lock()
 	warn := !s.keptWarned
 	s.keptWarned = true
+	s.hidden++
 	s.versioningMu.Unlock()
 	if warn {
 		slog.Warn("the storage refused to delete old versions (an Object Lock retention or legal hold, or a key without the right to delete versions); they are hidden behind a delete marker and keep their space until the storage lets them go, then Free hidden versions on the storage page deletes them; further ones are not logged",

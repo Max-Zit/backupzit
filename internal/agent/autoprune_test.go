@@ -136,6 +136,46 @@ func TestAutoPruneAfterFailedBackup(t *testing.T) {
 	}
 }
 
+// keepsVersions stands for an S3 bucket with Object Lock that keeps the
+// versions of what is removed: each remove only hides the object.
+type keepsVersions struct {
+	backend.Backend
+	hidden int
+}
+
+func (k *keepsVersions) Remove(ctx context.Context, name string) error {
+	if err := k.Backend.Remove(ctx, name); err != nil {
+		return err
+	}
+	k.hidden++
+	return nil
+}
+
+func (k *keepsVersions) HiddenKept() int { return k.hidden }
+
+// When the storage keeps the versions of the removed packs, the run
+// message says the data was marked for deletion and the space stays in use
+// until the storage lets the versions go, never "freed" (X2, 0.72).
+func TestAutoPruneKeptVersions(t *testing.T) {
+	ctx := context.Background()
+	l := newAutoPruneLab(t)
+	kv := &keepsVersions{Backend: l.be}
+	r, err := repo.Open(ctx, kv, repo.Password("auto-prune"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	note, failed := l.a.autoPrune(ctx, r, l.run, false)
+	if failed || kv.hidden == 0 || strings.Contains(note, "freed") ||
+		!strings.Contains(note, "marked the data no backup uses after an earlier failed backup for deletion") ||
+		!strings.Contains(note, "space stays in use") || !strings.Contains(note, "Free hidden versions") {
+		t.Fatalf("note %q, failed %v, hidden %d", note, failed, kv.hidden)
+	}
+	if backend.HiddenKept(kv) != kv.hidden || backend.HiddenKept(l.be) != 0 {
+		t.Error("HiddenKept: wrong count")
+	}
+}
+
 // It runs only when the console allows it (S29, retention not paused, an
 // older console), not on immutable storage, not while another client holds
 // the repository, and not again after retention pruned anyway.

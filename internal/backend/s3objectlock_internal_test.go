@@ -167,8 +167,8 @@ func TestS3RemoveKeepsRefusedVersionHidden(t *testing.T) {
 	if err := s.Remove(ctx, "data/aa/free"); err != nil {
 		t.Fatal(err)
 	}
-	if n := versionsOf(t, s, s.key("data/aa/free")); n != 0 {
-		t.Errorf("free object: %d versions left", n)
+	if n := versionsOf(t, s, s.key("data/aa/free")); n != 0 || HiddenKept(s) != 1 {
+		t.Errorf("free object: %d versions left; %d objects counted as hidden, want 1 (X2)", n, HiddenKept(s))
 	}
 }
 
