@@ -1398,6 +1398,7 @@
   "SharePoint is no longer backed up": "SharePoint non viene più salvato",
   "Backs up another share from now on: %s": "D'ora in poi salva un'altra condivisione: %s",
   "System databases are no longer backed up": "I database di sistema non vengono più salvati",
+  "No replicas are kept from now on": "Da ora non vengono più mantenute repliche",
   "Choose an installed agent that is online as the proxy agent.": "Scegli come agente proxy un agente installato e online.",
   "S3 compatible (AWS, Wasabi, Backblaze B2, MinIO, …)": "Compatibile S3 (AWS, Wasabi, Backblaze B2, MinIO, …)",
   "SAML 2.0": "SAML 2.0",
