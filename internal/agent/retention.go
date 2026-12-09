@@ -120,8 +120,9 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 	if hidden := backend.HiddenKept(r.Backend()) - hiddenBefore; hidden > 0 && !backend.ImmutableLocation(run.Repository.URL, run.Repository.S3LockDays) {
 		// S3 with Object Lock (no default retention) kept versions: only
 		// delete markers were added, the space stays (as automatic prune).
-		freed = fmt.Sprintf("marked %s for deletion; the storage keeps old versions of %s hidden behind a delete marker (Object Lock): their space stays in use until the storage's retention or lifecycle lets them go, then Free hidden versions on the storage page deletes them",
-			humanSize(st.BytesFreed), count(hidden, "object", "objects"))
+		// Packs only, and not every pack need be hidden (0.73 review L4).
+		freed = fmt.Sprintf("%s of data removed from the repository; %d of %s only hidden behind a delete marker: the storage keeps their old versions (Object Lock), so their space stays in use until the storage's retention or lifecycle lets them go, then Free hidden versions on the storage page deletes them",
+			humanSize(st.BytesFreed), min(hidden, st.PacksDeleted), count(st.PacksDeleted, "pack", "packs"))
 	}
 	msg := fmt.Sprintf("removed %s, %s", count(len(forgotten), "old backup", "old backups"), freed)
 	if note != "" {
