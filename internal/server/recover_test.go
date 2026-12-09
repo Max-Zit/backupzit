@@ -88,6 +88,17 @@ func TestRecoverInterruptedBackup(t *testing.T) {
 
 	if _, _, body := admin.do("GET", page, nil); !strings.Contains(body, `action="`+recoverURL+`"`) || !strings.Contains(body, `action="`+dismissURL+`"`) {
 		t.Fatal("the run page offers no recovery")
+	} else if !strings.Contains(body, "Prune keeps them until") || !strings.Contains(body, "Folders noted by the backup: 1.") {
+		t.Error("the offer of a noted backup does not say until when prune keeps the folders")
+	}
+	// Without a reported note (an older agent, or one that stopped before
+	// it could say) the offer promises nothing (0.73 review L3).
+	e.pool.Exec(ctx, `UPDATE runs SET details=NULL WHERE id=$1`, failed.ID)
+	if _, _, body := admin.do("GET", page, nil); strings.Contains(body, "Prune keeps them until") || !strings.Contains(body, "If the backup wrote no note, a prune may already have freed its data") {
+		t.Error("the offer of a backup without a reported note promises that prune keeps its folders")
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE runs SET details=$2 WHERE id=$1`, failed.ID, string(failed.Details)); err != nil {
+		t.Fatal(err)
 	}
 	if _, _, body := look.do("GET", page, nil); strings.Contains(body, `action="`+recoverURL+`"`) {
 		t.Error("a viewer is offered the recovery")

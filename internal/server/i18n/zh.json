@@ -2732,5 +2732,7 @@
   "enter the name of the new database": "请输入新数据库的名称",
   "the name of the new database must not start or end with a space": "新数据库的名称不能以空格开头或结尾",
   "the new name is the name of the original database: choose a different name, or restore it under its original name": "新名称与原数据库的名称相同：请选择其他名称，或以原名称还原",
-  "Downloads are confirmed for this session for a few minutes.": "此会话的下载已确认，几分钟内有效。"
+  "Downloads are confirmed for this session for a few minutes.": "此会话的下载已确认，几分钟内有效。",
+  "This backup stopped before it saved its restore point. The agent did not report whether it noted the folders it had finished: only folders named in a recover note of this backup can be recovered, and prune keeps those until": "此备份在保存还原点之前停止。代理未报告是否记录了已完成的文件夹：只有此备份的恢复记录中列出的文件夹才能恢复，prune 会将其保留到",
+  "If the backup wrote no note, a prune may already have freed its data, and the recovery finds nothing.": "如果备份没有写入记录，prune 可能已经释放了其数据，恢复将找不到任何内容。"
 }
