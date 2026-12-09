@@ -186,6 +186,11 @@ func TestVMwareExcludeDisks(t *testing.T) {
 		!strings.Contains(html.UnescapeString(p), "not backed up (independent): <span class=\"mono\">[LocalDS_0] ha-host_VM0/scratch.vmdk") {
 		t.Error("run page does not list the disks left out")
 	}
+	// The job page names the independent disks of the newest backup (0.73
+	// review M3).
+	if _, _, p := admin.do("GET", fmt.Sprintf("/jobs/%d", jobID), nil); !strings.Contains(html.UnescapeString(p), "not backed up (independent): <span class=\"mono\">ha-host_VM0: [LocalDS_0] ha-host_VM0/scratch.vmdk") {
+		t.Error("job page does not list the independent disks of the newest backup")
+	}
 
 	// Taking the disk back is saved at once; with four eyes, leaving it out
 	// again waits for a second user.

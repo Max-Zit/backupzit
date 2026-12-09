@@ -121,6 +121,36 @@ func recordLeftOut(g *repo.Guest, v VM, left map[int32]repo.ExcludedDisk, log fu
 	}
 }
 
+// newIndependent returns one warning per independent disk of the guest g
+// just backed up that its previous restore point (prev, when hadPrev) did
+// not already record as left out for being independent (0.73 review M3):
+// a disk that was read before 0.73, or that became independent, would
+// otherwise drop out of the backups with a green run. Later runs only
+// note it (recordLeftOut). A disk the job's Exclude disks names is left
+// out on purpose: no warning.
+func newIndependent(g, prev repo.Guest, hadPrev bool, exclude []string) []string {
+	var out []string
+	for _, x := range g.ExcludedDisks {
+		if x.Reason != ReasonIndependent || DiskExcluded(exclude, x.Path) {
+			continue
+		}
+		known := hadPrev && slices.ContainsFunc(prev.ExcludedDisks, func(p repo.ExcludedDisk) bool {
+			if p.Reason != ReasonIndependent {
+				return false
+			}
+			if p.Path != "" && x.Path != "" {
+				return strings.EqualFold(p.Path, x.Path)
+			}
+			return strings.EqualFold(p.Key, x.Key)
+		})
+		if !known {
+			out = append(out, fmt.Sprintf("disk %s (%s) of VM %s is independent and is not backed up: vSphere does not snapshot independent disks; set it to dependent to back it up, or leave it out of the job (Exclude disks) to silence this",
+				x.Key, x.Path, g.Name))
+		}
+	}
+	return out
+}
+
 // backedUpSize is the capacity of the disks of v a backup reads.
 func backedUpSize(v VM, exclude []string) uint64 {
 	left := leftOut(v, exclude)
