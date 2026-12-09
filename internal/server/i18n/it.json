@@ -1,4 +1,5 @@
 {
+  "needed to download": "necessario per scaricare",
   "%v unreadable": "%v illeggibili",
   "The disk could not read %v of this disk when it was backed up (bad sectors). Those places are stored as zeros, so files there are damaged in this backup. Check the disk; an older backup may still hold those files intact.": "Durante il backup il disco non è riuscito a leggere %v di questo disco (settori danneggiati). Quei punti sono salvati come zeri, quindi i file che vi si trovano sono danneggiati in questo backup. Controlla il disco; un backup più vecchio può contenere ancora quei file intatti.",
   "Disk %v of this backup has %v the disk could not read when it was backed up (bad sectors): those places are restored as zeros, files there may be damaged.": "Il disco %v di questo backup ha %v che il disco non è riuscito a leggere durante il backup (settori danneggiati): quei punti vengono ripristinati come zeri, i file che vi si trovano possono essere danneggiati.",

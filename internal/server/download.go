@@ -86,6 +86,20 @@ func auditPaths(sel []string) string {
 	return b.String()
 }
 
+// confirmDownload makes the user confirm with the password or the current
+// two-factor code (single sign-on users: a sign-in less than 10 minutes
+// ago) before files of a disk image or a VM disk are downloaded: a stolen
+// session alone must not carry decrypted system files (registry hives,
+// NTDS.dit, /etc/shadow) of any machine out of the backups, just as it
+// cannot show a recovery key (0.72 review, step-up asymmetry). Downloads
+// from file backups stay without it: restore operators fetch single files
+// all day, and there is no confirmation that lasts a few minutes. The
+// REST API has no downloads. An empty field is not counted as a failed
+// sign-in, a wrong one is (confirmAdmin).
+func (s *Server) confirmDownload(r *http.Request) error {
+	return s.confirmAdmin(r)
+}
+
 // abortDownload ends a response whose body has started: the connection is
 // closed without finishing it, so the browser reports a failed download.
 func (s *Server) abortDownload(what string, err error) {
@@ -120,6 +134,10 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 	}
 	if slices.ContainsFunc(sel, fsutil.IsAgentConfigVolumePath) {
 		redirectErr(w, r, back, errAgentConfig)
+		return
+	}
+	if err := s.confirmDownload(r); err != nil {
+		redirectErr(w, r, back, err)
 		return
 	}
 	v, _, err := s.imageVolume(r.Context(), run, part)
