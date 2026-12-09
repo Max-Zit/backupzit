@@ -166,7 +166,8 @@ func TestConsoleBackupOneAtATimeKeepsSettings(t *testing.T) {
 	// its result does not bring back the old hour, keep or target.
 	admin.do("POST", "/settings/console", url.Values{"target_id": {fmt.Sprint(targetID)}, "hour": {"5"}, "keep": {"9"}})
 	stale := done // what the run read when it started
-	stale.LastAt, stale.LastError = time.Now().UTC(), "storage gone"
+	// Later than the good run in any case (the clock may tick coarsely).
+	stale.LastAt, stale.LastError = done.LastAt.Add(time.Second), "storage gone"
 	if err := e.srv.SaveConsoleBackupResult(ctx, stale, false); err != nil {
 		t.Fatal(err)
 	}
