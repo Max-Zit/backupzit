@@ -225,7 +225,37 @@ const (
 	// (Details: TargetTest). It serves storage the console cannot reach,
 	// such as a NAS on a customer's network (agents 0.60.0+, #63).
 	KindTargetTest = "target-test"
+	// KindRecover adds what an interrupted files backup (Run.RecoverRun)
+	// finished as one restore point (SnapshotID, Details: RecoverDetails),
+	// or removes its recover notes (Run.RecoverDismiss); agents 0.73+, #151.
+	KindRecover = "recover"
 )
+
+// RecoverableDetails are the Details of a files backup that ended without
+// a snapshot (agents 0.73+): how many finished folders its recover note on
+// the storage names (0: nothing to recover by name).
+type RecoverableDetails struct {
+	NotedFolders int `json:"noted_folders"`
+}
+
+// RecoverDetails are the Details of a recover run.
+type RecoverDetails struct {
+	Folders []RecoveredFolder `json:"folders,omitempty"`
+	// Dismissed: the notes were removed (NotesRemoved of them).
+	Dismissed    bool `json:"dismissed,omitempty"`
+	NotesRemoved int  `json:"notes_removed,omitempty"`
+}
+
+// RecoveredFolder is one folder a recover run saved.
+type RecoveredFolder struct {
+	// Path is the folder's source path; Name its recovered-<id> name, used
+	// in the restore point when the path is not known.
+	Path       string `json:"path,omitempty"`
+	Name       string `json:"name"`
+	Files      uint64 `json:"files"`
+	Bytes      uint64 `json:"bytes"`
+	Incomplete uint64 `json:"incomplete,omitempty"`
+}
 
 // TargetTest is the result of a target-test run that passed; a failed one
 // reports the failed step in RunResult.Message.
@@ -331,6 +361,12 @@ type Run struct {
 	// Repair (KindRepoRepair): also remove the backups that need the data
 	// of the damaged packs, so that later checks pass again.
 	RepairForget bool `json:"repair_forget,omitempty"`
+
+	// Recover (KindRecover): the interrupted files backup whose data is
+	// recovered, or whose offer is dismissed (RecoverDismiss: its recover
+	// notes are removed, so that prune no longer keeps its data).
+	RecoverRun     int64 `json:"recover_run,omitempty"`
+	RecoverDismiss bool  `json:"recover_dismiss,omitempty"`
 
 	// Image backup: disk number and partitions (empty = whole disk).
 	ImageDisk       int   `json:"image_disk,omitempty"`

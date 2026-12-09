@@ -544,6 +544,8 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /jobs/{id}/test", s.ui(PermRun, s.handleJobTest))
 	mux.HandleFunc("POST /jobs/{id}/check", s.ui(PermRun, s.handleJobCheck))
 	mux.HandleFunc("POST /runs/{id}/repair", s.ui(PermJobs, s.handleRepoRepair))
+	mux.HandleFunc("POST /runs/{id}/recover", s.ui(PermRun, s.handleRecover(false)))
+	mux.HandleFunc("POST /runs/{id}/recover-dismiss", s.ui(PermJobs, s.handleRecover(true)))
 	mux.HandleFunc("POST /runs/{id}/forget-missing", s.ui(PermJobs, s.handleForgetMissing))
 	mux.HandleFunc("POST /runs/{id}/missing-ack", s.ui(PermJobs, s.handleMissingAck))
 	mux.HandleFunc("POST /jobs/{id}/release-hold", s.ui(PermJobs, s.handleJobReleaseHold))
@@ -1649,7 +1651,8 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) 
 	for k, v := range map[string]any{"BackupStats": backupStats, "RestoreStats": restoreStats, "CopyStats": copyStats, "TestStats": testStats,
 		"CopyOfFiles": s.store.copyOfFiles(r.Context(), run), "Image": imageDetails(run),
 		"VMRestore": vmRestoreOptions(run), "SystemRestore": systemRestoreOptions(run),
-		"Instant": runInstant(run), "InstantStorage": s.instantStorage(r.Context(), run), "BootTests": bootTests(run)} {
+		"Instant": runInstant(run), "InstantStorage": s.instantStorage(r.Context(), run), "BootTests": bootTests(run),
+		"Recover": s.recoverOffer(r.Context(), run), "RecoverRun": s.recoverRunData(r.Context(), run)} {
 		data[k] = v
 	}
 	// A VM backup that a boot test showed booting (0.61): marked "verified".
@@ -1766,5 +1769,5 @@ func Shutdown(srv *http.Server) {
 
 // kindTitleEN names a run kind for people (English).
 func kindTitleEN(k string) string {
-	return map[string]string{"backup": "Backup", "restore": "Restore", "image-backup": "Image backup", "image-restore": "Image restore", "image-file-restore": "File restore from image", "copy": "Backup copy", "verify": "Restore test", "vm-backup": "VM backup", "vm-restore": "VM restore", "agent-update": "Agent update", "agent-log": "Agent log", "agent-uninstall": "Agent uninstall", "repo-check": "Data check", "repo-repair": "Data repair", "repo-scan": "Find backups", "target-test": "Connection test", "system-backup": "System backup", "system-restore": "System restore", "vm-file-restore": "File restore from VM", "vm-instant": "Instant VM recovery", "vm-instant-finish": "Instant recovery finish", "vm-instant-discard": "Instant recovery discard", "vm-replica": "Replication", "vm-replica-start": "Replica start", "sql-backup": "Database backup", "sql-log": "Database log backup", "sql-restore": "Database restore", "leftover-cleanup": "Leftover clean-up"}[k]
+	return map[string]string{"backup": "Backup", "restore": "Restore", "image-backup": "Image backup", "image-restore": "Image restore", "image-file-restore": "File restore from image", "copy": "Backup copy", "verify": "Restore test", "vm-backup": "VM backup", "vm-restore": "VM restore", "agent-update": "Agent update", "agent-log": "Agent log", "agent-uninstall": "Agent uninstall", "repo-check": "Data check", "repo-repair": "Data repair", "repo-scan": "Find backups", "target-test": "Connection test", "system-backup": "System backup", "system-restore": "System restore", "vm-file-restore": "File restore from VM", "vm-instant": "Instant VM recovery", "vm-instant-finish": "Instant recovery finish", "vm-instant-discard": "Instant recovery discard", "vm-replica": "Replication", "vm-replica-start": "Replica start", "sql-backup": "Database backup", "sql-log": "Database log backup", "sql-restore": "Database restore", "leftover-cleanup": "Leftover clean-up", "recover": "Recovery of an interrupted backup"}[k]
 }

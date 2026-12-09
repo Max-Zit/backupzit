@@ -52,7 +52,7 @@
     {{$href := printf "/restore?type=%s&src=%s&run=%d" $d.Type.Key $d.Source.Key .Run.ID}}
     {{if eq $d.Type.Key "vmfiles"}}{{$href = printf "/runs/%d/vmbrowse?vmid=%d" .Run.ID $d.VMID}}{{end}}
     <tr><td class="nowrap"><a href="{{$href}}"><b>{{ts .Run.QueuedAt}}</b></a> <span class="muted small">{{ago .Run.QueuedAt}}</span></td>
-      <td>{{template "status" .Run.Status}}{{if .Run.Anomaly}} <span class="badge {{if .Run.AnomalyAck}}warning{{else}}failed{{end}}" title="{{.Run.Anomaly}}"><i></i>{{T "suspicious"}}</span>{{end}}{{if .Copy}} <span class="badge info-badge" title="{{T "backup copy on secondary storage"}}">{{T "copy"}}</span>{{end}}</td>
+      <td>{{template "status" .Run.Status}}{{if eq .Run.Trigger "recovered"}} <span class="badge warning" title="{{T "Recovered from an interrupted backup: only the folders it had finished."}}"><i></i>{{T "recovered"}}</span>{{end}}{{if .Run.Anomaly}} <span class="badge {{if .Run.AnomalyAck}}warning{{else}}failed{{end}}" title="{{.Run.Anomaly}}"><i></i>{{T "suspicious"}}</span>{{end}}{{if .Copy}} <span class="badge info-badge" title="{{T "backup copy on secondary storage"}}">{{T "copy"}}</span>{{end}}</td>
       <td>{{.Target}}</td>
       <td class="nowrap">{{if .Size}}{{bytes .Size}}{{end}}</td>
       <td><a href="/runs/{{.Run.ID}}" class="mono small">#{{.Run.ID}} {{short .Run.SnapshotID}}</a></td>

@@ -54,6 +54,10 @@ type repoMark struct {
 	TriedAt time.Time `json:"tried_at,omitzero"`
 	// SweptAt is when its temporary files were last swept.
 	SweptAt time.Time `json:"swept_at,omitzero"`
+	// HeldUntil: the last automatic prune kept the data of an interrupted
+	// backup that can still be recovered (#151) until then; the next one
+	// waits for it, so that the space is freed once the hold ends.
+	HeldUntil time.Time `json:"held_until,omitzero"`
 }
 
 // repoMarks holds the marks by repoKey, kept in RepoStatePath (in memory
@@ -120,7 +124,7 @@ func (a *Agent) saveMarksLocked() {
 		return
 	}
 	for k, m := range a.marks.m {
-		if m == nil || (len(m.Running) == 0 && m.FailedAt.IsZero() && m.TriedAt.IsZero() && m.SweptAt.IsZero()) {
+		if m == nil || (len(m.Running) == 0 && m.FailedAt.IsZero() && m.TriedAt.IsZero() && m.SweptAt.IsZero() && m.HeldUntil.IsZero()) {
 			delete(a.marks.m, k)
 		}
 	}
@@ -172,11 +176,11 @@ func (a *Agent) autoPrune(ctx context.Context, r *repo.Repository, run api.Run, 
 	m := a.markLocked(run.Repository.URL)
 	failedAt := m.FailedAt
 	if retentionPruned && !failedAt.IsZero() {
-		m.FailedAt, m.TriedAt = time.Time{}, time.Time{}
+		m.FailedAt, m.TriedAt, m.HeldUntil = time.Time{}, time.Time{}, time.Time{}
 		failedAt = time.Time{}
 		a.saveMarksLocked()
 	}
-	prune := !failedAt.IsZero() && now.Sub(m.TriedAt) >= autoPruneRetry
+	prune := !failedAt.IsZero() && now.Sub(m.TriedAt) >= autoPruneRetry && !now.Before(m.HeldUntil)
 	sweep := now.Sub(m.SweptAt) >= sweepEvery && backend.HasTempFiles(r.Backend())
 	a.repoMu.Unlock()
 	if (!prune && !sweep) || !run.AutoPrune {
@@ -219,10 +223,14 @@ func (a *Agent) autoPrune(ctx context.Context, r *repo.Repository, run api.Run, 
 			notes = append(notes, fmt.Sprintf("freeing what an earlier failed backup left failed (tried again in a day): %v", err))
 			failed = true
 		} else {
-			if !m.FailedAt.After(failedAt) { // no backup failed meanwhile
+			if !m.FailedAt.After(failedAt) && st.RecoverHeld == 0 { // no backup failed meanwhile, nothing held
 				m.FailedAt = time.Time{}
 			}
-			m.TriedAt = time.Time{}
+			m.TriedAt, m.HeldUntil = time.Time{}, time.Time{}
+			if st.RecoverHeld > 0 {
+				// Tried again once the hold ends (repo.RecoverGrace).
+				m.HeldUntil = st.HeldUntil
+			}
 			if st.PacksDeleted > 0 {
 				notes = append(notes, fmt.Sprintf("freed the space no backup uses after an earlier failed backup: %s, %s",
 					count(st.PacksDeleted, "unused pack", "unused packs"), humanSize(st.BytesFreed)))
