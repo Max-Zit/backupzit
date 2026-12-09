@@ -2731,5 +2731,6 @@
   "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "Pokud databáze s názvem {name} existuje, bude nahrazena a její uživatelé budou odpojeni. Pokračovat?",
   "enter the name of the new database": "zadejte název nové databáze",
   "the name of the new database must not start or end with a space": "název nové databáze nesmí začínat ani končit mezerou",
-  "the new name is the name of the original database: choose a different name, or restore it under its original name": "nový název je název původní databáze: zvolte jiný název, nebo ji obnovte pod původním názvem"
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "nový název je název původní databáze: zvolte jiný název, nebo ji obnovte pod původním názvem",
+  "Downloads are confirmed for this session for a few minutes.": "Stahování je pro tuto relaci na několik minut potvrzeno."
 }

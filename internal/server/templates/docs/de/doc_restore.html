@@ -50,7 +50,7 @@
 <h3 id="browse-files">Dateien durchsuchen, herunterladen und auswählen</h3>
 <p>Beim Sicherungslauf zeigt <b>Dateien durchsuchen</b> die gesicherten Ordner so, wie sie waren (auch bei NAS-Freigaben und Linux-Systemsicherungen). Öffnen Sie Ordner, haken Sie Dateien und Ordner an und dann:</p>
 <ul>
-  <li><b>Herunterladen</b> — eine Datei kommt unverändert, mehrere Dateien oder Ordner als ZIP-Archiv, direkt im Browser. Downloads werden im Audit-Protokoll festgehalten.</li>
+  <li><b>Herunterladen</b> — eine Datei kommt unverändert, mehrere Dateien oder Ordner als ZIP-Archiv, direkt im Browser. Downloads werden im Audit-Protokoll festgehalten. Dateien einer Linux-Systemsicherung oder der Container einer VM-Sicherung verlangen zuerst Ihr Passwort oder Ihren 2FA-Code, wie Downloads aus Images; eine Bestätigung gilt 5 Minuten lang für weitere Downloads der Sitzung.</li>
   <li><b>Oder auf einem Agenten wiederherstellen</b> — in einen Ordner oder an den ursprünglichen Ort, wie eine Wiederherstellung mit <i>Nur diese Pfade</i>.</li>
 </ul>
 <p><b>Anfang der Sicherung</b> am Beginn des Pfads führt zur ersten Ebene zurück, die Zeile <b>..</b> oben in der Liste einen Ordner höher; das Durchsuchen von Dateien in einem VM-Datenträger funktioniert genauso.</p>

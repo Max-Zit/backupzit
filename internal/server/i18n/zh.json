@@ -2731,5 +2731,6 @@
   "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "如果存在名为 {name} 的数据库，它将被替换，其用户会被断开连接。继续吗？",
   "enter the name of the new database": "请输入新数据库的名称",
   "the name of the new database must not start or end with a space": "新数据库的名称不能以空格开头或结尾",
-  "the new name is the name of the original database: choose a different name, or restore it under its original name": "新名称与原数据库的名称相同：请选择其他名称，或以原名称还原"
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "新名称与原数据库的名称相同：请选择其他名称，或以原名称还原",
+  "Downloads are confirmed for this session for a few minutes.": "此会话的下载已确认，几分钟内有效。"
 }

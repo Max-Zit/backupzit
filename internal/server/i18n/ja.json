@@ -2731,5 +2731,6 @@
   "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "{name} という名前のデータベースがある場合は置き換えられ、そのユーザーの接続は切断されます。続行しますか?",
   "enter the name of the new database": "新しいデータベースの名前を入力してください",
   "the name of the new database must not start or end with a space": "新しいデータベースの名前の先頭や末尾に空白は使えません",
-  "the new name is the name of the original database: choose a different name, or restore it under its original name": "新しい名前が元のデータベースの名前と同じです。別の名前を選ぶか、元の名前で復元してください"
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "新しい名前が元のデータベースの名前と同じです。別の名前を選ぶか、元の名前で復元してください",
+  "Downloads are confirmed for this session for a few minutes.": "このセッションのダウンロードは数分間確認済みです。"
 }

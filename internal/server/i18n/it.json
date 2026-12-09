@@ -2731,5 +2731,6 @@
   "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "Se esiste un database chiamato {name}, viene sostituito e i suoi utenti vengono disconnessi. Continuare?",
   "enter the name of the new database": "inserisci il nome del nuovo database",
   "the name of the new database must not start or end with a space": "il nome del nuovo database non può iniziare o finire con uno spazio",
-  "the new name is the name of the original database: choose a different name, or restore it under its original name": "il nuovo nome è quello del database originale: scegli un altro nome oppure ripristinalo con il nome originale"
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "il nuovo nome è quello del database originale: scegli un altro nome oppure ripristinalo con il nome originale",
+  "Downloads are confirmed for this session for a few minutes.": "I download sono confermati per questa sessione per alcuni minuti."
 }

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/imaging"
 )
@@ -88,16 +89,57 @@ func auditPaths(sel []string) string {
 
 // confirmDownload makes the user confirm with the password or the current
 // two-factor code (single sign-on users: a sign-in less than 10 minutes
-// ago) before files of a disk image or a VM disk are downloaded: a stolen
-// session alone must not carry decrypted system files (registry hives,
-// NTDS.dit, /etc/shadow) of any machine out of the backups, just as it
-// cannot show a recovery key (0.72 review, step-up asymmetry). Downloads
-// from file backups stay without it: restore operators fetch single files
-// all day, and there is no confirmation that lasts a few minutes. The
-// REST API has no downloads. An empty field is not counted as a failed
-// sign-in, a wrong one is (confirmAdmin).
+// ago) before files of a disk image, a VM disk, a system backup or the
+// containers of a VM backup are downloaded: a stolen session alone must
+// not carry decrypted system files (registry hives, NTDS.dit, /etc/shadow)
+// of any machine out of the backups, just as it cannot show a recovery
+// key (0.72 review, step-up asymmetry; 0.73 review M1). Downloads from
+// file backups stay without it: restore operators fetch single files all
+// day. A confirmation is remembered for the session for downloadGrace, so
+// several downloads in a row need one code (0.73 review L1): inside that
+// window nothing is checked, so a code already used in this 30-second step
+// is no failed sign-in. The window covers downloads only, no other
+// confirmation. The REST API has no downloads. An empty field is not
+// counted as a failed sign-in, a wrong one is (confirmAdmin).
 func (s *Server) confirmDownload(r *http.Request) error {
-	return s.confirmAdmin(r)
+	if s.downloadConfirmed(r) {
+		return nil
+	}
+	if err := s.confirmAdmin(r); err != nil {
+		return err
+	}
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		if _, err := s.store.db.Exec(r.Context(), `UPDATE sessions SET download_ok_until=now() + make_interval(secs => $2) WHERE token_hash=$1`,
+			hashToken(c.Value), downloadGrace.Seconds()); err != nil {
+			s.log.Warn("remember download confirmation", "err", err)
+		}
+	}
+	return nil
+}
+
+// downloadGrace is how long a confirmed download lets further downloads
+// of the same session go without a new confirmation.
+const downloadGrace = 5 * time.Minute
+
+// downloadConfirmed reports whether the request's session confirmed a
+// download less than downloadGrace ago.
+func (s *Server) downloadConfirmed(r *http.Request) bool {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return false
+	}
+	var ok bool
+	err = s.store.db.QueryRow(r.Context(), `SELECT COALESCE(download_ok_until > now(), false) FROM sessions WHERE token_hash=$1`,
+		hashToken(c.Value)).Scan(&ok)
+	return err == nil && ok
+}
+
+// fileDownloadStepUp reports whether files downloaded from the file
+// browser of a run need confirmDownload: a system backup holds a whole
+// machine, a VM backup's containers their whole root file systems (0.73
+// review M1). Files of ordinary file backups do not.
+func fileDownloadStepUp(run Run) bool {
+	return run.Kind == api.KindSystemBackup || containerFiles(run)
 }
 
 // abortDownload ends a response whose body has started: the connection is

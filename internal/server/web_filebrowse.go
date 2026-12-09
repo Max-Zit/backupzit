@@ -187,7 +187,7 @@ func (s *Server) handleFileBrowse(w http.ResponseWriter, r *http.Request, user s
 	}
 	dir := strings.Join(snapshotComps(r.URL.Query().Get("path")), "/")
 	win := s.runIsWindows(r.Context(), run)
-	data := map[string]any{"Run": run, "Path": dir, "Crumbs": fileCrumbs(snapshotComps(dir), win), "Windows": win, "M365": s.store.isM365Run(r.Context(), run), "Containers": containerFiles(run)}
+	data := map[string]any{"Run": run, "Path": dir, "Crumbs": fileCrumbs(snapshotComps(dir), win), "Windows": win, "M365": s.store.isM365Run(r.Context(), run), "Containers": containerFiles(run), "StepUp": fileDownloadStepUp(run)}
 	// The folder above, for the ".." row (#76).
 	if comps := snapshotComps(dir); len(comps) > 0 {
 		data["Up"], data["Parent"] = true, strings.Join(comps[:len(comps)-1], "/")
@@ -232,6 +232,12 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request, user
 	if len(sel) == 0 {
 		redirectErr(w, r, fileBack(run, dir), errors.New("tick the files and folders to download"))
 		return
+	}
+	if fileDownloadStepUp(run) {
+		if err := s.confirmDownload(r); err != nil {
+			redirectErr(w, r, fileBack(run, dir), err)
+			return
+		}
 	}
 	repoR, sn, err := s.fileSnapshot(r.Context(), run)
 	if err != nil {

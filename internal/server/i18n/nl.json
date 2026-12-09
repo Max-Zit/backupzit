@@ -2731,5 +2731,6 @@
   "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "Als er een database met de naam {name} bestaat, wordt die vervangen en worden de gebruikers losgekoppeld. Doorgaan?",
   "enter the name of the new database": "voer de naam van de nieuwe database in",
   "the name of the new database must not start or end with a space": "de naam van de nieuwe database mag niet met een spatie beginnen of eindigen",
-  "the new name is the name of the original database: choose a different name, or restore it under its original name": "de nieuwe naam is de naam van de oorspronkelijke database: kies een andere naam of herstel hem onder de oorspronkelijke naam"
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "de nieuwe naam is de naam van de oorspronkelijke database: kies een andere naam of herstel hem onder de oorspronkelijke naam",
+  "Downloads are confirmed for this session for a few minutes.": "Downloads zijn voor deze sessie enkele minuten bevestigd."
 }

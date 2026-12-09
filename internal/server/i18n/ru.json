@@ -2731,5 +2731,6 @@
   "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "Если база данных с именем {name} существует, она будет заменена, а её пользователи отключены. Продолжить?",
   "enter the name of the new database": "введите имя новой базы данных",
   "the name of the new database must not start or end with a space": "имя новой базы данных не может начинаться или заканчиваться пробелом",
-  "the new name is the name of the original database: choose a different name, or restore it under its original name": "новое имя совпадает с именем исходной базы данных: выберите другое имя или восстановите её под исходным именем"
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "новое имя совпадает с именем исходной базы данных: выберите другое имя или восстановите её под исходным именем",
+  "Downloads are confirmed for this session for a few minutes.": "Скачивание подтверждено для этого сеанса на несколько минут."
 }
