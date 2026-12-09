@@ -111,11 +111,19 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 		}
 		forgotten = append(forgotten, sn.ID.String())
 	}
+	hiddenBefore := backend.HiddenKept(r.Backend())
 	st, err := r.Prune(ctx, repo.PruneOptions{Progress: func(m string) { a.log.Info("prune", "run", run.ID, "msg", m) }})
 	if err != nil {
 		return forgotten, fmt.Sprintf("removed %s; freeing space failed: %v", count(len(forgotten), "old backup", "old backups"), err), true
 	}
-	msg := fmt.Sprintf("removed %s, %s", count(len(forgotten), "old backup", "old backups"), backend.FreedText(run.Repository.URL, run.Repository.S3LockDays, humanSize(st.BytesFreed)))
+	freed := backend.FreedText(run.Repository.URL, run.Repository.S3LockDays, humanSize(st.BytesFreed))
+	if hidden := backend.HiddenKept(r.Backend()) - hiddenBefore; hidden > 0 && !backend.ImmutableLocation(run.Repository.URL, run.Repository.S3LockDays) {
+		// S3 with Object Lock (no default retention) kept versions: only
+		// delete markers were added, the space stays (as automatic prune).
+		freed = fmt.Sprintf("marked %s for deletion; the storage keeps old versions of %s hidden behind a delete marker (Object Lock): their space stays in use until the storage's retention or lifecycle lets them go, then Free hidden versions on the storage page deletes them",
+			humanSize(st.BytesFreed), count(hidden, "object", "objects"))
+	}
+	msg := fmt.Sprintf("removed %s, %s", count(len(forgotten), "old backup", "old backups"), freed)
 	if note != "" {
 		msg += "; " + note
 	}
