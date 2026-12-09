@@ -1398,6 +1398,7 @@
   "SharePoint is no longer backed up": "SharePoint artık yedeklenmiyor",
   "Backs up another share from now on: %s": "Bundan sonra başka bir paylaşımı yedekler: %s",
   "System databases are no longer backed up": "Sistem veritabanları artık yedeklenmiyor",
+  "No replicas are kept from now on": "Bundan sonra replika tutulmuyor",
   "Choose an installed agent that is online as the proxy agent.": "Proxy aracısı olarak kurulu ve çevrimiçi bir aracı seçin.",
   "S3 compatible (AWS, Wasabi, Backblaze B2, MinIO, …)": "S3 uyumlu (AWS, Wasabi, Backblaze B2, MinIO, …)",
   "SAML 2.0": "SAML 2.0",

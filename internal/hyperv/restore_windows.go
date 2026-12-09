@@ -106,8 +106,13 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	if opts.Cluster && !opts.AsNew && existing == nil {
 		// The VM may run on another node: restoring it here would create a
 		// second VM with its name next to the cluster's.
-		if out, err := ps(ctx, `$r = `+psClusterResource(g.ID)+`; if ($r) { "$($r.OwnerNode)" }`); err == nil && strings.TrimSpace(string(out)) != "" {
-			return nil, fmt.Errorf("VM %q runs on node %s of the cluster now; restore it in place there, or restore it as a new VM", cfg.Name, strings.TrimSpace(string(out)))
+		// A failed query is not "no such role" (0.73, review R1-2).
+		out, err := ps(ctx, `$r = `+psClusterResource(g.ID)+`; if ($r) { "$($r.OwnerNode)" }`)
+		if err != nil {
+			return nil, fmt.Errorf("ask the cluster whether VM %q runs on another node: %w", cfg.Name, err)
+		}
+		if owner := strings.TrimSpace(string(out)); owner != "" {
+			return nil, fmt.Errorf("VM %q runs on node %s of the cluster now; restore it in place there, or restore it as a new VM", cfg.Name, owner)
 		}
 	}
 	clustered := existing != nil && existing.Clustered
@@ -164,6 +169,13 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	if recreate && strings.EqualFold(name, cfg.Name) && safeWinName(filepath.Base(cfg.Path)) {
 		if _, names, abs := splitWinPath(cfg.Path); abs && len(names) > 0 {
 			vmDir = filepath.Clean(cfg.Path)
+		}
+	}
+	if vmDir != "" && onCSV(vmDir) {
+		// On a Cluster Shared Volume the folder is the same on every node,
+		// and a VM that is no cluster role is visible only on its node.
+		if err := csvRecreateCheck(ctx, cfg, vmDir); err != nil {
+			return nil, err
 		}
 	}
 	var pinned *fsutil.Pinned
@@ -832,6 +844,75 @@ func lookupVM(ctx context.Context, id string) (*vmInfo, error) {
 		return nil, nil
 	}
 	return &vms[0], nil
+}
+
+// csvRecreateCheck refuses to recreate a VM in its original folder on a
+// Cluster Shared Volume while any node of the cluster may still have it
+// (0.73, review R1-2). This host's Get-VM does not see a VM that is no
+// cluster role and runs on another node, and the folder is the same on
+// every node. So the VM's configuration file must be gone from its folder
+// (the volume is shared: this holds for a node that is down too), and every
+// other node must be up and answer that it has no VM with this ID. A node
+// that cannot be asked (down, no access) stops the restore: choosing a
+// folder or restoring as a new VM never touches the original folder's
+// configuration and gives the VM a new identity.
+func csvRecreateCheck(ctx context.Context, cfg vmInfo, vmDir string) error {
+	refuse := func(why string) error {
+		return fmt.Errorf("VM %q is not recreated in its folder %s on the Cluster Shared Volume: %s; restore it in place on the node that has it, choose a folder, or restore it as a new VM", cfg.Name, vmDir, why)
+	}
+	if !guidRe.MatchString(cfg.ID) {
+		return refuse("the backup does not record the VM's Hyper-V ID, so the other nodes cannot be asked")
+	}
+	for _, ext := range []string{".vmcx", ".xml"} {
+		f := filepath.Join(vmDir, "Virtual Machines", cfg.ID+ext)
+		if _, err := os.Lstat(f); err == nil {
+			return refuse("its configuration " + f + " is still there, so the VM may still exist on a node")
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return refuse("its configuration file cannot be checked (" + lastLine(err.Error()) + ")")
+		}
+	}
+	// One line per other node: HAS, NONE, DOWN (not up) or FAIL (no answer).
+	// Not Get-VM -Id: its "not found" error is worded in the host's language.
+	out, err := ps(ctx, `foreach ($n in @(Get-ClusterNode -ErrorAction Stop)) { if ($n.Name -eq $env:COMPUTERNAME) { continue }; `+
+		`if ("$($n.State)" -ne 'Up') { 'DOWN ' + $n.Name; continue }; `+
+		`try { if (@(Get-VM -ComputerName $n.Name -ErrorAction Stop | Where-Object { $_.Id.Guid -eq `+psq(cfg.ID)+` }).Count -gt 0) { 'HAS ' + $n.Name } else { 'NONE ' + $n.Name } } `+
+		`catch { 'FAIL ' + $n.Name + ' ' + ("$($_.Exception.Message)" -replace '\s+', ' ') } }; 'END'`)
+	if err != nil {
+		return refuse("the nodes of the cluster cannot be listed (" + lastLine(err.Error()) + ")")
+	}
+	return csvNodesVerdict(string(out), refuse)
+}
+
+// csvNodesVerdict reads the answer of the nodes (csvRecreateCheck).
+func csvNodesVerdict(out string, refuse func(string) error) error {
+	ended := false
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if line == "END" {
+			ended = true
+			continue
+		}
+		kind, rest, _ := strings.Cut(line, " ")
+		node, msg, _ := strings.Cut(rest, " ")
+		switch kind {
+		case "NONE":
+		case "HAS":
+			return refuse("node " + node + " has it")
+		case "DOWN":
+			return refuse("node " + node + " is not up and cannot be asked whether it has the VM")
+		case "FAIL":
+			return refuse("node " + node + " cannot be asked whether it has the VM (" + msg + ")")
+		default:
+			return refuse("unexpected answer from the cluster: " + line)
+		}
+	}
+	if !ended {
+		return refuse("the nodes of the cluster did not all answer")
+	}
+	return nil
 }
 
 // psClusterResource is the PowerShell expression for the cluster resource

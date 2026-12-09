@@ -72,6 +72,10 @@ func TestWeakens(t *testing.T) {
 		{"NAS same share", JobNAS, protectSet{NASURL: "smb://nas/docs"}, protectSet{NASURL: "smb://nas/docs"}, ""},
 		{"SQL system databases off", JobSQL, protectSet{SQLSystem: true}, protectSet{SQLSystem: false}, "sql_system"},
 		{"SQL system databases on", JobSQL, protectSet{}, protectSet{SQLSystem: true}, ""},
+		// 0.73: a Proxmox replica switched off.
+		{"replica off", JobVM, protectSet{Paths: []string{"*"}, Replica: &replicaTarget{Agent: 4}}, protectSet{Paths: []string{"*"}}, "replica"},
+		{"replica on", JobVM, protectSet{Paths: []string{"*"}}, protectSet{Paths: []string{"*"}, Replica: &replicaTarget{Agent: 4}}, ""},
+		{"replica to another node", JobVM, protectSet{Replica: &replicaTarget{Agent: 4}}, protectSet{Replica: &replicaTarget{Agent: 5, Storage: "fast"}}, ""},
 	} {
 		held, _ := weakens(c.kind, c.old, c.cur)
 		if got := strings.Join(held, ","); got != c.want {
@@ -183,5 +187,42 @@ func TestHoldWeakenedChainToIdleJob(t *testing.T) {
 	cur.Schedule = `{"kind":"chain","after_job":4}`
 	if _, ok := holdWeakenedIdle(old, &cur, idle); ok {
 		t.Error("chain to a running job held")
+	}
+}
+
+// 0.73: a Proxmox replica switched off waits for the second user; the
+// approval switches it off, unless the replica was changed meanwhile.
+func TestHoldWeakenedReplicaOff(t *testing.T) {
+	old := Job{Kind: JobVM, Name: "pve", Paths: []string{"*"}, Options: JobOptions{ReplicaAgentID: 4, ReplicaStorage: "local-zfs"}}
+	cur := old
+	cur.Name = "proxmox"
+	cur.Options.ReplicaAgentID, cur.Options.ReplicaStorage = 0, ""
+	c, ok := holdWeakened(old, &cur)
+	if !ok || strings.Join(c.Held, ",") != "replica" || len(c.Reasons) != 1 || c.Reasons[0].Format != "No replicas are kept from now on" {
+		t.Fatalf("held %v %v %+v", c.Held, ok, c.Reasons)
+	}
+	if o := cur.Options; o.ReplicaAgentID != 4 || o.ReplicaStorage != "local-zfs" || cur.Name != "proxmox" {
+		t.Errorf("saved now: %+v %q", o, cur.Name)
+	}
+	// The request survives the payload's JSON round trip.
+	b, _ := json.Marshal(c)
+	var got jobChange
+	if err := json.Unmarshal(b, &got); err != nil || got.Before.Replica == nil || got.After.Replica != nil {
+		t.Fatalf("payload %s: %v", b, err)
+	}
+
+	saved := cur
+	if err := applyHeld(&saved, got); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Options.ReplicaAgentID != 0 || saved.Options.ReplicaStorage != "" || saved.Name != "proxmox" {
+		t.Errorf("approved: %+v", saved.Options)
+	}
+
+	// Moved to another node meanwhile: the approval is refused.
+	moved := cur
+	moved.Options.ReplicaAgentID = 5
+	if err := applyHeld(&moved, got); err != errJobChangedMeanwhile {
+		t.Errorf("stale request: %v", err)
 	}
 }
