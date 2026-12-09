@@ -155,8 +155,22 @@ func (s *Server) scanFromRun(ctx context.Context, t Target, run Run) (scanResult
 	if err != nil {
 		return res, err
 	}
+	owners, err := s.store.enrolledRepoDirs(ctx)
+	if err != nil {
+		return res, err
+	}
 	for _, d := range scan.Repos {
 		if _, listed := sns[d.Dir]; !listed || d.Dir == consoleRepoDir {
+			continue
+		}
+		if a, ok := owners[d.Dir]; ok {
+			if d.Error != "" || !enrolledScanAgent(t, run, a) {
+				res.Known++ // as before: the agent's own folder
+				continue
+			}
+			if err := s.store.addEnrolled(ctx, &res, t, scan.Base, d.Dir, a, sns[d.Dir]); err != nil {
+				return res, err
+			}
 			continue
 		}
 		if known(d.Dir) {
@@ -170,6 +184,13 @@ func (s *Server) scanFromRun(ctx context.Context, t Target, run Run) (scanResult
 		res.Unknown = append(res.Unknown, f)
 	}
 	return res, nil
+}
+
+// enrolledScanAgent: the backups an agent's search found in the folder of
+// the enrolled agent a can be added to a. A local or USB disk is that of
+// the computer whose agent searched it: only that agent's own folder.
+func enrolledScanAgent(t Target, run Run, a Agent) bool {
+	return !localTarget(t) || run.AgentID == a.ID
 }
 
 // handleTargetScanStart serves POST /targets/{id}/scan (local and USB

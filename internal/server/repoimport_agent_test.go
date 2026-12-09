@@ -127,3 +127,90 @@ func TestLocalDiskScan(t *testing.T) {
 		t.Fatal("import without a search")
 	}
 }
+
+// An agent's search finds backups in its own folder that no run lists
+// (#154: the jobs and the storage deleted, the folder added again): they
+// are offered and added to that agent, once.
+func TestLocalDiskScanEnrolledAgent(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+	cfg, err := agent.Enroll(ctx, e.ts.URL, token, e.fp, "0.44.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ag := agent.New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "0.44.0")
+	ag.VSS = false
+	if _, err := ag.PollOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	agents, _ := e.store.ListAgents(ctx)
+	a := agents[0]
+	disk := filepath.Join(t.TempDir(), "disk")
+	id, err := e.store.CreateTarget(ctx, server.Target{Name: "disk", Kind: "local", URL: disk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg, _ := e.store.GetTarget(ctx, id)
+	be, err := backend.Open(ctx, filepath.Join(disk, a.RepoDir), backend.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := repo.Init(ctx, be, repo.Password(tg.RecoveryKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := t.TempDir()
+	for i := 0; i < 2; i++ {
+		os.WriteFile(filepath.Join(src, "a.txt"), []byte(fmt.Sprint("v", i)), 0o644)
+		if _, err := archiver.Run(ctx, r, archiver.Options{Paths: []string{src}, Hostname: a.Hostname, Tags: []string{"job:3"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.Close()
+
+	scan := fmt.Sprintf("/targets/%d/scan", id)
+	search := func() (string, string) {
+		_, loc, _ := admin.do("POST", scan, url.Values{"agent_id": {fmt.Sprint(a.ID)}})
+		if !strings.Contains(loc, scan+"?run=") {
+			t.Fatalf("search not started: %s", loc)
+		}
+		ag.PollOnce(ctx)
+		ag.Wait()
+		_, _, b := admin.do("GET", loc, nil)
+		return strings.TrimPrefix(loc, scan+"?run="), b
+	}
+	run, b := search()
+	if !strings.Contains(b, `name="agent_dir" value="`+a.RepoDir+`"`) || !strings.Contains(b, "Add 2 restore points to") {
+		t.Fatalf("own folder not offered:\n%s", b)
+	}
+	form := url.Values{"agent_dir": {a.RepoDir}, "agent_id": {fmt.Sprint(a.ID)}, "run": {run}}
+	code, loc, _ := admin.do("POST", fmt.Sprintf("/targets/%d/import", id), form)
+	if code != 303 || !strings.Contains(loc, "restore+points+added") {
+		t.Fatalf("import: %d %s", code, loc)
+	}
+	count := func() int {
+		runs, _ := e.store.ListRuns(ctx, server.RunFilter{Limit: 50})
+		n := 0
+		for _, r := range runs {
+			if r.Trigger == "imported" {
+				n++
+				if want := strings.TrimRight(disk, `/\`) + "/" + a.RepoDir; r.AgentID != a.ID || r.RepoURL != want || r.AgentRemoved {
+					t.Errorf("imported run of agent %d in %q, want %d in %q", r.AgentID, r.RepoURL, a.ID, want)
+				}
+			}
+		}
+		return n
+	}
+	if n := count(); n != 2 {
+		t.Fatalf("%d imported runs, want 2", n)
+	}
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/targets/%d/import", id), form); !strings.Contains(loc, "err=") || count() != 2 {
+		t.Fatalf("second import added backups: %s", loc)
+	}
+	if _, b := search(); strings.Contains(b, `name="agent_dir"`) || !strings.Contains(b, "already in the console: 1.") {
+		t.Fatal("own folder still offered after the import")
+	}
+}
