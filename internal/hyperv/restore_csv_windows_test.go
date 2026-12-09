@@ -12,10 +12,10 @@ import (
 	"github.com/max-zit/backupzit/internal/repo"
 )
 
-// 0.73 review R1-2: a VM goes back into its original folder on a Cluster
-// Shared Volume only when no node of the cluster has it: its configuration
-// file is gone and every other node is up and answers that it has no VM
-// with this ID.
+// 0.73 review R1-2 and M4: a VM goes back into its original folder on a
+// Cluster Shared Volume only when its configuration file is gone and no
+// other node answers that it has a VM with this ID; a node that cannot be
+// asked is named in a restore note.
 func TestCSVRecreateCheck(t *testing.T) {
 	const id = "a64fb4a9-6ab2-4437-ac94-dc1964d2eca4"
 	for _, c := range []struct {
@@ -25,12 +25,17 @@ func TestCSVRecreateCheck(t *testing.T) {
 		out     string // the answer of the nodes
 		psErr   error
 		want    string // part of the error, "" for none
+		note    string // part of the one restore note, "" for none
 	}{
 		{name: "no node has it", out: "NONE HV2\nNONE HV3\nEND\n"},
 		{name: "single node left", out: "END"},
 		{name: "another node has it", out: "NONE HV2\nHAS HV3\nEND", want: "node HV3 has it"},
-		{name: "node down", out: "DOWN HV2\nEND", want: "node HV2 is not up"},
-		{name: "node not answering", out: "FAIL HV2 Access is denied.\nEND", want: "node HV2 cannot be asked whether it has the VM (Access is denied.)"},
+		// 0.73 review M4: a node that cannot be asked does not stop the
+		// restore (the configuration file is the gate); the restore names it.
+		{name: "node down", out: "DOWN HV2\nNONE HV3\nEND", note: `node HV2 is not up and could not be asked whether it has VM "Win-VM1"`},
+		{name: "node not answering", out: "FAIL HV2 Access is denied.\nEND", note: `node HV2 could not be asked (Access is denied.) whether it has VM "Win-VM1"`},
+		{name: "node not answering, another has it", out: "FAIL HV2 Access is denied.\nHAS HV3\nEND", want: "node HV3 has it"},
+		{name: "node down, configuration still there", cfgFile: id + ".vmcx", out: "DOWN HV2\nEND", want: "is still there"},
 		{name: "answer cut short", out: "NONE HV2\n", want: "did not all answer"},
 		{name: "garbage", out: "something\nEND", want: "unexpected answer"},
 		{name: "cluster query fails", psErr: errors.New("exit status 1: The cluster service is not running"), want: "cannot be listed"},
@@ -61,7 +66,10 @@ func TestCSVRecreateCheck(t *testing.T) {
 				}
 				return []byte(c.out), c.psErr
 			}
-			err := csvRecreateCheck(context.Background(), cfg, vmDir)
+			notes, err := csvRecreateCheck(context.Background(), cfg, vmDir)
+			if c.note == "" && len(notes) > 0 || c.note != "" && (len(notes) != 1 || !strings.Contains(notes[0], c.note)) {
+				t.Errorf("notes %q, want %q", notes, c.note)
+			}
 			switch {
 			case c.want == "" && err != nil:
 				t.Errorf("refused: %v", err)
