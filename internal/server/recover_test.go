@@ -168,7 +168,7 @@ func TestRecoverInterruptedBackup(t *testing.T) {
 	if _, _, body := admin.do("GET", fmt.Sprintf("/runs/%d", point.ID), nil); !strings.Contains(body, ">recovered</span>") || !strings.Contains(body, fmt.Sprintf(`/runs/%d/files`, point.ID)) {
 		t.Error("the restore point page lacks the badge or the file browser")
 	}
-	if _, _, body := admin.do("GET", fmt.Sprintf("/runs/%d", rec.ID), nil); !strings.Contains(body, src) || !strings.Contains(body, fmt.Sprintf(`href="/runs/%d"`, point.ID)) {
+	if _, _, body := admin.do("GET", fmt.Sprintf("/runs/%d", rec.ID), nil); !strings.Contains(body, filepath.Clean(src)) || !strings.Contains(body, fmt.Sprintf(`href="/runs/%d"`, point.ID)) {
 		t.Error("the recover run page lacks the folder or the restore point")
 	}
 	_, _, body := admin.do("GET", page, nil)
