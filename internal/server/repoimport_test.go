@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/archiver"
 	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/repo"
@@ -183,5 +184,135 @@ func TestImportConnectKeepsOwnRepo(t *testing.T) {
 	runs, _ = x.e.store.ListRuns(ctx, server.RunFilter{AgentID: x.agentID, Limit: 500})
 	if len(runs) != 4 {
 		t.Fatalf("agent has %d runs, want 3 own + 1 connected", len(runs))
+	}
+}
+
+// Backups in an enrolled agent's own folder that no run lists (its jobs and
+// storage deleted, the folder added again as another storage, #154) are
+// offered and added to that agent, never to a new one; adding them again
+// adds nothing, and the folder then counts as known.
+func TestTargetScanEnrolledAgent(t *testing.T) {
+	x := newRemoveEnv(t, "0.42.9")
+	ctx := x.e.ctx
+	targets, _ := x.e.store.ListTargets(ctx)
+	tg := targets[0]
+	scan := fmt.Sprintf("/targets/%d/scan", tg.ID)
+	importURL := fmt.Sprintf("/targets/%d/import", tg.ID)
+	page := func(p string) string {
+		code, _, body := x.admin.do("GET", p, nil)
+		if code != 200 {
+			t.Fatalf("%s: %d", p, code)
+		}
+		return body
+	}
+	own, _ := url.Parse(x.repoURL)
+	dir := path.Base(own.Path)
+
+	// All its backups are listed: known, as before.
+	if b := page(scan); strings.Contains(b, `name="agent_dir"`) || !strings.Contains(b, "already in the console: 1.") {
+		t.Fatal("a folder whose backups are all listed is offered")
+	}
+
+	// Two backups the console does not list.
+	be, err := backend.Open(ctx, x.repoURL, backend.Options{S3AccessKey: "AK", S3SecretKey: "SK"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := repo.Open(ctx, be, repo.Password(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := t.TempDir()
+	for i := 0; i < 2; i++ {
+		os.WriteFile(filepath.Join(src, "vm.vhdx"), []byte(fmt.Sprint("disk ", i)), 0o644)
+		if _, err := archiver.Run(ctx, r, archiver.Options{Paths: []string{src}, Hostname: x.host, Tags: []string{"job:99"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.Close()
+
+	b := page(scan)
+	if !strings.Contains(b, "Backups of enrolled agents the console does not list") || !strings.Contains(b, `name="agent_dir" value="`+dir+`"`) ||
+		!strings.Contains(b, "Add 2 restore points to "+x.host) {
+		t.Fatalf("enrolled agent's folder not offered:\n%s", b)
+	}
+	if strings.Contains(b, `name="dir" value="`+dir+`"`) || strings.Contains(b, "already in the console") {
+		t.Fatal("enrolled agent's folder listed as unknown or known")
+	}
+	countRuns := func() (all, imported int) {
+		runs, err := x.e.store.ListRuns(ctx, server.RunFilter{Limit: 500})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, run := range runs {
+			all++
+			if run.Trigger == "imported" {
+				imported++
+				if run.AgentID != x.agentID || run.AgentRemoved || run.RepoURL != x.repoURL || run.TargetID == nil || *run.TargetID != tg.ID || run.SnapshotID == "" {
+					t.Fatalf("imported run: %+v", run)
+				}
+			}
+		}
+		return
+	}
+	before, _ := countRuns()
+	form := func(agentID int64) url.Values {
+		return url.Values{"agent_dir": {dir}, "agent_id": {fmt.Sprint(agentID)}}
+	}
+
+	// Not to another agent, not while a backup into the folder runs.
+	if _, loc, _ := x.admin.do("POST", importURL, form(x.agentID+1000)); !strings.Contains(loc, "err=") {
+		t.Fatalf("import to another agent: %s", loc)
+	}
+	jobs, _ := x.e.store.ListJobs(ctx)
+	runID, err := x.e.store.QueueBackup(ctx, jobs[0].ID, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run, err := x.e.store.ClaimRun(ctx, x.agentID); err != nil || run == nil || run.ID != runID {
+		t.Fatalf("claim: %v %v", run, err)
+	}
+	if _, loc, _ := x.admin.do("POST", importURL, form(x.agentID)); !strings.Contains(loc, "err=") || !strings.Contains(loc, "running") {
+		t.Fatalf("import while a backup runs: %s", loc)
+	}
+	if err := x.e.store.FinishRun(ctx, x.agentID, runID, api.RunResult{Status: api.StatusFailed, Message: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := countRuns(); n != before+1 {
+		t.Fatalf("refused imports added runs: %d, want %d", n, before+1)
+	}
+
+	code, loc, _ := x.admin.do("POST", importURL, form(x.agentID))
+	if code != 303 || !strings.Contains(loc, fmt.Sprintf("/agents/%d", x.agentID)) || !strings.Contains(loc, "restore+points+added") {
+		t.Fatalf("import: %d %s", code, loc)
+	}
+	all, imported := countRuns()
+	if imported != 2 || all != before+3 {
+		t.Fatalf("imported %d runs (%d in all), want 2 (%d)", imported, all, before+3)
+	}
+	if agents, _ := x.e.store.ListAgents(ctx); len(agents) != 1 {
+		t.Fatalf("%d agents after the import, want 1", len(agents))
+	}
+	// They restore like the agent's other backups.
+	runs, _ := x.e.store.ListRuns(ctx, server.RunFilter{AgentID: x.agentID, Limit: 500})
+	restored := false
+	for _, run := range runs {
+		if run.Trigger == "imported" && !restored {
+			if _, err := x.e.store.QueueRestore(ctx, run.ID, x.agentID, t.TempDir(), nil, false); err != nil {
+				t.Fatalf("restore: %v", err)
+			}
+			restored = true
+		}
+	}
+
+	// Again: nothing added, the folder is known.
+	if _, loc, _ := x.admin.do("POST", importURL, form(x.agentID)); !strings.Contains(loc, "err=") {
+		t.Fatalf("second import: %s", loc)
+	}
+	if _, n := countRuns(); n != 2 {
+		t.Fatalf("second import: %d imported runs", n)
+	}
+	if b := page(scan); strings.Contains(b, `name="agent_dir"`) || !strings.Contains(b, "already in the console: 1.") {
+		t.Fatal("folder still offered after the import")
 	}
 }

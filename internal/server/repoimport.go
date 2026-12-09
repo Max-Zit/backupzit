@@ -64,10 +64,21 @@ type foundRepo struct {
 	Newest  time.Time
 }
 
+// enrolledRepo is the folder of an enrolled agent on a storage target
+// holding backups that no run lists (#154), e.g. after its jobs and the
+// storage were deleted and the folder was added again as another storage.
+// Backups is the number of those backups; they can be added to the agent.
+type enrolledRepo struct {
+	foundRepo
+	AgentID int64
+	Agent   string
+}
+
 // scanResult is what a search found on a storage target.
 type scanResult struct {
-	Unknown []foundRepo
-	Known   int // repositories the console already has
+	Unknown  []foundRepo
+	Enrolled []enrolledRepo
+	Known    int // repositories the console already has
 }
 
 // errScanLocal: local disks are only reachable by their agent.
@@ -96,8 +107,23 @@ func (s *Server) scanTarget(ctx context.Context, t Target) (scanResult, error) {
 	if err != nil {
 		return res, err
 	}
+	owners, err := s.store.enrolledRepoDirs(ctx)
+	if err != nil {
+		return res, err
+	}
 	for _, d := range dirs {
 		if d == consoleRepoDir {
+			continue
+		}
+		if a, ok := owners[d]; ok {
+			sns, err := readRepoSnapshots(ctx, t, d)
+			if err != nil {
+				res.Known++ // as before: the agent's own folder
+				continue
+			}
+			if err := s.store.addEnrolled(ctx, &res, t, t.URL, d, a, sns); err != nil {
+				return res, err
+			}
 			continue
 		}
 		if known(d) {
@@ -197,6 +223,85 @@ func (s *Store) knownRepoDirs(ctx context.Context, t Target, bases ...string) (f
 		}
 		return false
 	}, nil
+}
+
+// enrolledRepoDirs maps the repository folders of the enrolled agents (not
+// recovery systems) to their agents.
+func (s *Store) enrolledRepoDirs(ctx context.Context) (map[string]Agent, error) {
+	agents, err := s.ListAgents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]Agent{}
+	for _, a := range agents {
+		if !a.Recovery && a.RepoDir != "" {
+			out[a.RepoDir] = a
+		}
+	}
+	return out, nil
+}
+
+// addEnrolled adds the folder dir of the enrolled agent a, found in base
+// on t, to res: to Enrolled with the backups no run lists, or counted as
+// known when the console lists them all.
+func (s *Store) addEnrolled(ctx context.Context, res *scanResult, t Target, base, dir string, a Agent, sns []*repo.Snapshot) error {
+	missing, err := unlistedSnapshots(ctx, s.db, repoURL(Target{Kind: t.Kind, URL: base}, Agent{RepoDir: dir}), sns)
+	if err != nil {
+		return err
+	}
+	if len(missing) == 0 {
+		res.Known++
+		return nil
+	}
+	f := enrolledRepo{foundRepo: foundRepo{Dir: dir}, AgentID: a.ID, Agent: a.Label()}
+	f.summarize(missing)
+	res.Enrolled = append(res.Enrolled, f)
+	return nil
+}
+
+// runQuerier is a pool or a transaction.
+type runQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// unlistedSnapshots are the backups of sns that no backup run lists: none
+// in the folder at url, and none on a storage the console still has (a
+// copy keeps the snapshot ID of the backup it copied, so the older copies
+// a copy job made are not offered). Backups whose runs point at a deleted
+// storage only are unlisted (#154).
+func unlistedSnapshots(ctx context.Context, q runQuerier, url string, sns []*repo.Snapshot) ([]*repo.Snapshot, error) {
+	if len(sns) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, 0, len(sns))
+	for _, sn := range sns {
+		ids = append(ids, sn.ID.String())
+	}
+	rows, err := q.Query(ctx, `SELECT snapshot_id FROM runs WHERE snapshot_id = ANY($1)
+		AND (repo_url=$2 OR (target_id IS NOT NULL AND (kind IN `+backupRunKinds+` OR kind='vm-backup')))`, ids, url)
+	if err != nil {
+		return nil, err
+	}
+	have := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		have[id] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []*repo.Snapshot
+	for _, sn := range sns {
+		if !have[sn.ID.String()] {
+			out = append(out, sn)
+		}
+	}
+	return out, nil
 }
 
 // snapshotGroup are the backups of one job in a repository.
@@ -350,9 +455,19 @@ func (s *Store) importRepo(ctx context.Context, t Target, base, dir string, sns 
 		have[id] = true
 	}
 	rows.Close()
+	if added, err = insertImportedRuns(ctx, tx, agentID, t.ID, url, sns, func(sn *repo.Snapshot) bool { return !have[sn.ID.String()] }); err != nil {
+		return 0, 0, err
+	}
+	return agentID, added, tx.Commit(ctx)
+}
+
+// insertImportedRuns records the backups found on storage that add says
+// to add as runs of agentID (trigger imported) in the folder at url on
+// target targetID. Job names come from all of sns.
+func insertImportedRuns(ctx context.Context, tx pgx.Tx, agentID, targetID int64, url string, sns []*repo.Snapshot, add func(*repo.Snapshot) bool) (added int, err error) {
 	for _, g := range groupSnapshots(sns) {
 		for _, sn := range g.sns {
-			if have[sn.ID.String()] {
+			if !add(sn) {
 				continue
 			}
 			kind, details, msg := importedRun(sn)
@@ -376,13 +491,58 @@ func (s *Store) importRepo(ctx context.Context, t Target, base, dir string, sns 
 			if _, err := tx.Exec(ctx, `INSERT INTO runs(agent_id, job_name, kind, status, trigger, repo_url, target_id, paths, snapshot_id,
 					queued_at, started_at, finished_at, stats, errors, message, details)
 				VALUES($1,$2,$3,$4,'imported',$5,$6,$7,$8,$9,$9,$10,$11,$12,$13,$14)`,
-				agentID, g.name, kind, status, url, t.ID, paths, sn.ID.String(), sn.Time, sn.Time.Add(sn.Stats.Duration), stats, errs, msg, det); err != nil {
-				return 0, 0, err
+				agentID, g.name, kind, status, url, targetID, paths, sn.ID.String(), sn.Time, sn.Time.Add(sn.Stats.Duration), stats, errs, msg, det); err != nil {
+				return 0, err
 			}
 			added++
 		}
 	}
-	return agentID, added, tx.Commit(ctx)
+	return added, nil
+}
+
+// errImportRunning: a backup into the folder is running; the backup it
+// writes would be listed twice (by its run and by the added one).
+var errImportRunning = errors.New("a backup into this folder is running; add the backups after it ends")
+
+// importAgentRepo adds the backups in the folder dir of the enrolled agent
+// agentID on t (found in base) that no run lists, as runs of that agent
+// (#154): never a new agent, never a change to existing runs. The agent's
+// row is locked, so two clicks at once add them once.
+func (s *Store) importAgentRepo(ctx context.Context, t Target, base, dir string, agentID int64, sns []*repo.Snapshot) (int, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var one int
+	err = tx.QueryRow(ctx, `SELECT 1 FROM agents WHERE id=$1 AND repo_dir=$2 AND removed_at IS NULL AND NOT recovery FOR UPDATE`, agentID, dir).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, errors.New("the folder no longer belongs to this agent; search again")
+	}
+	if err != nil {
+		return 0, err
+	}
+	url := repoURL(Target{Kind: t.Kind, URL: base}, Agent{RepoDir: dir})
+	var running bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE repo_url=$1 AND status='running')`, url).Scan(&running); err != nil {
+		return 0, err
+	}
+	if running {
+		return 0, errImportRunning
+	}
+	missing, err := unlistedSnapshots(ctx, tx, url, sns)
+	if err != nil {
+		return 0, err
+	}
+	add := map[string]bool{}
+	for _, sn := range missing {
+		add[sn.ID.String()] = true
+	}
+	added, err := insertImportedRuns(ctx, tx, agentID, t.ID, url, sns, func(sn *repo.Snapshot) bool { return add[sn.ID.String()] })
+	if err != nil {
+		return 0, err
+	}
+	return added, tx.Commit(ctx)
 }
 
 func (s *Server) handleTargetScan(w http.ResponseWriter, r *http.Request, user string) {
@@ -441,7 +601,8 @@ func (s *Server) handleTargetImport(w http.ResponseWriter, r *http.Request, user
 	l := requestLanguage(r)
 	back := fmt.Sprintf("/targets/%d/scan", t.ID)
 	dirs := r.Form["dir"]
-	if len(dirs) == 0 {
+	agentDir := r.FormValue("agent_dir")
+	if len(dirs) == 0 && agentDir == "" {
 		redirectErr(w, r, back, errors.New(l.T("Choose the backups to add.")))
 		return
 	}
@@ -450,8 +611,10 @@ func (s *Server) handleTargetImport(w http.ResponseWriter, r *http.Request, user
 	// Local and USB disks, storage reachable by agents only: the backups
 	// the agent's search found.
 	base, found := t.URL, map[string][]*repo.Snapshot(nil)
+	var run Run
 	if agentSearched(t) {
-		run, ok := s.store.repoScanRun(ctx, t, r.FormValue("run"))
+		var ok bool
+		run, ok = s.store.repoScanRun(ctx, t, r.FormValue("run"))
 		if !ok || run.Status != api.StatusSuccess {
 			again := "Search the disk again."
 			if !localTarget(t) {
@@ -467,6 +630,10 @@ func (s *Server) handleTargetImport(w http.ResponseWriter, r *http.Request, user
 		}
 		back += "?run=" + strconv.FormatInt(run.ID, 10)
 		base, found = scan.Base, sns
+	}
+	if agentDir != "" {
+		s.importEnrolled(ctx, w, r, t, back, base, agentDir, found, run)
+		return
 	}
 	known, err := s.store.knownRepoDirs(ctx, t, base)
 	if err != nil {
@@ -505,4 +672,40 @@ func (s *Server) handleTargetImport(w http.ResponseWriter, r *http.Request, user
 		return
 	}
 	redirectMsg(w, r, "/agents", l.T("Backups added: %d, of computers: %d. They are listed under removed agents and in Activity, and can be restored or connected to an agent.", backups, computers))
+}
+
+// importEnrolled adds the backups in the folder dir of an enrolled agent
+// that no run lists to that agent (#154). found are the backups an agent's
+// search found (nil: the console reads the folder).
+func (s *Server) importEnrolled(ctx context.Context, w http.ResponseWriter, r *http.Request, t Target, back, base, dir string, found map[string][]*repo.Snapshot, run Run) {
+	l := requestLanguage(r)
+	agentID, _ := strconv.ParseInt(r.FormValue("agent_id"), 10, 64)
+	owners, err := s.store.enrolledRepoDirs(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	a, ok := owners[dir]
+	if !ok || a.ID != agentID || (found != nil && !enrolledScanAgent(t, run, a)) {
+		redirectErr(w, r, back, errors.New(l.T("the folder no longer belongs to this agent; search again")))
+		return
+	}
+	var sns []*repo.Snapshot
+	if found != nil {
+		sns = found[dir]
+	} else if sns, err = readRepoSnapshots(ctx, t, dir); err != nil {
+		redirectErr(w, r, back, fmt.Errorf("%s: %w", dir, err))
+		return
+	}
+	n, err := s.store.importAgentRepo(ctx, t, base, dir, a.ID, sns)
+	if err != nil {
+		redirectErr(w, r, back, fmt.Errorf("%s: %s", dir, l.T(err.Error())))
+		return
+	}
+	if n == 0 {
+		redirectErr(w, r, back, errors.New(l.T("No backups were added: the console already has them.")))
+		return
+	}
+	s.audit(r, "storage.import", "added %d backups found in %s on storage %s to agent %d", n, dir, t.Name, a.ID)
+	redirectMsg(w, r, fmt.Sprintf("/agents/%d", a.ID), l.T("%d restore points added to %s. They are listed in Activity and under Restore like the agent's other backups.", n, a.Label()))
 }

@@ -45,6 +45,28 @@
   {{else}}
   <p class="muted">{{T "No unknown backups found."}}</p>
   {{end}}
+  {{if .Enrolled}}
+  <h2>{{T "Backups of enrolled agents the console does not list"}}</h2>
+  <p>{{T "These folders belong to agents in the console, but some backups in them are not listed, e.g. after the jobs and the storage were deleted and the folder was added again as another storage. Added backups belong to the agent: they appear in Activity and under Restore like its other backups."}}</p>
+  <div class="table-wrap"><table>
+    <tr><th>{{T "Folder"}}</th><th>{{T "Agent"}}</th><th>{{T "Jobs"}}</th><th>{{T "Backups"}}</th><th>{{T "From"}}</th><th>{{T "To"}}</th><th></th></tr>
+    {{range .Enrolled}}
+    <tr>
+      <td class="mono">{{.Dir}}</td>
+      <td>{{.Agent}}</td>
+      <td>{{range $i, $j := .Jobs}}{{if $i}}, {{end}}{{$j}}{{else}}—{{end}}</td>
+      <td>{{.Backups}}</td>
+      <td class="nowrap">{{ts .Oldest}}</td>
+      <td class="nowrap">{{ts .Newest}}</td>
+      <td><form method="post" action="/targets/{{$t.ID}}/import">
+        {{with $.Data.Run}}<input type="hidden" name="run" value="{{.ID}}">{{end}}
+        <input type="hidden" name="agent_dir" value="{{.Dir}}"><input type="hidden" name="agent_id" value="{{.AgentID}}">
+        <button>{{T "Add %d restore points to %s" .Backups .Agent}}</button>
+      </form></td>
+    </tr>
+    {{end}}
+  </table></div>
+  {{end}}
   {{if .Known}}<p class="muted small">{{T "Repositories on this storage already in the console: %d." .Known}}</p>{{end}}
   {{end}}
   {{end}}
