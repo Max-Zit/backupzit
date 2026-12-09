@@ -120,8 +120,9 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 	if hidden := backend.HiddenKept(r.Backend()) - hiddenBefore; hidden > 0 && !backend.ImmutableLocation(run.Repository.URL, run.Repository.S3LockDays) {
 		// S3 with Object Lock (no default retention) kept versions: only
 		// delete markers were added, the space stays (as automatic prune).
-		freed = fmt.Sprintf("marked %s for deletion; the storage keeps old versions of %s hidden behind a delete marker (Object Lock): their space stays in use until the storage's retention or lifecycle lets them go, then Free hidden versions on the storage page deletes them",
-			humanSize(st.BytesFreed), count(hidden, "object", "objects"))
+		// Packs only, and not every pack need be hidden (0.73 review L4).
+		freed = fmt.Sprintf("%s of data removed from the repository; %d of %s only hidden behind a delete marker: the storage keeps their old versions (Object Lock), so their space stays in use until the storage's retention or lifecycle lets them go, then Free hidden versions on the storage page deletes them",
+			humanSize(st.BytesFreed), min(hidden, st.PacksDeleted), count(st.PacksDeleted, "pack", "packs"))
 	}
 	msg := fmt.Sprintf("removed %s, %s", count(len(forgotten), "old backup", "old backups"), freed)
 	if note != "" {
@@ -342,7 +343,32 @@ func retentionPlan(mine []*repo.Snapshot, run api.Run) (remove []*repo.Snapshot,
 // own: the parts back up different VMs, so one part's backups must never
 // take the place of another's (keep 7 daily = 7 days of every part). The
 // backups of a proxy that left the connection stay a group of their own.
+//
+// A restore point recovered from an interrupted backup holds only the
+// folders that run finished: it never takes a slot of the policy, so it
+// cannot push a complete backup out. The policy chooses among the
+// complete ones, and a recovered point stays besides them until a
+// complete backup newer than it exists; then it goes (0.73 review M2).
 func retentionRemove(sns []*repo.Snapshot, p repo.RetentionPolicy) []*repo.Snapshot {
+	var complete, recovered []*repo.Snapshot
+	for _, sn := range sns {
+		if hasTag(sn, repo.RecoveredTags[0]) {
+			recovered = append(recovered, sn)
+		} else {
+			complete = append(complete, sn)
+		}
+	}
+	out := retentionRemoveComplete(complete, p)
+	for _, rec := range recovered {
+		if slices.ContainsFunc(complete, func(sn *repo.Snapshot) bool { return sn.Time.After(rec.Time) }) {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
+// retentionRemoveComplete is retentionRemove for complete backups.
+func retentionRemoveComplete(sns []*repo.Snapshot, p repo.RetentionPolicy) []*repo.Snapshot {
 	groups := map[string][]*repo.Snapshot{}
 	var keys []string
 	for _, sn := range sns {

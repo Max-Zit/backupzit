@@ -46,7 +46,12 @@ func vmDiskChoices(guests []pve.Guest, j Job) ([]vmDiskChoice, []string) {
 				}
 			}
 			c.ByPattern = !c.Left && vmware.DiskExcluded(j.Options.ExcludeDisks, d.File)
-			listed[strings.ToLower(d.File)] = true
+			// An independent disk cannot be ticked (the form sends no
+			// value for it): an entry naming it stays in the text, or a
+			// save would drop it without the user seeing (0.73 review L9).
+			if !d.Independent {
+				listed[strings.ToLower(d.File)] = true
+			}
 			out = append(out, c)
 		}
 	}

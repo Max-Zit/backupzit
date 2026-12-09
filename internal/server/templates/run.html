@@ -265,7 +265,8 @@
   {{else if .Pending}}<p>{{T "A recovery is queued:"}} <a href="/runs/{{.Pending}}">{{T "run #"}}{{.Pending}}</a></p>
   {{else if .Expired}}<p class="muted">{{T "This backup ended more than 7 days ago: a prune may have removed what it uploaded."}} <a href="/docs/jobs#interrupted">{{T "More"}}</a></p>
   {{else}}
-  <p>{{T "This backup stopped before it saved its restore point, but the folders it had finished are on the storage. Recovering adds them as a new restore point marked recovered: only complete files, under their real paths where the backup noted them. Prune keeps them until"}} {{ts .Until}}.{{if ge .Noted 1}} {{T "Folders noted by the backup: %d." .Noted}}{{end}} <a href="/docs/jobs#interrupted">{{T "More"}}</a></p>
+  {{if ge .Noted 1}}<p>{{T "This backup stopped before it saved its restore point, but the folders it had finished are on the storage. Recovering adds them as a new restore point marked recovered: only complete files, under their real paths where the backup noted them. Prune keeps them until"}} {{ts .Until}}. {{T "Folders noted by the backup: %d." .Noted}} <a href="/docs/jobs#interrupted">{{T "More"}}</a></p>
+  {{else}}<p>{{T "This backup stopped before it saved its restore point. The agent did not report whether it noted the folders it had finished: only folders named in a recover note of this backup can be recovered, and prune keeps those until"}} {{ts .Until}}. {{T "If the backup wrote no note, a prune may already have freed its data, and the recovery finds nothing."}} <a href="/docs/jobs#interrupted">{{T "More"}}</a></p>{{end}}
   {{if .AgentOld}}<p class="muted">{{T "The agent (%s) cannot recover backups from the console yet; update it to 0.73.0 or newer." .AgentOld}}</p>{{end}}
   {{if .CanStart}}<div class="actions">
     {{if $.Me.Can "run"}}<form method="post" action="/runs/{{$.Data.Run.ID}}/recover" class="inline"><button>{{template "icon" "folder"}}{{T "Recover what was uploaded"}}</button></form>{{end}}

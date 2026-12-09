@@ -34,6 +34,19 @@ func TestVMDiskChoices(t *testing.T) {
 	if strings.Join(rest, "|") != "*_9.vmdk|sql.vmdk|[ds9] gone/gone.vmdk" {
 		t.Errorf("rest: %q", rest)
 	}
+	// A disk ticked earlier that is independent now cannot be ticked: its
+	// entry stays in the text, so a save keeps it (0.73 review L9).
+	j = Job{Kind: JobVM, Paths: []string{"1"}, Options: JobOptions{ExcludeDisks: []string{"[ds1] sql/sql_2.vmdk", "[ds1] sql/sql_1.vmdk"}}}
+	cs, rest = vmDiskChoices(guests, j)
+	if got := show(cs); got != "sql:scsi0:0:false:false:false sql:scsi0:1:true:false:false sql:scsi0:2:true:false:true" {
+		t.Errorf("choices with an independent disk ticked earlier: %s", got)
+	}
+	if strings.Join(rest, "|") != "[ds1] sql/sql_2.vmdk" {
+		t.Errorf("rest with an independent disk ticked earlier: %q", rest)
+	}
+	if got := mergeDiskPicks(rest, []string{"[ds1] sql/sql_1.vmdk"}); strings.Join(got, "|") != "[ds1] sql/sql_2.vmdk|[ds1] sql/sql_1.vmdk" {
+		t.Errorf("saved again: %q", got)
+	}
 	// All VMs except web: only sql's disks.
 	j = Job{Kind: JobVM, Paths: []string{"*"}, Excludes: []string{"2"}}
 	if cs, _ := vmDiskChoices(guests, j); len(cs) != 3 || cs[0].VM != "sql" {

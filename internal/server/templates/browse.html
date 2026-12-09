@@ -28,7 +28,7 @@
 {{if .Data.Entries}}
 <div class="panel">
   <h2>{{T "Ticked files and folders"}}</h2>
-  {{template "reauth_download" $.Me}}
+  {{template "reauth_download" $}}
   <p><button class="secondary" formaction="/runs/{{.Data.Run.ID}}/image-download">{{T "Download"}}</button> <span class="muted small">{{T "one file as is, several files or folders as a ZIP archive"}}</span></p>
   <h3 class="mt">{{T "Or restore them on an agent"}}</h3>
   <div class="stack">

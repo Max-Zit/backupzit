@@ -2737,5 +2737,9 @@
   "If a database named {name} exists, it is replaced and its users are disconnected. Continue?": "{name} という名前のデータベースがある場合は置き換えられ、そのユーザーの接続は切断されます。続行しますか?",
   "enter the name of the new database": "新しいデータベースの名前を入力してください",
   "the name of the new database must not start or end with a space": "新しいデータベースの名前の先頭や末尾に空白は使えません",
-  "the new name is the name of the original database: choose a different name, or restore it under its original name": "新しい名前が元のデータベースの名前と同じです。別の名前を選ぶか、元の名前で復元してください"
+  "the new name is the name of the original database: choose a different name, or restore it under its original name": "新しい名前が元のデータベースの名前と同じです。別の名前を選ぶか、元の名前で復元してください",
+  "Downloads are confirmed for this session for a few minutes.": "このセッションのダウンロードは数分間確認済みです。",
+  "This backup stopped before it saved its restore point. The agent did not report whether it noted the folders it had finished: only folders named in a recover note of this backup can be recovered, and prune keeps those until": "このバックアップは復元ポイントを保存する前に停止しました。エージェントは、完了したフォルダーをメモしたかどうかを報告していません。回収できるのはこのバックアップの回収メモに記載されたフォルダーだけで、prune はそれらを次の日時まで保持します:",
+  "If the backup wrote no note, a prune may already have freed its data, and the recovery finds nothing.": "バックアップがメモを書いていない場合、prune によってデータがすでに解放されている可能性があり、回収しても何も見つかりません。",
+  "Retention of a job on this storage is paused after a suspicious backup: resume it before dismissing the recovery, or recover the backup instead.": "疑わしいバックアップの後、このストレージ上のジョブの保持ルールは一時停止されています。回収を破棄する前に再開するか、代わりにバックアップを回収してください。"
 }

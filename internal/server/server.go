@@ -731,6 +731,10 @@ type pageData struct {
 	SessionNext string
 	// Next is the page to go to after signing in (login pages).
 	Next string
+	// DownloadOK: the session confirmed a download less than
+	// downloadGrace ago, so the download pages leave the confirmation
+	// field out (set by render for those pages).
+	DownloadOK bool
 }
 
 // ui requires a signed-in user whose role has perm, and rejects
@@ -819,6 +823,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, page string, d p
 	d.Flash, d.Error = lang.T(d.Flash), lang.T(d.Error)
 	if d.Me == nil {
 		d.Me = currentUser(r)
+	}
+	if d.Me != nil && (page == "browse" || page == "vmbrowse" || page == "filebrowse") {
+		d.DownloadOK = s.downloadConfirmed(r)
 	}
 	if d.Me != nil {
 		d.FourEyes = s.store.fourEyes(r.Context())

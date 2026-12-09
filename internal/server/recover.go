@@ -39,6 +39,8 @@ const minRecoverVersion = "0.73.0"
 // recoverDismissFlag in the paths of a recover run: dismiss the offer.
 const recoverDismissFlag = "dismiss"
 
+var errRecoverDismissHold = errors.New("Retention of a job on this storage is paused after a suspicious backup: resume it before dismissing the recovery, or recover the backup instead.")
+
 // recoverOffer is what the run page shows about recovering an interrupted
 // files backup.
 type recoverOffer struct {
@@ -119,18 +121,32 @@ func (s *Store) recoverOf(ctx context.Context, runID int64) int64 {
 }
 
 // queueRecover queues a recover run of the interrupted backup run, unless
-// one is queued or running (pgx.ErrNoRows).
+// one is queued or running (pgx.ErrNoRows). The interrupted run's row is
+// locked first, so that two clicks at once cannot both find none queued
+// and both insert (0.73 review L6): the second waits, and its check then
+// sees the first one's run.
 func (s *Store) queueRecover(ctx context.Context, run Run, dismiss bool) (int64, error) {
 	paths := []string{}
 	if dismiss {
 		paths = []string{recoverDismissFlag}
 	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var locked int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM runs WHERE id=$1 FOR UPDATE`, run.ID).Scan(&locked); err != nil {
+		return 0, err
+	}
 	var id int64
-	err := s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, paths, recover_of, notified, chat_notified)
+	if err := tx.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, paths, recover_of, notified, chat_notified)
 		SELECT $1,$2,'recover','manual',$3,$4,$5,$6,true,true
 		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE kind='recover' AND recover_of=$6 AND status IN ('queued','running'))
-		RETURNING id`, run.AgentID, *run.JobID, run.RepoURL, *run.TargetID, paths, run.ID).Scan(&id)
-	return id, err
+		RETURNING id`, run.AgentID, *run.JobID, run.RepoURL, *run.TargetID, paths, run.ID).Scan(&id); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit(ctx)
 }
 
 // handleRecover serves POST /runs/{id}/recover and, with dismiss,
@@ -163,6 +179,12 @@ func (s *Server) handleRecover(dismiss bool) func(http.ResponseWriter, *http.Req
 			return
 		case o.Expired && !dismiss:
 			redirectErr(w, r, back, errors.New("this backup ended more than 7 days ago: a prune may have removed what it uploaded"))
+			return
+		case dismiss && s.store.repoRetentionHold(r.Context(), *run.TargetID, run.RepoURL):
+			// Like a repair that removes backups: while retention is paused
+			// after a suspicious backup, nothing on the storage is given up
+			// (0.73 review L7).
+			redirectErr(w, r, back, errRecoverDismissHold)
 			return
 		}
 		rid, err := s.store.queueRecover(r.Context(), run, dismiss)

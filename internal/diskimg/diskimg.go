@@ -333,16 +333,29 @@ type Previous struct {
 // repository. A disk whose newest backup is among them is compared with an
 // older one (changes since then, a superset) or read whole.
 func PreviousDisks(ctx context.Context, r *repo.Repository, platform string) (prev map[string]Previous, skipped []string, err error) {
+	prev, _, skipped, err = PreviousDisksAndGuests(ctx, r, platform)
+	return prev, skipped, err
+}
+
+// PreviousDisksAndGuests is PreviousDisks that also returns the newest
+// backed up guest of the platform, by its ID in lower case.
+func PreviousDisksAndGuests(ctx context.Context, r *repo.Repository, platform string) (prev map[string]Previous, guests map[string]repo.Guest, skipped []string, err error) {
 	snaps, skipped, err := r.ListReadableSnapshots(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	out := map[string]Previous{}
+	guests = map[string]repo.Guest{}
 	for i := len(snaps) - 1; i >= 0; i-- { // newest first
 		sn := snaps[i]
 		for _, g := range sn.Guests {
 			if g.Platform != platform {
 				continue
+			}
+			if id := strings.ToLower(g.ID); id != "" {
+				if _, seen := guests[id]; !seen {
+					guests[id] = g
+				}
 			}
 			for _, d := range g.Disks {
 				k := PreviousKey(g.ID, d.Key)
@@ -354,7 +367,7 @@ func PreviousDisks(ctx context.Context, r *repo.Repository, platform string) (pr
 			}
 		}
 	}
-	return out, skipped, nil
+	return out, guests, skipped, nil
 }
 
 // PreviousKey is the key of PreviousDisks.

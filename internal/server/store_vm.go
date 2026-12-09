@@ -180,6 +180,18 @@ func (d *vmBackupDetails) HasFiles() bool {
 	return false
 }
 
+// IndependentDisks lists the VMware disks in independent mode the backup
+// left out, as "VM: [datastore] file", for the job page (0.73 review M3).
+func (d *vmBackupDetails) IndependentDisks() []string {
+	var out []string
+	for _, g := range d.Guests {
+		for _, f := range g.Independent {
+			out = append(out, g.Name+": "+f)
+		}
+	}
+	return out
+}
+
 func vmDetails(run Run) *vmBackupDetails {
 	// Copies of VM backups list their guests too.
 	if (run.Kind != api.KindVMBackup && run.Kind != api.KindCopy) || len(run.Details) == 0 {

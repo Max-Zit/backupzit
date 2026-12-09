@@ -127,7 +127,9 @@ func TestBackupLeavesOutIndependentAndExcludedDisks(t *testing.T) {
 		g.ExcludedDisks[1].Key != "scsi0:1" || g.ExcludedDisks[1].Reason != ReasonIndependent || !strings.HasSuffix(g.ExcludedDisks[1].Path, "extra0.vmdk") {
 		t.Errorf("left out: %+v", g.ExcludedDisks)
 	}
-	if len(sn.Stats.Errors) != 0 {
+	// The first run that leaves the independent disk out warns once
+	// (0.73 review M3); the excluded disk is no warning.
+	if len(sn.Stats.Errors) != 1 || !strings.Contains(sn.Stats.Errors[0], "disk scsi0:1 ([LocalDS_0] "+vm.Name+"/extra0.vmdk) of VM "+vm.Name+" is independent and is not backed up") {
 		t.Errorf("warnings: %v", sn.Stats.Errors)
 	}
 	all := strings.Join(logs, "\n")
@@ -141,6 +143,20 @@ func TestBackupLeavesOutIndependentAndExcludedDisks(t *testing.T) {
 	// The restore point is complete for what it holds.
 	if _, err := r.LoadSnapshot(ctx, sn.ID.String()); err != nil {
 		t.Errorf("load the backup: %v", err)
+	}
+
+	// The next run: the previous restore point recorded the disk as
+	// independent, so only the run log notes it.
+	logs = nil
+	sn2, err := c.Backup(ctx, r, BackupOptions{VMIDs: []int{vm.VMID}, Log: logf, ExcludeDisks: []string{"disk1.vmdk"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sn2.Stats.Errors) != 0 {
+		t.Errorf("second run warns again: %v", sn2.Stats.Errors)
+	}
+	if !strings.Contains(strings.Join(logs, "\n"), "disk scsi0:1 (independent) not backed up") {
+		t.Errorf("second run log: %v", logs)
 	}
 
 	// Nothing left to read: the VM fails before a snapshot is taken.

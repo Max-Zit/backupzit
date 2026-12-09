@@ -470,14 +470,12 @@ func (r *Repository) RecoverPartial(ctx context.Context, o RecoverOptions) (*Rec
 		res.notes = notes
 		r.attributeRoots(ctx, res, infos, reached)
 	}
+	// A run's recovery takes only the folders its notes name: the
+	// repository is shared by the agent's jobs, and a folder no note names
+	// may come from another job, a command line backup or a dismissed run
+	// (0.73 review L2). Only the command line without a run takes them.
 	if o.Run != 0 {
-		mine := slices.ContainsFunc(res.Roots, func(root RecoveredRoot) bool { return root.Run == o.Run })
-		res.Roots = slices.DeleteFunc(res.Roots, func(root RecoveredRoot) bool {
-			if mine {
-				return root.Run != o.Run
-			}
-			return root.Run != 0
-		})
+		res.Roots = slices.DeleteFunc(res.Roots, func(root RecoveredRoot) bool { return root.Run != o.Run })
 	}
 	sort.SliceStable(res.Roots, func(i, j int) bool { return res.Roots[i].Bytes > res.Roots[j].Bytes })
 	return res, nil

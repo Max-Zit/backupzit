@@ -134,8 +134,15 @@ func TestProxmoxContainersOnZFS(t *testing.T) {
 	}
 	if page := get(fmt.Sprintf("/runs/%d/files?path=lxc/200/rootfs/etc", runID)); !strings.Contains(page, `value="lxc/200/rootfs/etc/hostname"`) {
 		t.Error("container files not listed")
+	} else if !strings.Contains(page, `name="reauth_password"`) {
+		t.Error("the file browser of a container does not ask for the password to download (0.73 review M1)")
 	}
-	v := url.Values{"path": {"lxc/200/rootfs/etc"}, "sel": {"lxc/200/rootfs/etc/hostname"}}
+	// A container's files are a whole root file system: the download asks
+	// for the password like a VM disk (0.73 review M1).
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/runs/%d/files-download", runID), url.Values{"path": {"lxc/200/rootfs/etc"}, "sel": {"lxc/200/rootfs/etc/hostname"}}); !strings.Contains(unflash(loc), "Enter your password to confirm") {
+		t.Errorf("container files downloaded without confirmation: %q", unflash(loc))
+	}
+	v := url.Values{"path": {"lxc/200/rootfs/etc"}, "sel": {"lxc/200/rootfs/etc/hostname"}, "reauth_password": {"admin-pass-123"}}
 	req, _ := http.NewRequest("POST", fmt.Sprintf("%s/runs/%d/files-download", e.ts.URL, runID), strings.NewReader(v.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Origin", e.ts.URL)
@@ -147,6 +154,14 @@ func TestProxmoxContainersOnZFS(t *testing.T) {
 	resp.Body.Close()
 	if string(body) != "storage02\n" {
 		t.Errorf("download: %q", body)
+	}
+	// The confirmation is remembered for a few minutes: the page leaves
+	// the field out and the next download needs none (0.73 review L1).
+	if page := get(fmt.Sprintf("/runs/%d/files?path=lxc/200/rootfs/etc", runID)); strings.Contains(page, `name="reauth_password"`) || !strings.Contains(page, "Downloads are confirmed for this session") {
+		t.Error("the file browser asks again right after a confirmed download")
+	}
+	if _, _, body := admin.do("POST", fmt.Sprintf("/runs/%d/files-download", runID), url.Values{"path": {"lxc/200/rootfs/etc"}, "sel": {"lxc/200/rootfs/etc/hostname"}}); body != "storage02\n" {
+		t.Errorf("second download within the confirmed window: %q", body)
 	}
 	if _, err := e.store.QueueRestore(ctx, runID, a.ID, t.TempDir(), []string{"lxc/200/rootfs/etc"}, false); err != nil {
 		t.Errorf("restoring container files on an agent: %v", err)

@@ -174,9 +174,11 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	if vmDir != "" && onCSV(vmDir) {
 		// On a Cluster Shared Volume the folder is the same on every node,
 		// and a VM that is no cluster role is visible only on its node.
-		if err := csvRecreateCheck(ctx, cfg, vmDir); err != nil {
+		notes, err := csvRecreateCheck(ctx, cfg, vmDir)
+		if err != nil {
 			return nil, err
 		}
+		res.Notes = append(res.Notes, notes...)
 	}
 	var pinned *fsutil.Pinned
 	if vmDir != "" {
@@ -851,24 +853,27 @@ func lookupVM(ctx context.Context, id string) (*vmInfo, error) {
 // (0.73, review R1-2). This host's Get-VM does not see a VM that is no
 // cluster role and runs on another node, and the folder is the same on
 // every node. So the VM's configuration file must be gone from its folder
-// (the volume is shared: this holds for a node that is down too), and every
-// other node must be up and answer that it has no VM with this ID. A node
-// that cannot be asked (down, no access) stops the restore: choosing a
-// folder or restoring as a new VM never touches the original folder's
+// (the volume is shared: this holds for a node that is down too): that is
+// the hard gate. Then every other node is asked whether it has a VM with
+// this ID: one that has it stops the restore. A node that cannot be asked
+// (down, or no access: the agent runs as SYSTEM and asks as the node's
+// computer account, which other nodes often refuse) does not stop it, but
+// the restore notes it with the reason (0.73 review M4). Choosing a folder
+// or restoring as a new VM never touches the original folder's
 // configuration and gives the VM a new identity.
-func csvRecreateCheck(ctx context.Context, cfg vmInfo, vmDir string) error {
+func csvRecreateCheck(ctx context.Context, cfg vmInfo, vmDir string) (notes []string, err error) {
 	refuse := func(why string) error {
 		return fmt.Errorf("VM %q is not recreated in its folder %s on the Cluster Shared Volume: %s; restore it in place on the node that has it, choose a folder, or restore it as a new VM", cfg.Name, vmDir, why)
 	}
 	if !guidRe.MatchString(cfg.ID) {
-		return refuse("the backup does not record the VM's Hyper-V ID, so the other nodes cannot be asked")
+		return nil, refuse("the backup does not record the VM's Hyper-V ID, so the other nodes cannot be asked")
 	}
 	for _, ext := range []string{".vmcx", ".xml"} {
 		f := filepath.Join(vmDir, "Virtual Machines", cfg.ID+ext)
 		if _, err := os.Lstat(f); err == nil {
-			return refuse("its configuration " + f + " is still there, so the VM may still exist on a node")
+			return nil, refuse("its configuration " + f + " is still there, so the VM may still exist on a node")
 		} else if !errors.Is(err, fs.ErrNotExist) {
-			return refuse("its configuration file cannot be checked (" + lastLine(err.Error()) + ")")
+			return nil, refuse("its configuration file cannot be checked (" + lastLine(err.Error()) + ")")
 		}
 	}
 	// One line per other node: HAS, NONE, DOWN (not up) or FAIL (no answer).
@@ -878,13 +883,17 @@ func csvRecreateCheck(ctx context.Context, cfg vmInfo, vmDir string) error {
 		`try { if (@(Get-VM -ComputerName $n.Name -ErrorAction Stop | Where-Object { $_.Id.Guid -eq `+psq(cfg.ID)+` }).Count -gt 0) { 'HAS ' + $n.Name } else { 'NONE ' + $n.Name } } `+
 		`catch { 'FAIL ' + $n.Name + ' ' + ("$($_.Exception.Message)" -replace '\s+', ' ') } }; 'END'`)
 	if err != nil {
-		return refuse("the nodes of the cluster cannot be listed (" + lastLine(err.Error()) + ")")
+		return nil, refuse("the nodes of the cluster cannot be listed (" + lastLine(err.Error()) + ")")
 	}
-	return csvNodesVerdict(string(out), refuse)
+	return csvNodesVerdict(string(out), cfg.Name, refuse)
 }
 
-// csvNodesVerdict reads the answer of the nodes (csvRecreateCheck).
-func csvNodesVerdict(out string, refuse func(string) error) error {
+// csvNodesVerdict reads the answer of the nodes (csvRecreateCheck): the
+// restore notes for nodes that could not be asked, or the refusal.
+func csvNodesVerdict(out, vm string, refuse func(string) error) (notes []string, err error) {
+	unasked := func(node, why string) string {
+		return fmt.Sprintf("node %s %s whether it has VM %q; the VM's configuration file was gone from its folder on the Cluster Shared Volume, so it was recreated there: if that node still has the VM, remove one of them", node, why, vm)
+	}
 	ended := false
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
@@ -900,19 +909,19 @@ func csvNodesVerdict(out string, refuse func(string) error) error {
 		switch kind {
 		case "NONE":
 		case "HAS":
-			return refuse("node " + node + " has it")
+			return nil, refuse("node " + node + " has it")
 		case "DOWN":
-			return refuse("node " + node + " is not up and cannot be asked whether it has the VM")
+			notes = append(notes, unasked(node, "is not up and could not be asked"))
 		case "FAIL":
-			return refuse("node " + node + " cannot be asked whether it has the VM (" + msg + ")")
+			notes = append(notes, unasked(node, "could not be asked ("+msg+")"))
 		default:
-			return refuse("unexpected answer from the cluster: " + line)
+			return nil, refuse("unexpected answer from the cluster: " + line)
 		}
 	}
 	if !ended {
-		return refuse("the nodes of the cluster did not all answer")
+		return nil, refuse("the nodes of the cluster did not all answer")
 	}
-	return nil
+	return notes, nil
 }
 
 // psClusterResource is the PowerShell expression for the cluster resource

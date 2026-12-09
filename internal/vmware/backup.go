@@ -102,7 +102,7 @@ func (c *Client) Backup(ctx context.Context, r *repo.Repository, opts BackupOpti
 	if len(sel) == 0 && len(stats.Errors) == 0 {
 		return nil, ErrNoVMs
 	}
-	prev, skipped, err := diskimg.PreviousDisks(ctx, r, "vmware")
+	prev, prevGuests, skipped, err := diskimg.PreviousDisksAndGuests(ctx, r, "vmware")
 	if err != nil {
 		return nil, fmt.Errorf("read earlier backups: %w", err)
 	}
@@ -181,6 +181,10 @@ func (c *Client) Backup(ctx context.Context, r *repo.Repository, opts BackupOpti
 			stats.Failed = append(stats.Failed, v.Name)
 			finished(true)
 			continue
+		}
+		pg, hadPrev := prevGuests[strings.ToLower(v.UUID)]
+		for _, w := range newIndependent(*g, pg, hadPrev, opts.ExcludeDisks) {
+			addErr(v.Name, errors.New(w))
 		}
 		sn.Guests = append(sn.Guests, *g)
 		sn.Paths = append(sn.Paths, "vmware/"+v.UUID)

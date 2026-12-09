@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -88,6 +89,17 @@ func TestRecoverInterruptedBackup(t *testing.T) {
 
 	if _, _, body := admin.do("GET", page, nil); !strings.Contains(body, `action="`+recoverURL+`"`) || !strings.Contains(body, `action="`+dismissURL+`"`) {
 		t.Fatal("the run page offers no recovery")
+	} else if !strings.Contains(body, "Prune keeps them until") || !strings.Contains(body, "Folders noted by the backup: 1.") {
+		t.Error("the offer of a noted backup does not say until when prune keeps the folders")
+	}
+	// Without a reported note (an older agent, or one that stopped before
+	// it could say) the offer promises nothing (0.73 review L3).
+	e.pool.Exec(ctx, `UPDATE runs SET details=NULL WHERE id=$1`, failed.ID)
+	if _, _, body := admin.do("GET", page, nil); strings.Contains(body, "Prune keeps them until") || !strings.Contains(body, "If the backup wrote no note, a prune may already have freed its data") {
+		t.Error("the offer of a backup without a reported note promises that prune keeps its folders")
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE runs SET details=$2 WHERE id=$1`, failed.ID, string(failed.Details)); err != nil {
+		t.Fatal(err)
 	}
 	if _, _, body := look.do("GET", page, nil); strings.Contains(body, `action="`+recoverURL+`"`) {
 		t.Error("a viewer is offered the recovery")
@@ -106,10 +118,31 @@ func TestRecoverInterruptedBackup(t *testing.T) {
 	}
 
 	// The restore operator may recover (it only adds a restore point).
-	_, loc, _ := help.do("POST", recoverURL, url.Values{})
-	if !strings.Contains(loc, "/runs/") || strings.Contains(loc, "err=") {
-		t.Fatalf("queue the recovery: %s", loc)
+	// Several clicks at once queue one recovery (0.73 review L6).
+	locs := make([]string, 8)
+	var wg sync.WaitGroup
+	for i := range locs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, locs[i], _ = help.do("POST", recoverURL, url.Values{})
+		}()
 	}
+	wg.Wait()
+	queued := 0
+	for _, l := range locs {
+		if strings.Contains(l, "/runs/") && !strings.Contains(l, "err=") {
+			queued++
+		}
+	}
+	var recoverRuns int
+	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM runs WHERE kind='recover' AND recover_of=$1`, failed.ID).Scan(&recoverRuns); err != nil {
+		t.Fatal(err)
+	}
+	if queued != 1 || recoverRuns != 1 {
+		t.Fatalf("concurrent clicks queued %d recoveries (%d runs): %v", queued, recoverRuns, locs)
+	}
+	var loc string
 	if _, loc, _ := admin.do("POST", recoverURL, url.Values{}); !strings.Contains(loc, "err=") {
 		t.Error("a second recovery was queued while one is waiting")
 	}
@@ -164,6 +197,13 @@ func TestRecoverInterruptedBackup(t *testing.T) {
 
 	// Dismissing the offer of a second interrupted backup removes its note.
 	failed2 := interrupted()
+	// Not while retention is paused after a suspicious backup, like a
+	// repair that removes backups (0.73 review L7).
+	e.pool.Exec(ctx, `UPDATE jobs SET retention_hold=true WHERE id=$1`, jobID)
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/runs/%d/recover-dismiss", failed2.ID), url.Values{}); !strings.Contains(unflash(loc), "paused after a suspicious backup") {
+		t.Errorf("dismissed while retention is paused: %s", unflash(loc))
+	}
+	e.pool.Exec(ctx, `UPDATE jobs SET retention_hold=false WHERE id=$1`, jobID)
 	_, loc, _ = admin.do("POST", fmt.Sprintf("/runs/%d/recover-dismiss", failed2.ID), url.Values{})
 	if strings.Contains(loc, "err=") {
 		t.Fatalf("dismiss: %s", loc)
