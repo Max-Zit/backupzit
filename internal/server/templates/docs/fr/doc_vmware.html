@@ -41,6 +41,20 @@
 <p>Dans <a href="/jobs">Tâches de sauvegarde</a>, choisissez l'hôte ESXi (listé sous <i>Hôtes VMware ESXi</i> dans la liste des agents) et <b>Machines virtuelles</b>. Sauvegardez toutes les VM de l'hôte (les VM créées plus tard sont incluses automatiquement) ou cochez-en certaines. La tâche s'exécute sur l'agent proxy de l'hôte. Si vous changez de proxy, les tâches existantes suivent.</p>
 <p id="vmware-except">Pour exclure certaines VM, p. ex. la VM de la console BackupZit, choisissez <b>Toutes les VM (et conteneurs) de l’hôte sauf celles cochées</b> et cochez-les.</p>
 
+<h3 id="exclude-disks">Exclure des disques</h3>
+<p>Les disques de données sauvegardés autrement (un dump de base de données, la sauvegarde propre d'un serveur de fichiers) peuvent être exclus d'une tâche de VM. Sur la page de modification de la tâche, <b>Disques à exclure</b> liste les disques des VM de la tâche avec leur emplacement sur le contrôleur, leur nom, leur taille et leur fichier ; cochez ceux à exclure. Ou saisissez-les dans <b>Exclure des disques</b>, un par ligne : un chemin de banque de données (<code>[datastore1] SQL01/SQL01_1.vmdk</code>), un chemin dans n'importe quelle banque de données (<code>SQL01/SQL01_1.vmdk</code>) ou un modèle de nom de fichier (<code>*_1.vmdk</code>).</p>
+<ul>
+  <li>La modification s'applique à partir de la prochaine exécution ; les sauvegardes existantes restent telles quelles. La page de l'exécution liste les disques que chaque VM a exclus.</li>
+  <li>Une VM restaurée comme nouvelle VM ne reçoit pas ces disques ; une restauration sur place les laisse attachés sans changement.</li>
+  <li>Un disque est reconnu par son fichier. S'il est déplacé vers une autre banque de données (Storage vMotion), il est de nouveau sauvegardé jusqu'à ce que vous le cochiez à nouveau.</li>
+  <li>Une VM dont tous les disques sont exclus n'est pas sauvegardée, et l'exécution échoue pour elle.</li>
+  <li>Avec l'<a href="/docs/users">approbation à quatre yeux</a>, un disque nouvellement exclu attend un second utilisateur, comme une VM retirée de la tâche.</li>
+  <li>L'agent proxy doit être en version 0.73 ou plus récente ; un agent plus ancien est refusé au lieu de sauvegarder tous les disques.</li>
+</ul>
+
+<h3 id="independent">Disques indépendants</h3>
+<p>vSphere n'inclut pas dans les snapshots les disques en mode <b>indépendant</b> (persistant ou non persistant) : une sauvegarde ne pourrait lire que le disque en service pendant que la VM y écrit. Ils ne sont donc jamais sauvegardés (agent 0.73 ; les agents plus anciens les lisent quand même). Le journal de l'exécution note chacun d'eux, la page de l'exécution l'affiche comme <i>non sauvegardés (indépendants)</i>, et l'exécution ne reçoit pas d'avertissement pour cela : vous avez choisi ce mode. Les points de restauration de la VM restent valides ; comme pour les disques exclus, une VM restaurée comme nouvelle VM ne les reçoit pas et une restauration sur place les laisse attachés sans changement. Pour sauvegarder un tel disque, passez-le en mode dépendant dans les paramètres de la VM (la VM doit être éteinte). Une VM dont tous les disques sont indépendants n'est pas sauvegardée.</p>
+
 <h3>Comment une VM est sauvegardée</h3>
 <ol>
   <li>Le <b>suivi des blocs modifiés (CBT)</b> est activé pour la VM s'il est désactivé.
@@ -102,7 +116,7 @@
   <li><b>Hôte ESXi et datastore :</b> un autre hôte, ou un autre datastore du même hôte.</li>
   <li><b>Démarrer la VM après la restauration.</b></li>
 </ul>
-<p>Les disques sont restaurés en thin, et seuls les blocs contenant des données sont écrits. Les images ISO connectées aux lecteurs CD/DVD ne font pas partie de la sauvegarde ; ces lecteurs restent donc vides.</p>
+<p>Les disques sont restaurés en thin, et seuls les blocs contenant des données sont écrits. Les images ISO connectées aux lecteurs CD/DVD ne font pas partie de la sauvegarde ; ces lecteurs restent donc vides. Les disques qui ne sont pas dans la sauvegarde (<a href="#exclude-disks">exclus par la tâche</a> ou <a href="#independent">indépendants</a>) ne font pas partie d'une VM restaurée comme nouvelle VM ; une restauration sur place les laisse attachés sans changement, et le message de l'exécution les nomme.</p>
 
 <h3>Restauration instantanée</h3>
 <p>Choisissez <b>Instantanément, en s’exécutant depuis la sauvegarde</b> pour démarrer une VM en quelques secondes, sans copier d'abord ses disques. L'agent proxy de l'hôte — il doit s'agir d'un agent <b>Linux</b> — sert les disques de la VM directement depuis la sauvegarde via NFS ; l'hôte les monte comme datastore <code>backupzit-&lt;agent&gt;</code> et exécute la VM depuis celui-ci. Les modifications faites par la VM sont conservées sur l'agent (<code>/var/lib/backupzit-agent/instant-esxi</code>, qui a donc besoin d'espace libre) ; la sauvegarde elle-même n'est jamais modifiée, et la rétention la conserve tant que la VM tourne depuis elle. Si la VM d'origine existe encore, la VM instantanée reçoit un nouvel UUID et de nouvelles adresses MAC.</p>
@@ -127,7 +141,7 @@ backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NA
 <ul>
   <li><b>vCenter avec plusieurs datacenters.</b> Seul un vCenter avec un datacenter peut être ajouté ; ajoutez directement les hôtes des autres.</li>
   <li><b>Les VM ayant leurs propres instantanés.</b> Leurs disques sont des deltas ; supprimez ou consolidez d'abord les instantanés. (Le petit delta qu'écrit un instantané suspendu appartient à la sauvegarde elle-même et est lu avec elle.)</li>
-  <li><b>Certains types de disques.</b> Les mappages de périphériques bruts (RDM) et les disques indépendants.</li>
+  <li><b>Certains types de disques.</b> Les mappages de périphériques bruts (RDM). Les disques indépendants sont exclus automatiquement (voir <a href="#independent">Disques indépendants</a>).</li>
   <li><b>La restauration instantanée via un agent proxy Windows.</b> La restauration instantanée nécessite un agent proxy Linux.</li>
 </ul>
 {{template "docpager" .}}

@@ -41,6 +41,20 @@
 <p>Kies in <a href="/jobs">Back-uptaken</a> de ESXi-host (vermeld onder <i>VMware ESXi-hosts</i> in de agentlijst) en <b>Virtuele machines</b>. Maak een back-up van alle VM's van de host (later gemaakte VM's worden automatisch opgenomen) of vink er enkele aan. De taak draait op de proxy-agent van de host. Als u de proxy wijzigt, volgen de bestaande taken.</p>
 <p id="vmware-except">Om losse VM's weg te laten, bijv. de VM van de BackupZit-console, kiest u <b>Alle VM's (en containers) op de host behalve de aangevinkte</b> en vinkt u ze aan.</p>
 
+<h3 id="exclude-disks">Schijven weglaten</h3>
+<p>Dataschijven die op een andere manier worden geback-upt (een databasedump, de eigen back-up van een bestandsserver) kunnen uit een VM-taak worden weggelaten. Op de bewerkpagina van de taak toont <b>Schijven die worden overgeslagen</b> de schijven van de VM's van de taak met hun plek op de controller, naam, grootte en bestand; vink de schijven aan die u wilt weglaten. Of voer ze in bij <b>Schijven uitsluiten</b>, één per regel: een datastore-pad (<code>[datastore1] SQL01/SQL01_1.vmdk</code>), een pad in elke datastore (<code>SQL01/SQL01_1.vmdk</code>) of een bestandsnaampatroon (<code>*_1.vmdk</code>).</p>
+<ul>
+  <li>De wijziging geldt vanaf de volgende run; bestaande back-ups blijven zoals ze zijn. De pagina van de run toont de schijven die elke VM heeft weggelaten.</li>
+  <li>Een VM die als nieuwe VM wordt hersteld krijgt de schijven niet; een herstel op de oorspronkelijke plek laat ze ongewijzigd gekoppeld.</li>
+  <li>Een schijf wordt herkend aan zijn bestand. Wordt hij naar een andere datastore verplaatst (Storage vMotion), dan wordt hij weer geback-upt tot u hem opnieuw aanvinkt.</li>
+  <li>Een VM waarvan alle schijven zijn weggelaten, wordt niet geback-upt, en de run mislukt voor die VM.</li>
+  <li>Met <a href="/docs/users">vier-ogengoedkeuring</a> wacht een nieuw weggelaten schijf op een tweede gebruiker, net als een VM die uit de taak is gehaald.</li>
+  <li>De proxy-agent moet versie 0.73 of nieuwer hebben; een oudere wordt geweigerd in plaats van alle schijven te back-uppen.</li>
+</ul>
+
+<h3 id="independent">Onafhankelijke schijven</h3>
+<p>vSphere neemt schijven in de modus <b>onafhankelijk</b> (persistent of niet-persistent) niet op in snapshots, dus een back-up zou alleen de schijf kunnen lezen terwijl de VM erop schrijft. Ze worden daarom nooit geback-upt (agent 0.73; oudere agents lezen ze toch). Het log van de run vermeldt elke schijf, de pagina van de run toont hem als <i>niet geback-upt (onafhankelijk)</i>, en de run krijgt er geen waarschuwing voor: u hebt die modus gekozen. De herstelpunten van de VM blijven geldig; net als bij uitgesloten schijven krijgt een als nieuwe VM herstelde VM ze niet, en laat een herstel op de oorspronkelijke plek ze ongewijzigd gekoppeld. Om zo'n schijf te back-uppen, zet u hem in de instellingen van de VM op afhankelijk (de VM moet uit staan). Een VM waarvan alle schijven onafhankelijk zijn, wordt niet geback-upt.</p>
+
 <h3>Hoe een VM wordt geback-upt</h3>
 <ol>
   <li><b>Changed block tracking (CBT)</b> wordt voor de VM ingeschakeld als het uit staat.
@@ -102,7 +116,7 @@
   <li><b>ESXi-host en datastore:</b> een andere host, of een andere datastore van dezelfde host.</li>
   <li><b>De VM na het herstel starten.</b></li>
 </ul>
-<p>Schijven worden thin hersteld en alleen blokken met gegevens worden geschreven. ISO-images die aan cd/dvd-stations gekoppeld waren, maken geen deel uit van de back-up, dus die stations blijven leeg.</p>
+<p>Schijven worden thin hersteld en alleen blokken met gegevens worden geschreven. ISO-images die aan cd/dvd-stations gekoppeld waren, maken geen deel uit van de back-up, dus die stations blijven leeg. Schijven die niet in de back-up zitten (<a href="#exclude-disks">door de taak weggelaten</a> of <a href="#independent">onafhankelijk</a>), horen niet bij een als nieuwe VM herstelde VM; een herstel op de oorspronkelijke plek laat ze ongewijzigd gekoppeld, en het bericht van de run noemt ze.</p>
 
 <h3>Direct herstel</h3>
 <p>Kies <b>Direct, draaiend vanuit de back-up</b> om een VM binnen enkele seconden te starten, zonder eerst zijn schijven te kopiëren. De proxy-agent van de host — dat moet een <b>Linux</b>-agent zijn — biedt de schijven van de VM rechtstreeks vanuit de back-up aan via NFS; de host koppelt dat als datastore <code>backupzit-&lt;agent&gt;</code> en draait de VM daarvandaan. Wijzigingen die de VM maakt, worden op de agent bewaard (<code>/var/lib/backupzit-agent/instant-esxi</code>, die daarvoor vrije ruimte nodig heeft); de back-up zelf wordt nooit gewijzigd, en het bewaarbeleid houdt hem vast zolang de VM ervan draait. Als de originele VM nog bestaat, krijgt de directe VM een nieuwe UUID en nieuwe MAC-adressen.</p>
@@ -127,7 +141,7 @@ backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NA
 <ul>
   <li><b>vCenter met meerdere datacenters.</b> Alleen een vCenter met één datacenter kan worden toegevoegd; voeg de hosts van de andere rechtstreeks toe.</li>
   <li><b>VM's met eigen snapshots.</b> Hun schijven zijn delta's; verwijder of consolideer de snapshots eerst. (De kleine delta die een gequiescede snapshot schrijft, hoort bij de back-up zelf en wordt ermee gelezen.)</li>
-  <li><b>Sommige schijftypen.</b> Raw device mappings (RDM) en onafhankelijke schijven.</li>
+  <li><b>Sommige schijftypen.</b> Raw device mappings (RDM). Onafhankelijke schijven worden automatisch weggelaten (zie <a href="#independent">Onafhankelijke schijven</a>).</li>
   <li><b>Direct herstel via een Windows-proxy-agent.</b> Direct herstel vereist een Linux-proxy-agent.</li>
 </ul>
 {{template "docpager" .}}

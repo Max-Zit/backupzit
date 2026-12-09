@@ -40,6 +40,9 @@ type GuestSummary struct {
 	HotAdd int `json:"hot_add,omitempty"`
 	// Excluded are the disk files the job left out of the backup.
 	Excluded []string `json:"excluded,omitempty"`
+	// Independent are the VMware disks in independent mode, which vSphere
+	// does not snapshot and the backup leaves out (0.73).
+	Independent []string `json:"independent,omitempty"`
 	// Files is the number of volumes stored as files rather than as disk
 	// images (Proxmox LXC containers on ZFS); they are browsed in the
 	// snapshot's tree below Path.
@@ -53,6 +56,10 @@ func Guests(sn *repo.Snapshot) json.RawMessage {
 	for _, g := range sn.Guests {
 		s := GuestSummary{VMID: g.VMID, Type: g.Type, Name: g.Name, Consistency: g.Consistency, Disks: len(g.Disks), Platform: g.Platform}
 		for _, d := range g.ExcludedDisks {
+			if d.Reason == "independent" {
+				s.Independent = append(s.Independent, d.Path)
+				continue
+			}
 			s.Excluded = append(s.Excluded, d.Path)
 		}
 		for _, d := range g.Disks {

@@ -30,7 +30,8 @@ type Guest struct {
 	Config string      `json:"config"`
 	Disks  []GuestDisk `json:"disks"`
 	// ExcludedDisks are disks of the guest left out of the backup by the
-	// job (e.g. data disks backed up another way): not restored.
+	// job (e.g. data disks backed up another way), or that could not be
+	// (VMware independent disks): not restored.
 	ExcludedDisks []ExcludedDisk `json:"excluded_disks,omitempty"`
 }
 
@@ -93,6 +94,10 @@ type GuestDisk struct {
 type ExcludedDisk struct {
 	Key  string `json:"key"`  // controller location, e.g. scsi0:1
 	Path string `json:"path"` // disk file on the host
+	// Reason is empty for a disk the job excludes, "independent" for a
+	// VMware disk in independent mode, which vSphere does not snapshot
+	// (0.73).
+	Reason string `json:"reason,omitempty"`
 }
 
 // Files reports whether the volume is stored as files rather than as a disk

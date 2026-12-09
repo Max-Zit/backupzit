@@ -41,6 +41,20 @@
 <p>In <a href="/jobs">Job di backup</a>, scegli l'host ESXi (elencato sotto <i>Host VMware ESXi</i> nell'elenco degli agenti) e <b>Macchine virtuali</b>. Esegui il backup di tutte le VM dell'host (le VM create in seguito sono incluse automaticamente) o selezionane alcune. Il job viene eseguito sull'agente proxy dell'host. Se cambi il proxy, i job esistenti lo seguono.</p>
 <p id="vmware-except">Per escludere singole VM, ad es. la VM della console BackupZit, scegliere <b>Tutte le VM (e i container) dell’host tranne quelle selezionate</b> e selezionarle.</p>
 
+<h3 id="exclude-disks">Escludere dischi</h3>
+<p>I dischi dati salvati in altro modo (un dump del database, il backup proprio di un file server) possono essere esclusi da un job di VM. Nella pagina di modifica del job, <b>Dischi da escludere</b> elenca i dischi delle VM del job con posizione sul controller, nome, dimensione e file; spunta quelli da escludere. Oppure inseriscili in <b>Escludi dischi</b>, uno per riga: un percorso del datastore (<code>[datastore1] SQL01/SQL01_1.vmdk</code>), un percorso in qualsiasi datastore (<code>SQL01/SQL01_1.vmdk</code>) o un modello di nome file (<code>*_1.vmdk</code>).</p>
+<ul>
+  <li>La modifica vale dalla prossima esecuzione; i backup esistenti restano come sono. La pagina dell'esecuzione elenca i dischi che ogni VM ha escluso.</li>
+  <li>Una VM ripristinata come nuova VM non riceve i dischi; un ripristino sul posto li lascia collegati senza modifiche.</li>
+  <li>Un disco è riconosciuto dal suo file. Se viene spostato su un altro datastore (Storage vMotion), viene salvato di nuovo finché non lo spunti di nuovo.</li>
+  <li>Una VM con tutti i dischi esclusi non viene salvata e l'esecuzione fallisce per essa.</li>
+  <li>Con l'<a href="/docs/users">approvazione a quattro occhi</a>, un disco appena escluso attende un secondo utente, come una VM tolta dal job.</li>
+  <li>L'agente proxy deve essere 0.73 o successivo; uno più vecchio viene rifiutato invece di salvare tutti i dischi.</li>
+</ul>
+
+<h3 id="independent">Dischi indipendenti</h3>
+<p>vSphere non include negli snapshot i dischi in modalità <b>indipendente</b> (persistente o non persistente), quindi un backup potrebbe leggere solo il disco in uso mentre la VM vi scrive. Per questo non vengono mai salvati (agente 0.73; gli agenti più vecchi li leggono comunque). Il log dell'esecuzione annota ciascuno, la pagina dell'esecuzione lo mostra come <i>non salvati (indipendenti)</i> e l'esecuzione non riceve un avviso per questo: hai scelto tu quella modalità. I punti di ripristino della VM restano validi; come per i dischi esclusi, una VM ripristinata come nuova VM non li riceve e un ripristino sul posto li lascia collegati senza modifiche. Per salvare un disco del genere, impostalo su dipendente nelle impostazioni della VM (la VM deve essere spenta). Una VM i cui dischi sono tutti indipendenti non viene salvata.</p>
+
 <h3>Come viene salvata una VM</h3>
 <ol>
   <li>Il <b>Changed Block Tracking (CBT)</b> viene attivato per la VM se è disattivato.
@@ -102,7 +116,7 @@
   <li><b>Host ESXi e datastore:</b> un altro host, o un altro datastore dello stesso host.</li>
   <li><b>Avvia la VM dopo il ripristino.</b></li>
 </ul>
-<p>I dischi vengono ripristinati thin e si scrivono solo i blocchi con dati. Le immagini ISO collegate alle unità CD/DVD non fanno parte del backup, quindi quelle unità restano vuote.</p>
+<p>I dischi vengono ripristinati thin e si scrivono solo i blocchi con dati. Le immagini ISO collegate alle unità CD/DVD non fanno parte del backup, quindi quelle unità restano vuote. I dischi che non sono nel backup (<a href="#exclude-disks">esclusi dal job</a> o <a href="#independent">indipendenti</a>) non fanno parte di una VM ripristinata come nuova VM; un ripristino sul posto li lascia collegati senza modifiche e il messaggio dell'esecuzione li nomina.</p>
 
 <h3>Ripristino istantaneo</h3>
 <p>Scegli <b>Subito, in esecuzione dal backup</b> per avviare una VM in pochi secondi, senza prima copiarne i dischi. L'agente proxy dell'host — deve essere un agente <b>Linux</b> — fornisce i dischi della VM direttamente dal backup tramite NFS; l'host li monta come datastore <code>backupzit-&lt;agent&gt;</code> ed esegue la VM da lì. Le modifiche fatte dalla VM vengono conservate sull'agente (<code>/var/lib/backupzit-agent/instant-esxi</code>, che deve quindi avere spazio libero); il backup in sé non viene mai modificato e la conservazione lo mantiene finché la VM gira da esso. Se la VM originale esiste ancora, la VM istantanea riceve un nuovo UUID e nuovi indirizzi MAC.</p>
@@ -127,7 +141,7 @@ backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NA
 <ul>
   <li><b>vCenter con più datacenter.</b> Si può aggiungere solo un vCenter con un datacenter; aggiungi direttamente gli host degli altri.</li>
   <li><b>VM con snapshot propri.</b> I loro dischi sono delta; elimina o consolida prima gli snapshot. (Il piccolo delta che scrive uno snapshot quiesced appartiene al backup stesso e viene letto con esso.)</li>
-  <li><b>Alcuni tipi di disco.</b> Raw device mapping (RDM) e dischi indipendenti.</li>
+  <li><b>Alcuni tipi di disco.</b> Raw device mapping (RDM). I dischi indipendenti vengono esclusi automaticamente (vedi <a href="#independent">Dischi indipendenti</a>).</li>
   <li><b>Ripristino istantaneo tramite un agente proxy Windows.</b> Il ripristino istantaneo richiede un agente proxy Linux.</li>
 </ul>
 {{template "docpager" .}}

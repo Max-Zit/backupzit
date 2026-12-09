@@ -41,6 +41,20 @@
 <p>U <a href="/jobs">Poslovi bekapa</a> izaberite ESXi host (naveden pod <i>VMware ESXi hostovi</i> u listi agenata) i <b>Virtuelne mašine</b>. Čuvajte sve virtuelne mašine hosta (virtuelne mašine napravljene kasnije uključuju se automatski) ili označite pojedinačne. Posao radi na proxy agentu hosta. Ako promenite proxy, postojeći poslovi ga prate.</p>
 <p id="vmware-except">Da biste izostavili pojedine VM, npr. VM BackupZit konzole, izaberite <b>Sve VM (i kontejneri) na hostu osim označenih</b> i označite ih.</p>
 
+<h3 id="exclude-disks">Izostavljanje diskova</h3>
+<p>Diskovi sa podacima koji se bekapuju na drugi način (dump baze, sopstveni bekap fajl servera) mogu se izostaviti iz posla za VM. Na stranici za izmenu posla, <b>Diskovi koji se izostavljaju</b> navodi diskove VM-ova posla sa pozicijom na kontroleru, imenom, veličinom i fajlom; označite one koje izostavljate. Ili ih unesite u <b>Izuzmi diskove</b>, jedan po liniji: putanja na datastore-u (<code>[datastore1] SQL01/SQL01_1.vmdk</code>), putanja na bilo kom datastore-u (<code>SQL01/SQL01_1.vmdk</code>) ili šablon imena fajla (<code>*_1.vmdk</code>).</p>
+<ul>
+  <li>Izmena važi od sledećeg pokretanja; postojeći bekapi ostaju kakvi jesu. Stranica pokretanja navodi diskove koje je svaka VM izostavila.</li>
+  <li>VM vraćena kao nova VM ne dobija te diskove; vraćanje na isto mesto ih ostavlja priključene i nepromenjene.</li>
+  <li>Disk se prepoznaje po svom fajlu. Kada se premesti na drugi datastore (Storage vMotion), ponovo se bekapuje dok ga opet ne označite.</li>
+  <li>VM kojoj su svi diskovi izostavljeni se ne bekapuje, i pokretanje za nju ne uspeva.</li>
+  <li>Uz <a href="/docs/users">odobrenje dve osobe</a>, novo izostavljen disk čeka drugog korisnika, kao i VM izbačena iz posla.</li>
+  <li>Proxy agent mora biti verzije 0.73 ili novije; stariji se odbija umesto da bekapuje sve diskove.</li>
+</ul>
+
+<h3 id="independent">Nezavisni diskovi</h3>
+<p>vSphere ne uključuje diskove u režimu <b>independent</b> (persistent ili nonpersistent) u snapshot-e, pa bi bekap mogao da čita samo živi disk dok VM piše na njega. Zato se oni nikad ne bekapuju (agent 0.73; stariji agenti ih ipak čitaju). Log pokretanja beleži svaki takav disk, stranica pokretanja ga prikazuje kao <i>nije bekapovano (nezavisni)</i>, a pokretanje zbog toga ne dobija upozorenje: taj režim ste vi izabrali. Tačke vraćanja VM-a ostaju važeće; kao i kod izuzetih diskova, VM vraćena kao nova VM ih ne dobija, a vraćanje na isto mesto ih ostavlja priključene i nepromenjene. Da biste bekapovali takav disk, prebacite ga u zavisni režim u podešavanjima VM-a (VM mora biti ugašena). VM čiji su svi diskovi nezavisni se ne bekapuje.</p>
+
 <h3>Kako se pravi bekap VM-a</h3>
 <ol>
   <li><b>Changed block tracking (CBT)</b> se uključuje za VM ako je isključen.
@@ -102,7 +116,7 @@
   <li><b>ESXi host i datastore:</b> drugi host, ili drugi datastore istog hosta.</li>
   <li><b>Pokreni VM posle vraćanja.</b></li>
 </ul>
-<p>Diskovi se vraćaju kao thin, a upisuju se samo blokovi sa podacima. ISO slike koje su bile povezane na CD/DVD uređaje nisu deo bekapa, pa ti uređaji ostaju prazni.</p>
+<p>Diskovi se vraćaju kao thin, a upisuju se samo blokovi sa podacima. ISO slike koje su bile povezane na CD/DVD uređaje nisu deo bekapa, pa ti uređaji ostaju prazni. Diskovi koji nisu u bekapu (<a href="#exclude-disks">izostavljeni u poslu</a> ili <a href="#independent">nezavisni</a>) nisu deo VM-a vraćene kao nova VM; vraćanje na isto mesto ih ostavlja priključene i nepromenjene, a poruka pokretanja ih navodi.</p>
 
 <h3>Instant recovery</h3>
 <p>Izaberite <b>Odmah, pokrenut iz bekapa</b> da biste pokrenuli VM za nekoliko sekundi, bez prethodnog kopiranja diskova. Proxy agent hosta — mora da bude <b>Linux</b> agent — servira diskove VM-a direktno iz bekapa preko NFS-a; host to montira kao datastore <code>backupzit-&lt;agent&gt;</code> i pokreće VM sa njega. Izmene koje VM napravi čuvaju se na agentu (<code>/var/lib/backupzit-agent/instant-esxi</code>, pa mu treba slobodnog prostora za njih); sam bekap se nikad ne menja, a retencija ga čuva dok VM radi iz njega. Ako originalna VM i dalje postoji, instant VM dobija nov UUID i nove MAC adrese.</p>
@@ -127,7 +141,7 @@ backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NA
 <ul>
   <li><b>vCenter sa više datacentara.</b> Može da se doda samo vCenter sa jednim datacentrom; hostove ostalih dodajte direktno.</li>
   <li><b>Virtuelne mašine sa sopstvenim snimcima.</b> Njihovi diskovi su delte; prvo obrišite ili konsolidujte snimke. (Mala delta koju upisuje quiesced snimak pripada samom bekapu i čita se zajedno s njim.)</li>
-  <li><b>Neke vrste diskova.</b> Raw device mappings (RDM) i nezavisni diskovi.</li>
+  <li><b>Neke vrste diskova.</b> Raw device mappings (RDM). Nezavisni diskovi se izostavljaju automatski (vidi <a href="#independent">Nezavisni diskovi</a>).</li>
   <li><b>Instant recovery preko Windows proxy agenta.</b> Instant recovery traži Linux proxy agenta.</li>
 </ul>
 {{template "docpager" .}}
