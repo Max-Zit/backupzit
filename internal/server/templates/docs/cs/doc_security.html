@@ -69,11 +69,11 @@
   <li>Kde to jde, držte konzoli ve vnitřní síti. Pokud se k ní musí připojit agenti z jiných lokalit, publikujte jen port 8443 a omezte webovou konzoli podle popisu v části <a href="#web-access">Přístup k webové konzoli</a>; pro správu použijte VPN.</li>
   <li>Používejte dlouhé, jedinečné heslo správce a změňte počáteční.</li>
   <li>Vyžadujte <b>dvoufázové ověření</b> pro správce (<a href="/settings/security">Nastavení → Přihlášení a zabezpečení</a>).</li>
-  <li>Zobrazení klíče nebo listu pro obnovu, klíče zálohy konzole a vytváření registračních kódů či kódů pro obnovu nejprve vyžadují vaše heslo nebo kód 2FA, takže otevřená relace nestačí. Totéž platí pro instalaci agenta z konzole (Nainstalovat na počítač odsud).</li>
+  <li>Zobrazení klíče nebo listu pro obnovu, klíče zálohy konzole a vytváření registračních kódů či kódů pro obnovu nejprve vyžadují vaše heslo nebo kód 2FA, takže otevřená relace nestačí. Totéž platí pro instalaci agenta z konzole (Nainstalovat na počítač odsud). Stažení souborů ze zálohy obrazu disku nebo virtuálního počítače o ně žádá také (uživatelé jednotného přihlášení: přihlášení před méně než 10 minutami); stažení ze záloh souborů ne, takže operátoři obnovy stahují jednotlivé soubory bez něj.</li>
   <li>Změna vlastního hesla smaže vaše tokeny API; vypnutí vlastního dvoufázového přihlášení ukončí vaše ostatní relace; když správce někomu resetuje dvoufázové přihlášení, je tento uživatel všude odhlášen a jeho tokeny API se smažou.</li>
   <li>Dejte každé osobě vlastní účet s nejnižší funkční rolí; pro monitoring používejte tokeny API s rolí Čtenář.</li>
   <li>Zálohujte <code>secrets.key</code> odděleně od databáze (<a href="/docs/install">Instalace serveru</a>).</li>
-  <li>Zvolte v <a href="/settings/security">Nastavení → Přihlášení a zabezpečení</a> vhodnou délku relace (kratší je bezpečnější).</li>
+  <li>Zvolte v <a href="/settings/security">Nastavení → Přihlášení a zabezpečení</a> vhodnou délku relace (kratší je bezpečnější). Když relace skončí (nečinností nebo uplynutím délky relace), otevřená stránka konzole sama přejde na přihlašovací stránku a na obrazovce nic nezůstane; po novém přihlášení (i s dvoufázovým ověřením nebo jednotným přihlášením) jste zpět na stejné stránce. Činnost v jiné kartě téhož prohlížeče udrží relaci i ostatní karty otevřené.</li>
   <li>Udržujte server aktuální, včetně PostgreSQL: v <b>Nastavení → Aktualizace → Operační systém</b> na každé konzoli instalované z balíčku (appliance, instalační skript, balíček deb nebo rpm; na appliance se bezpečnostní aktualizace instalují automaticky), jinak pomocí <code>apt upgrade</code> / <code>dnf upgrade</code>; u Dockeru aktualizujte hostitele.</li>
 </ul>
 <h3>Úložiště</h3>

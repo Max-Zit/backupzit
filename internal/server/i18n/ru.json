@@ -31,6 +31,7 @@
   "independent: never backed up": "независимый: никогда не копируется",
   "left out by an entry in Exclude disks": "исключён записью в поле «Исключить диски»",
   "not backed up (independent):": "не скопированы (независимые):",
+  "needed to download": "нужно для скачивания",
   "%v unreadable": "%v не прочитано",
   "The disk could not read %v of this disk when it was backed up (bad sectors). Those places are stored as zeros, so files there are damaged in this backup. Check the disk; an older backup may still hold those files intact.": "При резервном копировании диск не смог прочитать %v этого диска (сбойные секторы). Эти места сохранены как нули, поэтому файлы в них в этой резервной копии повреждены. Проверьте диск; в более старой резервной копии эти файлы могут быть целыми.",
   "Disk %v of this backup has %v the disk could not read when it was backed up (bad sectors): those places are restored as zeros, files there may be damaged.": "Диск %v этой резервной копии содержит %v, которые диск не смог прочитать при резервном копировании (сбойные секторы): эти места восстанавливаются нулями, файлы в них могут быть повреждены.",

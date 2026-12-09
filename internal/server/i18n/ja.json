@@ -31,6 +31,7 @@
   "independent: never backed up": "独立型: バックアップされません",
   "left out by an entry in Exclude disks": "「ディスクを除外」の項目で除外",
   "not backed up (independent):": "バックアップされていません (独立型):",
+  "needed to download": "ダウンロードに必要です",
   "%v unreadable": "%v 読み取り不可",
   "The disk could not read %v of this disk when it was backed up (bad sectors). Those places are stored as zeros, so files there are damaged in this backup. Check the disk; an older backup may still hold those files intact.": "バックアップ時に、このディスクの %v をディスクが読み取れませんでした (不良セクター)。その場所はゼロとして保存されているため、そこにあるファイルはこのバックアップでは破損しています。ディスクを確認してください。古いバックアップにはそれらのファイルが無傷で残っている可能性があります。",
   "Disk %v of this backup has %v the disk could not read when it was backed up (bad sectors): those places are restored as zeros, files there may be damaged.": "このバックアップのディスク %v には、バックアップ時にディスクが読み取れなかった %v があります (不良セクター): その場所はゼロとして復元され、そこにあるファイルは破損している可能性があります。",

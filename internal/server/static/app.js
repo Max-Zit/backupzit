@@ -762,3 +762,99 @@ document.addEventListener("DOMContentLoaded", function () {
   window.addEventListener("scroll", function () { closeMenus(null); }, true);
   window.addEventListener("resize", function () { closeMenus(null); });
 })();
+
+// Session end (#153): a signed-in page knows how long its session lasts
+// without activity (data-session-left, milliseconds) and shows the sign-in
+// page as soon as it is over, so nothing stays on the screen; after the
+// sign-in the console comes back to this page (data-session-next).
+// Before leaving, the page asks /session/left: another tab may have kept
+// the session alive. That question never counts as a failed sign-in and
+// does not extend the session. Tabs share a newer end (and a sign-out)
+// through localStorage, so they seldom need to ask.
+(function () {
+  var KEY = "bz-session-end";
+  var MAX = 6 * 3600 * 1000; // look at the clock again at least this often
+  // Only a path on this console (the console checks it as well).
+  function local(p) { return /^\/(?![\/\\])/.test(p || "") && !/[\\\u0000-\u001f\u007f]/.test(p); }
+  function shared() {
+    try { return Number(localStorage.getItem(KEY)) || 0; } catch (e) { return 0; }
+  }
+  function share(v) {
+    try { localStorage.setItem(KEY, String(v)); } catch (e) { /* private mode */ }
+  }
+  function signedIn(b) {
+    var end = Date.now() + Number(b.getAttribute("data-session-left"));
+    var next = b.getAttribute("data-session-next") || "";
+    var timer = null, asking = false, gone = false;
+    share(end);
+    function arm() {
+      clearTimeout(timer);
+      // One second after the end, so the console sees it ended too.
+      var d = end - Date.now() + 1000;
+      timer = setTimeout(due, Math.max(0, Math.min(d, MAX)));
+    }
+    function due() {
+      if (gone) return;
+      if (Date.now() < end) { arm(); return; }
+      ask();
+    }
+    function ended() {
+      gone = true;
+      clearTimeout(timer);
+      // Take the data off the screen at once, then sign in again.
+      document.querySelectorAll("body > *").forEach(function (el) { el.remove(); });
+      location.replace("/login" + (local(next) ? "?next=" + encodeURIComponent(next) : ""));
+    }
+    function ask() {
+      if (asking || gone) return;
+      asking = true;
+      fetch("/session/left", { credentials: "same-origin", cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          asking = false;
+          if (j && typeof j.left === "number") {
+            if (j.left <= 0) { ended(); return; }
+            end = Date.now() + j.left;
+            share(end);
+          } else {
+            end = Date.now() + 60000; // the console did not answer: again in a minute
+          }
+          arm();
+        })
+        .catch(function () { asking = false; end = Date.now() + 60000; arm(); });
+    }
+    window.addEventListener("storage", function (e) {
+      if (e.key !== KEY || gone) return;
+      var v = Number(e.newValue) || 0;
+      if (v > Date.now()) { end = v; arm(); } else { ask(); } // signed out in another tab
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState !== "visible") return;
+      var v = shared();
+      if (v > end) end = v;
+      due();
+    });
+    // A page shown again from the back/forward cache may belong to a
+    // session that has ended since.
+    window.addEventListener("pageshow", function (e) { if (e.persisted) ask(); });
+    arm();
+  }
+  // The sign-in page: it tells the other tabs that the session may have
+  // ended (after a sign-out they ask and leave at once; a session still
+  // valid answers with its end). When another tab signs in, it goes on to
+  // the page this one was showing.
+  function signIn(form) {
+    share(0);
+    window.addEventListener("storage", function (e) {
+      if (e.key !== KEY || (Number(e.newValue) || 0) <= Date.now()) return;
+      var n = form.querySelector("input[name=next]");
+      location.replace(n && local(n.value) ? n.value : "/");
+    });
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    var b = document.body;
+    if (b && Number(b.getAttribute("data-session-left")) > 0) { signedIn(b); return; }
+    var f = document.querySelector("form[data-login]");
+    if (f) signIn(f);
+  });
+})();

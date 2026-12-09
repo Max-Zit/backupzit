@@ -31,6 +31,7 @@
   "independent: never backed up": "nezavisan: nikad se ne bekapuje",
   "left out by an entry in Exclude disks": "izostavljen stavkom u polju Izuzmi diskove",
   "not backed up (independent):": "nije bekapovano (nezavisni):",
+  "needed to download": "potrebno za preuzimanje",
   "%v unreadable": "%v nečitljivo",
   "The disk could not read %v of this disk when it was backed up (bad sectors). Those places are stored as zeros, so files there are damaged in this backup. Check the disk; an older backup may still hold those files intact.": "Disk pri bekapu nije mogao da pročita %v ovog diska (loši sektori). Ta mesta su sačuvana kao nule, pa su fajlovi na njima u ovom bekapu oštećeni. Proverite disk; stariji bekap možda još sadrži te fajlove neoštećene.",
   "Disk %v of this backup has %v the disk could not read when it was backed up (bad sectors): those places are restored as zeros, files there may be damaged.": "Disk %v ovog bekapa ima %v koje disk nije mogao da pročita pri bekapu (loši sektori): ta mesta se vraćaju kao nule, fajlovi na njima mogu biti oštećeni.",

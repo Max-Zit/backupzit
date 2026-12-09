@@ -335,7 +335,7 @@ func TestWebUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/login" {
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/login?next=%2Fjobs" {
 		t.Fatalf("unauthenticated: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 	}
 

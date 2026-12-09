@@ -244,6 +244,10 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 		redirectErr(w, r, vmBack(p), errAgentConfig)
 		return
 	}
+	if err := s.confirmDownload(r); err != nil {
+		redirectErr(w, r, vmBack(p), err)
+		return
+	}
 	c, err := s.vmDisk(r.Context(), p.run, p.vmid, p.disk)
 	if err != nil {
 		redirectErr(w, r, vmBack(p), err)

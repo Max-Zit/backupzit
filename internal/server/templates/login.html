@@ -2,13 +2,14 @@
 <div class="login panel">
   <div class="brand">{{template "logo"}}<span>Backup<b>Zit</b></span></div>
   <p class="sub">{{T "Sign in to the backup console"}}</p>
-  <form method="post" action="/login" class="stack">
+  <form method="post" action="/login" class="stack" data-login>
+    {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
     <label>{{T "Username"}} <input name="username" autocomplete="username" required autofocus></label>
     <label>{{T "Password"}} <input name="password" type="password" autocomplete="current-password" required></label>
     <button>{{T "Sign in"}}</button>
   </form>
   {{if .SSO}}<div class="sso-or"><span>{{T "or"}}</span></div>
-  <a class="btn secondary sso-btn" href="/login/sso">{{template "icon" "lock"}} {{T "Sign in with"}} {{.SSO}}</a>{{end}}
+  <a class="btn secondary sso-btn" href="/login/sso{{with .Next}}?next={{.}}{{end}}">{{template "icon" "lock"}} {{T "Sign in with"}} {{.SSO}}</a>{{end}}
 </div>
 <div class="login-langs">{{template "langswitch"}}{{template "themeswitch"}}</div>
 <p class="login-foot">{{template "icon" "lock"}} {{T "Self-hosted · data stays on your network"}}</p>
