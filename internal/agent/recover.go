@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/repo"
 )
@@ -31,6 +32,21 @@ import (
 // still found, under recovered-<id> names (a variable for tests).
 var recoverNoteEvery = 3 * time.Minute
 
+// recoverNoteEveryImmutable is recoverNoteEvery on immutable storage
+// (Object Lock days, hardened repository): every note written there is
+// locked for the lock period, and its removal only adds a delete marker,
+// so a long backup would leave hundreds of them (0.73 review L5). A failed
+// or cancelled backup still writes its newest note at the end.
+const recoverNoteEveryImmutable = 30 * time.Minute
+
+// recoverNoteInterval is how often run writes its recover note.
+func recoverNoteInterval(run api.Run) time.Duration {
+	if backend.ImmutableLocation(run.Repository.URL, run.Repository.S3LockDays) {
+		return max(recoverNoteEvery, recoverNoteEveryImmutable)
+	}
+	return recoverNoteEvery
+}
+
 // runNotes writes the recover notes of one files backup.
 type runNotes struct{ n *repo.RecoverNoter }
 
@@ -43,7 +59,7 @@ func (a *Agent) startRecoverNotes(r *repo.Repository, run api.Run, paths []strin
 		}
 	}
 	sort.Strings(abs)
-	n := repo.NewRecoverNoter(r, repo.RecoverNote{Run: run.ID, Job: run.JobID, Hostname: host, Paths: abs}, recoverNoteEvery,
+	n := repo.NewRecoverNoter(r, repo.RecoverNote{Run: run.ID, Job: run.JobID, Hostname: host, Paths: abs}, recoverNoteInterval(run),
 		func(err error) { a.log.Warn("recover note", "run", run.ID, "err", err) })
 	return &runNotes{n}
 }
