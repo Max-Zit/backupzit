@@ -2,7 +2,7 @@ module github.com/max-zit/backupzit
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	fyne.io/systray v1.12.2
