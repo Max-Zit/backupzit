@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cloudsoda/go-smb2"
@@ -31,6 +32,14 @@ type SMB struct {
 	dirs    dirCache                              // folders made already (Save)
 	handles handleCache                           // open handles of packs read recently (smbread.go)
 	openRO  func(name string) (cachedFile, error) // tests; nil: open on the share
+
+	// closeOnce: Close runs once. A repository closes its backend, and code
+	// that opened the backend itself often closes it again; a second
+	// unmount of the share waits for an answer that never comes, which
+	// hung every console backup after the first one (#156).
+	closeOnce sync.Once
+	closeErr  error
+	closeFn   func() error // tests; nil: unmount, log off, close the connection
 }
 
 // OpenSMB connects and mounts the share named in u.
@@ -258,9 +267,17 @@ func (s *SMB) RemoveDirs(_ context.Context) (err error) {
 	return nil
 }
 
+// Close closes the share and the connection. Later calls do nothing.
 func (s *SMB) Close() error {
-	s.closeHandles()
-	_ = s.share.Umount()
-	_ = s.session.Logoff()
-	return s.conn.Close()
+	s.closeOnce.Do(func() {
+		if s.closeFn != nil {
+			s.closeErr = s.closeFn()
+			return
+		}
+		s.closeHandles()
+		_ = s.share.Umount()
+		_ = s.session.Logoff()
+		s.closeErr = s.conn.Close()
+	})
+	return s.closeErr
 }
