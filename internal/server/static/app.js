@@ -894,3 +894,94 @@ document.addEventListener("DOMContentLoaded", function () {
     if (f) signIn(f);
   });
 })();
+
+// Job forms keep what was entered when the console sends them back with an
+// error (#160), e.g. a missing or wrong two-factor code: right before a
+// <form data-keep-form> is sent, its values go to sessionStorage (this tab
+// only). The next page takes them out again at once; it puts them back
+// only when it shows an error and has the same form. Passwords, codes,
+// secrets and hidden fields are never kept.
+(function () {
+  var KEY = "bz-keep-form";
+  var MAX_AGE = 10 * 60 * 1000;
+  var SKIP_TYPES = ["hidden", "password", "file", "submit", "button", "reset", "image"];
+  var SENSITIVE = /pass|secret|token|key|code|otp|reauth|credential/i;
+  function checkable(i) { return i.type === "checkbox" || i.type === "radio"; }
+  function keepable(i) {
+    if (!i.name || ["INPUT", "SELECT", "TEXTAREA"].indexOf(i.tagName) < 0) return false;
+    if (SKIP_TYPES.indexOf(i.type) >= 0) return false;
+    if (/password|one-time-code/i.test(i.getAttribute("autocomplete") || "")) return false;
+    // A ticked box says nothing secret (e.g. keep_host_keys); a typed value
+    // of a field named like a credential is never kept.
+    return checkable(i) || !SENSITIVE.test(i.name);
+  }
+  // Keys: a box by name, value and disk (the partition boxes of the disk
+  // picker share values); other fields by name and position.
+  function keys(form) {
+    var seen = {}, out = [];
+    Array.prototype.forEach.call(form.elements, function (i) {
+      if (!keepable(i)) return;
+      var k;
+      if (checkable(i)) k = "c\n" + i.name + "\n" + i.value + "\n" + (i.getAttribute("data-disk") || "");
+      else { seen[i.name] = (seen[i.name] || 0) + 1; k = "v\n" + i.name + "\n" + seen[i.name]; }
+      out.push([k, i]);
+    });
+    return out;
+  }
+  function save(form) {
+    var fields = {};
+    keys(form).forEach(function (p) {
+      var i = p[1];
+      if (i.disabled) return; // not sent, so nothing to keep
+      if (checkable(i)) fields[p[0]] = i.checked;
+      else if (i.tagName === "SELECT") fields[p[0]] = Array.prototype.filter.call(i.options, function (o) { return o.selected; }).map(function (o) { return o.value; });
+      else fields[p[0]] = i.value;
+    });
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify({ form: form.getAttribute("data-keep-form"), action: form.getAttribute("action"), at: Date.now(), fields: fields }));
+    } catch (e) { /* private mode or full */ }
+  }
+  function apply(form, fields) {
+    keys(form).forEach(function (p) {
+      if (!Object.prototype.hasOwnProperty.call(fields, p[0])) return;
+      var i = p[1], v = fields[p[0]];
+      if (checkable(i)) i.checked = !!v;
+      else if (i.tagName === "SELECT") {
+        var vals = Array.isArray(v) ? v : [];
+        var have = Array.prototype.filter.call(i.options, function (o) { return vals.indexOf(o.value) >= 0; });
+        if (!have.length) return; // the choice is gone: keep the page's
+        Array.prototype.forEach.call(i.options, function (o) { o.selected = have.indexOf(o) >= 0; });
+      } else if (typeof v === "string") i.value = v;
+    });
+  }
+  function fire(el) { if (el) el.dispatchEvent(new Event("change", { bubbles: true })); }
+  function restore(form, fields) {
+    apply(form, fields);
+    // The choices that show, hide or draw other parts of the form (agent,
+    // kind, scope); then the values again for the parts drawn anew (disks,
+    // partitions, VMs), and the rest of the form follows.
+    fire(form.querySelector("#agent_sel"));
+    fire(form.querySelector("#group_scope"));
+    fire(form.querySelector("input[name=kind]:checked"));
+    apply(form, fields);
+    [syncSched, syncJobKind, syncGroupScope, syncDiskChoice, syncM365Modes, syncPVEHostHint].forEach(function (f) { f(); });
+  }
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (e.defaultPrevented || !form.hasAttribute || !form.hasAttribute("data-keep-form")) return;
+    save(form);
+  });
+  document.addEventListener("DOMContentLoaded", function () {
+    var kept = null;
+    try {
+      kept = JSON.parse(sessionStorage.getItem(KEY) || "null");
+      sessionStorage.removeItem(KEY);
+    } catch (e) { return; }
+    if (!kept || !kept.fields || Date.now() - Number(kept.at) > MAX_AGE) return;
+    if (!new URLSearchParams(location.search).has("err") || !document.querySelector(".flash.err")) return;
+    var form = Array.prototype.filter.call(document.querySelectorAll("form[data-keep-form]"), function (f) {
+      return f.getAttribute("data-keep-form") === kept.form && f.getAttribute("action") === kept.action;
+    })[0];
+    if (form) restore(form, kept.fields);
+  });
+})();

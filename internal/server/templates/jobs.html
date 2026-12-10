@@ -44,7 +44,7 @@
 {{if $.Me.Can "jobs"}}<div class="panel">
   <h2>{{T "New backup job"}}</h2>
   {{if and .Data.Agents .Data.Targets}}
-  <form method="post" action="/jobs" class="stack">
+  <form method="post" action="/jobs" class="stack" data-keep-form="job-new">
     <label>{{T "Name"}} <input name="name" required placeholder="{{T "Documents nightly"}}"></label>
     <div class="row">
       <label data-notkind="copy">{{T "Agent"}}

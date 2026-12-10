@@ -3,7 +3,7 @@
 <p class="muted"><a href="/job-groups/{{.ID}}">← {{.Name}}</a></p>
 <h1>{{T "Edit job"}}</h1>
 <div class="panel">
-  <form method="post" action="/job-groups/{{.ID}}/edit" class="stack">
+  <form method="post" action="/job-groups/{{.ID}}/edit" class="stack" data-keep-form="jobgroup-edit">
     <label>{{T "Name"}} <input name="name" required value="{{.Name}}"></label>
     {{if eq .Kind "vm"}}<input type="hidden" name="scope" value="hvcluster">
     <p>{{T "Hyper-V cluster"}}: <b>{{.Options.HVCluster}}</b> <small class="muted">{{T "all its nodes; nodes added to the cluster later join automatically"}}</small></p>

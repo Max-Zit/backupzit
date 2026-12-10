@@ -3,7 +3,7 @@
 <p class="muted"><a href="/jobs/{{.ID}}">← {{.Name}}</a></p>
 <h1>{{T "Edit job"}}</h1>
 <div class="panel">
-  <form method="post" action="/jobs/{{.ID}}/edit" class="stack">
+  <form method="post" action="/jobs/{{.ID}}/edit" class="stack" data-keep-form="job-edit">
     <label>{{T "Name"}} <input name="name" required value="{{.Name}}"></label>
     {{if eq .Kind "files"}}
     <label>{{T "Folders and files to back up"}} <small>{{T "one path per line"}}</small><textarea name="paths" required>{{join .Paths "\n"}}</textarea></label>
