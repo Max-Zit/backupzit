@@ -76,6 +76,8 @@ Then open `https://<address>:8443`, sign in as `admin`, add storage, enroll an a
 | **NAS shares** | SMB or NFS share read by any agent, nothing installed on the NAS | into a folder or back onto the share |
 | **Microsoft 365** | Exchange Online mail (.eml), calendars (.ics), contacts (.vcf), OneDrive and SharePoint through Microsoft Graph, read-only permissions | browse and download, or restore into a folder |
 
+VMs of all three hypervisors can also be restored on another one: a Hyper-V, Proxmox VE or VMware VM becomes a new VM on any of the other two, with its CPUs, memory, firmware (BIOS/UEFI, Secure Boot), disks and network adapters converted and disk controllers the guest has drivers for.
+
 Single files and folders are restored straight from the disks of VM backups of all three hypervisors, without restoring the VM: NTFS, ext2/3/4, XFS and btrfs (subvolumes and snapshots as folders, zstd/LZO/zlib compression), also inside LVM.
 
 **Storage:** SFTP, S3-compatible storage (AWS, Wasabi, Backblaze B2, MinIO, Google Cloud Storage) with a settable number of uploads at once, SMB shares, Azure Blob Storage, rotating USB disks, local disks, and the **BackupZit hardened repository** (a write-once Linux server). Backup copy jobs keep a second copy elsewhere (3-2-1), can be run by another agent than the source job's (for example the one on the BackupZit server, so a copy between two disks of the server stays there) and show their progress, speed and time left while they run. *VM backups* on a storage target lists every VM with restore points there, marks VMs that no job backs up any more (also on the dashboard), and deletes their restore points: those that hold only one VM, and those of a deleted job with all their VMs. *Backups* does the same for file, disk image, Linux system, database, NAS and Microsoft 365 backups, by computer and job (database backups of an existing job stay for its retention, so the log chain stays restorable). *Find backups* adds backups that are already on a storage target (for example after a reinstall of the console), so they can be restored. A target can be marked *reachable by agents only* (for example a NAS at a site the console cannot reach): the console then never connects to it, its connection test runs on an agent, and the files of its backups are browsed in the console through an agent that uses it (agents 0.61 and newer).
@@ -86,7 +88,7 @@ Single files and folders are restored straight from the disks of VM backups of a
 - Detection of backups that look like ransomware or mass deletion; retention pauses automatically.
 - Automatic restore tests, and a check (monthly by default) that reads and verifies all stored data. Proxmox VMs can also be booted from the backup, isolated from the network, with checks inside them (a service, a file, a port or a command of your own), also for the oldest backup kept; backups that pass are marked *verified*.
 - Deleting backups, creating users, setting another user's password, turning on two-factor sign-in and downloading files from whole-machine backups ask for your password (or two-factor code), so a stolen browser session is not enough. A page left open goes to the sign-in page when its session ends.
-- Optional four-eyes approval for destructive changes.
+- Optional four-eyes approval for destructive changes (also for switching off or moving a Proxmox replica).
 - Tamper-evident audit log.
 
 **Management:**
