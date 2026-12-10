@@ -1438,6 +1438,7 @@
   "Backs up another share from now on: %s": "Od teď zálohuje jinou sdílenou složku: %s",
   "System databases are no longer backed up": "Systémové databáze se už nezálohují",
   "No replicas are kept from now on": "Od teď se nevedou žádné repliky",
+  "Replicas are kept on another node or storage from now on": "Od teď se repliky vedou na jiném uzlu nebo úložišti",
   "Choose an installed agent that is online as the proxy agent.": "Jako agenta proxy zvolte nainstalovaného agenta, který je online.",
   "S3 compatible (AWS, Wasabi, Backblaze B2, MinIO, …)": "Kompatibilní s S3 (AWS, Wasabi, Backblaze B2, MinIO, …)",
   "SAML 2.0": "SAML 2.0",

@@ -75,7 +75,11 @@ func TestWeakens(t *testing.T) {
 		// 0.73: a Proxmox replica switched off.
 		{"replica off", JobVM, protectSet{Paths: []string{"*"}, Replica: &replicaTarget{Agent: 4}}, protectSet{Paths: []string{"*"}}, "replica"},
 		{"replica on", JobVM, protectSet{Paths: []string{"*"}}, protectSet{Paths: []string{"*"}, Replica: &replicaTarget{Agent: 4}}, ""},
-		{"replica to another node", JobVM, protectSet{Replica: &replicaTarget{Agent: 4}}, protectSet{Replica: &replicaTarget{Agent: 5, Storage: "fast"}}, ""},
+		// 0.73 second review R73-5: another node or storage leaves the kept
+		// replica behind.
+		{"replica to another node", JobVM, protectSet{Replica: &replicaTarget{Agent: 4}}, protectSet{Replica: &replicaTarget{Agent: 5, Storage: "fast"}}, "replica"},
+		{"replica to another storage", JobVM, protectSet{Replica: &replicaTarget{Agent: 4, Storage: "local-zfs"}}, protectSet{Replica: &replicaTarget{Agent: 4, Storage: "fast"}}, "replica"},
+		{"replica unchanged", JobVM, protectSet{Replica: &replicaTarget{Agent: 4, Storage: "fast"}}, protectSet{Replica: &replicaTarget{Agent: 4, Storage: "fast"}}, ""},
 	} {
 		held, _ := weakens(c.kind, c.old, c.cur)
 		if got := strings.Join(held, ","); got != c.want {
@@ -224,5 +228,33 @@ func TestHoldWeakenedReplicaOff(t *testing.T) {
 	moved.Options.ReplicaAgentID = 5
 	if err := applyHeld(&moved, got); err != errJobChangedMeanwhile {
 		t.Errorf("stale request: %v", err)
+	}
+}
+
+// 0.73 second review R73-5: a replica moved to another node or storage
+// waits for the second user too (the replica kept so far is no longer
+// updated); the approval moves it.
+func TestHoldWeakenedReplicaMoved(t *testing.T) {
+	old := Job{Kind: JobVM, Name: "pve", Paths: []string{"*"}, Options: JobOptions{ReplicaAgentID: 4, ReplicaStorage: "local-zfs"}}
+	cur := old
+	cur.Options.ReplicaAgentID, cur.Options.ReplicaStorage = 5, "fast"
+	c, ok := holdWeakened(old, &cur)
+	if !ok || strings.Join(c.Held, ",") != "replica" || len(c.Reasons) != 1 || c.Reasons[0].Format != "Replicas are kept on another node or storage from now on" {
+		t.Fatalf("held %v %v %+v", c.Held, ok, c.Reasons)
+	}
+	if o := cur.Options; o.ReplicaAgentID != 4 || o.ReplicaStorage != "local-zfs" {
+		t.Errorf("saved now: %+v", o)
+	}
+	b, _ := json.Marshal(c)
+	var got jobChange
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	saved := cur
+	if err := applyHeld(&saved, got); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Options.ReplicaAgentID != 5 || saved.Options.ReplicaStorage != "fast" {
+		t.Errorf("approved: %+v", saved.Options)
 	}
 }

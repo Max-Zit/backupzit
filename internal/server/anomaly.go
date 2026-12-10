@@ -167,7 +167,7 @@ func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ 
 // different VMs).
 func (s *Store) recentStats(ctx context.Context, jobID, except int64, kind, part string) ([]repo.SnapshotStats, error) {
 	rows, err := s.db.Query(ctx, `SELECT stats FROM runs WHERE job_id=$1 AND id<>$2 AND kind=$3 AND part=$4
-		AND status IN ('success','warning') AND stats IS NOT NULL AND anomaly='' ORDER BY finished_at DESC LIMIT 10`, jobID, except, kind, part)
+		AND status IN ('success','warning') AND trigger<>'recovered' AND stats IS NOT NULL AND anomaly='' ORDER BY finished_at DESC LIMIT 10`, jobID, except, kind, part)
 	if err != nil {
 		return nil, err
 	}

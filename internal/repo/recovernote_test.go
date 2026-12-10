@@ -70,7 +70,9 @@ func TestRecoverNotesNameRoots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r1 := rootOf(res, ir2.t1); r1 == nil || r1.Path != "" || r1.Run != 44 {
+	// Nor the run (0.73 second review R73-1): a walk whose names disagree
+	// with the note proves nothing.
+	if r1 := rootOf(res, ir2.t1); r1 == nil || r1.Path != "" || r1.Run != 0 {
 		t.Errorf("T1 with a disagreeing note %+v", r1)
 	}
 }
@@ -321,5 +323,133 @@ func TestPruneDryRunKeepsNotes(t *testing.T) {
 	}
 	if len(notes(t, r)) != 2 {
 		t.Error("a dry run removed a note")
+	}
+}
+
+// sharedRoots is a repository without snapshots holding the remains of
+// interrupted runs whose folders share trees (the same content).
+type sharedRoots struct {
+	be                *memBackend
+	empty, shared     ID // an empty folder, a folder with one file
+	ya, zb            ID // folders only in A, only in B
+	ra, rb, rd, rboth ID
+}
+
+func buildSharedRoots(t *testing.T) *sharedRoots {
+	t.Helper()
+	ctx := context.Background()
+	s := &sharedRoots{be: newMemBackend()}
+	r := newTestRepo(t, s.be, 4<<20, Password("pw"))
+	defer r.Close()
+	tree := func(nodes ...Node) ID {
+		tr := &Tree{Nodes: nodes}
+		tr.Sort()
+		id, err := r.SaveTree(ctx, tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	file := func(name string, seed uint64) Node {
+		b := randData(seed, 500)
+		id, _, err := r.SaveBlob(ctx, DataBlob, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Node{Name: name, Type: NodeFile, Mode: 0o644, Size: uint64(len(b)), Content: []ID{id}}
+	}
+	dir := func(name string, sub ID) Node {
+		return Node{Name: name, Type: NodeDir, Mode: 0o20000000755, Subtree: &sub}
+	}
+	s.empty = tree()
+	s.shared = tree(file("same.txt", 1))
+	s.ya = tree(file("a.txt", 2))
+	s.zb = tree(file("b.txt", 3))
+	// Run A's root and run B's root both hold an empty "x" and the same
+	// "q"; a dismissed run's root holds the empty "x" and the same content
+	// as "w"; another root holds it as "p".
+	s.ra = tree(dir("x", s.empty), dir("q", s.shared), dir("y", s.ya), file("ra", 4))
+	s.rb = tree(dir("x", s.empty), dir("q", s.shared), dir("z", s.zb), file("rb", 5))
+	s.rd = tree(dir("x", s.empty), dir("w", s.shared), file("rd", 6))
+	s.rboth = tree(dir("p", s.shared), file("rp", 7))
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// Folders with the same content share a tree (all empty folders do): a
+// noted folder whose tree lies in several roots by its path attributes
+// none of them, an empty one says nothing, and a root a note names itself
+// stays with that note's run (0.73 second review R73-1).
+func TestRecoverNotesSharedTrees(t *testing.T) {
+	ctx := context.Background()
+	s := buildSharedRoots(t)
+	attributed := func(r *Repository) map[ID]int64 {
+		t.Helper()
+		res, err := r.RecoverPartial(ctx, RecoverOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := map[ID]int64{}
+		for _, root := range res.Roots {
+			m[root.Tree] = root.Run
+		}
+		return m
+	}
+
+	// Only shared folders noted: the empty "x" and the "q" that lies in
+	// both A's and B's root by the same name.
+	r := openTest(t, s.be)
+	writeNote(t, r, 1, time.Time{}, NotedFolder{Comps: []string{"C", "A", "x"}, Tree: s.empty}, NotedFolder{Comps: []string{"C", "A", "q"}, Tree: s.shared})
+	writeNote(t, r, 2, time.Time{}, NotedFolder{Comps: []string{"C", "B", "x"}, Tree: s.empty}, NotedFolder{Comps: []string{"C", "B", "q"}, Tree: s.shared})
+	got := attributed(r)
+	for _, id := range []ID{s.ra, s.rb, s.rd, s.rboth} {
+		if run, ok := got[id]; !ok || run != 0 {
+			t.Errorf("root %s: run %d (found %v), want none", id.Short(), run, ok)
+		}
+	}
+	for _, run := range []int64{1, 2} {
+		if res, err := r.RecoverPartial(ctx, RecoverOptions{Run: run}); err != nil || len(res.Roots) != 0 {
+			t.Errorf("run %d takes %+v (%v), want nothing", run, res.Roots, err)
+		}
+	}
+
+	// A folder only in one root attributes it; the dismissed run's root
+	// (no note of its own) is not taken through the empty "x".
+	s = buildSharedRoots(t)
+	r = openTest(t, s.be)
+	writeNote(t, r, 1, time.Time{}, NotedFolder{Comps: []string{"C", "A", "x"}, Tree: s.empty}, NotedFolder{Comps: []string{"C", "A", "y"}, Tree: s.ya})
+	writeNote(t, r, 2, time.Time{}, NotedFolder{Comps: []string{"C", "B", "x"}, Tree: s.empty}, NotedFolder{Comps: []string{"C", "B", "z"}, Tree: s.zb})
+	res, err := r.RecoverPartial(ctx, RecoverOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := rootOf(res, s.ra); a == nil || a.Run != 1 || a.Path != `C:\A` {
+		t.Errorf("A's root %+v", a)
+	}
+	if b := rootOf(res, s.rb); b == nil || b.Run != 2 || b.Path != `C:\B` {
+		t.Errorf("B's root %+v", b)
+	}
+	if d := rootOf(res, s.rd); d == nil || d.Run != 0 {
+		t.Errorf("the dismissed run's root %+v", d)
+	}
+
+	// A shared folder that leads to one root only by its path ("w" lies
+	// only in rd) attributes it; a root another run's note names itself is
+	// not taken by a walk ("p" leads to rboth, which run 5 names).
+	s = buildSharedRoots(t)
+	r = openTest(t, s.be)
+	writeNote(t, r, 5, time.Time{}, NotedFolder{Comps: []string{"D"}, Tree: s.rboth})
+	writeNote(t, r, 6, time.Time{}, NotedFolder{Comps: []string{"E", "p"}, Tree: s.shared}, NotedFolder{Comps: []string{"F", "w"}, Tree: s.shared})
+	got = attributed(r)
+	if got[s.rboth] != 5 {
+		t.Errorf("root named by run 5's note went to run %d", got[s.rboth])
+	}
+	if got[s.rd] != 6 {
+		t.Errorf("root reached only by \"w\": run %d, want 6", got[s.rd])
+	}
+	if got[s.ra] != 0 || got[s.rb] != 0 {
+		t.Errorf("A's and B's roots attributed: %d %d", got[s.ra], got[s.rb])
 	}
 }

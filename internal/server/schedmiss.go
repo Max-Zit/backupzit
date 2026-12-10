@@ -56,7 +56,7 @@ func (s *Store) noteScheduleMiss(ctx context.Context, jobID int64, kind string, 
 // job finished, zero if none.
 func (s *Store) lastSuccessAt(ctx context.Context, jobID int64) time.Time {
 	var t *time.Time
-	_ = s.db.QueryRow(ctx, `SELECT max(finished_at) FROM runs WHERE job_id=$1 AND status IN ('success','warning')`, jobID).Scan(&t)
+	_ = s.db.QueryRow(ctx, `SELECT max(finished_at) FROM runs WHERE job_id=$1 AND status IN ('success','warning') AND trigger<>'recovered'`, jobID).Scan(&t)
 	if t == nil {
 		return time.Time{}
 	}

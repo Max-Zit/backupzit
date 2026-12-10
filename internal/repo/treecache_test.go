@@ -3,9 +3,11 @@ package repo
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"maps"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -261,5 +263,96 @@ func TestTreeRun(t *testing.T) {
 	}
 	if _, ok := treeRun(nil, id(1), Location{}); ok {
 		t.Error("found in an empty pack")
+	}
+}
+
+// runFailStore fails (or cuts short) every read that spans more than one
+// tree blob, and serves single blobs.
+type runFailStore struct {
+	*objectStore
+	short bool
+	mu    sync.Mutex
+	trees map[string][]PackedBlob
+	runs  int
+}
+
+func (s *runFailStore) LoadRange(ctx context.Context, name string, off int64, n int) ([]byte, error) {
+	s.mu.Lock()
+	inside := 0
+	for _, b := range s.trees[name] {
+		if int64(b.Offset) >= off && int64(b.Offset)+int64(b.Length) <= off+int64(n) {
+			inside++
+		}
+	}
+	if inside > 1 {
+		s.runs++
+	}
+	s.mu.Unlock()
+	if inside <= 1 {
+		return s.objectStore.LoadRange(ctx, name, off, n)
+	}
+	if !s.short {
+		return nil, errors.New("range not satisfiable")
+	}
+	b, err := s.objectStore.LoadRange(ctx, name, off, n)
+	if err != nil {
+		return nil, err
+	}
+	return b[:len(b)/2], nil
+}
+
+// A run of tree blobs that cannot be read (an error on the larger range,
+// a short read) does not fail the walk: the reader of the run and those
+// that waited for it read their blobs alone.
+func TestTreeRunFailureFallsBackToSingleBlobs(t *testing.T) {
+	for _, short := range []bool{false, true} {
+		t.Run(fmt.Sprint("short=", short), func(t *testing.T) {
+			local, err := backend.OpenLocal(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := newTestRepo(t, local, 16<<20)
+			sn, _ := buildTreePack(t, w, 30)
+			ctx := context.Background()
+			want, err := blobsOfOneByOne(ctx, w, []*Snapshot{sn})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = w.Close()
+
+			l, err := backend.OpenLocal(local.Location())
+			if err != nil {
+				t.Fatal(err)
+			}
+			be := &runFailStore{objectStore: &objectStore{Backend: l}, short: short}
+			r, err := Open(ctx, be)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			trees := map[string][]PackedBlob{}
+			r.idx.mu.RLock()
+			for pack, pt := range r.idx.trees {
+				trees[packName(pack)] = pt
+			}
+			r.idx.mu.RUnlock()
+			be.mu.Lock()
+			be.trees = trees
+			be.mu.Unlock()
+
+			got, err := r.BlobsOf(ctx, []*Snapshot{sn})
+			if err != nil {
+				t.Fatalf("walk failed with the run reads failing: %v", err)
+			}
+			if !maps.Equal(got, want) {
+				t.Fatalf("BlobsOf found %d blobs, want %d", len(got), len(want))
+			}
+			be.mu.Lock()
+			runs := be.runs
+			be.mu.Unlock()
+			if runs == 0 {
+				t.Fatal("no run of tree blobs was read: the test does not test the fallback")
+			}
+		})
 	}
 }

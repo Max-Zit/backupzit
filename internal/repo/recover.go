@@ -41,8 +41,9 @@ type RecoverOptions struct {
 	// Incomplete how many incomplete files (default 20).
 	Names, Incomplete int
 	// Run keeps only the folders the recover notes attribute to this run
-	// of the console; when the notes attribute none to it, the folders no
-	// note attributes to any run (backups without notes) are kept.
+	// of the console; when the notes attribute none to it, none are kept
+	// (never the folders no note names: they may be another job's). 0 (the
+	// command line) keeps all folders.
 	Run int64
 }
 
@@ -494,6 +495,11 @@ func (res *RecoverResult) RunNote(run int64) *RecoverNote {
 // maxNoteWalk bounds the folders walked up from a noted folder to its root.
 const maxNoteWalk = 256
 
+// maxNoteParents bounds the folders followed at one level of that walk;
+// more mean the noted folder's tree lies in many folders by the same path
+// (the walk then attributes nothing).
+const maxNoteParents = 64
+
 // attributeRoots gives the roots of res their real paths and runs from the
 // recover notes. A noted folder is a root itself, or lies below one: the
 // parent folders of a noted folder finished after the last note was
@@ -506,76 +512,108 @@ func (r *Repository) attributeRoots(ctx context.Context, res *RecoverResult, inf
 	for i := range res.Roots {
 		rootIdx[res.Roots[i].Tree] = i
 	}
-	// One parent per folder, one that no snapshot reaches when there is one
-	// (an unchanged folder is in the last backup and in the interrupted one).
-	parent := make(map[ID]ID, len(infos))
+	// Every parent of a folder that no snapshot reaches (an unchanged folder
+	// is in the last backup and in the interrupted one): folders with the
+	// same content share one tree (all empty folders do), so a tree can lie
+	// in several folders, also of other runs.
+	parents := make(map[ID][]ID, len(infos))
 	for id, ti := range infos {
+		if reached[id] {
+			continue
+		}
 		for _, s := range ti.subs {
-			if p, ok := parent[s]; !ok || (reached[p] && !reached[id]) {
-				parent[s] = id
+			if ps := parents[s]; len(ps) == 0 || ps[len(ps)-1] != id {
+				parents[s] = append(ps, id)
 			}
 		}
 	}
 	trees := map[ID]*Tree{}
-	childName := func(p, child ID) string {
+	hasChild := func(p, child ID, name string) bool {
 		t, ok := trees[p]
 		if !ok {
 			t, _ = r.LoadTree(ctx, p)
 			trees[p] = t
 		}
 		if t == nil {
-			return ""
+			return false
 		}
 		for _, n := range t.Nodes {
-			if n.Type == NodeDir && n.Subtree != nil && *n.Subtree == child {
-				return n.Name
+			if n.Type == NodeDir && n.Subtree != nil && *n.Subtree == child && n.Name == name {
+				return true
 			}
 		}
-		return ""
+		return false
 	}
-	// Newest notes first: their paths win.
+	attribute := func(root *RecoveredRoot, note *RecoverNote, comps []string) {
+		root.Run = note.Run
+		if len(comps) == 0 {
+			root.Comps, root.Top = []string{}, true
+			root.Path = strings.Join(note.Paths, ", ")
+			return
+		}
+		root.Comps = slices.Clone(comps)
+		root.Path = DisplayPath(comps)
+	}
+	// Roots a note names themselves first (newest notes first: theirs win);
+	// a root one run's note names is never given to another run by a walk.
 	for i := len(res.notes) - 1; i >= 0; i-- {
 		note := res.notes[i]
 		for _, f := range note.Folders {
-			cur := f.Tree
-			var names []string // from the noted folder up
-			for range maxNoteWalk {
-				if k, ok := rootIdx[cur]; ok {
-					root := &res.Roots[k]
-					if root.Run == 0 {
-						root.Run = note.Run
-					}
-					if root.Comps == nil && len(f.Comps) >= len(names) {
-						comps := f.Comps[:len(f.Comps)-len(names)]
-						ok := true
-						for j, n := range names {
-							if f.Comps[len(f.Comps)-1-j] != n {
-								ok = false // the note and the listings disagree
-								break
-							}
+			if k, ok := rootIdx[f.Tree]; ok && res.Roots[k].Run == 0 && res.Roots[k].Comps == nil {
+				attribute(&res.Roots[k], note, f.Comps)
+			}
+		}
+	}
+	// Then the roots above a noted folder: walking up, each folder must
+	// hold the one below under the name the note's path gives it, and the
+	// root reached is attributed only when it is the only one (a tree that
+	// lies in several folders by the same path, as an empty folder, could
+	// belong to another run's root). An empty noted folder says nothing
+	// about where it lies.
+	for i := len(res.notes) - 1; i >= 0; i-- {
+		note := res.notes[i]
+		for _, f := range note.Folders {
+			if ti := infos[f.Tree]; ti == nil || (len(ti.subs) == 0 && ti.files == 0 && ti.incomplete == 0) {
+				continue
+			}
+			if _, ok := rootIdx[f.Tree]; ok {
+				continue // done above
+			}
+			found, depth := -1, 0
+			ambiguous := false
+			level := []ID{f.Tree}
+			for j := 0; j < len(f.Comps) && j < maxNoteWalk && len(level) > 0 && !ambiguous; j++ {
+				name := f.Comps[len(f.Comps)-1-j]
+				var next []ID
+				seen := map[ID]bool{}
+				for _, cur := range level {
+					for _, p := range parents[cur] {
+						if seen[p] || !hasChild(p, cur, name) {
+							continue
 						}
-						switch {
-						case !ok:
-						case len(comps) == 0:
-							root.Comps, root.Top = []string{}, true
-							root.Path = strings.Join(note.Paths, ", ")
-						default:
-							root.Comps = slices.Clone(comps)
-							root.Path = DisplayPath(comps)
-						}
+						seen[p] = true
+						next = append(next, p)
 					}
+				}
+				if len(next) > maxNoteParents {
+					ambiguous = true
 					break
 				}
-				p, ok := parent[cur]
-				if !ok || reached[p] {
-					break
+				for _, p := range next {
+					if k, ok := rootIdx[p]; ok {
+						if found >= 0 && found != k {
+							ambiguous = true
+						}
+						found, depth = k, j+1
+					}
 				}
-				name := childName(p, cur)
-				if name == "" {
-					break
-				}
-				names = append(names, name)
-				cur = p
+				level = next
+			}
+			if ambiguous || found < 0 {
+				continue
+			}
+			if root := &res.Roots[found]; root.Run == 0 && root.Comps == nil {
+				attribute(root, note, f.Comps[:len(f.Comps)-depth])
 			}
 		}
 	}

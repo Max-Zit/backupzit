@@ -1438,6 +1438,7 @@
   "Backs up another share from now on: %s": "Отныне резервирует другую общую папку: %s",
   "System databases are no longer backed up": "Системные базы данных больше не резервируются",
   "No replicas are kept from now on": "С этого момента реплики не поддерживаются",
+  "Replicas are kept on another node or storage from now on": "С этого момента реплики поддерживаются на другом узле или хранилище",
   "Choose an installed agent that is online as the proxy agent.": "Выберите агентом-прокси установленный агент, который в сети.",
   "S3 compatible (AWS, Wasabi, Backblaze B2, MinIO, …)": "Совместимое с S3 (AWS, Wasabi, Backblaze B2, MinIO, …)",
   "SAML 2.0": "SAML 2.0",

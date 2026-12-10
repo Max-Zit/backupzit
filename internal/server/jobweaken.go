@@ -25,7 +25,8 @@ import (
 // window added or narrowed, a chain moved behind a job that does not start
 // by itself, Microsoft 365 data kinds, sites or accounts left out, another
 // NAS share, and SQL Server system databases left out. Since 0.73 also a
-// Proxmox replica switched off. Only the weakened
+// Proxmox replica switched off, since 0.74 also moved to another node or
+// storage. Only the weakened
 // settings wait; the rest of the edit is saved at once. The request names
 // what changes, holds no secrets (of the job options only the disks left
 // out), and is refused when the job was changed again meanwhile, so an
@@ -386,9 +387,15 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 		held = append(held, "sql_system")
 		reasons = append(reasons, weakenReason{Format: "System databases are no longer backed up"})
 	}
-	if old.Replica != nil && cur.Replica == nil {
+	switch {
+	case old.Replica != nil && cur.Replica == nil:
 		held = append(held, "replica")
 		reasons = append(reasons, weakenReason{Format: "No replicas are kept from now on"})
+	case old.Replica != nil && !sameReplica(old.Replica, cur.Replica):
+		// Another node or storage: the replica that was kept is no longer
+		// updated (0.73 second review R73-5).
+		held = append(held, "replica")
+		reasons = append(reasons, weakenReason{Format: "Replicas are kept on another node or storage from now on"})
 	}
 	switch {
 	case allSources(kind, cur.Paths):

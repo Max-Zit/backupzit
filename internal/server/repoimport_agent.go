@@ -187,10 +187,13 @@ func (s *Server) scanFromRun(ctx context.Context, t Target, run Run) (scanResult
 }
 
 // enrolledScanAgent: the backups an agent's search found in the folder of
-// the enrolled agent a can be added to a. A local or USB disk is that of
-// the computer whose agent searched it: only that agent's own folder.
+// the enrolled agent a can be added to a: only from a search by a itself.
+// The backups the search reports become a's restore points, so another
+// agent (a local or USB disk is that of the computer whose agent searched
+// it; network storage reachable by agents only is searched by any agent of
+// the site) cannot add backups to a (0.73 second review R73-3).
 func enrolledScanAgent(t Target, run Run, a Agent) bool {
-	return !localTarget(t) || run.AgentID == a.ID
+	return !agentSearched(t) || run.AgentID == a.ID
 }
 
 // handleTargetScanStart serves POST /targets/{id}/scan (local and USB

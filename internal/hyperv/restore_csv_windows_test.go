@@ -64,6 +64,11 @@ func TestCSVRecreateCheck(t *testing.T) {
 				if !strings.Contains(script, "Get-ClusterNode -ErrorAction Stop") || !strings.Contains(script, "Get-VM -ComputerName $n.Name") || !strings.Contains(script, psq(cfg.ID)) {
 					t.Errorf("unexpected PowerShell call: %s", script)
 				}
+				// 0.73 second review R73-4: a paused node still runs VMs, so
+				// it is asked like one that is up; only others are DOWN.
+				if !strings.Contains(script, `if (@('Up', 'Paused') -notcontains "$($n.State)") { 'DOWN '`) {
+					t.Errorf("paused nodes are not asked: %s", script)
+				}
 				return []byte(c.out), c.psErr
 			}
 			notes, err := csvRecreateCheck(context.Background(), cfg, vmDir)

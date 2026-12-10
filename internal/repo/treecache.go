@@ -180,15 +180,19 @@ func (r *Repository) loadTreeBlob(ctx context.Context, id ID) ([]byte, error) {
 		if b, ok := r.cachedTree(id); ok {
 			return b, nil
 		}
-		// The run failed: the same answer, unless only the reader's own
-		// context ended; or the tree left the cache already: read it alone.
-		if f.err != nil && !errors.Is(f.err, context.Canceled) && !errors.Is(f.err, context.DeadlineExceeded) {
-			return nil, f.err
-		}
+		// The run failed (or only the leader's context ended), or the tree
+		// left the cache already: read it alone. A failed read of the run
+		// (an error on the larger range, a short read) does not fail every
+		// reader of the run.
 		return r.readBlobAt(ctx, h, loc)
 	}
 	b, err := r.readTreeRun(ctx, id, loc, run)
 	r.trees.land(k, f, err)
+	if err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		// The run could not be read: the leader's own blob alone, as
+		// without the cache.
+		return r.readBlobAt(ctx, h, loc)
+	}
 	return b, err
 }
 

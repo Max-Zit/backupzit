@@ -876,10 +876,12 @@ func csvRecreateCheck(ctx context.Context, cfg vmInfo, vmDir string) (notes []st
 			return nil, refuse("its configuration file cannot be checked (" + lastLine(err.Error()) + ")")
 		}
 	}
-	// One line per other node: HAS, NONE, DOWN (not up) or FAIL (no answer).
+	// One line per other node: HAS, NONE, DOWN (neither up nor paused) or
+	// FAIL (no answer). A paused node (drained for maintenance) still runs
+	// VMs that did not move, so it is asked too.
 	// Not Get-VM -Id: its "not found" error is worded in the host's language.
 	out, err := ps(ctx, `foreach ($n in @(Get-ClusterNode -ErrorAction Stop)) { if ($n.Name -eq $env:COMPUTERNAME) { continue }; `+
-		`if ("$($n.State)" -ne 'Up') { 'DOWN ' + $n.Name; continue }; `+
+		`if (@('Up', 'Paused') -notcontains "$($n.State)") { 'DOWN ' + $n.Name; continue }; `+
 		`try { if (@(Get-VM -ComputerName $n.Name -ErrorAction Stop | Where-Object { $_.Id.Guid -eq `+psq(cfg.ID)+` }).Count -gt 0) { 'HAS ' + $n.Name } else { 'NONE ' + $n.Name } } `+
 		`catch { 'FAIL ' + $n.Name + ' ' + ("$($_.Exception.Message)" -replace '\s+', ' ') } }; 'END'`)
 	if err != nil {
