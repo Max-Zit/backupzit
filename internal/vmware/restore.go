@@ -40,6 +40,9 @@ type RestoreResult struct {
 	VMX   string
 	Disks []string
 	Notes []string
+	// Started: the VM was asked to start and did (a failed power-on is
+	// in Notes).
+	Started bool `json:",omitempty"`
 }
 
 var badNameChars = regexp.MustCompile(`[/\\:*?"<>|%\x00-\x1f]`)
@@ -225,6 +228,8 @@ func (c *Client) restoreNew(ctx context.Context, r *repo.Repository, sn *repo.Sn
 	if opts.Start {
 		if err := c.powerOn(ctx, res.MoID); err != nil {
 			res.Notes = append(res.Notes, "the VM could not be started: "+err.Error())
+		} else {
+			res.Started = true
 		}
 	}
 	return res, nil
@@ -419,6 +424,8 @@ func (c *Client) restoreInPlace(ctx context.Context, r *repo.Repository, sn *rep
 	if opts.Start {
 		if err := c.powerOn(ctx, vm.MoID); err != nil {
 			res.Notes = append(res.Notes, "the VM could not be started: "+err.Error())
+		} else {
+			res.Started = true
 		}
 	}
 	return res, nil

@@ -243,7 +243,7 @@ func (a *Agent) vmwareRestore(ctx context.Context, run api.Run, r *repo.Reposito
 		return failed(err)
 	}
 	msg := fmt.Sprintf("VM %q restored on %s", res.Name, run.VMware.Name)
-	if o.Start {
+	if res.Started {
 		msg += " and started"
 	}
 	if len(res.Notes) > 0 {

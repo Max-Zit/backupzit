@@ -481,6 +481,8 @@ func (c *Client) RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.S
 	if o.Start {
 		if err := c.powerOn(ctx, moid); err != nil {
 			res.Notes = append(res.Notes, "the VM could not be started: "+err.Error())
+		} else {
+			res.Started = true
 		}
 	}
 	return res, nil

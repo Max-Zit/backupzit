@@ -82,7 +82,7 @@ func (a *Agent) crossRestore(ctx context.Context, run api.Run, r *repo.Repositor
 		if err != nil {
 			return failed(err)
 		}
-		res, name, where, started, notes = vr, fmt.Sprintf("%q", vr.Name), run.VMware.Name, o.Start, vr.Notes
+		res, name, where, started, notes = vr, fmt.Sprintf("%q", vr.Name), run.VMware.Name, vr.Started, vr.Notes
 	default:
 		return failed(fmt.Errorf("unknown target hypervisor %q", o.Target))
 	}
