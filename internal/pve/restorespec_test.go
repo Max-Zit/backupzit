@@ -139,6 +139,13 @@ func TestRestoreSpec(t *testing.T) {
 			want:  []string{"--net0 e1000e=00:15:5D:01:02:03,bridge=vmbr0", "--net1 e1000e=00:50:56:AA:BB:CC,bridge=vmbr0", "--net2 e1000e,bridge=vmbr0"},
 			notes: []string{"network adapter 3 had no MAC address"}},
 		{name: "Start", images: 1, opts: SpecOptions{Start: true}},
+		{name: "VMware vCPUs without cores per socket fold into one socket", images: 1,
+			spec:  func(s *vmspec.Spec) { s.Sockets, s.Cores = 24, 1 },
+			want:  []string{"--sockets 1 --cores 24"},
+			notes: []string{"24 sockets × 1 cores, more sockets than Proxmox VE allows (16); it gets the same 24 vCPUs as 1 socket(s) × 24 cores"}},
+		{name: "folded vCPUs beyond a socket's cores", images: 1,
+			spec: func(s *vmspec.Spec) { s.Sockets, s.Cores = 300, 1 },
+			want: []string{"--sockets 2 --cores 150"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newSpecEnv(t)
@@ -219,6 +226,7 @@ func TestRestoreSpecRefused(t *testing.T) {
 		{name: "no disks", images: 1, spec: func(s *vmspec.Spec) { s.Disks = nil }, want: "no disks"},
 		{name: "memory too small", images: 1, spec: func(s *vmspec.Spec) { s.MemoryMB = 0 }, want: "not a valid size"},
 		{name: "too many cores", images: 1, spec: func(s *vmspec.Spec) { s.Cores = 100000 }, want: "more than a Proxmox VE VM supports"},
+		{name: "sockets that cannot fold", images: 1, spec: func(s *vmspec.Spec) { s.Sockets, s.Cores = 257, 1 }, want: "more than a Proxmox VE VM supports"},
 		{name: "unknown firmware", images: 1, spec: func(s *vmspec.Spec) { s.Firmware = "coreboot" }, want: "unknown firmware"},
 		{name: "invalid name", images: 1, opts: SpecOptions{Name: "web --delete 1"}, want: "invalid VM name"},
 		{name: "bridge missing", images: 1, opts: SpecOptions{Network: "vmbr9"}, want: `bridge "vmbr9" does not exist`},

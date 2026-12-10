@@ -167,6 +167,18 @@ func specStorage(stores map[string]storage, id, node string) (storage, error) {
 	return stores[ids[0]], nil
 }
 
+// foldSockets lays out vcpus as at most specMaxSockets sockets: one socket
+// with all cores if a socket can have them, else the fewest sockets that
+// divide vcpus evenly.
+func foldSockets(vcpus int) (sockets, cores int, ok bool) {
+	for n := 1; n <= specMaxSockets; n++ {
+		if vcpus%n == 0 && vcpus/n <= specMaxCores {
+			return n, vcpus / n, true
+		}
+	}
+	return 0, 0, false
+}
+
 // RestoreSpec creates a new Proxmox VM from s and writes the disk images of
 // sn into it. It never touches an existing guest.
 func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s vmspec.Spec, o SpecOptions) (*RestoreResult, error) {
@@ -200,6 +212,16 @@ func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s v
 		return nil, fmt.Errorf("invalid bridge name %q", bridge)
 	}
 	sockets, cores := max(s.Sockets, 1), max(s.Cores, 1)
+	cpuNote := ""
+	if sockets > specMaxSockets && cores <= specMaxCores && sockets*cores <= specMaxVCPUs {
+		// VMware VMs without cores per socket have one socket per vCPU:
+		// the same vCPUs as fewer sockets with more cores.
+		if fs, fc, ok := foldSockets(sockets * cores); ok {
+			cpuNote = fmt.Sprintf("the VM had %d sockets × %d cores, more sockets than Proxmox VE allows (%d); it gets the same %d vCPUs as %d socket(s) × %d cores",
+				sockets, cores, specMaxSockets, sockets*cores, fs, fc)
+			sockets, cores = fs, fc
+		}
+	}
 	if sockets > specMaxSockets || cores > specMaxCores || sockets*cores > specMaxVCPUs {
 		return nil, fmt.Errorf("the backup describes %d sockets × %d cores: more than a Proxmox VE VM supports here (%d sockets, %d cores, %d vCPUs)",
 			s.Sockets, s.Cores, specMaxSockets, specMaxCores, specMaxVCPUs)
@@ -241,6 +263,9 @@ func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s v
 		return nil, fmt.Errorf("the VM has %d network adapters, more than a Proxmox VE VM takes (%d)", len(s.NICs), specMaxNICs)
 	}
 	var notes []string
+	if cpuNote != "" {
+		notes = append(notes, cpuNote)
+	}
 	macs := make([]string, len(s.NICs))
 	if o.KeepMACs {
 		for i, n := range s.NICs {
