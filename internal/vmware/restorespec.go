@@ -313,6 +313,11 @@ func (c *Client) specTarget(ctx context.Context, o SpecOptions, needNet bool) (*
 			}
 			continue
 		}
+		// Never pick an instant recovery NFS datastore (served by a proxy
+		// agent for a while only) on its own.
+		if strings.HasPrefix(sm.Name, instantDSPrefix) {
+			continue
+		}
 		if best == nil || sm.FreeSpace > best.FreeSpace {
 			best = sm
 		}

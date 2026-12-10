@@ -155,7 +155,8 @@ func TestVMCrossRestore(t *testing.T) {
 		{"bad switch", pveRun, url.Values{"vmid": {"101"}, "cross_target": {fmt.Sprintf("hyperv:%d", hv.a.ID)}, "network": {"ext$(calc)"}}, "virtual switch name"},
 		{"bad port group", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("vmware:%d", hostID)}, "network": {`VM "Net"`}}, "port group name"},
 		{"unknown esxi host", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("vmware:%d", hostID)}, "node": {"esx9"}}, "not part of vc1"},
-		{"instant datastore", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("vmware:%d", hostID)}, "storage": {"nope"}}, "not available on the chosen host"},
+		{"unknown datastore", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("vmware:%d", hostID)}, "storage": {"nope"}}, "not available on the chosen host"},
+		{"instant datastore", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("vmware:%d", hostID)}, "storage": {"backupzit-instant-1"}}, "not available on the chosen host"},
 	} {
 		if loc := post(c.run, c.v); !strings.Contains(loc, "err=") || !strings.Contains(loc, c.want) {
 			t.Errorf("%s: %s", c.name, loc)

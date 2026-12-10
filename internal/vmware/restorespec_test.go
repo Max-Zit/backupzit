@@ -408,6 +408,36 @@ func TestRestoreSpecVCenterTPM(t *testing.T) {
 	}
 }
 
+// Without a chosen datastore the one with most free space is used, never an
+// instant recovery NFS datastore ("backupzit-<agent>"), even with more.
+func TestRestoreSpecSkipsInstantDatastore(t *testing.T) {
+	ctx := context.Background()
+	sim := newSpecSim(t, false)
+	c := sim.c
+	hosts, err := c.find.HostSystemList(ctx, "*")
+	if err != nil || len(hosts) == 0 {
+		t.Fatalf("hosts %v", err)
+	}
+	dss, err := hosts[0].ConfigManager().DatastoreSystem(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nfs, err := dss.CreateLocalDatastore(ctx, InstantDatastore("proxy"), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd := sim.model.Map().Get(nfs.Reference()).(*simulator.Datastore)
+	sd.Summary.FreeSpace = sd.Summary.Capacity * 4
+	sd.Summary.Capacity *= 4
+	res, err := c.RestoreSpec(ctx, nil, specSnapshot(1<<20), baseSpec(), SpecOptions{Name: "pick"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(res.VMX, "[LocalDS_0]") {
+		t.Errorf("restored to %s", res.VMX)
+	}
+}
+
 // The restore's folder is created exclusively: one that exists already
 // (a parallel restore's) is an error and stays as it is.
 func TestMkdirNewExclusive(t *testing.T) {

@@ -83,7 +83,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
   <div class="row">
     <label>{{T "Name"}} <small>{{T "optional"}}</small><input name="name" autocomplete="off" maxlength="80"></label>
     <label>{{T "Datastore"}}
-      <select name="storage"><option value="">{{T "Original datastore"}}</option>{{range .Data.VMwareHosts}}{{$h := .}}{{with .Inv}}<optgroup label="{{$h.Name}}">{{range .Storage}}<option value="{{.}}">{{.}}</option>{{end}}</optgroup>{{end}}{{end}}</select>
+      <select name="storage"><option value="">{{T "Original datastore"}}</option>{{range .Data.VMwareHosts}}{{$h := .}}{{with .Inv}}<optgroup label="{{$h.Name}}">{{range $h.RestoreStorage}}<option value="{{.}}">{{.}}</option>{{end}}</optgroup>{{end}}{{end}}</select>
     </label>
   </div>
   {{range .Data.VMwareHosts}}{{if .IsVCenter}}{{with .Inv}}<label>{{T "ESXi host"}} <small>{{T "vCenter: where the VM runs; default: the host of the original VM"}}</small>

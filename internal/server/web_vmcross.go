@@ -129,12 +129,8 @@ func (s *Server) crossRestoreFormData(ctx context.Context, vm *vmBackupDetails, 
 						t.Old = agentOlder(a, minCrossRestoreVersion)
 					}
 				}
+				t.Storage = h.RestoreStorage() // not the instant recovery datastores
 				if inv := h.Inv(); inv != nil {
-					for _, ds := range inv.Storage {
-						if !strings.HasPrefix(ds, "backupzit-") { // the instant recovery datastores
-							t.Storage = append(t.Storage, ds)
-						}
-					}
 					if h.IsVCenter() {
 						t.Nodes = inv.Hosts
 					}
@@ -293,9 +289,7 @@ func (s *Server) queueVMCrossRestore(ctx context.Context, l *language, backupRun
 		if agentOlder(a, minCrossRestoreVersion) {
 			return 0, errors.New(l.T("The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).", a.Hostname, a.Version, minCrossRestoreVersion))
 		}
-		if inv := h.Inv(); inv != nil {
-			storage = inv.Storage
-		}
+		storage = h.RestoreStorage()
 		agentID, hostID = a.ID, &h.ID
 	} else {
 		a, err := s.store.GetAgent(ctx, q.TargetID)
