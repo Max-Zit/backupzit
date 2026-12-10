@@ -2795,5 +2795,6 @@
   "Operating system": "Besturingssysteem",
   "Detect from the backup": "Uit de back-up bepalen",
   "Other": "Ander",
-  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V legt het niet vast: zijn VM's zonder Secure Boot gelden als Ander. Het bepaalt het gasttype en de opmerkingen over stuurprogramma's."
+  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V legt het niet vast: zijn VM's zonder Secure Boot gelden als Ander. Het bepaalt het gasttype en de opmerkingen over stuurprogramma's.",
+  "not on the host now": "nu niet op de host"
 }

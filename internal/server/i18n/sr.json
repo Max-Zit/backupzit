@@ -2795,5 +2795,6 @@
   "Operating system": "Operativni sistem",
   "Detect from the backup": "Prepoznaj iz bekapa",
   "Other": "Drugi",
-  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V ga ne beleži: njegove VM bez Secure Boot-a računaju se kao Drugi. Određuje tip gosta i napomene o drajverima."
+  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V ga ne beleži: njegove VM bez Secure Boot-a računaju se kao Drugi. Određuje tip gosta i napomene o drajverima.",
+  "not on the host now": "trenutno nije na hostu"
 }

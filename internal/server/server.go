@@ -252,6 +252,22 @@ var funcs = template.FuncMap{
 	"vmsel": func(paths []string, exclude ...[]string) string {
 		return describeVMSelection(languages[0], paths, exclude...)
 	},
+	// missingsel: the ticked VM IDs the host does not list now (migrated to
+	// another node, renamed host, not reported yet). They stay ticked in the
+	// job form, so that saving the form for another change does not drop
+	// them from the job.
+	"missingsel": func(sel []string, gs []pve.Guest) []string {
+		var out []string
+		for _, id := range sel {
+			if id == "" || id == "*" {
+				continue
+			}
+			if !slices.ContainsFunc(gs, func(g pve.Guest) bool { return strconv.Itoa(g.VMID) == id }) {
+				out = append(out, id)
+			}
+		}
+		return out
+	},
 	// guests of one kind: "lxc" for Proxmox containers, "vm" for the others.
 	"guestsof": func(kind string, gs []pve.Guest) []pve.Guest {
 		var out []pve.Guest

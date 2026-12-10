@@ -2795,5 +2795,6 @@
   "Operating system": "Operační systém",
   "Detect from the backup": "Zjistit ze zálohy",
   "Other": "Jiný",
-  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V ho nezaznamenává: jeho VM bez Secure Boot se počítají jako Jiný. Určuje typ hosta a upozornění na ovladače."
+  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V ho nezaznamenává: jeho VM bez Secure Boot se počítají jako Jiný. Určuje typ hosta a upozornění na ovladače.",
+  "not on the host now": "teď není na hostiteli"
 }

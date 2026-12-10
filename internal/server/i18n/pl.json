@@ -2795,5 +2795,6 @@
   "Operating system": "System operacyjny",
   "Detect from the backup": "Rozpoznaj z kopii zapasowej",
   "Other": "Inny",
-  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V go nie zapisuje: jego maszyny wirtualne bez Secure Boot są traktowane jako Inny. Określa typ gościa i uwagi o sterownikach."
+  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V go nie zapisuje: jego maszyny wirtualne bez Secure Boot są traktowane jako Inny. Określa typ gościa i uwagi o sterownikach.",
+  "not on the host now": "teraz nie ma go na hoście"
 }

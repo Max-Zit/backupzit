@@ -2795,5 +2795,6 @@
   "Operating system": "操作系统",
   "Detect from the backup": "从备份中识别",
   "Other": "其他",
-  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V 不记录操作系统：未启用安全启动的虚拟机算作“其他”。它决定客户机类型和驱动程序提示。"
+  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V 不记录操作系统：未启用安全启动的虚拟机算作“其他”。它决定客户机类型和驱动程序提示。",
+  "not on the host now": "当前不在此主机上"
 }

@@ -2795,5 +2795,6 @@
   "Operating system": "İşletim sistemi",
   "Detect from the backup": "Yedekten algıla",
   "Other": "Diğer",
-  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V bunu kaydetmez: Secure Boot'suz VM'leri Diğer sayılır. Konuk türünü ve sürücü notlarını belirler."
+  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V bunu kaydetmez: Secure Boot'suz VM'leri Diğer sayılır. Konuk türünü ve sürücü notlarını belirler.",
+  "not on the host now": "şu anda ana makinede değil"
 }

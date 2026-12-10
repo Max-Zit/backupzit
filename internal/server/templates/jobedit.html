@@ -21,6 +21,7 @@
     <div class="disks vmlist">{{$vms := guestsof "vm" $.Data.Guests}}{{$cts := guestsof "lxc" $.Data.Guests}}
     {{with $vms}}{{if $cts}}<p class="small muted">{{T "Virtual machines (QEMU)"}} · {{len $vms}}</p>{{end}}{{range .}}<label class="check"><input type="checkbox" name="vms" value="{{.VMID}}" {{if has $sel (print .VMID)}}checked{{end}}> {{.Name}}{{if lt .VMID 1000000000}} ({{.VMID}}){{end}}</label>{{end}}{{end}}
     {{with $cts}}<p class="small muted">{{T "Containers (LXC)"}} · {{len $cts}}</p>{{range .}}<label class="check"><input type="checkbox" name="vms" value="{{.VMID}}" {{if has $sel (print .VMID)}}checked{{end}}> {{.Name}} ({{.VMID}})</label>{{end}}{{end}}
+    {{range missingsel $sel $.Data.Guests}}<label class="check"><input type="checkbox" name="vms" value="{{.}}" checked> {{.}} <small class="muted">{{T "not on the host now"}}</small></label>{{end}}
     {{if not $.Data.Guests}}<p class="muted">{{T "The host has not reported its VMs yet."}}</p>{{end}}</div>
     {{else if eq .Kind "image"}}
     {{with $.Data.ExcludeChoices}}{{template "job_image_exclude" .}}{{end}}
