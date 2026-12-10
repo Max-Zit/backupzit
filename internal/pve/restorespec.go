@@ -24,8 +24,8 @@ type SpecOptions struct {
 	Name       string // "" = the source VM's name, made valid
 	Storage    string // storage ID for the disks ("" = first that holds images)
 	Network    string // bridge ("" = vmbr0)
-	Controller string // "sata" (default) or "scsi" (VirtIO SCSI)
-	NICModel   string // "e1000e" (default) or "virtio"
+	Controller string // "sata" or "scsi" (VirtIO SCSI); "" = by OS family (specDefaults)
+	NICModel   string // "e1000e" or "virtio"; "" = by OS family (specDefaults)
 	KeepMACs   bool
 	Start      bool
 	Log        func(msg string, kv ...any)
@@ -153,6 +153,18 @@ func specOSType(s vmspec.Spec) string {
 	return "win10"
 }
 
+// specDefaults is the disk controller and network adapter model of a
+// restore that leaves them on automatic: Linux gets VirtIO SCSI and VirtIO,
+// which every current Linux kernel has (cloud-image kernels often lack the
+// SATA/AHCI driver and then hang at boot); Windows and unknown families get
+// SATA and e1000e, whose drivers Windows has built in.
+func specDefaults(osFamily string) (bus, model string) {
+	if osFamily == vmspec.OSLinux {
+		return "scsi", "virtio"
+	}
+	return "sata", "e1000e"
+}
+
 // specStorage chooses the storage for the disks: the given one, or the first
 // (by ID) on this node that holds VM disks.
 func specStorage(stores map[string]storage, id, node string) (storage, error) {
@@ -200,19 +212,20 @@ func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s v
 
 	// Everything from the Spec and the options is checked before anything
 	// is created.
+	defBus, defModel := specDefaults(s.OS)
 	bus := o.Controller
 	switch bus {
-	case "", "sata":
-		bus = "sata"
-	case "scsi":
+	case "":
+		bus = defBus
+	case "sata", "scsi":
 	default:
 		return nil, fmt.Errorf("unknown disk controller %q (sata or scsi)", o.Controller)
 	}
 	model := o.NICModel
 	switch model {
-	case "", "e1000e":
-		model = "e1000e"
-	case "virtio":
+	case "":
+		model = defModel
+	case "e1000e", "virtio":
 	default:
 		return nil, fmt.Errorf("unknown network adapter model %q (e1000e or virtio)", o.NICModel)
 	}

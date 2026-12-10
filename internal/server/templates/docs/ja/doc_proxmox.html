@@ -66,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
 </ul>
 <p>復元のたびに VM には新しい世代 ID（<code>vmgenid</code>）が付与され、Windows のドメイン コントローラーなどのソフトウェアがロールバックを安全に検出できます。ディスクは選んだストレージ上に <code>pvesm</code> で割り当てられ、ディレクトリ ストレージでは raw ファイルとして復元されます。ストレージの一覧には、選んだゲストに合うものだけが表示されます。VM には VM ディスク用、コンテナーにはコンテナーボリューム用、ファイル単位でバックアップしたコンテナーには ZFS のストレージです。</p>
 
-<p id="cross-hypervisor"><b>別のハイパーバイザーから、または別のハイパーバイザーへ:</b> Hyper-V や VMware でバックアップした VM は Proxmox VE ノードに新しい VM として、Proxmox の VM は Hyper-V や VMware に復元できます (復元フォームの下の<b>別のハイパーバイザーに復元</b>、エージェント 0.74 以降)。Windows では VirtIO ドライバーをインストールするまで、既定の SATA ディスクと E1000E アダプターのままにしてください。<a href="/docs/restore#cross-hypervisor">VM を別のハイパーバイザーに復元</a>を参照してください。</p>
+<p id="cross-hypervisor"><b>別のハイパーバイザーから、または別のハイパーバイザーへ:</b> Hyper-V や VMware でバックアップした VM は Proxmox VE ノードに新しい VM として、Proxmox の VM は Hyper-V や VMware に復元できます (復元フォームの下の<b>別のハイパーバイザーに復元</b>、エージェント 0.74 以降)。<b>自動</b>では Linux に VirtIO SCSI と VirtIO、Windows に SATA ディスクと E1000E アダプターが付きます。Windows では VirtIO ドライバーをインストールするまでそのままにしてください。<a href="/docs/restore#cross-hypervisor">VM を別のハイパーバイザーに復元</a>を参照してください。</p>
 
 <h2>インスタント リカバリー</h2>
 <p>大きな VM の復元には、ディスクのコピーと同じだけ時間がかかります。復元フォームで <b>すぐに、バックアップから実行</b> を選ぶと、ディスクがまだバックアップ内にあるまま、VM が数秒で稼働します:</p>

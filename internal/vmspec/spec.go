@@ -63,6 +63,11 @@ type Spec struct {
 	Notes []string `json:"notes,omitempty"`
 }
 
+// NoteTPM is the note FromGuest adds when the source VM had a virtual TPM.
+// A target that reports what became of the TPM says it again in its own
+// words; the restore then shows only the target's note.
+const NoteTPM = "the virtual TPM's state is not carried: BitLocker and other keys sealed to it need their recovery key"
+
 // Disk is one virtual disk of the VM.
 type Disk struct {
 	// Image is the index of the disk's data in repo.Snapshot.Images.

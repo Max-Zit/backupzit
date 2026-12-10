@@ -693,6 +693,10 @@ function syncCrossRestore(form) {
   form.querySelectorAll("[data-cross-for]").forEach(function (el) {
     show(el, el.getAttribute("data-cross-for") === target);
   });
+  // "Automatic" says what the chosen platform picks for Linux and Windows.
+  form.querySelectorAll("option[data-auto-label]").forEach(function (o) {
+    o.textContent = o.getAttribute("data-auto-" + platform) || o.getAttribute("data-auto-label");
+  });
   form.querySelectorAll("select").forEach(function (s) {
     var o = s.options[s.selectedIndex];
     if (s !== sel && o && (o.disabled || (o.parentNode && o.parentNode.disabled))) s.value = "";

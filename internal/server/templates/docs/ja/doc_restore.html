@@ -111,7 +111,7 @@
   <li><b>引き継がれないもの</b>: チェックポイントとスナップショット、CD/DVD イメージ、パススルーしたデバイス、cloud-init ドライブ、仮想 TPM の内容。</li>
 </ul>
 <h3>既定値</h3>
-<p>既定値なら追加ドライバーなしで VM が起動します。Proxmox VE では SATA ディスクと Intel E1000E ネットワークアダプター、VMware では LSI Logic SAS コントローラーと E1000E です。Hyper-V は第 1 世代に IDE、第 2 世代に SCSI を使います。空欄の意味: Proxmox VE では VM ディスク用の最初のストレージ、ブリッジ <code>vmbr0</code>、次の空き VM ID。Hyper-V ではホストの既定のフォルダーと最初の外部仮想スイッチ。VMware では空き容量が最も多いデータストア、最初に接続された ESXi ホスト、ポートグループ <i>VM Network</i> (その名前のポートグループがない場合は名前順で最初のポートグループ)。名前を指定しない場合、VM は元の名前のままです。</p>
+<p><b>自動</b> (既定) では、ディスクコントローラーとネットワークアダプターは OS の種類に従います。Linux には Proxmox VE で VirtIO SCSI と VirtIO、VMware で VMware Paravirtual (PVSCSI) と VMXNET3 が付きます。Windows とその他の OS には Proxmox VE で SATA ディスクと Intel E1000E アダプター、VMware で LSI Logic SAS コントローラーと E1000E が付き、追加ドライバーなしで起動します。フォームで選んだコントローラーやアダプターのモデルは常にそのまま使われます。Hyper-V は第 1 世代に IDE、第 2 世代に SCSI を使います。空欄の意味: Proxmox VE では VM ディスク用の最初のストレージ、ブリッジ <code>vmbr0</code>、次の空き VM ID。Hyper-V ではホストの既定のフォルダーと最初の外部仮想スイッチ。VMware では空き容量が最も多いデータストア、最初に接続された ESXi ホスト、ポートグループ <i>VM Network</i> (その名前のポートグループがない場合は名前順で最初のポートグループ)。名前を指定しない場合、VM は元の名前のままです。</p>
 <h3>復元の前に</h3>
 <ul>
   <li><b>仮想 TPM と BitLocker</b>: 仮想 TPM の内容は別のプラットフォームには移りません。復元先が追加できる場合、新しい VM には空の TPM が付き、BitLocker を使う Windows は最初の起動時に 48 桁の回復キーを求めます。復元の前に回復キーを確認してください (Active Directory、Microsoft Entra ID、Microsoft アカウント、印刷したもの)。</li>
@@ -121,9 +121,10 @@
 </ul>
 <h3>方向ごとのヒント</h3>
 <ul>
-  <li><b>Proxmox VE へ</b> (Hyper-V または VMware から): Windows の最初の起動では、既定の SATA ディスクと E1000E アダプターのままにしてください。VirtIO は高速ですが、Windows にはそのドライバーがありません。ドライバーなしで VirtIO を選ぶと、Windows は起動時に <code>INACCESSIBLE_BOOT_DEVICE</code> で停止します。後で切り替えるには、VirtIO ドライバーの ISO (virtio-win) を接続して Windows でインストーラーを実行し、Windows がドライバーを読み込むよう小さな VirtIO SCSI ディスクを追加してから VM をシャットダウンし、起動ディスクを VirtIO SCSI に、アダプターを VirtIO に変更します。最近の Linux ディストリビューションには VirtIO ドライバーが組み込まれています。セキュアブートの場合、VM には Microsoft のキーが登録された OVMF が付きます。</li>
+  <li><b>Proxmox VE へ</b> (Hyper-V または VMware から): Windows の最初の起動では、<b>自動</b> (SATA ディスクと E1000E アダプター) のままにしてください。VirtIO は高速ですが、Windows にはそのドライバーがありません。ドライバーなしで VirtIO を選ぶと、Windows は起動時に <code>INACCESSIBLE_BOOT_DEVICE</code> で停止します。後で切り替えるには、VirtIO ドライバーの ISO (virtio-win) を接続して Windows でインストーラーを実行し、Windows がドライバーを読み込むよう小さな VirtIO SCSI ディスクを追加してから VM をシャットダウンし、起動ディスクを VirtIO SCSI に、アダプターを VirtIO に変更します。最近の Linux ディストリビューションには VirtIO ドライバーが組み込まれています。セキュアブートの場合、VM には Microsoft のキーが登録された OVMF が付きます。</li>
   <li><b>Hyper-V へ</b> (Proxmox VE または VMware から): BIOS の VM は起動ディスクが IDE の第 1 世代に、UEFI の VM は SCSI ディスクの第 2 世代になります。セキュアブートの場合、Windows には <i>Microsoft Windows</i> テンプレート、Linux には <i>Microsoft UEFI Certificate Authority</i> テンプレートが付きます。Windows には Hyper-V のドライバーが組み込まれています。Linux には initramfs に <code>hv_*</code> モジュールが必要で、最近のディストリビューションには含まれています。フェールオーバー クラスターのノードでは、VM はクラスターの役割になります。</li>
-  <li><b>VMware へ</b> (Proxmox VE または Hyper-V から): LSI Logic SAS と E1000E は追加ドライバーなしで Windows で動作します。PVSCSI と VMXNET3 には、Proxmox VE の VirtIO と同様に先に VMware Tools が必要です。ディスクは VMware の復元と同じく、vSphere API 経由、または無償ライセンスでは SSH 経由でシン形式で書き込まれます。</li>
+  <li><b>VMware へ</b> (Proxmox VE または Hyper-V から): <b>自動</b>では Windows に LSI Logic SAS と E1000E が付き、追加ドライバーなしで動作します。PVSCSI と VMXNET3 には、Proxmox VE の VirtIO と同様に先に Windows への VMware Tools のインストールが必要です。ディスクは VMware の復元と同じく、vSphere API 経由、または無償ライセンスでは SSH 経由でシン形式で書き込まれます。データストアには復元するディスク分の空き容量が必要です (API 経由ではアップロード中に一時的にデータ量の約 2 倍)。BackupZit は、データストアがいっぱいになる前に復元を拒否します。</li>
+  <li><b>クラウドイメージの Linux</b>: クラウドイメージ (例: Debian <i>genericcloud</i>) から作られた Linux ゲストには SATA や LSI Logic SAS のドライバーがないことが多く、それらでは <code>Run /init</code> の後で停止します。<b>自動</b>では、現在のどの Linux カーネルにもある VirtIO SCSI (Proxmox VE) または PVSCSI (VMware) が付きます。</li>
 </ul>
 
 <h2>コンソールなしでの復元</h2>

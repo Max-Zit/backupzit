@@ -99,6 +99,36 @@ func TestPlanSpecValues(t *testing.T) {
 	}
 }
 
+// With the controller and NIC model on automatic, Linux gets PVSCSI and
+// VMXNET3 (cloud-image kernels have no LSI Logic SAS driver), Windows and
+// unknown families LSI Logic SAS and e1000e; an explicit choice stays.
+func TestPlanSpecDefaultsByOS(t *testing.T) {
+	for _, tc := range []struct {
+		os, ctrl, nic   string
+		pvscsi, vmxnet3 bool
+	}{
+		{vmspec.OSLinux, "", "", true, true},
+		{vmspec.OSWindows, "", "", false, false},
+		{vmspec.OSOther, "", "", false, false},
+		{"", "", "", false, false},
+		{vmspec.OSLinux, "lsisas", "e1000e", false, false},
+		{vmspec.OSLinux, "lsisas", "", false, true},
+		{vmspec.OSLinux, "", "e1000e", true, false},
+		{vmspec.OSWindows, "pvscsi", "vmxnet3", true, true},
+		{vmspec.OSOther, "pvscsi", "", true, false},
+	} {
+		s := baseSpec()
+		s.OS = tc.os
+		p, err := planSpec(s, specSnapshot(1<<20), SpecOptions{Controller: tc.ctrl, NICModel: tc.nic})
+		if err != nil {
+			t.Fatalf("%+v: %v", tc, err)
+		}
+		if p.pvscsi != tc.pvscsi || p.vmxnet3 != tc.vmxnet3 {
+			t.Errorf("os %q controller %q nic %q: pvscsi %v vmxnet3 %v, want %v %v", tc.os, tc.ctrl, tc.nic, p.pvscsi, p.vmxnet3, tc.pvscsi, tc.vmxnet3)
+		}
+	}
+}
+
 func TestPlanSpecMACs(t *testing.T) {
 	s := baseSpec()
 	s.NICs = []vmspec.NIC{{MAC: "00:50:56:01:02:0A"}, {MAC: "52:54:00:12:34:56"}, {MAC: "00:50:56:01:02:0a"}, {}, {MAC: "00:50:56:40:00:01"}, {MAC: "zz"}}

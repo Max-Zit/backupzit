@@ -66,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
 </ul>
 <p>Every restore gives VMs a new generation ID (<code>vmgenid</code>), so Windows domain controllers and other software detect the rollback safely. Disks are allocated with <code>pvesm</code> on the chosen storage; on directory storage they are restored as raw files. The storage list offers only storages that fit the chosen guest: VM disks for a VM, container volumes for a container, and ZFS for a container backed up file by file.</p>
 
-<p id="cross-hypervisor"><b>From or to another hypervisor:</b> VMs backed up on Hyper-V or VMware can be restored on a Proxmox VE node as new VMs, and Proxmox VMs on Hyper-V or VMware (<b>Restore to another hypervisor</b> below the restore form; agents 0.74 and newer). For Windows keep the default SATA disk and E1000E adapter until the VirtIO drivers are installed. See <a href="/docs/restore#cross-hypervisor">Restore a VM to another hypervisor</a>.</p>
+<p id="cross-hypervisor"><b>From or to another hypervisor:</b> VMs backed up on Hyper-V or VMware can be restored on a Proxmox VE node as new VMs, and Proxmox VMs on Hyper-V or VMware (<b>Restore to another hypervisor</b> below the restore form; agents 0.74 and newer). On <b>Automatic</b> Linux gets VirtIO SCSI and VirtIO, Windows a SATA disk and an E1000E adapter: keep those for Windows until the VirtIO drivers are installed. See <a href="/docs/restore#cross-hypervisor">Restore a VM to another hypervisor</a>.</p>
 
 <h2>Instant recovery</h2>
 <p>Restoring a large VM takes as long as copying its disks. With <b>Instantly, running from the backup</b> in the restore form, the VM runs within seconds instead, while its disks are still in the backup:</p>
