@@ -476,8 +476,14 @@ func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s v
 	if model == "virtio" && len(s.NICs) > 0 {
 		virtio = append(virtio, "VirtIO network adapter")
 	}
-	if s.OS == vmspec.OSWindows && len(virtio) > 0 {
+	switch {
+	case len(virtio) == 0 || s.OS == vmspec.OSLinux:
+	case s.OS == vmspec.OSWindows:
 		notes = append(notes, fmt.Sprintf("Windows needs the VirtIO drivers (virtio-win) for the %s: without them installed in the guest it does not boot or has no network; restore with SATA / e1000e, or install the drivers first", strings.Join(virtio, " and ")))
+	default:
+		// The family is unknown (e.g. a Hyper-V VM without Secure Boot):
+		// it may well be Windows.
+		notes = append(notes, fmt.Sprintf("the backup does not tell the operating system: if the guest is Windows, it needs the VirtIO drivers (virtio-win) for the %s, without them it does not boot or has no network; restore with SATA / e1000e, choose the operating system, or install the drivers first", strings.Join(virtio, " and ")))
 	}
 	if s.Firmware == vmspec.UEFI && s.OS != vmspec.OSWindows {
 		notes = append(notes, "the UEFI boot entries are not carried over: if the VM stops in the UEFI shell, add an entry for its boot loader in the OVMF boot manager")

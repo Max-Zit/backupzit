@@ -2787,5 +2787,9 @@
   "The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).": "%s 上的 Agent（%s）尚不能还原来自其他虚拟化平台的虚拟机；请将其更新到 %s 或更高版本（Agent 页面）。",
   "%s is not a %s host.": "%s 不是 %s 主机。",
   "%s is not available on the chosen host.": "%s 在所选主机上不可用。",
-  "Authenticator code (TOTP)": "身份验证器应用中的代码 (TOTP)"
+  "Authenticator code (TOTP)": "身份验证器应用中的代码 (TOTP)",
+  "Operating system": "操作系统",
+  "Detect from the backup": "从备份中识别",
+  "Other": "其他",
+  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V 不记录操作系统：未启用安全启动的虚拟机算作“其他”。它决定客户机类型和驱动程序提示。"
 }

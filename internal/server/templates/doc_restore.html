@@ -106,6 +106,7 @@
   <li><b>Disks</b>: every disk in the backup, written in the target's format (Proxmox VE volume, VHDX, VMDK) in the boot order of the source, so the boot disk comes first. Disks left out of the backup are not restored; the run's message names them.</li>
   <li><b>CPUs and memory</b>: sockets and cores as on the source. Dynamic memory (Hyper-V) and ballooning (Proxmox VE) become fixed memory of the maximum size, or of the startup size when no maximum was set.</li>
   <li><b>Firmware</b>: BIOS stays BIOS (Hyper-V generation 1), UEFI stays UEFI (Hyper-V generation 2, OVMF with an EFI disk on Proxmox VE); Secure Boot stays on when it was on.</li>
+  <li><b>Operating system</b>: the family (Windows, Linux or other) sets the guest type and the notes about drivers. Proxmox VE and VMware record it; Hyper-V does not, so its VMs without Secure Boot count as <i>Other</i>. When the backup does not tell it, choose it under <b>Operating system</b>; with an unknown family, a restore to Proxmox VE with VirtIO notes that Windows would need the VirtIO drivers.</li>
   <li><b>Network adapters</b>: as many as on the source, all on the chosen network, with new MAC addresses. Tick <b>Keep the MAC addresses</b> only when the original VM no longer runs: two VMs with the same address disturb each other's network.</li>
   <li><b>Not carried</b>: checkpoints and snapshots, CD/DVD images, passed-through devices, the cloud-init drive and the contents of a virtual TPM.</li>
 </ul>

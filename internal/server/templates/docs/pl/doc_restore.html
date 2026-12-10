@@ -106,6 +106,7 @@
   <li><b>Dyski</b>: każdy dysk z kopii, zapisany w formacie celu (wolumin Proxmox VE, VHDX, VMDK) w kolejności rozruchu źródła, więc dysk rozruchowy jest pierwszy. Dyski pominięte w kopii nie są przywracane; komunikat zadania je wymienia.</li>
   <li><b>Procesory i pamięć</b>: gniazda i rdzenie jak w źródle. Pamięć dynamiczna (Hyper-V) i ballooning (Proxmox VE) stają się pamięcią stałą o rozmiarze maksymalnym albo, gdy maksimum nie było ustawione, o rozmiarze początkowym.</li>
   <li><b>Oprogramowanie układowe</b>: BIOS pozostaje BIOS-em (Hyper-V generacja 1), UEFI pozostaje UEFI (Hyper-V generacja 2, OVMF z dyskiem EFI na Proxmox VE); Secure Boot pozostaje włączony, jeśli był włączony.</li>
+  <li><b>System operacyjny</b>: rodzina (Windows, Linux lub inny) określa typ gościa i uwagi o sterownikach. Proxmox VE i VMware ją zapisują; Hyper-V nie, więc jego maszyny bez Secure Boot są traktowane jako <i>Inny</i>. Gdy kopia jej nie podaje, wybierz ją w polu <b>System operacyjny</b>; przy nieznanej rodzinie przywrócenie do Proxmox VE z VirtIO zaznacza, że Windows potrzebowałby sterowników VirtIO.</li>
   <li><b>Karty sieciowe</b>: tyle, ile w źródle, wszystkie w wybranej sieci, z nowymi adresami MAC. Zaznacz <b>Zachowaj adresy MAC</b> tylko wtedy, gdy oryginalna VM już nie działa: dwie VM z tym samym adresem zakłócają sobie nawzajem sieć.</li>
   <li><b>Nie są przenoszone</b>: punkty kontrolne i migawki, obrazy CD/DVD, przekazane urządzenia, napęd cloud-init i zawartość wirtualnego TPM.</li>
 </ul>

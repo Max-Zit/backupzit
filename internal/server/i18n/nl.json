@@ -2787,5 +2787,9 @@
   "The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).": "De agent op %s (%s) kan nog geen VM's van een andere hypervisor herstellen; werk hem bij naar %s of nieuwer (pagina Agents).",
   "%s is not a %s host.": "%s is geen %s-host.",
   "%s is not available on the chosen host.": "%s is niet beschikbaar op de gekozen host.",
-  "Authenticator code (TOTP)": "Code uit de authenticator-app (TOTP)"
+  "Authenticator code (TOTP)": "Code uit de authenticator-app (TOTP)",
+  "Operating system": "Besturingssysteem",
+  "Detect from the backup": "Uit de back-up bepalen",
+  "Other": "Ander",
+  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V legt het niet vast: zijn VM's zonder Secure Boot gelden als Ander. Het bepaalt het gasttype en de opmerkingen over stuurprogramma's."
 }

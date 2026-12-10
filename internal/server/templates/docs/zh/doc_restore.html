@@ -106,6 +106,7 @@
   <li><b>磁盘</b>：备份中的每块磁盘都以目标的格式（Proxmox VE 卷、VHDX、VMDK）按源端的启动顺序写入，因此启动盘排在最前。未包含在备份中的磁盘不会还原；运行消息会列出它们。</li>
   <li><b>CPU 和内存</b>：插槽和核心与源端相同。动态内存（Hyper-V）和气球内存（Proxmox VE）变为最大值大小的固定内存；未设置最大值时为启动内存大小。</li>
   <li><b>固件</b>：BIOS 仍为 BIOS（Hyper-V 第 1 代），UEFI 仍为 UEFI（Hyper-V 第 2 代，Proxmox VE 上为带 EFI 磁盘的 OVMF）；原来开启的安全启动保持开启。</li>
+  <li><b>操作系统</b>：系统类别（Windows、Linux 或其他）决定客户机类型和驱动程序提示。Proxmox VE 和 VMware 会记录它；Hyper-V 不记录，因此未启用安全启动的 Hyper-V 虚拟机算作<i>其他</i>。备份中没有记录时，请在<b>操作系统</b>中选择；类别未知时，使用 VirtIO 还原到 Proxmox VE 会提示 Windows 需要 VirtIO 驱动程序。</li>
   <li><b>网络适配器</b>：数量与源端相同，全部连接到所选网络，并使用新的 MAC 地址。仅当原虚拟机已不再运行时才勾选<b>保留 MAC 地址</b>：两台地址相同的虚拟机会相互干扰网络。</li>
   <li><b>不会保留</b>：检查点和快照、CD/DVD 映像、直通设备、cloud-init 驱动器以及虚拟 TPM 的内容。</li>
 </ul>

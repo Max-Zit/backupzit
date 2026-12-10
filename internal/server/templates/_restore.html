@@ -180,6 +180,11 @@ page data; .Data holds the keys built by restoreFormData. */}}
     {{range .Targets}}{{if .Nodes}}<label data-cross-for="{{.Value}}">{{T "ESXi host"}} <small>{{T "vCenter: where the VM runs; empty: the first connected host"}}</small>
       <select name="node"><option value="">{{T "First connected host"}}</option>{{range .Nodes}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>{{end}}{{end}}
   </div>
+  <div class="row">
+    <label>{{T "Operating system"}} <small>{{T "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes."}}</small>
+      <select name="os"><option value="">{{T "Detect from the backup"}}</option><option value="windows">{{T "Windows"}}</option><option value="linux">{{T "Linux"}}</option><option value="other">{{T "Other"}}</option></select>
+    </label>
+  </div>
   <div class="row" data-cross-only="proxmox vmware">
     <label>{{T "Disk controller"}}
       <select name="controller"><option value="">{{T "Default: SATA (Proxmox VE), LSI Logic SAS (VMware)"}}</option><option value="scsi" data-cross-only="proxmox">VirtIO SCSI (Proxmox VE)</option><option value="pvscsi" data-cross-only="vmware">VMware Paravirtual (VMware)</option></select>

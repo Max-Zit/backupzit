@@ -13,6 +13,27 @@ import (
 	"github.com/max-zit/backupzit/internal/vmspec"
 )
 
+// The OS family chosen in the console replaces the one read from the
+// backup; the source's type string stays only with the same family.
+func TestApplyOS(t *testing.T) {
+	for _, c := range []struct {
+		os, wantOS, wantHint string
+	}{
+		{"", vmspec.OSOther, "solaris"},
+		{vmspec.OSOther, vmspec.OSOther, "solaris"},
+		{vmspec.OSWindows, vmspec.OSWindows, ""},
+		{vmspec.OSLinux, vmspec.OSLinux, ""},
+	} {
+		s := vmspec.Spec{OS: vmspec.OSOther, OSHint: "solaris"}
+		if err := applyOS(&s, c.os); err != nil || s.OS != c.wantOS || s.OSHint != c.wantHint {
+			t.Errorf("%q: %q %q %v", c.os, s.OS, s.OSHint, err)
+		}
+	}
+	if err := applyOS(&vmspec.Spec{}, "beos"); err == nil {
+		t.Error("unknown family accepted")
+	}
+}
+
 // A restore to VMware runs on the proxy agent, which is neither a Proxmox
 // VE node nor a Hyper-V host: the run's VMware connection lets it past the
 // host check (it then fails later here, on the missing repository).

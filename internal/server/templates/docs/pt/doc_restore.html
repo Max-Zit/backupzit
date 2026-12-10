@@ -106,6 +106,7 @@
   <li><b>Discos</b>: todos os discos do backup, escritos no formato do destino (volume do Proxmox VE, VHDX, VMDK) na ordem de arranque da origem, de modo que o disco de arranque vem primeiro. Discos deixados fora do backup não são restaurados; a mensagem da execução indica-os.</li>
   <li><b>CPUs e memória</b>: sockets e núcleos como na origem. A memória dinâmica (Hyper-V) e o ballooning (Proxmox VE) passam a memória fixa do tamanho máximo, ou do tamanho inicial quando não havia máximo definido.</li>
   <li><b>Firmware</b>: BIOS continua BIOS (Hyper-V geração 1), UEFI continua UEFI (Hyper-V geração 2, OVMF com disco EFI no Proxmox VE); o Secure Boot continua ligado se estava ligado.</li>
+  <li><b>Sistema operacional</b>: a família (Windows, Linux ou outro) define o tipo de convidado e os avisos sobre drivers. O Proxmox VE e o VMware a registram; o Hyper-V não, então suas VMs sem Secure Boot contam como <i>Outro</i>. Quando o backup não a informa, escolha-a em <b>Sistema operacional</b>; com uma família desconhecida, uma restauração para o Proxmox VE com VirtIO avisa que o Windows precisaria dos drivers VirtIO.</li>
   <li><b>Adaptadores de rede</b>: tantos quantos na origem, todos na rede escolhida, com novos endereços MAC. Marque <b>Manter os endereços MAC</b> só quando a VM original já não estiver em execução: duas VMs com o mesmo endereço perturbam a rede uma da outra.</li>
   <li><b>Não transferido</b>: pontos de verificação e snapshots, imagens de CD/DVD, dispositivos passados à VM, a unidade cloud-init e o conteúdo de um TPM virtual.</li>
 </ul>

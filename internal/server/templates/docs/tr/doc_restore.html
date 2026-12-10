@@ -106,6 +106,7 @@
   <li><b>Diskler</b>: yedekteki her disk, hedefin biçiminde (Proxmox VE birimi, VHDX, VMDK) kaynağın önyükleme sırasıyla yazılır; önyükleme diski önce gelir. Yedeğe alınmamış diskler geri yüklenmez; çalıştırmanın iletisi bunları belirtir.</li>
   <li><b>CPU ve bellek</b>: soketler ve çekirdekler kaynaktaki gibi. Dinamik bellek (Hyper-V) ve balon (Proxmox VE), en büyük boyutta veya en büyük değer ayarlanmamışsa başlangıç boyutunda sabit bellek olur.</li>
   <li><b>Üretici yazılımı</b>: BIOS, BIOS olarak kalır (Hyper-V 1. nesil), UEFI, UEFI olarak kalır (Hyper-V 2. nesil, Proxmox VE'de EFI diskli OVMF); Secure Boot açıksa açık kalır.</li>
+  <li><b>İşletim sistemi</b>: aile (Windows, Linux veya diğer) konuk türünü ve sürücü notlarını belirler. Proxmox VE ve VMware bunu kaydeder; Hyper-V kaydetmez, bu yüzden Secure Boot'suz VM'leri <i>Diğer</i> sayılır. Yedek bunu belirtmiyorsa <b>İşletim sistemi</b> altında seçin; aile bilinmiyorsa VirtIO ile Proxmox VE'ye geri yükleme, Windows'un VirtIO sürücülerine ihtiyaç duyacağını not eder.</li>
   <li><b>Ağ bağdaştırıcıları</b>: kaynaktaki kadar, hepsi seçilen ağda, yeni MAC adresleriyle. <b>MAC adreslerini koru</b> seçeneğini yalnızca özgün VM artık çalışmıyorsa işaretleyin: aynı adrese sahip iki VM birbirinin ağını bozar.</li>
   <li><b>Taşınmayanlar</b>: denetim noktaları ve anlık görüntüler, CD/DVD görüntüleri, doğrudan aktarılan aygıtlar, cloud-init sürücüsü ve sanal TPM'nin içeriği.</li>
 </ul>

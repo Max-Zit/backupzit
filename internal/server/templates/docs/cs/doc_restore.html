@@ -106,6 +106,7 @@
   <li><b>Disky</b>: každý disk ze zálohy, zapsaný ve formátu cíle (svazek Proxmox VE, VHDX, VMDK) v pořadí spouštění zdroje, takže spouštěcí disk je první. Disky vynechané ze zálohy se neobnovují; zpráva běhu je uvádí.</li>
   <li><b>Procesory a paměť</b>: sokety a jádra jako na zdroji. Dynamická paměť (Hyper-V) a balon (Proxmox VE) se stanou pevnou pamětí maximální velikosti, nebo počáteční velikosti, pokud maximum nebylo nastaveno.</li>
   <li><b>Firmware</b>: BIOS zůstane BIOS (Hyper-V generace 1), UEFI zůstane UEFI (Hyper-V generace 2, OVMF s diskem EFI na Proxmox VE); Secure Boot zůstane zapnutý, pokud byl zapnutý.</li>
+  <li><b>Operační systém</b>: rodina (Windows, Linux nebo jiný) určuje typ hosta a upozornění na ovladače. Proxmox VE a VMware ji zaznamenávají; Hyper-V ne, takže jeho VM bez Secure Boot se počítají jako <i>Jiný</i>. Když to záloha neuvádí, zvolte ji v poli <b>Operační systém</b>; při neznámé rodině obnova na Proxmox VE s VirtIO upozorní, že Windows by potřeboval ovladače VirtIO.</li>
   <li><b>Síťové adaptéry</b>: tolik jako na zdroji, všechny v zvolené síti, s novými adresami MAC. <b>Zachovat adresy MAC</b> zaškrtněte jen tehdy, když původní VM už neběží: dva VM se stejnou adresou si navzájem ruší síť.</li>
   <li><b>Nepřenáší se</b>: kontrolní body a snímky, obrazy CD/DVD, předané zařízení, jednotka cloud-init a obsah virtuálního TPM.</li>
 </ul>

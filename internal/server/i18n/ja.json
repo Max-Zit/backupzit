@@ -2787,5 +2787,9 @@
   "The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).": "%s のエージェント (%s) は、まだ別のハイパーバイザーの VM を復元できません。%s 以降に更新してください (エージェントのページ)。",
   "%s is not a %s host.": "%s は %s のホストではありません。",
   "%s is not available on the chosen host.": "%s は選んだホストでは使えません。",
-  "Authenticator code (TOTP)": "認証アプリのコード (TOTP)"
+  "Authenticator code (TOTP)": "認証アプリのコード (TOTP)",
+  "Operating system": "オペレーティングシステム",
+  "Detect from the backup": "バックアップから判定",
+  "Other": "その他",
+  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V は OS を記録しません。Secure Boot のない VM は「その他」として扱われます。ゲストの種類とドライバーに関する注意を決めます。"
 }

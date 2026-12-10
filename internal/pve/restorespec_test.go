@@ -140,6 +140,9 @@ func TestRestoreSpec(t *testing.T) {
 				s.Disks = []vmspec.Disk{{Image: 2, Size: 1 << 30, Key: "boot"}, {Image: 0, Size: 1 << 30, Key: "data"}, {Image: 1, Size: 1 << 30, Key: "logs"}}
 			},
 			set: "qm set 105 --sata0 local-lvm:vm-105-disk-1 --sata1 local-lvm:vm-105-disk-2 --sata2 local-lvm:vm-105-disk-3 --boot order=sata0;sata1;sata2"},
+		{name: "unknown OS with VirtIO gets the driver note too", images: 1, opts: SpecOptions{NICModel: "virtio"},
+			spec:  func(s *vmspec.Spec) { s.OS = vmspec.OSOther },
+			notes: []string{"if the guest is Windows, it needs the VirtIO drivers (virtio-win) for the VirtIO network adapter"}},
 		{name: "KeepMACs keeps validated addresses", images: 1, opts: SpecOptions{KeepMACs: true},
 			spec:  func(s *vmspec.Spec) { s.NICs = []vmspec.NIC{{MAC: "00155D010203"}, {MAC: "00-50-56-aa-bb-cc"}, {}} },
 			want:  []string{"--net0 e1000e=00:15:5D:01:02:03,bridge=vmbr0", "--net1 e1000e=00:50:56:AA:BB:CC,bridge=vmbr0", "--net2 e1000e,bridge=vmbr0"},

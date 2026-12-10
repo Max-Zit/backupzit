@@ -154,6 +154,7 @@ func TestVMCrossRestore(t *testing.T) {
 		{"proxmox name the agent refuses", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "name": {"web_01"}}, "a DNS name"},
 		{"bridge longer than the agent takes", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "network": {"vmbr" + strings.Repeat("0", 20)}}, "bridge name"},
 		{"unknown storage", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "storage": {"tank"}}, "not available on the chosen host"},
+		{"unknown os", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "os": {"beos"}}, "unknown operating system"},
 		{"dot hyper-v name", pveRun, url.Values{"vmid": {"101"}, "cross_target": {fmt.Sprintf("hyperv:%d", hv.a.ID)}, "name": {".."}}, "does not start with a dot"},
 		{"bad switch", pveRun, url.Values{"vmid": {"101"}, "cross_target": {fmt.Sprintf("hyperv:%d", hv.a.ID)}, "network": {"ext$(calc)"}}, "virtual switch name"},
 		{"bad port group", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("vmware:%d", hostID)}, "network": {`VM "Net"`}}, "port group name"},
@@ -191,13 +192,13 @@ func TestVMCrossRestore(t *testing.T) {
 
 	// Hyper-V -> Proxmox VE.
 	r := queued(post(hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "name": {"web-pve"}, "storage": {"local-lvm"},
-		"network": {"vmbr1"}, "controller": {"scsi"}, "nic_model": {"virtio"}, "keep_macs": {"on"}, "start": {"on"}}))
+		"network": {"vmbr1"}, "controller": {"scsi"}, "nic_model": {"virtio"}, "keep_macs": {"on"}, "start": {"on"}, "os": {"windows"}}))
 	o := opts(r)
 	if r.Kind != api.KindVMRestore || r.AgentID != pve.a.ID || r.SnapshotID == "" || r.TargetID == nil || *r.TargetID != targetID {
 		t.Errorf("run %+v", r)
 	}
 	if o.Target != "proxmox" || o.VMID != 1000000001 || o.NewVMID != -1 || o.Name != "web-pve" || o.Storage != "local-lvm" || o.Network != "vmbr1" ||
-		o.Controller != "scsi" || o.NICModel != "virtio" || !o.KeepMACs || !o.Start || o.Overwrite || o.RemoveFirst || o.HVCluster {
+		o.Controller != "scsi" || o.NICModel != "virtio" || !o.KeepMACs || !o.Start || o.Overwrite || o.RemoveFirst || o.HVCluster || o.OS != "windows" {
 		t.Errorf("options %+v", o)
 	}
 	if p := html.UnescapeString(get(fmt.Sprintf("/runs/%d", r.ID))); !strings.Contains(p, "Hyper-V → <b>Proxmox VE</b>") {

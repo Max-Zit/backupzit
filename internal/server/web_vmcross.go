@@ -172,7 +172,12 @@ func parseCrossRestore(r *http.Request, l *language) (crossRestoreRequest, error
 	q.O = api.VMRestore{VMID: vmid, Target: p, NewVMID: -1, Name: strings.TrimSpace(r.FormValue("name")),
 		Storage: strings.TrimSpace(r.FormValue("storage")), Network: strings.TrimSpace(r.FormValue("network")),
 		Controller: r.FormValue("controller"), NICModel: r.FormValue("nic_model"),
-		KeepMACs: r.FormValue("keep_macs") == "on", Start: r.FormValue("start") == "on"}
+		KeepMACs: r.FormValue("keep_macs") == "on", Start: r.FormValue("start") == "on", OS: r.FormValue("os")}
+	switch q.O.OS {
+	case "", vmspec.OSWindows, vmspec.OSLinux, vmspec.OSOther:
+	default:
+		return q, errors.New("unknown operating system")
+	}
 	if p == vmspec.VMware {
 		q.O.Node = strings.TrimSpace(r.FormValue("node"))
 	}
@@ -228,8 +233,8 @@ func (s *Server) handleVMCrossRestore(w http.ResponseWriter, r *http.Request, ru
 		redirectErr(w, r, back, err)
 		return
 	}
-	s.audit(r, "restore.vm-cross", "run #%d: guest %d from backup #%d to %s (target %d, storage %q, network %q, controller %q, nic %q, keep MACs %v, start %v)",
-		rid, q.O.VMID, runID, q.Target, q.TargetID, q.O.Storage, q.O.Network, q.O.Controller, q.O.NICModel, q.O.KeepMACs, q.O.Start)
+	s.audit(r, "restore.vm-cross", "run #%d: guest %d from backup #%d to %s (target %d, storage %q, network %q, controller %q, nic %q, keep MACs %v, start %v, os %q)",
+		rid, q.O.VMID, runID, q.Target, q.TargetID, q.O.Storage, q.O.Network, q.O.Controller, q.O.NICModel, q.O.KeepMACs, q.O.Start, q.O.OS)
 	redirectMsg(w, r, fmt.Sprintf("/runs/%d", rid), "VM restore queued.")
 }
 
