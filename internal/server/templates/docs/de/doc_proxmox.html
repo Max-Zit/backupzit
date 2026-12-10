@@ -66,6 +66,8 @@ systemctl enable --now backupzit-agent</pre></li>
 </ul>
 <p>Jede Wiederherstellung gibt VMs eine neue Generations-ID (<code>vmgenid</code>), sodass Windows-Domänencontroller und andere Software das Zurücksetzen sicher erkennen. Festplatten werden mit <code>pvesm</code> auf dem gewählten Speicher angelegt; auf Verzeichnisspeicher werden sie als Raw-Dateien wiederhergestellt. Die Speicherliste bietet nur Speicher an, die zum gewählten Gast passen: VM-Festplatten für eine VM, Container-Volumes für einen Container und ZFS für einen Datei für Datei gesicherten Container.</p>
 
+<p id="cross-hypervisor"><b>Von oder zu einem anderen Hypervisor:</b> Auf Hyper-V oder VMware gesicherte VMs lassen sich auf einem Proxmox-VE-Knoten als neue VMs wiederherstellen, und Proxmox-VMs auf Hyper-V oder VMware (<b>Auf einem anderen Hypervisor wiederherstellen</b> unter dem Wiederherstellungsformular; Agenten 0.74 und neuer). Behalten Sie für Windows die Standard-SATA-Festplatte und den E1000E-Adapter, bis die VirtIO-Treiber installiert sind. Siehe <a href="/docs/restore#cross-hypervisor">Eine VM auf einem anderen Hypervisor wiederherstellen</a>.</p>
+
 <h2>Sofortige Wiederherstellung</h2>
 <p>Das Wiederherstellen einer großen VM dauert so lange wie das Kopieren ihrer Festplatten. Mit <b>Sofort, aus der Sicherung laufend</b> im Wiederherstellungsformular läuft die VM stattdessen innerhalb von Sekunden, während ihre Festplatten noch in der Sicherung liegen:</p>
 <ol>

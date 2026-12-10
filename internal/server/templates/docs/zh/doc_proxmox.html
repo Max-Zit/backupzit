@@ -66,6 +66,8 @@ systemctl enable --now backupzit-agent</pre></li>
 </ul>
 <p>每次还原都会给虚拟机分配新的代 ID（<code>vmgenid</code>），以便 Windows 域控制器和其他软件安全地检测到回滚。磁盘通过 <code>pvesm</code> 在所选存储上分配；在目录存储上会还原为 raw 文件。存储列表只提供适合所选客户机的存储：虚拟机用虚拟机磁盘存储，容器用容器卷存储，逐个文件备份的容器用 ZFS。</p>
 
+<p id="cross-hypervisor"><b>从其他或到其他虚拟化平台：</b>在 Hyper-V 或 VMware 上备份的虚拟机可以作为新虚拟机还原到 Proxmox VE 节点，Proxmox 虚拟机也可还原到 Hyper-V 或 VMware（还原表单下方的<b>还原到其他虚拟化平台</b>；Agent 0.74 及更高版本）。对于 Windows，在安装 VirtIO 驱动之前请保留默认的 SATA 磁盘和 E1000E 适配器。参见<a href="/docs/restore#cross-hypervisor">将虚拟机还原到其他虚拟化平台</a>。</p>
+
 <h2>即时恢复</h2>
 <p>还原一台大型虚拟机所需的时间与复制其磁盘一样长。在还原表单中选择 <b>即时从备份运行</b> 后，虚拟机会在几秒钟内运行起来，而其磁盘仍在备份中：</p>
 <ol>

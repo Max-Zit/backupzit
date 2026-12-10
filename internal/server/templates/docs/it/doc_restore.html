@@ -78,6 +78,7 @@
   <li>Database (SQL Server, PostgreSQL, MySQL/MariaDB): con un nuovo nome o sul posto, a un momento preciso — <a href="/docs/sql">Database</a>.</li>
   <li>VM Hyper-V: come nuova VM o sul posto (mantiene ID e indirizzi MAC) — <a href="/docs/hyperv">Hyper-V</a>.</li>
   <li>VM VMware ESXi: come nuova VM o sul posto (mantiene UUID e indirizzi MAC), su qualsiasi host ESXi e datastore — <a href="/docs/vmware">VMware ESXi</a>; anche istantaneamente dal backup tramite un agente proxy Linux, poi copiata su un datastore (<a href="/docs/vmware">ripristino istantaneo</a>).</li>
+  <li>VM su un altro hypervisor: da Proxmox VE, Hyper-V o VMware come nuova VM su uno degli altri due — <a href="/docs/restore#cross-hypervisor">Ripristinare una VM su un altro hypervisor</a>.</li>
 </ul>
 <h3 id="recovery-iso">ISO di ripristino</h3>
 <p>I ripristini bare metal avviano la macchina da una ISO di ripristino (su una chiavetta USB o collegata a una VM), vedete <a href="/recovery">Supporti di ripristino</a>:</p>
@@ -97,6 +98,32 @@
     </ol></li>
 </ul>
 <p>Sfogliare i file nella console funziona per i backup su storage di rete (SFTP, S3, SMB, Azure, repository rafforzato): la console li legge direttamente o, per lo storage raggiungibile solo dagli agenti, tramite un agente che lo usa (anche con una chiave SSH; agenti 0.61 e successivi). Per i backup su un disco locale di un agente o su SFTP con una chiave SSH, un ripristino con <i>Solo questi percorsi</i> funziona ancora dalla console; per guardarci dentro, usate la riga di comando.</p>
+
+<h2 id="cross-hypervisor">Ripristinare una VM su un altro hypervisor</h2>
+<p>Una VM salvata su Proxmox VE, Hyper-V o VMware può essere ripristinata come nuova VM su una delle altre due piattaforme. Nella pagina del backup o nella <a href="/restore">procedura guidata di ripristino</a> apri <b>Ripristina su un altro hypervisor</b> sotto il ripristino VM e scegli la VM e l'host: un nodo Proxmox VE o un host Hyper-V con l'agente, oppure una connessione VMware. L'agente di destinazione (per VMware l'agente proxy della connessione) deve essere alla versione 0.74 o successiva. Facoltativamente scegli un nome, l'archiviazione (archiviazione Proxmox VE, cartella Hyper-V o datastore VMware; con vCenter anche l'host ESXi), la rete (bridge, switch virtuale o gruppo di porte), il controller dei dischi e il modello della scheda di rete. Il ripristino crea sempre una nuova VM: non sostituisce né modifica mai una VM, un disco o un file esistente. Come ogni ripristino VM richiede il permesso <b>Ripristina</b> e viene registrato nel registro di audit; l'esecuzione mostra la direzione, ad es. <i>Hyper-V → Proxmox VE</i>. I container Proxmox VE possono essere ripristinati solo su Proxmox VE.</p>
+<h3>Cosa viene convertito</h3>
+<ul>
+  <li><b>Dischi</b>: ogni disco del backup, scritto nel formato della destinazione (volume Proxmox VE, VHDX, VMDK) nell'ordine di avvio della sorgente, quindi il disco di avvio per primo. I dischi esclusi dal backup non vengono ripristinati; il messaggio dell'esecuzione li nomina.</li>
+  <li><b>CPU e memoria</b>: socket e core come sulla sorgente. La memoria dinamica (Hyper-V) e il ballooning (Proxmox VE) diventano memoria fissa della dimensione massima, o della dimensione di avvio quando non era impostato un massimo.</li>
+  <li><b>Firmware</b>: il BIOS resta BIOS (Hyper-V generazione 1), l'UEFI resta UEFI (Hyper-V generazione 2, OVMF con un disco EFI su Proxmox VE); Secure Boot resta attivo se lo era.</li>
+  <li><b>Schede di rete</b>: tante quante sulla sorgente, tutte sulla rete scelta, con nuovi indirizzi MAC. Seleziona <b>Mantieni gli indirizzi MAC</b> solo quando la VM originale non è più in esecuzione: due VM con lo stesso indirizzo si disturbano a vicenda la rete.</li>
+  <li><b>Non riportati</b>: checkpoint e snapshot, immagini CD/DVD, dispositivi passati alla VM, l'unità cloud-init e il contenuto di un TPM virtuale.</li>
+</ul>
+<h3>Valori predefiniti</h3>
+<p>Con i valori predefiniti la VM si avvia senza driver aggiuntivi: su Proxmox VE un disco SATA e una scheda di rete Intel E1000E, su VMware un controller LSI Logic SAS ed E1000E; Hyper-V usa IDE per la generazione 1 e SCSI per la generazione 2. I campi vuoti significano: su Proxmox VE la prima archiviazione per dischi di VM, il bridge <code>vmbr0</code> e il successivo ID VM libero; su Hyper-V le cartelle predefinite dell'host e il primo switch virtuale esterno; su VMware il datastore con più spazio libero, il primo host ESXi connesso e il gruppo di porte <i>VM Network</i>. Senza nome la VM mantiene il nome originale.</p>
+<h3>Prima del ripristino</h3>
+<ul>
+  <li><b>TPM virtuale e BitLocker</b>: il contenuto di un TPM virtuale non passa mai su un'altra piattaforma. La nuova VM riceve un TPM vuoto dove la destinazione può aggiungerlo, e Windows con BitLocker chiede la chiave di ripristino di 48 cifre al primo avvio. Recuperala prima del ripristino (Active Directory, Microsoft Entra ID, l'account Microsoft o una copia stampata).</li>
+  <li><b>Attivazione</b>: Windows vede hardware nuovo e può chiedere una nuova attivazione.</li>
+  <li><b>Nomi di rete in Linux</b>: la scheda di rete può ricevere un altro nome (ad es. <code>ens18</code> invece di <code>eth0</code>); le impostazioni legate al vecchio nome o all'indirizzo MAC (netplan, NetworkManager, <code>/etc/network/interfaces</code>) vanno adattate.</li>
+  <li><b>Strumenti guest</b>: dopo il primo avvio installa gli strumenti della nuova piattaforma (QEMU guest agent su Proxmox VE, VMware Tools su VMware) e rimuovi quelli della vecchia.</li>
+</ul>
+<h3>Consigli per ogni direzione</h3>
+<ul>
+  <li><b>Verso Proxmox VE</b> (da Hyper-V o VMware): per il primo avvio di Windows mantieni il disco SATA e la scheda E1000E predefiniti. VirtIO è più veloce, ma Windows non ha un driver per esso: scegliere VirtIO senza i driver blocca Windows all'avvio con <code>INACCESSIBLE_BOOT_DEVICE</code>. Per cambiare in seguito, collega l'ISO dei driver VirtIO (virtio-win), esegui il suo programma di installazione in Windows, aggiungi un piccolo disco VirtIO SCSI aggiuntivo perché Windows carichi il driver, poi spegni la VM e passa il disco di avvio a VirtIO SCSI e la scheda a VirtIO. Le distribuzioni Linux attuali includono i driver VirtIO. Con Secure Boot la VM riceve OVMF con le chiavi Microsoft registrate.</li>
+  <li><b>Verso Hyper-V</b> (da Proxmox VE o VMware): una VM BIOS diventa di generazione 1 con il disco di avvio su IDE, una VM UEFI di generazione 2 con dischi SCSI. Con Secure Boot, Windows riceve il modello <i>Microsoft Windows</i> e Linux il modello <i>Microsoft UEFI Certificate Authority</i>. Windows include i driver Hyper-V; Linux ha bisogno dei moduli <code>hv_*</code> nel suo initramfs, che le distribuzioni attuali includono. Su un nodo di un cluster di failover la VM diventa un ruolo del cluster.</li>
+  <li><b>Verso VMware</b> (da Proxmox VE o Hyper-V): LSI Logic SAS ed E1000E funzionano con Windows senza driver aggiuntivi; PVSCSI e VMXNET3 richiedono prima VMware Tools, come VirtIO su Proxmox VE. I dischi vengono scritti thin, tramite l'API vSphere o via SSH con la licenza gratuita, come per un ripristino VMware.</li>
+</ul>
 
 <h2>Ripristinare senza la console</h2>
 <p>Se la console stessa va persa, qualsiasi macchina con l'agente installato può ripristinare direttamente dallo storage usando il <b>foglio di ripristino</b> della destinazione di archiviazione:</p>

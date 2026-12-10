@@ -66,6 +66,8 @@ systemctl enable --now backupzit-agent</pre></li>
 </ul>
 <p>Toda restauração dá às VMs um novo ID de geração (<code>vmgenid</code>), para que controladores de domínio Windows e outros softwares detectem a reversão com segurança. Os discos são alocados com <code>pvesm</code> no armazenamento escolhido; em armazenamento do tipo diretório eles são restaurados como arquivos raw. A lista de armazenamentos só oferece os adequados ao convidado escolhido: discos de VM para uma VM, volumes de contêiner para um contêiner e ZFS para um contêiner com backup arquivo por arquivo.</p>
 
+<p id="cross-hypervisor"><b>De ou para outro hipervisor:</b> VMs copiadas no Hyper-V ou VMware podem ser restauradas num nó Proxmox VE como novas VMs, e VMs do Proxmox no Hyper-V ou VMware (<b>Restaurar noutro hipervisor</b> abaixo do formulário de restauração; agentes 0.74 e mais recentes). Para o Windows mantenha o disco SATA e o adaptador E1000E padrão até instalar os drivers VirtIO. Veja <a href="/docs/restore#cross-hypervisor">Restaurar uma VM noutro hipervisor</a>.</p>
+
 <h2>Recuperação instantânea</h2>
 <p>Restaurar uma VM grande leva tanto tempo quanto copiar seus discos. Com <b>Instantaneamente, rodando a partir do backup</b> no formulário de restauração, a VM roda em segundos, enquanto seus discos ainda estão no backup:</p>
 <ol>

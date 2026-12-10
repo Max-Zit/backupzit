@@ -78,6 +78,7 @@
   <li>Databases (SQL Server, PostgreSQL, MySQL/MariaDB): onder een nieuwe naam of ter plaatse, naar een tijdstip — <a href="/docs/sql">Databases</a>.</li>
   <li>Hyper-V-VM's: als nieuwe VM of ter plaatse (behoudt ID en MAC-adressen) — <a href="/docs/hyperv">Hyper-V</a>.</li>
   <li>VMware ESXi-VM's: als nieuwe VM of ter plaatse (behoudt UUID en MAC-adressen), op elke ESXi-host en datastore — <a href="/docs/vmware">VMware ESXi</a>; ook direct vanuit de back-up via een Linux-proxyagent, daarna gekopieerd naar een datastore (<a href="/docs/vmware">direct herstel</a>).</li>
+  <li>VM's naar een andere hypervisor: van Proxmox VE, Hyper-V of VMware als nieuwe VM op een van de andere twee — <a href="/docs/restore#cross-hypervisor">Een VM herstellen op een andere hypervisor</a>.</li>
 </ul>
 <h3 id="recovery-iso">Herstel-ISO's</h3>
 <p>Bare-metal-herstel start de machine vanaf een herstel-ISO (op een USB-stick of gekoppeld aan een VM), zie <a href="/recovery">Herstelmedia</a>:</p>
@@ -97,6 +98,32 @@
     </ol></li>
 </ul>
 <p>Bestanden doorbladeren in de console werkt voor back-ups op netwerkopslag (SFTP, S3, SMB, Azure, geharde repository): de console leest ze rechtstreeks of, bij opslag die alleen voor agents bereikbaar is, via een agent die die opslag gebruikt (ook met een SSH-sleutel; agents 0.61 en nieuwer). Voor back-ups op een lokale schijf van een agent of op SFTP met een SSH-sleutel werkt terugzetten met <i>Alleen deze paden</i> vanuit de console nog steeds; gebruik de opdrachtregel om erin te kijken.</p>
+
+<h2 id="cross-hypervisor">Een VM herstellen op een andere hypervisor</h2>
+<p>Een VM die op Proxmox VE, Hyper-V of VMware is geback-upt, kan als nieuwe VM op een van de andere twee platforms worden hersteld. Open op de pagina van de back-up of in de <a href="/restore">herstelwizard</a> onder het herstel van VM's <b>Herstellen op een andere hypervisor</b> en kies de VM en de host: een Proxmox VE-node of Hyper-V-host met de agent, of een VMware-verbinding. De agent daar (bij VMware de proxyagent van de verbinding) moet versie 0.74 of nieuwer hebben. Kies desgewenst een naam, de opslag (Proxmox VE-opslag, Hyper-V-map of VMware-datastore; onder vCenter ook de ESXi-host), het netwerk (bridge, virtuele switch of poortgroep), de schijfcontroller en het model netwerkadapter. Het herstel maakt altijd een nieuwe VM: het vervangt of wijzigt nooit een bestaande VM, schijf of bestand. Zoals elk herstel van een VM vraagt het de machtiging <b>Herstellen</b> en wordt het in het auditlogboek vastgelegd; de taak toont de richting, bijv. <i>Hyper-V → Proxmox VE</i>. Proxmox VE-containers kunnen alleen op Proxmox VE worden hersteld.</p>
+<h3>Wat wordt omgezet</h3>
+<ul>
+  <li><b>Schijven</b>: elke schijf uit de back-up, geschreven in het formaat van het doel (Proxmox VE-volume, VHDX, VMDK) in de opstartvolgorde van de bron, zodat de opstartschijf eerst komt. Schijven die niet in de back-up zitten, worden niet hersteld; het bericht van de taak noemt ze.</li>
+  <li><b>CPU's en geheugen</b>: sockets en cores zoals op de bron. Dynamisch geheugen (Hyper-V) en ballooning (Proxmox VE) worden vast geheugen van de maximale grootte, of van de opstartgrootte als er geen maximum was ingesteld.</li>
+  <li><b>Firmware</b>: BIOS blijft BIOS (Hyper-V generatie 1), UEFI blijft UEFI (Hyper-V generatie 2, OVMF met een EFI-schijf op Proxmox VE); Secure Boot blijft aan als het aan stond.</li>
+  <li><b>Netwerkadapters</b>: evenveel als op de bron, allemaal op het gekozen netwerk, met nieuwe MAC-adressen. Vink <b>MAC-adressen behouden</b> alleen aan als de oorspronkelijke VM niet meer draait: twee VM's met hetzelfde adres verstoren elkaars netwerk.</li>
+  <li><b>Gaat niet mee</b>: controlepunten en snapshots, cd/dvd-images, doorgegeven apparaten, het cloud-init-station en de inhoud van een virtuele TPM.</li>
+</ul>
+<h3>Standaardwaarden</h3>
+<p>Met de standaardwaarden start de VM zonder extra stuurprogramma's: op Proxmox VE een SATA-schijf en een Intel E1000E-netwerkadapter, op VMware een LSI Logic SAS-controller en E1000E; Hyper-V neemt IDE voor generatie 1 en SCSI voor generatie 2. Lege velden betekenen: op Proxmox VE de eerste opslag voor VM-schijven, de bridge <code>vmbr0</code> en het volgende vrije VM-ID; op Hyper-V de standaardmappen van de host en de eerste externe virtuele switch; op VMware de datastore met de meeste vrije ruimte, de eerste verbonden ESXi-host en de poortgroep <i>VM Network</i>. Zonder naam houdt de VM haar oorspronkelijke naam.</p>
+<h3>Voor u herstelt</h3>
+<ul>
+  <li><b>Virtuele TPM en BitLocker</b>: de inhoud van een virtuele TPM gaat nooit mee naar een ander platform. De nieuwe VM krijgt een lege TPM waar het doel er een kan toevoegen, en Windows met BitLocker vraagt bij de eerste start om de herstelsleutel van 48 cijfers. Zoek die op voor het herstel (Active Directory, Microsoft Entra ID, het Microsoft-account of een afdruk).</li>
+  <li><b>Activering</b>: Windows ziet nieuwe hardware en kan opnieuw om activering vragen.</li>
+  <li><b>Netwerknamen in Linux</b>: de netwerkadapter kan een andere naam krijgen (bijv. <code>ens18</code> in plaats van <code>eth0</code>); instellingen die aan de oude naam of het MAC-adres gebonden zijn (netplan, NetworkManager, <code>/etc/network/interfaces</code>), moeten worden aangepast.</li>
+  <li><b>Gasttools</b>: installeer na de eerste start de tools van het nieuwe platform (QEMU guest agent op Proxmox VE, VMware Tools op VMware) en verwijder die van het oude.</li>
+</ul>
+<h3>Tips per richting</h3>
+<ul>
+  <li><b>Naar Proxmox VE</b> (van Hyper-V of VMware): houd voor de eerste start van Windows de standaard SATA-schijf en E1000E-adapter. VirtIO is sneller, maar Windows heeft er geen stuurprogramma voor: VirtIO kiezen zonder de stuurprogramma's laat Windows bij het opstarten stoppen met <code>INACCESSIBLE_BOOT_DEVICE</code>. Om later over te stappen koppelt u de ISO met VirtIO-stuurprogramma's (virtio-win), voert u het installatieprogramma ervan in Windows uit, voegt u een kleine extra VirtIO SCSI-schijf toe zodat Windows het stuurprogramma laadt, sluit u daarna af en zet u de opstartschijf op VirtIO SCSI en de adapter op VirtIO. Actuele Linux-distributies hebben de VirtIO-stuurprogramma's ingebouwd. Met Secure Boot krijgt de VM OVMF met de Microsoft-sleutels ingeschreven.</li>
+  <li><b>Naar Hyper-V</b> (van Proxmox VE of VMware): een BIOS-VM wordt generatie 1 met de opstartschijf op IDE, een UEFI-VM generatie 2 met SCSI-schijven. Met Secure Boot krijgt Windows de sjabloon <i>Microsoft Windows</i> en Linux de sjabloon <i>Microsoft UEFI Certificate Authority</i>. Windows heeft de Hyper-V-stuurprogramma's ingebouwd; Linux heeft de <code>hv_*</code>-modules in zijn initramfs nodig, die actuele distributies bevatten. Op een node van een failovercluster wordt de VM een clusterrol.</li>
+  <li><b>Naar VMware</b> (van Proxmox VE of Hyper-V): LSI Logic SAS en E1000E werken met Windows zonder extra stuurprogramma's; PVSCSI en VMXNET3 hebben eerst VMware Tools nodig, zoals VirtIO op Proxmox VE. De schijven worden thin geschreven, via de vSphere-API of met de gratis licentie via SSH, zoals bij een VMware-herstel.</li>
+</ul>
 
 <h2>Herstellen zonder de console</h2>
 <p>Gaat de console zelf verloren, dan kan elke machine met de agent rechtstreeks vanaf de opslag herstellen met het <b>herstelblad</b> van het opslagdoel:</p>

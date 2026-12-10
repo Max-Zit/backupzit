@@ -78,6 +78,7 @@
   <li>Bancos de dados (SQL Server, PostgreSQL, MySQL/MariaDB): com um novo nome ou no local, para um momento — <a href="/docs/sql">Bancos de dados</a>.</li>
   <li>VMs Hyper-V: como nova VM ou no local (mantém o ID e os endereços MAC) — <a href="/docs/hyperv">Hyper-V</a>.</li>
   <li>VMs VMware ESXi: como nova VM ou no local (mantém o UUID e os endereços MAC), em qualquer host ESXi e datastore — <a href="/docs/vmware">VMware ESXi</a>; também instantaneamente a partir do backup através de um agente proxy Linux, e depois copiada para um datastore (<a href="/docs/vmware">recuperação instantânea</a>).</li>
+  <li>VMs para outro hipervisor: do Proxmox VE, Hyper-V ou VMware como nova VM num dos outros dois — <a href="/docs/restore#cross-hypervisor">Restaurar uma VM noutro hipervisor</a>.</li>
 </ul>
 <h3 id="recovery-iso">ISOs de recuperação</h3>
 <p>As restaurações bare metal iniciam a máquina a partir de uma ISO de recuperação (num pendrive USB ou anexada a uma VM), veja <a href="/recovery">Mídia de recuperação</a>:</p>
@@ -97,6 +98,32 @@
     </ol></li>
 </ul>
 <p>Navegar por arquivos no console funciona para backups em armazenamento de rede (SFTP, S3, SMB, Azure, repositório reforçado): o console os lê diretamente ou, para armazenamento acessível somente por agentes, por meio de um agente que o usa (também com uma chave SSH; agentes 0.61 e mais recentes). Para backups em um disco local de um agente ou em SFTP com uma chave SSH, uma restauração com <i>Somente estes caminhos</i> continua funcionando a partir do console; para ver o conteúdo, use a linha de comando.</p>
+
+<h2 id="cross-hypervisor">Restaurar uma VM noutro hipervisor</h2>
+<p>Uma VM copiada no Proxmox VE, Hyper-V ou VMware pode ser restaurada como nova VM em qualquer uma das outras duas plataformas. Na página do backup ou no <a href="/restore">assistente de restauração</a>, abra <b>Restaurar noutro hipervisor</b> abaixo da restauração de VM e escolha a VM e o host: um nó Proxmox VE ou host Hyper-V com o agente, ou uma conexão VMware. O agente de destino (no VMware, o agente proxy da conexão) precisa da versão 0.74 ou mais recente. Opcionalmente escolha um nome, o armazenamento (armazenamento do Proxmox VE, pasta do Hyper-V ou datastore do VMware; com vCenter também o host ESXi), a rede (bridge, switch virtual ou grupo de portas), o controlador de discos e o modelo do adaptador de rede. A restauração cria sempre uma nova VM: nunca substitui nem altera uma VM, disco ou ficheiro existente. Como qualquer restauração de VM, precisa da permissão <b>Restaurar</b> e fica registada no registo de auditoria; a execução mostra a direção, p. ex. <i>Hyper-V → Proxmox VE</i>. Contêineres Proxmox VE só podem ser restaurados no Proxmox VE.</p>
+<h3>O que é convertido</h3>
+<ul>
+  <li><b>Discos</b>: todos os discos do backup, escritos no formato do destino (volume do Proxmox VE, VHDX, VMDK) na ordem de arranque da origem, de modo que o disco de arranque vem primeiro. Discos deixados fora do backup não são restaurados; a mensagem da execução indica-os.</li>
+  <li><b>CPUs e memória</b>: sockets e núcleos como na origem. A memória dinâmica (Hyper-V) e o ballooning (Proxmox VE) passam a memória fixa do tamanho máximo, ou do tamanho inicial quando não havia máximo definido.</li>
+  <li><b>Firmware</b>: BIOS continua BIOS (Hyper-V geração 1), UEFI continua UEFI (Hyper-V geração 2, OVMF com disco EFI no Proxmox VE); o Secure Boot continua ligado se estava ligado.</li>
+  <li><b>Adaptadores de rede</b>: tantos quantos na origem, todos na rede escolhida, com novos endereços MAC. Marque <b>Manter os endereços MAC</b> só quando a VM original já não estiver em execução: duas VMs com o mesmo endereço perturbam a rede uma da outra.</li>
+  <li><b>Não transferido</b>: pontos de verificação e snapshots, imagens de CD/DVD, dispositivos passados à VM, a unidade cloud-init e o conteúdo de um TPM virtual.</li>
+</ul>
+<h3>Valores padrão</h3>
+<p>Com os valores padrão a VM arranca sem drivers adicionais: no Proxmox VE um disco SATA e um adaptador de rede Intel E1000E, no VMware um controlador LSI Logic SAS e E1000E; o Hyper-V usa IDE para a geração 1 e SCSI para a geração 2. Campos vazios significam: no Proxmox VE o primeiro armazenamento para discos de VM, a bridge <code>vmbr0</code> e o próximo ID de VM livre; no Hyper-V as pastas padrão do host e o primeiro switch virtual externo; no VMware o datastore com mais espaço livre, o primeiro host ESXi conectado e o grupo de portas <i>VM Network</i>. Sem nome, a VM mantém o nome original.</p>
+<h3>Antes de restaurar</h3>
+<ul>
+  <li><b>TPM virtual e BitLocker</b>: o conteúdo de um TPM virtual nunca passa para outra plataforma. A nova VM recebe um TPM vazio onde o destino o puder adicionar, e o Windows com BitLocker pede a chave de recuperação de 48 dígitos no primeiro arranque. Procure-a antes da restauração (Active Directory, Microsoft Entra ID, a conta Microsoft ou uma cópia impressa).</li>
+  <li><b>Ativação</b>: o Windows vê hardware novo e pode pedir nova ativação.</li>
+  <li><b>Nomes de rede no Linux</b>: o adaptador de rede pode receber outro nome (p. ex. <code>ens18</code> em vez de <code>eth0</code>); as configurações ligadas ao nome antigo ou ao endereço MAC (netplan, NetworkManager, <code>/etc/network/interfaces</code>) precisam de ser ajustadas.</li>
+  <li><b>Ferramentas do convidado</b>: após o primeiro arranque instale as ferramentas da nova plataforma (QEMU guest agent no Proxmox VE, VMware Tools no VMware) e remova as da antiga.</li>
+</ul>
+<h3>Dicas para cada direção</h3>
+<ul>
+  <li><b>Para o Proxmox VE</b> (do Hyper-V ou VMware): mantenha o disco SATA e o adaptador E1000E padrão no primeiro arranque do Windows. VirtIO é mais rápido, mas o Windows não tem driver para ele: escolher VirtIO sem os drivers faz o Windows parar no arranque com <code>INACCESSIBLE_BOOT_DEVICE</code>. Para mudar mais tarde, ligue a ISO de drivers VirtIO (virtio-win), execute o seu instalador no Windows, adicione um pequeno disco VirtIO SCSI extra para que o Windows carregue o driver, depois desligue a VM e mude o disco de arranque para VirtIO SCSI e o adaptador para VirtIO. As distribuições Linux atuais trazem os drivers VirtIO. Com Secure Boot a VM recebe OVMF com as chaves da Microsoft inscritas.</li>
+  <li><b>Para o Hyper-V</b> (do Proxmox VE ou VMware): uma VM BIOS passa a geração 1 com o disco de arranque em IDE, uma VM UEFI a geração 2 com discos SCSI. Com Secure Boot, o Windows recebe o modelo <i>Microsoft Windows</i> e o Linux o modelo <i>Microsoft UEFI Certificate Authority</i>. O Windows traz os drivers do Hyper-V; o Linux precisa dos módulos <code>hv_*</code> no seu initramfs, que as distribuições atuais incluem. Num nó de um cluster de failover a VM passa a ser uma função do cluster.</li>
+  <li><b>Para o VMware</b> (do Proxmox VE ou Hyper-V): LSI Logic SAS e E1000E funcionam com o Windows sem drivers adicionais; PVSCSI e VMXNET3 precisam primeiro das VMware Tools, como VirtIO no Proxmox VE. Os discos são escritos em thin, pela API do vSphere ou por SSH na licença gratuita, como numa restauração VMware.</li>
+</ul>
 
 <h2>Restaurar sem a console</h2>
 <p>Se a própria console se perder, qualquer máquina com o agente instalado pode restaurar diretamente do armazenamento usando a <b>ficha de recuperação</b> do destino de armazenamento:</p>

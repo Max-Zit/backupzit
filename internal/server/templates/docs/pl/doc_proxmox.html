@@ -66,6 +66,8 @@ systemctl enable --now backupzit-agent</pre></li>
 </ul>
 <p>Każde przywrócenie nadaje maszynom nowy identyfikator generacji (<code>vmgenid</code>), aby kontrolery domeny Windows i inne oprogramowanie bezpiecznie wykryły cofnięcie stanu. Dyski są przydzielane przez <code>pvesm</code> w wybranym magazynie; w magazynie katalogowym są przywracane jako pliki raw. Lista magazynów oferuje tylko te, które pasują do wybranego gościa: dyski VM dla maszyny wirtualnej, woluminy kontenerów dla kontenera i ZFS dla kontenera kopiowanego plik po pliku.</p>
 
+<p id="cross-hypervisor"><b>Z innego lub na inny hiperwizor:</b> VM zarchiwizowane na Hyper-V lub VMware można przywrócić na węźle Proxmox VE jako nowe VM, a VM z Proxmox na Hyper-V lub VMware (<b>Przywróć na inny hiperwizor</b> pod formularzem przywracania; agenci 0.74 i nowsi). Dla Windows zostaw domyślny dysk SATA i kartę E1000E, dopóki nie zainstalujesz sterowników VirtIO. Zobacz <a href="/docs/restore#cross-hypervisor">Przywracanie VM na inny hiperwizor</a>.</p>
+
 <h2>Natychmiastowe odzyskiwanie</h2>
 <p>Przywrócenie dużej maszyny trwa tyle, co skopiowanie jej dysków. Z opcją <b>Natychmiast, działając z kopii</b> w formularzu przywracania maszyna działa już po kilku sekundach, podczas gdy jej dyski wciąż są w kopii:</p>
 <ol>

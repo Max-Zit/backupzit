@@ -118,6 +118,8 @@
 </ul>
 <p>Disky se obnovují jako thin a zapisují se jen bloky s daty. ISO obrazy připojené k jednotkám CD/DVD nejsou součástí zálohy, takže tyto jednotky zůstanou prázdné. Disky, které nejsou v záloze (<a href="#exclude-disks">vynechané úlohou</a> nebo <a href="#independent">nezávislé</a>), nejsou součástí VM obnoveného jako nový VM; obnovení na místo je ponechá připojené beze změny a zpráva spuštění je uvede.</p>
 
+<p id="cross-hypervisor"><b>Z jiného nebo na jiný hypervizor:</b> VM zálohované na Proxmox VE nebo Hyper-V lze obnovit na hostiteli ESXi nebo ve vCenter jako nové VM (výchozí LSI Logic SAS a E1000E, volitelně PVSCSI a VMXNET3) a VM z VMware na Proxmox VE nebo Hyper-V (<b>Obnovit na jiný hypervizor</b> pod formulářem obnovy; proxy agent musí mít 0.74 nebo novější). Viz <a href="/docs/restore#cross-hypervisor">Obnovení VM na jiný hypervizor</a>.</p>
+
 <h3>Okamžitá obnova</h3>
 <p>Zvolte <b>Okamžitě, běží ze zálohy</b> a VM se spustí během několika sekund, aniž by se nejdřív kopírovaly jeho disky. Proxy agent hostitele — musí to být agent pro <b>Linux</b> — poskytuje disky VM přímo ze zálohy přes NFS; hostitel to připojí jako datastore <code>backupzit-&lt;agent&gt;</code> a spustí z něj VM. Změny, které VM provede, se ukládají na agentovi (<code>/var/lib/backupzit-agent/instant-esxi</code>, takže pro ně potřebuje volné místo); samotná záloha se nikdy nemění a uchovávání ji drží, dokud z ní VM běží. Pokud původní VM stále existuje, okamžitý VM dostane nové UUID a nové MAC adresy.</p>
 <p>Na stránce běhu, když VM funguje, jak má:</p>
