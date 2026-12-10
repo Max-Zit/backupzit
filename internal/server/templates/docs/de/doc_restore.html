@@ -78,6 +78,7 @@
   <li>Datenbanken (SQL Server, PostgreSQL, MySQL/MariaDB): unter neuem Namen oder an Ort und Stelle, zu einem Zeitpunkt — <a href="/docs/sql">Datenbanken</a>.</li>
   <li>Hyper-V-VMs: als neue VM oder an Ort und Stelle (behält ID und MAC-Adressen) — <a href="/docs/hyperv">Hyper-V</a>.</li>
   <li>VMware-ESXi-VMs: als neue VM oder an Ort und Stelle (behält UUID und MAC-Adressen), auf jedem ESXi-Host und Datastore — <a href="/docs/vmware">VMware ESXi</a>; auch sofort aus der Sicherung über einen Linux-Proxy-Agenten, danach auf einen Datastore kopiert (<a href="/docs/vmware">Sofortwiederherstellung</a>).</li>
+  <li>VMs auf einen anderen Hypervisor: von Proxmox VE, Hyper-V oder VMware als neue VM auf einen der beiden anderen — <a href="/docs/restore#cross-hypervisor">Eine VM auf einem anderen Hypervisor wiederherstellen</a>.</li>
 </ul>
 <h3 id="recovery-iso">Wiederherstellungs-ISOs</h3>
 <p>Bare-Metal-Wiederherstellungen starten den Rechner von einem Wiederherstellungs-ISO (auf einem USB-Stick oder an eine VM angehängt), siehe <a href="/recovery">Wiederherstellungsmedien</a>:</p>
@@ -97,6 +98,32 @@
     </ol></li>
 </ul>
 <p>Das Durchsuchen von Dateien in der Konsole funktioniert für Sicherungen auf Netzwerkspeicher (SFTP, S3, SMB, Azure, gehärtetes Repository): Die Konsole liest sie direkt oder, bei Speicher, der nur für Agenten erreichbar ist, über einen Agenten, der ihn verwendet (auch mit SSH-Schlüssel; Agenten ab 0.61). Für Sicherungen auf einem lokalen Datenträger eines Agenten oder auf SFTP mit SSH-Schlüssel funktioniert eine Wiederherstellung mit <i>Nur diese Pfade</i> aus der Konsole weiterhin; um hineinzusehen, verwenden Sie die Befehlszeile.</p>
+
+<h2 id="cross-hypervisor">Eine VM auf einem anderen Hypervisor wiederherstellen</h2>
+<p>Eine auf Proxmox VE, Hyper-V oder VMware gesicherte VM lässt sich als neue VM auf einer der beiden anderen Plattformen wiederherstellen. Öffnen Sie auf der Seite der Sicherung oder im <a href="/restore">Wiederherstellungsassistenten</a> unter der VM-Wiederherstellung <b>Auf einem anderen Hypervisor wiederherstellen</b> und wählen Sie die VM und den Host: einen Proxmox-VE-Knoten oder Hyper-V-Host mit dem Agenten oder eine VMware-Verbindung. Der Agent dort (bei VMware der Proxy-Agent der Verbindung) braucht Version 0.74 oder neuer. Wahlweise geben Sie einen Namen, den Speicher (Proxmox-VE-Speicher, Hyper-V-Ordner oder VMware-Datenspeicher; unter vCenter auch den ESXi-Host), das Netzwerk (Bridge, virtueller Switch oder Portgruppe), den Festplattencontroller und das Netzwerkadapter-Modell an. Die Wiederherstellung legt immer eine neue VM an: Sie ersetzt oder ändert nie eine vorhandene VM, Festplatte oder Datei. Sie braucht wie jede VM-Wiederherstellung die Berechtigung <b>Wiederherstellen</b> und wird im Audit-Protokoll festgehalten; der Lauf zeigt die Richtung, z. B. <i>Hyper-V → Proxmox VE</i>. Proxmox-VE-Container lassen sich nur auf Proxmox VE wiederherstellen.</p>
+<h3>Was umgewandelt wird</h3>
+<ul>
+  <li><b>Festplatten</b>: jede Festplatte der Sicherung, im Format des Ziels geschrieben (Proxmox-VE-Volume, VHDX, VMDK) und in der Startreihenfolge der Quelle, die Startfestplatte also zuerst. Festplatten, die nicht in der Sicherung sind, werden nicht wiederhergestellt; die Meldung des Laufs nennt sie.</li>
+  <li><b>CPUs und Arbeitsspeicher</b>: Sockel und Kerne wie auf der Quelle. Dynamischer Arbeitsspeicher (Hyper-V) und Ballooning (Proxmox VE) werden zu festem Arbeitsspeicher in der maximalen Größe oder, wenn kein Maximum gesetzt war, in der Startgröße.</li>
+  <li><b>Firmware</b>: BIOS bleibt BIOS (Hyper-V Generation 1), UEFI bleibt UEFI (Hyper-V Generation 2, OVMF mit EFI-Disk auf Proxmox VE); Secure Boot bleibt eingeschaltet, wenn es eingeschaltet war.</li>
+  <li><b>Netzwerkadapter</b>: so viele wie auf der Quelle, alle im gewählten Netzwerk, mit neuen MAC-Adressen. Kreuzen Sie <b>MAC-Adressen beibehalten</b> nur an, wenn die ursprüngliche VM nicht mehr läuft: Zwei VMs mit derselben Adresse stören gegenseitig ihr Netzwerk.</li>
+  <li><b>Nicht übernommen</b>: Prüfpunkte und Snapshots, CD/DVD-Abbilder, durchgereichte Geräte, das Cloud-Init-Laufwerk und der Inhalt eines virtuellen TPM.</li>
+</ul>
+<h3>Standardwerte</h3>
+<p>Mit den Standardwerten startet die VM ohne zusätzliche Treiber: auf Proxmox VE eine SATA-Festplatte und ein Intel-E1000E-Netzwerkadapter, auf VMware ein LSI-Logic-SAS-Controller und E1000E; Hyper-V nimmt IDE für Generation 1 und SCSI für Generation 2. Leere Felder bedeuten: auf Proxmox VE der erste Speicher für VM-Festplatten, die Bridge <code>vmbr0</code> und die nächste freie VM-ID; auf Hyper-V die Standardordner des Hosts und der erste externe virtuelle Switch; auf VMware der Datenspeicher mit dem meisten freien Platz, der erste verbundene ESXi-Host und die Portgruppe <i>VM Network</i>. Ohne Namen behält die VM ihren ursprünglichen Namen.</p>
+<h3>Vor der Wiederherstellung</h3>
+<ul>
+  <li><b>Virtuelles TPM und BitLocker</b>: Der Inhalt eines virtuellen TPM wechselt nie auf eine andere Plattform. Die neue VM erhält ein leeres TPM, wo das Ziel eines hinzufügen kann, und Windows mit BitLocker fragt beim ersten Start nach dem 48-stelligen Wiederherstellungsschlüssel. Suchen Sie ihn vor der Wiederherstellung heraus (Active Directory, Microsoft Entra ID, das Microsoft-Konto oder ein Ausdruck).</li>
+  <li><b>Aktivierung</b>: Windows erkennt neue Hardware und kann eine erneute Aktivierung verlangen.</li>
+  <li><b>Linux-Netzwerknamen</b>: Der Netzwerkadapter kann einen anderen Namen erhalten (z. B. <code>ens18</code> statt <code>eth0</code>); Einstellungen, die an den alten Namen oder die MAC-Adresse gebunden sind (netplan, NetworkManager, <code>/etc/network/interfaces</code>), müssen angepasst werden.</li>
+  <li><b>Gastwerkzeuge</b>: Installieren Sie nach dem ersten Start die Werkzeuge der neuen Plattform (QEMU Guest Agent auf Proxmox VE, VMware Tools auf VMware) und entfernen Sie die der alten.</li>
+</ul>
+<h3>Tipps für jede Richtung</h3>
+<ul>
+  <li><b>Nach Proxmox VE</b> (von Hyper-V oder VMware): Behalten Sie für den ersten Start von Windows die Standard-SATA-Festplatte und den E1000E-Adapter. VirtIO ist schneller, aber Windows hat keinen Treiber dafür: VirtIO ohne die Treiber lässt Windows beim Start mit <code>INACCESSIBLE_BOOT_DEVICE</code> anhalten. Zum späteren Wechsel binden Sie das VirtIO-Treiber-ISO (virtio-win) ein, führen dessen Installationsprogramm in Windows aus, fügen eine kleine zusätzliche VirtIO-SCSI-Festplatte hinzu, damit Windows den Treiber lädt, fahren dann herunter und stellen die Startfestplatte auf VirtIO SCSI und den Adapter auf VirtIO um. Aktuelle Linux-Distributionen haben die VirtIO-Treiber eingebaut. Mit Secure Boot erhält die VM OVMF mit eingetragenen Microsoft-Schlüsseln.</li>
+  <li><b>Nach Hyper-V</b> (von Proxmox VE oder VMware): Eine BIOS-VM wird Generation 1 mit der Startfestplatte an IDE, eine UEFI-VM Generation 2 mit SCSI-Festplatten. Mit Secure Boot erhält Windows die Vorlage <i>Microsoft Windows</i> und Linux die Vorlage <i>Microsoft UEFI Certificate Authority</i>. Windows hat die Hyper-V-Treiber eingebaut; Linux braucht die <code>hv_*</code>-Module in seinem initramfs, die aktuelle Distributionen enthalten. Auf einem Knoten eines Failoverclusters wird die VM zu einer Clusterrolle.</li>
+  <li><b>Nach VMware</b> (von Proxmox VE oder Hyper-V): LSI Logic SAS und E1000E funktionieren mit Windows ohne zusätzliche Treiber; PVSCSI und VMXNET3 brauchen zuerst die VMware Tools, wie VirtIO auf Proxmox VE. Die Festplatten werden schlank geschrieben, über die vSphere-API oder bei der kostenlosen Lizenz über SSH, wie bei einer VMware-Wiederherstellung.</li>
+</ul>
 
 <h2>Ohne die Konsole wiederherstellen</h2>
 <p>Geht die Konsole selbst verloren, kann jeder Rechner mit installiertem Agenten mit dem <b>Wiederherstellungsblatt</b> des Speicherziels direkt vom Speicher wiederherstellen:</p>

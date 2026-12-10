@@ -66,6 +66,8 @@ systemctl enable --now backupzit-agent</pre></li>
 </ul>
 <p>Ogni ripristino assegna alle VM un nuovo ID di generazione (<code>vmgenid</code>), così i controller di dominio Windows e altri software rilevano il rollback in sicurezza. I dischi vengono allocati con <code>pvesm</code> sullo storage scelto; su storage di tipo directory vengono ripristinati come file raw. L’elenco degli storage offre solo quelli adatti al guest scelto: dischi di VM per una VM, volumi di container per un container e ZFS per un container salvato file per file.</p>
 
+<p id="cross-hypervisor"><b>Da o verso un altro hypervisor:</b> le VM salvate su Hyper-V o VMware possono essere ripristinate su un nodo Proxmox VE come nuove VM, e le VM Proxmox su Hyper-V o VMware (<b>Ripristina su un altro hypervisor</b> sotto il modulo di ripristino; agenti 0.74 e successivi). Per Windows mantieni il disco SATA e la scheda E1000E predefiniti finché non sono installati i driver VirtIO. Vedi <a href="/docs/restore#cross-hypervisor">Ripristinare una VM su un altro hypervisor</a>.</p>
+
 <h2>Ripristino istantaneo</h2>
 <p>Ripristinare una VM grande richiede quanto copiare i suoi dischi. Con <b>Subito, in esecuzione dal backup</b> nel modulo di ripristino, la VM gira invece in pochi secondi, mentre i suoi dischi sono ancora nel backup:</p>
 <ol>

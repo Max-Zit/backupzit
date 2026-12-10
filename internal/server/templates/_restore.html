@@ -151,7 +151,61 @@ page data; .Data holds the keys built by restoreFormData. */}}
 </form>
 {{else}}<p class="muted">{{T "No agent on a Proxmox VE host is enrolled. Install the BackupZit agent on the Proxmox node to restore."}}</p>{{end}}
 {{end}}
+{{template "restore_vm_cross" .}}
 {{end}}
+
+{{define "restore_vm_cross"}}{{with .Data.Cross}}{{$c := .}}
+<details class="cross-restore mt" id="cross-hypervisor">
+  <summary><b>{{T "Restore to another hypervisor"}}</b> <small class="muted">{{T "a new VM on another platform from this backup; the disks are converted"}}</small></summary>
+{{if .Targets}}
+<form method="post" action="/runs/{{$.Data.Run.ID}}/restore" class="stack mt" data-cross-restore data-confirm="{{T "The VM is created anew on the chosen host. A virtual TPM's contents are not carried: if the VM uses BitLocker, have its recovery key at hand. Restore now?"}}">
+  {{template "restore_back" $}}
+  <input type="hidden" name="kind" value="vm-cross">
+  <div class="row">
+    <label>{{T "VM"}}
+      <select name="vmid">{{range .VMs}}<option value="{{.VMID}}" {{if eq .VMID $.Data.SelectedVMID}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+    </label>
+    <label>{{T "Restore on"}}
+      <select name="cross_target">{{range $p := $c.Platforms}}<optgroup label="{{crossplatform $p}}">{{range $c.PlatformTargets $p}}<option value="{{.Value}}" data-platform="{{.Platform}}" {{if .Old}}disabled{{end}}>{{.Label}}{{if .Cluster}} ({{T "failover cluster"}}){{end}}{{if .Old}} — {{T "agent older than 0.74, update it first"}}{{end}}</option>{{end}}</optgroup>{{end}}</select>
+    </label>
+  </div>
+  <div class="row">
+    <label>{{T "Name"}} <small>{{T "optional, default: original name"}}</small><input name="name" autocomplete="off" maxlength="100"></label>
+    <label>{{T "Storage, folder or datastore"}}
+      <select name="storage"><option value="">{{T "The target's default"}}</option>{{range .Targets}}{{if .Storage}}<optgroup label="{{.Label}}" data-cross-for="{{.Value}}">{{range .Storage}}<option value="{{.}}">{{.}}</option>{{end}}</optgroup>{{end}}{{end}}</select>
+    </label>
+  </div>
+  <div class="row">
+    <label>{{T "Network"}} <small>{{T "bridge (Proxmox VE), virtual switch (Hyper-V) or port group (VMware); empty: the target's default"}}</small><input name="network" autocomplete="off" maxlength="100"></label>
+    {{range .Targets}}{{if .Nodes}}<label data-cross-for="{{.Value}}">{{T "ESXi host"}} <small>{{T "vCenter: where the VM runs; empty: the first connected host"}}</small>
+      <select name="node"><option value="">{{T "First connected host"}}</option>{{range .Nodes}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>{{end}}{{end}}
+  </div>
+  <div class="row" data-cross-only="proxmox vmware">
+    <label>{{T "Disk controller"}}
+      <select name="controller"><option value="">{{T "Default: SATA (Proxmox VE), LSI Logic SAS (VMware)"}}</option><option value="scsi" data-cross-only="proxmox">VirtIO SCSI (Proxmox VE)</option><option value="pvscsi" data-cross-only="vmware">VMware Paravirtual (VMware)</option></select>
+    </label>
+    <label>{{T "Network adapter model"}}
+      <select name="nic_model"><option value="">{{T "Default: Intel E1000E"}}</option><option value="virtio" data-cross-only="proxmox">VirtIO (Proxmox VE)</option><option value="vmxnet3" data-cross-only="vmware">VMXNET3 (VMware)</option></select>
+    </label>
+  </div>
+  <label class="check"><input type="checkbox" name="keep_macs"> {{T "Keep the MAC addresses"}} <small>{{T "only when the original VM no longer runs: two VMs with the same address disturb each other's network"}}</small></label>
+  <label class="check"><input type="checkbox" name="start"> {{T "Start the VM after the restore"}}</label>
+  <div class="callout warn">
+    <p><b>{{T "Before you restore"}}</b></p>
+    <ul>
+      <li>{{T "A virtual TPM's contents never move to another platform: the new VM gets an empty TPM. BitLocker then asks for its recovery key at the first start; have it at hand."}}</li>
+      <li>{{T "Windows on Proxmox VE: the defaults (SATA disk, E1000E adapter) boot without extra drivers. VirtIO needs the VirtIO drivers installed in Windows first, or the VM does not boot."}}</li>
+      <li>{{T "Windows may ask to be activated again on the new hardware."}}</li>
+      <li>{{T "Linux may give the network adapter a new name: check the network settings after the first start."}}</li>
+      <li>{{T "Checkpoints and snapshots are not carried; dynamic or ballooned memory becomes fixed."}}</li>
+    </ul>
+    <p class="small"><a href="/docs/restore#cross-hypervisor">{{T "What is converted, and tips for each direction"}}</a></p>
+  </div>
+  <div><button>{{T "Restore to another hypervisor"}}</button></div>
+</form>
+{{else}}<p class="muted mt">{{T "No host of another hypervisor is set up: enroll the agent on a Proxmox VE node or Hyper-V host, or add a VMware connection under Agents."}}</p>{{end}}
+</details>
+{{end}}{{end}}
 
 {{define "restore_image"}}
 <p class="muted">{{T "The partition table is recreated with the original disk and partition IDs and all imaged partitions are written."}} <b>{{T "Everything on the target disk is erased."}}</b> {{T "The disk running Windows on the agent cannot be selected; to restore a system disk in place, boot the machine from"}} <a href="/recovery">{{T "recovery media"}}</a>.</p>

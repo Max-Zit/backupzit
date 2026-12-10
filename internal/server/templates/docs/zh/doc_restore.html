@@ -78,6 +78,7 @@
   <li>数据库（SQL Server、PostgreSQL、MySQL/MariaDB）：以新名称或就地还原到某一时刻——<a href="/docs/sql">数据库</a>。</li>
   <li>Hyper-V 虚拟机：作为新虚拟机或就地还原（保留 ID 和 MAC 地址）——<a href="/docs/hyperv">Hyper-V</a>。</li>
   <li>VMware ESXi 虚拟机：作为新虚拟机或就地还原（保留 UUID 和 MAC 地址），可还原到任意 ESXi 主机和数据存储——<a href="/docs/vmware">VMware ESXi</a>；也可通过 Linux 备份代理从备份即时运行，然后复制到数据存储（<a href="/docs/vmware">即时恢复</a>）。</li>
+  <li>虚拟机还原到其他虚拟化平台：从 Proxmox VE、Hyper-V 或 VMware 作为新虚拟机还原到另外两个平台之一 — <a href="/docs/restore#cross-hypervisor">将虚拟机还原到其他虚拟化平台</a>。</li>
 </ul>
 <h3 id="recovery-iso">恢复 ISO</h3>
 <p>裸机还原从恢复 ISO（写入 USB 闪存盘或挂载到虚拟机）启动机器，参见 <a href="/recovery">恢复介质</a>：</p>
@@ -97,6 +98,32 @@
     </ol></li>
 </ul>
 <p>在控制台中浏览文件适用于网络存储（SFTP、S3、SMB、Azure、加固存储库）上的备份：控制台直接读取它们，对于仅代理可访问的存储，则通过使用该存储的代理读取（也支持 SSH 密钥；代理 0.61 及更高版本）。对于代理本地磁盘上或使用 SSH 密钥的 SFTP 上的备份，仍可从控制台使用<i>仅这些路径</i>进行还原；要查看其内容，请使用命令行。</p>
+
+<h2 id="cross-hypervisor">将虚拟机还原到其他虚拟化平台</h2>
+<p>在 Proxmox VE、Hyper-V 或 VMware 上备份的虚拟机，可以作为新虚拟机还原到另外两个平台中的任意一个。在备份页面或<a href="/restore">还原向导</a>中，打开虚拟机还原下方的<b>还原到其他虚拟化平台</b>，选择虚拟机和主机：装有 Agent 的 Proxmox VE 节点或 Hyper-V 主机，或一个 VMware 连接。目标端的 Agent（VMware 为该连接的代理 Agent）需要 0.74 或更高版本。可选择名称、存储（Proxmox VE 存储、Hyper-V 文件夹或 VMware 数据存储；vCenter 下还可选 ESXi 主机）、网络（网桥、虚拟交换机或端口组）、磁盘控制器和网络适配器型号。还原始终创建新的虚拟机：绝不会替换或更改现有的虚拟机、磁盘或文件。与所有虚拟机还原一样，它需要<b>还原</b>权限，并记录在审计日志中；运行记录会显示方向，例如 <i>Hyper-V → Proxmox VE</i>。Proxmox VE 容器只能还原到 Proxmox VE。</p>
+<h3>转换的内容</h3>
+<ul>
+  <li><b>磁盘</b>：备份中的每块磁盘都以目标的格式（Proxmox VE 卷、VHDX、VMDK）按源端的启动顺序写入，因此启动盘排在最前。未包含在备份中的磁盘不会还原；运行消息会列出它们。</li>
+  <li><b>CPU 和内存</b>：插槽和核心与源端相同。动态内存（Hyper-V）和气球内存（Proxmox VE）变为最大值大小的固定内存；未设置最大值时为启动内存大小。</li>
+  <li><b>固件</b>：BIOS 仍为 BIOS（Hyper-V 第 1 代），UEFI 仍为 UEFI（Hyper-V 第 2 代，Proxmox VE 上为带 EFI 磁盘的 OVMF）；原来开启的安全启动保持开启。</li>
+  <li><b>网络适配器</b>：数量与源端相同，全部连接到所选网络，并使用新的 MAC 地址。仅当原虚拟机已不再运行时才勾选<b>保留 MAC 地址</b>：两台地址相同的虚拟机会相互干扰网络。</li>
+  <li><b>不会保留</b>：检查点和快照、CD/DVD 映像、直通设备、cloud-init 驱动器以及虚拟 TPM 的内容。</li>
+</ul>
+<h3>默认值</h3>
+<p>使用默认值时，虚拟机无需额外驱动即可启动：Proxmox VE 上为 SATA 磁盘和 Intel E1000E 网络适配器，VMware 上为 LSI Logic SAS 控制器和 E1000E；Hyper-V 第 1 代使用 IDE，第 2 代使用 SCSI。留空表示：Proxmox VE 上使用第一个可存放虚拟机磁盘的存储、网桥 <code>vmbr0</code> 和下一个空闲的虚拟机 ID；Hyper-V 上使用主机的默认文件夹和第一个外部虚拟交换机；VMware 上使用可用空间最多的数据存储、第一个已连接的 ESXi 主机和端口组 <i>VM Network</i>。不填名称时，虚拟机保留原名称。</p>
+<h3>还原之前</h3>
+<ul>
+  <li><b>虚拟 TPM 和 BitLocker</b>：虚拟 TPM 的内容永远不会转移到其他平台。在目标能够添加 TPM 的情况下，新虚拟机会得到一个空的 TPM，使用 BitLocker 的 Windows 会在首次启动时要求输入 48 位恢复密钥。请在还原前找到它（Active Directory、Microsoft Entra ID、Microsoft 帐户或打印件）。</li>
+  <li><b>激活</b>：Windows 检测到新硬件，可能要求重新激活。</li>
+  <li><b>Linux 网络名称</b>：网络适配器可能获得新名称（例如 <code>ens18</code> 而不是 <code>eth0</code>）；与旧名称或 MAC 地址绑定的设置（netplan、NetworkManager、<code>/etc/network/interfaces</code>）需要调整。</li>
+  <li><b>来宾工具</b>：首次启动后，安装新平台的工具（Proxmox VE 上的 QEMU guest agent、VMware 上的 VMware Tools），并删除旧平台的工具。</li>
+</ul>
+<h3>各方向的提示</h3>
+<ul>
+  <li><b>还原到 Proxmox VE</b>（从 Hyper-V 或 VMware）：Windows 首次启动时请保留默认的 SATA 磁盘和 E1000E 适配器。VirtIO 更快，但 Windows 没有它的驱动：未装驱动就选择 VirtIO，Windows 会在启动时以 <code>INACCESSIBLE_BOOT_DEVICE</code> 停止。如需稍后切换，请挂载 VirtIO 驱动 ISO（virtio-win），在 Windows 中运行其安装程序，再添加一块小的 VirtIO SCSI 磁盘让 Windows 加载驱动，然后关机，将启动盘改为 VirtIO SCSI，适配器改为 VirtIO。当前的 Linux 发行版已内置 VirtIO 驱动。启用安全启动时，虚拟机使用已注册 Microsoft 密钥的 OVMF。</li>
+  <li><b>还原到 Hyper-V</b>（从 Proxmox VE 或 VMware）：BIOS 虚拟机成为启动盘位于 IDE 的第 1 代虚拟机，UEFI 虚拟机成为使用 SCSI 磁盘的第 2 代虚拟机。启用安全启动时，Windows 使用 <i>Microsoft Windows</i> 模板，Linux 使用 <i>Microsoft UEFI Certificate Authority</i> 模板。Windows 已内置 Hyper-V 驱动；Linux 需要 initramfs 中包含 <code>hv_*</code> 模块，当前发行版均已包含。在故障转移群集的节点上，虚拟机会成为群集角色。</li>
+  <li><b>还原到 VMware</b>（从 Proxmox VE 或 Hyper-V）：LSI Logic SAS 和 E1000E 无需额外驱动即可用于 Windows；PVSCSI 和 VMXNET3 需要先安装 VMware Tools，与 Proxmox VE 上的 VirtIO 类似。磁盘以精简方式写入，通过 vSphere API 或在免费许可下通过 SSH，与 VMware 还原相同。</li>
+</ul>
 
 <h2>不通过控制台还原</h2>
 <p>如果控制台本身丢失，任何安装了代理的机器都可以使用存储目标的<b>恢复单</b>直接从存储还原：</p>

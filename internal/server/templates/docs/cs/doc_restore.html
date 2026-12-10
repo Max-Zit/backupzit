@@ -78,6 +78,7 @@
   <li>Databáze (SQL Server, PostgreSQL, MySQL/MariaDB): pod novým názvem nebo na místě, k určitému okamžiku — <a href="/docs/sql">Databáze</a>.</li>
   <li>VM Hyper-V: jako nový VM nebo na místě (zachová ID a MAC adresy) — <a href="/docs/hyperv">Hyper-V</a>.</li>
   <li>VM VMware ESXi: jako nový VM nebo na místě (zachová UUID a MAC adresy), na libovolném hostiteli ESXi a datovém úložišti — <a href="/docs/vmware">VMware ESXi</a>; také okamžitě ze zálohy přes linuxového proxy agenta, pak zkopírováno na datové úložiště (<a href="/docs/vmware">okamžitá obnova</a>).</li>
+  <li>VM na jiný hypervizor: z Proxmox VE, Hyper-V nebo VMware jako nový VM na jednu ze dvou dalších platforem — <a href="/docs/restore#cross-hypervisor">Obnovení VM na jiný hypervizor</a>.</li>
 </ul>
 <h3 id="recovery-iso">ISO pro obnovu</h3>
 <p>Obnovy bare metal spouštějí počítač z ISO pro obnovu (na USB disku nebo připojeného k VM), viz <a href="/recovery">Obnovovací média</a>:</p>
@@ -97,6 +98,32 @@
     </ol></li>
 </ul>
 <p>Procházení souborů v konzoli funguje pro zálohy na síťovém úložišti (SFTP, S3, SMB, Azure, zabezpečený repozitář): konzole je čte přímo, nebo u úložiště dostupného jen agentům přes agenta, který ho používá (i s klíčem SSH; agenti 0.61 a novější). Pro zálohy na místním disku agenta nebo na SFTP s klíčem SSH stále funguje obnova s <i>Jen tyto cesty</i> z konzole; chcete-li se do nich podívat, použijte příkazový řádek.</p>
+
+<h2 id="cross-hypervisor">Obnovení VM na jiný hypervizor</h2>
+<p>VM zálohovaný na Proxmox VE, Hyper-V nebo VMware lze obnovit jako nový VM na kteroukoli ze dvou dalších platforem. Na stránce zálohy nebo v <a href="/restore">průvodci obnovou</a> otevřete pod obnovením VM <b>Obnovit na jiný hypervizor</b> a zvolte VM a hostitele: uzel Proxmox VE nebo hostitele Hyper-V s agentem, nebo připojení VMware. Agent na cíli (u VMware proxy agent připojení) musí mít verzi 0.74 nebo novější. Volitelně zvolte název, úložiště (úložiště Proxmox VE, složku Hyper-V nebo datové úložiště VMware; pod vCenter i hostitele ESXi), síť (most, virtuální přepínač nebo skupinu portů), řadič disků a model síťového adaptéru. Obnova vždy vytvoří nový VM: nikdy nenahradí ani nezmění existující VM, disk či soubor. Jako každá obnova VM vyžaduje oprávnění <b>Obnova</b> a zapisuje se do protokolu auditu; běh ukazuje směr, např. <i>Hyper-V → Proxmox VE</i>. Kontejnery Proxmox VE lze obnovit jen na Proxmox VE.</p>
+<h3>Co se převádí</h3>
+<ul>
+  <li><b>Disky</b>: každý disk ze zálohy, zapsaný ve formátu cíle (svazek Proxmox VE, VHDX, VMDK) v pořadí spouštění zdroje, takže spouštěcí disk je první. Disky vynechané ze zálohy se neobnovují; zpráva běhu je uvádí.</li>
+  <li><b>Procesory a paměť</b>: sokety a jádra jako na zdroji. Dynamická paměť (Hyper-V) a balon (Proxmox VE) se stanou pevnou pamětí maximální velikosti, nebo počáteční velikosti, pokud maximum nebylo nastaveno.</li>
+  <li><b>Firmware</b>: BIOS zůstane BIOS (Hyper-V generace 1), UEFI zůstane UEFI (Hyper-V generace 2, OVMF s diskem EFI na Proxmox VE); Secure Boot zůstane zapnutý, pokud byl zapnutý.</li>
+  <li><b>Síťové adaptéry</b>: tolik jako na zdroji, všechny v zvolené síti, s novými adresami MAC. <b>Zachovat adresy MAC</b> zaškrtněte jen tehdy, když původní VM už neběží: dva VM se stejnou adresou si navzájem ruší síť.</li>
+  <li><b>Nepřenáší se</b>: kontrolní body a snímky, obrazy CD/DVD, předané zařízení, jednotka cloud-init a obsah virtuálního TPM.</li>
+</ul>
+<h3>Výchozí hodnoty</h3>
+<p>S výchozími hodnotami se VM spustí bez dalších ovladačů: na Proxmox VE disk SATA a síťový adaptér Intel E1000E, na VMware řadič LSI Logic SAS a E1000E; Hyper-V použije IDE pro generaci 1 a SCSI pro generaci 2. Prázdná pole znamenají: na Proxmox VE první úložiště pro disky VM, most <code>vmbr0</code> a další volné ID VM; na Hyper-V výchozí složky hostitele a první externí virtuální přepínač; na VMware datové úložiště s nejvíce volného místa, první připojený hostitel ESXi a skupinu portů <i>VM Network</i>. Bez názvu si VM ponechá původní název.</p>
+<h3>Před obnovením</h3>
+<ul>
+  <li><b>Virtuální TPM a BitLocker</b>: obsah virtuálního TPM nikdy nepřechází na jinou platformu. Nový VM dostane prázdný TPM tam, kde ho cíl umí přidat, a Windows s BitLockerem si při prvním spuštění vyžádá 48místný obnovovací klíč. Vyhledejte ho před obnovou (Active Directory, Microsoft Entra ID, účet Microsoft nebo výtisk).</li>
+  <li><b>Aktivace</b>: Windows vidí nový hardware a může požádat o novou aktivaci.</li>
+  <li><b>Názvy sítí v Linuxu</b>: síťový adaptér může dostat jiný název (např. <code>ens18</code> místo <code>eth0</code>); nastavení vázaná na starý název nebo adresu MAC (netplan, NetworkManager, <code>/etc/network/interfaces</code>) je třeba upravit.</li>
+  <li><b>Nástroje hosta</b>: po prvním spuštění nainstalujte nástroje nové platformy (QEMU guest agent na Proxmox VE, VMware Tools na VMware) a odstraňte nástroje staré.</li>
+</ul>
+<h3>Tipy pro každý směr</h3>
+<ul>
+  <li><b>Na Proxmox VE</b> (z Hyper-V nebo VMware): pro první spuštění Windows ponechte výchozí disk SATA a adaptér E1000E. VirtIO je rychlejší, ale Windows pro něj nemá ovladač: zvolené VirtIO bez ovladačů zastaví Windows při startu s <code>INACCESSIBLE_BOOT_DEVICE</code>. Pro pozdější změnu připojte ISO s ovladači VirtIO (virtio-win), spusťte ve Windows jeho instalátor, přidejte malý další disk VirtIO SCSI, aby Windows ovladač načetl, pak VM vypněte a přepněte spouštěcí disk na VirtIO SCSI a adaptér na VirtIO. Současné distribuce Linuxu mají ovladače VirtIO zabudované. Se Secure Boot dostane VM OVMF se zapsanými klíči Microsoft.</li>
+  <li><b>Na Hyper-V</b> (z Proxmox VE nebo VMware): VM s BIOS se stane generací 1 se spouštěcím diskem na IDE, VM s UEFI generací 2 s disky SCSI. Se Secure Boot dostane Windows šablonu <i>Microsoft Windows</i> a Linux šablonu <i>Microsoft UEFI Certificate Authority</i>. Windows má ovladače Hyper-V zabudované; Linux potřebuje moduly <code>hv_*</code> ve svém initramfs, které současné distribuce obsahují. Na uzlu clusteru s podporou převzetí služeb se VM stane rolí clusteru.</li>
+  <li><b>Na VMware</b> (z Proxmox VE nebo Hyper-V): LSI Logic SAS a E1000E fungují s Windows bez dalších ovladačů; PVSCSI a VMXNET3 vyžadují nejprve VMware Tools, stejně jako VirtIO na Proxmox VE. Disky se zapisují jako thin, přes rozhraní vSphere API nebo přes SSH u bezplatné licence, jako při obnově VMware.</li>
+</ul>
 
 <h2>Obnova bez konzole</h2>
 <p>Pokud přijdete o samotnou konzoli, každý počítač s nainstalovaným agentem může obnovovat přímo z úložiště pomocí <b>listu pro obnovu</b> daného cíle úložiště:</p>

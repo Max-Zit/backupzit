@@ -78,6 +78,7 @@
   <li>Baze podataka (SQL Server, PostgreSQL, MySQL/MariaDB): pod novim imenom ili na mestu originala, u određeni trenutak — <a href="/docs/sql">Baze podataka</a>.</li>
   <li>Hyper-V virtuelne mašine: kao nova VM ili na mestu originala (zadržava ID i MAC adrese) — <a href="/docs/hyperv">Hyper-V</a>.</li>
   <li>VMware ESXi virtuelne mašine: kao nova VM ili na mestu originala (zadržava UUID i MAC adrese), na bilo kom ESXi hostu i datastore-u — <a href="/docs/vmware">VMware ESXi</a>; i odmah iz bekapa preko Linux proxy agenta, a zatim kopirano na datastore (<a href="/docs/vmware">instant recovery</a>).</li>
+  <li>VM na drugi hipervizor: sa Proxmox VE, Hyper-V ili VMware kao nova VM na jednu od druge dve platforme — <a href="/docs/restore#cross-hypervisor">Vraćanje VM na drugi hipervizor</a>.</li>
 </ul>
 <h3 id="recovery-iso">ISO-i za oporavak</h3>
 <p>Vraćanja na „goli metal“ pokreću mašinu sa ISO-a za oporavak (na USB stiku ili zakačenog na VM), vidi <a href="/recovery">Medijum za oporavak</a>:</p>
@@ -97,6 +98,32 @@
     </ol></li>
 </ul>
 <p>Pregled fajlova u konzoli radi za bekape na mrežnom skladištu (SFTP, S3, SMB, Azure, ojačani repozitorijum): konzola ih čita direktno ili, za skladište dostupno samo agentima, preko agenta koji ga koristi (i sa SSH ključem; agenti 0.61 i noviji). Za bekape na lokalnom disku agenta ili na SFTP-u sa SSH ključem i dalje radi vraćanje sa <i>Samo ove putanje</i> iz konzole; da biste zavirili u njih, koristite komandnu liniju.</p>
+
+<h2 id="cross-hypervisor">Vraćanje VM na drugi hipervizor</h2>
+<p>VM bekapovana na Proxmox VE, Hyper-V ili VMware može se vratiti kao nova VM na bilo koju od druge dve platforme. Na stranici bekapa ili u <a href="/restore">čarobnjaku za vraćanje</a> otvorite <b>Vrati na drugi hipervizor</b> ispod vraćanja VM i izaberite VM i host: Proxmox VE čvor ili Hyper-V host sa agentom, ili VMware vezu. Agent tamo (za VMware proxy agent veze) mora biti verzije 0.74 ili novije. Po želji izaberite ime, skladište (Proxmox VE skladište, Hyper-V folder ili VMware datastore; pod vCenter-om i ESXi host), mrežu (bridge, virtuelni svič ili port grupa), kontroler diskova i model mrežnog adaptera. Vraćanje uvek pravi novu VM: nikad ne zamenjuje niti menja postojeću VM, disk ili fajl. Kao svako vraćanje VM traži dozvolu <b>Vraćanje</b> i beleži se u audit logu; pokretanje prikazuje smer, npr. <i>Hyper-V → Proxmox VE</i>. Proxmox VE kontejneri se mogu vratiti samo na Proxmox VE.</p>
+<h3>Šta se pretvara</h3>
+<ul>
+  <li><b>Diskovi</b>: svaki disk iz bekapa, upisan u formatu cilja (Proxmox VE volumen, VHDX, VMDK) redosledom pokretanja izvora, tako da je disk za pokretanje prvi. Diskovi koji nisu u bekapu se ne vraćaju; poruka pokretanja ih navodi.</li>
+  <li><b>Procesori i memorija</b>: soketi i jezgra kao na izvoru. Dinamička memorija (Hyper-V) i balon (Proxmox VE) postaju fiksna memorija maksimalne veličine, ili početne veličine kada maksimum nije bio zadat.</li>
+  <li><b>Firmver</b>: BIOS ostaje BIOS (Hyper-V generacija 1), UEFI ostaje UEFI (Hyper-V generacija 2, OVMF sa EFI diskom na Proxmox VE); Secure Boot ostaje uključen ako je bio uključen.</li>
+  <li><b>Mrežni adapteri</b>: koliko ih je bilo na izvoru, svi na izabranoj mreži, sa novim MAC adresama. Štiklirajte <b>Zadrži MAC adrese</b> samo kada originalna VM više ne radi: dve VM sa istom adresom ometaju jedna drugoj mrežu.</li>
+  <li><b>Ne prenosi se</b>: kontrolne tačke i snimci, CD/DVD slike, prosleđeni uređaji, cloud-init disk i sadržaj virtuelnog TPM-a.</li>
+</ul>
+<h3>Podrazumevane vrednosti</h3>
+<p>Sa podrazumevanim vrednostima VM se pokreće bez dodatnih drajvera: na Proxmox VE SATA disk i Intel E1000E mrežni adapter, na VMware LSI Logic SAS kontroler i E1000E; Hyper-V uzima IDE za generaciju 1 i SCSI za generaciju 2. Prazna polja znače: na Proxmox VE prvo skladište za diskove VM, bridge <code>vmbr0</code> i sledeći slobodan ID; na Hyper-V podrazumevani folderi hosta i prvi spoljni virtuelni svič; na VMware datastore sa najviše slobodnog prostora, prvi povezani ESXi host i port grupa <i>VM Network</i>. Bez imena VM zadržava svoje originalno ime.</p>
+<h3>Pre vraćanja</h3>
+<ul>
+  <li><b>Virtuelni TPM i BitLocker</b>: sadržaj virtuelnog TPM-a nikad ne prelazi na drugu platformu. Nova VM dobija prazan TPM tamo gde ga cilj može dodati, a Windows sa BitLocker-om pri prvom pokretanju traži ključ za oporavak od 48 cifara. Pronađite ga pre vraćanja (Active Directory, Microsoft Entra ID, Microsoft nalog ili odštampan primerak).</li>
+  <li><b>Aktivacija</b>: Windows vidi novi hardver i može tražiti ponovnu aktivaciju.</li>
+  <li><b>Imena mreže u Linuxu</b>: mrežni adapter može dobiti drugo ime (npr. <code>ens18</code> umesto <code>eth0</code>); podešavanja vezana za staro ime ili MAC adresu (netplan, NetworkManager, <code>/etc/network/interfaces</code>) treba prilagoditi.</li>
+  <li><b>Alati gosta</b>: posle prvog pokretanja instalirajte alate nove platforme (QEMU guest agent na Proxmox VE, VMware Tools na VMware) i uklonite alate stare.</li>
+</ul>
+<h3>Saveti za svaki smer</h3>
+<ul>
+  <li><b>Na Proxmox VE</b> (sa Hyper-V ili VMware): za prvo pokretanje Windows-a zadržite podrazumevani SATA disk i E1000E adapter. VirtIO je brži, ali Windows nema drajver za njega: VirtIO bez drajvera zaustavlja Windows pri pokretanju sa <code>INACCESSIBLE_BOOT_DEVICE</code>. Za kasniju promenu priključite ISO sa VirtIO drajverima (virtio-win), pokrenite njegov instaler u Windows-u, dodajte mali dodatni VirtIO SCSI disk da bi Windows učitao drajver, zatim ugasite VM i prebacite disk za pokretanje na VirtIO SCSI, a adapter na VirtIO. Aktuelne Linux distribucije imaju ugrađene VirtIO drajvere. Sa Secure Boot-om VM dobija OVMF sa upisanim Microsoft ključevima.</li>
+  <li><b>Na Hyper-V</b> (sa Proxmox VE ili VMware): BIOS VM postaje generacija 1 sa diskom za pokretanje na IDE, UEFI VM generacija 2 sa SCSI diskovima. Sa Secure Boot-om Windows dobija šablon <i>Microsoft Windows</i>, a Linux šablon <i>Microsoft UEFI Certificate Authority</i>. Windows ima ugrađene Hyper-V drajvere; Linuxu trebaju <code>hv_*</code> moduli u initramfs-u, koje aktuelne distribucije imaju. Na čvoru failover klastera VM postaje uloga klastera.</li>
+  <li><b>Na VMware</b> (sa Proxmox VE ili Hyper-V): LSI Logic SAS i E1000E rade sa Windows-om bez dodatnih drajvera; PVSCSI i VMXNET3 prvo traže VMware Tools, kao VirtIO na Proxmox VE. Diskovi se upisuju thin, preko vSphere API-ja ili preko SSH-a na besplatnoj licenci, kao kod vraćanja VMware VM.</li>
+</ul>
 
 <h2>Vraćanje bez konzole</h2>
 <p>Ako se izgubi i sama konzola, bilo koja mašina sa instaliranim agentom može da vrati direktno sa skladišta, pomoću <b>lista za oporavak</b> tog skladišta:</p>

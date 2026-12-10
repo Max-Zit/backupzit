@@ -118,6 +118,8 @@
 </ul>
 <p>I dischi vengono ripristinati thin e si scrivono solo i blocchi con dati. Le immagini ISO collegate alle unità CD/DVD non fanno parte del backup, quindi quelle unità restano vuote. I dischi che non sono nel backup (<a href="#exclude-disks">esclusi dal job</a> o <a href="#independent">indipendenti</a>) non fanno parte di una VM ripristinata come nuova VM; un ripristino sul posto li lascia collegati senza modifiche e il messaggio dell'esecuzione li nomina.</p>
 
+<p id="cross-hypervisor"><b>Da o verso un altro hypervisor:</b> le VM salvate su Proxmox VE o Hyper-V possono essere ripristinate su un host ESXi o vCenter come nuove VM (LSI Logic SAS ed E1000E di default, PVSCSI e VMXNET3 a scelta), e le VM VMware su Proxmox VE o Hyper-V (<b>Ripristina su un altro hypervisor</b> sotto il modulo di ripristino; l'agente proxy deve essere alla 0.74 o successiva). Vedi <a href="/docs/restore#cross-hypervisor">Ripristinare una VM su un altro hypervisor</a>.</p>
+
 <h3>Ripristino istantaneo</h3>
 <p>Scegli <b>Subito, in esecuzione dal backup</b> per avviare una VM in pochi secondi, senza prima copiarne i dischi. L'agente proxy dell'host — deve essere un agente <b>Linux</b> — fornisce i dischi della VM direttamente dal backup tramite NFS; l'host li monta come datastore <code>backupzit-&lt;agent&gt;</code> ed esegue la VM da lì. Le modifiche fatte dalla VM vengono conservate sull'agente (<code>/var/lib/backupzit-agent/instant-esxi</code>, che deve quindi avere spazio libero); il backup in sé non viene mai modificato e la conservazione lo mantiene finché la VM gira da esso. Se la VM originale esiste ancora, la VM istantanea riceve un nuovo UUID e nuovi indirizzi MAC.</p>
 <p>Nella pagina dell'esecuzione, quando la VM funziona come deve:</p>

@@ -118,6 +118,8 @@
 </ul>
 <p>Los discos se restauran thin y solo se escriben los bloques con datos. Las imágenes ISO conectadas a unidades de CD/DVD no forman parte de la copia, así que esas unidades quedan vacías. Los discos que no están en la copia (<a href="#exclude-disks">excluidos por la tarea</a> o <a href="#independent">independientes</a>) no forman parte de una VM restaurada como VM nueva; una restauración en el sitio los deja conectados sin cambios, y el mensaje de la ejecución los nombra.</p>
 
+<p id="cross-hypervisor"><b>Desde o hacia otro hipervisor:</b> las VM copiadas en Proxmox VE o Hyper-V se pueden restaurar en un host ESXi o vCenter como VM nuevas (LSI Logic SAS y E1000E de forma predeterminada, PVSCSI y VMXNET3 a elegir), y las VM de VMware en Proxmox VE o Hyper-V (<b>Restaurar en otro hipervisor</b> debajo del formulario de restauración; el agente proxy necesita 0.74 o posterior). Consulta <a href="/docs/restore#cross-hypervisor">Restaurar una VM en otro hipervisor</a>.</p>
+
 <h3>Recuperación instantánea</h3>
 <p>Elija <b>Al instante, ejecutándose desde la copia</b> para iniciar una VM en segundos, sin copiar antes sus discos. El agente proxy del host —debe ser un agente <b>Linux</b>— sirve los discos de la VM directamente desde la copia por NFS; el host lo monta como datastore <code>backupzit-&lt;agent&gt;</code> y ejecuta la VM desde ahí. Los cambios que hace la VM se guardan en el agente (<code>/var/lib/backupzit-agent/instant-esxi</code>, que necesita espacio libre para ellos); la copia en sí nunca se modifica y la retención la conserva mientras la VM se ejecute desde ella. Si la VM original aún existe, la VM instantánea recibe un UUID y direcciones MAC nuevos.</p>
 <p>En la página de la ejecución, cuando la VM funcione como debe:</p>

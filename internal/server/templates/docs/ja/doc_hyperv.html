@@ -73,6 +73,8 @@
   <li id="restore-disk-names">各ディスクはファイル名と、VM のフォルダー (Hyper-V が VM の構成を置いていたフォルダー、または VM 名のフォルダー) 内のサブフォルダーを保ちます。古いバックアップからでも同じです。<code>…\Win-VM1\Virtual Hard Disks\Win-VM1.vhdx</code> は、復元した VM のフォルダー (仮想ディスクのフォルダー内の、復元した VM の名前のフォルダー) に <code>Virtual Hard Disks\Win-VM1.vhdx</code> として復元されます。VM のフォルダーの外にあったディスクは、自身の名前でそのフォルダーに置かれます。同じ名前のファイルがすでにある場合 (以前に削除した VM のものなど)、そのファイルはそのまま残り、復元したディスクには末尾に番号の付いた新しい名前が付きます。復元したディスクは VHDX ファイルです。<code>disk.vhd</code> は <code>disk.vhdx</code> として、チェックポイントのあるディスク (<code>Win-VM1_&lt;ID&gt;.avhdx</code>) は <code>Win-VM1.vhdx</code> として戻ります。元の場所への復元では、ディスクは <code>backupzit-restore-…</code> サブフォルダーに、コントローラー上の位置に基づく名前 (<code>scsi0-0.vhdx</code>) で置かれます。名前が単純なファイル名でないディスク (<code>CON.vhdx</code> など) にもこの名前が付き、0.64 より古いエージェントは復元するすべてのディスクにこの名前を付けます。  ホストの既定のフォルダーに置かれていた VM には専用のフォルダーがありません (すべての VM のディスクがそこを共有します)。そのディスクは元の名前のまま、復元された VM のフォルダーに直接戻ります。</li>
 </ul>
 
+<p id="cross-hypervisor"><b>別のハイパーバイザーから、または別のハイパーバイザーへ:</b> Proxmox VE や VMware でバックアップした VM は Hyper-V ホストに新しい VM として (BIOS は第 1 世代、UEFI は第 2 世代)、Hyper-V の VM は Proxmox VE や VMware に復元できます (復元フォームの下の<b>別のハイパーバイザーに復元</b>、エージェント 0.74 以降)。vTPM の内容は移らないので、BitLocker の回復キーを用意してください。<a href="/docs/restore#cross-hypervisor">VM を別のハイパーバイザーに復元</a>を参照してください。</p>
+
 <h2 id="cluster">フェールオーバー クラスター</h2>
 <p>Hyper-V フェールオーバー クラスターの VM は、<b>クラスター全体で 1 つのジョブ</b>でバックアップします。手順は 3 つです。</p>
 <h3>1. すべてのノードにエージェントをインストールする</h3>

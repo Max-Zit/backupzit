@@ -78,6 +78,7 @@
   <li>Veritabanları (SQL Server, PostgreSQL, MySQL/MariaDB): yeni bir adla veya yerinde, belirli bir ana — <a href="/docs/sql">Veritabanları</a>.</li>
   <li>Hyper-V VM'leri: yeni VM olarak veya yerinde (kimliği ve MAC adreslerini korur) — <a href="/docs/hyperv">Hyper-V</a>.</li>
   <li>VMware ESXi VM'leri: yeni VM olarak veya yerinde (UUID'yi ve MAC adreslerini korur), herhangi bir ESXi ana bilgisayarı ve veri deposunda — <a href="/docs/vmware">VMware ESXi</a>; ayrıca bir Linux proxy aracısı üzerinden yedekten anında, ardından bir veri deposuna kopyalanarak (<a href="/docs/vmware">anında kurtarma</a>).</li>
+  <li>Başka bir hipervizöre VM'ler: Proxmox VE, Hyper-V veya VMware'den diğer ikisinden birine yeni VM olarak — <a href="/docs/restore#cross-hypervisor">Bir VM'yi başka bir hipervizöre geri yükleme</a>.</li>
 </ul>
 <h3 id="recovery-iso">Kurtarma ISO'ları</h3>
 <p>Çıplak donanım geri yüklemeleri makineyi bir kurtarma ISO'sundan başlatır (bir USB bellekte veya bir VM'ye bağlı), bkz. <a href="/recovery">Kurtarma ortamı</a>:</p>
@@ -97,6 +98,32 @@
     </ol></li>
 </ul>
 <p>Konsolda dosyalara göz atma, ağ depolamasındaki (SFTP, S3, SMB, Azure, sağlamlaştırılmış depo) yedeklerde çalışır: konsol bunları doğrudan okur ya da yalnızca aracıların erişebildiği depolamada onu kullanan bir aracı üzerinden okur (SSH anahtarıyla da; aracılar 0.61 ve daha yenisi). Bir aracının yerel diskindeki veya SSH anahtarlı SFTP'deki yedekler için konsoldan <i>Yalnızca bu yollar</i> ile geri yükleme hâlâ çalışır; içlerine bakmak için komut satırını kullanın.</p>
+
+<h2 id="cross-hypervisor">Bir VM'yi başka bir hipervizöre geri yükleme</h2>
+<p>Proxmox VE, Hyper-V veya VMware üzerinde yedeklenen bir VM, diğer iki platformdan birine yeni bir VM olarak geri yüklenebilir. Yedeğin sayfasında veya <a href="/restore">geri yükleme sihirbazında</a>, VM geri yüklemesinin altındaki <b>Başka bir hipervizöre geri yükle</b> bölümünü açın ve VM'yi ve ana bilgisayarı seçin: aracının kurulu olduğu bir Proxmox VE düğümü veya Hyper-V ana bilgisayarı ya da bir VMware bağlantısı. Oradaki aracının (VMware'de bağlantının proxy aracısının) 0.74 veya daha yeni sürümde olması gerekir. İsteğe bağlı olarak bir ad, depolama (Proxmox VE depolaması, Hyper-V klasörü veya VMware veri deposu; vCenter altında ESXi ana bilgisayarı da), ağ (köprü, sanal anahtar veya bağlantı noktası grubu), disk denetleyicisi ve ağ bağdaştırıcısı modeli seçin. Geri yükleme her zaman yeni bir VM oluşturur: var olan bir VM'yi, diski veya dosyayı asla değiştirmez ya da yerine koymaz. Her VM geri yüklemesi gibi <b>Geri yükle</b> iznini gerektirir ve denetim günlüğüne kaydedilir; çalıştırma yönü gösterir, ör. <i>Hyper-V → Proxmox VE</i>. Proxmox VE kapsayıcıları yalnızca Proxmox VE'ye geri yüklenebilir.</p>
+<h3>Neler dönüştürülür</h3>
+<ul>
+  <li><b>Diskler</b>: yedekteki her disk, hedefin biçiminde (Proxmox VE birimi, VHDX, VMDK) kaynağın önyükleme sırasıyla yazılır; önyükleme diski önce gelir. Yedeğe alınmamış diskler geri yüklenmez; çalıştırmanın iletisi bunları belirtir.</li>
+  <li><b>CPU ve bellek</b>: soketler ve çekirdekler kaynaktaki gibi. Dinamik bellek (Hyper-V) ve balon (Proxmox VE), en büyük boyutta veya en büyük değer ayarlanmamışsa başlangıç boyutunda sabit bellek olur.</li>
+  <li><b>Üretici yazılımı</b>: BIOS, BIOS olarak kalır (Hyper-V 1. nesil), UEFI, UEFI olarak kalır (Hyper-V 2. nesil, Proxmox VE'de EFI diskli OVMF); Secure Boot açıksa açık kalır.</li>
+  <li><b>Ağ bağdaştırıcıları</b>: kaynaktaki kadar, hepsi seçilen ağda, yeni MAC adresleriyle. <b>MAC adreslerini koru</b> seçeneğini yalnızca özgün VM artık çalışmıyorsa işaretleyin: aynı adrese sahip iki VM birbirinin ağını bozar.</li>
+  <li><b>Taşınmayanlar</b>: denetim noktaları ve anlık görüntüler, CD/DVD görüntüleri, doğrudan aktarılan aygıtlar, cloud-init sürücüsü ve sanal TPM'nin içeriği.</li>
+</ul>
+<h3>Varsayılanlar</h3>
+<p>Varsayılanlarla VM ek sürücü olmadan açılır: Proxmox VE'de bir SATA disk ve Intel E1000E ağ bağdaştırıcısı, VMware'de LSI Logic SAS denetleyicisi ve E1000E; Hyper-V 1. nesil için IDE, 2. nesil için SCSI kullanır. Boş alanlar şu anlama gelir: Proxmox VE'de VM diskleri için ilk depolama, <code>vmbr0</code> köprüsü ve sonraki boş VM kimliği; Hyper-V'de ana bilgisayarın varsayılan klasörleri ve ilk harici sanal anahtar; VMware'de en çok boş alana sahip veri deposu, ilk bağlı ESXi ana bilgisayarı ve <i>VM Network</i> bağlantı noktası grubu. Ad verilmezse VM özgün adını korur.</p>
+<h3>Geri yüklemeden önce</h3>
+<ul>
+  <li><b>Sanal TPM ve BitLocker</b>: sanal TPM'nin içeriği hiçbir zaman başka bir platforma geçmez. Yeni VM, hedefin ekleyebildiği yerde boş bir TPM alır ve BitLocker'lı Windows ilk başlatmada 48 haneli kurtarma anahtarını ister. Geri yüklemeden önce anahtarı bulun (Active Directory, Microsoft Entra ID, Microsoft hesabı veya bir çıktı).</li>
+  <li><b>Etkinleştirme</b>: Windows yeni donanım görür ve yeniden etkinleştirme isteyebilir.</li>
+  <li><b>Linux ağ adları</b>: ağ bağdaştırıcısı başka bir ad alabilir (ör. <code>eth0</code> yerine <code>ens18</code>); eski ada veya MAC adresine bağlı ayarların (netplan, NetworkManager, <code>/etc/network/interfaces</code>) düzeltilmesi gerekir.</li>
+  <li><b>Konuk araçları</b>: ilk başlatmadan sonra yeni platformun araçlarını kurun (Proxmox VE'de QEMU guest agent, VMware'de VMware Tools) ve eskisininkileri kaldırın.</li>
+</ul>
+<h3>Her yön için ipuçları</h3>
+<ul>
+  <li><b>Proxmox VE'ye</b> (Hyper-V veya VMware'den): Windows'un ilk başlatması için varsayılan SATA diski ve E1000E bağdaştırıcısını koruyun. VirtIO daha hızlıdır, ancak Windows'ta onun için sürücü yoktur: sürücüler olmadan VirtIO seçmek Windows'u açılışta <code>INACCESSIBLE_BOOT_DEVICE</code> ile durdurur. Daha sonra geçmek için VirtIO sürücü ISO'sunu (virtio-win) bağlayın, Windows'ta kurulum programını çalıştırın, Windows'un sürücüyü yüklemesi için küçük bir ek VirtIO SCSI disk ekleyin, ardından VM'yi kapatıp önyükleme diskini VirtIO SCSI'ye, bağdaştırıcıyı VirtIO'ya çevirin. Güncel Linux dağıtımlarında VirtIO sürücüleri yerleşiktir. Secure Boot ile VM, Microsoft anahtarları kayıtlı OVMF alır.</li>
+  <li><b>Hyper-V'ye</b> (Proxmox VE veya VMware'den): BIOS'lu bir VM, önyükleme diski IDE'de olan 1. nesil VM olur; UEFI'li bir VM SCSI diskli 2. nesil olur. Secure Boot ile Windows <i>Microsoft Windows</i> şablonunu, Linux <i>Microsoft UEFI Certificate Authority</i> şablonunu alır. Windows'ta Hyper-V sürücüleri yerleşiktir; Linux'un initramfs'inde güncel dağıtımların içerdiği <code>hv_*</code> modülleri gerekir. Yük devretme kümesinin bir düğümünde VM bir küme rolü olur.</li>
+  <li><b>VMware'e</b> (Proxmox VE veya Hyper-V'den): LSI Logic SAS ve E1000E Windows ile ek sürücü olmadan çalışır; PVSCSI ve VMXNET3 için önce VMware Tools gerekir, Proxmox VE'deki VirtIO gibi. Diskler, bir VMware geri yüklemesinde olduğu gibi vSphere API üzerinden veya ücretsiz lisansta SSH üzerinden ince (thin) yazılır.</li>
+</ul>
 
 <h2>Konsol olmadan geri yükleme</h2>
 <p>Konsolun kendisi kaybolursa, aracısı kurulu herhangi bir makine, depolama hedefinin <b>kurtarma sayfası</b>nı kullanarak doğrudan depolamadan geri yükleyebilir:</p>
