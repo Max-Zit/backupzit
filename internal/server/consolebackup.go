@@ -803,6 +803,15 @@ func (s *Server) prepareConsoleRepo(ctx context.Context, ar api.Repository, key 
 	}
 	defer cleanup()
 	defer be.Close()
+	return prepareConsoleRepoOn(ctx, be, ar.Password, key, func(id string) bool {
+		var own string
+		return s.store.GetSetting(ctx, settingConsoleRepo, &own) == nil && own != "" && own == id
+	})
+}
+
+// prepareConsoleRepoOn is prepareConsoleRepo on the open storage be;
+// isOwn tells whether a repository ID is the console's own.
+func prepareConsoleRepoOn(ctx context.Context, be backend.Backend, recoveryKey, key string, isOwn func(id string) bool) error {
 	startOver := func(why string) error {
 		slog.Info("console backup: deleting the old console backups and starting a new repository", "why", why)
 		if err := wipeRepository(ctx, be); err != nil {
@@ -810,20 +819,22 @@ func (s *Server) prepareConsoleRepo(ctx context.Context, ar api.Repository, key 
 		}
 		return nil
 	}
-	r, err := repo.Open(ctx, be, repo.Password(key))
+	// keepOpen: closing the repository must not close be, which startOver
+	// still uses to delete the old files (#156: on SMB every console backup
+	// after the first hung in that delete on the closed connection).
+	r, err := repo.Open(ctx, keepOpen{be}, repo.Password(key))
 	switch {
 	case err == nil:
 		id := r.Config().ID
 		_ = r.Close()
-		var own string
-		if s.store.GetSetting(ctx, settingConsoleRepo, &own) == nil && own != "" && own == id {
+		if isOwn(id) {
 			return nil
 		}
 		return startOver("made before 0.70 with a master key the recovery key could open")
 	case errors.Is(err, repo.ErrNotInitialized):
 		return nil
-	case errors.Is(err, repo.ErrWrongPassword) && ar.Password != "":
-		old, oerr := repo.Open(ctx, be, repo.Password(ar.Password))
+	case errors.Is(err, repo.ErrWrongPassword) && recoveryKey != "":
+		old, oerr := repo.Open(ctx, keepOpen{be}, repo.Password(recoveryKey))
 		if oerr != nil {
 			return fmt.Errorf("the console backup folder opens neither with the console backup key nor with the storage's recovery key: %w", oerr)
 		}
