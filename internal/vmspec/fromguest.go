@@ -335,7 +335,7 @@ func fromProxmox(g repo.Guest) (Spec, error) {
 	}
 	if _, ok := conf["tpmstate0"]; ok {
 		s.TPM = true
-		s.Notes = append(s.Notes, "the virtual TPM's state is not carried: BitLocker and other keys sealed to it need their recovery key")
+		s.Notes = append(s.Notes, NoteTPM)
 	}
 	s.OSHint = cleanText(conf["ostype"], 32)
 	s.OS = osFamily(s.OSHint)
@@ -525,7 +525,7 @@ func fromHyperV(g repo.Guest) (Spec, error) {
 	s.MemoryMB = int((mem + mib - 1) / mib)
 	if c.TPM {
 		s.TPM = true
-		s.Notes = append(s.Notes, "the virtual TPM's state is not carried: BitLocker and other keys sealed to it need their recovery key")
+		s.Notes = append(s.Notes, NoteTPM)
 	}
 	// Hyper-V records no guest OS. With Secure Boot on, the template tells:
 	// the Windows one boots only Windows, the UEFI CA one Linux (shim).
@@ -600,7 +600,7 @@ func fromVMware(g repo.Guest) (Spec, error) {
 	}
 	if vmxBool(vmx["vtpm.present"]) {
 		s.TPM = true
-		s.Notes = append(s.Notes, "the virtual TPM's state is not carried: BitLocker and other keys sealed to it need their recovery key")
+		s.Notes = append(s.Notes, NoteTPM)
 	}
 	s.OSHint = cleanText(vmx["guestos"], 64)
 	if s.OSHint == "" {

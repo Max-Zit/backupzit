@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -93,12 +94,26 @@ func (a *Agent) crossRestore(ctx context.Context, run api.Run, r *repo.Repositor
 	if started {
 		msg += " and started"
 	}
-	if all := append(append([]string{}, s.Notes...), notes...); len(all) > 0 {
+	if all := crossNotes(s.Notes, notes); len(all) > 0 {
 		msg += ". " + strings.Join(all, "; ")
 	}
 	details, _ := json.Marshal(res)
 	stats, _ := json.Marshal(map[string]uint64{"bytes": bytes})
 	return api.RunResult{Status: api.StatusSuccess, Message: msg, Details: details, Stats: stats}
+}
+
+// crossNotes joins the conversion's notes and the target's: the
+// conversion's TPM note is left out when the target reports what became of
+// the TPM itself, so the message names it once.
+func crossNotes(spec, target []string) []string {
+	tpm := slices.ContainsFunc(target, func(n string) bool { return strings.Contains(n, "TPM") })
+	all := make([]string, 0, len(spec)+len(target))
+	for _, n := range spec {
+		if !(tpm && n == vmspec.NoteTPM) {
+			all = append(all, n)
+		}
+	}
+	return append(all, target...)
 }
 
 // applyOS sets the OS family chosen in the console over the one read from
