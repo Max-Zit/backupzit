@@ -58,6 +58,17 @@ var (
 	nameBadRe = regexp.MustCompile(`[^a-zA-Z0-9.-]+`)
 )
 
+// ValidSpecName reports whether RestoreSpec accepts n as the chosen VM name
+// (the console checks the form with it).
+func ValidSpecName(n string) bool {
+	return len(n) <= 63 && pveNameRe.MatchString(n)
+}
+
+// ValidBridge reports whether RestoreSpec accepts b as a bridge name.
+func ValidBridge(b string) bool {
+	return bridgeRe.MatchString(b)
+}
+
 // specName makes a VM name from another platform valid for Proxmox VE: other
 // characters become "-", labels start and end with a letter or digit.
 func specName(s string) string {
@@ -209,7 +220,7 @@ func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s v
 	if bridge == "" {
 		bridge = "vmbr0"
 	}
-	if !bridgeRe.MatchString(bridge) {
+	if !ValidBridge(bridge) {
 		return nil, fmt.Errorf("invalid bridge name %q", bridge)
 	}
 	sockets, cores := max(s.Sockets, 1), max(s.Cores, 1)
@@ -282,7 +293,7 @@ func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s v
 		}
 	}
 	name := o.Name
-	if name != "" && (len(name) > 63 || !pveNameRe.MatchString(name)) {
+	if name != "" && !ValidSpecName(name) {
 		return nil, fmt.Errorf("invalid VM name %q: letters, digits, \"-\" and \".\" only", name)
 	}
 

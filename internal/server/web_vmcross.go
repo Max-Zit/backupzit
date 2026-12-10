@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/vmspec"
 )
 
@@ -147,7 +147,6 @@ func (s *Server) crossRestoreFormData(ctx context.Context, vm *vmBackupDetails, 
 var (
 	crossControllers = map[string][]string{vmspec.Proxmox: {"", "sata", "scsi"}, vmspec.VMware: {"", "lsisas", "pvscsi"}, vmspec.HyperV: {""}}
 	crossNICModels   = map[string][]string{vmspec.Proxmox: {"", "e1000e", "virtio"}, vmspec.VMware: {"", "e1000e", "vmxnet3"}, vmspec.HyperV: {""}}
-	pveBridgeName    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,31}$`)
 )
 
 // crossRestoreRequest is the form of a cross restore.
@@ -188,10 +187,12 @@ func parseCrossRestore(r *http.Request, l *language) (crossRestoreRequest, error
 	n, net := q.O.Name, q.O.Network
 	switch p {
 	case vmspec.Proxmox:
-		if len(n) > 63 || strings.ContainsAny(n, " \t\r\n:,=") {
-			return q, errors.New("the name may not contain spaces or : , = and has at most 63 characters")
+		// The agent's own rules (pve.RestoreSpec), so that the run is not
+		// refused only on the host.
+		if n != "" && !pve.ValidSpecName(n) {
+			return q, errors.New(`the name has at most 63 characters: letters, digits, "-" and "." (a DNS name)`)
 		}
-		if net != "" && !pveBridgeName.MatchString(net) {
+		if net != "" && !pve.ValidBridge(net) {
 			return q, errors.New(l.T("The bridge name is not valid (e.g. vmbr0)."))
 		}
 	case vmspec.HyperV:
