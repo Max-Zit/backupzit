@@ -627,6 +627,23 @@ type VMRestore struct {
 	KeepHostKeys bool  `json:"keep_host_keys,omitempty"`
 	InstantVMID  int   `json:"instant_vmid,omitempty"`
 	InstantRun   int64 `json:"instant_run,omitempty"`
+	// Target (0.74): restore to another hypervisor than the backup was
+	// made on: "proxmox", "hyperv" or "vmware" ("" = the backup's own).
+	// Storage is then the target's storage (Proxmox storage ID, Hyper-V
+	// folder, VMware datastore), NewVMID the Proxmox VM ID (-1 = next free).
+	Target string `json:"target,omitempty"`
+	// Network is the bridge (Proxmox), virtual switch (Hyper-V) or port
+	// group (VMware) for every network adapter ("" = the target's first).
+	Network string `json:"network,omitempty"`
+	// Controller is the disk bus: Proxmox "sata" (default) or "scsi"
+	// (VirtIO SCSI), VMware "lsisas" (default) or "pvscsi"; Hyper-V picks
+	// IDE or SCSI from the firmware.
+	Controller string `json:"controller,omitempty"`
+	// NICModel: Proxmox "e1000e" (default) or "virtio", VMware "e1000e"
+	// (default) or "vmxnet3"; Hyper-V has one model.
+	NICModel string `json:"nic_model,omitempty"`
+	// KeepMACs keeps the source's MAC addresses (default: new ones).
+	KeepMACs bool `json:"keep_macs,omitempty"`
 }
 
 // PathJobRunPrefix lets an agent start one of its own jobs ("Back up now"

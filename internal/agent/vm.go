@@ -14,6 +14,7 @@ import (
 	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/runinfo"
+	"github.com/max-zit/backupzit/internal/vmspec"
 	"github.com/max-zit/backupzit/internal/vmware"
 )
 
@@ -54,7 +55,7 @@ func parseVMIDs(ss []string) ([]int, error) {
 
 func (a *Agent) vmBackup(ctx context.Context, run api.Run) api.RunResult {
 	isPVE, isHV := pve.Available(), hyperv.Available()
-	if run.VMware == nil && !isPVE && !isHV {
+	if run.VMware == nil && !isPVE && !isHV && (run.VMRestore == nil || run.VMRestore.Target != vmspec.VMware) {
 		return failed(fmt.Errorf("this machine is neither a Proxmox VE node nor a Hyper-V host"))
 	}
 	var sel []int
@@ -151,6 +152,9 @@ func (a *Agent) vmRestore(ctx context.Context, run api.Run) api.RunResult {
 	sn, err := r.LoadSnapshot(ctx, run.SnapshotID)
 	if err != nil {
 		return failed(err)
+	}
+	if o.Target != "" {
+		return a.crossRestore(ctx, run, r, sn)
 	}
 	if run.VMware != nil {
 		return a.vmwareRestore(ctx, run, r, sn)
