@@ -1438,6 +1438,7 @@
   "Backs up another share from now on: %s": "A partir de agora faz backup de outro compartilhamento: %s",
   "System databases are no longer backed up": "Os bancos de dados do sistema deixam de ter backup",
   "No replicas are kept from now on": "A partir de agora não são mantidas réplicas",
+  "Replicas are kept on another node or storage from now on": "A partir de agora as réplicas são mantidas noutro nó ou armazenamento",
   "Choose an installed agent that is online as the proxy agent.": "Escolha como agente proxy um agente instalado que esteja online.",
   "S3 compatible (AWS, Wasabi, Backblaze B2, MinIO, …)": "Compatível com S3 (AWS, Wasabi, Backblaze B2, MinIO, …)",
   "SAML 2.0": "SAML 2.0",
