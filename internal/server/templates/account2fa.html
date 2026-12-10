@@ -19,7 +19,7 @@
     <p>{{T "Signing in requires your password and a code from your authenticator app."}}</p>
     <p class="muted">{{.Data.CodesLeft}} {{T "unused recovery codes left."}}</p>
     <form method="post" action="/account/2fa/codes" class="stack">
-      <label>{{T "Code from your app"}} <input name="code" inputmode="numeric" autocomplete="one-time-code" required class="otp narrow-otp"></label>
+      <label>{{T "Code from your app"}} <input name="code" id="totp-codes" inputmode="numeric" autocomplete="one-time-code" required class="otp narrow-otp"></label>
       <div><button class="secondary">{{T "Create new recovery codes"}}</button></div>
     </form>
   </div>
@@ -28,7 +28,7 @@
     <h2>{{T "Turn off"}}</h2>
     <p class="muted">{{T "Not recommended — your password alone will be enough to sign in."}}</p>
     <form method="post" action="/account/2fa/disable" class="stack" data-confirm="{{T "Turn off two-factor authentication?"}}">
-      <label>{{T "Code from your app"}} <input name="code" inputmode="numeric" autocomplete="one-time-code" required class="otp narrow-otp"></label>
+      <label>{{T "Code from your app"}} <input name="code" id="totp-disable" inputmode="numeric" autocomplete="one-time-code" required class="otp narrow-otp"></label>
       <div><button class="danger">{{T "Turn off two-factor authentication"}}</button></div>
     </form>
   </div>
@@ -53,7 +53,7 @@
       <h2>{{T "2. Enter the code"}}</h2>
       <form method="post" action="/account/2fa/enable" class="stack">
         {{if eq $.Me.Source "sso"}}<p class="muted small">{{T "Sign in again through single sign-on, then turn on two-factor sign-in within 10 minutes."}}</p>{{else}}<label>{{T "Current password"}} <input name="password" type="password" required autocomplete="current-password"></label>{{end}}
-        <label>{{T "6-digit code from the app"}} <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required class="otp" placeholder="123 456"></label>
+        <label>{{T "6-digit code from the app"}} <input name="code" id="totp-enable" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required class="otp" placeholder="123 456"></label>
         <div><button>{{T "Turn on two-factor authentication"}}</button></div>
       </form>
       <p class="muted small mt"><a href="/account/2fa?new=1">{{T "Generate a new key"}}</a></p>

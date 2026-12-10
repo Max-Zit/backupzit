@@ -2786,5 +2786,6 @@
   "This VM was backed up on %s: restore it with the VM restore above.": "此虚拟机备份于 %s：请使用上方的虚拟机还原。",
   "The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).": "%s 上的 Agent（%s）尚不能还原来自其他虚拟化平台的虚拟机；请将其更新到 %s 或更高版本（Agent 页面）。",
   "%s is not a %s host.": "%s 不是 %s 主机。",
-  "%s is not available on the chosen host.": "%s 在所选主机上不可用。"
+  "%s is not available on the chosen host.": "%s 在所选主机上不可用。",
+  "Authenticator code (TOTP)": "身份验证器应用中的代码 (TOTP)"
 }

@@ -2786,5 +2786,6 @@
   "This VM was backed up on %s: restore it with the VM restore above.": "Bu VM %s üzerinde yedeklendi: yukarıdaki VM geri yüklemesiyle geri yükleyin.",
   "The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).": "%s üzerindeki aracı (%s) henüz başka bir hipervizörden VM geri yükleyemiyor; %s veya daha yeni sürüme güncelleyin (Aracılar sayfası).",
   "%s is not a %s host.": "%s bir %s ana bilgisayarı değil.",
-  "%s is not available on the chosen host.": "%s seçilen ana bilgisayarda kullanılamıyor."
+  "%s is not available on the chosen host.": "%s seçilen ana bilgisayarda kullanılamıyor.",
+  "Authenticator code (TOTP)": "Kimlik doğrulama uygulamasındaki kod (TOTP)"
 }

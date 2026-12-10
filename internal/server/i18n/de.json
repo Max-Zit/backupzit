@@ -2786,5 +2786,6 @@
   "This VM was backed up on %s: restore it with the VM restore above.": "Diese VM wurde auf %s gesichert: Stellen Sie sie mit der VM-Wiederherstellung oben wieder her.",
   "The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).": "Der Agent auf %s (%s) kann noch keine VMs von einem anderen Hypervisor wiederherstellen; aktualisieren Sie ihn auf %s oder neuer (Seite Agenten).",
   "%s is not a %s host.": "%s ist kein %s-Host.",
-  "%s is not available on the chosen host.": "%s ist auf dem gewählten Host nicht verfügbar."
+  "%s is not available on the chosen host.": "%s ist auf dem gewählten Host nicht verfügbar.",
+  "Authenticator code (TOTP)": "Code aus der Authenticator-App (TOTP)"
 }

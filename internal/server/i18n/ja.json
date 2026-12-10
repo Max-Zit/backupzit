@@ -2786,5 +2786,6 @@
   "This VM was backed up on %s: restore it with the VM restore above.": "この VM は %s でバックアップされました。上の VM の復元で復元してください。",
   "The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).": "%s のエージェント (%s) は、まだ別のハイパーバイザーの VM を復元できません。%s 以降に更新してください (エージェントのページ)。",
   "%s is not a %s host.": "%s は %s のホストではありません。",
-  "%s is not available on the chosen host.": "%s は選んだホストでは使えません。"
+  "%s is not available on the chosen host.": "%s は選んだホストでは使えません。",
+  "Authenticator code (TOTP)": "認証アプリのコード (TOTP)"
 }

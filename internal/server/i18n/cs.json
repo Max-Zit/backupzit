@@ -2786,5 +2786,6 @@
   "This VM was backed up on %s: restore it with the VM restore above.": "Tento VM byl zálohován na %s: obnovte ho obnovením VM výše.",
   "The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).": "Agent na %s (%s) zatím neumí obnovovat VM z jiného hypervizoru; aktualizujte ho na %s nebo novější (stránka Agenti).",
   "%s is not a %s host.": "%s není hostitel %s.",
-  "%s is not available on the chosen host.": "%s není na zvoleném hostiteli k dispozici."
+  "%s is not available on the chosen host.": "%s není na zvoleném hostiteli k dispozici.",
+  "Authenticator code (TOTP)": "Kód z ověřovací aplikace (TOTP)"
 }

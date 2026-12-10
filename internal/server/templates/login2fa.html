@@ -4,7 +4,7 @@
   <p class="sub">{{T "Enter the 6-digit code from your authenticator app"}}</p>
   <form method="post" action="/login/2fa" class="stack">
     {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
-    <label>{{T "Code"}} <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9A-Za-z -]{6,19}" required autofocus class="otp" placeholder="123 456"></label>
+    <label>{{T "Code"}} <input name="code" id="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9A-Za-z -]{6,19}" required autofocus class="otp" placeholder="123 456"></label>
     <button>{{T "Verify"}}</button>
   </form>
   <p class="muted small mt">{{T "Lost your phone? Enter one of your recovery codes instead (e.g."}} <code>K7QM-2XRD-5P3F-AB9W</code>{{T "), or ask an administrator to reset two-factor authentication for your account."}}</p>

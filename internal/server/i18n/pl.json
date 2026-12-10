@@ -2786,5 +2786,6 @@
   "This VM was backed up on %s: restore it with the VM restore above.": "Ta VM została zarchiwizowana na %s: przywróć ją zwykłym przywracaniem VM powyżej.",
   "The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).": "Agent na %s (%s) nie potrafi jeszcze przywracać VM z innego hiperwizora; zaktualizuj go do %s lub nowszej (strona Agenci).",
   "%s is not a %s host.": "%s nie jest hostem %s.",
-  "%s is not available on the chosen host.": "%s nie jest dostępne na wybranym hoście."
+  "%s is not available on the chosen host.": "%s nie jest dostępne na wybranym hoście.",
+  "Authenticator code (TOTP)": "Kod z aplikacji uwierzytelniającej (TOTP)"
 }

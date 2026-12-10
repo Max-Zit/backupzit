@@ -2786,5 +2786,6 @@
   "This VM was backed up on %s: restore it with the VM restore above.": "Ova VM je bekapovana na %s: vratite je običnim vraćanjem VM iznad.",
   "The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).": "Agent na %s (%s) još ne može da vraća VM sa drugog hipervizora; ažurirajte ga na %s ili noviji (stranica Agenti).",
   "%s is not a %s host.": "%s nije %s host.",
-  "%s is not available on the chosen host.": "%s nije dostupno na izabranom hostu."
+  "%s is not available on the chosen host.": "%s nije dostupno na izabranom hostu.",
+  "Authenticator code (TOTP)": "Kod iz aplikacije za autentifikaciju (TOTP)"
 }
