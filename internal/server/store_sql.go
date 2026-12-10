@@ -306,7 +306,7 @@ func (s *Store) jobSQLInstance(ctx context.Context, run Run) string {
 // sqlAgentOK checks that an agent can run jobs and restores of a database
 // engine: SQL Server on Windows, PostgreSQL and MySQL on Linux.
 func sqlAgentOK(a Agent, engine string) error {
-	windows := strings.Contains(strings.ToLower(a.OS), "windows")
+	windows := windowsOS(a.OS)
 	switch {
 	case a.Recovery:
 		return fmt.Errorf("%s is a recovery environment", a.Hostname)

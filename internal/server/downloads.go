@@ -144,7 +144,7 @@ func packageKind(a Agent) string {
 	}
 	osName := strings.ToLower(a.OS)
 	switch {
-	case strings.HasPrefix(osName, "windows") || strings.Contains(osName, "windows"):
+	case windowsOS(osName):
 		if strings.HasSuffix(a.Version, "-legacy") {
 			return "legacy.msi"
 		}

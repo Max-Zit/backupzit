@@ -163,7 +163,7 @@ func (s *Store) checkFailedUpdate(ctx context.Context, a Agent) error {
 		return err
 	}
 	msg := fmt.Sprintf("The agent still runs version %s after the update to %s: Windows Installer did not finish it (on Windows, App Control or Smart App Control may block the unsigned agent). The agent log (Agents → the agent → Get agent log) and the installer log next to the downloaded update say why.", a.Version, paths[1])
-	if a.OS != "" && !strings.Contains(strings.ToLower(a.OS), "windows") {
+	if a.OS != "" && !windowsOS(a.OS) {
 		msg = fmt.Sprintf("The agent still runs version %s after the update to %s: the package was not installed. The agent log (Agents → the agent → Get agent log) says why.", a.Version, paths[1])
 	}
 	_, err = s.db.Exec(ctx, `UPDATE runs SET status='failed', message=$2, notified=false, chat_notified=false WHERE id=$1 AND status='success'`, id, msg)

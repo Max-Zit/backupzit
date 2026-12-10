@@ -154,7 +154,7 @@ func agentSyntaxPath(comps []string, windows bool) string {
 
 func (s *Server) runIsWindows(ctx context.Context, run Run) bool {
 	a, err := s.store.GetAgent(ctx, run.AgentID)
-	return err == nil && strings.HasPrefix(strings.ToLower(a.OS), "windows")
+	return err == nil && windowsOS(a.OS)
 }
 
 type fileCrumb struct{ Name, Path string }

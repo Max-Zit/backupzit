@@ -105,12 +105,21 @@ func agentPlatform(a Agent) string {
 // osFamily is GroupWindows, GroupLinux or GroupMacOS for the operating
 // system an agent reports: "Windows 11 Pro (build …)", the PRETTY_NAME of
 // a Linux distribution ("Ubuntu 24.04.1 LTS") or "darwin".
+// windowsOS tells whether an agent's reported system name is Windows. The
+// agent reports the product name, and some Windows editions do not carry
+// the word Windows: Microsoft Hyper-V Server 2016/2019 ("Hyper-V Server
+// 2019") and Azure Stack HCI (#158).
+func windowsOS(name string) bool {
+	os := strings.ToLower(name)
+	return strings.Contains(os, "windows") || strings.Contains(os, "hyper-v server") || strings.Contains(os, "azure stack hci")
+}
+
 func osFamily(name string) string {
 	os := strings.ToLower(name)
 	switch {
 	case os == "":
 		return ""
-	case strings.Contains(os, "windows"):
+	case windowsOS(name):
 		return GroupWindows
 	case strings.Contains(os, "darwin"), strings.Contains(os, "macos"), strings.Contains(os, "mac os"):
 		return GroupMacOS

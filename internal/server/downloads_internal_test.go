@@ -13,6 +13,9 @@ func TestPackageKind(t *testing.T) {
 		os, arch, want string
 	}{
 		{"Windows 11 Pro (build 26100)", "amd64", "msi"},
+		{"Hyper-V Server 2019  (build 17763)", "amd64", "msi"}, // #158: no "Windows" in the name
+		{"Microsoft Hyper-V Server 2016 (build 14393)", "amd64", "msi"},
+		{"Azure Stack HCI (build 20348)", "amd64", "msi"},
 		{"Ubuntu 24.04.1 LTS", "amd64", "deb"},
 		{"Rocky Linux 9.4 (Blue Onyx)", "amd64", "rpm"},
 		{"Ubuntu 24.04.1 LTS", "arm64", ""}, // no Linux arm64 packages
@@ -90,5 +93,26 @@ func TestDownloadsOrderStable(t *testing.T) {
 		if len(d) != 3 || d[1].Title != "Linux agent — AlmaLinux / Rocky Linux" || d[2].Title != "macOS agent" {
 			t.Fatalf("order: %+v", d)
 		}
+	}
+}
+
+// Windows editions whose product name lacks the word Windows are Windows
+// for the OS family (job groups, pins), SQL Server and Windows paths (#158).
+func TestWindowsOSNames(t *testing.T) {
+	for name, want := range map[string]string{
+		"Hyper-V Server 2019  (build 17763)":           GroupWindows,
+		"Microsoft Hyper-V Server 2016 (build 14393)":  GroupWindows,
+		"Azure Stack HCI (build 20348)":                GroupWindows,
+		"Windows Server 2022 Datacenter (build 20348)": GroupWindows,
+		"Debian GNU/Linux 13 (trixie)":                 GroupLinux,
+		"Proxmox VE 9.1":                               GroupLinux,
+		"macOS 26.5.2 (25F79)":                         GroupMacOS,
+	} {
+		if got := osFamily(name); got != want {
+			t.Errorf("%q: %q, want %q", name, got, want)
+		}
+	}
+	if err := sqlAgentOK(Agent{Hostname: "hv1", OS: "Hyper-V Server 2019  (build 17763)"}, "postgres"); err == nil {
+		t.Error("PostgreSQL accepted on Hyper-V Server (a Windows host)")
 	}
 }
