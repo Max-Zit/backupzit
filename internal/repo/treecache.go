@@ -186,6 +186,13 @@ func (r *Repository) loadTreeBlob(ctx context.Context, id ID) ([]byte, error) {
 		// reader of the run.
 		return r.readBlobAt(ctx, h, loc)
 	}
+	// A reader of the same run may have finished between the cache check
+	// above and join: it fills the cache before it lands, so look again
+	// before reading the run a second time.
+	if b, ok := r.cachedTree(id); ok {
+		r.trees.land(k, f, nil)
+		return b, nil
+	}
 	b, err := r.readTreeRun(ctx, id, loc, run)
 	r.trees.land(k, f, err)
 	if err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
