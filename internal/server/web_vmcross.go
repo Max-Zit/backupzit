@@ -143,7 +143,8 @@ func (s *Server) crossRestoreFormData(ctx context.Context, vm *vmBackupDetails, 
 }
 
 // Allowed controller and network adapter models per target platform ("" is
-// the platform's default: SATA / LSI Logic SAS, E1000E).
+// automatic: the agent picks by OS family, VirtIO SCSI / PVSCSI and VirtIO /
+// VMXNET3 for Linux, SATA / LSI Logic SAS and E1000E for the others).
 var (
 	crossControllers = map[string][]string{vmspec.Proxmox: {"", "sata", "scsi"}, vmspec.VMware: {"", "lsisas", "pvscsi"}, vmspec.HyperV: {""}}
 	crossNICModels   = map[string][]string{vmspec.Proxmox: {"", "e1000e", "virtio"}, vmspec.VMware: {"", "e1000e", "vmxnet3"}, vmspec.HyperV: {""}}

@@ -66,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
 </ul>
 <p>Svako vraćanje daje virtuelnim mašinama nov generation ID (<code>vmgenid</code>), pa Windows kontroleri domena i drugi softver bezbedno prepoznaju vraćanje u prošlost. Diskovi se zauzimaju preko <code>pvesm</code> na izabranom skladištu; na directory skladištu vraćaju se kao raw fajlovi. Lista skladišta nudi samo ona koja odgovaraju izabranom gostu: diskove VM-a za VM, volumene kontejnera za kontejner i ZFS za kontejner bekapovan fajl po fajl.</p>
 
-<p id="cross-hypervisor"><b>Sa drugog ili na drugi hipervizor:</b> VM bekapovane na Hyper-V ili VMware mogu se vratiti na Proxmox VE čvor kao nove VM, a Proxmox VM na Hyper-V ili VMware (<b>Vrati na drugi hipervizor</b> ispod forme za vraćanje; agenti 0.74 i noviji). Za Windows zadržite podrazumevani SATA disk i E1000E adapter dok ne instalirate VirtIO drajvere. Pogledajte <a href="/docs/restore#cross-hypervisor">Vraćanje VM na drugi hipervizor</a>.</p>
+<p id="cross-hypervisor"><b>Sa drugog ili na drugi hipervizor:</b> VM bekapovane na Hyper-V ili VMware mogu se vratiti na Proxmox VE čvor kao nove VM, a Proxmox VM na Hyper-V ili VMware (<b>Vrati na drugi hipervizor</b> ispod forme za vraćanje; agenti 0.74 i noviji). Uz <b>Automatski</b> Linux dobija VirtIO SCSI i VirtIO, a Windows SATA disk i E1000E adapter: za Windows ih zadržite dok ne instalirate VirtIO drajvere. Pogledajte <a href="/docs/restore#cross-hypervisor">Vraćanje VM na drugi hipervizor</a>.</p>
 
 <h2>Instant recovery</h2>
 <p>Vraćanje velike VM traje koliko i kopiranje njenih diskova. Sa <b>Odmah, pokrenut iz bekapa</b> u obrascu za vraćanje, VM umesto toga radi za nekoliko sekundi, dok su joj diskovi još u bekapu:</p>

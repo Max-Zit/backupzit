@@ -187,10 +187,10 @@ page data; .Data holds the keys built by restoreFormData. */}}
   </div>
   <div class="row" data-cross-only="proxmox vmware">
     <label>{{T "Disk controller"}}
-      <select name="controller"><option value="">{{T "Default: SATA (Proxmox VE), LSI Logic SAS (VMware)"}}</option><option value="scsi" data-cross-only="proxmox">VirtIO SCSI (Proxmox VE)</option><option value="pvscsi" data-cross-only="vmware">VMware Paravirtual (VMware)</option></select>
+      <select name="controller"><option value="" data-auto-label="{{T "Automatic: by the operating system"}}" data-auto-proxmox="{{T "Automatic (VirtIO SCSI for Linux, SATA for Windows and others)"}}" data-auto-vmware="{{T "Automatic (VMware Paravirtual for Linux, LSI Logic SAS for Windows and others)"}}">{{T "Automatic: by the operating system"}}</option><option value="scsi" data-cross-only="proxmox">VirtIO SCSI (Proxmox VE)</option><option value="sata" data-cross-only="proxmox">SATA (Proxmox VE)</option><option value="pvscsi" data-cross-only="vmware">VMware Paravirtual (VMware)</option><option value="lsisas" data-cross-only="vmware">LSI Logic SAS (VMware)</option></select>
     </label>
     <label>{{T "Network adapter model"}}
-      <select name="nic_model"><option value="">{{T "Default: Intel E1000E"}}</option><option value="virtio" data-cross-only="proxmox">VirtIO (Proxmox VE)</option><option value="vmxnet3" data-cross-only="vmware">VMXNET3 (VMware)</option></select>
+      <select name="nic_model"><option value="" data-auto-label="{{T "Automatic: by the operating system"}}" data-auto-proxmox="{{T "Automatic (VirtIO for Linux, Intel E1000E for Windows and others)"}}" data-auto-vmware="{{T "Automatic (VMXNET3 for Linux, Intel E1000E for Windows and others)"}}">{{T "Automatic: by the operating system"}}</option><option value="virtio" data-cross-only="proxmox">VirtIO (Proxmox VE)</option><option value="vmxnet3" data-cross-only="vmware">VMXNET3 (VMware)</option><option value="e1000e">Intel E1000E</option></select>
     </label>
   </div>
   <label class="check"><input type="checkbox" name="keep_macs"> {{T "Keep the MAC addresses"}} <small>{{T "only when the original VM no longer runs: two VMs with the same address disturb each other's network"}}</small></label>

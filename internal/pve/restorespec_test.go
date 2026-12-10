@@ -155,6 +155,31 @@ func TestRestoreSpec(t *testing.T) {
 		{name: "folded vCPUs beyond a socket's cores", images: 1,
 			spec: func(s *vmspec.Spec) { s.Sockets, s.Cores = 300, 1 },
 			want: []string{"--sockets 2 --cores 150"}},
+		// Automatic controller and NIC model by OS family (cloud-image
+		// Linux kernels have no AHCI driver and hang on SATA).
+		{name: "automatic Linux gets VirtIO SCSI and VirtIO", images: 1,
+			spec: func(s *vmspec.Spec) { s.OS = vmspec.OSLinux },
+			want: []string{"--scsihw virtio-scsi-pci", "--net0 virtio,bridge=vmbr0"}, notWant: []string{"e1000e"},
+			set: "qm set 105 --scsi0 local-lvm:vm-105-disk-1 --boot order=scsi0"},
+		{name: "automatic unknown OS gets SATA and e1000e", images: 1,
+			spec: func(s *vmspec.Spec) { s.OS = vmspec.OSOther },
+			want: []string{"--net0 e1000e,bridge=vmbr0"}, notWant: []string{"--scsihw", "virtio"},
+			set: "qm set 105 --sata0 local-lvm:vm-105-disk-1 --boot order=sata0"},
+		{name: "automatic Linux with seven disks fits on VirtIO SCSI", images: 7,
+			spec: func(s *vmspec.Spec) {
+				s.OS, s.Disks = vmspec.OSLinux, nil
+				for i := 0; i < 7; i++ {
+					s.Disks = append(s.Disks, vmspec.Disk{Image: i, Size: 1 << 30})
+				}
+			},
+			want: []string{"--scsihw virtio-scsi-pci"}},
+		{name: "explicit SATA and e1000e for Linux stay", images: 1, opts: SpecOptions{Controller: "sata", NICModel: "e1000e"},
+			spec: func(s *vmspec.Spec) { s.OS = vmspec.OSLinux },
+			want: []string{"--net0 e1000e,bridge=vmbr0"}, notWant: []string{"--scsihw", "virtio"},
+			set: "qm set 105 --sata0 local-lvm:vm-105-disk-1 --boot order=sata0"},
+		{name: "explicit SCSI with automatic NIC for Windows", images: 1, opts: SpecOptions{Controller: "scsi"},
+			want:  []string{"--scsihw virtio-scsi-pci", "--net0 e1000e,bridge=vmbr0"},
+			notes: []string{"VirtIO drivers (virtio-win) for the VirtIO SCSI disk controller:"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newSpecEnv(t)
@@ -192,6 +217,9 @@ func TestRestoreSpec(t *testing.T) {
 				}
 			}
 			all := strings.Join(res.Notes, " | ")
+			if s.OS == vmspec.OSLinux && strings.Contains(all, "virtio-win") {
+				t.Errorf("Linux got the Windows driver note: %q", all)
+			}
 			for _, n := range tc.notes {
 				if !strings.Contains(all, n) {
 					t.Errorf("notes %q, want %q", all, n)

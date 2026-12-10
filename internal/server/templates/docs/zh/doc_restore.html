@@ -111,7 +111,7 @@
   <li><b>不会保留</b>：检查点和快照、CD/DVD 映像、直通设备、cloud-init 驱动器以及虚拟 TPM 的内容。</li>
 </ul>
 <h3>默认值</h3>
-<p>使用默认值时，虚拟机无需额外驱动即可启动：Proxmox VE 上为 SATA 磁盘和 Intel E1000E 网络适配器，VMware 上为 LSI Logic SAS 控制器和 E1000E；Hyper-V 第 1 代使用 IDE，第 2 代使用 SCSI。留空表示：Proxmox VE 上使用第一个可存放虚拟机磁盘的存储、网桥 <code>vmbr0</code> 和下一个空闲的虚拟机 ID；Hyper-V 上使用主机的默认文件夹和第一个外部虚拟交换机；VMware 上使用可用空间最多的数据存储、第一个已连接的 ESXi 主机和端口组 <i>VM Network</i>（主机上没有该名称的端口组时，按名称取第一个端口组）。不填名称时，虚拟机保留原名称。</p>
+<p>选择<b>自动</b>（默认）时，磁盘控制器和网络适配器取决于操作系统类型：Linux 在 Proxmox VE 上使用 VirtIO SCSI 和 VirtIO，在 VMware 上使用 VMware Paravirtual（PVSCSI）和 VMXNET3；Windows 及其他系统在 Proxmox VE 上使用 SATA 磁盘和 Intel E1000E 适配器，在 VMware 上使用 LSI Logic SAS 控制器和 E1000E，无需额外驱动即可启动。在表单中选择的控制器或适配器型号始终会被采用。Hyper-V 第 1 代使用 IDE，第 2 代使用 SCSI。留空表示：Proxmox VE 上使用第一个可存放虚拟机磁盘的存储、网桥 <code>vmbr0</code> 和下一个空闲的虚拟机 ID；Hyper-V 上使用主机的默认文件夹和第一个外部虚拟交换机；VMware 上使用可用空间最多的数据存储、第一个已连接的 ESXi 主机和端口组 <i>VM Network</i>（主机上没有该名称的端口组时，按名称取第一个端口组）。不填名称时，虚拟机保留原名称。</p>
 <h3>还原之前</h3>
 <ul>
   <li><b>虚拟 TPM 和 BitLocker</b>：虚拟 TPM 的内容永远不会转移到其他平台。在目标能够添加 TPM 的情况下，新虚拟机会得到一个空的 TPM，使用 BitLocker 的 Windows 会在首次启动时要求输入 48 位恢复密钥。请在还原前找到它（Active Directory、Microsoft Entra ID、Microsoft 帐户或打印件）。</li>
@@ -121,9 +121,10 @@
 </ul>
 <h3>各方向的提示</h3>
 <ul>
-  <li><b>还原到 Proxmox VE</b>（从 Hyper-V 或 VMware）：Windows 首次启动时请保留默认的 SATA 磁盘和 E1000E 适配器。VirtIO 更快，但 Windows 没有它的驱动：未装驱动就选择 VirtIO，Windows 会在启动时以 <code>INACCESSIBLE_BOOT_DEVICE</code> 停止。如需稍后切换，请挂载 VirtIO 驱动 ISO（virtio-win），在 Windows 中运行其安装程序，再添加一块小的 VirtIO SCSI 磁盘让 Windows 加载驱动，然后关机，将启动盘改为 VirtIO SCSI，适配器改为 VirtIO。当前的 Linux 发行版已内置 VirtIO 驱动。启用安全启动时，虚拟机使用已注册 Microsoft 密钥的 OVMF。</li>
+  <li><b>还原到 Proxmox VE</b>（从 Hyper-V 或 VMware）：Windows 首次启动时请保留<b>自动</b>（SATA 磁盘和 E1000E 适配器）。VirtIO 更快，但 Windows 没有它的驱动：未装驱动就选择 VirtIO，Windows 会在启动时以 <code>INACCESSIBLE_BOOT_DEVICE</code> 停止。如需稍后切换，请挂载 VirtIO 驱动 ISO（virtio-win），在 Windows 中运行其安装程序，再添加一块小的 VirtIO SCSI 磁盘让 Windows 加载驱动，然后关机，将启动盘改为 VirtIO SCSI，适配器改为 VirtIO。当前的 Linux 发行版已内置 VirtIO 驱动。启用安全启动时，虚拟机使用已注册 Microsoft 密钥的 OVMF。</li>
   <li><b>还原到 Hyper-V</b>（从 Proxmox VE 或 VMware）：BIOS 虚拟机成为启动盘位于 IDE 的第 1 代虚拟机，UEFI 虚拟机成为使用 SCSI 磁盘的第 2 代虚拟机。启用安全启动时，Windows 使用 <i>Microsoft Windows</i> 模板，Linux 使用 <i>Microsoft UEFI Certificate Authority</i> 模板。Windows 已内置 Hyper-V 驱动；Linux 需要 initramfs 中包含 <code>hv_*</code> 模块，当前发行版均已包含。在故障转移群集的节点上，虚拟机会成为群集角色。</li>
-  <li><b>还原到 VMware</b>（从 Proxmox VE 或 Hyper-V）：LSI Logic SAS 和 E1000E 无需额外驱动即可用于 Windows；PVSCSI 和 VMXNET3 需要先安装 VMware Tools，与 Proxmox VE 上的 VirtIO 类似。磁盘以精简方式写入，通过 vSphere API 或在免费许可下通过 SSH，与 VMware 还原相同。</li>
+  <li><b>还原到 VMware</b>（从 Proxmox VE 或 Hyper-V）：选择<b>自动</b>时 Windows 使用 LSI Logic SAS 和 E1000E，无需额外驱动即可工作；PVSCSI 和 VMXNET3 需要先在 Windows 中安装 VMware Tools，与 Proxmox VE 上的 VirtIO 类似。磁盘以精简方式写入，通过 vSphere API 或在免费许可下通过 SSH，与 VMware 还原相同。</li>
+  <li><b>来自云镜像的 Linux</b>：基于云镜像构建的 Linux 客户机（例如 Debian <i>genericcloud</i>）常常缺少 SATA 和 LSI Logic SAS 驱动，使用它们时会在 <code>Run /init</code> 之后停止。选择<b>自动</b>时，它们使用 VirtIO SCSI（Proxmox VE）或 PVSCSI（VMware），当前所有 Linux 内核都支持。</li>
 </ul>
 
 <h2>不通过控制台还原</h2>

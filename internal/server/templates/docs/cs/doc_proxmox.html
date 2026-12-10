@@ -66,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
 </ul>
 <p>Každá obnova dá VM nové ID generace (<code>vmgenid</code>), aby řadiče domény Windows a další software bezpečně rozpoznaly návrat do minulosti. Disky se alokují pomocí <code>pvesm</code> na zvoleném úložišti; na adresářovém úložišti se obnoví jako soubory raw. Seznam úložišť nabízí jen ta, která se hodí k vybranému hostu: disky VM pro VM, svazky kontejnerů pro kontejner a ZFS pro kontejner zálohovaný soubor po souboru.</p>
 
-<p id="cross-hypervisor"><b>Z jiného nebo na jiný hypervizor:</b> VM zálohované na Hyper-V nebo VMware lze obnovit na uzlu Proxmox VE jako nové VM a VM z Proxmoxu na Hyper-V nebo VMware (<b>Obnovit na jiný hypervizor</b> pod formulářem obnovy; agenti 0.74 a novější). Pro Windows ponechte výchozí disk SATA a adaptér E1000E, dokud nejsou nainstalované ovladače VirtIO. Viz <a href="/docs/restore#cross-hypervisor">Obnovení VM na jiný hypervizor</a>.</p>
+<p id="cross-hypervisor"><b>Z jiného nebo na jiný hypervizor:</b> VM zálohované na Hyper-V nebo VMware lze obnovit na uzlu Proxmox VE jako nové VM a VM z Proxmoxu na Hyper-V nebo VMware (<b>Obnovit na jiný hypervizor</b> pod formulářem obnovy; agenti 0.74 a novější). S volbou <b>Automaticky</b> dostane Linux VirtIO SCSI a VirtIO, Windows disk SATA a adaptér E1000E: ty pro Windows ponechte, dokud nejsou nainstalované ovladače VirtIO. Viz <a href="/docs/restore#cross-hypervisor">Obnovení VM na jiný hypervizor</a>.</p>
 
 <h2>Okamžitá obnova</h2>
 <p>Obnova velkého VM trvá tak dlouho jako kopírování jeho disků. S volbou <b>Okamžitě, běží ze zálohy</b> ve formuláři obnovy VM naopak běží během několika sekund, zatímco jeho disky jsou stále v záloze:</p>

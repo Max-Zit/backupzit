@@ -28,8 +28,8 @@ type SpecOptions struct {
 	Datastore  string // "" = the datastore with the most free space
 	Node       string // ESXi host under vCenter ("" = first connected)
 	Network    string // port group ("" = "VM Network" or the first)
-	Controller string // "lsisas" (default) or "pvscsi"
-	NICModel   string // "e1000e" (default) or "vmxnet3"
+	Controller string // "lsisas" or "pvscsi"; "" = by OS family (specDefaults)
+	NICModel   string // "e1000e" or "vmxnet3"; "" = by OS family (specDefaults)
 	KeepMACs   bool
 	Start      bool
 	Progress   func(done, total uint64)
@@ -159,6 +159,16 @@ func manualMAC(s string) (string, bool) {
 	return hw.String(), true
 }
 
+// specDefaults reports whether a restore that leaves the disk controller and
+// network adapter on automatic gets PVSCSI and VMXNET3: Linux does (every
+// current Linux kernel has both drivers; cloud-image kernels often lack the
+// LSI Logic SAS one and then hang at boot); Windows and unknown families get
+// LSI Logic SAS and e1000e, whose drivers Windows has built in.
+func specDefaults(osFamily string) (pvscsi, vmxnet3 bool) {
+	l := osFamily == vmspec.OSLinux
+	return l, l
+}
+
 // planSpec validates s against the backup and the options. The stored
 // configuration is untrusted (a backup can come from another console):
 // every value is checked or mapped to a fixed set here.
@@ -168,15 +178,20 @@ func planSpec(s vmspec.Spec, sn *repo.Snapshot, o SpecOptions) (*specPlan, error
 	if p.name, err = specName(o.Name, s.Name); err != nil {
 		return nil, err
 	}
+	defPV, defVMX := specDefaults(s.OS)
 	switch o.Controller {
-	case "", "lsisas":
+	case "":
+		p.pvscsi = defPV
+	case "lsisas":
 	case "pvscsi":
 		p.pvscsi = true
 	default:
 		return nil, fmt.Errorf("unknown disk controller %q (lsisas or pvscsi)", o.Controller)
 	}
 	switch o.NICModel {
-	case "", "e1000e":
+	case "":
+		p.vmxnet3 = defVMX
+	case "e1000e":
 	case "vmxnet3":
 		p.vmxnet3 = true
 	default:
