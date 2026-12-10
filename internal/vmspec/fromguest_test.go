@@ -214,7 +214,8 @@ ethernet0.generatedAddress = "00:50:56:9a:01:02"
 				{Key: "scsi0:0", Size: gib(90), Image: 2},
 			}},
 			want: want{sockets: 2, cores: 4, mem: 32768, fw: UEFI, sb: true, tpm: true, os: OSWindows, hint: "windows2019srv-64",
-				disks: "scsi0:0,scsi0:1,nvme0:0", images: []int{2, 1, 0}, macs: "00:50:56:9A:01:02",
+				// UEFI: NVMe before SCSI (no boot order in the VMX).
+				disks: "nvme0:0,scsi0:0,scsi0:1", images: []int{0, 2, 1}, macs: "00:50:56:9A:01:02",
 				notes: []string{"TPM", "snapshots are not carried"}},
 		},
 		{
@@ -240,6 +241,17 @@ ethernet2.generatedAddress = "00:0c:29:aa:bb:cd"
 			want: want{sockets: 2, cores: 1, mem: 4096, fw: BIOS, os: OSLinux, hint: "ubuntu-64",
 				disks: "scsi0:1,scsi0:0", images: []int{1, 0}, macs: "00:50:56:00:00:0A,00:0C:29:AA:BB:CD",
 				notes: []string{"disk scsi0:2 was not in the backup (an independent disk"}},
+		},
+		{
+			name: "vmware bios without hddOrder keeps bus order, nvme last",
+			g: repo.Guest{Platform: "vmware", Type: "vm", Name: "b", Config: vmwConfigJSON(t, map[string]any{
+				"name": "b", "guest_id": "otherGuest64", "cpus": 1, "memory_mb": 1024, "firmware": "bios",
+			}, "numvcpus = \"1\"\n"), Disks: []repo.GuestDisk{
+				{Key: "nvme0:0", Size: gib(10), Image: 0},
+				{Key: "sata0:0", Size: gib(10), Image: 1},
+			}},
+			want: want{sockets: 1, cores: 1, mem: 1024, fw: BIOS, os: OSOther, hint: "otherGuest64",
+				disks: "sata0:0,nvme0:0", images: []int{1, 0}},
 		},
 	}
 	for _, c := range cases {

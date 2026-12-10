@@ -627,6 +627,14 @@ func fromVMware(g repo.Guest) (Spec, error) {
 			}
 		}
 		s.Disks = bootFirst(s.Disks, order)
+	} else {
+		// A UEFI VM on an NVMe disk was installed onto it: VMware puts
+		// NVMe first, before SCSI, SATA and IDE.
+		sort.SliceStable(s.Disks, func(i, j int) bool {
+			bi, _, _ := splitKey(s.Disks[i].Key)
+			bj, _, _ := splitKey(s.Disks[j].Key)
+			return bi == "nvme" && bj != "nvme"
+		})
 	}
 
 	if len(c.VM.NICs) > maxNICs {
