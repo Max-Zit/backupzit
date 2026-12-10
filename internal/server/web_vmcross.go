@@ -195,8 +195,8 @@ func parseCrossRestore(r *http.Request, l *language) (crossRestoreRequest, error
 			return q, errors.New(l.T("The bridge name is not valid (e.g. vmbr0)."))
 		}
 	case vmspec.HyperV:
-		if len(n) > 100 || strings.ContainsAny(n, "\t\r\n\\/:*?\"<>|[]") {
-			return q, errors.New(`the VM name has at most 100 characters and none of \ / : * ? " < > | [ ]`)
+		if len(n) > 100 || strings.ContainsAny(n, "\t\r\n\\/:*?\"<>|[]") || strings.HasPrefix(n, ".") {
+			return q, errors.New(`the VM name has at most 100 characters, none of \ / : * ? " < > | [ ] and does not start with a dot`)
 		}
 		if len(net) > 100 || strings.ContainsAny(net, "\t\r\n\\/:*?\"<>|[]`$") {
 			return q, errors.New(l.T("The virtual switch name is not valid."))

@@ -152,6 +152,7 @@ func TestVMCrossRestore(t *testing.T) {
 		{"bad bridge", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "network": {"vmbr0,tag=5"}}, "bridge name"},
 		{"bad proxmox name", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "name": {"a b"}}, "may not contain spaces"},
 		{"unknown storage", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "storage": {"tank"}}, "not available on the chosen host"},
+		{"dot hyper-v name", pveRun, url.Values{"vmid": {"101"}, "cross_target": {fmt.Sprintf("hyperv:%d", hv.a.ID)}, "name": {".."}}, "does not start with a dot"},
 		{"bad switch", pveRun, url.Values{"vmid": {"101"}, "cross_target": {fmt.Sprintf("hyperv:%d", hv.a.ID)}, "network": {"ext$(calc)"}}, "virtual switch name"},
 		{"bad port group", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("vmware:%d", hostID)}, "network": {`VM "Net"`}}, "port group name"},
 		{"unknown esxi host", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("vmware:%d", hostID)}, "node": {"esx9"}}, "not part of vc1"},
