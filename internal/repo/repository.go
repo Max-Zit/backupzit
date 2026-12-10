@@ -136,6 +136,9 @@ type Repository struct {
 	upStop     context.Context
 	upCancel   context.CancelFunc
 	busySince  time.Time // when uploading last went from 0 to 1
+
+	// trees caches folder lists read along with others (treecache.go).
+	trees treeCache
 }
 
 // uploadedPack is a pack whose upload ended, waiting to be indexed.
@@ -738,27 +741,42 @@ func (r *Repository) Flush(ctx context.Context) error {
 
 // LoadBlob reads, decompresses and verifies a blob.
 func (r *Repository) LoadBlob(ctx context.Context, t BlobType, id ID) ([]byte, error) {
-	loc, ok := r.idx.Lookup(BlobHandle{Type: t, ID: id})
+	h := BlobHandle{Type: t, ID: id}
+	loc, err := r.locate(h)
+	if err != nil {
+		return nil, err
+	}
+	return r.readBlobAt(ctx, h, loc)
+}
+
+// locate returns where a blob is stored.
+func (r *Repository) locate(h BlobHandle) (Location, error) {
+	loc, ok := r.idx.Lookup(h)
 	if !ok {
 		// The blob may be in a pack that is still uploading.
 		r.mu.Lock()
 		_ = r.waitUploadsLocked()
 		r.mu.Unlock()
-		loc, ok = r.idx.Lookup(BlobHandle{Type: t, ID: id})
+		loc, ok = r.idx.Lookup(h)
 	}
 	if !ok {
-		return nil, fmt.Errorf("%s blob %s not found in index", t, id.Short())
+		return Location{}, fmt.Errorf("%s blob %s not found in index", h.Type, h.ID.Short())
 	}
+	return loc, nil
+}
+
+// readBlobAt reads, decompresses and verifies the blob at loc.
+func (r *Repository) readBlobAt(ctx context.Context, h BlobHandle, loc Location) ([]byte, error) {
 	if loc.Length > maxStoredBlob {
 		// A forged or damaged index entry must not make the agent reserve
 		// gigabytes for one read (0.71 S9).
-		return nil, fmt.Errorf("%s blob %s: invalid stored size %d", t, id.Short(), loc.Length)
+		return nil, fmt.Errorf("%s blob %s: invalid stored size %d", h.Type, h.ID.Short(), loc.Length)
 	}
 	stored, err := r.be.LoadRange(ctx, packName(loc.Pack), int64(loc.Offset), int(loc.Length))
 	if err != nil {
 		return nil, err
 	}
-	return r.decodeBlob(id, t, stored, loc.Raw)
+	return r.decodeBlob(h.ID, h.Type, stored, loc.Raw)
 }
 
 func (r *Repository) decodeBlob(id ID, t BlobType, stored []byte, raw uint32) ([]byte, error) {
@@ -1209,7 +1227,7 @@ func (r *Repository) SaveTree(ctx context.Context, t *Tree) (ID, error) {
 
 // LoadTree loads a directory tree blob.
 func (r *Repository) LoadTree(ctx context.Context, id ID) (*Tree, error) {
-	b, err := r.LoadBlob(ctx, TreeBlob, id)
+	b, err := r.loadTreeBlob(ctx, id)
 	if err != nil {
 		return nil, err
 	}

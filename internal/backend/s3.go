@@ -44,6 +44,9 @@ type S3 struct {
 	loc      string
 	lockDays int
 	uploads  int
+	// reads bounds the reads at once, lowered while the storage refuses
+	// requests (s3readlimit.go); nil: no bound.
+	reads *readLimit
 
 	asOf     time.Time
 	versions map[string]s3Version // key -> version current at asOf
@@ -142,6 +145,7 @@ func OpenS3(ctx context.Context, u *url.URL, opts Options) (*S3, error) {
 	}
 	s := &S3{client: client, bucket: bucket, prefix: prefix, lockDays: opts.S3LockDays, uploads: opts.Uploads,
 		loc: fmt.Sprintf("s3://%s/%s/%s", u.Host, bucket, prefix)}
+	s.reads = newReadLimit(s.loc)
 	if s.lockDays > 0 {
 		enabled, _, _, _, err := client.GetObjectLockConfig(ctx, bucket)
 		if err != nil || enabled != "Enabled" {
@@ -274,9 +278,11 @@ func (s *S3) Save(ctx context.Context, name string, data []byte) error {
 
 func (s *S3) Load(ctx context.Context, name string) ([]byte, error) {
 	var b []byte
-	err := retryS3(ctx, "load "+name, func() (err error) {
-		b, err = s.loadOnce(ctx, name)
-		return err
+	err := retryS3(ctx, "load "+name, func() error {
+		return s.reads.limited(ctx, func() (err error) {
+			b, err = s.loadOnce(ctx, name)
+			return err
+		})
 	})
 	return b, err
 }
@@ -303,9 +309,11 @@ func (s *S3) loadOnce(ctx context.Context, name string) ([]byte, error) {
 // shorter on the storage (damaged), and the message says so.
 func (s *S3) LoadRange(ctx context.Context, name string, offset int64, length int) ([]byte, error) {
 	var b []byte
-	err := retryS3(ctx, "load part of "+name, func() (err error) {
-		b, err = s.loadRangeOnce(ctx, name, offset, length)
-		return err
+	err := retryS3(ctx, "load part of "+name, func() error {
+		return s.reads.limited(ctx, func() (err error) {
+			b, err = s.loadRangeOnce(ctx, name, offset, length)
+			return err
+		})
 	})
 	if errors.Is(err, errShortRead) {
 		return nil, fmt.Errorf("%w; it was read again several times: the file may be shorter on the storage, or downloads to this machine are cut short on the way (proxy, firewall, IPS, NAT); a data check tells them apart (Check data on the job page)", err)
@@ -352,12 +360,14 @@ func (s *S3) Size(ctx context.Context, name string) (int64, error) {
 	}
 	var size int64
 	err := retryS3(ctx, "size of "+name, func() error {
-		st, err := s.client.StatObject(ctx, s.bucket, s.key(name), minio.StatObjectOptions{})
-		if err != nil {
-			return s3NotFound(name, err)
-		}
-		size = st.Size
-		return nil
+		return s.reads.limited(ctx, func() error {
+			st, err := s.client.StatObject(ctx, s.bucket, s.key(name), minio.StatObjectOptions{})
+			if err != nil {
+				return s3NotFound(name, err)
+			}
+			size = st.Size
+			return nil
+		})
 	})
 	return size, err
 }
