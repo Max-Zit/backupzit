@@ -36,6 +36,9 @@ func (a *Agent) crossRestore(ctx context.Context, run api.Run, r *repo.Repositor
 	if err != nil {
 		return failed(err)
 	}
+	if err := applyOS(&s, o.OS); err != nil {
+		return failed(err)
+	}
 	logf := func(msg string, kv ...any) { a.log.Info(msg, append([]any{"run", run.ID}, kv...)...) }
 	progress := func(done, total uint64) { a.progress(ctx, done, total, 0) }
 	var (
@@ -82,7 +85,7 @@ func (a *Agent) crossRestore(ctx context.Context, run api.Run, r *repo.Repositor
 		if err != nil {
 			return failed(err)
 		}
-		res, name, where, started, notes = vr, fmt.Sprintf("%q", vr.Name), run.VMware.Name, o.Start, vr.Notes
+		res, name, where, started, notes = vr, fmt.Sprintf("%q", vr.Name), run.VMware.Name, vr.Started, vr.Notes
 	default:
 		return failed(fmt.Errorf("unknown target hypervisor %q", o.Target))
 	}
@@ -96,6 +99,23 @@ func (a *Agent) crossRestore(ctx context.Context, run api.Run, r *repo.Repositor
 	details, _ := json.Marshal(res)
 	stats, _ := json.Marshal(map[string]uint64{"bytes": bytes})
 	return api.RunResult{Status: api.StatusSuccess, Message: msg, Details: details, Stats: stats}
+}
+
+// applyOS sets the OS family chosen in the console over the one read from
+// the backup (Hyper-V records none). The source's own type string only
+// stays when the family is unchanged.
+func applyOS(s *vmspec.Spec, os string) error {
+	switch os {
+	case "":
+		return nil
+	case vmspec.OSWindows, vmspec.OSLinux, vmspec.OSOther:
+	default:
+		return fmt.Errorf("unknown operating system family %q", os)
+	}
+	if s.OS != os {
+		s.OS, s.OSHint = os, ""
+	}
+	return nil
 }
 
 // platformName is the name of a hypervisor platform for messages.

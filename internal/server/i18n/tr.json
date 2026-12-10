@@ -2787,5 +2787,9 @@
   "The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).": "%s üzerindeki aracı (%s) henüz başka bir hipervizörden VM geri yükleyemiyor; %s veya daha yeni sürüme güncelleyin (Aracılar sayfası).",
   "%s is not a %s host.": "%s bir %s ana bilgisayarı değil.",
   "%s is not available on the chosen host.": "%s seçilen ana bilgisayarda kullanılamıyor.",
-  "Authenticator code (TOTP)": "Kimlik doğrulama uygulamasındaki kod (TOTP)"
+  "Authenticator code (TOTP)": "Kimlik doğrulama uygulamasındaki kod (TOTP)",
+  "Operating system": "İşletim sistemi",
+  "Detect from the backup": "Yedekten algıla",
+  "Other": "Diğer",
+  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V bunu kaydetmez: Secure Boot'suz VM'leri Diğer sayılır. Konuk türünü ve sürücü notlarını belirler."
 }

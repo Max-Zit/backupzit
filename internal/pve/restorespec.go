@@ -45,6 +45,7 @@ const (
 	specMinMemory  = 16      // MiB, Proxmox VE's minimum
 	specMaxMemory  = 8 << 20 // MiB (8 TiB)
 	specMaxDisk    = 1 << 50 // bytes (1 PiB)
+	specIDAttempts = 5       // picks of the next free ID
 )
 
 // netDir lists the network interfaces of the node (tests replace it).
@@ -56,6 +57,17 @@ var (
 	bridgeRe  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$`)
 	nameBadRe = regexp.MustCompile(`[^a-zA-Z0-9.-]+`)
 )
+
+// ValidSpecName reports whether RestoreSpec accepts n as the chosen VM name
+// (the console checks the form with it).
+func ValidSpecName(n string) bool {
+	return len(n) <= 63 && pveNameRe.MatchString(n)
+}
+
+// ValidBridge reports whether RestoreSpec accepts b as a bridge name.
+func ValidBridge(b string) bool {
+	return bridgeRe.MatchString(b)
+}
 
 // specName makes a VM name from another platform valid for Proxmox VE: other
 // characters become "-", labels start and end with a letter or digit.
@@ -167,6 +179,18 @@ func specStorage(stores map[string]storage, id, node string) (storage, error) {
 	return stores[ids[0]], nil
 }
 
+// foldSockets lays out vcpus as at most specMaxSockets sockets: one socket
+// with all cores if a socket can have them, else the fewest sockets that
+// divide vcpus evenly.
+func foldSockets(vcpus int) (sockets, cores int, ok bool) {
+	for n := 1; n <= specMaxSockets; n++ {
+		if vcpus%n == 0 && vcpus/n <= specMaxCores {
+			return n, vcpus / n, true
+		}
+	}
+	return 0, 0, false
+}
+
 // RestoreSpec creates a new Proxmox VM from s and writes the disk images of
 // sn into it. It never touches an existing guest.
 func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s vmspec.Spec, o SpecOptions) (*RestoreResult, error) {
@@ -196,10 +220,20 @@ func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s v
 	if bridge == "" {
 		bridge = "vmbr0"
 	}
-	if !bridgeRe.MatchString(bridge) {
+	if !ValidBridge(bridge) {
 		return nil, fmt.Errorf("invalid bridge name %q", bridge)
 	}
 	sockets, cores := max(s.Sockets, 1), max(s.Cores, 1)
+	cpuNote := ""
+	if sockets > specMaxSockets && cores <= specMaxCores && sockets*cores <= specMaxVCPUs {
+		// VMware VMs without cores per socket have one socket per vCPU:
+		// the same vCPUs as fewer sockets with more cores.
+		if fs, fc, ok := foldSockets(sockets * cores); ok {
+			cpuNote = fmt.Sprintf("the VM had %d sockets × %d cores, more sockets than Proxmox VE allows (%d); it gets the same %d vCPUs as %d socket(s) × %d cores",
+				sockets, cores, specMaxSockets, sockets*cores, fs, fc)
+			sockets, cores = fs, fc
+		}
+	}
 	if sockets > specMaxSockets || cores > specMaxCores || sockets*cores > specMaxVCPUs {
 		return nil, fmt.Errorf("the backup describes %d sockets × %d cores: more than a Proxmox VE VM supports here (%d sockets, %d cores, %d vCPUs)",
 			s.Sockets, s.Cores, specMaxSockets, specMaxCores, specMaxVCPUs)
@@ -241,6 +275,9 @@ func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s v
 		return nil, fmt.Errorf("the VM has %d network adapters, more than a Proxmox VE VM takes (%d)", len(s.NICs), specMaxNICs)
 	}
 	var notes []string
+	if cpuNote != "" {
+		notes = append(notes, cpuNote)
+	}
 	macs := make([]string, len(s.NICs))
 	if o.KeepMACs {
 		for i, n := range s.NICs {
@@ -256,7 +293,7 @@ func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s v
 		}
 	}
 	name := o.Name
-	if name != "" && (len(name) > 63 || !pveNameRe.MatchString(name)) {
+	if name != "" && !ValidSpecName(name) {
 		return nil, fmt.Errorf("invalid VM name %q: letters, digits, \"-\" and \".\" only", name)
 	}
 
@@ -273,29 +310,48 @@ func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s v
 		return nil, fmt.Errorf("bridge %q does not exist on node %s; choose another network", bridge, node)
 	}
 
-	target := o.NewVMID
-	if target <= 0 {
-		if target, err = NextID(ctx); err != nil {
-			return nil, fmt.Errorf("find a free ID: %w", err)
+	// The next free ID is read before the ID's lock: a parallel restore may
+	// have taken the same one meanwhile. Then the ID is picked again (a
+	// chosen ID is never changed).
+	var (
+		target   int
+		inv      *Inventory
+		unlockVM func()
+	)
+	for attempt := 1; ; attempt++ {
+		target = o.NewVMID
+		if target <= 0 {
+			if target, err = NextID(ctx); err != nil {
+				return nil, fmt.Errorf("find a free ID: %w", err)
+			}
 		}
-	}
-	if target < 100 || target > 999999999 {
-		return nil, fmt.Errorf("invalid guest ID %d", target)
-	}
-	unlockVM, err := vmlock.Lock(ctx, vmLockKey(target))
-	if err != nil {
-		return nil, err
+		if target < 100 || target > 999999999 {
+			return nil, fmt.Errorf("invalid guest ID %d", target)
+		}
+		unlock, err := vmlock.Lock(ctx, vmLockKey(target))
+		if err != nil {
+			return nil, err
+		}
+		if inv, err = GetInventory(ctx); err != nil {
+			unlock()
+			return nil, fmt.Errorf("list guests: %w", err)
+		}
+		var taken *Guest
+		for i, x := range inv.Guests {
+			if x.VMID == target {
+				taken = &inv.Guests[i]
+			}
+		}
+		if taken == nil {
+			unlockVM = unlock
+			break
+		}
+		unlock()
+		if o.NewVMID > 0 || attempt >= specIDAttempts {
+			return nil, fmt.Errorf("guest ID %d is already in use (%s on node %s); restore with another ID", target, taken.Type, taken.Node)
+		}
 	}
 	defer unlockVM()
-	inv, err := GetInventory(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list guests: %w", err)
-	}
-	for _, x := range inv.Guests {
-		if x.VMID == target {
-			return nil, fmt.Errorf("guest ID %d is already in use (%s on node %s); restore with another ID", target, x.Type, x.Node)
-		}
-	}
 	if name == "" {
 		if name = specName(s.Name); name == "" {
 			name = fmt.Sprintf("restored-%d", target)
@@ -420,8 +476,14 @@ func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s v
 	if model == "virtio" && len(s.NICs) > 0 {
 		virtio = append(virtio, "VirtIO network adapter")
 	}
-	if s.OS == vmspec.OSWindows && len(virtio) > 0 {
+	switch {
+	case len(virtio) == 0 || s.OS == vmspec.OSLinux:
+	case s.OS == vmspec.OSWindows:
 		notes = append(notes, fmt.Sprintf("Windows needs the VirtIO drivers (virtio-win) for the %s: without them installed in the guest it does not boot or has no network; restore with SATA / e1000e, or install the drivers first", strings.Join(virtio, " and ")))
+	default:
+		// The family is unknown (e.g. a Hyper-V VM without Secure Boot):
+		// it may well be Windows.
+		notes = append(notes, fmt.Sprintf("the backup does not tell the operating system: if the guest is Windows, it needs the VirtIO drivers (virtio-win) for the %s, without them it does not boot or has no network; restore with SATA / e1000e, choose the operating system, or install the drivers first", strings.Join(virtio, " and ")))
 	}
 	if s.Firmware == vmspec.UEFI && s.OS != vmspec.OSWindows {
 		notes = append(notes, "the UEFI boot entries are not carried over: if the VM stops in the UEFI shell, add an entry for its boot loader in the OVMF boot manager")

@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/vmspec"
 )
 
@@ -129,12 +129,8 @@ func (s *Server) crossRestoreFormData(ctx context.Context, vm *vmBackupDetails, 
 						t.Old = agentOlder(a, minCrossRestoreVersion)
 					}
 				}
+				t.Storage = h.RestoreStorage() // not the instant recovery datastores
 				if inv := h.Inv(); inv != nil {
-					for _, ds := range inv.Storage {
-						if !strings.HasPrefix(ds, "backupzit-") { // the instant recovery datastores
-							t.Storage = append(t.Storage, ds)
-						}
-					}
 					if h.IsVCenter() {
 						t.Nodes = inv.Hosts
 					}
@@ -151,7 +147,6 @@ func (s *Server) crossRestoreFormData(ctx context.Context, vm *vmBackupDetails, 
 var (
 	crossControllers = map[string][]string{vmspec.Proxmox: {"", "sata", "scsi"}, vmspec.VMware: {"", "lsisas", "pvscsi"}, vmspec.HyperV: {""}}
 	crossNICModels   = map[string][]string{vmspec.Proxmox: {"", "e1000e", "virtio"}, vmspec.VMware: {"", "e1000e", "vmxnet3"}, vmspec.HyperV: {""}}
-	pveBridgeName    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,31}$`)
 )
 
 // crossRestoreRequest is the form of a cross restore.
@@ -177,7 +172,12 @@ func parseCrossRestore(r *http.Request, l *language) (crossRestoreRequest, error
 	q.O = api.VMRestore{VMID: vmid, Target: p, NewVMID: -1, Name: strings.TrimSpace(r.FormValue("name")),
 		Storage: strings.TrimSpace(r.FormValue("storage")), Network: strings.TrimSpace(r.FormValue("network")),
 		Controller: r.FormValue("controller"), NICModel: r.FormValue("nic_model"),
-		KeepMACs: r.FormValue("keep_macs") == "on", Start: r.FormValue("start") == "on"}
+		KeepMACs: r.FormValue("keep_macs") == "on", Start: r.FormValue("start") == "on", OS: r.FormValue("os")}
+	switch q.O.OS {
+	case "", vmspec.OSWindows, vmspec.OSLinux, vmspec.OSOther:
+	default:
+		return q, errors.New("unknown operating system")
+	}
 	if p == vmspec.VMware {
 		q.O.Node = strings.TrimSpace(r.FormValue("node"))
 	}
@@ -192,15 +192,17 @@ func parseCrossRestore(r *http.Request, l *language) (crossRestoreRequest, error
 	n, net := q.O.Name, q.O.Network
 	switch p {
 	case vmspec.Proxmox:
-		if len(n) > 63 || strings.ContainsAny(n, " \t\r\n:,=") {
-			return q, errors.New("the name may not contain spaces or : , = and has at most 63 characters")
+		// The agent's own rules (pve.RestoreSpec), so that the run is not
+		// refused only on the host.
+		if n != "" && !pve.ValidSpecName(n) {
+			return q, errors.New(`the name has at most 63 characters: letters, digits, "-" and "." (a DNS name)`)
 		}
-		if net != "" && !pveBridgeName.MatchString(net) {
+		if net != "" && !pve.ValidBridge(net) {
 			return q, errors.New(l.T("The bridge name is not valid (e.g. vmbr0)."))
 		}
 	case vmspec.HyperV:
-		if len(n) > 100 || strings.ContainsAny(n, "\t\r\n\\/:*?\"<>|[]") {
-			return q, errors.New(`the VM name has at most 100 characters and none of \ / : * ? " < > | [ ]`)
+		if len(n) > 100 || strings.ContainsAny(n, "\t\r\n\\/:*?\"<>|[]") || strings.HasPrefix(n, ".") {
+			return q, errors.New(`the VM name has at most 100 characters, none of \ / : * ? " < > | [ ] and does not start with a dot`)
 		}
 		if len(net) > 100 || strings.ContainsAny(net, "\t\r\n\\/:*?\"<>|[]`$") {
 			return q, errors.New(l.T("The virtual switch name is not valid."))
@@ -231,8 +233,8 @@ func (s *Server) handleVMCrossRestore(w http.ResponseWriter, r *http.Request, ru
 		redirectErr(w, r, back, err)
 		return
 	}
-	s.audit(r, "restore.vm-cross", "run #%d: guest %d from backup #%d to %s (target %d, storage %q, network %q, controller %q, nic %q, keep MACs %v, start %v)",
-		rid, q.O.VMID, runID, q.Target, q.TargetID, q.O.Storage, q.O.Network, q.O.Controller, q.O.NICModel, q.O.KeepMACs, q.O.Start)
+	s.audit(r, "restore.vm-cross", "run #%d: guest %d from backup #%d to %s (target %d, storage %q, network %q, controller %q, nic %q, keep MACs %v, start %v, os %q)",
+		rid, q.O.VMID, runID, q.Target, q.TargetID, q.O.Storage, q.O.Network, q.O.Controller, q.O.NICModel, q.O.KeepMACs, q.O.Start, q.O.OS)
 	redirectMsg(w, r, fmt.Sprintf("/runs/%d", rid), "VM restore queued.")
 }
 
@@ -293,9 +295,7 @@ func (s *Server) queueVMCrossRestore(ctx context.Context, l *language, backupRun
 		if agentOlder(a, minCrossRestoreVersion) {
 			return 0, errors.New(l.T("The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).", a.Hostname, a.Version, minCrossRestoreVersion))
 		}
-		if inv := h.Inv(); inv != nil {
-			storage = inv.Storage
-		}
+		storage = h.RestoreStorage()
 		agentID, hostID = a.ID, &h.ID
 	} else {
 		a, err := s.store.GetAgent(ctx, q.TargetID)

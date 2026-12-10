@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -61,6 +62,23 @@ func (h VMwareHost) Inv() *pve.Inventory {
 		return nil
 	}
 	return &inv
+}
+
+// RestoreStorage lists the datastores a VM can be restored to: all but the
+// instant recovery NFS datastores ("backupzit-<agent>"), which a proxy agent
+// serves for a while only.
+func (h VMwareHost) RestoreStorage() []string {
+	inv := h.Inv()
+	if inv == nil {
+		return nil
+	}
+	var out []string
+	for _, ds := range inv.Storage {
+		if !strings.HasPrefix(ds, "backupzit-") {
+			out = append(out, ds)
+		}
+	}
+	return out
 }
 
 // IsVCenter reports whether the connection is a vCenter Server.
@@ -419,13 +437,7 @@ func (s *Store) QueueVMwareRestore(ctx context.Context, backupRunID, hostID int6
 		return 0, errors.New(`the VM name has at most 80 characters and none of / \ : * ? " < > | %`)
 	}
 	if o.Storage != "" {
-		ok := false
-		if inv := h.Inv(); inv != nil {
-			for _, ds := range inv.Storage {
-				ok = ok || ds == o.Storage
-			}
-		}
-		if !ok {
+		if !slices.Contains(h.RestoreStorage(), o.Storage) {
 			return 0, fmt.Errorf("datastore %q is not available on %s", o.Storage, h.Name)
 		}
 	}

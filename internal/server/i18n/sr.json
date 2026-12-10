@@ -2787,5 +2787,9 @@
   "The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).": "Agent na %s (%s) još ne može da vraća VM sa drugog hipervizora; ažurirajte ga na %s ili noviji (stranica Agenti).",
   "%s is not a %s host.": "%s nije %s host.",
   "%s is not available on the chosen host.": "%s nije dostupno na izabranom hostu.",
-  "Authenticator code (TOTP)": "Kod iz aplikacije za autentifikaciju (TOTP)"
+  "Authenticator code (TOTP)": "Kod iz aplikacije za autentifikaciju (TOTP)",
+  "Operating system": "Operativni sistem",
+  "Detect from the backup": "Prepoznaj iz bekapa",
+  "Other": "Drugi",
+  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V ga ne beleži: njegove VM bez Secure Boot-a računaju se kao Drugi. Određuje tip gosta i napomene o drajverima."
 }

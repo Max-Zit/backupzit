@@ -186,6 +186,19 @@ func TestVMwareHosts(t *testing.T) {
 	if !strings.Contains(loc, "err=") {
 		t.Error("invalid VM name accepted")
 	}
+	// The instant recovery NFS datastore of a proxy is neither offered nor
+	// accepted as the restore's datastore.
+	if _, err := e.pool.Exec(ctx, `UPDATE vmware_hosts SET inventory = jsonb_set(inventory, '{storage}', COALESCE(inventory->'storage','[]'::jsonb) || '["backupzit-proxy"]'::jsonb) WHERE id=$1`, h.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p := get(fmt.Sprintf("/runs/%d", runID)); strings.Contains(p, `value="backupzit-proxy"`) {
+		t.Error("the instant recovery datastore is offered")
+	}
+	_, loc, _ = admin.do("POST", fmt.Sprintf("/runs/%d/restore", runID), url.Values{"kind": {"vm"}, "vmid": {fmt.Sprint(g.VMID)},
+		"vmware_host_id": {fmt.Sprint(h.ID)}, "id_mode": {"next"}, "storage": {"backupzit-proxy"}})
+	if !strings.Contains(loc, "err=") || !strings.Contains(loc, "not+available") && !strings.Contains(loc, "not%20available") {
+		t.Errorf("instant recovery datastore accepted: %s", loc)
+	}
 	_, loc, _ = admin.do("POST", fmt.Sprintf("/runs/%d/restore", runID), url.Values{"kind": {"vm"}, "vmid": {fmt.Sprint(g.VMID)},
 		"vmware_host_id": {fmt.Sprint(h.ID)}, "id_mode": {"original"}, "overwrite": {"on"}, "start": {"on"}})
 	m = regexp.MustCompile(`^/runs/(\d+)`).FindStringSubmatch(loc)

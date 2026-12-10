@@ -446,13 +446,20 @@ func specMemory(mb, gen int) (int, error) {
 	return mb + mb%2, nil
 }
 
+// specBadNameChars may not be in a VM name: New-VM -Path puts the
+// configuration into a folder named after the VM, so these (and a leading
+// dot, as in "..") could place it outside the folder chosen. The console
+// refuses the same characters.
+const specBadNameChars = `\/:*?"<>|[]`
+
 // specVMName is the restored VM's name: the one chosen (checked), else the
-// source VM's name made valid (control characters dropped, at most
-// maxVMName characters).
+// source VM's name made valid (control characters dropped, the characters
+// of specBadNameChars replaced, leading dots removed, at most maxVMName
+// characters).
 func specVMName(chosen, src string) (string, error) {
 	if n := strings.TrimSpace(chosen); n != "" {
-		if !validPSName(n, maxVMName) {
-			return "", fmt.Errorf("%q is not a valid VM name (at most %d printable characters)", n, maxVMName)
+		if !validPSName(n, maxVMName) || strings.ContainsAny(n, specBadNameChars) || strings.HasPrefix(n, ".") {
+			return "", fmt.Errorf(`%q is not a valid VM name (at most %d printable characters, none of %s, not starting with a dot)`, n, maxVMName, specBadNameChars)
 		}
 		return n, nil
 	}
@@ -460,9 +467,12 @@ func specVMName(chosen, src string) (string, error) {
 		if !unicode.IsPrint(r) {
 			return -1
 		}
+		if strings.ContainsRune(specBadNameChars, r) {
+			return '_'
+		}
 		return r
 	}, strings.ToValidUTF8(src, ""))
-	n = strings.TrimSpace(n)
+	n = strings.TrimLeft(strings.TrimSpace(n), ". ")
 	if r := []rune(n); len(r) > maxVMName {
 		n = strings.TrimSpace(string(r[:maxVMName]))
 	}

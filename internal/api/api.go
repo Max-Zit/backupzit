@@ -644,6 +644,10 @@ type VMRestore struct {
 	NICModel string `json:"nic_model,omitempty"`
 	// KeepMACs keeps the source's MAC addresses (default: new ones).
 	KeepMACs bool `json:"keep_macs,omitempty"`
+	// OS (cross restore, 0.74) overrides the OS family read from the stored
+	// configuration: vmspec.OSWindows, OSLinux or OSOther; empty = as read
+	// (Hyper-V records none, so its VMs without Secure Boot are "other").
+	OS string `json:"os,omitempty"`
 }
 
 // PathJobRunPrefix lets an agent start one of its own jobs ("Back up now"

@@ -313,6 +313,11 @@ func (c *Client) specTarget(ctx context.Context, o SpecOptions, needNet bool) (*
 			}
 			continue
 		}
+		// Never pick an instant recovery NFS datastore (served by a proxy
+		// agent for a while only) on its own.
+		if strings.HasPrefix(sm.Name, instantDSPrefix) {
+			continue
+		}
 		if best == nil || sm.FreeSpace > best.FreeSpace {
 			best = sm
 		}
@@ -414,8 +419,11 @@ func (c *Client) RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.S
 	vmxPath := dsPath{DS: t.ds, Path: dir + "/" + dir + ".vmx"}
 	res = &RestoreResult{Name: p.name, VMX: vmxPath.String()}
 
-	if err := c.mkdir(ctx, t.ds, dir); err != nil {
-		return nil, err
+	// Created exclusively: a parallel restore of the same name that got
+	// past the checks above fails here, before it can register a clean-up
+	// that would remove the other restore's folder.
+	if err := c.mkdirNew(ctx, t.ds, dir); err != nil {
+		return nil, fmt.Errorf("create folder %q on datastore %s (it may exist already; choose another name): %w", dir, t.ds, err)
 	}
 	moid := ""
 	defer func() {
@@ -473,6 +481,8 @@ func (c *Client) RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.S
 	if o.Start {
 		if err := c.powerOn(ctx, moid); err != nil {
 			res.Notes = append(res.Notes, "the VM could not be started: "+err.Error())
+		} else {
+			res.Started = true
 		}
 	}
 	return res, nil

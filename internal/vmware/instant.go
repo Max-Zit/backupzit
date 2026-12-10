@@ -130,9 +130,12 @@ ddb.virtualHWVersion = "13"
 `, sectors, flat, adapter, cyl))
 }
 
+// instantDSPrefix starts the names of the instant recovery NFS datastores.
+const instantDSPrefix = "backupzit-"
+
 // InstantDatastore is the name of the NFS datastore of a proxy agent.
 func InstantDatastore(agentHost string) string {
-	return "backupzit-" + strings.ToLower(badNameChars.ReplaceAllString(strings.Split(agentHost, ".")[0], "_"))
+	return instantDSPrefix + strings.ToLower(badNameChars.ReplaceAllString(strings.Split(agentHost, ".")[0], "_"))
 }
 
 // InstantStart mounts the agent's NFS export as datastore ds (unless

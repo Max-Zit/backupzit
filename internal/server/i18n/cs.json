@@ -2787,5 +2787,9 @@
   "The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).": "Agent na %s (%s) zatím neumí obnovovat VM z jiného hypervizoru; aktualizujte ho na %s nebo novější (stránka Agenti).",
   "%s is not a %s host.": "%s není hostitel %s.",
   "%s is not available on the chosen host.": "%s není na zvoleném hostiteli k dispozici.",
-  "Authenticator code (TOTP)": "Kód z ověřovací aplikace (TOTP)"
+  "Authenticator code (TOTP)": "Kód z ověřovací aplikace (TOTP)",
+  "Operating system": "Operační systém",
+  "Detect from the backup": "Zjistit ze zálohy",
+  "Other": "Jiný",
+  "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V ho nezaznamenává: jeho VM bez Secure Boot se počítají jako Jiný. Určuje typ hosta a upozornění na ovladače."
 }

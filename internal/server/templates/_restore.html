@@ -83,7 +83,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
   <div class="row">
     <label>{{T "Name"}} <small>{{T "optional"}}</small><input name="name" autocomplete="off" maxlength="80"></label>
     <label>{{T "Datastore"}}
-      <select name="storage"><option value="">{{T "Original datastore"}}</option>{{range .Data.VMwareHosts}}{{$h := .}}{{with .Inv}}<optgroup label="{{$h.Name}}">{{range .Storage}}<option value="{{.}}">{{.}}</option>{{end}}</optgroup>{{end}}{{end}}</select>
+      <select name="storage"><option value="">{{T "Original datastore"}}</option>{{range .Data.VMwareHosts}}{{$h := .}}{{with .Inv}}<optgroup label="{{$h.Name}}">{{range $h.RestoreStorage}}<option value="{{.}}">{{.}}</option>{{end}}</optgroup>{{end}}{{end}}</select>
     </label>
   </div>
   {{range .Data.VMwareHosts}}{{if .IsVCenter}}{{with .Inv}}<label>{{T "ESXi host"}} <small>{{T "vCenter: where the VM runs; default: the host of the original VM"}}</small>
@@ -179,6 +179,11 @@ page data; .Data holds the keys built by restoreFormData. */}}
     <label>{{T "Network"}} <small>{{T "bridge (Proxmox VE), virtual switch (Hyper-V) or port group (VMware); empty: the target's default"}}</small><input name="network" autocomplete="off" maxlength="100"></label>
     {{range .Targets}}{{if .Nodes}}<label data-cross-for="{{.Value}}">{{T "ESXi host"}} <small>{{T "vCenter: where the VM runs; empty: the first connected host"}}</small>
       <select name="node"><option value="">{{T "First connected host"}}</option>{{range .Nodes}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>{{end}}{{end}}
+  </div>
+  <div class="row">
+    <label>{{T "Operating system"}} <small>{{T "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes."}}</small>
+      <select name="os"><option value="">{{T "Detect from the backup"}}</option><option value="windows">{{T "Windows"}}</option><option value="linux">{{T "Linux"}}</option><option value="other">{{T "Other"}}</option></select>
+    </label>
   </div>
   <div class="row" data-cross-only="proxmox vmware">
     <label>{{T "Disk controller"}}

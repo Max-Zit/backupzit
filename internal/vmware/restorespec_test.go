@@ -307,7 +307,7 @@ func TestRestoreSpecSimulator(t *testing.T) {
 	if e0.AddressType != "manual" || e0.MacAddress != "00:50:56:01:02:03" || e1.AddressType != "generated" || e1.MacAddress == "00:15:5d:01:02:03" {
 		t.Errorf("MACs: %s %s / %s %s", e0.AddressType, e0.MacAddress, e1.AddressType, e1.MacAddress)
 	}
-	if st := c.powerState(ctx, res.MoID); st != "poweredOn" {
+	if st := c.powerState(ctx, res.MoID); st != "poweredOn" || !res.Started {
 		t.Errorf("not started: %s", st)
 	}
 
@@ -328,7 +328,7 @@ func TestRestoreSpecSimulator(t *testing.T) {
 		len(devs.SelectByType((*types.VirtualVmxnet3)(nil))) != 1 || len(devs.SelectByType((*types.VirtualTPM)(nil))) != 0 {
 		t.Errorf("BIOS VM: fw %s guest %s", cfg.Firmware, cfg.GuestId)
 	}
-	if st := c.powerState(ctx, res.MoID); st != "poweredOff" {
+	if st := c.powerState(ctx, res.MoID); st != "poweredOff" || res.Started {
 		t.Errorf("started without Start: %s", st)
 	}
 
@@ -405,5 +405,51 @@ func TestRestoreSpecVCenterTPM(t *testing.T) {
 	}
 	if _, err := sim.c.RestoreSpec(ctx, nil, specSnapshot(1<<20), baseSpec(), SpecOptions{Name: "y", Node: "no-such-host"}); err == nil {
 		t.Error("unknown host accepted")
+	}
+}
+
+// Without a chosen datastore the one with most free space is used, never an
+// instant recovery NFS datastore ("backupzit-<agent>"), even with more.
+func TestRestoreSpecSkipsInstantDatastore(t *testing.T) {
+	ctx := context.Background()
+	sim := newSpecSim(t, false)
+	c := sim.c
+	hosts, err := c.find.HostSystemList(ctx, "*")
+	if err != nil || len(hosts) == 0 {
+		t.Fatalf("hosts %v", err)
+	}
+	dss, err := hosts[0].ConfigManager().DatastoreSystem(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nfs, err := dss.CreateLocalDatastore(ctx, InstantDatastore("proxy"), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd := sim.model.Map().Get(nfs.Reference()).(*simulator.Datastore)
+	sd.Summary.FreeSpace = sd.Summary.Capacity * 4
+	sd.Summary.Capacity *= 4
+	res, err := c.RestoreSpec(ctx, nil, specSnapshot(1<<20), baseSpec(), SpecOptions{Name: "pick"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(res.VMX, "[LocalDS_0]") {
+		t.Errorf("restored to %s", res.VMX)
+	}
+}
+
+// The restore's folder is created exclusively: one that exists already
+// (a parallel restore's) is an error and stays as it is.
+func TestMkdirNewExclusive(t *testing.T) {
+	ctx := context.Background()
+	c := newSpecSim(t, false).c
+	if err := c.mkdirNew(ctx, "LocalDS_0", "race"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.mkdirNew(ctx, "LocalDS_0", "race"); err == nil {
+		t.Error("an existing folder was accepted")
+	}
+	if ok, err := c.folderExists(ctx, "LocalDS_0", "race"); !ok || err != nil {
+		t.Errorf("folder gone: %v %v", ok, err)
 	}
 }

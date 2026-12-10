@@ -290,11 +290,11 @@ func TestRestoreSpecFolder(t *testing.T) {
 	// configuration goes into it.
 	f2 := &specFake{switches: "EXT:External"}
 	f2.install(t)
-	s.Name = "a:b*c"
+	s.Name = "Wéb~1"
 	if _, err := RestoreSpec(context.Background(), nil, specSnapshot(64<<20), s, SpecOptions{Folder: folder}); err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(folder, "a_b_c")
+	dir := filepath.Join(folder, "W_b_1")
 	if len(f2.vhds) != 1 || filepath.Dir(f2.vhds[0]) != dir || !strings.Contains(f2.create, `-NoVHD -Path `+psq(dir)+`;`) {
 		t.Errorf("disks %q, script %s", f2.vhds, f2.create)
 	}
@@ -449,13 +449,20 @@ func TestSpecVMName(t *testing.T) {
 		{"", "\x01\x02", "restored-vm"},
 		{"", strings.Repeat("x", 150), strings.Repeat("x", 100)},
 		{" chosen ", "src", "chosen"},
+		// From another console's backup: nothing that could move New-VM's
+		// folder out of the path given.
+		{"", "..", "restored-vm"},
+		{"", `..\..\Windows`, `_.._Windows`},
+		{"", `../x`, `_x`},
+		{"", `a:b*c?"d"<e>|[f]/g`, `a_b_c__d__e___f__g`},
+		{"", " . .web", "web"},
 	} {
 		got, err := specVMName(c.chosen, c.src)
 		if err != nil || got != c.want {
 			t.Errorf("specVMName(%q, %q) = %q, %v; want %q", c.chosen, c.src, got, err, c.want)
 		}
 	}
-	for _, bad := range []string{"a\tb", strings.Repeat("y", 101), "x\u200by"} {
+	for _, bad := range []string{"a\tb", strings.Repeat("y", 101), "x\u200by", "..", `..\x`, "a/b", "a[1]", ".hidden"} {
 		if _, err := specVMName(bad, "src"); err == nil {
 			t.Errorf("specVMName(%q) accepted", bad)
 		}

@@ -91,6 +91,17 @@ func (c *Client) mkdir(ctx context.Context, ds, dir string) error {
 	return err
 }
 
+// mkdirNew creates a top-level directory on a datastore that must not exist
+// yet: an existing one (another restore's, created in the meantime) is an
+// error, never shared.
+func (c *Client) mkdirNew(ctx context.Context, ds, dir string) error {
+	if c.useAPI {
+		return object.NewFileManager(c.vim).MakeDirectory(ctx, dsPath{DS: ds, Path: dir}.String(), c.dc, false)
+	}
+	_, err := c.run(ctx, "mkdir "+sq("/vmfs/volumes/"+ds+"/"+dir))
+	return err
+}
+
 // removeDir deletes a directory with its contents.
 func (c *Client) removeDir(ctx context.Context, ds, dir string) error {
 	if c.useAPI {

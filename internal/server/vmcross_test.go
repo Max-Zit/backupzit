@@ -150,12 +150,17 @@ func TestVMCrossRestore(t *testing.T) {
 		{"vmware controller on proxmox", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "controller": {"pvscsi"}}, "disk controller is not available on Proxmox VE"},
 		{"vmxnet3 on proxmox", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "nic_model": {"vmxnet3"}}, "network adapter model is not available"},
 		{"bad bridge", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "network": {"vmbr0,tag=5"}}, "bridge name"},
-		{"bad proxmox name", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "name": {"a b"}}, "may not contain spaces"},
+		{"bad proxmox name", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "name": {"a b"}}, "a DNS name"},
+		{"proxmox name the agent refuses", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "name": {"web_01"}}, "a DNS name"},
+		{"bridge longer than the agent takes", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "network": {"vmbr" + strings.Repeat("0", 20)}}, "bridge name"},
 		{"unknown storage", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "storage": {"tank"}}, "not available on the chosen host"},
+		{"unknown os", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "os": {"beos"}}, "unknown operating system"},
+		{"dot hyper-v name", pveRun, url.Values{"vmid": {"101"}, "cross_target": {fmt.Sprintf("hyperv:%d", hv.a.ID)}, "name": {".."}}, "does not start with a dot"},
 		{"bad switch", pveRun, url.Values{"vmid": {"101"}, "cross_target": {fmt.Sprintf("hyperv:%d", hv.a.ID)}, "network": {"ext$(calc)"}}, "virtual switch name"},
 		{"bad port group", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("vmware:%d", hostID)}, "network": {`VM "Net"`}}, "port group name"},
 		{"unknown esxi host", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("vmware:%d", hostID)}, "node": {"esx9"}}, "not part of vc1"},
-		{"instant datastore", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("vmware:%d", hostID)}, "storage": {"nope"}}, "not available on the chosen host"},
+		{"unknown datastore", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("vmware:%d", hostID)}, "storage": {"nope"}}, "not available on the chosen host"},
+		{"instant datastore", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("vmware:%d", hostID)}, "storage": {"backupzit-instant-1"}}, "not available on the chosen host"},
 	} {
 		if loc := post(c.run, c.v); !strings.Contains(loc, "err=") || !strings.Contains(loc, c.want) {
 			t.Errorf("%s: %s", c.name, loc)
@@ -187,13 +192,13 @@ func TestVMCrossRestore(t *testing.T) {
 
 	// Hyper-V -> Proxmox VE.
 	r := queued(post(hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}, "name": {"web-pve"}, "storage": {"local-lvm"},
-		"network": {"vmbr1"}, "controller": {"scsi"}, "nic_model": {"virtio"}, "keep_macs": {"on"}, "start": {"on"}}))
+		"network": {"vmbr1"}, "controller": {"scsi"}, "nic_model": {"virtio"}, "keep_macs": {"on"}, "start": {"on"}, "os": {"windows"}}))
 	o := opts(r)
 	if r.Kind != api.KindVMRestore || r.AgentID != pve.a.ID || r.SnapshotID == "" || r.TargetID == nil || *r.TargetID != targetID {
 		t.Errorf("run %+v", r)
 	}
 	if o.Target != "proxmox" || o.VMID != 1000000001 || o.NewVMID != -1 || o.Name != "web-pve" || o.Storage != "local-lvm" || o.Network != "vmbr1" ||
-		o.Controller != "scsi" || o.NICModel != "virtio" || !o.KeepMACs || !o.Start || o.Overwrite || o.RemoveFirst || o.HVCluster {
+		o.Controller != "scsi" || o.NICModel != "virtio" || !o.KeepMACs || !o.Start || o.Overwrite || o.RemoveFirst || o.HVCluster || o.OS != "windows" {
 		t.Errorf("options %+v", o)
 	}
 	if p := html.UnescapeString(get(fmt.Sprintf("/runs/%d", r.ID))); !strings.Contains(p, "Hyper-V → <b>Proxmox VE</b>") {

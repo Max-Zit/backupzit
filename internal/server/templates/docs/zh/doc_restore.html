@@ -103,14 +103,15 @@
 <p>在 Proxmox VE、Hyper-V 或 VMware 上备份的虚拟机，可以作为新虚拟机还原到另外两个平台中的任意一个。在备份页面或<a href="/restore">还原向导</a>中，打开虚拟机还原下方的<b>还原到其他虚拟化平台</b>，选择虚拟机和主机：装有 Agent 的 Proxmox VE 节点或 Hyper-V 主机，或一个 VMware 连接。目标端的 Agent（VMware 为该连接的代理 Agent）需要 0.74 或更高版本。可选择名称、存储（Proxmox VE 存储、Hyper-V 文件夹或 VMware 数据存储；vCenter 下还可选 ESXi 主机）、网络（网桥、虚拟交换机或端口组）、磁盘控制器和网络适配器型号。还原始终创建新的虚拟机：绝不会替换或更改现有的虚拟机、磁盘或文件。与所有虚拟机还原一样，它需要<b>还原</b>权限，并记录在审计日志中；运行记录会显示方向，例如 <i>Hyper-V → Proxmox VE</i>。Proxmox VE 容器只能还原到 Proxmox VE。</p>
 <h3>转换的内容</h3>
 <ul>
-  <li><b>磁盘</b>：备份中的每块磁盘都以目标的格式（Proxmox VE 卷、VHDX、VMDK）按源端的启动顺序写入，因此启动盘排在最前。未包含在备份中的磁盘不会还原；运行消息会列出它们。</li>
-  <li><b>CPU 和内存</b>：插槽和核心与源端相同。动态内存（Hyper-V）和气球内存（Proxmox VE）变为最大值大小的固定内存；未设置最大值时为启动内存大小。</li>
+  <li><b>磁盘</b>：备份中的每块磁盘都以目标的格式（Proxmox VE 卷、VHDX、VMDK）按源端配置中记录的启动顺序写入（Proxmox VE、BIOS 的 VMware）；没有记录时按磁盘总线排序：IDE、SATA，然后 SCSI（UEFI 的 VMware 中 NVMe 最先）。因此启动盘通常排在最前；如果新虚拟机无法启动，请检查其启动顺序。未包含在备份中的磁盘不会还原；运行消息会列出它们。</li>
+  <li><b>CPU 和内存</b>：插槽和核心与源端相同；Proxmox VE 最多接受 16 个插槽，超出时在 vCPU 总数不变的情况下改为更少的插槽和更多的核心。动态内存（Hyper-V）和气球内存（Proxmox VE）变为最大值大小的固定内存；未设置最大值时为启动内存大小。</li>
   <li><b>固件</b>：BIOS 仍为 BIOS（Hyper-V 第 1 代），UEFI 仍为 UEFI（Hyper-V 第 2 代，Proxmox VE 上为带 EFI 磁盘的 OVMF）；原来开启的安全启动保持开启。</li>
+  <li><b>操作系统</b>：系统类别（Windows、Linux 或其他）决定客户机类型和驱动程序提示。Proxmox VE 和 VMware 会记录它；Hyper-V 不记录，因此未启用安全启动的 Hyper-V 虚拟机算作<i>其他</i>。备份中没有记录时，请在<b>操作系统</b>中选择；类别未知时，使用 VirtIO 还原到 Proxmox VE 会提示 Windows 需要 VirtIO 驱动程序。</li>
   <li><b>网络适配器</b>：数量与源端相同，全部连接到所选网络，并使用新的 MAC 地址。仅当原虚拟机已不再运行时才勾选<b>保留 MAC 地址</b>：两台地址相同的虚拟机会相互干扰网络。</li>
   <li><b>不会保留</b>：检查点和快照、CD/DVD 映像、直通设备、cloud-init 驱动器以及虚拟 TPM 的内容。</li>
 </ul>
 <h3>默认值</h3>
-<p>使用默认值时，虚拟机无需额外驱动即可启动：Proxmox VE 上为 SATA 磁盘和 Intel E1000E 网络适配器，VMware 上为 LSI Logic SAS 控制器和 E1000E；Hyper-V 第 1 代使用 IDE，第 2 代使用 SCSI。留空表示：Proxmox VE 上使用第一个可存放虚拟机磁盘的存储、网桥 <code>vmbr0</code> 和下一个空闲的虚拟机 ID；Hyper-V 上使用主机的默认文件夹和第一个外部虚拟交换机；VMware 上使用可用空间最多的数据存储、第一个已连接的 ESXi 主机和端口组 <i>VM Network</i>。不填名称时，虚拟机保留原名称。</p>
+<p>使用默认值时，虚拟机无需额外驱动即可启动：Proxmox VE 上为 SATA 磁盘和 Intel E1000E 网络适配器，VMware 上为 LSI Logic SAS 控制器和 E1000E；Hyper-V 第 1 代使用 IDE，第 2 代使用 SCSI。留空表示：Proxmox VE 上使用第一个可存放虚拟机磁盘的存储、网桥 <code>vmbr0</code> 和下一个空闲的虚拟机 ID；Hyper-V 上使用主机的默认文件夹和第一个外部虚拟交换机；VMware 上使用可用空间最多的数据存储、第一个已连接的 ESXi 主机和端口组 <i>VM Network</i>（主机上没有该名称的端口组时，按名称取第一个端口组）。不填名称时，虚拟机保留原名称。</p>
 <h3>还原之前</h3>
 <ul>
   <li><b>虚拟 TPM 和 BitLocker</b>：虚拟 TPM 的内容永远不会转移到其他平台。在目标能够添加 TPM 的情况下，新虚拟机会得到一个空的 TPM，使用 BitLocker 的 Windows 会在首次启动时要求输入 48 位恢复密钥。请在还原前找到它（Active Directory、Microsoft Entra ID、Microsoft 帐户或打印件）。</li>

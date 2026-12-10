@@ -24,6 +24,7 @@ type specEnv struct {
 	failOn   string   // a call prefix that fails
 	writeErr error
 	nextID   string
+	nextIDs  []string // answered first, one per call
 	allocN   int
 }
 
@@ -50,6 +51,11 @@ func newSpecEnv(t *testing.T) *specEnv {
 		case strings.HasPrefix(c, "pvesh get /cluster/resources"):
 			return []byte(e.guests), nil
 		case c == "pvesh get /cluster/nextid":
+			if len(e.nextIDs) > 0 {
+				id := e.nextIDs[0]
+				e.nextIDs = e.nextIDs[1:]
+				return []byte(`"` + id + `"`), nil
+			}
 			return []byte(`"` + e.nextID + `"`), nil
 		case c == "pveversion":
 			return []byte("pve-manager/9.2.21"), nil
@@ -134,11 +140,21 @@ func TestRestoreSpec(t *testing.T) {
 				s.Disks = []vmspec.Disk{{Image: 2, Size: 1 << 30, Key: "boot"}, {Image: 0, Size: 1 << 30, Key: "data"}, {Image: 1, Size: 1 << 30, Key: "logs"}}
 			},
 			set: "qm set 105 --sata0 local-lvm:vm-105-disk-1 --sata1 local-lvm:vm-105-disk-2 --sata2 local-lvm:vm-105-disk-3 --boot order=sata0;sata1;sata2"},
+		{name: "unknown OS with VirtIO gets the driver note too", images: 1, opts: SpecOptions{NICModel: "virtio"},
+			spec:  func(s *vmspec.Spec) { s.OS = vmspec.OSOther },
+			notes: []string{"if the guest is Windows, it needs the VirtIO drivers (virtio-win) for the VirtIO network adapter"}},
 		{name: "KeepMACs keeps validated addresses", images: 1, opts: SpecOptions{KeepMACs: true},
 			spec:  func(s *vmspec.Spec) { s.NICs = []vmspec.NIC{{MAC: "00155D010203"}, {MAC: "00-50-56-aa-bb-cc"}, {}} },
 			want:  []string{"--net0 e1000e=00:15:5D:01:02:03,bridge=vmbr0", "--net1 e1000e=00:50:56:AA:BB:CC,bridge=vmbr0", "--net2 e1000e,bridge=vmbr0"},
 			notes: []string{"network adapter 3 had no MAC address"}},
 		{name: "Start", images: 1, opts: SpecOptions{Start: true}},
+		{name: "VMware vCPUs without cores per socket fold into one socket", images: 1,
+			spec:  func(s *vmspec.Spec) { s.Sockets, s.Cores = 24, 1 },
+			want:  []string{"--sockets 1 --cores 24"},
+			notes: []string{"24 sockets × 1 cores, more sockets than Proxmox VE allows (16); it gets the same 24 vCPUs as 1 socket(s) × 24 cores"}},
+		{name: "folded vCPUs beyond a socket's cores", images: 1,
+			spec: func(s *vmspec.Spec) { s.Sockets, s.Cores = 300, 1 },
+			want: []string{"--sockets 2 --cores 150"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newSpecEnv(t)
@@ -219,6 +235,7 @@ func TestRestoreSpecRefused(t *testing.T) {
 		{name: "no disks", images: 1, spec: func(s *vmspec.Spec) { s.Disks = nil }, want: "no disks"},
 		{name: "memory too small", images: 1, spec: func(s *vmspec.Spec) { s.MemoryMB = 0 }, want: "not a valid size"},
 		{name: "too many cores", images: 1, spec: func(s *vmspec.Spec) { s.Cores = 100000 }, want: "more than a Proxmox VE VM supports"},
+		{name: "sockets that cannot fold", images: 1, spec: func(s *vmspec.Spec) { s.Sockets, s.Cores = 257, 1 }, want: "more than a Proxmox VE VM supports"},
 		{name: "unknown firmware", images: 1, spec: func(s *vmspec.Spec) { s.Firmware = "coreboot" }, want: "unknown firmware"},
 		{name: "invalid name", images: 1, opts: SpecOptions{Name: "web --delete 1"}, want: "invalid VM name"},
 		{name: "bridge missing", images: 1, opts: SpecOptions{Network: "vmbr9"}, want: `bridge "vmbr9" does not exist`},
@@ -302,6 +319,29 @@ func TestRestoreSpecCleanup(t *testing.T) {
 	}
 	if e.call("qm destroy") != "" || e.call("pvesm") != "" {
 		t.Errorf("calls %q", e.calls)
+	}
+}
+
+// The next free ID taken by a parallel restore between reading it and
+// locking it: the ID is picked again. A chosen ID is never changed, and the
+// picks are bounded.
+func TestRestoreSpecNextIDTaken(t *testing.T) {
+	e := newSpecEnv(t)
+	e.nextIDs = []string{"100", "105"} // 100 is the running "web"
+	res, err := RestoreSpec(context.Background(), nil, specSnapshot(1), baseSpec(), SpecOptions{NewVMID: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.VMID != 105 || !strings.HasPrefix(e.call("qm create"), "qm create 105 ") {
+		t.Errorf("VMID %d, create %q", res.VMID, e.call("qm create"))
+	}
+	e = newSpecEnv(t)
+	e.nextID = "100"
+	if _, err := RestoreSpec(context.Background(), nil, specSnapshot(1), baseSpec(), SpecOptions{}); err == nil || !strings.Contains(err.Error(), "already in use") {
+		t.Errorf("always taken: %v", err)
+	}
+	if e.call("qm create") != "" {
+		t.Errorf("created with a taken ID: %q", e.calls)
 	}
 }
 
