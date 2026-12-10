@@ -202,3 +202,26 @@ func (s *Store) CoverageLastForTest(ctx context.Context) (int, error) {
 	l, err := s.coverageLast(ctx)
 	return len(l), err
 }
+
+// LastGoodForTest is what the missed-schedule check, the dashboard
+// coverage, the Prometheus metrics and the anomaly baseline take as the
+// job's last good backup (zero: none), and how many runs the baseline has.
+func (s *Store) LastGoodForTest(ctx context.Context, jobID int64) (sched, coverage, metric time.Time, baseline int, err error) {
+	sched = s.lastSuccessAt(ctx, jobID)
+	l, err := s.coverageLast(ctx)
+	if err != nil {
+		return
+	}
+	for _, c := range l {
+		if c.jobID == jobID {
+			coverage = c.finishedAt
+		}
+	}
+	good, err := s.lastGoodBackups(ctx)
+	if err != nil {
+		return
+	}
+	metric = good[jobID]
+	hist, err := s.recentStats(ctx, jobID, 0, "backup", "")
+	return sched, coverage, metric, len(hist), err
+}

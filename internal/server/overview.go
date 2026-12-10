@@ -218,7 +218,7 @@ func (s *Store) coveragePoints(ctx context.Context) (map[int64]int, error) {
 func (s *Store) coverageLast(ctx context.Context) ([]lastCoverage, error) {
 	rows, err := s.db.Query(ctx, `WITH last AS (SELECT DISTINCT ON (job_id) job_id, id, batch, finished_at FROM runs
 		WHERE job_id IS NOT NULL AND kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
-		AND status IN ('success','warning') AND finished_at IS NOT NULL AND `+batchOK("runs")+` ORDER BY job_id, finished_at DESC)
+		AND status IN ('success','warning') AND trigger<>'recovered' AND finished_at IS NOT NULL AND `+batchOK("runs")+` ORDER BY job_id, finished_at DESC)
 		SELECT l.job_id, r.kind, l.finished_at, r.details, r.stats FROM last l JOIN runs r ON r.id=l.id OR (l.batch IS NOT NULL AND r.batch=l.batch)
 		ORDER BY l.job_id, r.id`)
 	if err != nil {
