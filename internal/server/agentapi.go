@@ -404,6 +404,13 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 	case api.KindVMRestore:
 		ar.SnapshotID = run.SnapshotID
 		ar.VMRestore = vmRestoreOptions(*run)
+		// An older agent would ignore the target and restore onto the
+		// backup's own platform (0.74).
+		if ar.VMRestore != nil && ar.VMRestore.Target != "" {
+			if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && agentOlder(a, minCrossRestoreVersion) {
+				return nil, fmt.Errorf("the agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, minCrossRestoreVersion)
+			}
+		}
 		if err := s.addVMware(ctx, run, ar); err != nil {
 			return nil, err
 		}

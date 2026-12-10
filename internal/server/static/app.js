@@ -674,6 +674,38 @@ document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll("form[data-pve-restore]").forEach(syncPVERestore);
 });
 
+// ---- Restore to another hypervisor (0.74): the storages, ESXi hosts,
+// controllers and adapter models of the chosen target only.
+
+function syncCrossRestore(form) {
+  var sel = form.querySelector("select[name=cross_target]");
+  var opt = sel && sel.options[sel.selectedIndex];
+  if (!opt) return;
+  var platform = opt.getAttribute("data-platform"), target = opt.value;
+  var show = function (el, ok) {
+    el.hidden = !ok;
+    if (el.tagName === "OPTION" || el.tagName === "OPTGROUP") el.disabled = !ok;
+    el.querySelectorAll("select").forEach(function (s) { s.disabled = !ok; });
+  };
+  form.querySelectorAll("[data-cross-only]").forEach(function (el) {
+    show(el, el.getAttribute("data-cross-only").split(" ").indexOf(platform) >= 0);
+  });
+  form.querySelectorAll("[data-cross-for]").forEach(function (el) {
+    show(el, el.getAttribute("data-cross-for") === target);
+  });
+  form.querySelectorAll("select").forEach(function (s) {
+    var o = s.options[s.selectedIndex];
+    if (s !== sel && o && (o.disabled || (o.parentNode && o.parentNode.disabled))) s.value = "";
+  });
+}
+document.addEventListener("change", function (e) {
+  var form = e.target.closest && e.target.closest("form[data-cross-restore]");
+  if (form && e.target.name === "cross_target") syncCrossRestore(form);
+});
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll("form[data-cross-restore]").forEach(syncCrossRestore);
+});
+
 // ---- SQL restore (#145): the new database's name follows the chosen
 // database ("<database>_restored") until the user types another one, and
 // the button repeats what is restored where.

@@ -283,10 +283,11 @@ var funcs = template.FuncMap{
 	"partkind": func(gpt string, mbr uint8) string {
 		return imaging.Partition{GPTType: gpt, MBRType: mbr}.Kind()
 	},
-	"kindtitle":    kindTitleEN,
-	"skew":         func(d time.Duration) string { return skewShort(languageByCode("en"), d) },
-	"groupscope":   groupScopeTitle,
-	"everyChoices": everyChoices, "minutesText": minutesText, "jobkind": jobKindTitle,
+	"kindtitle":     kindTitleEN,
+	"crossplatform": crossPlatformLabel,
+	"skew":          func(d time.Duration) string { return skewShort(languageByCode("en"), d) },
+	"groupscope":    groupScopeTitle,
+	"everyChoices":  everyChoices, "minutesText": minutesText, "jobkind": jobKindTitle,
 	"has": func(list []string, v string) bool { return slices.Contains(list, v) },
 	// list makes a slice of its arguments, e.g. for option lists.
 	"list":  func(v ...int) []int { return v },
@@ -1677,7 +1678,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) 
 	}
 	for k, v := range map[string]any{"BackupStats": backupStats, "RestoreStats": restoreStats, "CopyStats": copyStats, "TestStats": testStats,
 		"CopyOfFiles": s.store.copyOfFiles(r.Context(), run), "Image": imageDetails(run),
-		"VMRestore": vmRestoreOptions(run), "SystemRestore": systemRestoreOptions(run),
+		"VMRestore": vmRestoreOptions(run), "CrossSource": s.store.crossSource(r.Context(), run), "SystemRestore": systemRestoreOptions(run),
 		"Instant": runInstant(run), "InstantStorage": s.instantStorage(r.Context(), run), "BootTests": bootTests(run),
 		"Recover": s.recoverOffer(r.Context(), run), "RecoverRun": s.recoverRunData(r.Context(), run)} {
 		data[k] = v
@@ -1724,6 +1725,7 @@ func (s *Server) restoreFormData(ctx context.Context, run Run) (map[string]any, 
 		"SQL": sqlDetails(run), "SQLPoints": s.store.sqlRestorePoints(ctx, run), "WindowsAgents": sqlRestoreAgents(agents, sqlDetails(run)),
 		"SQLInstance": s.store.jobSQLInstance(ctx, run), "SelectedDB": "", "SQLRestore": sqlRestoreOptions(run),
 		"M365": s.store.isM365Run(ctx, run), "Containers": containerFiles(run), "RestoreAgent": s.store.restoreAgent(ctx, run),
+		"Cross": s.crossRestoreFormData(ctx, vm, agents),
 	}, nil
 }
 
@@ -1744,6 +1746,10 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request, _ string)
 	}
 	if r.FormValue("kind") == "vm" {
 		s.handleVMRestore(w, r, id, back)
+		return
+	}
+	if r.FormValue("kind") == "vm-cross" {
+		s.handleVMCrossRestore(w, r, id, back)
 		return
 	}
 	if r.FormValue("kind") == "system" {

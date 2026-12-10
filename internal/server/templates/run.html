@@ -36,6 +36,10 @@
       {{with $.Data.SystemRestore}}<dt>{{T "Restore to"}}</dt><dd>{{if eq .Mode "pve-vm"}}{{T "new Proxmox VM"}}{{if gt .VMID 0}} {{.VMID}}{{end}} {{T "on storage"}} {{.Storage}}{{if .Start}}{{T ", started afterwards"}}{{end}}{{else}}{{T "disk"}} <span class="mono">{{.Device}}</span>{{if .NewHardware}}{{T ", adapted to new hardware"}}{{end}}{{end}}</dd>{{end}}
     {{else if eq .Kind "vm-backup"}}
       <dt>{{T "Backs up"}}</dt><dd>{{vmsel .Paths .Excludes}}</dd>
+    {{else if and (eq .Kind "vm-restore") $.Data.VMRestore $.Data.VMRestore.Target}}
+      {{with $.Data.VMRestore}}<dt>{{T "Restore to another hypervisor"}}</dt><dd>{{with $.Data.CrossSource}}{{.}}{{else}}{{T "the backup's hypervisor"}}{{end}} → <b>{{crossplatform .Target}}</b>{{T ", always as a new VM"}}</dd>
+      <dt>{{T "Guest"}}</dt><dd>{{if ge .VMID 1000000000}}{{T "VM"}}{{else}}{{.VMID}}{{end}} {{T "from backup"}} {{short $.Data.Run.SnapshotID}} <span class="muted small">{{T "(name in the message below)"}}</span></dd>
+      <dt>{{T "Options"}}</dt><dd>{{if .Name}}{{T "name"}} {{.Name}}; {{end}}{{if .Storage}}{{T "storage"}} {{.Storage}}; {{end}}{{if .Node}}{{T "ESXi host"}} {{.Node}}; {{end}}{{T "network"}} {{if .Network}}{{.Network}}{{else}}{{T "default"}}{{end}}{{with .Controller}}; {{T "controller"}} {{.}}{{end}}{{with .NICModel}}; {{T "adapter"}} {{.}}{{end}}{{if .KeepMACs}}; {{T "MAC addresses kept"}}{{end}}{{if .Start}}; {{T "started afterwards"}}{{end}}</dd>{{end}}
     {{else if eq .Kind "vm-restore"}}
       {{with $.Data.VMRestore}}<dt>{{T "Guest"}}</dt><dd>{{if ge .VMID 1000000000}}{{T "VM"}}{{else}}{{.VMID}}{{end}} {{T "from backup"}} {{short $.Data.Run.SnapshotID}} <span class="muted small">{{T "(name in the message below)"}}</span></dd>
       <dt>{{T "Restored as"}}</dt><dd>{{if eq .NewVMID 0}}{{T "original ID"}}{{if .Overwrite}}{{T ", replacing the existing guest"}}{{end}}{{else if lt .NewVMID 0}}{{T "next free ID"}}{{else}}{{T "ID"}} {{.NewVMID}}{{end}}{{if .Name}}{{T ", name"}} {{.Name}}{{end}}</dd>
