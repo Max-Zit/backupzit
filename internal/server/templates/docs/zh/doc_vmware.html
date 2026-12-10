@@ -116,7 +116,7 @@
   <li><b>ESXi 主机和数据存储：</b> 另一台主机，或同一主机的另一个数据存储。</li>
   <li><b>还原后启动虚拟机。</b></li>
 </ul>
-<p>磁盘以精简方式还原，只写入有数据的块。连接到 CD/DVD 驱动器的 ISO 映像不属于备份，因此这些驱动器保持为空。 不在备份中的磁盘（<a href="#exclude-disks">被作业排除</a> 或 <a href="#independent">独立磁盘</a>）不属于作为新虚拟机还原的虚拟机；原位还原会让它们保持连接且不变，运行的消息会列出它们。</p>
+<p>磁盘以精简方式还原，只写入有数据的块。数据存储需要有足够的可用空间来存放还原的磁盘（通过 API 上传期间临时需要约为其数据量两倍的空间）；由于数据存储写满会使其上的所有虚拟机暂停，BackupZit 会在还原开始前进行检查，并拒绝会写满数据存储的还原。连接到 CD/DVD 驱动器的 ISO 映像不属于备份，因此这些驱动器保持为空。 不在备份中的磁盘（<a href="#exclude-disks">被作业排除</a> 或 <a href="#independent">独立磁盘</a>）不属于作为新虚拟机还原的虚拟机；原位还原会让它们保持连接且不变，运行的消息会列出它们。</p>
 
 <p id="cross-hypervisor"><b>从其他或到其他虚拟化平台：</b>在 Proxmox VE 或 Hyper-V 上备份的虚拟机可以作为新虚拟机还原到 ESXi 主机或 vCenter（选择<b>自动</b>时 Linux 使用 PVSCSI 和 VMXNET3，Windows 及其他系统使用 LSI Logic SAS 和 E1000E；也可分别选择），VMware 虚拟机也可还原到 Proxmox VE 或 Hyper-V（还原表单下方的<b>还原到其他虚拟化平台</b>；代理 Agent 需要 0.74 或更高版本）。参见<a href="/docs/restore#cross-hypervisor">将虚拟机还原到其他虚拟化平台</a>。</p>
 

@@ -116,7 +116,7 @@
   <li><b>Hostitel ESXi a datastore:</b> jiný hostitel, nebo jiný datastore stejného hostitele.</li>
   <li><b>Po obnově spustit VM.</b></li>
 </ul>
-<p>Disky se obnovují jako thin a zapisují se jen bloky s daty. ISO obrazy připojené k jednotkám CD/DVD nejsou součástí zálohy, takže tyto jednotky zůstanou prázdné. Disky, které nejsou v záloze (<a href="#exclude-disks">vynechané úlohou</a> nebo <a href="#independent">nezávislé</a>), nejsou součástí VM obnoveného jako nový VM; obnovení na místo je ponechá připojené beze změny a zpráva spuštění je uvede.</p>
+<p>Disky se obnovují jako thin a zapisují se jen bloky s daty. Datastore potřebuje volné místo pro obnovené disky (přes API během nahrávání dočasně zhruba dvojnásobek jejich dat); BackupZit to ověří před zahájením obnovy a odmítne obnovu, která by datastore zaplnila, protože plný datastore pozastaví všechny VM na něm. ISO obrazy připojené k jednotkám CD/DVD nejsou součástí zálohy, takže tyto jednotky zůstanou prázdné. Disky, které nejsou v záloze (<a href="#exclude-disks">vynechané úlohou</a> nebo <a href="#independent">nezávislé</a>), nejsou součástí VM obnoveného jako nový VM; obnovení na místo je ponechá připojené beze změny a zpráva spuštění je uvede.</p>
 
 <p id="cross-hypervisor"><b>Z jiného nebo na jiný hypervizor:</b> VM zálohované na Proxmox VE nebo Hyper-V lze obnovit na hostiteli ESXi nebo ve vCenter jako nové VM (s volbou <b>Automaticky</b> PVSCSI a VMXNET3 pro Linux, LSI Logic SAS a E1000E pro Windows a ostatní; každý lze také zvolit) a VM z VMware na Proxmox VE nebo Hyper-V (<b>Obnovit na jiný hypervizor</b> pod formulářem obnovy; proxy agent musí mít 0.74 nebo novější). Viz <a href="/docs/restore#cross-hypervisor">Obnovení VM na jiný hypervizor</a>.</p>
 

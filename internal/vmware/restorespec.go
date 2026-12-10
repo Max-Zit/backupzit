@@ -428,6 +428,13 @@ func (c *Client) RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.S
 	for _, d := range p.disks {
 		total += d.size
 	}
+	data := make([]uint64, len(p.disks))
+	for i, d := range p.disks {
+		data[i] = restoreData(&sn.Images[d.image])
+	}
+	if err := c.checkSpace(ctx, t.ds, data); err != nil {
+		return nil, err
+	}
 	if total > t.dsFree {
 		p.notes = append(p.notes, fmt.Sprintf("the disks can grow to %d GB, more than the %d GB datastore %s has free", total>>30, t.dsFree>>30, t.ds))
 	}

@@ -169,6 +169,13 @@ func (c *Client) restoreNew(ctx context.Context, r *repo.Repository, sn *repo.Sn
 	if ds == "" {
 		ds = orig.DS
 	}
+	data := make([]uint64, len(g.Disks))
+	for i, d := range g.Disks {
+		data[i] = restoreData(&sn.Images[d.Image])
+	}
+	if err := c.checkSpace(ctx, ds, data); err != nil {
+		return nil, err
+	}
 	dir := badNameChars.ReplaceAllString(name, "_")
 	for i := 2; c.exists(ctx, ds, dir); i++ {
 		dir = fmt.Sprintf("%s_%d", badNameChars.ReplaceAllString(name, "_"), i)
@@ -359,6 +366,25 @@ func (c *Client) restoreInPlace(ctx context.Context, r *repo.Repository, sn *rep
 	for _, d := range g.Disks {
 		if _, ok := cur[d.Key]; !ok {
 			return nil, fmt.Errorf("the VM has no disk %s any more; restore it as a new VM instead", d.Key)
+		}
+	}
+	// The old disks are kept next to the new ones: each datastore needs
+	// room for the restored disks on it, checked before the VM is touched.
+	data := map[string][]uint64{}
+	var stores []string
+	for _, d := range g.Disks {
+		p, err := parseDSPath(cur[d.Key].File)
+		if err != nil {
+			return nil, err
+		}
+		if _, ok := data[p.DS]; !ok {
+			stores = append(stores, p.DS)
+		}
+		data[p.DS] = append(data[p.DS], restoreData(&sn.Images[d.Image]))
+	}
+	for _, ds := range stores {
+		if err := c.checkSpace(ctx, ds, data[ds]); err != nil {
+			return nil, err
 		}
 	}
 	opts.Log("turning the VM off", "name", vm.Name)

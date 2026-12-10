@@ -123,7 +123,7 @@
 <ul>
   <li><b>还原到 Proxmox VE</b>（从 Hyper-V 或 VMware）：Windows 首次启动时请保留<b>自动</b>（SATA 磁盘和 E1000E 适配器）。VirtIO 更快，但 Windows 没有它的驱动：未装驱动就选择 VirtIO，Windows 会在启动时以 <code>INACCESSIBLE_BOOT_DEVICE</code> 停止。如需稍后切换，请挂载 VirtIO 驱动 ISO（virtio-win），在 Windows 中运行其安装程序，再添加一块小的 VirtIO SCSI 磁盘让 Windows 加载驱动，然后关机，将启动盘改为 VirtIO SCSI，适配器改为 VirtIO。当前的 Linux 发行版已内置 VirtIO 驱动。启用安全启动时，虚拟机使用已注册 Microsoft 密钥的 OVMF。</li>
   <li><b>还原到 Hyper-V</b>（从 Proxmox VE 或 VMware）：BIOS 虚拟机成为启动盘位于 IDE 的第 1 代虚拟机，UEFI 虚拟机成为使用 SCSI 磁盘的第 2 代虚拟机。启用安全启动时，Windows 使用 <i>Microsoft Windows</i> 模板，Linux 使用 <i>Microsoft UEFI Certificate Authority</i> 模板。Windows 已内置 Hyper-V 驱动；Linux 需要 initramfs 中包含 <code>hv_*</code> 模块，当前发行版均已包含。在故障转移群集的节点上，虚拟机会成为群集角色。</li>
-  <li><b>还原到 VMware</b>（从 Proxmox VE 或 Hyper-V）：选择<b>自动</b>时 Windows 使用 LSI Logic SAS 和 E1000E，无需额外驱动即可工作；PVSCSI 和 VMXNET3 需要先在 Windows 中安装 VMware Tools，与 Proxmox VE 上的 VirtIO 类似。磁盘以精简方式写入，通过 vSphere API 或在免费许可下通过 SSH，与 VMware 还原相同。</li>
+  <li><b>还原到 VMware</b>（从 Proxmox VE 或 Hyper-V）：选择<b>自动</b>时 Windows 使用 LSI Logic SAS 和 E1000E，无需额外驱动即可工作；PVSCSI 和 VMXNET3 需要先在 Windows 中安装 VMware Tools，与 Proxmox VE 上的 VirtIO 类似。磁盘以精简方式写入，通过 vSphere API 或在免费许可下通过 SSH，与 VMware 还原相同。数据存储需要有足够的可用空间来存放还原的磁盘（通过 API 上传期间临时需要约为其数据量两倍的空间）；BackupZit 会在还原写满数据存储之前拒绝该还原。</li>
   <li><b>来自云镜像的 Linux</b>：基于云镜像构建的 Linux 客户机（例如 Debian <i>genericcloud</i>）常常缺少 SATA 和 LSI Logic SAS 驱动，使用它们时会在 <code>Run /init</code> 之后停止。选择<b>自动</b>时，它们使用 VirtIO SCSI（Proxmox VE）或 PVSCSI（VMware），当前所有 Linux 内核都支持。</li>
 </ul>
 

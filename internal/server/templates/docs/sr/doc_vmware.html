@@ -116,7 +116,7 @@
   <li><b>ESXi host i datastore:</b> drugi host, ili drugi datastore istog hosta.</li>
   <li><b>Pokreni VM posle vraćanja.</b></li>
 </ul>
-<p>Diskovi se vraćaju kao thin, a upisuju se samo blokovi sa podacima. ISO slike koje su bile povezane na CD/DVD uređaje nisu deo bekapa, pa ti uređaji ostaju prazni. Diskovi koji nisu u bekapu (<a href="#exclude-disks">izostavljeni u poslu</a> ili <a href="#independent">nezavisni</a>) nisu deo VM-a vraćene kao nova VM; vraćanje na isto mesto ih ostavlja priključene i nepromenjene, a poruka pokretanja ih navodi.</p>
+<p>Diskovi se vraćaju kao thin, a upisuju se samo blokovi sa podacima. Datastore mora imati slobodnog prostora za vraćene diskove (preko API-ja tokom otpremanja privremeno oko dvostruko više od njihovih podataka); BackupZit to proverava pre početka vraćanja i odbija vraćanje koje bi popunilo datastore, jer pun datastore pauzira sve VM na njemu. ISO slike koje su bile povezane na CD/DVD uređaje nisu deo bekapa, pa ti uređaji ostaju prazni. Diskovi koji nisu u bekapu (<a href="#exclude-disks">izostavljeni u poslu</a> ili <a href="#independent">nezavisni</a>) nisu deo VM-a vraćene kao nova VM; vraćanje na isto mesto ih ostavlja priključene i nepromenjene, a poruka pokretanja ih navodi.</p>
 
 <p id="cross-hypervisor"><b>Sa drugog ili na drugi hipervizor:</b> VM bekapovane na Proxmox VE ili Hyper-V mogu se vratiti na ESXi host ili vCenter kao nove VM (uz <b>Automatski</b> PVSCSI i VMXNET3 za Linux, LSI Logic SAS i E1000E za Windows i ostale; svaki može i da se izabere), a VMware VM na Proxmox VE ili Hyper-V (<b>Vrati na drugi hipervizor</b> ispod forme za vraćanje; proxy agent mora biti 0.74 ili noviji). Pogledajte <a href="/docs/restore#cross-hypervisor">Vraćanje VM na drugi hipervizor</a>.</p>
 
