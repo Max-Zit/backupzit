@@ -407,3 +407,19 @@ func TestRestoreSpecVCenterTPM(t *testing.T) {
 		t.Error("unknown host accepted")
 	}
 }
+
+// The restore's folder is created exclusively: one that exists already
+// (a parallel restore's) is an error and stays as it is.
+func TestMkdirNewExclusive(t *testing.T) {
+	ctx := context.Background()
+	c := newSpecSim(t, false).c
+	if err := c.mkdirNew(ctx, "LocalDS_0", "race"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.mkdirNew(ctx, "LocalDS_0", "race"); err == nil {
+		t.Error("an existing folder was accepted")
+	}
+	if ok, err := c.folderExists(ctx, "LocalDS_0", "race"); !ok || err != nil {
+		t.Errorf("folder gone: %v %v", ok, err)
+	}
+}
