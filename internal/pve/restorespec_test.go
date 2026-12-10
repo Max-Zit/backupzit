@@ -24,6 +24,7 @@ type specEnv struct {
 	failOn   string   // a call prefix that fails
 	writeErr error
 	nextID   string
+	nextIDs  []string // answered first, one per call
 	allocN   int
 }
 
@@ -50,6 +51,11 @@ func newSpecEnv(t *testing.T) *specEnv {
 		case strings.HasPrefix(c, "pvesh get /cluster/resources"):
 			return []byte(e.guests), nil
 		case c == "pvesh get /cluster/nextid":
+			if len(e.nextIDs) > 0 {
+				id := e.nextIDs[0]
+				e.nextIDs = e.nextIDs[1:]
+				return []byte(`"` + id + `"`), nil
+			}
 			return []byte(`"` + e.nextID + `"`), nil
 		case c == "pveversion":
 			return []byte("pve-manager/9.2.21"), nil
@@ -310,6 +316,29 @@ func TestRestoreSpecCleanup(t *testing.T) {
 	}
 	if e.call("qm destroy") != "" || e.call("pvesm") != "" {
 		t.Errorf("calls %q", e.calls)
+	}
+}
+
+// The next free ID taken by a parallel restore between reading it and
+// locking it: the ID is picked again. A chosen ID is never changed, and the
+// picks are bounded.
+func TestRestoreSpecNextIDTaken(t *testing.T) {
+	e := newSpecEnv(t)
+	e.nextIDs = []string{"100", "105"} // 100 is the running "web"
+	res, err := RestoreSpec(context.Background(), nil, specSnapshot(1), baseSpec(), SpecOptions{NewVMID: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.VMID != 105 || !strings.HasPrefix(e.call("qm create"), "qm create 105 ") {
+		t.Errorf("VMID %d, create %q", res.VMID, e.call("qm create"))
+	}
+	e = newSpecEnv(t)
+	e.nextID = "100"
+	if _, err := RestoreSpec(context.Background(), nil, specSnapshot(1), baseSpec(), SpecOptions{}); err == nil || !strings.Contains(err.Error(), "already in use") {
+		t.Errorf("always taken: %v", err)
+	}
+	if e.call("qm create") != "" {
+		t.Errorf("created with a taken ID: %q", e.calls)
 	}
 }
 

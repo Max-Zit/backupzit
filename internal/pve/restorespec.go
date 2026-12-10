@@ -45,6 +45,7 @@ const (
 	specMinMemory  = 16      // MiB, Proxmox VE's minimum
 	specMaxMemory  = 8 << 20 // MiB (8 TiB)
 	specMaxDisk    = 1 << 50 // bytes (1 PiB)
+	specIDAttempts = 5       // picks of the next free ID
 )
 
 // netDir lists the network interfaces of the node (tests replace it).
@@ -298,29 +299,48 @@ func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s v
 		return nil, fmt.Errorf("bridge %q does not exist on node %s; choose another network", bridge, node)
 	}
 
-	target := o.NewVMID
-	if target <= 0 {
-		if target, err = NextID(ctx); err != nil {
-			return nil, fmt.Errorf("find a free ID: %w", err)
+	// The next free ID is read before the ID's lock: a parallel restore may
+	// have taken the same one meanwhile. Then the ID is picked again (a
+	// chosen ID is never changed).
+	var (
+		target   int
+		inv      *Inventory
+		unlockVM func()
+	)
+	for attempt := 1; ; attempt++ {
+		target = o.NewVMID
+		if target <= 0 {
+			if target, err = NextID(ctx); err != nil {
+				return nil, fmt.Errorf("find a free ID: %w", err)
+			}
 		}
-	}
-	if target < 100 || target > 999999999 {
-		return nil, fmt.Errorf("invalid guest ID %d", target)
-	}
-	unlockVM, err := vmlock.Lock(ctx, vmLockKey(target))
-	if err != nil {
-		return nil, err
+		if target < 100 || target > 999999999 {
+			return nil, fmt.Errorf("invalid guest ID %d", target)
+		}
+		unlock, err := vmlock.Lock(ctx, vmLockKey(target))
+		if err != nil {
+			return nil, err
+		}
+		if inv, err = GetInventory(ctx); err != nil {
+			unlock()
+			return nil, fmt.Errorf("list guests: %w", err)
+		}
+		var taken *Guest
+		for i, x := range inv.Guests {
+			if x.VMID == target {
+				taken = &inv.Guests[i]
+			}
+		}
+		if taken == nil {
+			unlockVM = unlock
+			break
+		}
+		unlock()
+		if o.NewVMID > 0 || attempt >= specIDAttempts {
+			return nil, fmt.Errorf("guest ID %d is already in use (%s on node %s); restore with another ID", target, taken.Type, taken.Node)
+		}
 	}
 	defer unlockVM()
-	inv, err := GetInventory(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list guests: %w", err)
-	}
-	for _, x := range inv.Guests {
-		if x.VMID == target {
-			return nil, fmt.Errorf("guest ID %d is already in use (%s on node %s); restore with another ID", target, x.Type, x.Node)
-		}
-	}
 	if name == "" {
 		if name = specName(s.Name); name == "" {
 			name = fmt.Sprintf("restored-%d", target)
