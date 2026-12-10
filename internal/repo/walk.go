@@ -67,6 +67,52 @@ feed:
 	return firstErr
 }
 
+// WalkTree calls fn for every node below root, with the path components of
+// the folder that holds it, one call at a time. Folders are read level by
+// level, several at a time on an object store (as BlobsOf); a folder that
+// occurs at several paths is visited at each. With one reader the order is
+// fixed: level by level, the nodes of each folder in order. dir must not
+// be changed nor kept.
+func (r *Repository) WalkTree(ctx context.Context, root ID, fn func(dir []string, n *Node) error) error {
+	workers := 1
+	if r.Concurrency() > 1 {
+		workers = blobReaders
+	}
+	type folder struct {
+		id    ID
+		comps []string
+	}
+	level := []folder{{id: root}}
+	var mu sync.Mutex
+	for len(level) > 0 {
+		var next []folder
+		err := forEach(ctx, workers, len(level), func(ctx context.Context, i int) error {
+			f := level[i]
+			t, err := r.LoadTree(ctx, f.id)
+			if err != nil {
+				return err
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			for j := range t.Nodes {
+				n := &t.Nodes[j]
+				if err := fn(f.comps, n); err != nil {
+					return err
+				}
+				if n.Subtree != nil {
+					next = append(next, folder{*n.Subtree, append(f.comps[:len(f.comps):len(f.comps)], n.Name)})
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		level = next
+	}
+	return nil
+}
+
 // BlobsOf returns every blob referenced by the given snapshots.
 //
 // Every tree and every block map is read once, however many snapshots

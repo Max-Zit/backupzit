@@ -94,63 +94,18 @@ func SampleVerify(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o 
 	return st, nil
 }
 
+// sampleKeep bounds the files a restore test picks from: a uniform random
+// sample of all files of the snapshot (a variable for tests).
+var sampleKeep = 200000
+
 // sampleFiles restores and verifies a random sample of the snapshot's files.
 func sampleFiles(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o SampleOptions, rng *rand.Rand) (*SampleStats, error) {
 	st := &SampleStats{}
-
-	// Files are kept as their path components, not as a joined path: a name
-	// may hold a backslash or a slash (#128), which a joined path would split.
-	type file struct {
-		comps []string
-		size  uint64
+	include, candidates, err := pickFiles(ctx, r, sn, o, rng)
+	if err != nil {
+		return st, err
 	}
-	var files []file
-	var walk func(id repo.ID, dir []string) error
-	walk = func(id repo.ID, dir []string) error {
-		t, err := r.LoadTree(ctx, id)
-		if err != nil {
-			return err
-		}
-		for _, n := range t.Nodes {
-			p := append(dir[:len(dir):len(dir)], n.Name)
-			switch {
-			case n.Subtree != nil:
-				if err := walk(*n.Subtree, p); err != nil {
-					return err
-				}
-			case n.Type == repo.NodeFile && len(files) < 200000:
-				files = append(files, file{p, n.Size})
-			}
-		}
-		return nil
-	}
-	if err := walk(sn.Tree, nil); err != nil {
-		return st, fmt.Errorf("read file list: %w", err)
-	}
-	st.Candidates = len(files)
-	rng.Shuffle(len(files), func(i, j int) { files[i], files[j] = files[j], files[i] })
-	var include [][]string
-	var total uint64
-	// Only files that fit in what is left of MaxBytes (#128: a multi-GB file
-	// picked first filled the temporary folder). When none fits, the
-	// smallest file is taken, so a backup of large files is still tested.
-	smallest := -1
-	for i, f := range files {
-		if len(include) >= o.Files {
-			break
-		}
-		if smallest < 0 || f.size < files[smallest].size {
-			smallest = i
-		}
-		if o.MaxBytes > 0 && total+f.size > o.MaxBytes {
-			continue
-		}
-		include = append(include, f.comps)
-		total += f.size
-	}
-	if len(include) == 0 && smallest >= 0 {
-		include = append(include, files[smallest].comps)
-	}
+	st.Candidates = candidates
 	if len(include) == 0 {
 		return st, nil
 	}
@@ -170,4 +125,69 @@ func sampleFiles(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o S
 		st.Errors = append(st.Errors, fmt.Sprintf("only %d of %d files could be verified", rs.FilesVerified, len(include)))
 	}
 	return st, nil
+}
+
+// pickFiles chooses the files of a restore test, as path components, and
+// returns how many files the snapshot has. Every file has the same chance
+// (#155: only the first 200,000 files were candidates): the folders are
+// read several at a time and a reservoir keeps a uniform sample of at most
+// sampleKeep files.
+func pickFiles(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o SampleOptions, rng *rand.Rand) ([][]string, int, error) {
+	// Files are kept as their path components, not as a joined path: a name
+	// may hold a backslash or a slash (#128), which a joined path would split.
+	type file struct {
+		comps []string
+		size  uint64
+	}
+	var files []file
+	seen := 0
+	var smallest *file
+	err := r.WalkTree(ctx, sn.Tree, func(dir []string, n *repo.Node) error {
+		if n.Subtree != nil || n.Type != repo.NodeFile {
+			return nil
+		}
+		seen++
+		slot := len(files)
+		if slot >= sampleKeep {
+			slot = int(rng.Int63n(int64(seen)))
+		}
+		newSmallest := smallest == nil || n.Size < smallest.size
+		if slot >= sampleKeep && !newSmallest {
+			return nil
+		}
+		f := file{append(dir[:len(dir):len(dir)], n.Name), n.Size}
+		if newSmallest {
+			smallest = &file{f.comps, f.size}
+		}
+		switch {
+		case slot == len(files):
+			files = append(files, f)
+		case slot < sampleKeep:
+			files[slot] = f
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, 0, fmt.Errorf("read file list: %w", err)
+	}
+	rng.Shuffle(len(files), func(i, j int) { files[i], files[j] = files[j], files[i] })
+	var include [][]string
+	var total uint64
+	// Only files that fit in what is left of MaxBytes (#128: a multi-GB file
+	// picked first filled the temporary folder). When none fits, the
+	// smallest file is taken, so a backup of large files is still tested.
+	for _, f := range files {
+		if len(include) >= o.Files {
+			break
+		}
+		if o.MaxBytes > 0 && total+f.size > o.MaxBytes {
+			continue
+		}
+		include = append(include, f.comps)
+		total += f.size
+	}
+	if len(include) == 0 && smallest != nil && o.Files > 0 {
+		include = append(include, smallest.comps)
+	}
+	return include, seen, nil
 }
