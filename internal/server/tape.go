@@ -1308,13 +1308,22 @@ func checkTapeWait(id int64, w api.TapeWait) error {
 }
 
 // setTapeWait records that run waits for a tape (a new wait replaces the
-// previous one of the run, answered or not).
-func (s *Store) setTapeWait(ctx context.Context, runID int64, w api.TapeWait) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO tape_waits(run_id, pool, want_uuid, want_barcode, want_seq, reason) VALUES($1,$2,$3,$4,$5,$6)
+// previous one of the run, answered or not) and tells whether it is a new
+// wait. The same wait reported again while nobody answered it stays as it
+// is: the alert channels are told once (review L3).
+func (s *Store) setTapeWait(ctx context.Context, runID int64, w api.TapeWait) (bool, error) {
+	var isNew bool
+	err := s.db.QueryRow(ctx, `INSERT INTO tape_waits(run_id, pool, want_uuid, want_barcode, want_seq, reason) VALUES($1,$2,$3,$4,$5,$6)
 		ON CONFLICT (run_id) DO UPDATE SET pool=EXCLUDED.pool, want_uuid=EXCLUDED.want_uuid, want_barcode=EXCLUDED.want_barcode,
-			want_seq=EXCLUDED.want_seq, reason=EXCLUDED.reason, since=now(), answer='', answered_by='', notified=false`,
-		runID, w.Pool, w.WantUUID, w.WantBarcode, w.WantSeq, w.Reason)
-	return err
+			want_seq=EXCLUDED.want_seq, reason=EXCLUDED.reason, since=now(), answer='', answered_by='', notified=false
+		WHERE NOT (tape_waits.answer='' AND tape_waits.pool=EXCLUDED.pool AND tape_waits.want_uuid=EXCLUDED.want_uuid
+			AND tape_waits.want_barcode=EXCLUDED.want_barcode AND tape_waits.want_seq=EXCLUDED.want_seq AND tape_waits.reason=EXCLUDED.reason)
+		RETURNING true`,
+		runID, w.Pool, w.WantUUID, w.WantBarcode, w.WantSeq, w.Reason).Scan(&isNew)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil // the same wait, unanswered
+	}
+	return isNew, err
 }
 
 // tapeWaitAnswer is what the agent polling a wait gets.

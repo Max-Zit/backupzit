@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -363,6 +364,11 @@ func (s *Server) handleTapeWaitReport(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "the run does not use a tape target")
 		return
 	}
+	if !s.tapeWaitPosts.allow(run.ID, s.clock()) {
+		w.Header().Set("Retry-After", "60")
+		writeAPIError(w, http.StatusTooManyRequests, "too many tape-wait reports for this run")
+		return
+	}
 	var tw api.TapeWait
 	if err := readJSONMax(r, &tw, maxTapeWaitBody); err != nil {
 		writeAPIError(w, http.StatusBadRequest, "invalid request")
@@ -372,8 +378,14 @@ func (s *Server) handleTapeWaitReport(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.store.setTapeWait(r.Context(), run.ID, tw); err != nil {
+	isNew, err := s.store.setTapeWait(r.Context(), run.ID, tw)
+	if err != nil {
 		writeAPIError(w, http.StatusInternalServerError, "database error")
+		return
+	}
+	if !isNew {
+		// The same wait reported again: the alert channels were told once.
+		writeJSON(w, http.StatusOK, struct{}{})
 		return
 	}
 	x := TapeWait{Reason: tw.Reason, Pool: tw.Pool, WantUUID: tw.WantUUID, WantBarcode: tw.WantBarcode, WantSeq: tw.WantSeq}
@@ -386,6 +398,48 @@ func (s *Server) handleTapeWaitReport(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// tapeWaitLimiter caps the tape-wait reports of a run: an agent reports a
+// wait once, then again only after a user answered; a run that reports
+// over and over would flood the alert channels (review L3).
+type tapeWaitLimiter struct {
+	mu    sync.Mutex
+	posts map[int64][]time.Time
+}
+
+const (
+	tapeWaitMaxPosts = 20
+	tapeWaitWindow   = 10 * time.Minute
+)
+
+// allow records a report of run at now and tells whether it is within the
+// cap.
+func (l *tapeWaitLimiter) allow(run int64, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.posts == nil {
+		l.posts = map[int64][]time.Time{}
+	}
+	keep := func(ts []time.Time) []time.Time {
+		return slices.DeleteFunc(ts, func(t time.Time) bool { return now.Sub(t) > tapeWaitWindow })
+	}
+	if len(l.posts) > 1000 {
+		for id, ts := range l.posts {
+			if ts = keep(ts); len(ts) == 0 {
+				delete(l.posts, id)
+			} else {
+				l.posts[id] = ts
+			}
+		}
+	}
+	ts := keep(l.posts[run])
+	if len(ts) >= tapeWaitMaxPosts {
+		l.posts[run] = ts
+		return false
+	}
+	l.posts[run] = append(ts, now)
+	return true
 }
 
 // handleTapeWaitPoll serves GET /api/agent/runs/{id}/tape-wait: {"continue":

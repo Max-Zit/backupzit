@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -240,6 +241,51 @@ func TestTapeRecycleApprovalSameSet(t *testing.T) {
 	pool.QueryRow(ctx, `SELECT state FROM tape_sets WHERE id='set-two'`).Scan(&two)
 	if st == "recyclable" || two == "expired" {
 		t.Fatalf("recycled the set the tape is in now: tape %s, set two %s", st, two)
+	}
+}
+
+// Review L3: the same wait reported again is not a new one (the alert
+// channels were told once); reports of a run are capped.
+func TestTapeWaitNotifiedOnce(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	lin := enrollTapeAgent(t, e, "tapehost", "Debian GNU/Linux 13 (trixie)", "amd64")
+	tid, err := e.store.CreateTarget(ctx, server.Target{Name: "LTO", Kind: "tape", TapeTarget: server.TapeTarget{TapeAgentID: lin.id, TapeDrive: "/dev/nst1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	admin.do("POST", fmt.Sprintf("/targets/%d/tape/inventory", tid), url.Values{})
+	id := runID(t, lin.poll(t, e))
+	path := fmt.Sprintf("%s%d/tape-wait", api.PathRunsPrefix, id)
+	blank, _ := json.Marshal(api.TapeWait{RunID: id, Pool: "default", Reason: "blank"})
+	other, _ := json.Marshal(api.TapeWait{RunID: id, Pool: "default", Reason: "tape", WantBarcode: "A00007L5", WantSeq: 2})
+	post := func(b []byte) int {
+		code, _ := lin.call(t, e, "POST", path, b)
+		return code
+	}
+	notified := func() bool {
+		var n bool
+		e.pool.QueryRow(ctx, `SELECT notified FROM tape_waits WHERE run_id=$1`, id).Scan(&n)
+		return n
+	}
+	if post(blank) != 200 {
+		t.Fatal("first report")
+	}
+	e.pool.Exec(ctx, `UPDATE tape_waits SET notified=true WHERE run_id=$1`, id)
+	if post(blank) != 200 || !notified() {
+		t.Error("the same wait reported again is notified again")
+	}
+	if post(other) != 200 || notified() {
+		t.Error("another wait is not notified")
+	}
+	codes := map[int]int{}
+	for range 30 {
+		codes[post(blank)]++
+	}
+	if codes[429] == 0 {
+		t.Errorf("reports not capped: %v", codes)
 	}
 }
 
