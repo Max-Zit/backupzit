@@ -56,3 +56,34 @@ func TestTapeLabelForceAtDispatch(t *testing.T) {
 		t.Fatalf("tape no longer recyclable: %v", run)
 	}
 }
+
+// Review M1: one library (or standalone drive) of an agent is one tape
+// target.
+func TestTapeTargetOnePerLibrary(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	lin := enrollTapeAgent(t, e, "tapehost", "Debian GNU/Linux 13 (trixie)", "amd64")
+	lin2 := enrollTapeAgent(t, e, "tapehost2", "Debian GNU/Linux 13 (trixie)", "amd64")
+	mk := func(name string, agent int64, drive, changer string, idx int) error {
+		_, err := e.store.CreateTarget(ctx, server.Target{Name: name, Kind: "tape", TapeTarget: server.TapeTarget{TapeAgentID: agent, TapeDrive: drive, TapeChanger: changer, TapeDriveIndex: idx}})
+		return err
+	}
+	if err := mk("lib", lin.id, "/dev/nst0", "/dev/sg3", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := mk("standalone", lin.id, "/dev/nst2", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	for name, err := range map[string]error{
+		"same changer, other drive": mk("lib2", lin.id, "/dev/nst1", "/dev/sg3", 1),
+		"same drive, no changer":    mk("lib3", lin.id, "/dev/nst0", "", 0),
+		"same standalone drive":     mk("standalone2", lin.id, "/dev/nst2", "", 0),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "already uses") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := mk("other agent", lin2.id, "/dev/nst0", "/dev/sg3", 0); err != nil {
+		t.Errorf("the same devices on another agent: %v", err)
+	}
+}

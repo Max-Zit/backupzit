@@ -222,6 +222,20 @@ func (s *Store) checkTapeTarget(ctx context.Context, t *Target) error {
 	if t.TapeChanger == "" {
 		t.TapeDriveIndex = 0
 	}
+	// One library (or drive) is one tape target: two targets would run on
+	// it at once (the busy check is per target) and recycle each other's
+	// tapes (review M1).
+	var other string
+	err = s.db.QueryRow(ctx, `SELECT name FROM storage_targets WHERE kind='tape' AND id<>$1 AND tape_agent_id=$2
+		AND (tape_drive=$3 OR ($4<>'' AND tape_changer=$4)) LIMIT 1`, t.ID, t.TapeAgentID, t.TapeDrive, t.TapeChanger).Scan(&other)
+	switch {
+	case err == nil && t.TapeChanger != "":
+		return fmt.Errorf("the storage target %s already uses this tape library or drive of %s: use that target (pools keep tapes apart)", other, a.Name())
+	case err == nil:
+		return fmt.Errorf("the storage target %s already uses the tape drive %s of %s", other, t.TapeDrive, a.Name())
+	case !errors.Is(err, pgx.ErrNoRows):
+		return err
+	}
 	if t.TapeBlockSize == 0 {
 		t.TapeBlockSize = defaultTapeBlockSize
 	}
