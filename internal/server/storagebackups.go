@@ -361,11 +361,15 @@ type emptyRepo struct {
 }
 
 // emptyRepos lists the repositories on targetID whose backups are all
-// deleted or expired.
+// deleted or expired. An interrupted backup whose agent reported that its
+// recover note names no finished folder (noted_folders 0) has nothing to
+// recover (its run page offers nothing either) and does not keep the
+// repository; one without that report (older agents, runs the console
+// ended) still does. The deletion itself checks the notes on the storage.
 func (s *Store) emptyRepos(ctx context.Context, targetID int64) ([]emptyRepo, error) {
 	rows, err := s.db.Query(ctx, `SELECT r.repo_url, `+agentNameSQL+`, a.removed_at IS NOT NULL, max(COALESCE(r.finished_at, r.started_at, r.queued_at)),
 			max(r.finished_at) FILTER (WHERE r.kind='backup' AND r.status IN ('failed','cancelled') AND r.snapshot_id=''
-				AND r.recover_state='' AND r.finished_at > $2)
+				AND r.recover_state='' AND r.finished_at > $2 AND COALESCE(r.details->'noted_folders', 'null'::jsonb) <> '0'::jsonb)
 		FROM runs r JOIN agents a ON a.id=r.agent_id
 		WHERE r.target_id=$1 AND r.repo_url<>'' AND (r.kind IN `+backupRunKinds+` OR r.kind='vm-backup')
 		GROUP BY r.repo_url, 2, 3

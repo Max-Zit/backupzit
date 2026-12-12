@@ -282,6 +282,26 @@ func TestEmptyRepositoryKeptWhileRecoverable(t *testing.T) {
 	if loc := del(); !strings.Contains(loc, "err=") || !strings.Contains(loc, "can still be recovered") {
 		t.Fatalf("delete while recoverable: %s", loc)
 	}
+	// Its agent reported that the note names folders: still kept. That it
+	// names none: nothing to recover, deletable (0.75 cross-review).
+	for _, c := range []struct {
+		details string
+		kept    bool
+	}{
+		{`{"noted_folders":3}`, true},
+		{`{"noted_folders":0}`, false},
+	} {
+		if _, err := e.pool.Exec(ctx, `UPDATE runs SET details=$2::jsonb WHERE id=$1`, failed, c.details); err != nil {
+			t.Fatal(err)
+		}
+		_, _, b := admin.do("GET", pagePath, nil)
+		if kept := !strings.Contains(b, "/repos/delete") && strings.Contains(b, "can still be recovered until"); kept != c.kept {
+			t.Errorf("%s: repository kept=%v", c.details, kept)
+		}
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE runs SET details=NULL WHERE id=$1`, failed); err != nil {
+		t.Fatal(err)
+	}
 	// Dismissed: deletable again.
 	if _, err := e.pool.Exec(ctx, `UPDATE runs SET recover_state='dismissed' WHERE id=$1`, failed); err != nil {
 		t.Fatal(err)
