@@ -241,3 +241,74 @@ func TestEmptyRepositoryDelete(t *testing.T) {
 		t.Error("the deleted repository is still listed")
 	}
 }
+
+// 0.75 review S3: a repository without restore points is not deleted
+// while an interrupted files backup in it can still be recovered (#151):
+// the page says why instead of offering Delete, a crafted request is
+// refused, and recover notes on the storage that the console has no run
+// for stop the deletion under the lock.
+func TestEmptyRepositoryKeptWhileRecoverable(t *testing.T) {
+	f := newS3Fixture(t, false)
+	e, ctx := f.e, f.e.ctx
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	pagePath := fmt.Sprintf("/targets/%d/backups", f.targetID)
+	delPath := fmt.Sprintf("/targets/%d/repos/delete", f.targetID)
+	del := func() string {
+		t.Helper()
+		_, loc, _ := admin.do("POST", delPath, url.Values{"repo": {f.repoURL}, "reauth_password": {"admin-pass-123"}})
+		loc, _ = url.QueryUnescape(loc)
+		return loc
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE runs SET expired=true WHERE id=$1`, f.runID); err != nil {
+		t.Fatal(err)
+	}
+	r := f.openRepo(t, false)
+	if err := r.RemoveSnapshot(ctx, f.snap); err != nil {
+		t.Fatal(err)
+	}
+	// A later backup of the job failed an hour ago, before its restore
+	// point: what it uploaded can be recovered.
+	var failed int64
+	if err := e.pool.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, status, queued_at, started_at, finished_at)
+		SELECT agent_id, job_id, kind, 'schedule', repo_url, target_id, 'failed', now()-interval '2 hours', now()-interval '2 hours', now()-interval '1 hour'
+		FROM runs WHERE id=$1 RETURNING id`, f.runID).Scan(&failed); err != nil {
+		t.Fatal(err)
+	}
+	_, _, b := admin.do("GET", pagePath, nil)
+	if !strings.Contains(b, "Repositories without restore points") || strings.Contains(b, "/repos/delete") || !strings.Contains(b, "can still be recovered until") {
+		t.Fatal("the repository with a recoverable backup is offered for deletion or not explained")
+	}
+	if loc := del(); !strings.Contains(loc, "err=") || !strings.Contains(loc, "can still be recovered") {
+		t.Fatalf("delete while recoverable: %s", loc)
+	}
+	// Dismissed: deletable again.
+	if _, err := e.pool.Exec(ctx, `UPDATE runs SET recover_state='dismissed' WHERE id=$1`, failed); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, b := admin.do("GET", pagePath, nil); !strings.Contains(b, "/repos/delete") {
+		t.Fatal("a dismissed recovery still keeps the repository")
+	}
+	// A note on the storage the console knows nothing about (another
+	// console's run, or written after the run was reported): not deleted.
+	tree, err := r.SaveTree(ctx, &repo.Tree{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	noter := repo.NewRecoverNoter(r, repo.RecoverNote{Run: 999}, time.Hour, nil)
+	noter.FolderDone([]string{"C", "docs"}, tree)
+	if n := noter.Finish(ctx, false); n != 1 {
+		t.Fatalf("note names %d folders", n)
+	}
+	_ = r.Close()
+	if loc := del(); !strings.Contains(loc, "msg=") {
+		t.Fatalf("delete: %s", loc)
+	}
+	waitAudit(t, e, "storage.repo_delete", "can still be recovered until")
+	if f.versions(t) == 0 {
+		t.Fatal("the repository was deleted although a recover note keeps its data")
+	}
+}

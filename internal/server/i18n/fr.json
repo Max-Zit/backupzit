@@ -2798,5 +2798,7 @@
   "Detect from the backup": "Détecter d'après la sauvegarde",
   "Other": "Autre",
   "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V ne l'enregistre pas : ses VM sans Secure Boot comptent comme Autre. Il détermine le type d'invité et les remarques sur les pilotes.",
-  "not on the host now": "pas sur l’hôte actuellement"
+  "not on the host now": "pas sur l’hôte actuellement",
+  "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Une sauvegarde interrompue qu'il contient peut encore être récupérée jusqu'au %v (voir la page de son exécution) : le dépôt peut être supprimé une fois la récupération faite ou écartée, ou après cette date.",
+  "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "une sauvegarde interrompue dans le dépôt peut encore être récupérée ; supprimez le dépôt une fois la récupération faite ou écartée, ou 7 jours après cette sauvegarde"
 }

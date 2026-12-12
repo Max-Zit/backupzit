@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/repo"
 )
 
 // Backups per storage target other than VM backups (#89): files, disk
@@ -353,19 +354,25 @@ type emptyRepo struct {
 	Hostname  string
 	AgentGone bool // the agent was removed (Find backups can add the folder again)
 	Last      time.Time
+	// RecoverUntil: a files backup in it that failed or was cancelled can
+	// still be recovered until then (#151; zero: none). The repository is
+	// not deleted before (0.75 review S3).
+	RecoverUntil time.Time
 }
 
 // emptyRepos lists the repositories on targetID whose backups are all
 // deleted or expired.
 func (s *Store) emptyRepos(ctx context.Context, targetID int64) ([]emptyRepo, error) {
-	rows, err := s.db.Query(ctx, `SELECT r.repo_url, `+agentNameSQL+`, a.removed_at IS NOT NULL, max(COALESCE(r.finished_at, r.started_at, r.queued_at))
+	rows, err := s.db.Query(ctx, `SELECT r.repo_url, `+agentNameSQL+`, a.removed_at IS NOT NULL, max(COALESCE(r.finished_at, r.started_at, r.queued_at)),
+			max(r.finished_at) FILTER (WHERE r.kind='backup' AND r.status IN ('failed','cancelled') AND r.snapshot_id=''
+				AND r.recover_state='' AND r.finished_at > $2)
 		FROM runs r JOIN agents a ON a.id=r.agent_id
 		WHERE r.target_id=$1 AND r.repo_url<>'' AND (r.kind IN `+backupRunKinds+` OR r.kind='vm-backup')
 		GROUP BY r.repo_url, 2, 3
 		HAVING bool_or(r.kind<>'vm-backup') AND bool_and(r.expired OR r.status NOT IN ('success','warning') OR r.snapshot_id='')
 			AND NOT EXISTS (SELECT 1 FROM repo_deletions d WHERE d.target_id=$1 AND d.repo_url=r.repo_url
 				AND d.deleted_at >= max(COALESCE(r.finished_at, r.started_at, r.queued_at)))
-		ORDER BY 2, 1`, targetID)
+		ORDER BY 2, 1`, targetID, time.Now().Add(-repo.RecoverGrace))
 	if err != nil {
 		return nil, err
 	}
@@ -373,12 +380,15 @@ func (s *Store) emptyRepos(ctx context.Context, targetID int64) ([]emptyRepo, er
 	var out []emptyRepo
 	for rows.Next() {
 		var e emptyRepo
-		var last *time.Time
-		if err := rows.Scan(&e.RepoURL, &e.Hostname, &e.AgentGone, &last); err != nil {
+		var last, failed *time.Time
+		if err := rows.Scan(&e.RepoURL, &e.Hostname, &e.AgentGone, &last, &failed); err != nil {
 			return nil, err
 		}
 		if last != nil {
 			e.Last = *last
+		}
+		if failed != nil {
+			e.RecoverUntil = failed.Add(repo.RecoverGrace)
 		}
 		out = append(out, e)
 	}

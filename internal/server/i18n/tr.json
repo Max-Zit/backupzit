@@ -2798,5 +2798,7 @@
   "Detect from the backup": "Yedekten algıla",
   "Other": "Diğer",
   "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V bunu kaydetmez: Secure Boot'suz VM'leri Diğer sayılır. Konuk türünü ve sürücü notlarını belirler.",
-  "not on the host now": "şu anda ana makinede değil"
+  "not on the host now": "şu anda ana makinede değil",
+  "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "İçindeki yarıda kalmış bir yedek %v tarihine kadar hâlâ kurtarılabilir (çalıştırma sayfasına bakın): depo, kurtarma yapıldıktan veya reddedildikten sonra ya da bu zamandan sonra silinebilir.",
+  "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "depodaki yarıda kalmış bir yedek hâlâ kurtarılabilir; depoyu kurtarma yapıldıktan veya reddedildikten sonra ya da o yedekten 7 gün sonra silin"
 }

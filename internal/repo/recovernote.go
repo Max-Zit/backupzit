@@ -84,6 +84,10 @@ func (n *RecoverNote) expired(now time.Time) bool {
 	return n.Written.IsZero() || now.Sub(n.Written) > RecoverGrace || n.Written.Sub(now) > recoverClockSlack
 }
 
+// Expired tells whether prune no longer keeps what the note names (the
+// console deletes a repository without restore points only then).
+func (n *RecoverNote) Expired(now time.Time) bool { return n.expired(now) }
+
 // saveRecoverNote stores a note (its Written time is set now unless set).
 func (r *Repository) saveRecoverNote(ctx context.Context, n *RecoverNote) (string, error) {
 	if n.Written.IsZero() {

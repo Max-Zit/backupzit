@@ -2798,5 +2798,7 @@
   "Detect from the backup": "Uit de back-up bepalen",
   "Other": "Ander",
   "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V legt het niet vast: zijn VM's zonder Secure Boot gelden als Ander. Het bepaalt het gasttype en de opmerkingen over stuurprogramma's.",
-  "not on the host now": "nu niet op de host"
+  "not on the host now": "nu niet op de host",
+  "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Een onderbroken back-up erin kan nog tot %v worden gered (zie de pagina van de run): de repository kan worden verwijderd zodra het redden is gedaan of afgewezen, of na dat tijdstip.",
+  "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "een onderbroken back-up in de repository kan nog worden gered; verwijder de repository nadat het redden is gedaan of afgewezen, of 7 dagen na die back-up"
 }

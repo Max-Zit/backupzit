@@ -2798,5 +2798,7 @@
   "Detect from the backup": "Rozpoznaj z kopii zapasowej",
   "Other": "Inny",
   "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V go nie zapisuje: jego maszyny wirtualne bez Secure Boot są traktowane jako Inny. Określa typ gościa i uwagi o sterownikach.",
-  "not on the host now": "teraz nie ma go na hoście"
+  "not on the host now": "teraz nie ma go na hoście",
+  "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Przerwaną kopię w nim można jeszcze odzyskać do %v (zobacz stronę jej uruchomienia): repozytorium można usunąć po wykonaniu lub odrzuceniu odzyskania albo po tym czasie.",
+  "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "przerwaną kopię w repozytorium można jeszcze odzyskać; usuń repozytorium po wykonaniu lub odrzuceniu odzyskania albo 7 dni po tej kopii"
 }
