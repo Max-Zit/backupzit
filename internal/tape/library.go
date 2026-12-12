@@ -48,6 +48,9 @@ type Library struct {
 	// Wait asks for a tape and returns once an operator says it is there
 	// (nil error), or with the reason it will not be.
 	Wait func(ctx context.Context, w Want) error
+	// Abandoned are sets this agent started but never finished a session
+	// of (the run failed): their tapes count as blank.
+	Abandoned map[string]bool
 	// Known caches what labels said, by barcode (may be nil).
 	Known map[string]KnownTape
 	// ReadyTimeout bounds the wait for a drive to load a tape (0: 5 min).
@@ -93,6 +96,9 @@ func (l *Library) usableBlank(barcode string, lb *Label, err error) bool {
 		return true
 	case lb != nil:
 		if l.recyclable(lb.UUID, barcode) || (lb.Barcode != "" && l.recyclable(lb.UUID, lb.Barcode)) {
+			return true
+		}
+		if lb.SetID != "" && l.Abandoned[lb.SetID] {
 			return true
 		}
 		return lb.SetID == "" && (lb.Pool == "" || lb.Pool == l.Pool)
@@ -270,7 +276,7 @@ func (l *Library) blankFromChanger(ctx context.Context) (string, bool, error) {
 			first = append(first, s)
 		case known && k.Blank:
 			second = append(second, s)
-		case known && s.Barcode != "" && (k.SetID != "" || k.Foreign || (k.UUID != "" && k.Pool != "" && k.Pool != l.Pool)):
+		case known && s.Barcode != "" && (k.SetID != "" && !l.Abandoned[k.SetID] || k.Foreign || (k.UUID != "" && k.Pool != "" && k.Pool != l.Pool)):
 			// in use
 		default:
 			third = append(third, s)

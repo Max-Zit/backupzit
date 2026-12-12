@@ -399,5 +399,12 @@ func (w *Writer) Abort() {
 	_ = w.d.WriteFilemarks(1)
 }
 
+// Tapes returns the tapes this writer used so far, the current one last.
+func (w *Writer) Tapes() []TapeInfo {
+	cur := w.cur
+	cur.NextFile = w.file + 1
+	return append(append([]TapeInfo{}, w.tapes...), cur)
+}
+
 // Stats returns the records and payload bytes written so far.
 func (w *Writer) Stats() (records int, bytes int64) { return w.records, w.bytes }
