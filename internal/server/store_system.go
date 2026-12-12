@@ -93,6 +93,9 @@ func (s *Store) QueueSystemRestore(ctx context.Context, backupRunID, agentID int
 		if inv == nil {
 			return 0, fmt.Errorf("%s is not a Proxmox VE node", a.Hostname)
 		}
+		if err := vmRestoreAgentOK(a); err != nil {
+			return 0, err
+		}
 		ok := false
 		for _, st := range inv.Storage {
 			ok = ok || st == o.Storage
