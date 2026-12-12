@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/johannesboyne/gofakes3"
 	"github.com/johannesboyne/gofakes3/backend/s3mem"
@@ -85,9 +86,19 @@ func (s *S3Server) Puts(part string) int {
 }
 
 // Replace overwrites an object directly in the store (no S3 request), for
-// tests that damage data on the storage.
+// tests that damage data on the storage. The object keeps its metadata, as
+// damaged data on a real storage does, and gets a new Last-Modified: S3
+// sends that header with every object, and since gofakes3 1.4.0 a backend
+// PUT no longer carries the old metadata over by itself.
 func (s *S3Server) Replace(bucket, key string, data []byte) error {
-	_, err := s.be.PutObject(bucket, key, map[string]string{}, bytes.NewReader(data), int64(len(data)), nil)
+	meta := map[string]string{}
+	if old, err := s.be.HeadObject(bucket, key); err == nil {
+		for k, v := range old.Metadata {
+			meta[k] = v
+		}
+	}
+	meta["Last-Modified"] = time.Now().UTC().Format(http.TimeFormat)
+	_, err := s.be.PutObject(bucket, key, meta, bytes.NewReader(data), int64(len(data)), nil)
 	return err
 }
 
