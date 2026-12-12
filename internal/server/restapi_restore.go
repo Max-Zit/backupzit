@@ -46,7 +46,9 @@ func (s *Server) registerAPIRestore(mux *http.ServeMux) {
 			return nil, apiErr(http.StatusConflict, "backup run %d was removed by the retention policy", id)
 		}
 		if req.AgentID == 0 {
-			req.AgentID = b.AgentID
+			// The agent the restore form preselects: for a copy made by
+			// another agent (#82), the computer the data came from.
+			req.AgentID = s.store.restoreAgent(r.Context(), b)
 		}
 		var paths []string
 		for _, p := range req.Paths {
