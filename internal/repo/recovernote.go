@@ -129,9 +129,14 @@ func (r *Repository) RecoverNotes(ctx context.Context) (notes []*RecoverNote, ba
 			// A note the storage could not hand over (not one that is
 			// damaged or too large): what it names is not known, so
 			// nothing that relies on the notes may go on (0.75 review S4).
+			// Whether such an error is for good (one object the storage
+			// will never serve) or passing cannot be told across the
+			// storage types (a permission error may be the whole bucket or
+			// share; folders and non-files are never listed): fail closed,
+			// naming the file so that the administrator can remove it.
 			var se noteStorageError
 			if errors.As(err, &se) && !errors.Is(err, backend.ErrTooLarge) {
-				return nil, nil, fmt.Errorf("read %s: %w", name, se.err)
+				return nil, nil, fmt.Errorf("the recover note %s cannot be read (if this keeps failing, remove that file from the storage: it only keeps an interrupted backup's data for a recovery): %w", name, se.err)
 			}
 			bad = append(bad, fmt.Sprintf("%s: %v", name, err))
 			continue
@@ -409,7 +414,8 @@ func (r *Repository) recoverHold(ctx context.Context, used map[BlobHandle]bool, 
 	load := func(id ID) (*Tree, error) {
 		var pack ID
 		var blob PackedBlob
-		if loc, ok := r.idx.Lookup(BlobHandle{Type: TreeBlob, ID: id}); ok {
+		loc, indexed := r.idx.Lookup(BlobHandle{Type: TreeBlob, ID: id})
+		if indexed {
 			pack, blob = loc.Pack, PackedBlob{Offset: loc.Offset, Length: loc.Length, Raw: loc.Raw}
 		} else if s, ok := side[id]; ok {
 			pack, blob = s.pack, s.blob
@@ -427,8 +433,21 @@ func (r *Repository) recoverHold(ctx context.Context, used map[BlobHandle]bool, 
 			return nil, err
 		}
 		b, err := r.decodeBlob(id, TreeBlob, stored, blob.Raw)
+		if err != nil && indexed {
+			// The index says the listing is stored there and the storage
+			// handed the bytes over, but they do not decode: corruption,
+			// not a run cut short. What it lists cannot be told, so prune
+			// stops rather than free it (a data check finds the pack, and
+			// Repair takes it out of the index; dismissing the recovery
+			// removes the note).
+			return nil, fmt.Errorf("the folder listing %s in pack %s that a recover note names is damaged (%v): run a data check and repair the repository, or dismiss the recovery of the interrupted backup", id.Short(), pack.Short(), err)
+		}
 		if err != nil {
-			return nil, nil // damaged
+			// A listing only the header of an unindexed pack names: the
+			// last uploads of the interrupted run, which may be cut or
+			// damaged like the packs prune itself sets aside (nothing to
+			// keep of it).
+			return nil, nil
 		}
 		var t Tree
 		if err := json.Unmarshal(b, &t); err != nil {
