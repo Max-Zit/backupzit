@@ -477,16 +477,27 @@ type Run struct {
 	// Tape (feature/lto, see tape.go). TapeSetID is the open tape set a copy
 	// appends to ("" = start a new set, a full) or a restore reads from;
 	// TapeFullEvery > 0 starts a new set once the open one holds that many
-	// sessions; TapeRecyclable are the tape UUIDs and barcodes that may be
-	// overwritten. A tape_label run labels the tape with TapeBarcode for
-	// pool TapePool ("" = the target's pool); TapeForce overwrites a tape
-	// that already has a label.
+	// sessions; TapeRecyclable are the tapes that may be overwritten:
+	// "uuid:<label UUID>", "set:<set ID>" (tapes whose label names the set)
+	// or "barcode:<barcode>" (tapes without a BackupZit label only; a
+	// labelled tape is never matched by its barcode alone). A tape_label
+	// run labels the tape with TapeBarcode for pool TapePool ("" = the
+	// target's pool); TapeForce overwrites a tape that already has a label
+	// or other data: only the tape the console marked recyclable, the one
+	// whose label has TapeExpectUUID, or with a changer and no expected
+	// UUID the tape with TapeBarcode when it has no BackupZit label.
 	TapeSetID      string   `json:"tape_set_id,omitempty"`
 	TapeFullEvery  int      `json:"tape_full_every,omitempty"`
 	TapeRecyclable []string `json:"tape_recyclable,omitempty"`
 	TapeBarcode    string   `json:"tape_barcode,omitempty"`
 	TapePool       string   `json:"tape_pool,omitempty"`
 	TapeForce      bool     `json:"tape_force,omitempty"`
+	TapeExpectUUID string   `json:"tape_expect_uuid,omitempty"`
+	// TapePruneMirrors: TapeLiveSets are the sets of the target the console
+	// keeps; the agent removes its mirrors of the target's other sets
+	// (recycled or expired).
+	TapePruneMirrors bool     `json:"tape_prune_mirrors,omitempty"`
+	TapeLiveSets     []string `json:"tape_live_sets,omitempty"`
 }
 
 // VSS modes of a files backup (Run.VSSMode).

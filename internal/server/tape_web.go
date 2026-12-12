@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -76,10 +77,9 @@ func (s *Server) handleTapePage(w http.ResponseWriter, r *http.Request, user str
 		return
 	}
 	ctx := r.Context()
-	// Sets whose restore points are all gone are recycled when looked at.
-	if err := s.store.expireEmptyTapeSets(ctx, t); err != nil {
-		s.log.Error("tape set retention", "target", t.ID, "err", err)
-	}
+	// Looking at the page changes nothing: sets whose restore points are all
+	// gone are recycled when a run of the target ends and by the
+	// scheduler (review L5).
 	media, err := s.store.tapeMedia(ctx, t.ID)
 	if err != nil {
 		s.serverError(w, err)
@@ -130,7 +130,9 @@ func (s *Server) handleTapeInventory(w http.ResponseWriter, r *http.Request, _ s
 // label on a tape (by its barcode in a library, else the one in the
 // drive). A tape that holds data is overwritten only when it is marked
 // recyclable, which the recycle confirmation (and four-eyes approval)
-// protects.
+// protects; that is checked again when the agent takes the run
+// (tapeParams), and the agent overwrites only the tape with the label
+// that was recycled.
 func (s *Server) handleTapeLabel(w http.ResponseWriter, r *http.Request, _ string) {
 	t, ok := s.tapeTarget(r)
 	if !ok {
@@ -205,7 +207,7 @@ func (s *Server) handleTapeRecycle(w http.ResponseWriter, r *http.Request, _ str
 		redirectErr(w, r, back, errors.New(l.T(err.Error())))
 		return
 	}
-	p := tapeRecyclePayload{Target: t.ID, Media: m.ID, Name: m.Name()}
+	p := tapeRecyclePayload{Target: t.ID, Media: m.ID, Name: m.Name(), SetID: m.SetID}
 	if s.needsApproval(w, r, back, "tape.recycle", m.ID, fmt.Sprintf("%s: %s", t.Name, m.Name()), p) {
 		return
 	}
@@ -309,6 +311,15 @@ func (s *Server) executeTapeApproval(ctx context.Context, a Approval) (bool, err
 		if err != nil || !t.IsTape() {
 			return true, errors.New("the tape target was removed")
 		}
+		// The tape as the requester saw it: in another set by now (labelled
+		// again, written by a new set) it is not recycled (review L2).
+		m, err := s.store.tapeMediaByID(ctx, t.ID, p.Media)
+		if err != nil {
+			return true, errors.New("the tape is no longer in the catalog")
+		}
+		if m.SetID != p.SetID {
+			return true, fmt.Errorf("tape %s is in another tape set now than when recycling it was requested: nothing recycled, request it again", m.Name())
+		}
 		_, err = s.store.recycleTape(ctx, t, p.Media)
 		return true, err
 	case "tape.keep_sets":
@@ -353,6 +364,11 @@ func (s *Server) handleTapeWaitReport(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "the run does not use a tape target")
 		return
 	}
+	if !s.tapeWaitPosts.allow(run.ID, s.clock()) {
+		w.Header().Set("Retry-After", "60")
+		writeAPIError(w, http.StatusTooManyRequests, "too many tape-wait reports for this run")
+		return
+	}
 	var tw api.TapeWait
 	if err := readJSONMax(r, &tw, maxTapeWaitBody); err != nil {
 		writeAPIError(w, http.StatusBadRequest, "invalid request")
@@ -362,8 +378,14 @@ func (s *Server) handleTapeWaitReport(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.store.setTapeWait(r.Context(), run.ID, tw); err != nil {
+	isNew, err := s.store.setTapeWait(r.Context(), run.ID, tw)
+	if err != nil {
 		writeAPIError(w, http.StatusInternalServerError, "database error")
+		return
+	}
+	if !isNew {
+		// The same wait reported again: the alert channels were told once.
+		writeJSON(w, http.StatusOK, struct{}{})
 		return
 	}
 	x := TapeWait{Reason: tw.Reason, Pool: tw.Pool, WantUUID: tw.WantUUID, WantBarcode: tw.WantBarcode, WantSeq: tw.WantSeq}
@@ -376,6 +398,48 @@ func (s *Server) handleTapeWaitReport(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// tapeWaitLimiter caps the tape-wait reports of a run: an agent reports a
+// wait once, then again only after a user answered; a run that reports
+// over and over would flood the alert channels (review L3).
+type tapeWaitLimiter struct {
+	mu    sync.Mutex
+	posts map[int64][]time.Time
+}
+
+const (
+	tapeWaitMaxPosts = 20
+	tapeWaitWindow   = 10 * time.Minute
+)
+
+// allow records a report of run at now and tells whether it is within the
+// cap.
+func (l *tapeWaitLimiter) allow(run int64, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.posts == nil {
+		l.posts = map[int64][]time.Time{}
+	}
+	keep := func(ts []time.Time) []time.Time {
+		return slices.DeleteFunc(ts, func(t time.Time) bool { return now.Sub(t) > tapeWaitWindow })
+	}
+	if len(l.posts) > 1000 {
+		for id, ts := range l.posts {
+			if ts = keep(ts); len(ts) == 0 {
+				delete(l.posts, id)
+			} else {
+				l.posts[id] = ts
+			}
+		}
+	}
+	ts := keep(l.posts[run])
+	if len(ts) >= tapeWaitMaxPosts {
+		l.posts[run] = ts
+		return false
+	}
+	l.posts[run] = append(ts, now)
+	return true
 }
 
 // handleTapeWaitPoll serves GET /api/agent/runs/{id}/tape-wait: {"continue":

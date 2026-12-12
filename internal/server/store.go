@@ -1235,6 +1235,12 @@ func (s *Store) claimRunIdle(ctx context.Context, agentID int64, onlyUpdate, idl
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7316541) WHERE EXISTS (SELECT 1 FROM runs WHERE agent_id=$1 AND status='queued' AND vmware_host_id IS NOT NULL)`, agentID); err != nil {
 		return nil, err
 	}
+	// The same for the busy check of tape targets (tapeBusySQL): a lock per
+	// target with a queued run of this agent, taken in target order
+	// (review L6).
+	if _, err := tx.Exec(ctx, tapeClaimLockSQL, agentID); err != nil {
+		return nil, err
+	}
 	var id int64
 	err = tx.QueryRow(ctx, `UPDATE runs SET status='running', started_at=now()
 		WHERE id = (SELECT r.id FROM runs r LEFT JOIN jobs j ON j.id=r.job_id WHERE r.agent_id=$1 AND r.status='queued' AND (NOT $2 OR r.kind='agent-update')

@@ -6,17 +6,20 @@ const (
 )
 
 type TapeMedia struct {
-	Barcode      string `json:"barcode,omitempty"`
-	UUID         string `json:"uuid,omitempty"`
-	Pool         string `json:"pool,omitempty"`
-	SetID        string `json:"set_id,omitempty"`
-	Seq          int    `json:"seq,omitempty"`
-	Slot         int    `json:"slot,omitempty"`
-	InDrive      bool   `json:"in_drive,omitempty"`
-	Labeled      bool   `json:"labeled"`
-	Foreign      bool   `json:"foreign,omitempty"`
-	Full         bool   `json:"full,omitempty"`
-	BytesWritten int64  `json:"bytes_written,omitempty"`
+	Barcode string `json:"barcode,omitempty"`
+	UUID    string `json:"uuid,omitempty"`
+	Pool    string `json:"pool,omitempty"`
+	SetID   string `json:"set_id,omitempty"`
+	Seq     int    `json:"seq,omitempty"`
+	Slot    int    `json:"slot,omitempty"`
+	InDrive bool   `json:"in_drive,omitempty"`
+	Labeled bool   `json:"labeled"`
+	// Blank: the label was read and the tape holds no data (a tape that is
+	// not Labeled, Blank or Foreign was not read: its state is not known).
+	Blank        bool  `json:"blank,omitempty"`
+	Foreign      bool  `json:"foreign,omitempty"`
+	Full         bool  `json:"full,omitempty"`
+	BytesWritten int64 `json:"bytes_written,omitempty"`
 }
 
 type TapeInventory struct {

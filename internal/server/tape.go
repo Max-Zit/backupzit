@@ -222,6 +222,20 @@ func (s *Store) checkTapeTarget(ctx context.Context, t *Target) error {
 	if t.TapeChanger == "" {
 		t.TapeDriveIndex = 0
 	}
+	// One library (or drive) is one tape target: two targets would run on
+	// it at once (the busy check is per target) and recycle each other's
+	// tapes (review M1).
+	var other string
+	err = s.db.QueryRow(ctx, `SELECT name FROM storage_targets WHERE kind='tape' AND id<>$1 AND tape_agent_id=$2
+		AND (tape_drive=$3 OR ($4<>'' AND tape_changer=$4)) LIMIT 1`, t.ID, t.TapeAgentID, t.TapeDrive, t.TapeChanger).Scan(&other)
+	switch {
+	case err == nil && t.TapeChanger != "":
+		return fmt.Errorf("the storage target %s already uses this tape library or drive of %s: use that target (pools keep tapes apart)", other, a.Name())
+	case err == nil:
+		return fmt.Errorf("the storage target %s already uses the tape drive %s of %s", other, t.TapeDrive, a.Name())
+	case !errors.Is(err, pgx.ErrNoRows):
+		return err
+	}
 	if t.TapeBlockSize == 0 {
 		t.TapeBlockSize = defaultTapeBlockSize
 	}
@@ -258,6 +272,14 @@ func (s *Store) isTapeTarget(ctx context.Context, id int64) bool {
 // moving tapes in the middle of a copy would break it). Alias r is the run.
 const tapeBusySQL = `(r.target_id IS NOT NULL AND EXISTS (SELECT 1 FROM storage_targets tt WHERE tt.id=r.target_id AND tt.kind='tape')
 	AND EXISTS (SELECT 1 FROM runs tb WHERE tb.target_id=r.target_id AND tb.status='running' AND tb.id<>r.id))`
+
+// tapeClaimLockSQL takes a transaction lock per tape target that has a
+// queued run of agent $1, in target order: two claims at the same moment
+// would otherwise both pass tapeBusySQL and run on one drive at once
+// (review L6).
+const tapeClaimLockSQL = `SELECT pg_advisory_xact_lock(7316542, (x.target_id % 2147483647)::int) FROM (
+	SELECT DISTINCT r.target_id FROM runs r JOIN storage_targets tt ON tt.id=r.target_id AND tt.kind='tape'
+	WHERE r.agent_id=$1 AND r.status='queued' ORDER BY r.target_id) x`
 
 // checkTapeJob: only copy jobs write to tape, and they run on the agent of
 // the drive; their pool and rotation are checked and filled. Jobs to other
@@ -324,9 +346,15 @@ type tapeRunParams struct {
 	SetID      string
 	FullEvery  int
 	Recyclable []string
-	// tape_label runs.
-	Barcode string
-	Force   bool
+	// tape_label runs: Force overwrites the recyclable tape whose label has
+	// ExpectUUID ("": a tape without a BackupZit label, by its barcode).
+	Barcode    string
+	Force      bool
+	ExpectUUID string
+	// LiveSets (Prune): the sets of the target the console keeps; the agent
+	// removes its mirrors of the others (copies and inventories).
+	Prune    bool
+	LiveSets []string
 }
 
 func newTapeRunParams(t Target, pool string) *tapeRunParams {
@@ -339,8 +367,9 @@ func (p *tapeRunParams) apply(ar *api.Run) {
 	ar.Repository.TapeDrive, ar.Repository.TapeChanger, ar.Repository.TapeBlockSize = o.TapeDrive, o.TapeChanger, o.TapeBlockSize
 	ar.Repository.TapePool, ar.Repository.TapeMirrorDir, ar.Repository.TapeDriveIndex = o.TapePool, o.TapeMirrorDir, o.TapeDriveIndex
 	ar.TapeSetID, ar.TapeFullEvery, ar.TapeRecyclable = p.SetID, p.FullEvery, p.Recyclable
+	ar.TapePruneMirrors, ar.TapeLiveSets = p.Prune, p.LiveSets
 	if ar.Kind == api.RunTapeLabel {
-		ar.TapeBarcode, ar.TapePool, ar.TapeForce = p.Barcode, o.TapePool, p.Force
+		ar.TapeBarcode, ar.TapePool, ar.TapeForce, ar.TapeExpectUUID = p.Barcode, o.TapePool, p.Force, p.ExpectUUID
 	}
 }
 
@@ -425,24 +454,35 @@ func (s *Server) tapeParams(ctx context.Context, run Run) (*tapeRunParams, error
 		if p.Recyclable, err = s.store.tapeRecyclable(ctx, t.ID, p.Repo.TapePool); err != nil {
 			return nil, err
 		}
+		if p.LiveSets, err = s.store.tapeLiveSets(ctx, t.ID); err != nil {
+			return nil, err
+		}
+		p.Prune = true
 		return p, nil
 	case api.RunTapeLabel:
 		var barcode, pool string
-		force := false
 		if len(run.Paths) > 0 {
 			barcode = run.Paths[0]
 		}
 		if len(run.Paths) > 1 {
 			pool = run.Paths[1]
 		}
-		if len(run.Paths) > 2 {
-			force = run.Paths[2] == "force"
-		}
 		p := newTapeRunParams(t, pool)
-		p.Barcode, p.Force = barcode, force
+		p.Barcode = barcode
+		// Overwriting is decided now, not when the run was queued: the tape
+		// must still be recyclable, and the agent overwrites only the tape
+		// whose label is the one recycled (review H3).
+		if p.Force, p.ExpectUUID, err = s.store.tapeLabelForce(ctx, t.ID, barcode); err != nil {
+			return nil, err
+		}
 		return p, nil
 	case api.RunTapeInventory:
-		return newTapeRunParams(t, ""), nil
+		p := newTapeRunParams(t, "")
+		if p.LiveSets, err = s.store.tapeLiveSets(ctx, t.ID); err != nil {
+			return nil, err
+		}
+		p.Prune = true
+		return p, nil
 	}
 	// A restore: the set that holds the snapshot.
 	set, pool := s.store.tapeSetOfSnapshot(ctx, t.ID, run.SnapshotID)
@@ -452,6 +492,31 @@ func (s *Server) tapeParams(ctx context.Context, run Run) (*tapeRunParams, error
 	p := newTapeRunParams(t, pool)
 	p.SetID = set
 	return p, nil
+}
+
+// tapeLiveSets are the sets of target the console keeps (not recycled):
+// the agent keeps their mirrors (review L1).
+func (s *Store) tapeLiveSets(ctx context.Context, targetID int64) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT id FROM tape_sets WHERE target_id=$1 AND state<>'expired' ORDER BY started_at`, targetID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// tapeLabelForce tells whether a labeling of the tape with barcode may
+// overwrite it: only while it is marked recyclable. uuid is the label it
+// had then ("": it had no BackupZit label).
+func (s *Store) tapeLabelForce(ctx context.Context, targetID int64, barcode string) (bool, string, error) {
+	if barcode == "" {
+		return false, "", nil
+	}
+	var uuid string
+	err := s.db.QueryRow(ctx, `SELECT uuid FROM tape_media WHERE target_id=$1 AND barcode=$2 AND state='recyclable'`, targetID, barcode).Scan(&uuid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, "", nil
+	}
+	return err == nil, uuid, err
 }
 
 // tapeSetToContinue is the open set of the copy job that takes the next
@@ -474,8 +539,12 @@ func (s *Store) tapeSetToContinue(ctx context.Context, targetID, jobID int64, fu
 	return id, nil
 }
 
-// tapeRecyclable lists the tapes of the pool the agent may overwrite: their
-// UUIDs and barcodes.
+// tapeRecyclable lists the tapes of the pool the agent may overwrite (see
+// api.Run.TapeRecyclable): a labelled tape by the UUID of the label it had
+// when it was recycled ("uuid:"), a tape without a label of this console
+// by its barcode ("barcode:"). A barcode alone never lets the agent
+// overwrite a tape that carries a BackupZit label: that label may be newer
+// than the console knows (review H2).
 func (s *Store) tapeRecyclable(ctx context.Context, targetID int64, pool string) ([]string, error) {
 	rows, err := s.db.Query(ctx, `SELECT uuid, barcode FROM tape_media WHERE target_id=$1 AND state='recyclable' AND (pool=$2 OR pool='') ORDER BY id`, targetID, pool)
 	if err != nil {
@@ -488,10 +557,12 @@ func (s *Store) tapeRecyclable(ctx context.Context, targetID int64, pool string)
 		if err := rows.Scan(&u, &b); err != nil {
 			return nil, err
 		}
-		for _, v := range []string{u, b} {
-			if v != "" && !slices.Contains(out, v) {
-				out = append(out, v)
-			}
+		v := "uuid:" + u
+		if u == "" {
+			v = "barcode:" + b
+		}
+		if v != "barcode:" && !slices.Contains(out, v) {
+			out = append(out, v)
 		}
 	}
 	return out, rows.Err()
@@ -553,6 +624,11 @@ func (s *Store) recordTapeResult(ctx context.Context, runID int64, res api.RunRe
 	if _, err := s.db.Exec(ctx, `DELETE FROM tape_waits WHERE run_id=$1`, runID); err != nil {
 		slog.Error("end the wait for a tape", "run", runID, "err", err)
 	}
+	defer func() {
+		if err := s.expireEmptyTapeSets(ctx, t); err != nil {
+			slog.Error("tape set retention", "target", t.ID, "err", err)
+		}
+	}()
 	if res.Status == api.StatusFailed || len(res.Details) == 0 {
 		return
 	}
@@ -590,24 +666,40 @@ func (s *Store) recordTapeResult(ctx context.Context, runID int64, res api.RunRe
 			m.Pool = run.Paths[1]
 		}
 		m.SetID, m.Seq = "", 0
-		if err := s.upsertTapeMedia(ctx, s.db, t.ID, m, TapeBlank, true); err != nil {
+		if _, err := s.upsertTapeMedia(ctx, s.db, t.ID, m, TapeBlank, true); err != nil {
 			slog.Error("record the labeled tape", "run", runID, "err", err)
 		}
 	}
 }
 
-// dbExec is what upsertTapeMedia needs of a pool or a transaction.
-type dbExec interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+// txBeginner is a pool or a transaction: upsertTapeMedia works in a
+// transaction (a savepoint) of its own.
+type txBeginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // upsertTapeMedia adds or updates a tape of target, found by its UUID or
-// barcode. state "" keeps the stored state (new tapes: blank); force sets
-// the state even when the tape was marked recyclable or damaged.
-func (s *Store) upsertTapeMedia(ctx context.Context, db dbExec, targetID int64, m api.TapeMedia, state string, force bool) error {
+// barcode, and returns its row (0: a tape that cannot be told apart).
+// state "" keeps the stored state (new tapes: blank); force sets the state
+// even when the tape was marked recyclable or damaged. It runs in a
+// savepoint of db: a failure leaves the caller's transaction usable.
+func (s *Store) upsertTapeMedia(ctx context.Context, db txBeginner, targetID int64, m api.TapeMedia, state string, force bool) (int64, error) {
 	if m.UUID == "" && m.Barcode == "" {
-		return nil // a tape without a label or barcode cannot be told apart
+		return 0, nil // a tape without a label or barcode cannot be told apart
 	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	id, err := upsertTapeMediaTx(ctx, tx, targetID, m, state, force)
+	if err != nil {
+		return 0, err
+	}
+	return id, tx.Commit(ctx)
+}
+
+func upsertTapeMediaTx(ctx context.Context, db pgx.Tx, targetID int64, m api.TapeMedia, state string, force bool) (int64, error) {
 	loc, slot := "", 0
 	switch {
 	case m.InDrive:
@@ -615,32 +707,59 @@ func (s *Store) upsertTapeMedia(ctx context.Context, db dbExec, targetID int64, 
 	case m.Slot > 0:
 		loc, slot = TapeInSlot, m.Slot
 	}
-	var id int64
-	err := db.QueryRow(ctx, `SELECT id FROM tape_media WHERE target_id=$1 AND ((uuid<>'' AND uuid=$2) OR (barcode<>'' AND barcode=$3))
-		ORDER BY (uuid<>'' AND uuid=$2) DESC LIMIT 1`, targetID, m.UUID, m.Barcode).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
+	// The rows of the label (uuid) and of the cartridge (barcode) may be two
+	// (a tape labelled on a standalone drive, then found in the library; a
+	// cartridge relabelled): they are merged, as both unique indexes would
+	// refuse the update and lose the whole session record (review M4).
+	var byUUID, byBarcode int64
+	if m.UUID != "" {
+		if err := db.QueryRow(ctx, `SELECT id FROM tape_media WHERE target_id=$1 AND uuid=$2`, targetID, m.UUID).Scan(&byUUID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return 0, err
+		}
+	}
+	if m.Barcode != "" {
+		if err := db.QueryRow(ctx, `SELECT id FROM tape_media WHERE target_id=$1 AND barcode=$2`, targetID, m.Barcode).Scan(&byBarcode); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return 0, err
+		}
+	}
+	id := byUUID
+	if id == 0 {
+		id = byBarcode
+	}
+	if byUUID != 0 && byBarcode != 0 && byUUID != byBarcode {
+		// The barcode is on the cartridge with this label now. Its other row
+		// without a label of its own is this tape: removed; one with another
+		// label is that older label, gone from the cartridge: it keeps its
+		// history without the barcode.
+		if _, err := db.Exec(ctx, `DELETE FROM tape_media WHERE id=$1 AND uuid=''`, byBarcode); err != nil {
+			return 0, err
+		}
+		if _, err := db.Exec(ctx, `UPDATE tape_media SET barcode='', location=CASE WHEN location IN ('slot','drive') THEN 'offline' ELSE location END, slot=0, updated_at=now() WHERE id=$1`, byBarcode); err != nil {
+			return 0, err
+		}
+	}
+	if id == 0 {
 		if state == "" {
 			state = TapeBlank
 		}
-		return db.QueryRow(ctx, `INSERT INTO tape_media(target_id, barcode, uuid, pool, set_id, seq, state, location, slot, bytes_written, last_seen)
+		err := db.QueryRow(ctx, `INSERT INTO tape_media(target_id, barcode, uuid, pool, set_id, seq, state, location, slot, bytes_written, last_seen)
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()) RETURNING id`,
 			targetID, m.Barcode, m.UUID, m.Pool, m.SetID, m.Seq, state, loc, slot, m.BytesWritten).Scan(&id)
+		return id, err
 	}
-	if err != nil {
-		return err
-	}
-	return db.QueryRow(ctx, `UPDATE tape_media SET
+	err := db.QueryRow(ctx, `UPDATE tape_media SET
 		barcode=CASE WHEN $2<>'' THEN $2 ELSE barcode END,
 		uuid=CASE WHEN $3<>'' THEN $3 ELSE uuid END,
 		pool=CASE WHEN $4<>'' THEN $4 ELSE pool END,
-		set_id=CASE WHEN $5<>'' OR $11 THEN $5 ELSE set_id END,
-		seq=CASE WHEN $5<>'' OR $11 THEN $6 ELSE seq END,
+		set_id=CASE WHEN $5<>'' OR $11 OR ($7 IN ('blank','foreign') AND state NOT IN ('recyclable','damaged')) THEN $5 ELSE set_id END,
+		seq=CASE WHEN $5<>'' OR $11 OR ($7 IN ('blank','foreign') AND state NOT IN ('recyclable','damaged')) THEN $6 ELSE seq END,
 		state=CASE WHEN $7='' THEN state WHEN $11 OR state NOT IN ('recyclable','damaged') THEN $7 ELSE state END,
 		location=CASE WHEN $8<>'' THEN $8 ELSE location END,
 		slot=CASE WHEN $8<>'' THEN $9 ELSE slot END,
 		bytes_written=GREATEST(bytes_written, $10),
 		last_seen=now(), updated_at=now()
 		WHERE id=$1 RETURNING id`, id, m.Barcode, m.UUID, m.Pool, m.SetID, m.Seq, state, loc, slot, m.BytesWritten, force).Scan(&id)
+	return id, err
 }
 
 // recordTapeSession stores a copy run's session: its set (new sets close
@@ -712,8 +831,10 @@ func (s *Store) recordTapeSession(ctx context.Context, t Target, run Run, jobID 
 		if m.Full {
 			state = TapeFull
 		}
-		if err := s.upsertTapeMedia(ctx, tx, t.ID, m, state, true); err != nil {
-			return err
+		// A tape the catalog cannot take is logged; the session (the restore
+		// point) is recorded all the same (review M4).
+		if _, err := s.upsertTapeMedia(ctx, tx, t.ID, m, state, true); err != nil {
+			slog.Error("record a tape of the session", "run", run.ID, "set", x.SetID, "barcode", m.Barcode, "uuid", m.UUID, "err", err)
 		}
 	}
 	return tx.Commit(ctx)
@@ -737,22 +858,30 @@ func (s *Store) recordTapeInventory(ctx context.Context, t Target, inv api.TapeI
 			slog.Warn("tape in the inventory skipped", "target", t.ID, "err", err)
 			continue
 		}
+		// Only what the agent read changes a tape's state: a tape in a slot
+		// it never read, or whose label it could not read, keeps its state;
+		// a tape of a set becomes blank only when it was read blank or
+		// labelled again without a set (review M2).
 		state := ""
 		switch {
 		case m.Foreign:
 			state = TapeForeign
+		case m.Blank:
+			state = TapeBlank
 		case !m.Labeled:
+		case m.SetID == "":
 			state = TapeBlank
 		case m.SetID != "" && m.Full:
 			state = TapeFull
 		case m.SetID != "":
 			state = TapeInSet
 		}
-		if err := s.upsertTapeMedia(ctx, tx, t.ID, m, state, false); err != nil {
-			return err
+		id, err := s.upsertTapeMedia(ctx, tx, t.ID, m, state, false)
+		if err != nil {
+			slog.Warn("tape in the inventory not recorded", "target", t.ID, "barcode", m.Barcode, "err", err)
+			continue
 		}
-		var id int64
-		if tx.QueryRow(ctx, `SELECT id FROM tape_media WHERE target_id=$1 AND ((uuid<>'' AND uuid=$2) OR (barcode<>'' AND barcode=$3)) LIMIT 1`, t.ID, m.UUID, m.Barcode).Scan(&id) == nil {
+		if id != 0 {
 			seen = append(seen, id)
 		}
 	}
@@ -811,6 +940,30 @@ func (s *Store) expireEmptyTapeSets(ctx context.Context, t Target) error {
 		}
 	}
 	return nil
+}
+
+// expireAllEmptyTapeSets runs expireEmptyTapeSets for every tape target
+// (the scheduler: restore points also expire outside tape runs).
+func (s *Store) expireAllEmptyTapeSets(ctx context.Context) {
+	rows, err := s.db.Query(ctx, `SELECT id FROM storage_targets WHERE kind='tape'`)
+	if err != nil {
+		slog.Error("tape set retention", "err", err)
+		return
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		slog.Error("tape set retention", "err", err)
+		return
+	}
+	for _, id := range ids {
+		t, err := s.GetTarget(ctx, id)
+		if err != nil {
+			continue
+		}
+		if err := s.expireEmptyTapeSets(ctx, t); err != nil {
+			slog.Error("tape set retention", "target", id, "err", err)
+		}
+	}
 }
 
 // expireTapeSet ends a set: its restore points expire and its tapes may be
@@ -1179,13 +1332,22 @@ func checkTapeWait(id int64, w api.TapeWait) error {
 }
 
 // setTapeWait records that run waits for a tape (a new wait replaces the
-// previous one of the run, answered or not).
-func (s *Store) setTapeWait(ctx context.Context, runID int64, w api.TapeWait) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO tape_waits(run_id, pool, want_uuid, want_barcode, want_seq, reason) VALUES($1,$2,$3,$4,$5,$6)
+// previous one of the run, answered or not) and tells whether it is a new
+// wait. The same wait reported again while nobody answered it stays as it
+// is: the alert channels are told once (review L3).
+func (s *Store) setTapeWait(ctx context.Context, runID int64, w api.TapeWait) (bool, error) {
+	var isNew bool
+	err := s.db.QueryRow(ctx, `INSERT INTO tape_waits(run_id, pool, want_uuid, want_barcode, want_seq, reason) VALUES($1,$2,$3,$4,$5,$6)
 		ON CONFLICT (run_id) DO UPDATE SET pool=EXCLUDED.pool, want_uuid=EXCLUDED.want_uuid, want_barcode=EXCLUDED.want_barcode,
-			want_seq=EXCLUDED.want_seq, reason=EXCLUDED.reason, since=now(), answer='', answered_by='', notified=false`,
-		runID, w.Pool, w.WantUUID, w.WantBarcode, w.WantSeq, w.Reason)
-	return err
+			want_seq=EXCLUDED.want_seq, reason=EXCLUDED.reason, since=now(), answer='', answered_by='', notified=false
+		WHERE NOT (tape_waits.answer='' AND tape_waits.pool=EXCLUDED.pool AND tape_waits.want_uuid=EXCLUDED.want_uuid
+			AND tape_waits.want_barcode=EXCLUDED.want_barcode AND tape_waits.want_seq=EXCLUDED.want_seq AND tape_waits.reason=EXCLUDED.reason)
+		RETURNING true`,
+		runID, w.Pool, w.WantUUID, w.WantBarcode, w.WantSeq, w.Reason).Scan(&isNew)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil // the same wait, unanswered
+	}
+	return isNew, err
 }
 
 // tapeWaitAnswer is what the agent polling a wait gets.
@@ -1348,6 +1510,9 @@ type tapeRecyclePayload struct {
 	Target int64  `json:"target"`
 	Media  int64  `json:"media"`
 	Name   string `json:"name"`
+	// SetID is the set the tape was in when the request was made: an
+	// approval does not recycle another set (review L2).
+	SetID string `json:"set_id"`
 }
 
 // tapeKeepPayload is a tape.keep_sets request: fewer sets kept.

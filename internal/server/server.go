@@ -54,6 +54,8 @@ type Server struct {
 	// consoleBackupMu: one console backup at a time (the daily one and
 	// Backup now share the staging folder, S13).
 	consoleBackupMu sync.Mutex
+	// tapeWaitPosts caps the tape-wait reports of each run (LTO review L3).
+	tapeWaitPosts tapeWaitLimiter
 	// ldapTokens caches the directory checks of API tokens (B8).
 	ldapTokens ldapTokenCache
 	seen       seenURL // the address users open the console with (ConsoleURL)

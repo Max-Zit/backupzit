@@ -385,10 +385,17 @@ func TestLibraryChangerBlankAndTape(t *testing.T) {
 		t.Fatalf("after wait: %q %v %d", bc, err, waited)
 	}
 	// A recyclable tape of the set may be used again.
-	lib.Recyclable = []string{"BZ0001L7"}
+	lib.Recyclable = []string{"BZ0001L7"} // a labelled tape: never by its barcode alone (review H2)
 	ch.Slots[3] = nil
 	_ = d.Unload()
 	_, _ = ch.take(fakeDriveBase)
+	if bc, err := lib.LoadBlank(ctx); err == nil {
+		t.Fatalf("a labelled tape recycled by its barcode: %q", bc)
+	}
+	lib.Recyclable = []string{"uuid:" + lb.UUID}
+	if err := lib.UnloadDrive(); err != nil {
+		t.Fatal(err)
+	}
 	bc, err = lib.LoadBlank(ctx)
 	if err != nil || bc != "BZ0001L7" {
 		t.Fatalf("recyclable: %q %v", bc, err)

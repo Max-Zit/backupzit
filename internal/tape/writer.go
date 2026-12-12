@@ -42,6 +42,10 @@ type WriterConfig struct {
 	// NextTape is called when a tape is full (spanning); nil: a full tape
 	// fails the session.
 	NextTape NextTapeFunc
+	// NextFile is, when appending, the tape file the set's state says the
+	// next session gets (TapeInfo.NextFile; 0: not known). A tape whose data
+	// ends before it is refused.
+	NextFile int
 }
 
 // Writer writes one session of a tape set.
@@ -119,6 +123,9 @@ func AppendWriter(ctx context.Context, cfg WriterConfig, d Drive, l *Label) (*Wr
 	if err != nil {
 		return nil, err
 	}
+	if cfg.NextFile > 0 && file < cfg.NextFile {
+		return nil, fmt.Errorf("tape %d of the set ends at tape file %d, before the end of its earlier sessions (file %d): nothing appended (the tape was overwritten or is another copy)", l.Seq, file, cfg.NextFile)
+	}
 	w := &Writer{cfg: cfg, d: d, buf: make([]byte, cfg.BlockSize), file: file}
 	w.cur = TapeInfo{Seq: l.Seq, UUID: l.UUID, Barcode: l.Barcode}
 	if err := w.sessionHeader(ctx, nil); err != nil {
@@ -128,12 +135,22 @@ func AppendWriter(ctx context.Context, cfg WriterConfig, d Drive, l *Label) (*Wr
 }
 
 // endOfData goes to the end of the recorded data and returns the number
-// of the tape file that starts there.
+// of the tape file that starts there. A last file without its filemark
+// (the agent stopped in the middle of a session) is ended first, so the
+// next session starts in a file of its own at block 0 (review M3).
 func endOfData(d Drive) (int, error) {
 	if err := d.SeekEOD(); err != nil {
 		return 0, fmt.Errorf("go to the end of the data: %w", err)
 	}
-	if st, err := d.Status(); err == nil && st.File >= 0 && st.Block == 0 {
+	if st, err := d.Status(); err == nil && st.File >= 0 && st.Block >= 0 {
+		if st.Block != 0 {
+			if err := endOpenFile(d); err != nil {
+				return 0, err
+			}
+			if st, err = d.Status(); err != nil || st.Block != 0 || st.File < 0 {
+				return 0, errors.New("tape: the unfinished tape file could not be ended")
+			}
+		}
 		if st.File < 1 || st.File > maxFile {
 			return 0, fmt.Errorf("tape: end of data at file %d, not after a label", st.File)
 		}
@@ -160,10 +177,36 @@ func endOfData(d Drive) (int, error) {
 	if n < 1 {
 		return 0, errors.New("tape: no label file on the tape")
 	}
+	// Blocks after the last filemark: an unfinished file.
+	open := false
+	if err := d.Rewind(); err != nil {
+		return 0, err
+	}
+	if err := d.SpaceFiles(n); err != nil {
+		return 0, fmt.Errorf("count the tape files: %w", err)
+	}
+	if got, err := d.ReadBlock(make([]byte, MaxBlockSize)); (err == nil && got > 0) || errors.Is(err, ErrBlockTooLarge) {
+		open = true
+	}
 	if err := d.SeekEOD(); err != nil {
 		return 0, err
 	}
+	if open {
+		if err := endOpenFile(d); err != nil {
+			return 0, err
+		}
+		n++
+	}
 	return n, nil
+}
+
+// endOpenFile writes the filemark a crashed session did not write (the
+// drive is at the end of the data).
+func endOpenFile(d Drive) error {
+	if err := d.WriteFilemarks(1); err != nil && !errors.Is(err, ErrEarlyWarning) {
+		return fmt.Errorf("end the unfinished tape file: %w", err)
+	}
+	return nil
 }
 
 // startTape labels the loaded tape and leaves it after the label file.

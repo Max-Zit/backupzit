@@ -114,6 +114,8 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
 	if err := s.store.pruneAgentLogs(ctx); err != nil {
 		s.log.Error("prune agent logs", "err", err)
 	}
+	// Tape sets whose restore points all expired are recycled.
+	s.store.expireAllEmptyTapeSets(ctx)
 	if ids, err := s.store.expireWindowRuns(ctx, now); err != nil {
 		s.log.Error("expire runs outside their backup window", "err", err)
 	} else if len(ids) > 0 {

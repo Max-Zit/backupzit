@@ -25,6 +25,8 @@ type SessionOptions struct {
 	ConsoleID string
 	RunID     int64
 	Library   *Library
+	// Drive is the drive device of the target (SetState.Drive).
+	Drive string
 	// Media is what the agent remembers of tapes (saved by the caller).
 	Media *MediaState
 }
@@ -85,9 +87,12 @@ func StartSession(ctx context.Context, o SessionOptions) (*Session, error) {
 	}
 	if s.State == nil {
 		s.New = true
-		s.State = &SetState{SetID: NewUUID(), Pool: o.Pool, BlockSize: o.BlockSize, Created: time.Now().UTC()}
+		s.State = &SetState{SetID: NewUUID(), Pool: o.Pool, BlockSize: o.BlockSize, Created: time.Now().UTC(), Drive: o.Drive}
 	}
 	st := s.State
+	if st.Drive == "" {
+		st.Drive = o.Drive // sets written before the drive was kept
+	}
 	s.Number = st.Sessions + 1
 	s.key = LabelKey(o.Password, st.SetID)
 	dir, err := setDir(o.Root, st.SetID)
@@ -99,12 +104,11 @@ func StartSession(ctx context.Context, o SessionOptions) (*Session, error) {
 		return nil, err
 	}
 	lib := o.Library
+	// The set's own tapes are never blank ones for it, even when an older
+	// label of theirs is listed as recyclable (review H2).
+	lib.SetID = st.SetID
 	cfg := WriterConfig{BlockSize: o.BlockSize, Pool: st.Pool, SetID: st.SetID, ConsoleID: o.ConsoleID, Key: s.key,
-		Session: s.Number, RunID: o.RunID, Full: s.New,
-		NextTape: func(ctx context.Context, seq int) (Drive, string, error) {
-			bc, err := lib.LoadBlank(ctx)
-			return lib.Drive, bc, err
-		}}
+		Session: s.Number, RunID: o.RunID, Full: s.New, NextTape: lib.NextTape}
 	var w *Writer
 	if n := len(st.Tapes); n > 0 && !st.Tapes[n-1].Full {
 		last := st.Tapes[n-1]
@@ -112,6 +116,7 @@ func StartSession(ctx context.Context, o SessionOptions) (*Session, error) {
 		if err != nil {
 			return nil, err
 		}
+		cfg.NextFile = last.NextFile
 		w, err = AppendWriter(ctx, cfg, lib.Drive, lb)
 		if err != nil {
 			return nil, err

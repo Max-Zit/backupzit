@@ -53,6 +53,9 @@ type SetState struct {
 	Created   time.Time  `json:"created"`
 	Sessions  int        `json:"sessions"`
 	Tapes     []TapeInfo `json:"tapes"`
+	// Drive is the drive device of the storage target that writes the set
+	// (PruneMirrors removes only mirrors of its own target).
+	Drive string `json:"drive,omitempty"`
 }
 
 func setDir(root, setID string) (string, error) {
@@ -79,7 +82,7 @@ func (s *SetState) validate() error {
 
 // readSmall reads a file of at most limit bytes.
 func readSmall(path string, limit int64) ([]byte, error) {
-	f, err := os.Open(path) // #nosec G304 -- below the agent's tape folder, names checked
+	f, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0) // #nosec G304 -- below the agent's tape folder, names checked; no links followed
 	if err != nil {
 		return nil, err
 	}
@@ -690,7 +693,7 @@ func stagePart(ctx context.Context, r *Reader, e CatalogEntry, dir string) error
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600) // #nosec G304 -- a checked object name below the staging folder
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|noFollow, 0o600) // #nosec G304 -- a checked object name below the staging folder; no links followed
 	if err != nil {
 		return err
 	}
@@ -709,7 +712,7 @@ func stagePart(ctx context.Context, r *Reader, e CatalogEntry, dir string) error
 }
 
 func checkStaged(path string, e CatalogEntry) error {
-	f, err := os.Open(path) // #nosec G304 -- a checked object name below the staging folder
+	f, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0) // #nosec G304 -- a checked object name below the staging folder; no links followed
 	if err != nil {
 		return err
 	}

@@ -39,6 +39,36 @@ func tapeRoot(rs api.Repository) string {
 	return tape.DefaultMirrorDir
 }
 
+// tapeRootChecked is tapeRoot, refused when users other than root could
+// redirect what the agent writes there (review L4).
+func tapeRootChecked(rs api.Repository) (string, error) {
+	root := tapeRoot(rs)
+	if err := tape.CheckMirrorRoot(root); err != nil {
+		return "", err
+	}
+	return root, nil
+}
+
+// pruneTapeFolder removes what the tape folder keeps for nothing (review
+// L1): staging folders of restores left behind for over a day, and, when
+// the console lists the sets it keeps, the mirrors of this target's sets it
+// recycled.
+func (a *Agent) pruneTapeFolder(run api.Run, rs api.Repository, root string) {
+	for _, p := range tape.PruneStaging(root, 24*time.Hour, time.Now()) {
+		a.log.Info("tape: removed an old restore staging folder", "run", run.ID, "path", p)
+	}
+	if !run.TapePruneMirrors {
+		return
+	}
+	removed, err := tape.PruneMirrors(root, rs.TapeDrive, run.TapeLiveSets)
+	for _, id := range removed {
+		a.log.Info("tape: removed the mirror of a recycled tape set", "run", run.ID, "set", id)
+	}
+	if err != nil {
+		a.log.Warn("tape: remove mirrors of recycled tape sets", "run", run.ID, "err", err)
+	}
+}
+
 // openTapeDevices opens the drive (and the changer) of a tape target;
 // tests replace it with fakes.
 var openTapeDevices = func(rs api.Repository) (tape.Drive, tape.Changer, error) {
@@ -211,7 +241,11 @@ func withDetail(details json.RawMessage, key string, v any) json.RawMessage {
 // set run.TapeSetID (an incremental session) or a new one (a full).
 func (a *Agent) copyToTape(ctx context.Context, run api.Run) api.RunResult {
 	rs := run.Repository
-	root := tapeRoot(rs)
+	root, err := tapeRootChecked(rs)
+	if err != nil {
+		return failed(err)
+	}
+	a.pruneTapeFolder(run, rs, root)
 	// The tape is made ready first (a user may have to insert one), then
 	// the source is opened and locked.
 	media := tape.LoadMediaState(root)
@@ -226,7 +260,7 @@ func (a *Agent) copyToTape(ctx context.Context, run api.Run) api.RunResult {
 	}
 	defer closeDevices()
 	sess, err := tape.StartSession(ctx, tape.SessionOptions{Root: root, SetID: run.TapeSetID, FullEvery: run.TapeFullEvery,
-		Pool: rs.TapePool, BlockSize: rs.TapeBlockSize, Password: rs.Password, RunID: run.ID, Library: lib, Media: media})
+		Pool: rs.TapePool, BlockSize: rs.TapeBlockSize, Password: rs.Password, RunID: run.ID, Library: lib, Media: media, Drive: rs.TapeDrive})
 	if err != nil {
 		return failed(fmt.Errorf("tape: %w", err))
 	}
@@ -326,7 +360,11 @@ func short(id string) string {
 // then the restore reads the mirror and the staged packs.
 func (a *Agent) restoreFromTape(ctx context.Context, run api.Run) api.RunResult {
 	rs := run.Repository
-	root := tapeRoot(rs)
+	root, err := tapeRootChecked(rs)
+	if err != nil {
+		return failed(err)
+	}
+	a.pruneTapeFolder(run, rs, root)
 	if run.TapeSetID == "" {
 		return failed(errors.New("restore from tape without a tape set"))
 	}
@@ -518,7 +556,11 @@ func selectedBlobs(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, i
 // tapeInventory lists the tapes of the target's library (or drive).
 func (a *Agent) tapeInventory(ctx context.Context, run api.Run) api.RunResult {
 	rs := run.Repository
-	root := tapeRoot(rs)
+	root, err := tapeRootChecked(rs)
+	if err != nil {
+		return failed(err)
+	}
+	a.pruneTapeFolder(run, rs, root)
 	media := tape.LoadMediaState(root)
 	defer func() { _ = media.Save(root) }()
 	inv := api.TapeInventory{Media: []api.TapeMedia{}}
@@ -540,7 +582,7 @@ func (a *Agent) tapeInventory(ctx context.Context, run api.Run) api.RunResult {
 	inv.Changer, inv.Slots, inv.DriveLoaded = lib.Changer != nil, slots, loaded
 	states := map[string]*tape.SetState{}
 	for _, m := range found {
-		tm := api.TapeMedia{Barcode: m.Barcode, Slot: m.Slot, InDrive: m.InDrive, Foreign: m.Foreign}
+		tm := api.TapeMedia{Barcode: m.Barcode, Slot: m.Slot, InDrive: m.InDrive, Foreign: m.Foreign, Blank: m.Blank && m.Label == nil}
 		if l := m.Label; l != nil {
 			tm.Labeled, tm.UUID, tm.Pool, tm.SetID, tm.Seq = true, l.UUID, l.Pool, l.SetID, l.Seq
 			if l.SetID != "" {
@@ -567,7 +609,10 @@ func (a *Agent) tapeInventory(ctx context.Context, run api.Run) api.RunResult {
 // tapeLabel labels a blank tape for a pool (no set yet).
 func (a *Agent) tapeLabel(ctx context.Context, run api.Run) api.RunResult {
 	rs := run.Repository
-	root := tapeRoot(rs)
+	root, err := tapeRootChecked(rs)
+	if err != nil {
+		return failed(err)
+	}
 	pool := run.TapePool
 	if pool == "" {
 		pool = rs.TapePool
@@ -591,6 +636,11 @@ func (a *Agent) tapeLabel(ctx context.Context, run api.Run) api.RunResult {
 	if st, err := lib.Drive.Status(); err != nil || !st.Online {
 		return failed(errors.New("no tape in the drive: insert the tape to label"))
 	}
+	if run.TapeForce {
+		if err := checkTapeToOverwrite(lib, run); err != nil {
+			return failed(err)
+		}
+	}
 	l, err := tape.LabelBlank(lib.Drive, pool, barcode, rs.TapeBlockSize, run.TapeForce)
 	if err != nil {
 		return failed(err)
@@ -601,6 +651,34 @@ func (a *Agent) tapeLabel(ctx context.Context, run api.Run) api.RunResult {
 	tm := api.TapeMedia{Barcode: barcode, UUID: l.UUID, Pool: pool, InDrive: true, Labeled: true}
 	return api.RunResult{Status: api.StatusSuccess, Message: fmt.Sprintf("Tape %s labelled for pool %s", firstNonEmpty(barcode, short(l.UUID)), pool),
 		Details: withDetail(nil, "tape_label", tm)}
+}
+
+// checkTapeToOverwrite makes sure the loaded tape is the one the console
+// let a labeling overwrite (review H3): the tape whose label has the
+// expected UUID, or, without one, the tape a changer loaded by its barcode
+// when it carries no BackupZit label. A standalone drive holds whatever
+// someone inserted: without a label to compare, nothing is overwritten.
+func checkTapeToOverwrite(lib *tape.Library, run api.Run) error {
+	lb, _, err := tape.ReadLabel(lib.Drive)
+	name := firstNonEmpty(run.TapeBarcode, short(run.TapeExpectUUID))
+	switch {
+	case run.TapeExpectUUID != "":
+		if lb == nil || lb.UUID != run.TapeExpectUUID {
+			return fmt.Errorf("the tape in the drive is not the recyclable tape %s (its label is another one): not overwritten", name)
+		}
+		return nil
+	case lib.Changer == nil:
+		return fmt.Errorf("the tape in the drive cannot be told to be the recyclable tape %s (it has no BackupZit label to compare): not overwritten; erase it with the tape tools of the system, then label it", name)
+	case run.TapeBarcode == "":
+		return errors.New("no barcode of the tape to overwrite: not overwritten")
+	case lb != nil:
+		return fmt.Errorf("the tape %s carries a BackupZit label the console does not know as recyclable: not overwritten (run an inventory)", name)
+	case errors.Is(err, tape.ErrNotLabel), errors.Is(err, tape.ErrBlank):
+		return nil
+	case err != nil:
+		return fmt.Errorf("tape %s: %w", name, err)
+	}
+	return nil
 }
 
 func firstNonEmpty(s ...string) string {

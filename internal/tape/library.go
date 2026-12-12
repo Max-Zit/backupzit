@@ -43,7 +43,17 @@ type Library struct {
 	Changer    Changer
 	DriveIndex int
 	Pool       string
-	// Recyclable are tape UUIDs and barcodes that may be overwritten.
+	// SetID is the set being written (a copy session): its own tapes are
+	// never taken as blank ones, whatever else says they may be
+	// overwritten.
+	SetID string
+	// Recyclable are the tapes that may be overwritten (api.Run
+	// TapeRecyclable): "uuid:<label UUID>", "set:<set ID>" (the tapes whose
+	// label names that set) and "barcode:<barcode>" (a tape without a
+	// BackupZit label). A plain entry, from older consoles, is a label
+	// UUID or the barcode of a tape without a label. A tape that carries a
+	// BackupZit label is never matched by its barcode alone: the label it
+	// has now must be the one the console let go.
 	Recyclable []string
 	// Wait asks for a tape and returns once an operator says it is there
 	// (nil error), or with the reason it will not be.
@@ -64,14 +74,48 @@ func (l *Library) logf(msg string, args ...any) {
 	}
 }
 
-func (l *Library) recyclable(uuid, barcode string) bool {
+// recyclableLabel tells whether a tape whose label has uuid and setID may
+// be overwritten.
+func (l *Library) recyclableLabel(uuid, setID string) bool {
+	if uuid == "" && setID == "" {
+		return false
+	}
 	for _, r := range l.Recyclable {
-		if r != "" && (r == uuid || r == barcode) {
+		kind, v, ok := strings.Cut(r, ":")
+		if !ok {
+			kind, v = "uuid", r
+		}
+		switch {
+		case v == "":
+		case kind == "uuid" && v == uuid:
+			return true
+		case kind == "set" && v == setID:
 			return true
 		}
 	}
 	return false
 }
+
+// recyclableUnlabeled tells whether the tape with barcode, which has no
+// BackupZit label (data of another program), may be overwritten.
+func (l *Library) recyclableUnlabeled(barcode string) bool {
+	if barcode == "" {
+		return false
+	}
+	for _, r := range l.Recyclable {
+		kind, v, ok := strings.Cut(r, ":")
+		if !ok {
+			kind, v = "barcode", r
+		}
+		if kind == "barcode" && v == barcode {
+			return true
+		}
+	}
+	return false
+}
+
+// ownSet tells whether a label of setID belongs to the set being written.
+func (l *Library) ownSet(setID string) bool { return l.SetID != "" && setID == l.SetID }
 
 func (l *Library) remember(barcode string, lb *Label, err error) {
 	if barcode == "" || l.Known == nil {
@@ -95,7 +139,10 @@ func (l *Library) usableBlank(barcode string, lb *Label, err error) bool {
 	case errors.Is(err, ErrBlank):
 		return true
 	case lb != nil:
-		if l.recyclable(lb.UUID, barcode) || (lb.Barcode != "" && l.recyclable(lb.UUID, lb.Barcode)) {
+		if l.ownSet(lb.SetID) {
+			return false // a tape this set wrote (review H2)
+		}
+		if l.recyclableLabel(lb.UUID, lb.SetID) {
 			return true
 		}
 		if lb.SetID != "" && l.Abandoned[lb.SetID] {
@@ -103,7 +150,7 @@ func (l *Library) usableBlank(barcode string, lb *Label, err error) bool {
 		}
 		return lb.SetID == "" && (lb.Pool == "" || lb.Pool == l.Pool)
 	case errors.Is(err, ErrNotLabel):
-		return barcode != "" && l.recyclable("", barcode)
+		return l.recyclableUnlabeled(barcode)
 	}
 	return false
 }
@@ -244,8 +291,45 @@ func (l *Library) LoadBarcode(ctx context.Context, barcode string) error {
 func isCleaning(barcode string) bool { return strings.HasPrefix(strings.ToUpper(barcode), "CLN") }
 
 // LoadBlank makes a tape ready that may be written as a new tape of a set
-// and returns its barcode ("" when not known).
+// and returns its barcode ("" when not known). The tape is remembered as
+// one of the set being written (SetID): it is labelled for it next.
 func (l *Library) LoadBlank(ctx context.Context) (string, error) {
+	bc, err := l.loadBlank(ctx)
+	if err == nil && bc != "" && l.Known != nil && l.SetID != "" {
+		l.Known[bc] = KnownTape{SetID: l.SetID, Pool: l.Pool}
+	}
+	return bc, err
+}
+
+// NextTape makes the next tape of a set ready while writing (spanning,
+// a NextTapeFunc): the full tape is unloaded first (with a changer put back
+// in its slot), so it is never looked at as a blank one, then a blank or
+// recyclable one is loaded.
+func (l *Library) NextTape(ctx context.Context, _ int) (Drive, string, error) {
+	if err := l.UnloadDrive(); err != nil {
+		return nil, "", fmt.Errorf("unload the full tape: %w", err)
+	}
+	bc, err := l.LoadBlank(ctx)
+	return l.Drive, bc, err
+}
+
+// UnloadDrive takes the tape out of the drive: ejected, and with a changer
+// put back in a slot.
+func (l *Library) UnloadDrive() error {
+	if l.Changer == nil {
+		if err := l.Drive.Unload(); err != nil && !errors.Is(err, ErrNoTape) {
+			return fmt.Errorf("unload: %w", err)
+		}
+		return nil
+	}
+	inv, err := l.Changer.Inventory()
+	if err != nil {
+		return fmt.Errorf("changer inventory: %w", err)
+	}
+	return l.unload(inv)
+}
+
+func (l *Library) loadBlank(ctx context.Context) (string, error) {
 	for round := 0; ; round++ {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -305,7 +389,9 @@ func (l *Library) blankFromChanger(ctx context.Context) (string, bool, error) {
 		}
 		k, known := l.Known[s.Barcode]
 		switch {
-		case s.Barcode != "" && l.recyclable(k.UUID, s.Barcode):
+		case known && l.ownSet(k.SetID):
+			// written by this set
+		case known && (l.recyclableLabel(k.UUID, k.SetID) || k.Foreign && l.recyclableUnlabeled(s.Barcode)):
 			first = append(first, s)
 		case known && k.Blank:
 			second = append(second, s)
