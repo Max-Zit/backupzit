@@ -244,11 +244,12 @@ func (w *BlobWriter) commit() {
 			continue
 		}
 		r.mu.Lock()
-		r.pack.add(j.h.Type, j.h.ID, j.stored, j.rawLen)
+		pb := r.builderFor(j.h.Type)
+		(*pb).add(j.h.Type, j.h.ID, j.stored, j.rawLen)
 		r.stats.StoredBytes += uint64(len(j.stored))
 		var err error
-		if r.pack.len() >= r.cfg.PackSize {
-			err = r.flushPackLocked(w.ctx)
+		if (*pb).len() >= r.cfg.PackSize {
+			err = r.flushBuilderLocked(w.ctx, pb)
 		}
 		r.mu.Unlock()
 		j.data, j.stored = nil, nil

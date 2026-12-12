@@ -61,6 +61,29 @@ type Retainer interface {
 	KeepLocked(ctx context.Context, names []string) (int, error)
 }
 
+// PackSaver is implemented by storage that wants to know which packs hold
+// tree blobs (tape: those stay on disk as well, for browsing and restore
+// planning). The repository then saves packs through SavePack instead of
+// Save; everything else is unchanged.
+type PackSaver interface {
+	SavePack(ctx context.Context, name string, data []byte, hasTrees bool) error
+}
+
+// AsPackSaver returns be (or the storage it wraps) as a PackSaver.
+func AsPackSaver(be Backend) (PackSaver, bool) {
+	for range 8 {
+		if ps, ok := be.(PackSaver); ok {
+			return ps, true
+		}
+		u, ok := be.(interface{ Unwrap() Backend })
+		if !ok {
+			return nil, false
+		}
+		be = u.Unwrap()
+	}
+	return nil, false
+}
+
 // Options holds credentials and settings needed to open a backend.
 type Options struct {
 	SFTPPassword string
@@ -86,6 +109,17 @@ type Options struct {
 	// AsOf opens a read-only view of the storage as it was at that time
 	// (S3 with Object Lock, hardened repository).
 	AsOf time.Time
+	// Tape targets (storage target kind "tape"): the non-rewinding drive
+	// device, the optional SCSI medium changer (empty = standalone drive),
+	// the block size in bytes (0 = 262144), the media pool, the folder of
+	// the tape sets' local mirrors (empty = /var/lib/backupzit/tape) and
+	// the drive's data transfer element number in the changer.
+	TapeDrive      string
+	TapeChanger    string
+	TapeBlockSize  int
+	TapePool       string
+	TapeMirrorDir  string
+	TapeDriveIndex int
 }
 
 // Open parses a repository location and opens the matching backend.

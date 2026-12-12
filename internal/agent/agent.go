@@ -315,6 +315,9 @@ type Agent struct {
 	// tray is where the tray icon setting lives (nil: the registry on
 	// Windows; tests set their own).
 	tray trayStore
+
+	// tapeWait asks for tapes (nil: the console's tape-wait, tape.go).
+	tapeWait tapeWaiter
 }
 
 func New(cfg *Config, log *slog.Logger, version string) *Agent {
@@ -573,6 +576,10 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 		res = a.recoverRun(ctx, run)
 	case api.KindTargetTest:
 		res = a.targetTest(ctx, run)
+	case api.RunTapeInventory:
+		res = a.tapeInventory(ctx, run)
+	case api.RunTapeLabel:
+		res = a.tapeLabel(ctx, run)
 	case api.KindLeftoverCleanup:
 		res = a.leftoverCleanup(ctx, run)
 	case api.KindVMwareProbe:
@@ -792,6 +799,11 @@ func backendOptions(rs api.Repository) (opts backend.Options, cleanup func(), er
 }
 
 func (a *Agent) openRepo(ctx context.Context, rs api.Repository, create bool) (*repo.Repository, func(), error) {
+	if isTapeTarget(rs) {
+		// Tape sets are written by copy runs and read by file restores
+		// (tape.go); nothing else opens them as storage.
+		return nil, nil, errors.New("this kind of run is not supported on a tape target (tape: copies and file restores only)")
+	}
 	opts, cleanup, err := backendOptions(rs)
 	if err != nil {
 		return nil, nil, err
@@ -986,6 +998,9 @@ func (a *Agent) restore(ctx context.Context, run api.Run) api.RunResult {
 		share := api.Run{NAS: run.NAS}
 		run.NAS = nil
 		return a.withNAS(ctx, share, true, func([]string) api.RunResult { return a.restore(ctx, run) })
+	}
+	if isTapeTarget(run.Repository) {
+		return a.restoreFromTape(ctx, run)
 	}
 	r, closeRepo, err := a.openRepo(ctx, run.Repository, false)
 	if err != nil {
