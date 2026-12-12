@@ -86,6 +86,17 @@ type Options struct {
 	// AsOf opens a read-only view of the storage as it was at that time
 	// (S3 with Object Lock, hardened repository).
 	AsOf time.Time
+	// Tape targets (storage target kind "tape"): the non-rewinding drive
+	// device, the optional SCSI medium changer (empty = standalone drive),
+	// the block size in bytes (0 = 262144), the media pool, the folder of
+	// the tape sets' local mirrors (empty = /var/lib/backupzit/tape) and
+	// the drive's data transfer element number in the changer.
+	TapeDrive      string
+	TapeChanger    string
+	TapeBlockSize  int
+	TapePool       string
+	TapeMirrorDir  string
+	TapeDriveIndex int
 }
 
 // Open parses a repository location and opens the matching backend.
