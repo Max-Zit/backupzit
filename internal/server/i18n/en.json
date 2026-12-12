@@ -20,5 +20,6 @@
   "missing after %d hours": "missing after %d hour|missing after %d hours",
   "removing it failed %d times: %s":"removing it failed %d time: %s|removing it failed %d times: %s",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.",
-  "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup"
+  "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup",
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them"
 }

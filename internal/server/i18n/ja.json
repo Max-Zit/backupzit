@@ -2800,5 +2800,6 @@
   "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V は OS を記録しません。Secure Boot のない VM は「その他」として扱われます。ゲストの種類とドライバーに関する注意を決めます。",
   "not on the host now": "現在このホストにありません",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "この中の中断されたバックアップは %v まで回収できます (その実行のページを参照)。リポジトリは、回収が完了するか破棄された後、またはその時刻を過ぎると削除できます。",
-  "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "リポジトリ内の中断されたバックアップはまだ回収できます。回収が完了するか破棄された後、またはそのバックアップの 7 日後にリポジトリを削除してください"
+  "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "リポジトリ内の中断されたバックアップはまだ回収できます。回収が完了するか破棄された後、またはそのバックアップの 7 日後にリポジトリを削除してください",
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM はホストにインストールされたエージェントが復元します。リカバリ システムで動作しているエージェントは VM を復元できません"
 }

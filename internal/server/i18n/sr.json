@@ -2800,5 +2800,6 @@
   "Hyper-V does not record it: its VMs without Secure Boot count as Other. It sets the guest type and the driver notes.": "Hyper-V ga ne beleži: njegove VM bez Secure Boot-a računaju se kao Drugi. Određuje tip gosta i napomene o drajverima.",
   "not on the host now": "trenutno nije na hostu",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Prekinuti backup u njemu još može da se povrati do %v (pogledajte stranicu njegovog pokretanja): repozitorijum može da se obriše kada je povraćaj urađen ili odbačen, ili posle tog vremena.",
-  "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "prekinuti backup u repozitorijumu još može da se povrati; obrišite repozitorijum kada je povraćaj urađen ili odbačen, ili 7 dana posle tog backupa"
+  "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "prekinuti backup u repozitorijumu još može da se povrati; obrišite repozitorijum kada je povraćaj urađen ili odbačen, ili 7 dana posle tog backupa",
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM-ove vraća instalirani agent na hostu; agent koji radi u sistemu za oporavak ne može da ih vrati"
 }
