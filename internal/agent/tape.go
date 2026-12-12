@@ -39,6 +39,16 @@ func tapeRoot(rs api.Repository) string {
 	return tape.DefaultMirrorDir
 }
 
+// tapeRootChecked is tapeRoot, refused when users other than root could
+// redirect what the agent writes there (review L4).
+func tapeRootChecked(rs api.Repository) (string, error) {
+	root := tapeRoot(rs)
+	if err := tape.CheckMirrorRoot(root); err != nil {
+		return "", err
+	}
+	return root, nil
+}
+
 // openTapeDevices opens the drive (and the changer) of a tape target;
 // tests replace it with fakes.
 var openTapeDevices = func(rs api.Repository) (tape.Drive, tape.Changer, error) {
@@ -211,7 +221,10 @@ func withDetail(details json.RawMessage, key string, v any) json.RawMessage {
 // set run.TapeSetID (an incremental session) or a new one (a full).
 func (a *Agent) copyToTape(ctx context.Context, run api.Run) api.RunResult {
 	rs := run.Repository
-	root := tapeRoot(rs)
+	root, err := tapeRootChecked(rs)
+	if err != nil {
+		return failed(err)
+	}
 	// The tape is made ready first (a user may have to insert one), then
 	// the source is opened and locked.
 	media := tape.LoadMediaState(root)
@@ -326,7 +339,10 @@ func short(id string) string {
 // then the restore reads the mirror and the staged packs.
 func (a *Agent) restoreFromTape(ctx context.Context, run api.Run) api.RunResult {
 	rs := run.Repository
-	root := tapeRoot(rs)
+	root, err := tapeRootChecked(rs)
+	if err != nil {
+		return failed(err)
+	}
 	if run.TapeSetID == "" {
 		return failed(errors.New("restore from tape without a tape set"))
 	}
@@ -518,7 +534,10 @@ func selectedBlobs(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, i
 // tapeInventory lists the tapes of the target's library (or drive).
 func (a *Agent) tapeInventory(ctx context.Context, run api.Run) api.RunResult {
 	rs := run.Repository
-	root := tapeRoot(rs)
+	root, err := tapeRootChecked(rs)
+	if err != nil {
+		return failed(err)
+	}
 	media := tape.LoadMediaState(root)
 	defer func() { _ = media.Save(root) }()
 	inv := api.TapeInventory{Media: []api.TapeMedia{}}
@@ -567,7 +586,10 @@ func (a *Agent) tapeInventory(ctx context.Context, run api.Run) api.RunResult {
 // tapeLabel labels a blank tape for a pool (no set yet).
 func (a *Agent) tapeLabel(ctx context.Context, run api.Run) api.RunResult {
 	rs := run.Repository
-	root := tapeRoot(rs)
+	root, err := tapeRootChecked(rs)
+	if err != nil {
+		return failed(err)
+	}
 	pool := run.TapePool
 	if pool == "" {
 		pool = rs.TapePool
