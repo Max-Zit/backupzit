@@ -1,0 +1,411 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/max-zit/backupzit/internal/api"
+)
+
+// tapeTarget is the tape target of the request's {id}.
+func (s *Server) tapeTarget(r *http.Request) (Target, bool) {
+	id, err := pathID(r)
+	if err != nil {
+		return Target{}, false
+	}
+	t, err := s.store.GetTarget(r.Context(), id)
+	return t, err == nil && t.IsTape()
+}
+
+func tapePagePath(t Target) string { return fmt.Sprintf("/targets/%d/tape", t.ID) }
+
+// tapeTargetFromForm reads the tape fields of the Add storage target form;
+// CreateTarget checks them (checkTapeTarget).
+func tapeTargetFromForm(r *http.Request, t *Target) error {
+	num := func(name string, def int) (int, error) {
+		v := strings.TrimSpace(r.FormValue(name))
+		if v == "" {
+			return def, nil
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return 0, fmt.Errorf("%q is not a number", v)
+		}
+		return n, nil
+	}
+	var err error
+	t.TapeAgentID = formID(r, "tape_agent")
+	t.TapeDrive = strings.TrimSpace(r.FormValue("tape_drive"))
+	t.TapeChanger = strings.TrimSpace(r.FormValue("tape_changer"))
+	if t.TapeDriveIndex, err = num("tape_drive_index", 0); err != nil {
+		return err
+	}
+	kib, err := num("tape_block_kib", defaultTapeBlockSize/1024)
+	if err != nil {
+		return err
+	}
+	if kib < 0 || kib > 1024 {
+		return errors.New("the block size is 64, 128, 256, 512 or 1024 KiB")
+	}
+	t.TapeBlockSize = kib * 1024
+	if t.TapeKeepSets, err = num("tape_keep_sets", defaultTapeKeepSets); err != nil {
+		return err
+	}
+	if t.TapeKeepSets == 0 {
+		return fmt.Errorf("keep 1 to %d tape sets", maxTapeKeepSets)
+	}
+	t.TapePools = parseTapePools(r.FormValue("tape_pools"))
+	t.TapeMirrorDir = strings.TrimSpace(r.FormValue("tape_mirror"))
+	t.URL = "tape://" + t.TapeDrive
+	return nil
+}
+
+// handleTapePage serves GET /targets/{id}/tape: the library inventory, the
+// tapes with their states, the tape sets with their restore points.
+func (s *Server) handleTapePage(w http.ResponseWriter, r *http.Request, user string) {
+	t, ok := s.tapeTarget(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	ctx := r.Context()
+	// Sets whose restore points are all gone are recycled when looked at.
+	if err := s.store.expireEmptyTapeSets(ctx, t); err != nil {
+		s.log.Error("tape set retention", "target", t.ID, "err", err)
+	}
+	media, err := s.store.tapeMedia(ctx, t.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	sets, err := s.store.tapeSets(ctx, t.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	inv, invAt, pending := s.store.lastTapeInventory(ctx, t)
+	agent := ""
+	if a, err := s.store.GetAgent(ctx, t.TapeAgentID); err == nil {
+		agent = a.Name()
+	}
+	var waits []TapeWait
+	if all, err := s.store.tapeWaits(ctx); err == nil {
+		for _, x := range all {
+			if x.TargetName == t.Name {
+				waits = append(waits, x)
+			}
+		}
+	}
+	s.render(w, r, "target_tape", pageData{Title: t.Name, Nav: "targets", User: user, Data: map[string]any{
+		"Target": t, "Agent": agent, "Media": media, "Sets": sets, "Inventory": inv, "InventoryAt": invAt, "InventoryRun": pending,
+		"Waits": waits, "PoolText": strings.Join(t.TapePools, ", "),
+	}})
+}
+
+// handleTapeInventory serves POST /targets/{id}/tape/inventory: the agent
+// of the drive lists the library (or the tape in the drive).
+func (s *Server) handleTapeInventory(w http.ResponseWriter, r *http.Request, _ string) {
+	t, ok := s.tapeTarget(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	rid, a, err := s.store.queueTapeRun(r.Context(), t, api.RunTapeInventory, nil)
+	if err != nil {
+		redirectErr(w, r, tapePagePath(t), err)
+		return
+	}
+	s.audit(r, "tape.inventory", "inventory of the tapes of %s by the agent on %s, run %d", t.Name, a.Name(), rid)
+	redirectMsg(w, r, tapePagePath(t), "Inventory queued: the page shows the result when the agent has read the library.")
+}
+
+// handleTapeLabel serves POST /targets/{id}/tape/label: the agent writes a
+// label on a tape (by its barcode in a library, else the one in the
+// drive). A tape that holds data is overwritten only when it is marked
+// recyclable, which the recycle confirmation (and four-eyes approval)
+// protects.
+func (s *Server) handleTapeLabel(w http.ResponseWriter, r *http.Request, _ string) {
+	t, ok := s.tapeTarget(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	back := tapePagePath(t)
+	barcode := strings.TrimSpace(r.FormValue("barcode"))
+	pool := strings.TrimSpace(r.FormValue("pool"))
+	if barcode != "" && !tapeBarcodeRe.MatchString(barcode) {
+		redirectErr(w, r, back, errors.New("a barcode has 1 to 32 letters, digits, dots, dashes or underscores"))
+		return
+	}
+	if barcode == "" && t.TapeChanger != "" {
+		redirectErr(w, r, back, errors.New("enter the barcode of the tape to label"))
+		return
+	}
+	if pool == "" {
+		pool = t.TapeDefaultPool()
+	}
+	if _, err := checkTapePools([]string{pool}); err != nil || !(len(t.TapePools) == 0 || slices.Contains(t.TapePools, pool)) {
+		redirectErr(w, r, back, fmt.Errorf("the tape target has no pool %q", pool))
+		return
+	}
+	force := ""
+	if barcode != "" {
+		for _, m := range mustTapeMedia(s.store.tapeMedia(r.Context(), t.ID)) {
+			if m.Barcode == barcode && m.State == TapeRecyclable {
+				force = "force"
+			}
+		}
+	}
+	rid, a, err := s.store.queueTapeRun(r.Context(), t, api.RunTapeLabel, []string{barcode, pool, force})
+	if err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
+	what := barcode
+	if what == "" {
+		what = "the tape in the drive"
+	}
+	s.audit(r, "tape.label", "label %s for pool %s of %s by the agent on %s, run %d%s", what, pool, t.Name, a.Name(), rid, map[bool]string{true: " (overwrites the recyclable tape)"}[force != ""])
+	redirectMsg(w, r, back, "Labeling queued.")
+}
+
+func mustTapeMedia(m []TapeMediaRow, _ error) []TapeMediaRow { return m }
+
+// handleTapeRecycle serves POST /targets/{id}/tape/media/{mid}/recycle: the
+// tape may be overwritten. For a tape of a set the whole set is recycled
+// and its restore points expire, like deleting restore points: the user
+// confirms with password or code, and with four-eyes approval a second
+// user approves.
+func (s *Server) handleTapeRecycle(w http.ResponseWriter, r *http.Request, _ string) {
+	t, ok := s.tapeTarget(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	back := tapePagePath(t)
+	l := requestLanguage(r)
+	mid, _ := strconv.ParseInt(r.PathValue("mid"), 10, 64)
+	m, err := s.store.tapeMediaByID(r.Context(), t.ID, mid)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if m.State == TapeRecyclable {
+		redirectMsg(w, r, back, "The tape is recyclable already.")
+		return
+	}
+	if err := s.confirmIdentity(r); err != nil {
+		redirectErr(w, r, back, errors.New(l.T(err.Error())))
+		return
+	}
+	p := tapeRecyclePayload{Target: t.ID, Media: m.ID, Name: m.Name()}
+	if s.needsApproval(w, r, back, "tape.recycle", m.ID, fmt.Sprintf("%s: %s", t.Name, m.Name()), p) {
+		return
+	}
+	set, err := s.store.recycleTape(r.Context(), t, m.ID)
+	if err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
+	if set != "" {
+		s.audit(r, "tape.recycle", "tape %s of %s: its set %s recycled, restore points expired", m.Name(), t.Name, set)
+		redirectMsg(w, r, back, "The tape set is recycled: its restore points expired and its tapes may be overwritten.")
+		return
+	}
+	s.audit(r, "tape.recycle", "tape %s of %s marked recyclable", m.Name(), t.Name)
+	redirectMsg(w, r, back, "The tape is recyclable: copies may overwrite it.")
+}
+
+// handleTapeMark serves POST /targets/{id}/tape/media/{mid}/mark: where a
+// tape is (taken off-site, back on site) or that it is damaged.
+func (s *Server) handleTapeMark(w http.ResponseWriter, r *http.Request, _ string) {
+	t, ok := s.tapeTarget(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	back := tapePagePath(t)
+	mid, _ := strconv.ParseInt(r.PathValue("mid"), 10, 64)
+	m, err := s.store.tapeMediaByID(r.Context(), t.ID, mid)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	var q, msg string
+	switch r.FormValue("what") {
+	case "offsite":
+		q, msg = `UPDATE tape_media SET location='offsite', slot=0, updated_at=now() WHERE id=$1 AND target_id=$2`, "The tape is marked off-site."
+	case "onsite":
+		q, msg = `UPDATE tape_media SET location='offline', updated_at=now() WHERE id=$1 AND target_id=$2`, "The tape is marked back on site; the next inventory finds it in the library."
+	case "damaged":
+		q, msg = `UPDATE tape_media SET state='damaged', updated_at=now() WHERE id=$1 AND target_id=$2`, "The tape is marked damaged: copies do not use it."
+	default:
+		redirectErr(w, r, back, errors.New("unknown choice"))
+		return
+	}
+	if _, err := s.store.db.Exec(r.Context(), q, m.ID, t.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.audit(r, "tape.mark", "tape %s of %s: %s", m.Name(), t.Name, r.FormValue("what"))
+	redirectMsg(w, r, back, msg)
+}
+
+// handleTapeSettings serves POST /targets/{id}/tape/settings: the pools and
+// how many tape sets of each copy job are kept. Keeping fewer sets recycles
+// restore points: confirmed like deleting them, and with four-eyes
+// approval a second user approves.
+func (s *Server) handleTapeSettings(w http.ResponseWriter, r *http.Request, _ string) {
+	t, ok := s.tapeTarget(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	back := tapePagePath(t)
+	l := requestLanguage(r)
+	keep, err := strconv.Atoi(strings.TrimSpace(r.FormValue("keep_sets")))
+	if err != nil {
+		redirectErr(w, r, back, fmt.Errorf("keep 1 to %d tape sets", maxTapeKeepSets))
+		return
+	}
+	pools := parseTapePools(r.FormValue("pools"))
+	if _, err := checkTapePools(pools); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
+	if keep < t.TapeKeep() {
+		if err := s.confirmIdentity(r); err != nil {
+			redirectErr(w, r, back, errors.New(l.T(err.Error())))
+			return
+		}
+		if s.needsApproval(w, r, back, "tape.keep_sets", t.ID, fmt.Sprintf("%s: %d → %d", t.Name, t.TapeKeep(), keep), tapeKeepPayload{Keep: keep, Pools: pools}) {
+			return
+		}
+	}
+	if err := s.store.setTapeSettings(r.Context(), t, keep, pools); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
+	s.audit(r, "tape.settings", "tape target %s: keep %d sets (was %d), pools %s", t.Name, keep, t.TapeKeep(), strings.Join(pools, ", "))
+	redirectMsg(w, r, back, "Tape settings saved.")
+}
+
+// executeTapeApproval carries out an approved tape request.
+func (s *Server) executeTapeApproval(ctx context.Context, a Approval) (bool, error) {
+	switch a.Action {
+	case "tape.recycle":
+		var p tapeRecyclePayload
+		if err := json.Unmarshal(a.Payload, &p); err != nil {
+			return true, err
+		}
+		t, err := s.store.GetTarget(ctx, p.Target)
+		if err != nil || !t.IsTape() {
+			return true, errors.New("the tape target was removed")
+		}
+		_, err = s.store.recycleTape(ctx, t, p.Media)
+		return true, err
+	case "tape.keep_sets":
+		var p tapeKeepPayload
+		if err := json.Unmarshal(a.Payload, &p); err != nil {
+			return true, err
+		}
+		t, err := s.store.GetTarget(ctx, a.ObjectID)
+		if err != nil || !t.IsTape() {
+			return true, errors.New("the tape target was removed")
+		}
+		return true, s.store.setTapeSettings(ctx, t, p.Keep, p.Pools)
+	}
+	return false, nil
+}
+
+// agentRun is the run {id} of the agent of the request, if it is its own.
+func (s *Server) agentRun(r *http.Request) (Run, bool) {
+	a := agentFrom(r)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return Run{}, false
+	}
+	run, err := s.store.GetRun(r.Context(), id)
+	if err != nil || run.AgentID != a.ID {
+		return Run{}, false
+	}
+	return run, true
+}
+
+// handleTapeWaitReport serves POST /api/agent/runs/{id}/tape-wait: the run
+// waits for a tape (a standalone drive, or no suitable tape in the
+// changer). The console shows it and tells the alert channels; the agent
+// then polls GET until a user answers.
+func (s *Server) handleTapeWaitReport(w http.ResponseWriter, r *http.Request) {
+	run, ok := s.agentRun(r)
+	if !ok || run.Status != api.StatusRunning {
+		writeAPIError(w, http.StatusNotFound, "run not found or not running")
+		return
+	}
+	if run.TargetID == nil || !s.store.isTapeTarget(r.Context(), *run.TargetID) {
+		writeAPIError(w, http.StatusBadRequest, "the run does not use a tape target")
+		return
+	}
+	var tw api.TapeWait
+	if err := readJSONMax(r, &tw, maxTapeWaitBody); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	if err := checkTapeWait(run.ID, tw); err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.store.setTapeWait(r.Context(), run.ID, tw); err != nil {
+		writeAPIError(w, http.StatusInternalServerError, "database error")
+		return
+	}
+	x := TapeWait{Reason: tw.Reason, Pool: tw.Pool, WantUUID: tw.WantUUID, WantBarcode: tw.WantBarcode, WantSeq: tw.WantSeq}
+	s.log.Info("run waits for a tape", "run", run.ID, "agent", agentFrom(r).Hostname, "wants", x.TextEN())
+	if s.Notifier != nil {
+		go func() { // #nosec G118 -- background work that outlives the request on purpose
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			s.Notifier.Pass(ctx, s.clock())
+		}()
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// handleTapeWaitPoll serves GET /api/agent/runs/{id}/tape-wait: {"continue":
+// true} once a user inserted the tape, {"cancel": true} when the run was
+// cancelled or ended, {} while it waits.
+func (s *Server) handleTapeWaitPoll(w http.ResponseWriter, r *http.Request) {
+	run, ok := s.agentRun(r)
+	if !ok {
+		writeAPIError(w, http.StatusNotFound, "run not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.store.tapeWaitAnswerOf(r.Context(), run))
+}
+
+// handleTapeContinue serves POST /runs/{id}/tape-continue: the tape the
+// run waits for is in the drive or the library.
+func (s *Server) handleTapeContinue(w http.ResponseWriter, r *http.Request, _ string) {
+	id, _ := pathID(r)
+	back := fmt.Sprintf("/runs/%d", id)
+	if b := r.FormValue("back"); b == "/" {
+		back = b
+	}
+	by := "api"
+	if u := currentUser(r); u != nil {
+		by = u.Username
+	}
+	if err := s.store.continueTapeWait(r.Context(), id, by); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
+	s.audit(r, "run.tape_continue", "run %d: tape inserted, continue", id)
+	redirectMsg(w, r, back, "The agent continues with the tape within a few seconds.")
+}

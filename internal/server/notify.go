@@ -292,6 +292,7 @@ func (n *Notifier) Pass(ctx context.Context, now time.Time) {
 	n.leftoverAlerts(ctx, l, e, n.store.chatSettings(ctx), now)
 	n.scheduleMissAlerts(ctx, l, e, n.store.chatSettings(ctx))
 	n.copyStallAlerts(ctx, l, e, n.store.chatSettings(ctx))
+	n.tapeWaitAlerts(ctx, l, e, n.store.chatSettings(ctx))
 	if e.Enabled {
 		n.scheduledReports(ctx, l, e, now)
 	}
@@ -374,7 +375,7 @@ func kindName(k string) string {
 	return map[string]string{
 		api.KindBackup: "Backup", api.KindRestore: "Restore", api.KindImageBackup: "Image backup",
 		api.KindImageRestore: "Image restore", api.KindImageFileRestore: "File restore from image", api.KindVMBackup: "VM backup", api.KindVMRestore: "VM restore", api.KindAgentUpdate: "Agent update", api.KindAgentLog: "Agent log", api.KindAgentUninstall: "Agent uninstall", api.KindRepoCheck: "Data check", api.KindRepoRepair: "Data repair", api.KindRepoScan: "Find backups", api.KindTargetTest: "Connection test", api.KindSystemBackup: "System backup", api.KindSystemRestore: "System restore", api.KindVMFileRestore: "File restore from VM", api.KindVMInstant: "Instant VM recovery", api.KindVMInstantFinish: "Instant recovery finish", api.KindVMInstantDiscard: "Instant recovery discard", api.KindVMReplica: "Replication", api.KindVMReplicaStart: "Replica start", api.KindSQLBackup: "Database backup", api.KindSQLLog: "Database log backup", api.KindSQLRestore: "Database restore",
-		api.KindCopy: "Backup copy", api.KindVerify: "Restore test", api.KindLeftoverCleanup: "Leftover clean-up", api.KindRecover: "Recovery of an interrupted backup",
+		api.KindCopy: "Backup copy", api.KindVerify: "Restore test", api.KindLeftoverCleanup: "Leftover clean-up", api.KindRecover: "Recovery of an interrupted backup", api.RunTapeInventory: "Tape inventory", api.RunTapeLabel: "Tape labeling",
 	}[k]
 }
 

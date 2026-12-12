@@ -52,6 +52,9 @@ func (s *Store) QueueRepoCheck(ctx context.Context, jobID int64, trigger string)
 
 // queueRepoCheckOf queues a check of one repository (target and URL).
 func (s *Store) queueRepoCheckOf(ctx context.Context, jobID, agentID, targetID int64, repoURL, trigger string) (int64, error) {
+	if s.isTapeTarget(ctx, targetID) {
+		return 0, errTapeNoCheck
+	}
 	if a, err := s.GetAgent(ctx, agentID); err == nil && agentOlder(a, minRepoCheckVersion) {
 		return 0, fmt.Errorf("the agent on %s (%s) cannot check the stored data yet; update it to %s or newer", a.Hostname, a.Version, minRepoCheckVersion)
 	}
@@ -86,7 +89,7 @@ func (s *Store) queueDueRepoChecks(ctx context.Context, now time.Time) ([]int64,
 		JOIN jobs j ON j.id=r.job_id JOIN storage_targets t ON t.id=r.target_id
 		WHERE j.enabled AND NOT `+jobWindowClosed(3)+` AND r.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
 		AND r.status IN ('success','warning') AND r.repo_url<>''
-		AND ($1 OR t.kind NOT IN ('s3','azure'))
+		AND ($1 OR t.kind NOT IN ('s3','azure')) AND t.kind<>'tape'
 		AND NOT EXISTS (SELECT 1 FROM runs c WHERE c.kind='repo-check' AND c.target_id=r.target_id AND c.repo_url=r.repo_url AND c.queued_at > $2 AND NOT `+cancelledByConsole("c")+`)
 		AND EXISTS (SELECT 1 FROM runs o WHERE o.target_id=r.target_id AND o.repo_url=r.repo_url AND o.status IN ('success','warning') AND o.finished_at < $2)
 		ORDER BY r.target_id, r.repo_url, r.finished_at DESC`, x.CheckCloud, now.Add(-every), now.Hour())

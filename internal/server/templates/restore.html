@@ -76,7 +76,8 @@
 {{end}}
 <div class="panel">
   <h2>{{T "Options"}}</h2>
-  {{if or (eq $d.Type.Key "files") (eq $d.Type.Key "m365")}}{{template "restore_files" .}}
+  {{if and $d.TapeOnlyFiles (ne $d.Type.Key "files") (ne $d.Type.Key "m365")}}<p class="callout warn">{{T "This backup is on tape: tapes restore files and folders only. Restore VMs, systems, disks and databases from the backup on disk, or restore their files from the tape."}}</p>
+  {{else if or (eq $d.Type.Key "files") (eq $d.Type.Key "m365")}}{{template "restore_files" .}}
   {{else if eq $d.Type.Key "vm"}}{{template "restore_vm" .}}
   {{else if eq $d.Type.Key "system"}}{{template "restore_system" .}}
   {{else if eq $d.Type.Key "image"}}{{template "restore_image" .}}

@@ -150,6 +150,8 @@ type Target struct {
 	// does not use it and its backups are not browsed in the console.
 	AgentsOnly bool
 	CreatedAt  time.Time
+	// Tape (LTO) targets: see tape.go.
+	TapeTarget
 }
 
 // errAgentsOnlyLocal: local and USB disks are reachable by their agent
@@ -165,6 +167,9 @@ func (s *Store) CreateTarget(ctx context.Context, t Target) (int64, error) {
 	}
 	t.Name = strings.TrimSpace(t.Name)
 	t.URL = strings.TrimRight(strings.TrimSpace(t.URL), "/")
+	if t.Kind == "tape" {
+		t.URL = "tape://" + strings.TrimSpace(t.TapeDrive) // checkTapeTarget checks the drive
+	}
 	if t.Name == "" || t.URL == "" {
 		return 0, errors.New("name and location are required")
 	}
@@ -222,14 +227,20 @@ func (s *Store) CreateTarget(ctx context.Context, t Target) (int64, error) {
 			return 0, errors.New("access key and certificate fingerprint (SHA256:...) of the hardened repository are required")
 		}
 	case "local":
+	case "tape":
+		if err := s.checkTapeTarget(ctx, &t); err != nil {
+			return 0, err
+		}
 	default:
 		return 0, fmt.Errorf("unknown target type %q", t.Kind)
 	}
 	s.encryptTarget(&t)
 	var id int64
-	err = s.db.QueryRow(ctx, `INSERT INTO storage_targets(name,kind,url,sftp_password,sftp_key,sftp_host_key,s3_access_key,s3_secret_key,s3_region,smb_password,smb_domain,encrypted,repo_password,s3_lock_days,hardened_key,hardened_fingerprint,azure_key,azure_sas,agents_only,uploads)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
-		t.Name, t.Kind, t.URL, t.SFTPPassword, t.SFTPKey, strings.TrimSpace(t.SFTPHostKey), strings.TrimSpace(t.S3AccessKey), t.S3SecretKey, strings.TrimSpace(t.S3Region), t.SMBPassword, strings.TrimSpace(t.SMBDomain), t.Encrypted, t.RecoveryKey, t.S3LockDays, t.HardenedKey, t.HardenedFingerprint, t.AzureKey, t.AzureSAS, t.AgentsOnly, t.Uploads).Scan(&id)
+	err = s.db.QueryRow(ctx, `INSERT INTO storage_targets(name,kind,url,sftp_password,sftp_key,sftp_host_key,s3_access_key,s3_secret_key,s3_region,smb_password,smb_domain,encrypted,repo_password,s3_lock_days,hardened_key,hardened_fingerprint,azure_key,azure_sas,agents_only,uploads,
+		tape_agent_id,tape_drive,tape_changer,tape_drive_index,tape_block_size,tape_pools,tape_mirror_dir,tape_keep_sets)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,NULLIF($21::bigint,0),$22,$23,$24,$25,$26,$27,$28) RETURNING id`,
+		t.Name, t.Kind, t.URL, t.SFTPPassword, t.SFTPKey, strings.TrimSpace(t.SFTPHostKey), strings.TrimSpace(t.S3AccessKey), t.S3SecretKey, strings.TrimSpace(t.S3Region), t.SMBPassword, strings.TrimSpace(t.SMBDomain), t.Encrypted, t.RecoveryKey, t.S3LockDays, t.HardenedKey, t.HardenedFingerprint, t.AzureKey, t.AzureSAS, t.AgentsOnly, t.Uploads,
+		t.TapeAgentID, t.TapeDrive, t.TapeChanger, t.TapeDriveIndex, t.TapeBlockSize, tapePoolsOrEmpty(t.TapePools), t.TapeMirrorDir, t.TapeKeepSets).Scan(&id)
 	if err != nil && strings.Contains(err.Error(), "duplicate key") {
 		return 0, errors.New("a storage target with that name already exists")
 	}
@@ -250,11 +261,12 @@ func (s *Store) SetTargetAgentsOnly(ctx context.Context, id int64, on bool) erro
 	return err
 }
 
-const targetCols = `id, name, kind, url, sftp_password, sftp_key, sftp_host_key, created_at, s3_access_key, s3_secret_key, s3_region, smb_password, smb_domain, encrypted, repo_password, s3_lock_days, hardened_key, hardened_fingerprint, azure_key, azure_sas, agents_only, uploads`
+const targetCols = `id, name, kind, url, sftp_password, sftp_key, sftp_host_key, created_at, s3_access_key, s3_secret_key, s3_region, smb_password, smb_domain, encrypted, repo_password, s3_lock_days, hardened_key, hardened_fingerprint, azure_key, azure_sas, agents_only, uploads, COALESCE(tape_agent_id,0), tape_drive, tape_changer, tape_drive_index, tape_block_size, tape_pools, tape_mirror_dir, tape_keep_sets`
 
 func scanTarget(r pgx.Row) (Target, error) {
 	var t Target
-	err := r.Scan(&t.ID, &t.Name, &t.Kind, &t.URL, &t.SFTPPassword, &t.SFTPKey, &t.SFTPHostKey, &t.CreatedAt, &t.S3AccessKey, &t.S3SecretKey, &t.S3Region, &t.SMBPassword, &t.SMBDomain, &t.Encrypted, &t.RecoveryKey, &t.S3LockDays, &t.HardenedKey, &t.HardenedFingerprint, &t.AzureKey, &t.AzureSAS, &t.AgentsOnly, &t.Uploads)
+	err := r.Scan(&t.ID, &t.Name, &t.Kind, &t.URL, &t.SFTPPassword, &t.SFTPKey, &t.SFTPHostKey, &t.CreatedAt, &t.S3AccessKey, &t.S3SecretKey, &t.S3Region, &t.SMBPassword, &t.SMBDomain, &t.Encrypted, &t.RecoveryKey, &t.S3LockDays, &t.HardenedKey, &t.HardenedFingerprint, &t.AzureKey, &t.AzureSAS, &t.AgentsOnly, &t.Uploads,
+		&t.TapeAgentID, &t.TapeDrive, &t.TapeChanger, &t.TapeDriveIndex, &t.TapeBlockSize, &t.TapePools, &t.TapeMirrorDir, &t.TapeKeepSets)
 	return t, err
 }
 
@@ -791,6 +803,9 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 	if j.Kind != JobCopy {
 		j.Options.CopyAgentID = 0
 	}
+	if err := s.checkTapeJob(ctx, j); err != nil {
+		return err
+	}
 	if j.Kind != JobM365 {
 		j.Options.clearM365()
 	} else if min := m365MinVersion(j.Options); agentOlder(agent, min) {
@@ -1223,7 +1238,7 @@ func (s *Store) claimRunIdle(ctx context.Context, agentID int64, onlyUpdate, idl
 	var id int64
 	err = tx.QueryRow(ctx, `UPDATE runs SET status='running', started_at=now()
 		WHERE id = (SELECT r.id FROM runs r LEFT JOIN jobs j ON j.id=r.job_id WHERE r.agent_id=$1 AND r.status='queued' AND (NOT $2 OR r.kind='agent-update')
-			AND ($3 OR r.kind NOT IN ('agent-update','agent-uninstall')) AND NOT `+windowClosed(4)+` AND NOT `+vmwareBusySQL+`
+			AND ($3 OR r.kind NOT IN ('agent-update','agent-uninstall')) AND NOT `+windowClosed(4)+` AND NOT `+vmwareBusySQL+` AND NOT `+tapeBusySQL+`
 			AND NOT (r.kind IN `+jobBackupKinds+` AND EXISTS (SELECT 1 FROM runs o WHERE o.id = ANY($5) AND o.agent_id=$1
 				AND o.job_id=r.job_id AND o.kind IN `+jobBackupKinds+` AND o.status='failed' AND o.stale_failed))
 			ORDER BY r.kind IN ('verify','repo-check'), r.queued_at LIMIT 1 FOR UPDATE OF r SKIP LOCKED)

@@ -1,6 +1,6 @@
 {{/* Restore forms shared by the run page and the restore wizard. Dot is the
 page data; .Data holds the keys built by restoreFormData. */}}
-{{define "restore_back"}}{{with .Data.Back}}<input type="hidden" name="back" value="{{.}}">{{end}}{{end}}
+{{define "restore_back"}}{{with .Data.Back}}<input type="hidden" name="back" value="{{.}}">{{end}}{{with .Data.TapesNeeded}}<p class="callout tip small">{{T "This backup is on tape: the restore runs on the agent of the tape drive and reads these tapes, in this order:"}} {{range $i, $m := .}}{{if $i}}, {{end}}<b class="mono">{{$m.Name}}</b> #{{$m.Seq}}{{with $m.Location}} ({{T (tapeloc .)}}{{if eq . "slot"}} {{$m.Slot}}{{end}}){{end}}{{end}}. {{T "Tapes not in the library are asked for while the restore runs."}}</p>{{end}}{{end}}
 
 {{define "restore_files"}}
 <form method="post" action="/runs/{{.Data.Run.ID}}/restore" class="stack">

@@ -60,6 +60,8 @@ var approvalActions = map[string]approvalAction{
 	"storage.free_versions": {"Free hidden versions", PermStorage},
 	"storage.repo_delete":   {"Delete a repository without restore points", PermStorage},
 	"missing.forget":        {"Remove backups missing from immutable storage from the console", PermJobs},
+	"tape.recycle":          {"Recycle a tape (its tape set's restore points expire)", PermStorage},
+	"tape.keep_sets":        {"Keep fewer tape sets", PermStorage},
 }
 
 // Approval is a change waiting for (or decided by) a second user.
@@ -67,7 +69,7 @@ var approvalActions = map[string]approvalAction{
 // (the approver then confirms their identity, like the requester).
 func (a Approval) DeletesBackups() bool {
 	if a.Action == "repair.forget" || a.Action == "storage.vm_delete" || a.Action == "storage.backup_delete" || a.Action == "missing.forget" ||
-		a.Action == "storage.free_versions" || a.Action == "storage.repo_delete" {
+		a.Action == "storage.free_versions" || a.Action == "storage.repo_delete" || a.Action == "tape.recycle" || a.Action == "tape.keep_sets" {
 		return true
 	}
 	if a.Action != "agent.delete" {
@@ -257,6 +259,9 @@ func (s *Server) needsApproval(w http.ResponseWriter, r *http.Request, back, act
 // executeApproval carries out an approved change.
 func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 	if ok, err := s.executeUserApproval(ctx, a); ok {
+		return err
+	}
+	if ok, err := s.executeTapeApproval(ctx, a); ok {
 		return err
 	}
 	id := a.ObjectID

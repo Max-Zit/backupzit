@@ -473,6 +473,20 @@ type Run struct {
 	// UpdateSHA256 alone only says what the console has.
 	UpdateManifest    string `json:"update_manifest,omitempty"`
 	UpdateManifestSig string `json:"update_manifest_sig,omitempty"`
+
+	// Tape (feature/lto, see tape.go). TapeSetID is the open tape set a copy
+	// appends to ("" = start a new set, a full) or a restore reads from;
+	// TapeFullEvery > 0 starts a new set once the open one holds that many
+	// sessions; TapeRecyclable are the tape UUIDs and barcodes that may be
+	// overwritten. A tape_label run labels the tape with TapeBarcode for
+	// pool TapePool ("" = the target's pool); TapeForce overwrites a tape
+	// that already has a label.
+	TapeSetID      string   `json:"tape_set_id,omitempty"`
+	TapeFullEvery  int      `json:"tape_full_every,omitempty"`
+	TapeRecyclable []string `json:"tape_recyclable,omitempty"`
+	TapeBarcode    string   `json:"tape_barcode,omitempty"`
+	TapePool       string   `json:"tape_pool,omitempty"`
+	TapeForce      bool     `json:"tape_force,omitempty"`
 }
 
 // VSS modes of a files backup (Run.VSSMode).
@@ -510,6 +524,15 @@ type Repository struct {
 	// block size other than 1 MiB, so only agents with
 	// ConfigurableVMBlocks may run it.
 	NeedsVMBlocks bool `json:"-"`
+	// Tape targets (feature/lto): set for a storage target of kind "tape"
+	// (backend.Options of the same names). URL is then "tape:" plus
+	// anything; the agent opens the devices, not a storage location.
+	TapeDrive      string `json:"tape_drive,omitempty"`
+	TapeChanger    string `json:"tape_changer,omitempty"`
+	TapeBlockSize  int    `json:"tape_block_size,omitempty"`
+	TapePool       string `json:"tape_pool,omitempty"`
+	TapeMirrorDir  string `json:"tape_mirror_dir,omitempty"`
+	TapeDriveIndex int    `json:"tape_drive_index,omitempty"`
 }
 
 // Run statuses.

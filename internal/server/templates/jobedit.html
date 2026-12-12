@@ -26,7 +26,7 @@
     {{else if eq .Kind "image"}}
     {{with $.Data.ExcludeChoices}}{{template "job_image_exclude" .}}{{end}}
     {{with $.Data.JobDisk}}{{template "job_image_disk" $.Data}}{{end}}
-    {{else if eq .Kind "copy"}}{{template "copy_agent" $.Data.Form}}
+    {{else if eq .Kind "copy"}}{{template "copy_agent" $.Data.Form}}{{if $.Data.Form.TapeEdit}}{{template "copy_tape" $.Data.Form}}{{end}}
     {{end}}
     {{template "job_common" $.Data.Form}}
     {{if eq .Kind "copy"}}<p class="muted small">{{T "The source job and the storage cannot be changed: the copies stay where they are."}}</p>{{else}}<p class="muted small">{{T "The agent and the storage cannot be changed: backups stay where they are. To move a job, create a new one (and a copy job to bring older backups along)."}}</p>{{end}}

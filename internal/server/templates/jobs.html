@@ -84,6 +84,7 @@
       </label>
       <p class="muted">{{T "New backups of that job are copied from its storage to the storage target selected above. Only data that is not there yet is transferred, and the copy keeps its own retention below — for example 7 daily on the NAS and 12 monthly in the cloud."}}</p>
       {{template "copy_agent" .Data.Form}}
+      {{template "copy_tape" .Data.Form}}
     </div>
     <div data-jobkind="image" hidden>
       <p class="muted" id="group-image-note" hidden>{{T "Disk image"}} — {{T "all internal disks of every Windows agent"}}</p>

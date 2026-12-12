@@ -76,6 +76,9 @@ func (s *Store) restoreTestSettings(ctx context.Context) RestoreTestSettings {
 // QueueRestoreTest creates a restore test of the newest usable backup of
 // a job (for copy jobs: of the newest copy).
 func (s *Store) QueueRestoreTest(ctx context.Context, jobID int64, trigger string) (int64, error) {
+	if j, err := s.GetJob(ctx, jobID); err == nil && s.isTapeTarget(ctx, j.TargetID) {
+		return 0, errTapeNoTest
+	}
 	var b struct {
 		agentID, targetID int64
 		repoURL, snapshot string
@@ -86,6 +89,7 @@ func (s *Store) QueueRestoreTest(ctx context.Context, jobID int64, trigger strin
 	err := s.db.QueryRow(ctx, `SELECT j.agent_id, r.target_id, r.repo_url, r.snapshot_id FROM runs r JOIN jobs j ON j.id=r.job_id
 		WHERE r.job_id=$1 AND r.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log') AND r.status IN ('success','warning')
 		AND r.snapshot_id<>'' AND NOT r.expired AND r.target_id IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM storage_targets st WHERE st.id=r.target_id AND st.kind='tape')
 		ORDER BY r.finished_at DESC LIMIT 1`, jobID).Scan(&b.agentID, &b.targetID, &b.repoURL, &b.snapshot)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, errors.New("the job has no backup to test yet")
@@ -123,6 +127,7 @@ func (s *Store) queueDueRestoreTests(ctx context.Context, now time.Time) ([]int6
 		return nil, nil
 	}
 	rows, err := s.db.Query(ctx, `SELECT j.id FROM jobs j WHERE j.enabled AND NOT `+jobWindowClosed(2)+`
+		AND NOT EXISTS (SELECT 1 FROM storage_targets st WHERE st.id=j.target_id AND st.kind='tape')
 		AND EXISTS (SELECT 1 FROM runs b WHERE b.job_id=j.id AND b.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
 			AND b.status IN ('success','warning') AND b.snapshot_id<>'' AND NOT b.expired)
 		AND NOT EXISTS (SELECT 1 FROM runs v WHERE v.job_id=j.id AND v.kind='verify' AND v.queued_at > $1 AND NOT `+cancelledByConsole("v")+`)`,

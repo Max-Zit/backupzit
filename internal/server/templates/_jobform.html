@@ -239,6 +239,16 @@
 </div>
 {{end}}
 {{define "userfolders"}}<p class="small muted userfolders">{{T "For every user of the computer:"}} <button type="button" class="link" data-userpath="{users}/Desktop">{{T "Desktop"}}</button> · <button type="button" class="link" data-userpath="{users}/Documents">{{T "Documents"}}</button> · <button type="button" class="link" data-userpath="{users}/Downloads">{{T "Downloads"}}</button> · <button type="button" class="link" data-userpath="{users}/Pictures">{{T "Pictures"}}</button> · <button type="button" class="link" data-userpath="{users}">{{T "Whole user profile"}}</button> · <a href="/docs/jobs#users">{{T "help"}}</a></p>{{end}}
+{{/* Copies to tape: pool and tape set rotation; the dot is a jobForm. */}}
+{{define "copy_tape"}}{{$o := .J.Options}}
+<fieldset class="sched">
+  <legend>{{T "Tape"}}{{if not .Edit}} <small>{{T "only when the storage target is a tape drive or library"}}</small>{{end}}</legend>
+  <div class="row">
+    <label>{{T "Start a new tape set (full copy) every"}} <small>{{T "runs; the copies in between are incremental and go to the same set"}}</small><input type="number" name="tape_full_every" min="1" max="365" value="{{if $o.TapeFullEvery}}{{$o.TapeFullEvery}}{{else}}7{{end}}" class="narrow"></label>
+    <label>{{T "Pool"}} {{if .TapePools}}<select name="tape_pool">{{range .TapePools}}<option {{if eq . $o.TapePool}}selected{{end}}>{{.}}</option>{{end}}</select>{{else}}<input name="tape_pool" value="{{$o.TapePool}}" placeholder="{{T "first pool of the target"}}">{{end}}</label>
+  </div>
+  <p class="muted small">{{T "A copy to tape runs on the agent of the tape drive: choose it as the agent that copies. Each tape set holds a full copy and the incremental copies after it, and is kept or recycled as a whole (Tape sets kept on the tape target)."}}</p>
+</fieldset>{{end}}
 {{/* The agent that runs a copy job (#82); the dot is a jobForm. */}}
 {{define "copy_agent"}}{{$c := .J.Options.CopyAgentID}}
 <label>{{T "Agent that copies"}}

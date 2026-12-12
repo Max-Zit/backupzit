@@ -300,6 +300,11 @@ var funcs = template.FuncMap{
 		return imaging.Partition{GPTType: gpt, MBRType: mbr}.Kind()
 	},
 	"kindtitle":     kindTitleEN,
+	"shortid":       shortTapeID,
+	"tapestate":     tapeStateTitle,
+	"tapeloc":       tapeLocationTitle,
+	"tapesetstate":  tapeSetStateTitle,
+	"tapewait":      func(w TapeWait) string { return w.TextEN() },
 	"crossplatform": crossPlatformLabel,
 	"skew":          func(d time.Duration) string { return skewShort(languageByCode("en"), d) },
 	"groupscope":    groupScopeTitle,
@@ -477,6 +482,8 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST "+api.PathJobRunPrefix+"{id}/run", s.agentAuth(s.handleAgentJobRun))
 	mux.HandleFunc("POST "+api.PathRunsPrefix+"{id}/finish", s.agentAuth(s.handleRunFinish))
 	mux.HandleFunc("POST "+api.PathRunsPrefix+"{id}/log", s.agentAuth(s.handleAgentLogUpload))
+	mux.HandleFunc("POST "+api.PathRunsPrefix+"{id}/tape-wait", s.agentAuth(s.handleTapeWaitReport))
+	mux.HandleFunc("GET "+api.PathRunsPrefix+"{id}/tape-wait", s.agentAuth(s.handleTapeWaitPoll))
 
 	// UI
 	static, _ := fs.Sub(staticFS, "static")
@@ -548,6 +555,12 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /targets/{id}/import", s.ui(PermStorage, s.handleTargetImport))
 	mux.HandleFunc("POST /targets/{id}/recovery-key", s.ui(PermStorage, s.handleRecoveryKey))
 	mux.HandleFunc("POST /targets/{id}/recovery-sheet", s.ui(PermStorage, s.handleRecoverySheet))
+	mux.HandleFunc("GET /targets/{id}/tape", s.ui(PermView, s.handleTapePage))
+	mux.HandleFunc("POST /targets/{id}/tape/inventory", s.ui(PermStorage, s.handleTapeInventory))
+	mux.HandleFunc("POST /targets/{id}/tape/label", s.ui(PermStorage, s.handleTapeLabel))
+	mux.HandleFunc("POST /targets/{id}/tape/settings", s.ui(PermStorage, s.handleTapeSettings))
+	mux.HandleFunc("POST /targets/{id}/tape/media/{mid}/recycle", s.ui(PermStorage, s.handleTapeRecycle))
+	mux.HandleFunc("POST /targets/{id}/tape/media/{mid}/mark", s.ui(PermStorage, s.handleTapeMark))
 	mux.HandleFunc("GET /jobs", s.ui(PermView, s.handleJobs))
 	mux.HandleFunc("POST /jobs", s.ui(PermJobs, s.handleJobCreate))
 	mux.HandleFunc("GET /job-groups/{id}", s.ui(PermView, s.handleGroup))
@@ -579,6 +592,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("GET /runs/{id}", s.ui(PermView, s.handleRun))
 	mux.HandleFunc("POST /runs/{id}/restore", s.ui(PermRestore, s.handleRestore))
 	mux.HandleFunc("POST /runs/{id}/cancel", s.ui(PermRun, s.handleRunCancel))
+	mux.HandleFunc("POST /runs/{id}/tape-continue", s.ui(PermRun, s.handleTapeContinue))
 	mux.HandleFunc("POST /runs/cancel-all", s.ui(PermRun, s.handleRunsCancelAll))
 	mux.HandleFunc("GET /runs/{id}/files", s.ui(PermRestore, s.handleFileBrowse))
 	mux.HandleFunc("POST /runs/{id}/files-download", s.ui(PermRestore, s.handleFileDownload))
@@ -1001,6 +1015,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user st
 		att            []Attention
 		prot           Protection
 		rpo            *RPOSummary
+		tapeWaits      []TapeWait
 		sumErr, runErr error
 	)
 	// The coverage runs its three queries at once; it is read first, so the
@@ -1031,6 +1046,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user st
 	spawn(func() { sum, sumErr = s.store.Summary(ctx) })
 	spawn(func() { runs, runErr = s.store.ListRuns(ctx, RunFilter{Limit: 15}) })
 	spawn(func() { instant, _ = s.store.RunningInstantVMs(ctx) })
+	spawn(func() { tapeWaits, _ = s.store.tapeWaits(ctx) })
 	spawn(func() { att = s.attention(ctx, now, lang) })
 	spawn(func() { prot = s.protection(ctx) })
 	spawn(func() { rpo = s.rpoSummary(ctx, now) })
@@ -1049,7 +1065,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user st
 	}
 	prog := s.withProgress(ctx, runs)
 	s.render(w, r, "dashboard", pageData{Title: "Dashboard", Nav: "dashboard", User: user,
-		Data: map[string]any{"Summary": sum, "Runs": prog, "Instant": instant, "Attention": att, "Protection": prot, "RPO": rpo}})
+		Data: map[string]any{"Summary": sum, "Runs": prog, "Instant": instant, "Attention": att, "Protection": prot, "RPO": rpo, "TapeWaits": tapeWaits}})
 }
 
 // ---- agents
@@ -1166,7 +1182,7 @@ func (s *Server) handleTargets(w http.ResponseWriter, r *http.Request, user stri
 		}
 	}
 	s.render(w, r, "targets", pageData{Title: "Storage", Nav: "targets", User: user,
-		Data: map[string]any{"Targets": targets, "Usage": usage, "Agents": agents}})
+		Data: map[string]any{"Targets": targets, "Usage": usage, "Agents": agents, "TapeAgents": linuxAgents(agents)}})
 }
 
 func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ string) {
@@ -1248,6 +1264,12 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 		t.SMBPassword = r.FormValue("smb_password")
 		t.SMBDomain = r.FormValue("smb_domain")
 	}
+	if t.Kind == "tape" {
+		if err := tapeTargetFromForm(r, &t); err != nil {
+			redirectErr(w, r, "/targets", err)
+			return
+		}
+	}
 	if k := r.FormValue("recovery_key"); t.Encrypted && strings.TrimSpace(k) != "" {
 		key, err := parseRecoveryKey(k)
 		if err != nil {
@@ -1270,6 +1292,15 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 	// on the console, or on the agent chosen in the form (storage the
 	// console cannot reach, #63).
 	saved, err := s.store.GetTarget(r.Context(), id)
+	if err == nil && saved.IsTape() {
+		// The connection test of a tape drive: an inventory on its agent.
+		s.audit(r, "storage.create", "tape target %s on the agent %d: drive %s, changer %q, pools %s", saved.Name, saved.TapeAgentID, saved.TapeDrive, saved.TapeChanger, strings.Join(saved.TapePools, ", "))
+		if rid, _, err := s.store.queueTapeRun(r.Context(), saved, api.RunTapeInventory, nil); err == nil {
+			s.audit(r, "tape.inventory", "inventory of the tapes of %s, run %d", saved.Name, rid)
+		}
+		redirectMsg(w, r, tapePagePath(saved), "Tape target added. Its agent reads the drive and the library now: the inventory appears on this page.")
+		return
+	}
 	if err != nil || localTarget(saved) {
 		redirectMsg(w, r, "/targets", "Storage target added.")
 		return
@@ -1700,7 +1731,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) 
 		"CopyOfFiles": s.store.copyOfFiles(r.Context(), run), "CopyOfSystem": s.store.copyOfSystem(r.Context(), run), "Image": imageDetails(run),
 		"VMRestore": vmRestoreOptions(run), "CrossSource": s.store.crossSource(r.Context(), run), "SystemRestore": systemRestoreOptions(run),
 		"Instant": runInstant(run), "InstantStorage": s.instantStorage(r.Context(), run), "BootTests": bootTests(run),
-		"Recover": s.recoverOffer(r.Context(), run), "RecoverRun": s.recoverRunData(r.Context(), run)} {
+		"Recover": s.recoverOffer(r.Context(), run), "RecoverRun": s.recoverRunData(r.Context(), run), "TapeWait": s.store.tapeWaitOf(r.Context(), run.ID), "TapeSession": s.store.tapeSessionOf(r.Context(), run)} {
 		data[k] = v
 	}
 	// A VM backup that a boot test showed booting (0.61): marked "verified".
@@ -1738,15 +1769,17 @@ func (s *Server) restoreFormData(ctx context.Context, run Run) (map[string]any, 
 			}
 		}
 	}
-	return map[string]any{
+	data := map[string]any{
 		"Run": run, "Agents": agents, "Inventory": inventories(agents), "VMwareHosts": hosts, "Damaged": damagedPacks(run), "DamagedIndex": damagedIndexFiles(run),
 		"Missing": s.store.stillMissing(ctx, run), "VM": vm, "PVEAgents": pveAgents(agents), "VMAgents": hypervisorAgents(agents, vm.Platform()), "VMPlatform": vm.Platform(),
 		"System": s.store.runSystem(ctx, run), "LinuxAgents": linuxAgents(agents), "SelectedVMID": 0, "Browsable": s.browsableFileRun(ctx, run),
 		"SQL": sqlDetails(run), "SQLPoints": s.store.sqlRestorePoints(ctx, run), "WindowsAgents": sqlRestoreAgents(agents, sqlDetails(run)),
 		"SQLInstance": s.store.jobSQLInstance(ctx, run), "SelectedDB": "", "SQLRestore": sqlRestoreOptions(run),
 		"M365": s.store.isM365Run(ctx, run), "Containers": containerFiles(run), "RestoreAgent": s.store.restoreAgent(ctx, run),
-		"Cross": s.crossRestoreFormData(ctx, vm, agents),
-	}, nil
+		"Cross": s.crossRestoreFormData(ctx, vm, agents), "TapesNeeded": s.store.tapesNeeded(ctx, run),
+	}
+	s.tapeOnlyFiles(ctx, run, data)
+	return data, nil
 }
 
 func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request, _ string) {
@@ -1755,6 +1788,10 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request, _ string)
 	// The restore wizard returns to its own page on errors.
 	if b := r.FormValue("back"); strings.HasPrefix(b, "/restore?") {
 		back = b
+	}
+	if err := s.refuseTapeRestore(r.Context(), id, r.FormValue("kind")); err != nil {
+		redirectErr(w, r, back, err)
+		return
 	}
 	if r.FormValue("kind") == "sql" {
 		s.handleSQLRestore(w, r, id, back)
@@ -1822,5 +1859,5 @@ func Shutdown(srv *http.Server) {
 
 // kindTitleEN names a run kind for people (English).
 func kindTitleEN(k string) string {
-	return map[string]string{"backup": "Backup", "restore": "Restore", "image-backup": "Image backup", "image-restore": "Image restore", "image-file-restore": "File restore from image", "copy": "Backup copy", "verify": "Restore test", "vm-backup": "VM backup", "vm-restore": "VM restore", "agent-update": "Agent update", "agent-log": "Agent log", "agent-uninstall": "Agent uninstall", "repo-check": "Data check", "repo-repair": "Data repair", "repo-scan": "Find backups", "target-test": "Connection test", "system-backup": "System backup", "system-restore": "System restore", "vm-file-restore": "File restore from VM", "vm-instant": "Instant VM recovery", "vm-instant-finish": "Instant recovery finish", "vm-instant-discard": "Instant recovery discard", "vm-replica": "Replication", "vm-replica-start": "Replica start", "sql-backup": "Database backup", "sql-log": "Database log backup", "sql-restore": "Database restore", "leftover-cleanup": "Leftover clean-up", "recover": "Recovery of an interrupted backup"}[k]
+	return map[string]string{"backup": "Backup", "restore": "Restore", "image-backup": "Image backup", "image-restore": "Image restore", "image-file-restore": "File restore from image", "copy": "Backup copy", "verify": "Restore test", "vm-backup": "VM backup", "vm-restore": "VM restore", "agent-update": "Agent update", "agent-log": "Agent log", "agent-uninstall": "Agent uninstall", "repo-check": "Data check", "repo-repair": "Data repair", "repo-scan": "Find backups", "target-test": "Connection test", "system-backup": "System backup", "system-restore": "System restore", "vm-file-restore": "File restore from VM", "vm-instant": "Instant VM recovery", "vm-instant-finish": "Instant recovery finish", "vm-instant-discard": "Instant recovery discard", "vm-replica": "Replication", "vm-replica-start": "Replica start", "sql-backup": "Database backup", "sql-log": "Database log backup", "sql-restore": "Database restore", "leftover-cleanup": "Leftover clean-up", "recover": "Recovery of an interrupted backup", "tape_inventory": "Tape inventory", "tape_label": "Tape labeling"}[k]
 }
