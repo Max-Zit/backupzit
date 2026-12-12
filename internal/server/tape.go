@@ -629,24 +629,40 @@ func (s *Store) recordTapeResult(ctx context.Context, runID int64, res api.RunRe
 			m.Pool = run.Paths[1]
 		}
 		m.SetID, m.Seq = "", 0
-		if err := s.upsertTapeMedia(ctx, s.db, t.ID, m, TapeBlank, true); err != nil {
+		if _, err := s.upsertTapeMedia(ctx, s.db, t.ID, m, TapeBlank, true); err != nil {
 			slog.Error("record the labeled tape", "run", runID, "err", err)
 		}
 	}
 }
 
-// dbExec is what upsertTapeMedia needs of a pool or a transaction.
-type dbExec interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+// txBeginner is a pool or a transaction: upsertTapeMedia works in a
+// transaction (a savepoint) of its own.
+type txBeginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // upsertTapeMedia adds or updates a tape of target, found by its UUID or
-// barcode. state "" keeps the stored state (new tapes: blank); force sets
-// the state even when the tape was marked recyclable or damaged.
-func (s *Store) upsertTapeMedia(ctx context.Context, db dbExec, targetID int64, m api.TapeMedia, state string, force bool) error {
+// barcode, and returns its row (0: a tape that cannot be told apart).
+// state "" keeps the stored state (new tapes: blank); force sets the state
+// even when the tape was marked recyclable or damaged. It runs in a
+// savepoint of db: a failure leaves the caller's transaction usable.
+func (s *Store) upsertTapeMedia(ctx context.Context, db txBeginner, targetID int64, m api.TapeMedia, state string, force bool) (int64, error) {
 	if m.UUID == "" && m.Barcode == "" {
-		return nil // a tape without a label or barcode cannot be told apart
+		return 0, nil // a tape without a label or barcode cannot be told apart
 	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	id, err := upsertTapeMediaTx(ctx, tx, targetID, m, state, force)
+	if err != nil {
+		return 0, err
+	}
+	return id, tx.Commit(ctx)
+}
+
+func upsertTapeMediaTx(ctx context.Context, db pgx.Tx, targetID int64, m api.TapeMedia, state string, force bool) (int64, error) {
 	loc, slot := "", 0
 	switch {
 	case m.InDrive:
@@ -654,21 +670,47 @@ func (s *Store) upsertTapeMedia(ctx context.Context, db dbExec, targetID int64, 
 	case m.Slot > 0:
 		loc, slot = TapeInSlot, m.Slot
 	}
-	var id int64
-	err := db.QueryRow(ctx, `SELECT id FROM tape_media WHERE target_id=$1 AND ((uuid<>'' AND uuid=$2) OR (barcode<>'' AND barcode=$3))
-		ORDER BY (uuid<>'' AND uuid=$2) DESC LIMIT 1`, targetID, m.UUID, m.Barcode).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
+	// The rows of the label (uuid) and of the cartridge (barcode) may be two
+	// (a tape labelled on a standalone drive, then found in the library; a
+	// cartridge relabelled): they are merged, as both unique indexes would
+	// refuse the update and lose the whole session record (review M4).
+	var byUUID, byBarcode int64
+	if m.UUID != "" {
+		if err := db.QueryRow(ctx, `SELECT id FROM tape_media WHERE target_id=$1 AND uuid=$2`, targetID, m.UUID).Scan(&byUUID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return 0, err
+		}
+	}
+	if m.Barcode != "" {
+		if err := db.QueryRow(ctx, `SELECT id FROM tape_media WHERE target_id=$1 AND barcode=$2`, targetID, m.Barcode).Scan(&byBarcode); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return 0, err
+		}
+	}
+	id := byUUID
+	if id == 0 {
+		id = byBarcode
+	}
+	if byUUID != 0 && byBarcode != 0 && byUUID != byBarcode {
+		// The barcode is on the cartridge with this label now. Its other row
+		// without a label of its own is this tape: removed; one with another
+		// label is that older label, gone from the cartridge: it keeps its
+		// history without the barcode.
+		if _, err := db.Exec(ctx, `DELETE FROM tape_media WHERE id=$1 AND uuid=''`, byBarcode); err != nil {
+			return 0, err
+		}
+		if _, err := db.Exec(ctx, `UPDATE tape_media SET barcode='', location=CASE WHEN location IN ('slot','drive') THEN 'offline' ELSE location END, slot=0, updated_at=now() WHERE id=$1`, byBarcode); err != nil {
+			return 0, err
+		}
+	}
+	if id == 0 {
 		if state == "" {
 			state = TapeBlank
 		}
-		return db.QueryRow(ctx, `INSERT INTO tape_media(target_id, barcode, uuid, pool, set_id, seq, state, location, slot, bytes_written, last_seen)
+		err := db.QueryRow(ctx, `INSERT INTO tape_media(target_id, barcode, uuid, pool, set_id, seq, state, location, slot, bytes_written, last_seen)
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()) RETURNING id`,
 			targetID, m.Barcode, m.UUID, m.Pool, m.SetID, m.Seq, state, loc, slot, m.BytesWritten).Scan(&id)
+		return id, err
 	}
-	if err != nil {
-		return err
-	}
-	return db.QueryRow(ctx, `UPDATE tape_media SET
+	err := db.QueryRow(ctx, `UPDATE tape_media SET
 		barcode=CASE WHEN $2<>'' THEN $2 ELSE barcode END,
 		uuid=CASE WHEN $3<>'' THEN $3 ELSE uuid END,
 		pool=CASE WHEN $4<>'' THEN $4 ELSE pool END,
@@ -680,6 +722,7 @@ func (s *Store) upsertTapeMedia(ctx context.Context, db dbExec, targetID int64, 
 		bytes_written=GREATEST(bytes_written, $10),
 		last_seen=now(), updated_at=now()
 		WHERE id=$1 RETURNING id`, id, m.Barcode, m.UUID, m.Pool, m.SetID, m.Seq, state, loc, slot, m.BytesWritten, force).Scan(&id)
+	return id, err
 }
 
 // recordTapeSession stores a copy run's session: its set (new sets close
@@ -751,8 +794,10 @@ func (s *Store) recordTapeSession(ctx context.Context, t Target, run Run, jobID 
 		if m.Full {
 			state = TapeFull
 		}
-		if err := s.upsertTapeMedia(ctx, tx, t.ID, m, state, true); err != nil {
-			return err
+		// A tape the catalog cannot take is logged; the session (the restore
+		// point) is recorded all the same (review M4).
+		if _, err := s.upsertTapeMedia(ctx, tx, t.ID, m, state, true); err != nil {
+			slog.Error("record a tape of the session", "run", run.ID, "set", x.SetID, "barcode", m.Barcode, "uuid", m.UUID, "err", err)
 		}
 	}
 	return tx.Commit(ctx)
@@ -787,11 +832,12 @@ func (s *Store) recordTapeInventory(ctx context.Context, t Target, inv api.TapeI
 		case m.SetID != "":
 			state = TapeInSet
 		}
-		if err := s.upsertTapeMedia(ctx, tx, t.ID, m, state, false); err != nil {
-			return err
+		id, err := s.upsertTapeMedia(ctx, tx, t.ID, m, state, false)
+		if err != nil {
+			slog.Warn("tape in the inventory not recorded", "target", t.ID, "barcode", m.Barcode, "err", err)
+			continue
 		}
-		var id int64
-		if tx.QueryRow(ctx, `SELECT id FROM tape_media WHERE target_id=$1 AND ((uuid<>'' AND uuid=$2) OR (barcode<>'' AND barcode=$3)) LIMIT 1`, t.ID, m.UUID, m.Barcode).Scan(&id) == nil {
+		if id != 0 {
 			seen = append(seen, id)
 		}
 	}

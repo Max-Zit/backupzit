@@ -57,6 +57,82 @@ func TestTapeLabelForceAtDispatch(t *testing.T) {
 	}
 }
 
+// tapeCopyLab is a tape target with a copy job of the drive's agent.
+type tapeCopyLab struct {
+	e      *env
+	lin    tapeTestAgent
+	target int64
+	job    int64
+}
+
+func newTapeCopyLab(t *testing.T, keep int) *tapeCopyLab {
+	t.Helper()
+	e := setup(t)
+	ctx := e.ctx
+	lin := enrollTapeAgent(t, e, "tapehost", "Debian GNU/Linux 13 (trixie)", "amd64")
+	disk, _ := e.store.CreateTarget(ctx, server.Target{Name: "disk", Kind: "local", URL: t.TempDir()})
+	tid, err := e.store.CreateTarget(ctx, server.Target{Name: "LTO", Kind: "tape", TapeTarget: server.TapeTarget{TapeAgentID: lin.id, TapeDrive: "/dev/nst0", TapeChanger: "/dev/sg3", TapeKeepSets: keep}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := e.store.CreateJob(ctx, server.Job{AgentID: lin.id, TargetID: disk, Name: "etc", Paths: []string{"/etc"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cj, err := e.store.CreateJob(ctx, server.Job{Kind: server.JobCopy, AgentID: lin.id, TargetID: tid, SourceJobID: &src, Name: "etc to tape", Enabled: true,
+		Options: server.JobOptions{TapeFullEvery: 5}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &tapeCopyLab{e: e, lin: lin, target: tid, job: cj}
+}
+
+// copy runs the copy job; the agent reports session x.
+func (l *tapeCopyLab) copy(t *testing.T, x api.TapeSession, snap string) (int64, map[string]any) {
+	t.Helper()
+	if _, err := l.e.store.QueueBackup(l.e.ctx, l.job, "manual"); err != nil {
+		t.Fatal(err)
+	}
+	run := l.lin.poll(t, l.e)
+	id := runID(t, run)
+	x.Snapshots = []string{snap}
+	l.lin.finish(t, l.e, id, api.RunResult{Status: api.StatusSuccess, SnapshotID: snap, Details: tapeDetails("tape", x)})
+	return id, run
+}
+
+// Review M4: a tape whose label and barcode have two rows in the catalog
+// (labelled on a standalone drive, found in the library before its label
+// was read; or a cartridge relabelled) is merged; the session is never lost.
+func TestTapeSessionMergesMediaRows(t *testing.T) {
+	l := newTapeCopyLab(t, 2)
+	ctx, pool := l.e.ctx, l.e.pool
+	if _, err := pool.Exec(ctx, `INSERT INTO tape_media(target_id, barcode, uuid, state) VALUES
+		($1,'','1111-aaaa','blank'), ($1,'A00001L5','','blank'), ($1,'A00002L5','9999-old','recyclable'), ($1,'','2222-bbbb','blank')`, l.target); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := l.copy(t, api.TapeSession{SetID: "set-one", Session: 1, Full: true, Records: 3, Bytes: 100, Tapes: []api.TapeMedia{
+		{Barcode: "A00001L5", UUID: "1111-aaaa", Seq: 1, Labeled: true, Full: true},
+		{Barcode: "A00002L5", UUID: "2222-bbbb", Seq: 2, Labeled: true},
+	}}, "aaaaaaaa11111111")
+	var n int
+	pool.QueryRow(ctx, `SELECT count(*) FROM tape_sessions WHERE run_id=$1`, id).Scan(&n)
+	if n != 1 {
+		t.Fatal("the session was not recorded")
+	}
+	rows, _ := pool.Query(ctx, `SELECT barcode || '/' || uuid || '/' || state || '/' || set_id FROM tape_media WHERE target_id=$1 ORDER BY barcode, uuid`, l.target)
+	var got []string
+	for rows.Next() {
+		var s string
+		rows.Scan(&s)
+		got = append(got, s)
+	}
+	rows.Close()
+	want := []string{"/9999-old/recyclable/", "A00001L5/1111-aaaa/full/set-one", "A00002L5/2222-bbbb/in_set/set-one"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("catalog: %v, want %v", got, want)
+	}
+}
+
 // Review M1: one library (or standalone drive) of an agent is one tape
 // target.
 func TestTapeTargetOnePerLibrary(t *testing.T) {
