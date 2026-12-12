@@ -11,6 +11,8 @@ func TestNorm(t *testing.T) {
 	for in, want := range map[string]string{
 		"de-DE": "de", "DE": "de", "en-GB": "en", "sr-Latn-RS": "sr", "zh-CN": "zh", "zh_TW": "zh",
 		"pt-BR": "pt", "ja-jp": "ja", " tr-TR ": "tr",
+		// European Portuguese only for Portugal.
+		"pt-PT": "pt-PT", "pt_pt": "pt-PT", "PT-PT": "pt-PT", "pt": "pt", "pt-AO": "pt",
 		// No texts in these: English is chosen by Detect.
 		"hr-HR": "", "ko-KR": "", "": "", "x": "",
 	} {
@@ -32,6 +34,8 @@ func TestDetect(t *testing.T) {
 		{"the command line wins", []string{"--open=restore", "--lang=fr"}, "de", "ja-JP", "fr"},
 		{"then the language the medium was built with", nil, "sr-latn-rs", "en-US", "sr"},
 		{"then the display language", nil, "", "pl-PL", "pl"},
+		{"European Portuguese from the build", nil, "pt-pt", "en-US", "pt-PT"},
+		{"European Portuguese from the agent's --lang", []string{"--lang=pt-PT"}, "", "pt-BR", "pt-PT"},
 		{"an unknown language on the command line is passed over", []string{"--lang=xx"}, "", "it-IT", "it"},
 		{"an empty language on the command line is passed over", []string{"--lang="}, "tr-TR", "it-IT", "tr"},
 		{"an unknown build language is passed over", nil, "hr-hr", "cs-CZ", "cs"},

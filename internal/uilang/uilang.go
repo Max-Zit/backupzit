@@ -16,9 +16,10 @@ import (
 	"strings"
 )
 
-// Languages are the languages of the recovery environment: the 14 of the
-// console (internal/server/i18n).
-var Languages = []string{"en", "cs", "de", "es", "fr", "it", "ja", "nl", "pl", "pt", "ru", "sr", "tr", "zh"}
+// Languages are the languages of the recovery environment: the 15 of the
+// console (internal/server/i18n). "pt" is Portuguese as in Brazil, "pt-PT"
+// as in Portugal.
+var Languages = []string{"en", "cs", "de", "es", "fr", "it", "ja", "nl", "pl", "pt", "pt-PT", "ru", "sr", "tr", "zh"}
 
 // Env is the environment variable with the language the medium was built
 // with (startnet.cmd sets it from build-winpe.ps1 -Language).
@@ -47,9 +48,17 @@ func Detect(args []string, env string, system func() string) string {
 
 // Norm turns a language tag such as "de-DE", "sr-Latn-RS", "pt_BR" or
 // "zh" into one of Languages, or "" when there are no texts in that
-// language (e.g. "hr-HR": English is the neutral choice there).
+// language (e.g. "hr-HR": English is the neutral choice there). A
+// language for one region ("pt-PT") only for that region; the others get
+// the general one ("pt-BR", "pt-AO": "pt").
 func Norm(tag string) string {
-	base, _, _ := strings.Cut(strings.ReplaceAll(strings.ToLower(strings.TrimSpace(tag)), "_", "-"), "-")
+	tag = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(tag)), "_", "-")
+	for _, l := range Languages {
+		if strings.Contains(l, "-") && strings.EqualFold(l, tag) {
+			return l
+		}
+	}
+	base, _, _ := strings.Cut(tag, "-")
 	if slices.Contains(Languages, base) {
 		return base
 	}
