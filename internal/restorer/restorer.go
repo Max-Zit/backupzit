@@ -189,33 +189,37 @@ func RunDir(ctx context.Context, r *repo.Repository, dir *repo.Node, target stri
 }
 
 // match reports whether comps should be restored (selected) and whether
-// anything below it could be (descend).
-func (rs *restorer) match(comps []string) (selected, descend bool) {
+// anything below it could be (descend). names holds the names of the
+// folder of comps' last component (Windows only, see entries).
+func (rs *restorer) match(comps []string, names map[string]bool) (selected, descend bool) {
 	if len(rs.include) == 0 {
 		return true, true
 	}
+	fold := runtime.GOOS == "windows"
 	for _, inc := range rs.include {
-		if hasPrefix(comps, inc) {
+		if !samePath(comps, inc, names, fold) {
+			continue
+		}
+		if len(comps) >= len(inc) {
 			return true, true // at or below an include
 		}
-		if hasPrefix(inc, comps) {
-			descend = true // ancestor of an include
-		}
+		descend = true // ancestor of an include
 	}
 	return false, descend
 }
 
-func hasPrefix(p, prefix []string) bool {
-	if len(prefix) > len(p) {
-		return false
-	}
-	for i := range prefix {
-		a, b := p[i], prefix[i]
-		if runtime.GOOS == "windows" {
-			if !strings.EqualFold(a, b) {
-				return false
-			}
-		} else if a != b {
+// samePath reports whether comps and inc agree on their common components:
+// case-insensitively if fold is set, except that the last component of
+// comps must match exactly if its folder holds inc's name exactly (names),
+// so that "Mail" does not also pick "mail" (#166).
+func samePath(comps, inc []string, names map[string]bool, fold bool) bool {
+	last := len(comps) - 1
+	for i := range min(len(comps), len(inc)) {
+		a, b := comps[i], inc[i]
+		if a == b {
+			continue
+		}
+		if !fold || (i == last && names[b]) || !strings.EqualFold(a, b) {
 			return false
 		}
 	}
