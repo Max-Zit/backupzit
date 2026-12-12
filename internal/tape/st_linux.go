@@ -1,0 +1,309 @@
+//go:build linux
+
+package tape
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"unsafe"
+
+	"golang.org/x/sys/unix"
+)
+
+// Linux st driver ioctls (include/uapi/linux/mtio.h).
+const (
+	mtiocTOP = 0x40086d01 // _IOW('m', 1, struct mtop)
+	mtiocGET = 0x80306d02 // _IOR('m', 2, struct mtget)
+	mtiocPOS = 0x80086d03 // _IOR('m', 3, struct mtpos)
+
+	mtFSF     = 1
+	mtBSF     = 2
+	mtFSR     = 3
+	mtBSR     = 4
+	mtWEOF    = 5
+	mtREW     = 6
+	mtOFFL    = 7
+	mtEOM     = 12
+	mtERASE   = 13
+	mtSETBLK  = 20
+	mtSEEK    = 22
+	gmtEOF    = 0x80000000
+	gmtBOT    = 0x40000000
+	gmtEOT    = 0x20000000
+	gmtEOD    = 0x08000000
+	gmtWRPROT = 0x04000000
+	gmtONLINE = 0x01000000
+	gmtDROPEN = 0x00040000
+)
+
+type mtop struct {
+	op    int16
+	_     int16
+	count int32
+}
+
+type mtget struct {
+	typ    int64
+	resid  int64
+	dsreg  int64
+	gstat  int64
+	erreg  int64
+	fileno int32
+	blkno  int32
+}
+
+type mtpos struct {
+	blkno int64
+}
+
+var (
+	nstPath    = regexp.MustCompile(`^/dev/nst[0-9]{1,4}$`)
+	nstLink    = regexp.MustCompile(`^/dev/tape/by-(id|path)/[A-Za-z0-9._:+-]{1,200}-nst$`)
+	sgPath     = regexp.MustCompile(`^/dev/sg[0-9]{1,4}$`)
+	changerRef = regexp.MustCompile(`^/dev/tape/by-(id|path)/[A-Za-z0-9._:+-]{1,200}$`)
+)
+
+// charDevice resolves path and checks that it is a character device whose
+// resolved name matches want: the agent opens only tape and SCSI generic
+// devices, never a file a console user names.
+func charDevice(path string, links, want *regexp.Regexp) (string, error) {
+	if !want.MatchString(path) && (links == nil || !links.MatchString(path)) {
+		return "", fmt.Errorf("%q is not a supported device path", path)
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	if !want.MatchString(real) {
+		return "", fmt.Errorf("%q resolves to %q, not a supported device", path, real)
+	}
+	fi, err := os.Stat(real)
+	if err != nil {
+		return "", err
+	}
+	if fi.Mode()&os.ModeCharDevice == 0 {
+		return "", fmt.Errorf("%s is not a character device", real)
+	}
+	return real, nil
+}
+
+type stDrive struct {
+	fd   int
+	path string
+}
+
+// OpenDrive opens a tape drive by its non-rewinding device (/dev/nstN or a
+// /dev/tape/by-id/...-nst link).
+func OpenDrive(path string) (Drive, error) {
+	real, err := charDevice(path, nstLink, nstPath)
+	if err != nil {
+		return nil, fmt.Errorf("tape drive: %w (use the non-rewinding device, e.g. /dev/nst0)", err)
+	}
+	fd, err := unix.Open(real, unix.O_RDWR|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	if errors.Is(err, unix.EROFS) || errors.Is(err, unix.EACCES) {
+		fd, err = unix.Open(real, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", real, err)
+	}
+	// O_NONBLOCK lets the open succeed without a tape; I/O blocks again.
+	if err := unix.SetNonblock(fd, false); err != nil {
+		_ = unix.Close(fd)
+		return nil, err
+	}
+	return &stDrive{fd: fd, path: real}, nil
+}
+
+func (d *stDrive) ioctl(req uintptr, arg unsafe.Pointer) error {
+	_, _, e := unix.Syscall(unix.SYS_IOCTL, uintptr(d.fd), req, uintptr(arg))
+	if e != 0 {
+		return e
+	}
+	return nil
+}
+
+func (d *stDrive) get() (mtget, error) {
+	var g mtget
+	err := d.ioctl(mtiocGET, unsafe.Pointer(&g)) // #nosec G103 -- ioctl argument: a local struct of the kernel layout
+	return g, err
+}
+
+// op runs one MTIOCTOP operation; an EIO is turned into ErrBlank,
+// ErrFilemark or ErrEndOfMedium when the status says why.
+func (d *stDrive) op(op int16, count int) error {
+	if count < -maxSpace || count > maxSpace {
+		return errors.New("tape: count out of range")
+	}
+	m := mtop{op: op, count: int32(count)}       // #nosec G115 -- bounded above
+	err := d.ioctl(mtiocTOP, unsafe.Pointer(&m)) // #nosec G103 -- ioctl argument: a local struct of the kernel layout
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, unix.EIO) || errors.Is(err, unix.ENOSPC) {
+		if g, gerr := d.get(); gerr == nil {
+			switch {
+			case g.gstat&gmtEOD != 0:
+				return ErrBlank
+			case g.gstat&gmtEOF != 0 && (op == mtFSR || op == mtBSR):
+				return ErrFilemark
+			case g.gstat&gmtEOT != 0 && (op == mtWEOF || op == mtFSF || op == mtFSR):
+				if op == mtWEOF {
+					return ErrEndOfMedium
+				}
+				return ErrBlank
+			}
+		}
+	}
+	if errors.Is(err, unix.ENOMEDIUM) {
+		return ErrNoTape
+	}
+	if errors.Is(err, unix.EACCES) || errors.Is(err, unix.EROFS) {
+		return ErrWriteProtected
+	}
+	return err
+}
+
+func (d *stDrive) Status() (Status, error) {
+	g, err := d.get()
+	if err != nil {
+		return Status{File: -1, Block: -1}, err
+	}
+	gs := uint64(g.gstat) // #nosec G115 -- a bit field
+	ds := uint64(g.dsreg) // #nosec G115 -- a bit field
+	return Status{
+		Online:       gs&gmtONLINE != 0,
+		BOT:          gs&gmtBOT != 0,
+		EOM:          gs&gmtEOT != 0,
+		EOD:          gs&gmtEOD != 0,
+		WriteProtect: gs&gmtWRPROT != 0,
+		DoorOpen:     gs&gmtDROPEN != 0,
+		BlockSize:    int(ds & 0xffffff),
+		Density:      int(ds >> 24 & 0xff),
+		File:         int64(g.fileno),
+		Block:        int64(g.blkno),
+	}, nil
+}
+
+func (d *stDrive) Rewind() error  { return d.op(mtREW, 1) }
+func (d *stDrive) Unload() error  { return d.op(mtOFFL, 1) }
+func (d *stDrive) SeekEOD() error { return d.op(mtEOM, 1) }
+func (d *stDrive) Erase() error   { return d.op(mtERASE, 0) } // 0: short erase
+
+func (d *stDrive) SpaceFiles(n int) error {
+	switch {
+	case n > 0:
+		return d.op(mtFSF, n)
+	case n < 0:
+		return d.op(mtBSF, -n)
+	}
+	return nil
+}
+
+func (d *stDrive) SpaceBlocks(n int) error {
+	switch {
+	case n > 0:
+		return d.op(mtFSR, n)
+	case n < 0:
+		return d.op(mtBSR, -n)
+	}
+	return nil
+}
+
+func (d *stDrive) Tell() (int64, error) {
+	var p mtpos
+	if err := d.ioctl(mtiocPOS, unsafe.Pointer(&p)); err != nil { // #nosec G103 -- ioctl argument: a local struct of the kernel layout
+		return 0, err
+	}
+	return p.blkno, nil
+}
+
+func (d *stDrive) SeekBlock(n int64) error {
+	if n < 0 || n > maxSpace {
+		return errors.New("tape: block address out of range")
+	}
+	return d.op(mtSEEK, int(n))
+}
+
+func (d *stDrive) WriteFilemarks(n int) error {
+	if n <= 0 {
+		return nil
+	}
+	return d.op(mtWEOF, n)
+}
+
+func (d *stDrive) SetBlockSize(n int) error {
+	if n < 0 || n > MaxBlockSize {
+		return errors.New("tape: block size out of range")
+	}
+	return d.op(mtSETBLK, n)
+}
+
+// ReadBlock reads one block. The st driver returns 0 bytes at a filemark
+// and at the end of the data; the status tells them apart.
+func (d *stDrive) ReadBlock(p []byte) (int, error) {
+	n, err := unix.Read(d.fd, p)
+	switch {
+	case err == nil && n > 0:
+		return n, nil
+	case err == nil:
+		if g, gerr := d.get(); gerr == nil && g.gstat&gmtEOD != 0 {
+			return 0, ErrBlank
+		}
+		return 0, io.EOF
+	case errors.Is(err, unix.ENOMEM):
+		return 0, ErrBlockTooLarge
+	case errors.Is(err, unix.ENOMEDIUM):
+		return 0, ErrNoTape
+	case errors.Is(err, unix.EIO):
+		if g, gerr := d.get(); gerr == nil && (g.gstat&gmtEOD != 0 || g.gstat&gmtBOT != 0 && g.fileno == 0 && g.blkno == 0) {
+			return 0, ErrBlank
+		}
+	}
+	return 0, err
+}
+
+// WriteBlock writes one block. Past the early warning the st driver fails
+// one write with ENOSPC (nothing written) and lets the next one through:
+// the write is tried once more, and if it passes the tape is reported in
+// its early warning zone.
+func (d *stDrive) WriteBlock(p []byte) error {
+	n, err := unix.Write(d.fd, p)
+	if err == nil && n == len(p) {
+		return nil
+	}
+	if errors.Is(err, unix.ENOSPC) {
+		n, err = unix.Write(d.fd, p)
+		if err == nil && n == len(p) {
+			return ErrEarlyWarning
+		}
+		if err == nil || errors.Is(err, unix.ENOSPC) || errors.Is(err, unix.EIO) {
+			return ErrEndOfMedium
+		}
+	}
+	switch {
+	case err == nil:
+		return fmt.Errorf("tape: short write of %d of %d bytes", n, len(p))
+	case errors.Is(err, unix.EACCES), errors.Is(err, unix.EROFS):
+		return ErrWriteProtected
+	case errors.Is(err, unix.ENOMEDIUM):
+		return ErrNoTape
+	}
+	return err
+}
+
+func (d *stDrive) Close() error { return unix.Close(d.fd) }
+
+// SerialNumber reads the drive's unit serial number (VPD page 0x80) as the
+// kernel exposes it in sysfs.
+func (d *stDrive) SerialNumber() (string, error) {
+	base := filepath.Base(d.path)
+	b, err := os.ReadFile(filepath.Join("/sys/class/scsi_tape", base, "device", "vpd_pg80")) // #nosec G304 -- base is /dev/nstN, checked when opened
+	if err != nil {
+		return "", err
+	}
+	return parseVPDSerial(b)
+}
