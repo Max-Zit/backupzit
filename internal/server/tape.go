@@ -474,8 +474,12 @@ func (s *Store) tapeSetToContinue(ctx context.Context, targetID, jobID int64, fu
 	return id, nil
 }
 
-// tapeRecyclable lists the tapes of the pool the agent may overwrite: their
-// UUIDs and barcodes.
+// tapeRecyclable lists the tapes of the pool the agent may overwrite (see
+// api.Run.TapeRecyclable): a labelled tape by the UUID of the label it had
+// when it was recycled ("uuid:"), a tape without a label of this console
+// by its barcode ("barcode:"). A barcode alone never lets the agent
+// overwrite a tape that carries a BackupZit label: that label may be newer
+// than the console knows (review H2).
 func (s *Store) tapeRecyclable(ctx context.Context, targetID int64, pool string) ([]string, error) {
 	rows, err := s.db.Query(ctx, `SELECT uuid, barcode FROM tape_media WHERE target_id=$1 AND state='recyclable' AND (pool=$2 OR pool='') ORDER BY id`, targetID, pool)
 	if err != nil {
@@ -488,10 +492,12 @@ func (s *Store) tapeRecyclable(ctx context.Context, targetID int64, pool string)
 		if err := rows.Scan(&u, &b); err != nil {
 			return nil, err
 		}
-		for _, v := range []string{u, b} {
-			if v != "" && !slices.Contains(out, v) {
-				out = append(out, v)
-			}
+		v := "uuid:" + u
+		if u == "" {
+			v = "barcode:" + b
+		}
+		if v != "barcode:" && !slices.Contains(out, v) {
+			out = append(out, v)
 		}
 	}
 	return out, rows.Err()

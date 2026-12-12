@@ -99,12 +99,11 @@ func StartSession(ctx context.Context, o SessionOptions) (*Session, error) {
 		return nil, err
 	}
 	lib := o.Library
+	// The set's own tapes are never blank ones for it, even when an older
+	// label of theirs is listed as recyclable (review H2).
+	lib.SetID = st.SetID
 	cfg := WriterConfig{BlockSize: o.BlockSize, Pool: st.Pool, SetID: st.SetID, ConsoleID: o.ConsoleID, Key: s.key,
-		Session: s.Number, RunID: o.RunID, Full: s.New,
-		NextTape: func(ctx context.Context, seq int) (Drive, string, error) {
-			bc, err := lib.LoadBlank(ctx)
-			return lib.Drive, bc, err
-		}}
+		Session: s.Number, RunID: o.RunID, Full: s.New, NextTape: lib.NextTape}
 	var w *Writer
 	if n := len(st.Tapes); n > 0 && !st.Tapes[n-1].Full {
 		last := st.Tapes[n-1]

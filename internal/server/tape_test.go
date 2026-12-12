@@ -300,10 +300,14 @@ func TestTapeCopyRotationAndRestore(t *testing.T) {
 	}
 	_, run = copyRun("set-two", 2, "set-two", nil, "dddddddd44444444")
 	rec := fmt.Sprint(run["tape_recyclable"])
-	for _, v := range []string{"1111-aaaa", "A00001L5", "2222-bbbb", "A00002L5"} {
+	for _, v := range []string{"uuid:1111-aaaa", "uuid:2222-bbbb"} {
 		if !strings.Contains(rec, v) {
 			t.Errorf("recyclable tapes %s lack %s", rec, v)
 		}
+	}
+	// Labelled tapes are never named by their barcode alone (review H2).
+	if strings.Contains(rec, "A00001L5") || strings.Contains(rec, "A00002L5") {
+		t.Errorf("recyclable tapes %s name labelled tapes by barcode", rec)
 	}
 
 	// The run page and the restore form name the tapes of the set.
