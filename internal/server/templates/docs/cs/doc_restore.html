@@ -21,7 +21,7 @@
   <li><b>Bod obnovy</b>: záloha, ze které se obnovuje, nejnovější první, se stavem, úložištěm a velikostí.
     <ul>
       <li>Zálohy označené jako podezřelé (možný ransomware) jsou zvýrazněné.</li>
-      <li>Kopie na sekundárním úložišti vytvořené úlohou kopie zálohy jsou uvedeny jako <i>kopie</i> (zálohy souborů, sdílených složek NAS, Microsoft 365 a VM).</li>
+      <li>Kopie na sekundárním úložišti vytvořené úlohou kopie zálohy jsou uvedeny jako <i>kopie</i> (zálohy souborů, sdílených složek NAS, Microsoft 365, systému Linux a VM).</li>
     </ul>
   </li>
   <li><b>Možnosti</b>: kam a jak obnovit. Nad možnostmi se zobrazí shrnutí vaší volby.</li>
@@ -55,7 +55,7 @@
 </ul>
 <p><b>Začátek zálohy</b> na začátku cesty vrací na první úroveň a řádek <b>..</b> nahoře v seznamu o složku výš; procházení souborů uvnitř disku VM funguje stejně.</p>
 <p><b>Symbolický odkaz</b> na soubor (např. <code>/etc/os-release</code>) se stáhne jako soubor, na který ukazuje, pokud je tento soubor v záloze; odkazy na složky se v archivech ZIP vynechávají. Totéž platí pro soubory stažené ze záloh virtuálních počítačů (ext4, XFS, btrfs). Obnova na agentovi vytvoří odkazy znovu jako odkazy.</p>
-<p>Konzole čte zálohu z úložiště sama, takže procházení funguje pro zálohy na síťovém úložišti (SFTP, S3, SMB, Azure, zabezpečený repozitář); úložiště <a href="/docs/storage#agents-only">dostupné jen agentům</a> čte přes agenta, který ho používá (agenti 0.61 a novější). Pro místní nebo USB disk agenta obnovte zadáním cest. Uživatelé s rolí obnovy mohou procházet a stahovat. Kopie záloh souborů, sdílených složek NAS a Microsoft 365 vytvořené úlohou kopie zálohy nemají <b>Procházet soubory</b>: obnovte je ze stránky běhu kopie nebo v průvodci obnovou, celé nebo s <i>Jen tyto cesty</i>.</p>
+<p>Konzole čte zálohu z úložiště sama, takže procházení funguje pro zálohy na síťovém úložišti (SFTP, S3, SMB, Azure, zabezpečený repozitář); úložiště <a href="/docs/storage#agents-only">dostupné jen agentům</a> čte přes agenta, který ho používá (agenti 0.61 a novější). Pro místní nebo USB disk agenta obnovte zadáním cest. Uživatelé s rolí obnovy mohou procházet a stahovat. Kopie záloh souborů, sdílených složek NAS, Microsoft 365 a systému Linux vytvořené úlohou kopie zálohy se od verze 0.75 procházejí stejně, z úložiště kopie; soubory z kopie systémové zálohy Linuxu vyžadují potvrzení jako u originálu.</p>
 <p>Konfigurace agenta BackupZit (<code>agent.json</code> s tajemstvím agenta, viz <a href="/docs/agents#config-not-in-backups">Agenti</a>) se nikdy nevydává po jednotlivých souborech – ani v prohlížeči souborů, ani při stahování a obnově souborů ze záloh obrazů disků a VM: samotná zaškrtnutá, nebo odkaz na ni, je odmítnuta a ZIP archiv nebo obnova její složky ji vynechá (obnova agenty 0.71 a novějšími ji uvede jako přeskočenou). Zálohy souborů agentů 0.71 a novějších ji vynechávají; zálohy systému, obrazů disků a VM ji ponechávají, takže obnova celého počítače se vrátí jako registrovaný agent.</p>
 <p id="console-config">Konfiguraci samotné konzole (<code>/etc/backupzit/server.env</code> s heslem její databáze) ze souborové nebo VM zálohy hostitele konzole stahují a obnovují jen správci. Ostatním rolím je odmítnuta, když je zaškrtnutá nebo dosažená přes odkaz, ZIP archiv její složky ji vynechá a obnova složky, která ji obsahuje (nebo celé zálohy), je odmítnuta: zaškrtněte místo toho ostatní soubory a složky. Obnovy celého stroje (systém, obraz disku, VM) se to netýká.</p>
 

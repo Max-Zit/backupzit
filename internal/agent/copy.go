@@ -141,6 +141,9 @@ func (a *Agent) copyRun(ctx context.Context, run api.Run) api.RunResult {
 		if last := copied[len(copied)-1]; len(last.Guests) > 0 {
 			// Copies of VM backups can be restored like the originals.
 			res.Details = runinfo.Guests(last)
+		} else if last.System != nil {
+			// So are copies of Linux system backups (#167).
+			res.Details = runinfo.System(last)
 		}
 	}
 	res.Message = fmt.Sprintf("Copied %s (%d already copied); %s new data uploaded", count(st.Snapshots, "backup", "backups"), st.Skipped, humanSize(st.BytesStored))

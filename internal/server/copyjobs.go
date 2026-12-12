@@ -200,17 +200,74 @@ func speed(bytes uint64, secs float64) string {
 	return humanBytes(uint64(float64(bytes)/secs)) + "/s"
 }
 
-// copyOfFiles reports whether a copy run copied file backups (not images).
-func (s *Store) copyOfFiles(ctx context.Context, run Run) bool {
+// copySourceJob is the job whose backups a copy run copied.
+func (s *Store) copySourceJob(ctx context.Context, run Run) (Job, bool) {
 	if run.Kind != api.KindCopy || run.JobID == nil {
-		return false
+		return Job{}, false
 	}
 	j, err := s.GetJob(ctx, *run.JobID)
 	if err != nil || j.SourceJobID == nil {
-		return false
+		return Job{}, false
 	}
 	src, err := s.GetJob(ctx, *j.SourceJobID)
-	return err == nil && (src.Kind == JobFiles || src.Kind == JobNAS || src.Kind == JobM365)
+	return src, err == nil
+}
+
+// copyOfFiles reports whether a copy run copied file backups (not images).
+func (s *Store) copyOfFiles(ctx context.Context, run Run) bool {
+	src, ok := s.copySourceJob(ctx, run)
+	return ok && (src.Kind == JobFiles || src.Kind == JobNAS || src.Kind == JobM365)
+}
+
+// copyOfSystem reports whether a copy run copied Linux system backups
+// (#167): the copies hold the files and the disk layout like the
+// originals, so they are browsed and restored like them. Agents 0.75 and
+// newer report the layout of the copy, which also tells it when the jobs
+// are gone.
+func (s *Store) copyOfSystem(ctx context.Context, run Run) bool {
+	if run.Kind != api.KindCopy {
+		return false
+	}
+	if sysDetails(run) != nil {
+		return true
+	}
+	src, ok := s.copySourceJob(ctx, run)
+	return ok && src.Kind == JobSystem
+}
+
+// runSystem is the disk layout of a system backup run, or of a copy of
+// one. Copies made by agents before 0.75 do not report it: they take that
+// of the source job's newest system backup that had finished when the copy
+// started, the newest backup the copy holds. The page shows it; the
+// restore reads the layout from the copied backup itself.
+func (s *Store) runSystem(ctx context.Context, run Run) *systemDetails {
+	if d := sysDetails(run); d != nil || run.Kind != api.KindCopy {
+		return d
+	}
+	src, ok := s.copySourceJob(ctx, run)
+	if !ok || src.Kind != JobSystem {
+		return nil
+	}
+	at := run.QueuedAt
+	if run.StartedAt != nil {
+		at = *run.StartedAt
+	}
+	var details []byte
+	if err := s.db.QueryRow(ctx, `SELECT details FROM runs WHERE job_id=$1 AND kind='system-backup' AND status IN ('success','warning')
+		AND COALESCE(snapshot_id,'') <> '' AND details IS NOT NULL AND finished_at <= $2 ORDER BY finished_at DESC LIMIT 1`,
+		src.ID, at).Scan(&details); err != nil {
+		return nil
+	}
+	return sysDetails(Run{Kind: api.KindSystemBackup, Details: details})
+}
+
+// dataAgent is the agent whose data a run holds: for a copy, that of the
+// source job (another agent may copy, #82).
+func (s *Store) dataAgent(ctx context.Context, run Run) int64 {
+	if src, ok := s.copySourceJob(ctx, run); ok {
+		return src.AgentID
+	}
+	return run.AgentID
 }
 
 // recordUSBDisk stores which rotating disk a backup went to, so restores

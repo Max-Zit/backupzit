@@ -1697,7 +1697,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) 
 		return
 	}
 	for k, v := range map[string]any{"BackupStats": backupStats, "RestoreStats": restoreStats, "CopyStats": copyStats, "TestStats": testStats,
-		"CopyOfFiles": s.store.copyOfFiles(r.Context(), run), "Image": imageDetails(run),
+		"CopyOfFiles": s.store.copyOfFiles(r.Context(), run), "CopyOfSystem": s.store.copyOfSystem(r.Context(), run), "Image": imageDetails(run),
 		"VMRestore": vmRestoreOptions(run), "CrossSource": s.store.crossSource(r.Context(), run), "SystemRestore": systemRestoreOptions(run),
 		"Instant": runInstant(run), "InstantStorage": s.instantStorage(r.Context(), run), "BootTests": bootTests(run),
 		"Recover": s.recoverOffer(r.Context(), run), "RecoverRun": s.recoverRunData(r.Context(), run)} {
@@ -1741,7 +1741,7 @@ func (s *Server) restoreFormData(ctx context.Context, run Run) (map[string]any, 
 	return map[string]any{
 		"Run": run, "Agents": agents, "Inventory": inventories(agents), "VMwareHosts": hosts, "Damaged": damagedPacks(run), "DamagedIndex": damagedIndexFiles(run),
 		"Missing": s.store.stillMissing(ctx, run), "VM": vm, "PVEAgents": pveAgents(agents), "VMAgents": hypervisorAgents(agents, vm.Platform()), "VMPlatform": vm.Platform(),
-		"System": sysDetails(run), "LinuxAgents": linuxAgents(agents), "SelectedVMID": 0,
+		"System": s.store.runSystem(ctx, run), "LinuxAgents": linuxAgents(agents), "SelectedVMID": 0, "Browsable": s.browsableFileRun(ctx, run),
 		"SQL": sqlDetails(run), "SQLPoints": s.store.sqlRestorePoints(ctx, run), "WindowsAgents": sqlRestoreAgents(agents, sqlDetails(run)),
 		"SQLInstance": s.store.jobSQLInstance(ctx, run), "SelectedDB": "", "SQLRestore": sqlRestoreOptions(run),
 		"M365": s.store.isM365Run(ctx, run), "Containers": containerFiles(run), "RestoreAgent": s.store.restoreAgent(ctx, run),

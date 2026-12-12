@@ -21,7 +21,7 @@
   <li><b>Tačka vraćanja</b>: bekap iz kog se vraća, od najnovijeg, sa statusom, skladištem i veličinom.
     <ul>
       <li>Bekapi označeni kao sumnjivi (mogući ransomware) su obeleženi.</li>
-      <li>Kopije na drugom skladištu koje je napravio posao kopije bekapa navedene su kao <i>kopija</i> (bekapi fajlova, NAS deljenih foldera, Microsoft 365 i virtuelnih mašina).</li>
+      <li>Kopije na drugom skladištu koje je napravio posao kopije bekapa navedene su kao <i>kopija</i> (bekapi fajlova, NAS deljenih foldera, Microsoft 365, Linux sistema i virtuelnih mašina).</li>
     </ul>
   </li>
   <li><b>Opcije</b>: gde i kako se vraća. Iznad opcija se prikazuje pregled onoga što ste izabrali.</li>
@@ -55,7 +55,7 @@
 </ul>
 <p><b>Vrh bekapa</b> na početku putanje vraća na prvi nivo, a red <b>..</b> na vrhu liste jedan folder gore; pregled fajlova na disku VM-a radi isto.</p>
 <p><b>Simbolički link</b> ka fajlu (npr. <code>/etc/os-release</code>) preuzima se kao fajl na koji pokazuje, ako je taj fajl u bekapu; linkovi ka folderima se izostavljaju iz ZIP arhiva. Isto važi za fajlove preuzete iz bekapa virtuelnih mašina (ext4, XFS, btrfs). Vraćanje na agenta ponovo pravi linkove kao linkove.</p>
-<p>Konzola sama čita bekap sa skladišta, pa pregled radi za bekape na mrežnom skladištu (SFTP, S3, SMB, Azure, ojačani repozitorijum); skladište <a href="/docs/storage#agents-only">dostupno samo agentima</a> čita preko agenta koji ga koristi (agenti 0.61 i noviji). Za lokalni disk ili USB disk agenta vratite po putanjama. Korisnici sa ulogom za vraćanje mogu da pregledaju i preuzimaju. Kopije bekapa fajlova, NAS deljenih foldera i Microsoft 365 koje je napravio posao kopije bekapa nemaju <b>Pregledaj fajlove</b>: vratite ih sa stranice pokretanja kopije ili u čarobnjaku za vraćanje, cele ili sa <i>Samo ove putanje</i>.</p>
+<p>Konzola sama čita bekap sa skladišta, pa pregled radi za bekape na mrežnom skladištu (SFTP, S3, SMB, Azure, ojačani repozitorijum); skladište <a href="/docs/storage#agents-only">dostupno samo agentima</a> čita preko agenta koji ga koristi (agenti 0.61 i noviji). Za lokalni disk ili USB disk agenta vratite po putanjama. Korisnici sa ulogom za vraćanje mogu da pregledaju i preuzimaju. Kopije bekapa fajlova, NAS deljenih foldera, Microsoft 365 i Linux sistema koje je napravio posao kopije bekapa od verzije 0.75 pregledaju se isto, sa skladišta kopije; fajlovi kopije bekapa Linux sistema traže potvrdu kao kod originala.</p>
 <p>Konfiguracija BackupZit agenta (<code>agent.json</code> sa tajnom agenta, vidi <a href="/docs/agents#config-not-in-backups">Agenti</a>) se nikad ne izdaje fajl po fajl – ni u pregledu fajlova, ni pri preuzimanju i vraćanju fajlova iz disk image i VM backupa: označena sama, ili link na nju, se odbija, a ZIP arhiva ili vraćanje njenog foldera je izostavlja (vraćanje agentima 0.71 i novijim je navodi kao preskočenu). File backupi agenata 0.71 i novijih je izostavljaju; sistemski, disk image i VM backupi je zadržavaju, pa se posle vraćanja cele mašine agent vraća registrovan.</p>
 <p id="console-config">Konfiguraciju same konzole (<code>/etc/backupzit/server.env</code>, sa lozinkom njene baze podataka) iz backupa fajlova ili VM-a hosta konzole preuzimaju i vraćaju samo administratori. Ostalim ulogama se odbija kada je označena ili se do nje dođe preko linka, ZIP arhiva njenog foldera je izostavlja, a vraćanje foldera koji je sadrži (ili celog backupa) se odbija: umesto toga označite ostale fajlove i foldere. Vraćanje celih mašina (sistem, disk image, VM) nije pogođeno.</p>
 
