@@ -126,7 +126,15 @@ func (l *Library) waitReady(ctx context.Context) error {
 	}
 	end := time.Now().Add(limit)
 	for {
-		st, err := l.Drive.Status()
+		var st Status
+		var err error
+		if r, ok := l.Drive.(Reopener); ok {
+			// A drive that is still loading may refuse the open (busy).
+			err = r.Reopen()
+		}
+		if err == nil {
+			st, err = l.Drive.Status()
+		}
 		if err == nil && st.Online {
 			return nil
 		}

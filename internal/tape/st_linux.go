@@ -256,6 +256,9 @@ func (d *stDrive) ReadBlock(p []byte) (int, error) {
 		return 0, io.EOF
 	case errors.Is(err, unix.ENOMEM):
 		return 0, ErrBlockTooLarge
+	case errors.Is(err, unix.EBUSY) || errors.Is(err, unix.EINVAL):
+		// The driver could not map a buffer this large.
+		return 0, ErrBufferTooLarge
 	case errors.Is(err, unix.ENOMEDIUM):
 		return 0, ErrNoTape
 	case errors.Is(err, unix.EIO):
@@ -295,7 +298,14 @@ func (d *stDrive) WriteBlock(p []byte) error {
 	return err
 }
 
-func (d *stDrive) Close() error { return unix.Close(d.fd) }
+func (d *stDrive) Close() error {
+	if d.fd < 0 {
+		return nil
+	}
+	err := unix.Close(d.fd)
+	d.fd = -1
+	return err
+}
 
 // SerialNumber reads the drive's unit serial number (VPD page 0x80) as the
 // kernel exposes it in sysfs.
@@ -306,4 +316,28 @@ func (d *stDrive) SerialNumber() (string, error) {
 		return "", err
 	}
 	return parseVPDSerial(b)
+}
+
+// Reopen closes and opens the device again. The st driver checks for a
+// new tape only when the device is opened, so after a changer loaded a
+// tape an older file descriptor keeps reporting an empty drive.
+func (d *stDrive) Reopen() error {
+	// st allows one open at a time: close first, then open again.
+	if d.fd >= 0 {
+		_ = unix.Close(d.fd)
+		d.fd = -1
+	}
+	fd, err := unix.Open(d.path, unix.O_RDWR|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	if errors.Is(err, unix.EROFS) || errors.Is(err, unix.EACCES) {
+		fd, err = unix.Open(d.path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	}
+	if err != nil {
+		return fmt.Errorf("open %s: %w", d.path, err)
+	}
+	if err := unix.SetNonblock(fd, false); err != nil {
+		_ = unix.Close(fd)
+		return err
+	}
+	d.fd = fd
+	return nil
 }

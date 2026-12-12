@@ -36,6 +36,9 @@ var (
 	ErrBlank = errors.New("tape: blank tape or end of the recorded data")
 	// ErrBlockTooLarge: the block on the tape is larger than the buffer.
 	ErrBlockTooLarge = errors.New("tape: block on the tape is larger than the read buffer")
+	// ErrBufferTooLarge: the driver could not use a read buffer this large;
+	// read again with a smaller one.
+	ErrBufferTooLarge = errors.New("tape: read buffer too large for the driver")
 	// ErrFilemark: a filemark was met while spacing over blocks.
 	ErrFilemark = errors.New("tape: filemark met while spacing over blocks")
 	// ErrNoTape: no tape is loaded in the drive.
@@ -125,6 +128,12 @@ type Element struct {
 }
 
 // Serialer is implemented by drives that can tell their serial number.
+// Reopener is implemented by drives that must be opened again to see a tape
+// that was loaded after the device was opened (the Linux st driver).
+type Reopener interface {
+	Reopen() error
+}
+
 type Serialer interface {
 	SerialNumber() (string, error)
 }

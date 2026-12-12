@@ -19,8 +19,21 @@ func ReadLabel(d Drive) (*Label, []byte, error) {
 	if err := d.Rewind(); err != nil {
 		return nil, nil, fmt.Errorf("rewind: %w", err)
 	}
-	buf := make([]byte, MaxBlockSize)
-	n, err := d.ReadBlock(buf)
+	// The st driver refuses reads into a buffer larger than it can map
+	// (often 1 MiB fails while 256 KiB works): try smaller buffers.
+	var n int
+	var err error
+	var buf []byte
+	for size := MaxBlockSize; size >= 64<<10; size /= 2 {
+		buf = make([]byte, size)
+		n, err = d.ReadBlock(buf)
+		if err == nil || !retrySmaller(err) {
+			break
+		}
+		if rerr := d.Rewind(); rerr != nil {
+			return nil, nil, fmt.Errorf("rewind: %w", rerr)
+		}
+	}
 	switch {
 	case errors.Is(err, ErrBlank):
 		return nil, nil, ErrBlank
@@ -243,3 +256,7 @@ func (r *Reader) ScanFile(ctx context.Context, file int, keep func(*RecordHeader
 		}
 	}
 }
+
+// retrySmaller reports whether a read failed only because the buffer was
+// larger than the driver can use.
+func retrySmaller(err error) bool { return errors.Is(err, ErrBufferTooLarge) }

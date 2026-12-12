@@ -47,7 +47,7 @@ func cmdTape(ctx context.Context, args []string) error {
 		defer c.Close()
 	}
 	lib := &tape.Library{Drive: d, Changer: c, DriveIndex: max(*driveIndex, 0), Known: map[string]tape.KnownTape{},
-		Log: func(msg string, a ...any) { fmt.Println(msg, fmt.Sprint(a...)) }}
+		Log: func(msg string, a ...any) { fmt.Println(append([]any{msg}, a...)...) }}
 	serial := ""
 	if s, ok := d.(tape.Serialer); ok {
 		serial, _ = s.SerialNumber()
@@ -148,7 +148,7 @@ func cmdTape(ctx context.Context, args []string) error {
 			}
 		}
 		rep, err := tape.SelfTest(ctx, d, tape.SelfTestOptions{BlockSize: *blockSize, Objects: *objects, ObjectSize: *objectMiB << 20,
-			Log: func(msg string, a ...any) { fmt.Println(msg, fmt.Sprint(a...)) }})
+			Log: func(msg string, a ...any) { fmt.Println(append([]any{msg}, a...)...) }})
 		if err != nil {
 			return fmt.Errorf("SELFTEST FAILED: %w", err)
 		}
