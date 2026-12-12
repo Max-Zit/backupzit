@@ -1,0 +1,70 @@
+{{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
+<h1>Proteção contra ransomware</h1>
+<p class="lead">Atacantes tentam apagar ou encriptar as cópias de segurança antes de encriptar os dados de produção. O BackupZit oferece armazenamento onde as cópias de segurança não podem ser destruídas, nem mesmo com credenciais roubadas.</p>
+
+<h2>As camadas</h2>
+<table>
+  <tr><th>Camada</th><th>Protege contra</th></tr>
+  <tr><td><b>Encriptação</b> (AES-256)</td><td>Leitura ou adulteração das cópias de segurança no armazenamento. Toda alteração é detetada.</td></tr>
+  <tr><td><b>S3 imutável</b> (Object Lock, modo compliance)</td><td>Eliminação ou sobrescrita de cópias de segurança — por um atacante com as chaves, um administrador mal-intencionado ou um erro.</td></tr>
+  <tr><td><b>Repositório protegido</b></td><td>O mesmo, no seu próprio servidor Linux: os ficheiros são gravados uma única vez e recebem o atributo de imutabilidade do sistema de ficheiros.</td></tr>
+  <tr><td><b>Cópia externa</b></td><td>Incêndio, roubo, perda total do local.</td></tr>
+  <tr><td><b>Aprovação a quatro olhos</b> (opcional)</td><td>Uma conta da consola roubada ou mal usada que elimina, desativa ou enfraquece tarefas (p. ex. uma retenção mais curta), retoma a retenção após uma cópia de segurança suspeita, remove agentes, hosts ESXi ou destinos de armazenamento, ou elimina cópias de segurança: um segundo utilizador precisa de aprovar. Veja <a href="/docs/users">Utilizadores, funções e LDAP</a>.</td></tr>
+</table>
+
+<h2>Deteção automática de cópias de segurança suspeitos</h2>
+<p>Cada cópia de segurança é comparada com o histórico recente da sua tarefa; os três primeiras cópias de segurança de uma tarefa apenas formam esse histórico. Ele é marcado como <span class="badge failed"><i></i>suspeito</span> quando mostra sinais de ransomware ou eliminação em massa:</p>
+<ul>
+  <li>muito mais ficheiros novos ou alterados que o normal (por ex. 95 % em vez do 1 % habitual; pelo menos 100 ficheiros e 30 % de todos),</li>
+  <li>os novos dados não se compactam mais — ficheiros encriptados parecem dados aleatórios,</li>
+  <li>o número de ficheiros caiu 30 % ou mais desde a cópia de segurança anterior (se ela tinha pelo menos 100 ficheiros),</li>
+  <li>um salto repentino na quantidade de dados novos (também para imagens de disco, sistemas Linux e VMs).</li>
+</ul>
+<p id="scope-grew">Depois de uma edição que faz uma tarefa fazer cópia de segurança de mais coisas — uma pasta, VM, base de dados ou disco adicionado, ou uma exclusão removida — e numa cópia de segurança de VM com máquinas virtuais que a cópia de segurança anterior não tinha, a próxima cópia de segurança não é avaliada pela quantidade de dados novos nem pelos ficheiros novos: eles são esperados. Ficheiros alterados, dados que não se comprimem mais e uma queda no número de ficheiros continuam a ser verificados, e a execução informa quando não foi marcada por esse motivo.</p>
+<p>Então o BackupZit envia um e-mail de alerta (com as notificações de falha ativadas), mostra a cópia de segurança no painel como <i>cópias de segurança suspeitas para revisar</i> e <b>pausa a retenção da tarefa</b>: nenhuma cópia de segurança mais antiga é eliminada, de modo que as últimas cópias de segurança limpos continuam restauráveis mesmo que cópias de segurança danificadas continuem chegando. Depois de verificar a máquina, clique em <i>Revisado — retomar a retenção</i> na página da tarefa. As cópias também esperam: até lá, as cópias das cópias de segurança após cada cópia de segurança e a replicação não iniciam, e as cópias das cópias de segurança com agendamento próprio copiam sem remover cópias mais antigas, de modo que cópias de segurança danificadas também não conseguem empurrar as cópias limpas para fora do outro armazenamento. Desde a 0.62 o agente faz a mesma verificação antes de aplicar a retenção da tarefa, então a própria cópia de segurança suspeita também não remove nenhuma cópia de segurança mais antiga (a execução dele informa <i>Retention skipped</i>); agentes anteriores à 0.62 ainda podem remover a cópia de segurança mais antiga nessa única execução.</p>
+
+<h2>S3 imutável com Object Lock</h2>
+<ol>
+  <li>Crie um bucket com <b>Object Lock ativado</b> (AWS, Wasabi, Backblaze B2, MinIO: <code>mc mb --with-lock</code>).</li>
+  <li>Adicione uma regra de ciclo de vida que elimine as <i>versões não atuais</i> (noncurrent versions) após 1 dia (MinIO: <code>mc ilm rule add --noncurrent-expire-days 1 --expire-delete-marker</code>).</li>
+  <li>Dê ao bucket uma retenção padrão no modo compliance de pelo menos N dias (MinIO: <code>mc retention set --default COMPLIANCE 30d</code>), para que os objetos fiquem bloqueados mesmo que um computador comprometido os grave sem bloqueio; <b>Testar ligação</b> avisa quando ela está ausente ou é mais curta.</li>
+  <li>Adicione o destino S3 e marque <b>Cópias de segurança imutáveis por N dias</b>. Escolha N pelo menos tão longo quanto o período em que as suas cópias de segurança devem ficar protegidas, por ex. 30.</li>
+</ol>
+<p>Cada ponto de restauro fica bloqueado por pelo menos N dias após a sua criação; após cada cópia de segurança, o agente prolonga o bloqueio de todos os dados que a retenção da tarefa ainda guarda.</p>
+<p id="lock-retained">Após cada cópia, o agente prolonga o bloqueio de todos os dados que a retenção da tarefa ainda guarda, e não só dos dados que a nova cópia reutiliza: uma cópia mensal guardada durante um ano fica bloqueada nesse ano. Isto aplica-se ao S3 Object Lock e ao repositório reforçado. Se encurtar a retenção para libertar espaço, o espaço só volta quando os bloqueios existentes terminarem, até um período e meio de bloqueio depois. Se o armazenamento não responder para alguns ficheiros mesmo após novas tentativas, eles mantêm o bloqueio atual, a execução avisa com o número deles e a próxima cópia de segurança tenta de novo; todos os outros ficheiros são estendidos mesmo assim. Num repositório reforçado (backupzit-repo 0.63 ou mais novo), um ficheiro que ele não tem já não segura o resto do mesmo pedido: todos os outros ficheiros são estendidos, e a execução avisa com o número de ficheiros ausentes e o nome do primeiro.</p>
+<p id="missing">A consola também percebe cópias de segurança que desaparecem do armazenamento imutável (agentes 0.64 e mais recentes). Após cada verificação de dados de um repositório protegido ou de S3 com Object Lock (<i>Verificar dados</i> na página da tarefa, ou as verificações automáticas em Definições → Testes de restauro), ele compara os snapshots que a verificação viu com as cópias de segurança que regista ali: cada cópia de segurança e cada cópia bem-sucedidos que a retenção não removeu. Cada um que falta é um erro da verificação, por exemplo <i>snapshot 1a2b3c4d of PC-17, cópia de segurança of 2026-11-20 22:00 (run 812), is missing from the storage</i>: a verificação falha, o painel a mostra em <i>Requer atenção</i>, a notificação de falhas é enviada e o log de auditoria a regista. A retenção não é pausada: o problema é o armazenamento, não a máquina. Descubra quem ou o que os removeu; num repositório protegido, <code>backupzit-repo undelete</code> traz de volta os ficheiros ocultos, no S3 as versões bloqueadas ainda podem estar no bucket atrás de marcadores de eliminação, e <code>--as-of</code> lê o armazenamento como estava (abaixo). Somente quando não for possível trazê-los de volta, <b>Remover da consola as cópias de segurança ausentes</b> na página da verificação (palavra-passe ou código de dois fatores; com aprovação de quatro olhos, um segundo utilizador aprova) os tira dos pontos de restauro, para que as próximas verificações voltem a passar. Uma tarefa de cópia é comparada no próprio armazenamento, com as próprias execuções. Agentes mais antigos não relatam os snapshots que viram; as suas verificações funcionam como antes. Um repositório que não está mais lá conta da mesma forma, e eliminar os seus pontos de restauro de VM na página do armazenamento os mantém e dispara um alarme em vez disso (<a href="/docs/storage#vms-immutable">Cópias de segurança de VM num destino de armazenamento</a>).</p>
+
+<h2>Repositório protegido</h2>
+<p>Um servidor Linux dedicado executando <code>backupzit-repo</code>:</p>
+<ul>
+  <li>Agentes e consola só podem <b>adicionar</b> ficheiros; ficheiros existentes nunca são sobrescritos.</li>
+  <li>Cada ficheiro recebe o atributo <code>chattr +i</code> pelo período definido naquele servidor. Nem o root pode eliminá-lo sem antes remover o atributo.</li>
+  <li>Eliminações feitas pelos clientes apenas <b>ocultam</b> ficheiros até o fim do período.</li>
+  <li>O serviço corre como utilizador sem privilégios; o seu único privilégio é definir o atributo de imutabilidade.</li>
+</ul>
+<pre>apt install ./backupzit-repo_*.deb
+vi /etc/backupzit-repo/repo.env        # BACKUPZIT_REPO_LOCK_DAYS=30
+systemctl start backupzit-repo
+backupzit-repo add-key office-console
+backupzit-repo fingerprint</pre>
+<div class="callout warn"><p>Após a configuração, <b>desative o SSH e outros acessos remotos</b> no servidor do repositório e proteja o acesso à consola local / iDRAC / iLO / hipervisor. A proteção é tão forte quanto a conta root dessa máquina.</p></div>
+<p id="hardened-keys-limit">Associe cada chave de acesso a um caminho do repositório e limite-a (consulte <a href="/docs/storage">Destinos de armazenamento</a>), para que um computador comprometido não possa ler nem encher as cópias de outros computadores.</p>
+<p id="hardened-metrics">Para monitorização, defina <code>BACKUPZIT_REPO_METRICS_TOKEN</code> em <code>repo.env</code>. O servidor oferece então métricas Prometheus por chave de acesso em <code>https://&lt;server&gt;:8500/metrics</code> (cabeçalho <code>Authorization: Bearer &lt;token&gt;</code>): ficheiros e bytes novos, bytes novos de hoje, eliminações, pedidos de retenção, pedidos recusados por motivo (path, quota, daily, rate) e espaço usado. Estes números vêm do servidor, por isso um computador comprometido não os pode falsificar: crie alertas, por exemplo, para um salto súbito de eliminações ou de dados novos.</p>
+
+<h2>Recuperação após um ataque</h2>
+<p>Se um atacante eliminou ou sobrescreveu cópias de segurança, leia o armazenamento <b>como ele era antes do ataque</b> — é somente leitura e não altera nada:</p>
+<pre>backupzit-agent snapshots --repo &lt;repositório&gt; --as-of 2026-10-01T14:30
+backupzit-agent restore   --repo &lt;repositório&gt; --as-of 2026-10-01T14:30 --target D:\Restore latest</pre>
+<p>Num repositório protegido, o administrador também pode trazer de volta os ficheiros ocultos para que as cópias de segurança continuem normalmente:</p>
+<pre>backupzit-repo status
+backupzit-repo undelete --since 2026-10-01T14:00</pre>
+
+<h2>Recomendações</h2>
+<ul>
+  <li>Use para o armazenamento uma conta separada que não faça parte do seu domínio Windows.</li>
+  <li>Mantenha pelo menos uma cópia imutável (S3 Object Lock ou repositório protegido).</li>
+  <li>Guarde as folhas de recuperação offline (impressas, num cofre).</li>
+  <li>Ative os alertas por e-mail — uma mudança repentina nas falhas ou no volume de dados enviados costuma ser o primeiro sinal de um ataque.</li>
+</ul>
+{{template "docpager" .}}
+</article></div>{{end}}

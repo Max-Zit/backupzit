@@ -1,0 +1,230 @@
+{{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
+<h1>Instalar o servidor</h1>
+<p class="lead">A consola funciona em Linux (Debian, Ubuntu, AlmaLinux, Rocky Linux) com PostgreSQL. Cada organização executa a sua própria consola na sua própria rede.</p>
+
+<h2>Requisitos</h2>
+<ul>
+  <li>Uma VM ou um servidor Linux: 2 vCPU, 2–4 GB de RAM e 20 GB de disco chegam para centenas de agentes (os dados de cópia de segurança não são guardados nele).</li>
+  <li>PostgreSQL 13 ou mais recente (local ou noutro servidor).</li>
+  <li>Rede: os agentes precisam de alcançar a consola por TCP <b>8443</b> (HTTPS). Os agentes também precisam de alcançar diretamente o armazenamento.</li>
+</ul>
+
+<h2>Escolher como instalar</h2>
+<table>
+  <tr><th>Forma</th><th>Ideal para</th><th>Precisa de</th></tr>
+  <tr><td><b>1. Imagem de VM pronta</b> (OVA, qcow2, VHDX)</td><td>O mais rápido: importar, iniciar, entrar</td><td>VMware, Proxmox/KVM ou Hyper-V; não precisa de acesso à internet</td></tr>
+  <tr><td><b>2. ISO do appliance</b></td><td>Uma nova VM ou um servidor físico, instalação sem interação</td><td>acesso à internet durante a instalação (pacotes Debian)</td></tr>
+  <tr><td><b>3. Script de instalação</b></td><td>Um servidor Debian, Ubuntu, AlmaLinux ou Rocky Linux existente</td><td>root e acesso à internet</td></tr>
+  <tr><td><b>4. Pacotes à mão</b></td><td>O seu próprio PostgreSQL, gestão de configuração, sem acesso à internet</td><td>o pacote do servidor da versão</td></tr>
+  <tr><td><b>5. Docker</b> (imagem de contentor)</td><td>Um host Docker, NAS ou homelab que você já usa</td><td>Docker com o plugin compose; acesso à Internet para transferir a imagem</td></tr>
+  <tr><td><b>6. TrueNAS SCALE</b> (catálogo de apps)</td><td>Um NAS TrueNAS SCALE que você já usa</td><td>TrueNAS SCALE com Apps; acesso à Internet para transferir a imagem</td></tr>
+</table>
+
+<h2>Downloads</h2>
+<p>Todas as versões estão em <a href="https://github.com/Max-Zit/backupzit/releases" target="_blank" rel="noopener">github.com/Max-Zit/backupzit/releases</a>. Estes links apontam sempre para a versão mais recente:</p>
+<table>
+  <tr><th>Ficheiro</th><th>O que é</th></tr>
+  <tr><td><a href="https://github.com/Max-Zit/backupzit/releases/latest/download/backupzit-appliance.ova">backupzit-appliance.ova</a></td><td>imagem de VM para VMware ESXi, Workstation, VirtualBox</td></tr>
+  <tr><td><a href="https://github.com/Max-Zit/backupzit/releases/latest/download/backupzit-appliance.qcow2">backupzit-appliance.qcow2</a></td><td>imagem de VM para Proxmox VE e KVM</td></tr>
+  <tr><td><a href="https://github.com/Max-Zit/backupzit/releases/latest/download/backupzit-appliance-vhdx.zip">backupzit-appliance-vhdx.zip</a></td><td>imagem de VM para Hyper-V (descompactar; geração 1)</td></tr>
+  <tr><td><a href="https://github.com/Max-Zit/backupzit/releases/latest/download/backupzit-appliance.iso">backupzit-appliance.iso</a></td><td>ISO de instalação do appliance</td></tr>
+  <tr><td><a href="https://github.com/Max-Zit/backupzit/releases/latest/download/install.sh">install.sh</a></td><td>script de instalação para um servidor Linux existente</td></tr>
+  <tr><td><a href="https://github.com/Max-Zit/backupzit/releases/latest/download/SHA256SUMS">SHA256SUMS</a></td><td>somas de verificação das imagens e da ISO</td></tr>
+</table>
+<p>Os pacotes (<code>backupzit-server_X_amd64.deb</code>, <code>backupzit-server-X.x86_64.rpm</code>, agentes) estão na página da versão. As imagens têm cerca de 1,5 GB cada. Verifique um download com <code>sha256sum -c SHA256SUMS --ignore-missing</code> (Linux) ou <code>Get-FileHash file -Algorithm SHA256</code> (Windows).</p>
+<p>Para verificar se as próprias somas de verificação vêm do BackupZit, verifique primeiro a assinatura <code>SHA256SUMS.sig</code> com a chave de release (OpenSSL 3); <code>release-files.sha256</code> e <code>release-files.sha256.sig</code> fazem o mesmo para <code>install.sh</code>, <code>build-winpe.ps1</code> e a ISO de recuperação.</p>
+<pre>printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA+ad/LUTVtGXwVv4qyca7QgmSErAbXTFmje1iWyFlmGo=\n-----END PUBLIC KEY-----\n' &gt; backupzit-release.pem
+base64 -d SHA256SUMS.sig &gt; SHA256SUMS.sig.bin
+openssl pkeyutl -verify -pubin -inkey backupzit-release.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig.bin
+sha256sum -c SHA256SUMS --ignore-missing</pre>
+
+<h2>1. Imagem de VM pronta</h2>
+<p>Um appliance pronto (Debian, PostgreSQL, a consola, atualizações de segurança automáticas) que inicia em menos de um minuto e não precisa de acesso à internet:</p>
+<table>
+  <tr><th>Hipervisor</th><th>Como</th></tr>
+  <tr><td>VMware ESXi</td><td>Host Client: <i>Create / Register VM → Deploy a virtual machine from an OVF or OVA file</i>, escolha <code>backupzit-appliance.ova</code>. vSphere: <i>Deploy OVF Template</i>. Workstation e VirtualBox: <i>File → Open / Import</i>.</td></tr>
+  <tr><td>Proxmox VE</td><td>Copie <code>backupzit-appliance.qcow2</code> para o nó, crie uma VM sem disco (2 vCPU, 2–4 GB de RAM, rede VirtIO), depois<br><code>qm importdisk &lt;vmid&gt; backupzit-appliance.qcow2 local-lvm</code><br>anexe o disco importado como SCSI, torne-o o disco de arranque e ative o agente convidado QEMU.</td></tr>
+  <tr><td>Hyper-V</td><td>Descompacte <code>backupzit-appliance-vhdx.zip</code>, depois <i>Novo → Máquina Virtual</i>, <b>geração 1</b>, 2–4 GB de RAM, <i>Usar um disco rígido virtual existente</i>: o VHDX.</td></tr>
+</table>
+<p>Inicie a VM. O ecrã dela mostra o endereço da consola web e a palavra-passe inicial de <b>admin</b> (veja <a href="#first">Primeiro login</a>). Dê à VM 2 vCPU e 2–4 GB de RAM; pode aumentar o disco de 16 GB a qualquer momento — o appliance passa a usar o novo espaço no arranque seguinte (o sistema de ficheiros raiz cresce a quente). No primeiro arranque cada cópia cria as suas próprias chaves SSH, palavra-passe da base de dados e chave de segredos, por isso a mesma imagem pode ser implantada muitas vezes. A placa de rede obtém o endereço por DHCP.</p>
+
+<h2>2. ISO do appliance</h2>
+<p>A <b>ISO do appliance</b> instala tudo sem perguntas: Debian, PostgreSQL, a consola e as atualizações de segurança automáticas.</p>
+<ol>
+  <li>Crie uma VM (ou use um servidor) com 2 vCPU, 2–4 GB de RAM e um disco de 16 GB ou mais. Use VirtIO ou os dispositivos padrão do hipervisor, BIOS ou UEFI.</li>
+  <li>Inicie-a a partir de <code>backupzit-appliance.iso</code>. Após 5 segundos a instalação começa sozinha, <b>apaga o primeiro disco</b> e instala. Ela transfere os pacotes do sistema operativo, por isso o servidor precisa de acesso à internet durante a instalação. Demora cerca de 10–20 minutos e depois o servidor reinicia.</li>
+  <li>O ecrã do servidor mostra o endereço da consola web e a palavra-passe inicial de <b>admin</b>. Abra o endereço, faça login e altere a palavra-passe.</li>
+</ol>
+<h3>O appliance (imagem ou ISO)</h3>
+<p>O appliance tem duas contas separadas:</p>
+<ul>
+  <li><b>admin</b> na consola web (<code>https://&lt;address&gt;:8443</code>) para o trabalho diário. A sua palavra-passe inicial aparece no ecrã do servidor após o primeiro arranque; altere-a em <b>Minha conta</b>.</li>
+  <li><b>bzadmin</b> no próprio servidor (ao seu ecrã na consola do hipervisor, ou SSH), palavra-passe inicial mostrada no ecrã do servidor (aleatória para cada appliance desde 0.56; antes, <code>backupzit</code>). Tem de alterá-la no primeiro login; o utilizador pode usar <code>sudo</code>. O root não pode fazer login.</li>
+</ul>
+<p>As atualizações do BackupZit e do sistema operativo são geridas a partir da consola (veja abaixo). O VMware Tools e o agente convidado QEMU estão incluídos, para que os hipervisores mostrem o endereço do appliance.</p>
+<h3 id="setup-menu">Menu de configuração no ecrã do servidor</h3>
+<p>Quando o bzadmin faz login no próprio ecrã do servidor (não por SSH), abre-se um menu:</p>
+<table>
+  <tr><th>Item</th><th>O que faz</th></tr>
+  <tr><td>1 Network</td><td>DHCP ou um endereço estático com comprimento de prefixo (p. ex. <code>192.168.1.20/24</code>), gateway e até três servidores DNS. Com DHCP, os servidores DNS vêm do servidor DHCP; para usar os seus com DHCP, defina-os depois em Definições → Rede.</td></tr>
+  <tr><td>2 Server name</td><td>O nome do host (letras, dígitos e -).</td></tr>
+  <tr><td>3 SSH</td><td>Liga ou desliga o servidor SSH e altera a sua porta. As portas da consola (80, 443, 8443), do PostgreSQL (5432) e da recuperação instantânea (111, 2049) não podem ser usadas.</td></tr>
+  <tr><td>4 Reset the password of "admin"</td><td>Para uma palavra-passe esquecida da consola web; também remove bloqueios de login. Depois o ecrã deixa de mostrar a palavra-passe inicial gerada (o mesmo acontece a partir do arranque seguinte, depois de a palavra-passe de admin ser alterada na consola web).</td></tr>
+  <tr><td>5 Lift sign-in blocks and web consola limits</td><td>Quando demasiados logins falhados bloquearam um endereço, ou a consola web está limitada a endereços que já não pode usar (veja <a href="/docs/security#web-access">Segurança</a>).</td></tr>
+  <tr><td>6–8</td><td>Reiniciar a consola web, reiniciar ou desligar o servidor.</td></tr>
+  <tr><td>9 Time zone</td><td>O appliance começa em UTC. Defina o seu fuso, p. ex. <code>Europe/Belgrade</code>: a consola mostra todas as horas, executa os agendamentos e lê os pontos de restauro (também o momento de um restauro de base de dados) nesse fuso. A consola reinicia para o aplicar.</td></tr>
+  <tr><td>0 Command line</td><td>Sai do menu. Abra-o de novo com <code>sudo backupzit-server --setup</code> (também por SSH).</td></tr>
+</table>
+<p>As mesmas definições de rede, nome do servidor, SSH e fuso horário estão em <b>Definições → Rede</b> na consola web (só administradores). Aí, um endereço estático cujo gateway não responde em meio minuto é desfeito automaticamente, para que um erro de digitação não deixe o appliance sem rede; se mesmo assim não conseguir alcançar a consola, use o menu no ecrã do servidor, que funciona mesmo com o SSH desligado.</p>
+<p>Os agentes confiam na consola pelo seu certificado, mas ligam-se ao endereço com que foram registados. Se alcançam a consola pelo endereço IP e este muda, aponte-os para o novo com <code>backupzit-agent set-server</code> (veja <a href="/docs/agents#new-address">Agentes</a>), ou use um nome DNS desde o início. Com DHCP, reserve o endereço do appliance no servidor DHCP para que não mude.</p>
+<p>O servidor SSH do appliance só oferece cifras AES-GCM/CTR e MACs SHA-2 (nada de chacha20-poly1305 nem MACs de 64 bits, que os scanners de vulnerabilidades apontam como fracos). Não permite túneis (encaminhamento de portas, de agente ou X11) através do appliance e aceita três tentativas de palavra-passe por ligação.</p>
+
+<h2>3. Script de instalação</h2>
+<p>Num servidor existente com <b>Debian 12+, Ubuntu 22.04+, AlmaLinux ou Rocky Linux 9+</b> (x86-64), como root:</p>
+<pre>curl -fsSL https://github.com/Max-Zit/backupzit/releases/latest/download/install.sh | sudo sh</pre>
+<p>O script instala o PostgreSQL, transfere a versão mais recente, <b>verifica a sua assinatura</b> com a chave de publicação do BackupZit e a soma de verificação do pacote, instala a consola, cria a base de dados com uma palavra-passe aleatória, grava <code>/etc/backupzit/server.env</code>, ativa as atualizações de segurança automáticas, abre a porta 8443 no firewalld ou ufw se estiverem ativos, inicia a consola e mostra o seu endereço e a palavra-passe inicial de admin. Opções (depois de <code>sh -s --</code>):</p>
+<table>
+  <tr><th>Opção</th><th>Efeito</th></tr>
+  <tr><td><code>--version 0.32.0</code></td><td>instalar esta versão em vez da mais recente</td></tr>
+  <tr><td><code>--source URL</code></td><td>transferir de um espelho organizado como <code>https://github.com/Max-Zit/backupzit/releases</code> (o padrão) ou de uma pasta local com os ficheiros da versão</td></tr>
+  <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>usar uma base de dados PostgreSQL existente em vez de um local</td></tr>
+  <tr><td><code>--hosts backup.example.local,10.0.0.10</code></td><td>nomes e endereços para o certificado da consola (predefinição: o endereço e o nome do servidor)</td></tr>
+  <tr><td><code>--no-auto-updates</code></td><td>deixar as atualizações de segurança automáticas como estão</td></tr>
+</table>
+<p>Exemplo: <code>curl -fsSL …/install.sh | sudo sh -s -- --hosts backup.example.local</code>. Executar o script de novo numa consola instalada atualiza o BackupZit e mantém a configuração e os dados. Para ler o script antes de o executar, transfira-o primeiro: <code>curl -fsSLO …/install.sh; less install.sh; sudo sh install.sh</code>.</p>
+
+<h2>4. Pacotes à mão</h2>
+<h3>Debian / Ubuntu</h3>
+<pre>apt install postgresql
+apt install ./backupzit-server_*.deb</pre>
+<h3>AlmaLinux / Rocky Linux</h3>
+<pre>dnf install postgresql-server &amp;&amp; postgresql-setup --initdb &amp;&amp; systemctl enable --now postgresql
+dnf install ./backupzit-server-*.rpm</pre>
+<p>No AlmaLinux e no Rocky Linux, troque <code>ident</code> por <code>scram-sha-256</code> nas linhas 127.0.0.1 e ::1 de <code>/var/lib/pgsql/data/pg_hba.conf</code> e reinicie o PostgreSQL, para que a consola possa fazer login com palavra-passe.</p>
+
+<h3>Criar a base de dados</h3>
+<pre>sudo -u postgres psql -c "SET password_encryption = 'scram-sha-256'; CREATE USER backupzit WITH PASSWORD 'choose-a-strong-password'"
+sudo -u postgres psql -c "CREATE DATABASE backupzit OWNER backupzit"</pre>
+<p>Coloque a string de ligação em <code>/etc/backupzit/server.env</code>:</p>
+<pre>BACKUPZIT_DB=postgres://backupzit:choose-a-strong-password@localhost:5432/backupzit?sslmode=disable
+BACKUPZIT_PUBLIC_URL=https://backup.example.local:8443
+BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
+<pre>systemctl start backupzit-server</pre>
+
+<h2 id="docker">5. Docker</h2>
+<p>A consola também está disponível como imagem de contentor, <code>ghcr.io/max-zit/backupzit</code>, construída com o mesmo pacote de servidor assinado das outras formas e executada junto com o PostgreSQL pelo Docker Compose. Transfira <a href="https://github.com/Max-Zit/backupzit/tree/main/packaging/docker">docker-compose.yml e .env.example</a> para uma pasta, copie <code>.env.example</code> para <code>.env</code>, defina uma palavra-passe da base de dados (letras e dígitos) e o endereço da consola, depois:</p>
+<pre>docker compose up -d
+docker compose exec backupzit backupzit-server --initial-password</pre>
+<p>Abra <code>https://&lt;host&gt;:8443</code> e entre como <code>admin</code> com essa palavra-passe. A base de dados e os dados da consola (chave de segredos, certificado, instaladores dos agentes) ficam nos volumes <code>db</code> e <code>data</code>; faça cópia de segurança de ambos ou use <a href="#console-backup">a cópia de segurança da consola</a>. Os agentes são instalados nos computadores como sempre e ligam-se à porta 8443 do host. A consola mostra os horários e executa os agendamentos no fuso horário <code>TZ</code> do <code>.env</code> (padrão UTC): Definições → Rede só é gerido no appliance. Para um certificado confiável em Definições → Certificado, publique também as portas 80 e 443: descomente <code>80:80</code> e <code>443:443</code> em <code>docker-compose.yml</code>. Destinos <i>Caminho local / montado</i> são pastas na máquina do agente; o contentor da consola não precisa de acesso a eles.</p>
+<p><b>Atualizações:</b> a consola verifica novas versões e as mostra em Definições → Atualizações com os comandos a executar na pasta do ficheiro: <code>docker compose pull</code> e <code>docker compose up -d</code> (a tag <code>latest</code> segue as versões oficiais, <code>testing</code> as candidatas; defina <code>BACKUPZIT_TAG</code> no <code>.env</code> para ficar numa versão). Antes de uma nova versão alterar a base de dados, ela guarda uma cópia da consola em <code>pre-upgrade</code> no volume de dados (as três últimas). Para voltar: defina <code>BACKUPZIT_TAG</code> na versão anterior, execute <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;pasta&gt;</code> com a pasta da cópia e depois <code>docker compose up -d</code>. Os agentes são atualizados pela consola como sempre. No contentor, as definições do appliance (rede, atualizações do sistema, SSH) não aparecem: pertencem ao host Docker.</p>
+<p id="docker-logs"><b>Logs:</b> <code>docker compose logs -f backupzit</code> mostra o log da consola. O mesmo log fica guardado como <code>logs/server.log</code> no volume de dados e faz parte do download em <a href="/settings/diagnostics">Definições → Diagnóstico</a>. A imagem não tem shell; <code>docker compose run --rm backupzit --restore-pre-upgrade list</code> mostra as cópias feitas antes das atualizações, da mais recente para a mais antiga.</p>
+
+<h2 id="truenas">6. TrueNAS SCALE</h2>
+<p>O BackupZit está no catálogo de apps da comunidade do TrueNAS: abra <i>Apps → Discover Apps</i>, procure <b>BackupZit</b> e instale-o. Defina uma palavra-passe da base de dados e a palavra-passe do utilizador <code>admin</code>; a app traz o próprio PostgreSQL e guarda os dados da consola e a base de dados no armazenamento da app. A consola escuta na porta <b>30646</b> e os agentes ligam-se à mesma porta (alterável em <i>Network Configuration</i>). Em <i>Public URL</i> informe o endereço que os agentes usam, por exemplo <code>https://truenas.example.com:30646</code>.</p>
+<p>Abra <code>https://&lt;endereço do TrueNAS&gt;:30646</code> e entre como <code>admin</code>. A palavra-passe de admin da instalação só vale na primeira inicialização; altere-a depois na consola. As atualizações chegam pelo TrueNAS (<i>Apps → Update</i>). Faça cópia de segurança do armazenamento da app ou use <a href="#console-backup">a cópia de segurança da consola</a>.</p>
+
+<h2 id="first">Primeiro login</h2>
+<p>Abra <code>https://&lt;server&gt;:8443</code>. O administrador inicial é <b>admin</b>; a palavra-passe está em <code>/var/lib/backupzit/initial-admin-password.txt</code> (ou defina <code>BACKUPZIT_ADMIN_PASSWORD</code> antes do primeiro arranque). Altere-a depois de fazer login. Para redefinir uma palavra-passe esquecida no servidor:</p>
+<pre>set -a; . /etc/backupzit/server.env; set +a
+backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
+
+<h2>O certificado</h2>
+<p>No primeiro arranque a consola cria um certificado autoassinado. O navegador avisará uma vez; os agentes não dependem de autoridades de certificação — eles <b>fixam a impressão digital do certificado</b> mostrada na página <a href="/agents">Agentes</a> quando se registam. Isso protege os agentes contra um servidor falso mesmo numa rede não confiável.</p>
+<div class="callout warn"><p>Não substitua esse certificado (<code>cert.pem</code>/<code>key.pem</code> no diretório de dados): os agentes registados antes recusariam a ligação até serem registados de novo. Para os navegadores, adicione em vez disso um certificado confiável como descrito abaixo.</p></div>
+
+<h3>Um certificado confiável para os navegadores</h3>
+<p>Para evitar o aviso do navegador, abra <a href="/settings/certificate">Definições → Certificado</a>. A consola passa então a responder também num nome DNS, por exemplo <code>https://backup.example.com</code> na porta 443, com um certificado confiável. Os agentes continuam a usar a porta 8443 e o certificado fixado, por isso não são afetados.</p>
+<ul>
+  <li><b>Enviar um certificado</b> da CA da sua empresa ou de uma CA pública, também um certificado curinga como <code>*.example.com</code>. Cole o certificado (com os certificados intermediários) e a chave privada em PEM, ou escolha os ficheiros. A consola verifica que a chave pertence ao certificado, que este é válido agora e que cobre o nome DNS. Sem DNS interno, informe em vez disso o endereço IP da consola e use um certificado emitido para esse IP (nome alternativo <code>IP:192.168.1.20</code>); nesse caso dê à consola um endereço fixo. Os destinatários das notificações recebem um e-mail 21 dias antes de expirar, de novo 7 dias e um dia antes, e uma vez quando expirou; um reinício da consola não os envia de novo.</li>
+  <li><b>Let's Encrypt</b>: certificados gratuitos, renovados automaticamente 30 dias antes de expirarem. O Let's Encrypt tem de verificar que controla o nome, de uma de duas formas:
+    <ul>
+      <li><b>Verificação DNS via Cloudflare</b>, recomendada para consolas que não são acessíveis pela internet. O BackupZit cria um registo TXT temporário com um token de API do Cloudflare. No Cloudflare, vá a My Profile → API Tokens → Create Token, use o modelo <i>Edit zone DNS</i> e limite-o à sua zona.</li>
+      <li><b>Verificação HTTP</b>: a porta 80 da consola tem de estar acessível pela internet com o nome DNS. Raramente se quer isso num servidor de cópia de segurança.</li>
+    </ul>
+    Experimente primeiro a configuração com <i>Usar o sistema de testes do Let's Encrypt</i>. Os navegadores não confiam nos seus certificados, mas não tem limites de taxa.</li>
+  <li><b>Atender na porta 80</b> redireciona <code>http://</code> para <code>https://</code>.</li>
+</ul>
+<p>O nome DNS tem de apontar para o endereço IP da consola, normalmente através de um registo A no seu DNS interno. Os ficheiros do certificado ficam em <code>/var/lib/backupzit/web</code> e a chave só pode ser lida pelo serviço. No Linux o serviço pode usar as portas 80 e 443 (<code>CAP_NET_BIND_SERVICE</code>); abra-as no firewall se houver navegadores a ligar-se de outras redes.</p>
+
+<h2>Firewall</h2>
+<table>
+  <tr><th>Porta</th><th>De</th><th>Para</th><th>Finalidade</th></tr>
+  <tr><td>8443/tcp</td><td>agentes, administradores</td><td>consola</td><td>API dos agentes e consola web</td></tr>
+  <tr><td>443/tcp, 80/tcp</td><td>administradores</td><td>consola</td><td>opcional: consola web com certificado confiável e redirecionamento para HTTPS</td></tr>
+  <tr><td>22/tcp</td><td>agentes, consola</td><td>armazenamento SFTP</td><td>destinos SFTP</td></tr>
+  <tr><td>443 ou 9000/tcp</td><td>agentes, consola</td><td>armazenamento S3</td><td>destinos S3</td></tr>
+  <tr><td>445/tcp</td><td>agentes, consola</td><td>NAS / servidor de ficheiros</td><td>destinos SMB</td></tr>
+  <tr><td>8500/tcp</td><td>agentes, consola</td><td>repositório protegido</td><td>destinos protegidos</td></tr>
+  <tr><td>443/tcp</td><td>agentes, consola</td><td>Azure / armazenamento em nuvem</td><td>Azure Blob, AWS, Wasabi, Google Cloud …</td></tr>
+  <tr><td>636/tcp (389 com StartTLS)</td><td>consola</td><td>controladores de domínio</td><td>login LDAP / Active Directory</td></tr>
+  <tr><td>587/465/25</td><td>consola</td><td>servidor de e-mail</td><td>notificações por e-mail</td></tr>
+  <tr><td>443/tcp, ou a porta da URL</td><td>consola</td><td>Slack, Microsoft Teams, recetores de webhooks</td><td>opcional: notificações de chat e webhooks</td></tr>
+  <tr><td>443/tcp</td><td>consola</td><td>acme-v02.api.letsencrypt.org, api.cloudflare.com</td><td>opcional: certificado Let's Encrypt para navegadores (Cloudflare para a verificação DNS; a verificação HTTP exige a porta 80 da consola acessível pela internet)</td></tr>
+  <tr><td>443/tcp</td><td>consola</td><td>provedor de identidade</td><td>opcional: login único (OpenID Connect, URL de metadados SAML)</td></tr>
+  <tr><td>22/tcp (Linux), 5985 ou 5986/tcp (Windows)</td><td>consola</td><td>a máquina onde instalar</td><td>opcional: <i>Instalar numa máquina a partir daqui</i> na página Agentes (SSH, WinRM; ou a porta que você informar)</td></tr>
+  <tr><td>443/tcp (22/tcp na licença gratuita)</td><td>consola, agente proxy</td><td>hosts ESXi, vCenter</td><td>VMware: inventário, snapshots, leitura de discos e restauros</td></tr>
+  <tr><td>2049/tcp, 111/tcp+udp</td><td>hosts ESXi</td><td>agente proxy</td><td>recuperação instantânea do VMware (o agente disponibiliza a cópia de segurança como datastore NFS)</td></tr>
+  <tr><td>443/tcp</td><td>agente de uma tarefa do Microsoft 365</td><td>graph.microsoft.com, login.microsoftonline.com</td><td>cópias de segurança do Microsoft 365</td></tr>
+  <tr><td>514/udp ou tcp, 6514/tcp (TLS)</td><td>consola</td><td>servidor syslog / SIEM</td><td>opcional: exportação do log de auditoria (a porta que você informar)</td></tr>
+  <tr><td>443/tcp</td><td>consola</td><td>github.com e os seus servidores de download</td><td>verificação e download de atualizações a partir da origem de atualizações padrão; os agentes recebem as atualizações pela consola</td></tr>
+</table>
+<p>A consola também se liga diretamente ao armazenamento para testá-lo, para localizar cópias de segurança nele e para permitir navegar em ficheiros dentro de imagens de disco e cópias de segurança de VM (e transferi-los), por isso precisa do mesmo acesso ao armazenamento que os agentes. O armazenamento que só os agentes alcançam, por exemplo um NAS na rede de um cliente enquanto a consola corre em outro lugar, pode ser marcado como <a href="/docs/storage#agents-only">acessível somente pelos agentes</a>: os agentes passam então a testá-lo e pesquisá-lo, e a consola nunca se liga a ele.</p>
+
+<h2>Atualizar o BackupZit</h2>
+<p>Por predefinição a consola obtém as atualizações das versões oficiais do BackupZit no GitHub (<code>https://github.com/Max-Zit/backupzit/releases</code>). Em <a href="/settings/updates">Definições → Atualizações</a> pode indicar outra <b>origem de atualizações</b> — o seu próprio espelho HTTPS ou uma pasta no servidor. Seja qual for a origem, cada versão tem de ter uma assinatura válida do BackupZit. A consola verifica a cada 6 horas se há novas versões e envia aos administradores um único e-mail por cada nova versão. Para instalá-la, clique em <b>Instalar</b>:</p>
+<p><b>Versões candidatas:</b> cada versão é publicada primeiro como <i>pré-lançamento</i> e testada; só depois torna-se a versão oficial, com os mesmos ficheiros. A fonte de atualizações <code>https://github.com/Max-Zit/backupzit/releases/download/testing</code> contém sempre a candidata mais recente — use-a apenas numa consola de teste, pois uma candidata ainda pode ser substituída por uma corrigida. Consolas com a fonte padrão recebem apenas versões aprovadas. Desde a 0.60, <b>Instalar</b> consulta a fonte de novo primeiro: se ela oferecer outra versão nesse meio-tempo (um candidato mais novo), essa versão é mostrada com as suas notas em vez de o download falhar.</p>
+<ol>
+  <li>A consola verifica a assinatura da versão e a soma de verificação do pacote, e recusa-se a iniciar a atualização enquanto houver uma cópia de segurança ou um restauro em curso; instale-a quando eles tiverem terminado.</li>
+  <li>Um serviço do sistema (<code>backupzit-update</code>, executado como root) volta a verificar a assinatura com as chaves de publicação incorporadas no BackupZit. Nem mesmo uma consola comprometida consegue fazer instalar outro pacote.</li>
+  <li>Faz cópia de segurança da base de dados (<code>pg_dump</code>), mantém o programa atual, instala o pacote e reinicia a consola.</li>
+  <li>Se a nova versão não responder em dois minutos, o programa anterior e a base de dados como estava são restauradas automaticamente. O resultado, com o log do arranque falhado, aparece na página Atualizações, fica no log de auditoria e é enviado por e-mail.</li>
+  <li>Após uma atualização bem-sucedida os agentes também são atualizados: cada um instala a nova versão quando está ocioso. Desative isso na mesma página se preferir atualizá-los você mesmo.</li>
+</ol>
+<p>A consola fica indisponível durante cerca de um minuto. As cópias de segurança da base de dados e os programas anteriores das últimas três atualizações são mantidos em <code>/var/lib/backupzit-update</code>.</p>
+<p id="update-rollback"><b>Reversão do pacote:</b> o pacote de cada atualização bem-sucedida é guardado — apenas o mais recente, em <code>/var/lib/backupzit-update/last-good</code>, que só o root pode ler. Quando a atualização seguinte falha, a reversão verifica de novo a assinatura da versão e o checksum desse pacote e reinstala-o antes de restaurar a base de dados, de modo que o gestor de pacotes (<code>dpkg</code> ou <code>rpm</code>) volta à versão em execução e não fica numa nova meio instalada. Os pacotes são guardados a partir das atualizações instaladas pela versão 0.72 ou mais recente; enquanto nenhum estiver guardado, uma reversão restaura o programa e a base de dados como antes, e o seu resultado indica que reinstale à mão o pacote da versão anterior se o gestor de pacotes ainda indicar a nova.</p>
+<p id="old-versions"><b>Pacotes antigos do agente:</b> cada versão da consola traz os pacotes do agente da sua versão para a pasta <code>dist</code> do diretório de dados. Os agentes só atualizam para a versão mais recente, por isso, quando uma nova versão da consola arranca, os pacotes de versões anteriores são removidos; por omissão ficam a versão atual e a anterior. Defina o número em <i>Versões do agente a manter</i>, em <a href="/settings/updates">Definições → Atualizações</a> (0 mantém todas). Só são removidos ficheiros com uma versão do agente no nome — uma ISO de recuperação ou outros ficheiros colocados à mão ficam, tal como a versão da consola e uma versão para a qual os agentes estão a ser atualizados. Num contentor, <i>Cópias antes de atualizações a manter</i> define quantas cópias ficam em <code>pre-upgrade</code> (3 por omissão). A página mostra quanto espaço ambos ocupam, e <i>Remover versões antigas agora</i> remove-os de imediato; cada limpeza fica registada no registo de auditoria.</p>
+<p id="update-banner"><b>Aviso na consola:</b> os utilizadores que podem instalar atualizações (administradores) também veem uma nova versão no topo de cada página, com <i>Instalar</i> (abre esta página, Configurações → Atualizações) e <i>Notas da versão</i>. <b>×</b> o oculta para esse utilizador por cinco dias, em todos os navegadores; uma versão ainda mais nova o mostra de novo imediatamente. As outras funções não o veem. Numa consola Docker, o aviso aponta para os comandos de download da nova imagem.</p>
+<p><b>Sem acesso à internet:</b> transfira os ficheiros da versão (<code>manifest.json</code>, <code>manifest.json.sig</code> e o pacote do servidor) noutro computador. Depois envie-os em <i>Instalar uma atualização a partir de ficheiros</i>, ou copie-os para uma pasta no servidor e use essa pasta como origem de atualizações.</p>
+<p>Ainda pode atualizar com o gestor de pacotes (<code>apt install ./backupzit-server_….deb</code>); a base de dados é migrada quando a nova versão inicia.</p>
+
+<h2>Atualizações do sistema operativo</h2>
+<p>A mesma página (<a href="/settings/updates#os">Definições → Atualizações</a>) mostra o sistema operativo do servidor da consola: quantas atualizações estão disponíveis, quantas são correções de segurança, se é preciso reiniciar e se as atualizações de segurança automáticas estão ativas. O estado é atualizado diariamente, ou com <i>Verificar agora</i>. Pode:</p>
+<ul>
+  <li><b>Ativar as atualizações de segurança automáticas</b> (recomendado). A ferramenta do próprio sistema instala diariamente só correções de segurança: <code>unattended-upgrades</code> no Debian e Ubuntu, <code>dnf-automatic</code> no AlmaLinux e Rocky Linux.</li>
+  <li><b>Instalar agora todas as atualizações</b>. Serviços como o PostgreSQL podem reiniciar brevemente, e a consola volta a ligar-se sozinha.</li>
+  <li><b>Reiniciar servidor</b>, por exemplo após uma atualização do kernel. A consola recusa enquanto houver cópias de segurança ou restauros em curso. As cópias de segurança cujo horário agendado passar durante a reinicialização começam assim que a consola voltar.</li>
+</ul>
+<p>Estas tarefas passam pelo mesmo serviço root que as atualizações da consola. Ficam registadas no log de auditoria, e a saída da última tarefa aparece na página.</p>
+
+<h2 id="console-backup">Fazer cópia de segurança da própria consola</h2>
+<p>As cópias de segurança no seu armazenamento continuam legíveis sem a consola, graças às fichas de recuperação. Para recuperar também a própria consola depois de perder o seu servidor, ative <a href="/settings/console">Definições → Cópia de segurança da consola</a>. Isso inclui tarefas, agendamentos, agentes, utilizadores, definições, histórico de execuções e credenciais guardadas. A consola passa então a fazer cópia de segurança de si mesma diariamente para um destino de armazenamento de rede, na pasta <code>backupzit-console</code>.</p>
+<p>Uma cópia de segurança da consola contém:</p>
+<ul>
+  <li>toda a base de dados, exportado tabela a tabela, para não ser preciso nenhuma versão específica de <code>pg_dump</code>;</li>
+  <li>a chave de segredos que desencripta as credenciais guardadas;</li>
+  <li>o certificado da consola, que os agentes fixam.</li>
+</ul>
+<p>É encriptado com uma chave própria, a <b>chave da cópia de segurança da consola</b>, não com a chave de recuperação do armazenamento que todo agente que faz cópia de segurança ali recebe, e deduplicado. Mostre a chave em <a href="/settings/console">Definições → Cópia de segurança da consola</a> (após confirmar com a sua palavra-passe ou código) e guarde-a com as folhas de recuperação: ela é necessária para restaurar a consola. A primeira cópia de segurança da consola na 0.70 ou mais recente elimina as cópias de segurança da consola feitas antes da 0.70 e cria um repositório novo com uma nova chave mestra: os anteriores podiam ser abertos com a chave de recuperação do armazenamento. Em armazenamento imutável (repositório protegido, S3 Object Lock) os ficheiros eliminados continuam legíveis pelo histórico do armazenamento até o fim da retenção. As cópias de segurança mais recentes são mantidas: 14 por predefinição.</p>
+<p id="console-backup-page">Na página, escolha o <i>Destino de armazenamento</i> (armazenamento de rede que a consola alcança: SFTP, S3, SMB, Azure ou um repositório protegido, não armazenamento acessível somente pelos agentes; a cópia de segurança vai para a pasta <code>backupzit-console</code> dele), a hora da cópia de segurança diária (<i>Às</i>, horário da consola) e quantas cópias de segurança manter (<i>Manter</i>). <i>Fazer cópia de segurança agora</i> cria um na hora. A página mostra a última cópia de segurança com o tamanho e o endereço do repositório de que você precisa para um restauro.</p>
+<h3>Restaurar a consola</h3>
+<ol>
+  <li>Instale uma nova consola com a mesma versão ou uma mais recente, por exemplo a partir da ISO do appliance.</li>
+  <li>No novo servidor, como root, execute o seguinte. As credenciais são as da ficha de recuperação do destino de armazenamento, e o endereço do repositório aparece na página Cópia de segurança da consola.
+<pre>systemctl stop backupzit-server
+set -a; . /etc/backupzit/server.env; set +a
+export BACKUPZIT_PASSWORD='&lt;chave da cópia de segurança da consola&gt;'
+# the storage target's credentials: only the line of its type
+export BACKUPZIT_SMB_PASSWORD='…'                                     # SMB (domain account: also BACKUPZIT_SMB_DOMAIN='…')
+export BACKUPZIT_SFTP_PASSWORD='…' BACKUPZIT_SFTP_HOSTKEY='SHA256:…'  # SFTP (a key instead: BACKUPZIT_SFTP_KEY=/root/key)
+export BACKUPZIT_S3_ACCESS_KEY='…' BACKUPZIT_S3_SECRET_KEY='…' BACKUPZIT_S3_REGION='…'  # S3
+export BACKUPZIT_AZURE_KEY='…'                                        # Azure (or BACKUPZIT_AZURE_SAS='…')
+export BACKUPZIT_HARDENED_KEY='…' BACKUPZIT_HARDENED_FINGERPRINT='…'  # hardened repository
+backupzit-server --restore-console --repo 'sftp://backup@nas:22/backups/backupzit-console'
+systemctl start backupzit-server</pre></li>
+  <li>Dê ao novo servidor o endereço IP ou o nome DNS do antigo. Os agentes confiam no certificado restaurado e voltam a ligar-se sozinhos.</li>
+</ol>
+<p>O restauro substitui a base de dados da nova consola pela da cópia de segurança e atualiza-o para a versão instalada. <code>--snapshot ID</code> restaura uma cópia de segurança mais antiga em vez do mais recente.</p>
+<p>Guarde também uma cópia das <b>fichas de recuperação</b> e de <code>secrets.key</code> fora do servidor, por exemplo no seu gestor de palavras-passe.</p>
+
+{{template "docpager" .}}
+</article></div>{{end}}

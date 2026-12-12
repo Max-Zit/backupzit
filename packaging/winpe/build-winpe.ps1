@@ -22,7 +22,7 @@
   the medium is mostly used: -Language (default: the display language of
   this PC, e.g. de-de; en-us when Windows PE has no language pack for it)
   adds the Windows PE language pack and sets the UI language, which the
-  recovery program follows (14 languages, else English). -KeyboardLayout
+  recovery program follows (15 languages, else English). -KeyboardLayout
   (default: the first keyboard of this PC, e.g. 0407:00000407 for German;
   with -Language, the keyboard of that language) sets the keyboard, so a
   server address, recovery code or passphrase types as on this PC.

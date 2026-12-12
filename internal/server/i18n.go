@@ -34,7 +34,8 @@ var languages = []*language{
 	{Code: "fr", Name: "Français"},
 	{Code: "es", Name: "Español"},
 	{Code: "it", Name: "Italiano"},
-	{Code: "pt", Name: "Português"},
+	{Code: "pt", Name: "Português (Brasil)"},
+	{Code: "pt-PT", Name: "Português (Portugal)"},
 	{Code: "nl", Name: "Nederlands"},
 	{Code: "pl", Name: "Polski"},
 	{Code: "cs", Name: "Čeština"},
@@ -97,8 +98,8 @@ func (l *language) N(n int, singular, plural string) string {
 
 // pluralForm picks one of the plural forms of a translation (the CLDR
 // rules for integers): Chinese and Japanese have one form; English, German
-// and most others two (1 / other; French and Portuguese also count 0 as
-// one); Czech three (1 / 2–4 / other); Polish, Russian and Serbian three
+// and most others two (1 / other; French and Brazilian Portuguese also
+// count 0 as one, European Portuguese does not); Czech three (1 / 2–4 / other); Polish, Russian and Serbian three
 // (one / few / many, by the last digits).
 func pluralForm(code string, n int, forms []string) string {
 	m10, m100 := n%10, n%100
@@ -166,8 +167,16 @@ func requestLanguage(r *http.Request) *language {
 		}
 	}
 	for _, part := range strings.Split(r.Header.Get("Accept-Language"), ",") {
-		tag := strings.ToLower(strings.TrimSpace(strings.SplitN(part, ";", 2)[0]))
-		primary, _, _ := strings.Cut(strings.ReplaceAll(tag, "_", "-"), "-")
+		tag := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(strings.SplitN(part, ";", 2)[0])), "_", "-")
+		// A language for one region (pt-PT) only for that region; the
+		// other regions get the language's general catalog (pt-BR, pt-AO
+		// and plain pt: pt).
+		for _, l := range languages {
+			if strings.Contains(l.Code, "-") && strings.EqualFold(l.Code, tag) {
+				return l
+			}
+		}
+		primary, _, _ := strings.Cut(tag, "-")
 		if alias, ok := languageAliases[primary]; ok {
 			primary = alias
 		}

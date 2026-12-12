@@ -1,0 +1,84 @@
+{{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
+<h1>Monitorização, relatórios e calendário</h1>
+<p class="lead">Veja de relance se tudo está protegido, descubra o que aconteceu em qualquer dia e envie relatórios regulares para a diretoria ou para clientes.</p>
+
+<h2>Painel</h2>
+<p>Os primeiros cartões contam o que está protegido: <b>máquinas</b> (cópias de segurança de ficheiros, imagens e sistemas), <b>VMs</b>, <b>bases de dados</b> e <b>partilhas NAS</b> (exibidos quando houver um), cada um com uma cópia de segurança bem-sucedida. <b>Requer atenção</b> lista o que olhar: tarefas cuja última execução falhou, tarefas que perderam o agendamento (nenhum sucesso desde a penúltima execução agendada — fins de semana e janelas de horário do agendamento são considerados), agentes que não se ligam há 15 minutos ou há o tempo definido para eles (veja <a href="/docs/agents#missing">Agentes</a>), destinos de armazenamento com 90 % ocupados ou que vão encher em 30 dias (veja <a href="/docs/storage">Destinos de armazenamento</a>) e alterações aguardando a aprovação de um segundo utilizador. Quando nada aparece, está tudo bem.</p>
+<p id="vm-missing">Também indica uma tarefa de cópia de segurança de VMs quando falta na cópia de segurança mais recente uma VM que o anterior tinha (renomeada, movida para outro host ou eliminada por engano): a execução termina com um aviso que nomeia as VMs, e <i>Removidas de propósito</i> confirma. A próxima cópia de segurança é comparada com este. Até alguém confirmar, as VMs continuam listadas também após cópias de segurança posteriores, enquanto ainda estiverem a faltar.</p>
+<p>Os demais cartões mostram agentes online, tarefas de cópia de segurança, destinos de armazenamento, execuções na fila e em curso, execuções, falhas e avisos das últimas 24 horas e <b>cópias de segurança suspeitas para revisar</b> (possível ransomware, veja <a href="/docs/ransomware">Proteção contra ransomware</a>). Verde significa tudo bem, amarelo pede uma olhada, vermelho pede ação. Abaixo está a atividade mais recente.</p>
+<p>O cartão <b>tarefas dentro do RPO</b> conta as tarefas cuja cópia de segurança boa mais recente é mais nova que o seu objetivo de ponto de recuperação (veja <a href="/docs/jobs#rpo">Tarefas de cópia de segurança</a>); uma tarefa que o perdeu aparece também em <b>Requer atenção</b>. Essa lista avisa também quando a conta <code>admin</code> ainda tem a palavra-passe inicial gerada e quando duas máquinas usam o mesmo registo de agente (veja <a href="/docs/agents">Agentes</a>). VMs correndo a partir de uma cópia de segurança (recuperação instantânea) aparecem acima dos cartões até serem concluídas ou descartadas. Também lista os agentes que não estão em nenhum job de cópia de segurança ativo (a partir de uma hora após o registo). Também indica uma tarefa que deve correr depois de uma tarefa eliminada (e por isso nunca inicia), agentes cujo relógio difere 2 minutos ou mais, snapshots, pontos de verificação e bloqueios que uma cópia de segurança deixou num hipervisor (com <b>Remover agora</b>, veja <a href="/docs/troubleshooting#leftovers">Resolução de problemas</a>), VMs que uma tarefa de cluster Hyper-V selecionou mas que o cluster não executa mais (veja <a href="/docs/hyperv#cluster-missing-vms">Hyper-V</a>), VMs num destino de armazenamento cujas cópias de segurança não pertencem a nenhuma tarefa (veja <a href="/docs/storage#vms">Destinos de armazenamento</a>) e cópias de segurança que uma verificação de dados não encontrou no armazenamento imutável (veja <a href="/docs/ransomware#missing">Proteção contra ransomware</a>).</p>
+
+<h2>Atividade</h2>
+<p>As 200 execuções mais recentes, da mais nova para a mais antiga (as páginas das tarefas e dos agentes e os relatórios vão mais para trás). Clique numa execução para ver detalhes: o que foi processado, estatísticas, erros por ficheiro e — nas cópias de segurança — as opções de restauro. Execuções em curso atualizam-se sozinhas. Execuções agendadas mostram um ícone de relógio.</p>
+<p>Uma cópia de segurança em curso mostra sob o estado até onde chegou, no painel, na página da tarefa, em Atividade e na página da execução: uma barra com a porcentagem, os dados processados (do total quando conhecido, por exemplo em imagens de disco e VMs) e o número de ficheiros. Cópias de segurança de ficheiros não sabem o tamanho com antecedência; a porcentagem é estimada a partir dos ficheiros e do tamanho da cópia de segurança anterior da tarefa e marcada com ≈. Quando a cópia de segurança ultrapassou os dois, só os dados e o número de ficheiros são mostrados. Uma cópia de segurança de VMs também mostra a VM em que está (<i>VM 2 de 4: nome</i>, agente 0.57 ou mais recente), e a página da execução lista as VMs concluídas até agora com o resultado de cada uma. Restauros mostram o progresso da mesma forma; o restauro de uma cópia de segurança inteira mostra a porcentagem do tamanho dele. O agente informa o progresso a cada consulta (a cada 15 segundos ou com mais frequência enquanto uma execução está em curso). As execuções que conhecem o seu tamanho (VMs, imagens de disco e cópias) mostram também a velocidade dos últimos minutos e o tempo restante a essa velocidade (0.62). As cópias de segurança de ficheiros também mostram a velocidade; com agentes 0.64 ou mais recentes, os dados processados avançam também enquanto um único ficheiro grande é lido, e um ficheiro só conta no número de ficheiros depois de concluído. Desde a 0.72, uma cópia de segurança de ficheiros com estimativa também mostra o tempo restante (a partir do tempo decorrido e da parte estimada que falta), e uma verificação ou reparação de dados mostra os pacotes de dados por minuto e o tempo restante. A <a href="/docs/api#progress">API REST</a> devolve os mesmos valores.</p>
+<h3>Tipos de execução</h3>
+<p>Atividade mostra cada execução pelo nome, por exemplo <i>Cópia de segurança de imagem</i> ou <i>Verificação de dados</i>; ao apontar para o nome aparece o seu tipo, que a exportação CSV e a <a href="/docs/api">REST API</a> usam.</p>
+<table>
+  <tr><th>Nome</th><th>Tipo</th><th>O que é</th></tr>
+  <tr><td>Cópia de segurança</td><td>cópia de segurança</td><td>Cópia de segurança de ficheiros e pastas de uma tarefa.</td></tr>
+  <tr><td>Cópia de segurança de imagem</td><td>image-cópia de segurança</td><td>Cópia de segurança de imagem de disco.</td></tr>
+  <tr><td>Cópia de segurança do sistema, Restauro do sistema</td><td>system-cópia de segurança, system-restore</td><td>Cópia de segurança do sistema Linux e o seu restauro num disco ou como VM do Proxmox.</td></tr>
+  <tr><td>Atualização do agente</td><td>agent-update</td><td>Instalação de uma versão mais nova do agente, iniciada na página Agentes ou, com a opção em Definições → Atualizações, automaticamente após uma atualização da consola.</td></tr>
+  <tr><td>Cópia de segurança de VM, Restauro de VM</td><td>vm-cópia de segurança, vm-restore</td><td>Cópia de segurança e restauro de máquinas virtuais do Proxmox VE, Hyper-V e VMware ESXi (e de contentores do Proxmox).</td></tr>
+  <tr><td>Recuperação instantânea de VM, Conclusão da recuperação instantânea, Descarte da recuperação instantânea</td><td>vm-instant, vm-instant-finish, vm-instant-discard</td><td>Recuperação instantânea (Proxmox VE, VMware ESXi): uma VM iniciada a partir de uma cópia de segurança, e a sua conclusão (discos movidos ou copiados para um armazenamento) ou eliminação.</td></tr>
+  <tr><td>Cópia de segurança de base de dados, Cópia de segurança de log de base de dados, Restauro de base de dados</td><td>sql-cópia de segurança, sql-log, sql-restore</td><td>Cópias de segurança de bases de dados (SQL Server, PostgreSQL, MySQL/MariaDB), as suas cópias de segurança de log e o restauro de uma base de dados.</td></tr>
+  <tr><td>Replicação, Início de réplica</td><td>vm-replica, vm-replica-start</td><td>Replicação do Proxmox após uma cópia de segurança de VM, e início de uma réplica (failover).</td></tr>
+  <tr><td>Restauro de ficheiros da VM</td><td>vm-file-restore</td><td>Ficheiros copiados de um disco de VM numa cópia de segurança do Proxmox, Hyper-V ou VMware para um agente.</td></tr>
+  <tr><td>Cópia da cópia de segurança</td><td>copy</td><td>Tarefa de cópia da cópia de segurança: cópias de segurança de outra tarefa copiados para um segundo armazenamento.</td></tr>
+  <tr><td>Teste de restauro</td><td>verify</td><td><a href="/docs/restore">Teste de restauro</a> automático ou manual.</td></tr>
+  <tr><td>Restaurar, Restauro de imagem, Restauro de ficheiros da imagem</td><td>restore, image-restore, image-file-restore</td><td>Restauros de ficheiros, de um disco inteiro ou de ficheiros de uma imagem.</td></tr>
+  <tr><td>Verificação de dados</td><td>repo-check</td><td>Verificação de dados: um agente lê todos os dados de um repositório e os verifica (veja <a href="/docs/restore#data-check">Restauro</a>).</td></tr>
+  <tr><td>Reparo de dados</td><td>repo-repair</td><td>Reparo de dados: após uma verificação de dados que encontrou pacotes danificados, o agente verifica de novo e os retira do índice (veja <a href="/docs/troubleshooting#repair">Resolução de problemas</a>).</td></tr>
+  <tr><td>Recuperação de uma cópia de segurança interrompida</td><td>recover</td><td>Adiciona as pastas que uma cópia de segurança de ficheiros que falhou ou foi cancelado havia concluído como ponto de restauro marcado como <i>recuperado</i>, ou descarta essa oferta (veja <a href="/docs/jobs#recover">Tarefas de cópia de segurança</a>).</td></tr>
+  <tr><td>Log do agente</td><td>agent-log</td><td>O log que um agente enviou a pedido (<b>Obter log</b> na página Agentes).</td></tr>
+  <tr><td>Desinstalação do agente</td><td>agent-uninstall</td><td>O agente desinstala-se do seu computador depois de ser removido na consola com <i>Desinstalar o agente do computador</i> (veja <a href="/docs/agents">Agentes</a>).</td></tr>
+  <tr><td>Localizar cópias de segurança</td><td>repo-scan</td><td><i>Localizar cópias de segurança</i> por meio de um agente, nos seus discos locais ou USB ou num armazenamento acessível somente pelos agentes: o agente lista os repositórios e as suas cópias de segurança (veja <a href="/docs/storage#find">Destinos de armazenamento</a>).</td></tr>
+  <tr><td>Teste de ligação</td><td>target-test</td><td>Um teste de ligação de um destino de armazenamento a partir de um agente (<b>Testar ligação</b>, veja <a href="/docs/storage#test-from">Destinos de armazenamento</a>).</td></tr>
+  <tr><td>Limpeza de restos</td><td>leftover-cleanup</td><td>Remoção de snapshots, pontos de verificação e bloqueios que cópias de segurança anteriores deixaram num hipervisor: <b>Remover agora</b> no painel, no VMware também automática (veja <a href="/docs/troubleshooting#leftovers">Resolução de problemas</a>).</td></tr>
+</table>
+<h3>Estado</h3>
+<table>
+  <tr><th>Estado</th><th>Significado</th></tr>
+  <tr><td>{{template "status" "queued"}}</td><td>Aguardando o agente (ele pode estar offline). Cópias de segurança sempre começam antes dos testes de restauro.</td></tr>
+  <tr><td>{{template "status" "running"}}</td><td>Em curso.</td></tr>
+  <tr><td>{{template "status" "success"}}</td><td>Concluída sem problemas.</td></tr>
+  <tr><td>{{template "status" "warning"}}</td><td>Concluída, mas alguns ficheiros não puderam ser lidos (eles são listados). O resto foi copiado.</td></tr>
+  <tr><td>{{template "status" "failed"}}</td><td>Não concluída — armazenamento inacessível, credenciais erradas, disco cheio, disco USB não ligado, teste de restauro encontrou dados danificados… A mensagem explica o motivo.</td></tr>
+  <tr><td><span class="badge">expirado</span></td><td>O snapshot foi removido pela retenção da tarefa.</td></tr>
+  <tr><td><span class="badge failed"><i></i>suspeito</span></td><td>A cópia de segurança parece ransomware ou eliminação em massa; a retenção da tarefa fica pausada até ele ser revisado. Amarelo após a revisão.</td></tr>
+  <tr><td>{{template "status" "cancelled"}}</td><td>Parada por um utilizador, sozinha ou com <b>Cancelar tudo na fila e em curso</b>. Não conta como falha e não envia e-mail de falha; uma execução parada pelo limite de tempo fica como falha.</td></tr>
+</table>
+
+<h2>Calendário</h2>
+<p>O <a href="/calendar">Calendário</a> mostra um mês de cada vez:</p>
+<ul>
+  <li><b>Dias passados</b> mostram o que realmente correu — cópias de segurança e cópias — colorido pelo resultado (verde, amarelo, vermelho). Execuções repetidas de uma tarefa no mesmo dia são agrupadas, por ex. <i>08:00 Ficheiros do escritório ×6</i>.</li>
+  <li><b>Dias futuros</b> mostram o que os agendamentos vão iniciar (azul).</li>
+  <li>Um dia com muitas entradas mostra quatro e <b>+N a mais</b>; clique para ver todas, clique de novo para recolher.</li>
+  <li><b>Próximos 7 dias</b> lista cada execução futura em ordem.</li>
+</ul>
+<p>Filtre por agente para ver o plano de uma máquina. Clique numa entrada para abrir a tarefa. Tarefas de cópia que correm "após cada cópia de segurança" aparecem nos dias em que a tarefa de origem correu.</p>
+
+<h2>Relatórios</h2>
+<p><a href="/reports">Relatórios</a> resumem qualquer período: hoje, ontem, últimos 7/30/90 dias, esta semana ou a anterior, este mês ou o anterior, ou um intervalo de datas personalizado — para todos os agentes, um agente ou uma tarefa.</p>
+<ul>
+  <li>Número de cópias de segurança, taxa de sucesso, execuções bem-sucedidas / com aviso / com falha, dados lidos e enviados, restauros, testes de restauro (e testes com falha), cópias de segurança suspeitas.</li>
+  <li>Um gráfico de cópias de segurança por dia.</li>
+  <li>Por tarefa: execuções, taxa de sucesso, último resultado, <b>última cópia de segurança boa</b>, tamanho protegido, dados enviados e o resultado do <b>teste de restauro</b> mais recente. Uma tarefa sem cópia de segurança boa no período é destacada.</li>
+  <li>Todas as falhas, avisos e cópias de segurança suspeitas com as suas mensagens.</li>
+</ul>
+<p>Use <b>CSV</b> para abrir todas as execuções no Excel (seguro contra fórmulas), <b>Imprimir / PDF</b> para um documento, ou <b>Enviar este relatório por e-mail</b>. Os mesmos dados ficam disponíveis para ferramentas de monitorização pela <a href="/docs/api">REST API</a> (<code>/api/v1/report</code>).</p>
+<p><b>PDF</b> cria um relatório A4 pronto para enviar, no seu idioma — para um gestor ou um cliente: os totais, um gráfico de cópias de segurança por dia, uma tabela de todas as tarefas com a taxa de sucesso e a última cópia de segurança boa, e os problemas do período. Os relatórios enviados por e-mail (<b>Enviar este relatório por e-mail</b> e relatórios agendados) levam o PDF e o CSV como anexos.</p>
+<p>O PDF e o texto do e-mail de um relatório mostram, para cada tarefa, o tamanho protegido, os dados enviados no período e o tempo de execução das suas cópias de segurança.</p>
+<p id="vm-reports">O texto e o PDF também listam as VMs de cada tarefa de VMs com tamanho e consistência (com a aplicação ou com falha) como a cópia de segurança mais recente do período as viu, e <b>CSV por VM</b> (também anexado aos relatórios por e-mail) tem uma linha por VM e execução: tamanho, dados armazenados e consistência.</p>
+
+<h3>Relatórios agendados</h3>
+<p>Em <i>Relatórios agendados</i> crie relatórios enviados automaticamente por e-mail quando um período termina:</p>
+<ul>
+  <li><b>Diário</b> — toda manhã, sobre o dia anterior.</li>
+  <li><b>Semanal</b> — toda segunda-feira, sobre a semana anterior.</li>
+  <li><b>Mensal</b> — no dia 1º, sobre o mês anterior (ideal para clientes ou diretoria).</li>
+</ul>
+<p>Escolha a hora, o escopo (todos os agentes, um agente ou uma tarefa) e os destinatários (vazio = os destinatários das notificações). O relatório PDF e o CSV com todas as execuções vão em anexo. O e-mail precisa de estar configurado em <a href="/settings/email">Definições → Notificações por e-mail</a>. Enviar um relatório por e-mail (<b>Enviar este relatório por e-mail</b>) e criar ou remover relatórios agendados exigem a função Operador de cópia de segurança ou Administrador.</p>
+{{template "docpager" .}}
+</article></div>{{end}}
