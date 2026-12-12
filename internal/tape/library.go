@@ -251,7 +251,7 @@ func (l *Library) LoadBlank(ctx context.Context) (string, error) {
 			return "", err
 		}
 		if l.Changer == nil {
-			if l.online() {
+			if l.online() && !l.writeProtected() {
 				lb, _, err := ReadLabel(l.Drive)
 				if l.usableBlank("", lb, err) {
 					bc := ""
@@ -289,7 +289,7 @@ func (l *Library) blankFromChanger(ctx context.Context) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	if de.Full && l.online() {
+	if de.Full && l.online() && !l.writeProtected() {
 		lb, _, err := ReadLabel(l.Drive)
 		l.remember(de.Barcode, lb, err)
 		if l.usableBlank(de.Barcode, lb, err) {
@@ -326,11 +326,18 @@ func (l *Library) blankFromChanger(ctx context.Context) (string, bool, error) {
 		if err := l.load(ctx, inv, s.Addr, s.Barcode); err != nil {
 			return "", false, err
 		}
+		if st, serr := l.Drive.Status(); serr == nil && st.WriteProtect {
+			// Write-protected, or media this drive can read but not write
+			// (e.g. LTO-5 in an LTO-7 drive): try the next one.
+			l.logf("tape: skipped, the drive cannot write to it", "barcode", s.Barcode)
+			continue
+		}
 		lb, _, err := ReadLabel(l.Drive)
 		l.remember(s.Barcode, lb, err)
 		if l.usableBlank(s.Barcode, lb, err) {
 			return s.Barcode, true, nil
 		}
+		l.logf("tape: skipped, not blank or recyclable", "barcode", s.Barcode, "reason", skipReason(lb, err))
 	}
 	return "", false, nil
 }
@@ -521,4 +528,27 @@ func LabelBlank(d Drive, pool, barcode string, blockSize int, force bool) (*Labe
 		return nil, fmt.Errorf("write label filemark: %w", err)
 	}
 	return l, nil
+}
+
+// skipReason says in a few words why a tape was not taken as a blank one.
+func skipReason(lb *Label, err error) string {
+	switch {
+	case lb != nil && lb.SetID != "":
+		return "belongs to tape set " + lb.SetID
+	case lb != nil && lb.Pool != "":
+		return "labelled for pool " + lb.Pool
+	case errors.Is(err, ErrNotLabel):
+		return "holds data of another program"
+	case err != nil:
+		return err.Error()
+	case lb != nil:
+		return "labelled"
+	}
+	return "unknown"
+}
+
+// writeProtected reports a loaded tape the drive cannot write to.
+func (l *Library) writeProtected() bool {
+	st, err := l.Drive.Status()
+	return err == nil && st.WriteProtect
 }

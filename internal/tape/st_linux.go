@@ -262,7 +262,9 @@ func (d *stDrive) ReadBlock(p []byte) (int, error) {
 	case errors.Is(err, unix.ENOMEDIUM):
 		return 0, ErrNoTape
 	case errors.Is(err, unix.EIO):
-		if g, gerr := d.get(); gerr == nil && (g.gstat&gmtEOD != 0 || g.gstat&gmtBOT != 0 && g.fileno == 0 && g.blkno == 0) {
+		// An error on the very first block of a tape: blank (some drives and
+		// mhvtl report no end of data, the position becomes unknown, block -1).
+		if g, gerr := d.get(); gerr == nil && (g.gstat&gmtEOD != 0 || g.fileno == 0 && g.blkno <= 0) {
 			return 0, ErrBlank
 		}
 	}
