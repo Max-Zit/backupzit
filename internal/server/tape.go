@@ -273,6 +273,14 @@ func (s *Store) isTapeTarget(ctx context.Context, id int64) bool {
 const tapeBusySQL = `(r.target_id IS NOT NULL AND EXISTS (SELECT 1 FROM storage_targets tt WHERE tt.id=r.target_id AND tt.kind='tape')
 	AND EXISTS (SELECT 1 FROM runs tb WHERE tb.target_id=r.target_id AND tb.status='running' AND tb.id<>r.id))`
 
+// tapeClaimLockSQL takes a transaction lock per tape target that has a
+// queued run of agent $1, in target order: two claims at the same moment
+// would otherwise both pass tapeBusySQL and run on one drive at once
+// (review L6).
+const tapeClaimLockSQL = `SELECT pg_advisory_xact_lock(7316542, (x.target_id % 2147483647)::int) FROM (
+	SELECT DISTINCT r.target_id FROM runs r JOIN storage_targets tt ON tt.id=r.target_id AND tt.kind='tape'
+	WHERE r.agent_id=$1 AND r.status='queued' ORDER BY r.target_id) x`
+
 // checkTapeJob: only copy jobs write to tape, and they run on the agent of
 // the drive; their pool and rotation are checked and filled. Jobs to other
 // storage carry no tape options.
