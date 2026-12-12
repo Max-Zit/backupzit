@@ -25,6 +25,8 @@ type SessionOptions struct {
 	ConsoleID string
 	RunID     int64
 	Library   *Library
+	// Drive is the drive device of the target (SetState.Drive).
+	Drive string
 	// Media is what the agent remembers of tapes (saved by the caller).
 	Media *MediaState
 }
@@ -85,9 +87,12 @@ func StartSession(ctx context.Context, o SessionOptions) (*Session, error) {
 	}
 	if s.State == nil {
 		s.New = true
-		s.State = &SetState{SetID: NewUUID(), Pool: o.Pool, BlockSize: o.BlockSize, Created: time.Now().UTC()}
+		s.State = &SetState{SetID: NewUUID(), Pool: o.Pool, BlockSize: o.BlockSize, Created: time.Now().UTC(), Drive: o.Drive}
 	}
 	st := s.State
+	if st.Drive == "" {
+		st.Drive = o.Drive // sets written before the drive was kept
+	}
 	s.Number = st.Sessions + 1
 	s.key = LabelKey(o.Password, st.SetID)
 	dir, err := setDir(o.Root, st.SetID)

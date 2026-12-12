@@ -351,6 +351,10 @@ type tapeRunParams struct {
 	Barcode    string
 	Force      bool
 	ExpectUUID string
+	// LiveSets (Prune): the sets of the target the console keeps; the agent
+	// removes its mirrors of the others (copies and inventories).
+	Prune    bool
+	LiveSets []string
 }
 
 func newTapeRunParams(t Target, pool string) *tapeRunParams {
@@ -363,6 +367,7 @@ func (p *tapeRunParams) apply(ar *api.Run) {
 	ar.Repository.TapeDrive, ar.Repository.TapeChanger, ar.Repository.TapeBlockSize = o.TapeDrive, o.TapeChanger, o.TapeBlockSize
 	ar.Repository.TapePool, ar.Repository.TapeMirrorDir, ar.Repository.TapeDriveIndex = o.TapePool, o.TapeMirrorDir, o.TapeDriveIndex
 	ar.TapeSetID, ar.TapeFullEvery, ar.TapeRecyclable = p.SetID, p.FullEvery, p.Recyclable
+	ar.TapePruneMirrors, ar.TapeLiveSets = p.Prune, p.LiveSets
 	if ar.Kind == api.RunTapeLabel {
 		ar.TapeBarcode, ar.TapePool, ar.TapeForce, ar.TapeExpectUUID = p.Barcode, o.TapePool, p.Force, p.ExpectUUID
 	}
@@ -449,6 +454,10 @@ func (s *Server) tapeParams(ctx context.Context, run Run) (*tapeRunParams, error
 		if p.Recyclable, err = s.store.tapeRecyclable(ctx, t.ID, p.Repo.TapePool); err != nil {
 			return nil, err
 		}
+		if p.LiveSets, err = s.store.tapeLiveSets(ctx, t.ID); err != nil {
+			return nil, err
+		}
+		p.Prune = true
 		return p, nil
 	case api.RunTapeLabel:
 		var barcode, pool string
@@ -468,7 +477,12 @@ func (s *Server) tapeParams(ctx context.Context, run Run) (*tapeRunParams, error
 		}
 		return p, nil
 	case api.RunTapeInventory:
-		return newTapeRunParams(t, ""), nil
+		p := newTapeRunParams(t, "")
+		if p.LiveSets, err = s.store.tapeLiveSets(ctx, t.ID); err != nil {
+			return nil, err
+		}
+		p.Prune = true
+		return p, nil
 	}
 	// A restore: the set that holds the snapshot.
 	set, pool := s.store.tapeSetOfSnapshot(ctx, t.ID, run.SnapshotID)
@@ -478,6 +492,16 @@ func (s *Server) tapeParams(ctx context.Context, run Run) (*tapeRunParams, error
 	p := newTapeRunParams(t, pool)
 	p.SetID = set
 	return p, nil
+}
+
+// tapeLiveSets are the sets of target the console keeps (not recycled):
+// the agent keeps their mirrors (review L1).
+func (s *Store) tapeLiveSets(ctx context.Context, targetID int64) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT id FROM tape_sets WHERE target_id=$1 AND state<>'expired' ORDER BY started_at`, targetID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // tapeLabelForce tells whether a labeling of the tape with barcode may

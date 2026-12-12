@@ -203,6 +203,12 @@ func TestTapeRetentionNotOnPageView(t *testing.T) {
 	if s := state(); s != "expired" {
 		t.Fatalf("set after the scheduler: %s", s)
 	}
+	// Review L1: the next copy names the sets the console keeps, so the
+	// agent removes the mirror of the recycled one.
+	_, run := l.copy(t, api.TapeSession{SetID: "set-two", Session: 2, Tapes: []api.TapeMedia{{Barcode: "A00002L5", UUID: "2222-bbbb", Seq: 1, Labeled: true}}}, "cccccccc33333333")
+	if run["tape_prune_mirrors"] != true || fmt.Sprint(run["tape_live_sets"]) != "[set-two]" {
+		t.Errorf("copy run: prune %v, live sets %v", run["tape_prune_mirrors"], run["tape_live_sets"])
+	}
 }
 
 // Review L2: an approved recycling acts on the set the requester saw; a

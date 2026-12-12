@@ -49,6 +49,26 @@ func tapeRootChecked(rs api.Repository) (string, error) {
 	return root, nil
 }
 
+// pruneTapeFolder removes what the tape folder keeps for nothing (review
+// L1): staging folders of restores left behind for over a day, and, when
+// the console lists the sets it keeps, the mirrors of this target's sets it
+// recycled.
+func (a *Agent) pruneTapeFolder(run api.Run, rs api.Repository, root string) {
+	for _, p := range tape.PruneStaging(root, 24*time.Hour, time.Now()) {
+		a.log.Info("tape: removed an old restore staging folder", "run", run.ID, "path", p)
+	}
+	if !run.TapePruneMirrors {
+		return
+	}
+	removed, err := tape.PruneMirrors(root, rs.TapeDrive, run.TapeLiveSets)
+	for _, id := range removed {
+		a.log.Info("tape: removed the mirror of a recycled tape set", "run", run.ID, "set", id)
+	}
+	if err != nil {
+		a.log.Warn("tape: remove mirrors of recycled tape sets", "run", run.ID, "err", err)
+	}
+}
+
 // openTapeDevices opens the drive (and the changer) of a tape target;
 // tests replace it with fakes.
 var openTapeDevices = func(rs api.Repository) (tape.Drive, tape.Changer, error) {
@@ -225,6 +245,7 @@ func (a *Agent) copyToTape(ctx context.Context, run api.Run) api.RunResult {
 	if err != nil {
 		return failed(err)
 	}
+	a.pruneTapeFolder(run, rs, root)
 	// The tape is made ready first (a user may have to insert one), then
 	// the source is opened and locked.
 	media := tape.LoadMediaState(root)
@@ -239,7 +260,7 @@ func (a *Agent) copyToTape(ctx context.Context, run api.Run) api.RunResult {
 	}
 	defer closeDevices()
 	sess, err := tape.StartSession(ctx, tape.SessionOptions{Root: root, SetID: run.TapeSetID, FullEvery: run.TapeFullEvery,
-		Pool: rs.TapePool, BlockSize: rs.TapeBlockSize, Password: rs.Password, RunID: run.ID, Library: lib, Media: media})
+		Pool: rs.TapePool, BlockSize: rs.TapeBlockSize, Password: rs.Password, RunID: run.ID, Library: lib, Media: media, Drive: rs.TapeDrive})
 	if err != nil {
 		return failed(fmt.Errorf("tape: %w", err))
 	}
@@ -343,6 +364,7 @@ func (a *Agent) restoreFromTape(ctx context.Context, run api.Run) api.RunResult 
 	if err != nil {
 		return failed(err)
 	}
+	a.pruneTapeFolder(run, rs, root)
 	if run.TapeSetID == "" {
 		return failed(errors.New("restore from tape without a tape set"))
 	}
@@ -538,6 +560,7 @@ func (a *Agent) tapeInventory(ctx context.Context, run api.Run) api.RunResult {
 	if err != nil {
 		return failed(err)
 	}
+	a.pruneTapeFolder(run, rs, root)
 	media := tape.LoadMediaState(root)
 	defer func() { _ = media.Save(root) }()
 	inv := api.TapeInventory{Media: []api.TapeMedia{}}

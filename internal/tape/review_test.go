@@ -2,7 +2,10 @@ package tape
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 // labelFor writes session 1 of set on t (a tape of another set now).
@@ -107,6 +110,54 @@ func TestAppendAfterCrash(t *testing.T) {
 		if _, err := AppendWriter(ctx, c4, d, lb); err == nil {
 			t.Fatalf("no position %v: appended to a tape shorter than the set's state", noPos)
 		}
+	}
+}
+
+// Review L1: the mirrors of recycled sets of the drive's target are removed
+// (not those of another drive, of older agents, or newer than the newest
+// set the console keeps), and so are restore staging folders left behind.
+func TestPruneMirrorsAndStaging(t *testing.T) {
+	root := t.TempDir()
+	base := time.Now().UTC().Add(-48 * time.Hour)
+	mk := func(drive string, age int) string {
+		s := &SetState{SetID: NewUUID(), Pool: "weekly", BlockSize: testBS, Created: base.Add(time.Duration(age) * time.Hour), Drive: drive}
+		if err := s.Save(root); err != nil {
+			t.Fatal(err)
+		}
+		return s.SetID
+	}
+	recycled := mk("/dev/nst0", 0)
+	live := mk("/dev/nst0", 1)
+	otherDrive := mk("/dev/nst1", 0)
+	oldAgent := mk("", 0)
+	newer := mk("/dev/nst0", 2) // not known to the console (yet)
+	removed, err := PruneMirrors(root, "/dev/nst0", []string{live, "../../etc"})
+	if err != nil || len(removed) != 1 || removed[0] != recycled {
+		t.Fatalf("removed %v (%v), want %s", removed, err, recycled)
+	}
+	for _, id := range []string{live, otherDrive, oldAgent, newer} {
+		if _, err := LoadSetState(root, id); err != nil {
+			t.Errorf("set %s removed: %v", id, err)
+		}
+	}
+	old, _ := StagingDir(root, live, 5)
+	fresh, _ := StagingDir(root, live, 6)
+	for _, d := range []string{old, fresh} {
+		if err := os.MkdirAll(filepath.Join(d, "data", "ab"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	past := time.Now().Add(-30 * time.Hour)
+	for _, p := range []string{filepath.Join(old, "data", "ab"), filepath.Join(old, "data"), old} {
+		if err := os.Chtimes(p, past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := PruneStaging(root, 24*time.Hour, time.Now()); len(got) != 1 || got[0] != old {
+		t.Fatalf("staging removed: %v", got)
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Fatal("a fresh staging folder was removed")
 	}
 }
 

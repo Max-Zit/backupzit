@@ -53,6 +53,9 @@ type SetState struct {
 	Created   time.Time  `json:"created"`
 	Sessions  int        `json:"sessions"`
 	Tapes     []TapeInfo `json:"tapes"`
+	// Drive is the drive device of the storage target that writes the set
+	// (PruneMirrors removes only mirrors of its own target).
+	Drive string `json:"drive,omitempty"`
 }
 
 func setDir(root, setID string) (string, error) {

@@ -493,6 +493,11 @@ type Run struct {
 	TapePool       string   `json:"tape_pool,omitempty"`
 	TapeForce      bool     `json:"tape_force,omitempty"`
 	TapeExpectUUID string   `json:"tape_expect_uuid,omitempty"`
+	// TapePruneMirrors: TapeLiveSets are the sets of the target the console
+	// keeps; the agent removes its mirrors of the target's other sets
+	// (recycled or expired).
+	TapePruneMirrors bool     `json:"tape_prune_mirrors,omitempty"`
+	TapeLiveSets     []string `json:"tape_live_sets,omitempty"`
 }
 
 // VSS modes of a files backup (Run.VSSMode).
