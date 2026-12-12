@@ -206,7 +206,7 @@ func (s *Server) handleTapeRecycle(w http.ResponseWriter, r *http.Request, _ str
 		redirectErr(w, r, back, errors.New(l.T(err.Error())))
 		return
 	}
-	p := tapeRecyclePayload{Target: t.ID, Media: m.ID, Name: m.Name()}
+	p := tapeRecyclePayload{Target: t.ID, Media: m.ID, Name: m.Name(), SetID: m.SetID}
 	if s.needsApproval(w, r, back, "tape.recycle", m.ID, fmt.Sprintf("%s: %s", t.Name, m.Name()), p) {
 		return
 	}
@@ -309,6 +309,15 @@ func (s *Server) executeTapeApproval(ctx context.Context, a Approval) (bool, err
 		t, err := s.store.GetTarget(ctx, p.Target)
 		if err != nil || !t.IsTape() {
 			return true, errors.New("the tape target was removed")
+		}
+		// The tape as the requester saw it: in another set by now (labelled
+		// again, written by a new set) it is not recycled (review L2).
+		m, err := s.store.tapeMediaByID(ctx, t.ID, p.Media)
+		if err != nil {
+			return true, errors.New("the tape is no longer in the catalog")
+		}
+		if m.SetID != p.SetID {
+			return true, fmt.Errorf("tape %s is in another tape set now than when recycling it was requested: nothing recycled, request it again", m.Name())
 		}
 		_, err = s.store.recycleTape(ctx, t, p.Media)
 		return true, err

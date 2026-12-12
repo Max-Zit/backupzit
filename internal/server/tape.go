@@ -1477,6 +1477,9 @@ type tapeRecyclePayload struct {
 	Target int64  `json:"target"`
 	Media  int64  `json:"media"`
 	Name   string `json:"name"`
+	// SetID is the set the tape was in when the request was made: an
+	// approval does not recycle another set (review L2).
+	SetID string `json:"set_id"`
 }
 
 // tapeKeepPayload is a tape.keep_sets request: fewer sets kept.

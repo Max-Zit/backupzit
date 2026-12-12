@@ -204,6 +204,45 @@ func TestTapeRetentionNotOnPageView(t *testing.T) {
 	}
 }
 
+// Review L2: an approved recycling acts on the set the requester saw; a
+// tape in another set by then is not recycled.
+func TestTapeRecycleApprovalSameSet(t *testing.T) {
+	l := newTapeCopyLab(t, 5)
+	ctx, pool := l.e.ctx, l.e.pool
+	l.copy(t, api.TapeSession{SetID: "set-one", Session: 1, Full: true, Tapes: []api.TapeMedia{{Barcode: "A00001L5", UUID: "1111-aaaa", Seq: 1, Labeled: true}}}, "aaaaaaaa11111111")
+	l.copy(t, api.TapeSession{SetID: "set-two", Session: 1, Full: true, Tapes: []api.TapeMedia{{Barcode: "A00002L5", UUID: "2222-bbbb", Seq: 1, Labeled: true}}}, "bbbbbbbb22222222")
+	admin := newClient(t, l.e)
+	admin.login("admin", "admin-pass-123")
+	if _, loc, _ := admin.do("POST", "/users", url.Values{"reauth_password": {"admin-pass-123"}, "username": {"admin2"}, "role": {"admin"},
+		"password": {"correct-horse-9"}, "password2": {"correct-horse-9"}}); !strings.Contains(loc, "msg=") {
+		t.Fatalf("admin2: %s", loc)
+	}
+	admin.do("POST", "/settings/four-eyes", url.Values{"four_eyes": {"on"}})
+	var mid int64
+	pool.QueryRow(ctx, `SELECT id FROM tape_media WHERE barcode='A00001L5'`).Scan(&mid)
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/targets/%d/tape/media/%d/recycle", l.target, mid), url.Values{"reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=Waiting") {
+		t.Fatalf("not held: %s", loc)
+	}
+	// Meanwhile the tape went into set two (it was relabelled for it).
+	if _, err := pool.Exec(ctx, `UPDATE tape_media SET set_id='set-two', seq=2 WHERE id=$1`, mid); err != nil {
+		t.Fatal(err)
+	}
+	var aid int64
+	pool.QueryRow(ctx, `SELECT id FROM approvals WHERE status='pending' AND action='tape.recycle'`).Scan(&aid)
+	if aid == 0 {
+		t.Fatal("no approval request")
+	}
+	admin2 := newClient(t, l.e)
+	admin2.login("admin2", "correct-horse-9")
+	admin2.do("POST", fmt.Sprintf("/approvals/%d/approve", aid), url.Values{"reauth_password": {"correct-horse-9"}})
+	var st, two string
+	pool.QueryRow(ctx, `SELECT state FROM tape_media WHERE id=$1`, mid).Scan(&st)
+	pool.QueryRow(ctx, `SELECT state FROM tape_sets WHERE id='set-two'`).Scan(&two)
+	if st == "recyclable" || two == "expired" {
+		t.Fatalf("recycled the set the tape is in now: tape %s, set two %s", st, two)
+	}
+}
+
 // Review M1: one library (or standalone drive) of an agent is one tape
 // target.
 func TestTapeTargetOnePerLibrary(t *testing.T) {
