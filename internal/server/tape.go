@@ -324,9 +324,11 @@ type tapeRunParams struct {
 	SetID      string
 	FullEvery  int
 	Recyclable []string
-	// tape_label runs.
-	Barcode string
-	Force   bool
+	// tape_label runs: Force overwrites the recyclable tape whose label has
+	// ExpectUUID ("": a tape without a BackupZit label, by its barcode).
+	Barcode    string
+	Force      bool
+	ExpectUUID string
 }
 
 func newTapeRunParams(t Target, pool string) *tapeRunParams {
@@ -340,7 +342,7 @@ func (p *tapeRunParams) apply(ar *api.Run) {
 	ar.Repository.TapePool, ar.Repository.TapeMirrorDir, ar.Repository.TapeDriveIndex = o.TapePool, o.TapeMirrorDir, o.TapeDriveIndex
 	ar.TapeSetID, ar.TapeFullEvery, ar.TapeRecyclable = p.SetID, p.FullEvery, p.Recyclable
 	if ar.Kind == api.RunTapeLabel {
-		ar.TapeBarcode, ar.TapePool, ar.TapeForce = p.Barcode, o.TapePool, p.Force
+		ar.TapeBarcode, ar.TapePool, ar.TapeForce, ar.TapeExpectUUID = p.Barcode, o.TapePool, p.Force, p.ExpectUUID
 	}
 }
 
@@ -428,18 +430,20 @@ func (s *Server) tapeParams(ctx context.Context, run Run) (*tapeRunParams, error
 		return p, nil
 	case api.RunTapeLabel:
 		var barcode, pool string
-		force := false
 		if len(run.Paths) > 0 {
 			barcode = run.Paths[0]
 		}
 		if len(run.Paths) > 1 {
 			pool = run.Paths[1]
 		}
-		if len(run.Paths) > 2 {
-			force = run.Paths[2] == "force"
-		}
 		p := newTapeRunParams(t, pool)
-		p.Barcode, p.Force = barcode, force
+		p.Barcode = barcode
+		// Overwriting is decided now, not when the run was queued: the tape
+		// must still be recyclable, and the agent overwrites only the tape
+		// whose label is the one recycled (review H3).
+		if p.Force, p.ExpectUUID, err = s.store.tapeLabelForce(ctx, t.ID, barcode); err != nil {
+			return nil, err
+		}
 		return p, nil
 	case api.RunTapeInventory:
 		return newTapeRunParams(t, ""), nil
@@ -452,6 +456,21 @@ func (s *Server) tapeParams(ctx context.Context, run Run) (*tapeRunParams, error
 	p := newTapeRunParams(t, pool)
 	p.SetID = set
 	return p, nil
+}
+
+// tapeLabelForce tells whether a labeling of the tape with barcode may
+// overwrite it: only while it is marked recyclable. uuid is the label it
+// had then ("": it had no BackupZit label).
+func (s *Store) tapeLabelForce(ctx context.Context, targetID int64, barcode string) (bool, string, error) {
+	if barcode == "" {
+		return false, "", nil
+	}
+	var uuid string
+	err := s.db.QueryRow(ctx, `SELECT uuid FROM tape_media WHERE target_id=$1 AND barcode=$2 AND state='recyclable'`, targetID, barcode).Scan(&uuid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, "", nil
+	}
+	return err == nil, uuid, err
 }
 
 // tapeSetToContinue is the open set of the copy job that takes the next

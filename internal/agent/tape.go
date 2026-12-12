@@ -591,6 +591,11 @@ func (a *Agent) tapeLabel(ctx context.Context, run api.Run) api.RunResult {
 	if st, err := lib.Drive.Status(); err != nil || !st.Online {
 		return failed(errors.New("no tape in the drive: insert the tape to label"))
 	}
+	if run.TapeForce {
+		if err := checkTapeToOverwrite(lib, run); err != nil {
+			return failed(err)
+		}
+	}
 	l, err := tape.LabelBlank(lib.Drive, pool, barcode, rs.TapeBlockSize, run.TapeForce)
 	if err != nil {
 		return failed(err)
@@ -601,6 +606,34 @@ func (a *Agent) tapeLabel(ctx context.Context, run api.Run) api.RunResult {
 	tm := api.TapeMedia{Barcode: barcode, UUID: l.UUID, Pool: pool, InDrive: true, Labeled: true}
 	return api.RunResult{Status: api.StatusSuccess, Message: fmt.Sprintf("Tape %s labelled for pool %s", firstNonEmpty(barcode, short(l.UUID)), pool),
 		Details: withDetail(nil, "tape_label", tm)}
+}
+
+// checkTapeToOverwrite makes sure the loaded tape is the one the console
+// let a labeling overwrite (review H3): the tape whose label has the
+// expected UUID, or, without one, the tape a changer loaded by its barcode
+// when it carries no BackupZit label. A standalone drive holds whatever
+// someone inserted: without a label to compare, nothing is overwritten.
+func checkTapeToOverwrite(lib *tape.Library, run api.Run) error {
+	lb, _, err := tape.ReadLabel(lib.Drive)
+	name := firstNonEmpty(run.TapeBarcode, short(run.TapeExpectUUID))
+	switch {
+	case run.TapeExpectUUID != "":
+		if lb == nil || lb.UUID != run.TapeExpectUUID {
+			return fmt.Errorf("the tape in the drive is not the recyclable tape %s (its label is another one): not overwritten", name)
+		}
+		return nil
+	case lib.Changer == nil:
+		return fmt.Errorf("the tape in the drive cannot be told to be the recyclable tape %s (it has no BackupZit label to compare): not overwritten; erase it with the tape tools of the system, then label it", name)
+	case run.TapeBarcode == "":
+		return errors.New("no barcode of the tape to overwrite: not overwritten")
+	case lb != nil:
+		return fmt.Errorf("the tape %s carries a BackupZit label the console does not know as recyclable: not overwritten (run an inventory)", name)
+	case errors.Is(err, tape.ErrNotLabel), errors.Is(err, tape.ErrBlank):
+		return nil
+	case err != nil:
+		return fmt.Errorf("tape %s: %w", name, err)
+	}
+	return nil
 }
 
 func firstNonEmpty(s ...string) string {

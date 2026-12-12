@@ -130,7 +130,9 @@ func (s *Server) handleTapeInventory(w http.ResponseWriter, r *http.Request, _ s
 // label on a tape (by its barcode in a library, else the one in the
 // drive). A tape that holds data is overwritten only when it is marked
 // recyclable, which the recycle confirmation (and four-eyes approval)
-// protects.
+// protects; that is checked again when the agent takes the run
+// (tapeParams), and the agent overwrites only the tape with the label
+// that was recycled.
 func (s *Server) handleTapeLabel(w http.ResponseWriter, r *http.Request, _ string) {
 	t, ok := s.tapeTarget(r)
 	if !ok {
