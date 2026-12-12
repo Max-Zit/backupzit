@@ -11,7 +11,8 @@
   <p class="muted small">{{T "These repositories held backups on this storage; all their restore points were deleted or have expired. What is left of them is their index and keys."}}</p>
   <ul>
     {{range .}}<li><b>{{.Hostname}}</b> <span class="muted small mono">{{.RepoURL}}</span> · {{T "last backup %v" (ts .Last)}} — {{if .AgentGone}}{{T "the agent was removed: Find backups can add the repository again, or delete its folder on the storage."}} <a href="/targets/{{$t.ID}}/scan">{{T "Find backups"}}</a>{{else}}{{T "kept for this agent: its next backup to this storage continues in it."}}{{end}}
-      {{if and $.Data.Deletable ($.Me.Can "storage")}}<details class="mt"><summary>{{T "Delete the repository"}}</summary>
+      {{if not .RecoverUntil.IsZero}}<p class="muted small">{{T "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time." (ts .RecoverUntil)}}</p>
+      {{else if and $.Data.Deletable ($.Me.Can "storage")}}<details class="mt"><summary>{{T "Delete the repository"}}</summary>
         <form method="post" action="/targets/{{$t.ID}}/repos/delete" class="stack" data-confirm="{{T "Delete the repository %v on the storage? This cannot be undone." .RepoURL}}">
           <input type="hidden" name="repo" value="{{.RepoURL}}">
           <p class="muted small">{{T "Deletes what is left of the repository on the storage (its index and keys, and on a versioned S3 bucket the old versions of its files). An agent that backs up to this storage again starts a new repository with a full backup."}}</p>

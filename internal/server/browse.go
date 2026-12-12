@@ -362,8 +362,10 @@ func (s *Server) handleFilesRestore(w http.ResponseWriter, r *http.Request, _ st
 	// The ticked paths by the names the volume lists, when the console can
 	// read it: a short (8.3) name must not get past the agent
 	// configuration check (X2; agents 0.71 and newer check again).
+	var vol *imaging.Volume
 	if run, err := s.store.GetRun(r.Context(), id); err == nil {
 		if v, _, err := s.imageVolume(r.Context(), run, part); err == nil {
+			vol = v
 			for i, p := range paths {
 				rp, err := v.RealPath(p)
 				if err != nil {
@@ -373,6 +375,12 @@ func (s *Server) handleFilesRestore(w http.ResponseWriter, r *http.Request, _ st
 				paths[i] = rp
 			}
 		}
+	}
+	// The console's secrets: administrators only, like the file browser
+	// (0.75 review S2). A volume the console cannot read may hold them.
+	if err := imageConsoleConfigRestore(r, paths, func() bool { return vol == nil || volumeHoldsConsoleConfig(vol) }); err != nil {
+		redirectErr(w, r, back, err)
+		return
 	}
 	rid, err := s.store.QueueImageFileRestore(r.Context(), id, formID(r, "agent_id"), part, paths, target)
 	if err != nil {

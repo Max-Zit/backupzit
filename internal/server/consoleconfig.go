@@ -8,20 +8,48 @@ import (
 	"strings"
 
 	"github.com/max-zit/backupzit/internal/fsutil"
+	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/vmfs"
 )
 
-// The console's own configuration on its host: server.env holds the
-// password of its database (BACKUPZIT_DB). A file or VM backup of the
-// console host holds it; only administrators download or restore it, like
-// the console's settings themselves. Restore operators and the other roles
-// get the rest of the folder without it.
-var consoleConfigComps = []string{"etc", "backupzit", "server.env"}
+// The console's own secrets on its host: server.env holds the password of
+// its database (BACKUPZIT_DB); its data folder the secrets key that
+// decrypts the stored credentials, the keys of its certificates and of
+// its ACME account, the embedded database (pgdata) and the initial admin
+// password (0.75 review S2). A file or VM backup of the console host
+// holds them; only administrators download or restore them, like the
+// console's settings themselves. Restore operators and the other roles
+// get the rest of the folders without them. This is defence in depth: a
+// whole-VM restore of the console host brings everything back.
+//
+// Each entry is a path in lower case; a component may be a pattern
+// (path.Match). An entry matches the path itself and, for a folder,
+// everything below it.
+var consoleSecretPaths = [][]string{
+	{"etc", "backupzit", "server.env"},
+	{"var", "lib", "backupzit", SecretKeyFile},
+	{"var", "lib", "backupzit", "key.pem"},
+	{"var", "lib", "backupzit", "web", "*.pem"},
+	{"var", "lib", "backupzit", "web", "acme-account.key"},
+	{"var", "lib", "backupzit", "pgdata"},
+	{"var", "lib", "backupzit", "initial-admin-password.txt"},
+}
 
-var errConsoleConfig = errors.New("the configuration of the console (/etc/backupzit/server.env, with its database password) is downloaded or restored only by an administrator; untick it")
+// consoleSecretPatterns are consoleSecretPaths, also inside the file
+// volumes of a container backup (lxc/<ID>/<volume>/...): a container may
+// run the console.
+var consoleSecretPatterns = func() [][]string {
+	out := append([][]string(nil), consoleSecretPaths...)
+	for _, p := range consoleSecretPaths {
+		out = append(out, append([]string{"lxc", "*", "*"}, p...))
+	}
+	return out
+}()
 
-var errConsoleConfigFolder = errors.New("this restore would include the configuration of the console (/etc/backupzit/server.env, with its database password), which only an administrator restores; tick the files and folders without it")
+var errConsoleConfig = errors.New("the console's own secrets (/etc/backupzit/server.env, and in /var/lib/backupzit the secrets key, the certificate and ACME keys, the database folder pgdata and the initial admin password) are downloaded or restored only by an administrator; untick them")
+
+var errConsoleConfigFolder = errors.New("this restore would include the console's own secrets (/etc/backupzit/server.env, and in /var/lib/backupzit the secrets key, the certificate and ACME keys, the database folder pgdata and the initial admin password), which only an administrator restores; tick the files and folders without them")
 
 // mayGetConsoleConfig tells whether the user of the request may download
 // or restore the console's configuration: administrators (who may change
@@ -39,20 +67,38 @@ func cleanComps(comps []string) []string {
 	return strings.Split(c[1:], "/")
 }
 
-// isConsoleConfigPath tells whether comps, a path in a backup split into
-// its components, is the console's configuration. Case is ignored, like
-// the agent's configuration (X2).
-func isConsoleConfigPath(comps []string) bool {
-	comps = cleanComps(comps)
-	if len(comps) != len(consoleConfigComps) {
+// compMatches tells whether the path component comp matches the pattern
+// component want (lower case). Case is ignored, like the agent's
+// configuration (X2).
+func compMatches(want, comp string) bool {
+	ok, err := path.Match(want, strings.ToLower(comp))
+	return err == nil && ok
+}
+
+// prefixMatches tells whether comps starts with the components of want.
+func prefixMatches(want, comps []string) bool {
+	if len(comps) < len(want) {
 		return false
 	}
-	for i, c := range consoleConfigComps {
-		if !strings.EqualFold(comps[i], c) {
+	for i, w := range want {
+		if !compMatches(w, comps[i]) {
 			return false
 		}
 	}
 	return true
+}
+
+// isConsoleConfigPath tells whether comps, a path in a backup split into
+// its components, is one of the console's secrets or inside one of its
+// secret folders.
+func isConsoleConfigPath(comps []string) bool {
+	comps = cleanComps(comps)
+	for _, want := range consoleSecretPatterns {
+		if prefixMatches(want, comps) {
+			return true
+		}
+	}
+	return false
 }
 
 // isConsoleConfigVolumePath is isConsoleConfigPath for a path inside the
@@ -61,20 +107,17 @@ func isConsoleConfigVolumePath(p string) bool {
 	return isConsoleConfigPath(strings.Split(strings.ReplaceAll(p, `\`, "/"), "/"))
 }
 
-// holdsConsoleConfig tells whether comps is a folder above the console's
-// configuration (or the whole backup, for none), so that restoring it
-// would restore the configuration too.
+// holdsConsoleConfig tells whether comps is a folder above one of the
+// console's secrets (or the whole backup, for none), so that restoring it
+// would restore them too.
 func holdsConsoleConfig(comps []string) bool {
 	comps = cleanComps(comps)
-	if len(comps) >= len(consoleConfigComps) {
-		return false
-	}
-	for i, c := range comps {
-		if !strings.EqualFold(c, consoleConfigComps[i]) {
-			return false
+	for _, want := range consoleSecretPatterns {
+		if len(comps) < len(want) && prefixMatches(want[:len(comps)], comps) {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // sourcesMayHoldConsoleConfig tells whether the sources of a backup may
@@ -146,11 +189,22 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 	return nil
 }
 
+// statPath is where a secret path is looked for in a file system: up to
+// its first pattern component (the folder that holds the matching files).
+func statPath(want []string) string {
+	for i, w := range want {
+		if strings.ContainsAny(w, "*?[") {
+			return "/" + strings.Join(want[:i], "/")
+		}
+	}
+	return "/" + strings.Join(want, "/")
+}
+
 // vmConsoleConfigRestore refuses a file restore of sel from the file
 // system f of a guest disk by a user who is no administrator when it would
-// restore the console's configuration: sel is it (or a link to it), or a
-// folder above it (by its name or where it really is) while the guest holds
-// it.
+// restore the console's secrets: sel is one (or a link to one), or a
+// folder above one (by its name or where it really is) while the guest
+// holds it.
 func vmConsoleConfigRestore(r *http.Request, f vmfs.FS, sel string) error {
 	if mayGetConsoleConfig(r) {
 		return nil
@@ -165,38 +219,87 @@ func vmConsoleConfigRestore(r *http.Request, f vmfs.FS, sel string) error {
 	if !above {
 		return nil
 	}
-	if _, err := f.Stat("/" + strings.Join(consoleConfigComps, "/")); err == nil {
+	for _, want := range consoleSecretPaths {
+		if _, err := f.Stat(statPath(want)); err == nil {
+			return errConsoleConfigFolder
+		}
+	}
+	return nil
+}
+
+// imageConsoleConfigRestore refuses a restore or download of paths from a
+// partition of a disk image by a user who is no administrator when it
+// would hand out the console's secrets, like the file browser: one is
+// ticked, or a folder above one while the volume holds it (holds; asked
+// only then).
+func imageConsoleConfigRestore(r *http.Request, paths []string, holds func() bool) error {
+	if mayGetConsoleConfig(r) {
+		return nil
+	}
+	above := false
+	for _, p := range paths {
+		if isConsoleConfigVolumePath(p) {
+			return errConsoleConfig
+		}
+		above = above || holdsConsoleConfig(strings.Split(strings.ReplaceAll(p, `\`, "/"), "/"))
+	}
+	if above && holds() {
 		return errConsoleConfigFolder
 	}
 	return nil
 }
 
-// consoleConfigInSnapshot tells whether a snapshot holds the console's
-// configuration, by the names as they are stored (case ignored).
-func consoleConfigInSnapshot(ctx context.Context, r *repo.Repository, root repo.ID) bool {
-	id := root
-	for i, want := range consoleConfigComps {
-		t, err := r.LoadTree(ctx, id)
-		if err != nil {
-			return true // cannot tell: refuse rather than hand it out
-		}
-		var found *repo.Node
-		for j := range t.Nodes {
-			if strings.EqualFold(t.Nodes[j].Name, want) {
-				found = &t.Nodes[j]
-				break
-			}
-		}
-		if found == nil {
-			return false
-		}
-		if i == len(consoleConfigComps)-1 {
+// volumeStatter looks up a path in a volume (imaging.Volume).
+type volumeStatter interface {
+	Stat(p string) (imaging.Entry, error)
+}
+
+// volumeHoldsConsoleConfig tells whether the volume of a disk image holds
+// one of the console's secrets (or the folder of the certificate keys);
+// nil (the console cannot read it) counts as holding them.
+func volumeHoldsConsoleConfig(v volumeStatter) bool {
+	if v == nil {
+		return true
+	}
+	for _, want := range consoleSecretPaths {
+		if _, err := v.Stat(strings.ReplaceAll(statPath(want), "/", `\`)); err == nil {
 			return true
 		}
-		if found.Type != repo.NodeDir || found.Subtree == nil {
-			return false
+	}
+	return false
+}
+
+// consoleConfigInSnapshot tells whether a snapshot holds one of the
+// console's secrets, also in a container's volume, by the names as they
+// are stored (case ignored).
+func consoleConfigInSnapshot(ctx context.Context, r *repo.Repository, root repo.ID) bool {
+	for _, want := range consoleSecretPatterns {
+		if treeHolds(ctx, r, root, want) {
+			return true
 		}
-		id = *found.Subtree
+	}
+	return false
+}
+
+// treeHolds tells whether the tree id holds a path matching want. A tree
+// that cannot be read counts as holding it: refuse rather than hand it
+// out.
+func treeHolds(ctx context.Context, r *repo.Repository, id repo.ID, want []string) bool {
+	t, err := r.LoadTree(ctx, id)
+	if err != nil {
+		return true
+	}
+	for j := range t.Nodes {
+		n := &t.Nodes[j]
+		if !compMatches(want[0], n.Name) {
+			continue
+		}
+		if len(want) == 1 {
+			return true
+		}
+		if n.Type == repo.NodeDir && n.Subtree != nil && treeHolds(ctx, r, *n.Subtree, want[1:]) {
+			return true
+		}
 	}
 	return false
 }

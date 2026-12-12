@@ -55,6 +55,12 @@ func TestVMCrossRestore(t *testing.T) {
 	hv := enroll("HV1", "0.74.0", `{"platform":"hyperv","node":"HV1","cluster_name":"HVC","guests":[],"storage":["C:\\ClusterStorage\\Volume1","D:\\VMs"]}`)
 	pve := enroll("pve1", "0.74.0", `{"node":"pve1","guests":[],"storage":["local-lvm","local"],"storage_info":[{"id":"local-lvm","type":"lvmthin","vms":true},{"id":"local","type":"dir","containers":true}]}`)
 	old := enroll("pve2", "0.73.1", `{"node":"pve2","guests":[],"storage":["tank"]}`)
+	// 0.75 review S7: an agent running a recovery system is not offered
+	// and refused on a crafted POST.
+	rec := enroll("pve3", "0.74.0", `{"node":"pve3","guests":[],"storage":["local-lvm"]}`)
+	if _, err := e.pool.Exec(ctx, `UPDATE agents SET recovery=true WHERE id=$1`, rec.a.ID); err != nil {
+		t.Fatal(err)
+	}
 	proxy := enroll("proxy", "0.74.0", "")
 	vcInv, _ := json.Marshal(map[string]any{"platform": "vmware", "node": "vc1", "version": "vCenter Server 8.0", "guests": []any{},
 		"storage": []string{"datastore1", "backupzit-instant-1"}, "hosts": []string{"esx1", "esx2"}})
@@ -94,7 +100,7 @@ func TestVMCrossRestore(t *testing.T) {
 			t.Errorf("run page lacks %s", want)
 		}
 	}
-	for _, bad := range []string{fmt.Sprintf(`value="hyperv:%d"`, hv.a.ID), `backupzit-instant-1`} {
+	for _, bad := range []string{fmt.Sprintf(`value="hyperv:%d"`, hv.a.ID), `backupzit-instant-1`, fmt.Sprintf(`value="proxmox:%d"`, rec.a.ID)} {
 		if strings.Contains(page, bad) {
 			t.Errorf("run page offers %s", bad)
 		}
@@ -144,6 +150,7 @@ func TestVMCrossRestore(t *testing.T) {
 		{"same platform", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("hyperv:%d", hv.a.ID)}}, "restore it with the VM restore above"},
 		{"container", pveRun, url.Values{"vmid": {"200"}, "cross_target": {fmt.Sprintf("hyperv:%d", hv.a.ID)}}, "containers can only be restored to Proxmox VE"},
 		{"old agent", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", old.a.ID)}}, "update it to 0.74.0"},
+		{"recovery agent", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", rec.a.ID)}}, "recovery system"},
 		{"not that platform", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {fmt.Sprintf("proxmox:%d", proxy.a.ID)}}, "is not a Proxmox VE host"},
 		{"no target", hvRun, url.Values{"vmid": {hvVM}, "cross_target": {"xen:1"}}, "Choose the host"},
 		{"guest not in backup", hvRun, url.Values{"vmid": {"5"}, "cross_target": {fmt.Sprintf("proxmox:%d", pve.a.ID)}}, "not in this backup"},

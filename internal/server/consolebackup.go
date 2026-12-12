@@ -803,15 +803,21 @@ func (s *Server) prepareConsoleRepo(ctx context.Context, ar api.Repository, key 
 	}
 	defer cleanup()
 	defer be.Close()
-	return prepareConsoleRepoOn(ctx, be, ar.Password, key, func(id string) bool {
+	return prepareConsoleRepoOn(ctx, be, ar.Password, key, func(id string) (bool, error) {
 		var own string
-		return s.store.GetSetting(ctx, settingConsoleRepo, &own) == nil && own != "" && own == id
+		if err := s.store.GetSetting(ctx, settingConsoleRepo, &own); err != nil {
+			return false, err // not a missing setting: that reads as ""
+		}
+		return own != "" && own == id, nil
 	})
 }
 
 // prepareConsoleRepoOn is prepareConsoleRepo on the open storage be;
-// isOwn tells whether a repository ID is the console's own.
-func prepareConsoleRepoOn(ctx context.Context, be backend.Backend, recoveryKey, key string, isOwn func(id string) bool) error {
+// isOwn tells whether a repository ID is the console's own. When isOwn
+// cannot tell (a database error), the console backup stops: deleting the
+// existing console backups on a passing error would be wrong (0.75
+// review S5).
+func prepareConsoleRepoOn(ctx context.Context, be backend.Backend, recoveryKey, key string, isOwn func(id string) (bool, error)) error {
 	startOver := func(why string) error {
 		slog.Info("console backup: deleting the old console backups and starting a new repository", "why", why)
 		if err := wipeRepository(ctx, be); err != nil {
@@ -827,7 +833,11 @@ func prepareConsoleRepoOn(ctx context.Context, be backend.Backend, recoveryKey, 
 	case err == nil:
 		id := r.Config().ID
 		_ = r.Close()
-		if isOwn(id) {
+		own, err := isOwn(id)
+		if err != nil {
+			return fmt.Errorf("read which console backup repository is the console's own: %w", err)
+		}
+		if own {
 			return nil
 		}
 		return startOver("made before 0.70 with a master key the recovery key could open")

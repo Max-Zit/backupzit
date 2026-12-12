@@ -881,7 +881,12 @@ func keepNewestBackups(ctx context.Context, r *repo.Repository, location string,
 	var removed int
 	var ids []string
 	for _, g := range groups {
-		for _, sn := range repo.RetentionRemove(g, repo.RetentionPolicy{KeepLast: 1}) {
+		// The rules of the agent's retention (0.75 review S1): a restore
+		// point recovered from an interrupted backup never counts as the
+		// newest one, the newest complete image of a disk with bad sectors
+		// and the newest good point of a VM that kept failing stay too.
+		remove, _, _ := repo.RetentionPlan(g, repo.RetentionPolicy{KeepLast: 1}, nil)
+		for _, sn := range remove {
 			if err := r.RemoveSnapshot(ctx, sn.ID); err != nil {
 				return fmt.Sprintf("stopped after %d backups: %v", removed, err), ids
 			}

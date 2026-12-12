@@ -57,7 +57,7 @@ func TestConsoleRepoStartOverAfterOpen(t *testing.T) {
 	_ = r.Close()
 	raw, _ = backend.Open(ctx, dir, backend.Options{})
 	be := &closedFails{Backend: raw}
-	if err := prepareConsoleRepoOn(ctx, be, "", "console-key", func(string) bool { return false }); err != nil {
+	if err := prepareConsoleRepoOn(ctx, be, "", "console-key", func(string) (bool, error) { return false, nil }); err != nil {
 		t.Fatalf("starting over: %v", err)
 	}
 	if be.closed.Load() {
@@ -65,5 +65,31 @@ func TestConsoleRepoStartOverAfterOpen(t *testing.T) {
 	}
 	if names, _ := raw.List(ctx, "keys"); len(names) != 0 {
 		t.Fatalf("old repository not deleted: keys %v", names)
+	}
+}
+
+// 0.75 review S5: when the database cannot say which repository is the
+// console's own, the console backup stops; the console backups on the
+// storage stay.
+func TestConsoleRepoKeptOnDatabaseError(t *testing.T) {
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "backupzit-console")
+	be, err := backend.Open(ctx, dir, backend.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer be.Close()
+	r, err := repo.Init(ctx, keepOpen{be}, repo.Password("console-key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = r.Close()
+	dbErr := errors.New("connection refused")
+	err = prepareConsoleRepoOn(ctx, be, "", "console-key", func(string) (bool, error) { return false, dbErr })
+	if !errors.Is(err, dbErr) {
+		t.Fatalf("got %v, want the database error", err)
+	}
+	if names, _ := be.List(ctx, "keys"); len(names) == 0 {
+		t.Fatal("the console backups were deleted on a database error")
 	}
 }

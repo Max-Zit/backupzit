@@ -87,8 +87,19 @@ func isShortAlias(comp, long string) bool {
 // get its jobs' storage keys, so it is never handed out by a download or a
 // restore. File backups of agents 0.71 and newer leave it out; older ones
 // and system backups (which keep it, so a whole system comes back
-// enrolled) hold it. Case is ignored (Windows and macOS).
+// enrolled) hold it. Case is ignored (Windows and macOS). In a backup of
+// containers the files of a volume are below lxc/<ID>/<volume>/: the
+// configuration of an agent in a container is matched there too (0.75
+// review S2).
 func IsAgentConfigPath(comps []string) bool {
+	if len(comps) > 3 && strings.EqualFold(comps[0], "lxc") && isAgentConfigPath(comps[3:]) {
+		return true
+	}
+	return isAgentConfigPath(comps)
+}
+
+// isAgentConfigPath is IsAgentConfigPath without container volumes.
+func isAgentConfigPath(comps []string) bool {
 	if len(comps) < 2 || !isAgentConfigNameOrAlias(comps[len(comps)-1]) {
 		return false
 	}

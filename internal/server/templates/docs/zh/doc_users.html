@@ -40,7 +40,7 @@
 <ol>
   <li>选择 <b>OpenID Connect</b>（如可用则推荐）或 <b>SAML 2.0</b>。</li>
   <li><b>OpenID Connect：</b> 在身份提供程序处注册一个 Web 应用，使用设置页面上显示的重定向 URI（<code>https://&lt;控制台&gt;/login/sso/callback</code>），并输入其 issuer、客户端 ID 和客户端密钥。让提供程序将用户的组放入 <code>groups</code> 声明（Entra ID：<i>Token configuration → Add groups claim</i>，发送组 ID；Keycloak：<i>Group Membership</i> 映射器；Okta：groups 声明）。</li>
-  <li><b>SAML 2.0：</b> 在身份提供程序处使用控制台的元数据 URL 添加控制台（<code>https://&lt;控制台&gt;/login/sso/metadata</code>，断言使用者服务 <code>/login/sso/acs</code>），让其将组作为属性发送，并输入身份提供程序的元数据 URL 或粘贴其元数据 XML。SAML 要求控制台使用 HTTPS。断言必须签名；控制台的请求不签名。 实体 ID 和断言使用者服务由 <b>用于 SAML 的控制台地址</b> 生成，而不是由每个请求的地址生成：新配置保存设置页面的地址，已有配置保存其首次被接受的登录的地址；如果身份提供商以其他名称识别控制台，请在那里更改。在控制台的其他地址发起的登录会转到此地址继续。</li>
+  <li><b>SAML 2.0：</b> 在身份提供程序处使用控制台的元数据 URL 添加控制台（<code>https://&lt;控制台&gt;/login/sso/metadata</code>，断言使用者服务 <code>/login/sso/acs</code>），让其将组作为属性发送，并输入身份提供程序的元数据 URL 或粘贴其元数据 XML。SAML 要求控制台使用 HTTPS。断言必须签名；控制台的请求不签名。 实体 ID 和断言使用者服务由 <b>用于 SAML 的控制台地址</b> 生成，而不是由每个请求的地址生成：新配置保存设置页面的地址，已有配置保存其首次被接受的登录的地址；如果身份提供商以其他名称识别控制台，请在那里更改。在控制台的其他地址发起的登录会转到此地址继续。 首次被接受的登录的地址只有在控制台已将其视为自己的地址（其公共地址、带受信任证书的 Web 地址，或管理员打开控制台所用的地址）时才会被保存；否则请在那里输入。</li>
   <li>将组（名称，Entra ID 为 ID）映射到四个角色；以匹配的最高角色为准。不属于任何组的用户无法登录，除非您为他们选择一个角色。</li>
 </ol>
 <p id="oidc-groups">使用 OpenID Connect 时，控制台请求 <code>openid profile email</code> 这些 scope，身份提供程序提供 <code>groups</code> 时也会请求它（Authelia、Keycloak、authentik）；如果您的提供程序需要其他 scope，请在<b>附加 scope</b> 中添加。组信息从 ID 令牌读取；如果令牌中没有，则从 userinfo 端点读取。Entra ID 在应用注册中设置 <i>Token configuration → Add groups claim</i> 后才会发送组信息。</p>

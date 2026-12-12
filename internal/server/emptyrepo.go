@@ -31,6 +31,10 @@ var errEmptyRepoGone = errors.New("the repository is no longer listed without re
 // (English catalog key).
 var errEmptyRepoInUse = errors.New("the repository holds restore points again or a backup, copy or restore uses it right now")
 
+// errEmptyRepoRecover: an interrupted files backup in the repository can
+// still be recovered (#151; 0.75 review S3; English catalog key).
+var errEmptyRepoRecover = errors.New("an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup")
+
 // emptyRepoOf is the listed repository without restore points at url.
 func (s *Store) emptyRepoOf(ctx context.Context, targetID int64, url string) (emptyRepo, error) {
 	list, err := s.emptyRepos(ctx, targetID)
@@ -64,8 +68,12 @@ func (s *Server) emptyRepoRefusal(ctx context.Context, t Target, url string) err
 	if why := vmDeleteRefusal(t); why != "" {
 		return errors.New(why)
 	}
-	if _, err := s.store.emptyRepoOf(ctx, t.ID, url); err != nil {
+	e, err := s.store.emptyRepoOf(ctx, t.ID, url)
+	if err != nil {
 		return err
+	}
+	if !e.RecoverUntil.IsZero() {
+		return errEmptyRepoRecover
 	}
 	if s.store.emptyRepoInUse(ctx, url) {
 		return errEmptyRepoInUse
@@ -208,6 +216,20 @@ func (s *Server) deleteEmptyRepo(ctx context.Context, t Target, url string) (det
 		return "not deleted: " + err.Error(), false
 	} else if len(sns) > 0 {
 		return fmt.Sprintf("not deleted: the repository holds %d restore points the console does not know about; Find backups adds them", len(sns)), false
+	}
+	// Notes of an interrupted backup whose data prune still keeps (#151):
+	// also those of a run the console does not know as recoverable.
+	if r != nil {
+		notes, _, err := r.RecoverNotes(ctx)
+		if err != nil {
+			return "not deleted: " + err.Error(), false
+		}
+		now := time.Now()
+		for _, n := range notes {
+			if !n.Expired(now) {
+				return fmt.Sprintf("not deleted: an interrupted backup in the repository can still be recovered until %s", n.Written.Add(repo.RecoverGrace).Local().Format("2006-01-02 15:04")), false
+			}
+		}
 	}
 	names, err := be.List(ctx, "")
 	if err != nil {

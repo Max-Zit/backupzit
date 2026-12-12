@@ -1,8 +1,8 @@
 {
   "Add %d restore points to %s": "Add %d restore point to %s|Add %d restore points to %s",
   "%d restore points added to %s. They are listed in Activity and under Restore like the agent's other backups.": "%d restore point added to %s. It is listed in Activity and under Restore like the agent's other backups.|%d restore points added to %s. They are listed in Activity and under Restore like the agent's other backups.",
-  "the configuration of the console (/etc/backupzit/server.env, with its database password) is downloaded or restored only by an administrator; untick it": "the configuration of the console (/etc/backupzit/server.env, with its database password) is downloaded or restored only by an administrator; untick it",
-  "this restore would include the configuration of the console (/etc/backupzit/server.env, with its database password), which only an administrator restores; tick the files and folders without it": "this restore would include the configuration of the console (/etc/backupzit/server.env, with its database password), which only an administrator restores; tick the files and folders without it",
+  "the console's own secrets (/etc/backupzit/server.env, and in /var/lib/backupzit the secrets key, the certificate and ACME keys, the database folder pgdata and the initial admin password) are downloaded or restored only by an administrator; untick them": "the console's own secrets (/etc/backupzit/server.env, and in /var/lib/backupzit the secrets key, the certificate and ACME keys, the database folder pgdata and the initial admin password) are downloaded or restored only by an administrator; untick them",
+  "this restore would include the console's own secrets (/etc/backupzit/server.env, and in /var/lib/backupzit the secrets key, the certificate and ACME keys, the database folder pgdata and the initial admin password), which only an administrator restores; tick the files and folders without them": "this restore would include the console's own secrets (/etc/backupzit/server.env, and in /var/lib/backupzit the secrets key, the certificate and ACME keys, the database folder pgdata and the initial admin password), which only an administrator restores; tick the files and folders without them",
   "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it": "the configuration of a BackupZit agent (agent.json, with the agent's secret) is never downloaded or restored; untick it",
   "%d jobs": "%d job|%d jobs",
   "%d VMs without a job": "%d VM without a job|%d VMs without a job",
@@ -18,5 +18,8 @@
   "backups of %d VMs belong to no job (restore points: %d): %s": "backups of %d VM belong to no job (restore points: %d): %s|backups of %d VMs belong to no job (restore points: %d): %s",
   "missing after %d days": "missing after %d day|missing after %d days",
   "missing after %d hours": "missing after %d hour|missing after %d hours",
-  "removing it failed %d times: %s":"removing it failed %d time: %s|removing it failed %d times: %s"
+  "removing it failed %d times: %s":"removing it failed %d time: %s|removing it failed %d times: %s",
+  "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.",
+  "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup",
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them"
 }
