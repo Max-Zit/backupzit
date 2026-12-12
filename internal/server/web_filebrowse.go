@@ -40,11 +40,15 @@ type fileEntry struct {
 	ModTime time.Time
 }
 
-func browsableFileRun(run Run) bool {
+func (s *Server) browsableFileRun(ctx context.Context, run Run) bool {
 	if run.SnapshotID == "" || run.Expired {
 		return false
 	}
 	if run.Kind == api.KindBackup || run.Kind == api.KindSystemBackup {
+		return true
+	}
+	// Copies of file and Linux system backups hold the same files (#167).
+	if run.Kind == api.KindCopy && (s.store.copyOfFiles(ctx, run) || s.store.copyOfSystem(ctx, run)) {
 		return true
 	}
 	// LXC containers on ZFS are stored as files in a VM backup.
@@ -53,7 +57,7 @@ func browsableFileRun(run Run) bool {
 
 // fileSnapshot opens the snapshot of a file backup run.
 func (s *Server) fileSnapshot(ctx context.Context, run Run) (*repo.Repository, *repo.Snapshot, error) {
-	if !browsableFileRun(run) {
+	if !s.browsableFileRun(ctx, run) {
 		return nil, nil, errors.New("run has no file backup to browse")
 	}
 	if run.TargetID == nil {
@@ -152,8 +156,10 @@ func agentSyntaxPath(comps []string, windows bool) string {
 	return `\` + strings.Join(comps, `\`)
 }
 
+// runIsWindows reports whether the data of run comes from a Windows
+// computer (for a copy: that of its source job).
 func (s *Server) runIsWindows(ctx context.Context, run Run) bool {
-	a, err := s.store.GetAgent(ctx, run.AgentID)
+	a, err := s.store.GetAgent(ctx, s.store.dataAgent(ctx, run))
 	return err == nil && windowsOS(a.OS)
 }
 
@@ -187,7 +193,7 @@ func (s *Server) handleFileBrowse(w http.ResponseWriter, r *http.Request, user s
 	}
 	dir := strings.Join(snapshotComps(r.URL.Query().Get("path")), "/")
 	win := s.runIsWindows(r.Context(), run)
-	data := map[string]any{"Run": run, "Path": dir, "Crumbs": fileCrumbs(snapshotComps(dir), win), "Windows": win, "M365": s.store.isM365Run(r.Context(), run), "Containers": containerFiles(run), "StepUp": fileDownloadStepUp(run)}
+	data := map[string]any{"Run": run, "Path": dir, "Crumbs": fileCrumbs(snapshotComps(dir), win), "Windows": win, "M365": s.store.isM365Run(r.Context(), run), "Containers": containerFiles(run), "StepUp": s.fileDownloadStepUp(r.Context(), run)}
 	// The folder above, for the ".." row (#76).
 	if comps := snapshotComps(dir); len(comps) > 0 {
 		data["Up"], data["Parent"] = true, strings.Join(comps[:len(comps)-1], "/")
@@ -233,7 +239,7 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request, user
 		redirectErr(w, r, fileBack(run, dir), errors.New("tick the files and folders to download"))
 		return
 	}
-	if fileDownloadStepUp(run) {
+	if s.fileDownloadStepUp(r.Context(), run) {
 		if err := s.confirmDownload(r); err != nil {
 			redirectErr(w, r, fileBack(run, dir), err)
 			return

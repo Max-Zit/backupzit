@@ -2,6 +2,7 @@ package server
 
 import (
 	"archive/zip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -137,9 +138,10 @@ func (s *Server) downloadConfirmed(r *http.Request) bool {
 // fileDownloadStepUp reports whether files downloaded from the file
 // browser of a run need confirmDownload: a system backup holds a whole
 // machine, a VM backup's containers their whole root file systems (0.73
-// review M1). Files of ordinary file backups do not.
-func fileDownloadStepUp(run Run) bool {
-	return run.Kind == api.KindSystemBackup || containerFiles(run)
+// review M1), and so do copies of them (#167). Files of ordinary file
+// backups do not.
+func (s *Server) fileDownloadStepUp(ctx context.Context, run Run) bool {
+	return run.Kind == api.KindSystemBackup || containerFiles(run) || s.store.copyOfSystem(ctx, run)
 }
 
 // abortDownload ends a response whose body has started: the connection is

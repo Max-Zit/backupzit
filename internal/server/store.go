@@ -1031,7 +1031,7 @@ func (s *Store) QueueRestore(ctx context.Context, backupRunID, agentID int64, ta
 	if b.Expired {
 		return 0, errors.New("this backup was removed by the retention policy")
 	}
-	if b.Kind == api.KindCopy && !s.copyOfFiles(ctx, b) && !containerFiles(b) {
+	if b.Kind == api.KindCopy && !s.copyOfFiles(ctx, b) && !s.copyOfSystem(ctx, b) && !containerFiles(b) {
 		return 0, errors.New("copies of disk images are restored with the command line agent (see Documentation)")
 	}
 	if _, err := s.GetAgent(ctx, agentID); err != nil {

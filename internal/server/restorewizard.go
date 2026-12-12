@@ -138,9 +138,10 @@ func (s *Server) wizardEntries(ctx context.Context) (map[string][]wizardEntry, e
 			j = jobByID[*run.JobID]
 			src = restoreSource{Key: "job:" + strconv.FormatInt(*run.JobID, 10), Title: deref(run.JobName), Detail: run.Hostname}
 			if run.Kind == api.KindCopy {
-				// Copies of file and VM backups are restore points of the source job.
+				// Copies of file, Linux system and VM backups are restore points
+				// of the source job.
 				srcJob, ok := jobByID[derefID(j.SourceJobID)]
-				if !ok || (srcJob.Kind != JobFiles && srcJob.Kind != JobNAS && srcJob.Kind != JobM365 && srcJob.Kind != JobVM) {
+				if !ok || (srcJob.Kind != JobFiles && srcJob.Kind != JobNAS && srcJob.Kind != JobM365 && srcJob.Kind != JobSystem && srcJob.Kind != JobVM) {
 					continue
 				}
 				if srcJob.Kind == JobVM && vmDetails(run) == nil {
@@ -162,6 +163,8 @@ func (s *Server) wizardEntries(ctx context.Context) (map[string][]wizardEntry, e
 			kind = api.KindBackup
 			if vmDetails(run) != nil {
 				kind = api.KindVMBackup
+			} else if j.Kind == JobSystem {
+				kind = api.KindSystemBackup // #167
 			}
 		}
 		switch kind {
