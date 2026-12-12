@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"sort"
@@ -36,6 +37,53 @@ func TestRequestLanguage(t *testing.T) {
 		r.Header.Set("Accept-Language", header)
 		if got := requestLanguage(r).Code; got != want {
 			t.Errorf("%q: %s, want %s", header, got, want)
+		}
+	}
+}
+
+// European Portuguese only for Portugal; Brazil, plain "pt" and the other
+// regions keep the existing Portuguese. A choice in the console wins.
+func TestRequestLanguagePortuguese(t *testing.T) {
+	for _, c := range []struct{ cookie, header, want string }{
+		{"", "pt-PT", "pt-PT"},
+		{"", "pt-pt,pt;q=0.9,en;q=0.8", "pt-PT"},
+		{"", "pt_PT", "pt-PT"},
+		{"", "pt-BR", "pt"},
+		{"", "pt-BR,pt-PT;q=0.5", "pt"},
+		{"", "pt", "pt"},
+		{"", "pt,pt-PT;q=0.9", "pt"},
+		{"", "pt-AO", "pt"},
+		{"", "en-GB,pt-PT;q=0.8", "en"},
+		{"pt", "pt-PT", "pt"},
+		{"pt-PT", "pt-BR", "pt-PT"},
+		{"de", "pt-PT", "de"},
+		{"pt-pt", "", "en"}, // cookie values are exact codes
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set("Accept-Language", c.header)
+		if c.cookie != "" {
+			r.AddCookie(&http.Cookie{Name: langCookie, Value: c.cookie})
+		}
+		if got := requestLanguage(r).Code; got != c.want {
+			t.Errorf("cookie %q, %q: %s, want %s", c.cookie, c.header, got, c.want)
+		}
+	}
+	if l := languageByCode("pt-PT"); l == nil || l.Name != "Português (Portugal)" || languageByCode("pt").Name != "Português (Brasil)" {
+		t.Errorf("language names: %+v", l)
+	}
+}
+
+// European Portuguese counts 0 as plural, Brazilian Portuguese as singular
+// (CLDR).
+func TestPortuguesePlurals(t *testing.T) {
+	forms := []string{"one", "other"}
+	for _, c := range []struct {
+		code string
+		n    int
+		want string
+	}{{"pt", 0, "one"}, {"pt", 1, "one"}, {"pt", 2, "other"}, {"pt-PT", 0, "other"}, {"pt-PT", 1, "one"}, {"pt-PT", 2, "other"}} {
+		if got := pluralForm(c.code, c.n, forms); got != c.want {
+			t.Errorf("%s %d: %s, want %s", c.code, c.n, got, c.want)
 		}
 	}
 }

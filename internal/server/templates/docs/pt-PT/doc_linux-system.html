@@ -1,0 +1,43 @@
+{{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
+<h1>Cópia de segurança do sistema Linux e P2V</h1>
+<p class="lead">Uma tarefa <b>Sistema Linux</b> faz cópia de segurança de uma máquina Linux inteira para que ela possa ser recriada num disco vazio — a mesma máquina após uma falha de disco, hardware novo ou uma máquina virtual no Proxmox VE (físico para virtual, P2V).</p>
+<p>Um Mac não pode ter cópia de segurança como sistema: a consola recusa uma tarefa de sistema para ele, porque o seu volume de sistema é selado e assinado pela Apple e é reinstalado em vez de restaurado. Faça cópia de segurança dos dados dele com uma tarefa de ficheiros (veja <a href="/docs/macos#limits">Agentes macOS</a>).</p>
+<p>Testado com Debian, Ubuntu 22.04 e Rocky Linux 9 (o mesmo vale para AlmaLinux e RHEL 9). No Ubuntu 22.04 e em sistemas do tipo RHEL 9, as cópias de sistema Linux precisam do agente 0.50.0 ou mais recente.</p>
+
+<h2>O que é copiado</h2>
+<ul>
+  <li>Cada sistema de ficheiros local (ext2/3/4, xfs, vfat), também sobre LVM, ficheiro a ficheiro com donos, permissões, bits setuid, ACLs, atributos estendidos (rótulos SELinux, capabilities de ficheiro), links físicos e ficheiros de dispositivo. Cada sistema de ficheiros é copiado separadamente; partilhas de rede e sistemas de ficheiros virtuais (<code>/proc</code>, <code>/sys</code>, <code>/run</code>) são ignorados.</li>
+  <li>O layout dos discos: tabelas de partição GPT ou MBR com os seus IDs, grupos de volumes LVM (<code>vgcfgbackup</code>), UUIDs, rótulos e recursos dos sistemas de ficheiros, e o código de boot (MBR e a partição de boot BIOS do GRUB).</li>
+</ul>
+<p>Assim como o Relax-and-Recover, o BackupZit não copia o disco em uso bloco a bloco: o Linux não tem snapshot embutido de um disco em funcionamento, então uma cópia bruta seria inconsistente. Cada ficheiro é lido inteiro, e o layout torna o disco restaurado inicializável de novo. Bases de dados devem ser exportadas antes da cópia de segurança ou copiadas com as suas próprias ferramentas.</p>
+<p>Ficheiros e pastas avulsos são restaurados de uma cópia de segurança de sistema como de qualquer cópia de segurança de ficheiros (<b>Restaurar ficheiros desta cópia de segurança</b> na página da execução).</p>
+<p>A configuração própria do agente (<code>/etc/backupzit/agent.json</code>, com o segredo do agente) permanece nas cópias de segurança de sistema, para que um restauro do sistema inteiro volte como o mesmo agente registado. A consola nunca entrega o ficheiro isoladamente: nem pelo navegador de ficheiros, nem pelos downloads e restauros de ficheiros de cópias de segurança de imagem de disco e de VM (veja <a href="/docs/agents#config-not-in-backups">Agentes</a>).</p>
+<h3>Ainda não suportado</h3>
+<p>Discos encriptados (LUKS), RAID por software (mdadm) e btrfs: a tarefa informa isso claramente em vez de criar uma cópia de segurança incompleta. Sistemas espalhados por vários discos são copiados, mas o restauro do sistema inteiro recria um único disco (na linha de comando ele é escolhido com <code>--disk</code>); discos MBR com partições lógicas não podem ser restaurados por inteiro. O campo <b>Excluir</b> da tarefa deixa caminhos de fora, como <code>--exclude</code> na linha de comando.</p>
+
+<h2>Restaurar o sistema inteiro</h2>
+<p>Abra a execução da cópia de segurança do sistema (página da tarefa ou <a href="/runs">Atividade</a>) e use <b>Restaurar o sistema inteiro</b>:</p>
+<h3>Como nova VM do Proxmox</h3>
+<p>Escolha o nó Proxmox (o agente BackupZit dele faz o trabalho), o armazenamento, o ID da VM, o nome, a memória (padrão 2048 MiB), os núcleos (padrão 2) e a bridge de rede (padrão <code>vmbr0</code>). O BackupZit cria a VM com o mesmo firmware do original (UEFI/OVMF ou BIOS), um disco e uma placa de rede VirtIO SCSI, recria o disco, restaura todos os ficheiros e pode iniciar a VM. Como a VM é uma cópia que pode correr ao lado do original:</p>
+<ul>
+  <li>definições de rede vinculadas aos endereços MAC antigos (comuns em imagens de nuvem: netplan <code>match: macaddress</code>) são alteradas para valer para qualquer interface cabeada,</li>
+  <li>o agente BackupZit dentro da cópia tem o registo cancelado, para não se apresentar como a máquina original.</li>
+  <li>a VM recebe o tipo de CPU <code>x86-64-v2-AES</code>, de que o RHEL 9 e os seus clones (Rocky, Alma) precisam para arrancar (nas versões do Proxmox VE sem ele, o tipo predefinido);</li>
+  <li>um sistema com SELinux ativo (RHEL, Rocky, Alma, Fedora) volta a etiquetar os seus ficheiros no primeiro arranque e reinicia uma vez.</li>
+</ul>
+<h3>Num disco</h3>
+<p>Restaure num disco vazio de um agente Linux, por ex. um segundo disco (<code>/dev/sdb</code>), ou na própria máquina nova (bare metal):</p>
+<ol>
+  <li>Em <a href="/recovery">Recuperação</a> transfira a <b>ISO de recuperação Linux</b> e crie um código de recuperação. Grave a ISO numa pen USB (Rufus, balenaEtcher) ou anexe-a a uma VM. Ela inicia em máquinas BIOS e UEFI.</li>
+  <li>Inicie a máquina por ela. O sistema de recuperação inicia o agente, que se liga à consola com <code>backupzit/recovery.json</code> de outra pen USB ou disco, ou pede o endereço do servidor e o código de recuperação.</li>
+  <li>A máquina aparece como agente de <span class="badge">recuperação</span>. Na execução da cópia de segurança do sistema escolha <b>Num disco</b>, esse agente e o disco dele (geralmente <code>/dev/sda</code>, <code>/dev/nvme0n1</code> ou <code>/dev/vda</code>).</li>
+</ol>
+<p>Qualquer sistema Linux live também serve: inicie o agente nele com <code>sudo backupzit-agent recovery --server https://console:8443 --token CODE</code>; as ferramentas necessárias (gdisk, LVM, mkfs) são indicadas se faltarem. Marque <b>Hardware diferente</b> quando a máquina não for a original.</p>
+<p>O destino pode ser maior ou menor que o disco original: a última partição cresce para preenchê-lo, ou diminui desde que os seus dados caibam. Os UUIDs dos sistemas de ficheiros e os IDs das partições continuam os mesmos, então <code>/etc/fstab</code> e o carregador de boot não precisam de alterações. Em sistemas UEFI, o carregador de boot também é instalado no caminho de suporte removível <code>\EFI\BOOT\BOOTX64.EFI</code>, que todo firmware UEFI inicia sem entrada de boot. Sistemas do tipo RHEL (dracut) recebem um novo initramfs com todos os drivers ao serem movidos para hardware diferente.</p>
+
+<h2>Linha de comando</h2>
+<pre>backupzit-agent system-backup  --repo ... [--exclude PATTERN]
+backupzit-agent system-show    --repo ... latest
+backupzit-agent system-restore --repo ... --target /dev/sdb [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target latest</pre>
+{{template "docpager" .}}
+</article></div>{{end}}

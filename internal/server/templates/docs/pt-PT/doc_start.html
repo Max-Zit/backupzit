@@ -1,0 +1,83 @@
+{{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
+<h1>Primeiros passos</h1>
+<p class="lead">O BackupZit protege máquinas Windows, Linux e macOS, máquinas virtuais Proxmox VE, Hyper-V e VMware ESXi, bases de dados (SQL Server, PostgreSQL, MySQL/MariaDB), partilhas NAS e Microsoft 365 — ficheiros, discos inteiros, sistemas inteiros e caixas de correio — a partir de uma consola web que funciona na sua própria rede.</p>
+
+<h2>O que o BackupZit protege</h2>
+<table>
+  <tr><th>O quê</th><th>Como</th><th>Restauro</th></tr>
+  <tr><td>Ficheiros e pastas (Windows, Linux, macOS)</td><td>Agente na máquina; ficheiros abertos no Windows via VSS, num Mac via um snapshot local do APFS. <a href="/docs/jobs">Tarefas de cópia de segurança</a>, <a href="/docs/macos">Agentes macOS</a></td><td>Cópia de segurança inteira ou pastas individuais, para qualquer agente, no local original ou noutra pasta. <a href="/docs/restore">Restauro</a></td></tr>
+  <tr><td>Discos Windows</td><td>Imagem de disco de um disco inteiro ou de partições escolhidas, a partir de um snapshot VSS. <a href="/docs/images">Imagens de disco</a></td><td>Num disco vazio ou bare metal com a ISO de recuperação do Windows, também em hardware diferente ou numa VM; ficheiros individuais da imagem.</td></tr>
+  <tr><td>Sistemas Linux</td><td>Todos os sistemas de ficheiros locais mais o layout dos discos (partições, LVM, UUIDs, código de arranque). <a href="/docs/linux-system">Cópia de segurança do sistema Linux</a></td><td>Num disco vazio ou bare metal com a ISO de recuperação do Linux, ou como nova VM do Proxmox (P2V); ficheiros individuais.</td></tr>
+  <tr><td>VMs Hyper-V</td><td>Agente no host Hyper-V, <b>nenhum agente dentro das VMs</b>; pontos de verificação de recuperação (VSS dentro do convidado), o Resilient Change Tracking lê só os blocos alterados. <a href="/docs/hyperv">Hyper-V</a></td><td>VM inteira como nova ou no local (mantém o ID e os endereços MAC); ficheiros individuais dos discos da VM.</td></tr>
+  <tr><td>VMs VMware ESXi</td><td>Qualquer agente funciona como proxy, <b>nada é instalado no ESXi nem nas VMs</b>; snapshots com quiesce, o Changed Block Tracking lê só os blocos alterados. <a href="/docs/vmware">VMware ESXi</a></td><td>VM inteira como nova ou no local (mantém o UUID e os endereços MAC), em qualquer host e datastore; ficheiros individuais.</td></tr>
+  <tr><td>NAS e partilhas de ficheiros (SMB, NFS)</td><td>Nenhum software no NAS: um agente em qualquer máquina lê a partilha. <a href="/docs/jobs">Tarefas de cópia de segurança</a></td><td>Ficheiros e pastas de volta à partilha, para uma pasta ou como download.</td></tr>
+  <tr><td>Bases de dados: SQL Server, PostgreSQL, MySQL/MariaDB</td><td>Agente na máquina da base de dados; as ferramentas do próprio servidor, cópias de segurança completas e de log. <a href="/docs/sql">Bases de dados</a></td><td>Uma base de dados individual com um novo nome ou no local, em qualquer momento coberto pelas cópias de segurança de log.</td></tr>
+  <tr><td>VMs e contentores Proxmox VE</td><td>Agente no host Proxmox, <b>nenhum agente dentro dos convidados</b>; a partir de snapshots do Proxmox, só os blocos alterados são enviados. <a href="/docs/proxmox">Proxmox VE</a></td><td>Convidado inteiro como novo ou no local, em qualquer nó e armazenamento; VMs instantaneamente a partir da cópia de segurança (recuperação instantânea, também no VMware ESXi); ficheiros individuais dos discos da VM (NTFS, ext4, XFS, btrfs, LVM) por download ou para um agente.</td></tr>
+  <tr><td>Microsoft 365</td><td>Qualquer agente com acesso à internet lê e-mails, calendários e contactos do Exchange Online, OneDrive e SharePoint pelo Microsoft Graph com permissões somente leitura; nada é instalado no tenant. <a href="/docs/m365">Microsoft 365</a></td><td>Navegar e transferir mensagens (.eml) e ficheiros, ou restaurá-los numa pasta de um agente.</td></tr>
+</table>
+
+<h2>Como o BackupZit funciona</h2>
+<ul>
+  <li><b>Consola de gestão</b> (esta aplicação web) — funciona num servidor Linux da sua rede. Guarda a configuração, agenda tarefas, recolhe resultados e mostra relatórios. Nunca precisa de ser acessível pela Internet.</li>
+  <li><b>Agentes</b> — um pequeno serviço em cada máquina protegida (MSI do Windows, deb/rpm do Linux, pkg do macOS) e nos hosts Proxmox e Hyper-V; os hosts VMware ESXi são alcançados através de um agente que funciona como proxy. Os agentes contactam a consola por HTTPS, recebem tarefas e enviam os dados de cópia de segurança <i>diretamente</i> para o armazenamento. No Windows, o agente mostra o seu estado ao lado do relógio; num Mac, na barra de menus.</li>
+  <li><b>Destinos de armazenamento</b> — onde as cópias de segurança ficam guardadas: SFTP, armazenamento de objetos compatível com S3 (AWS, Wasabi, Backblaze B2, MinIO, Google Cloud…), Azure Blob Storage, uma partilha SMB/NAS, discos USB em rotação, um disco local ou montado, ou um repositório protegido do BackupZit.</li>
+</ul>
+<div class="callout tip"><p>Os dados de cópia de segurança nunca passam pela consola. A consola apenas coordena, por isso pode funcionar numa pequena máquina virtual.</p></div>
+
+<h2>Primeiros passos</h2>
+<p>Para configurar uma nova consola, importe a imagem de appliance pronta para uma VM pequena, inicie a ISO do appliance ou execute o script de instalação num servidor Linux existente; veja <a href="/docs/install">Instalar o servidor</a>.</p>
+<ol>
+  <li><b>Adicione um destino de armazenamento</b> em <a href="/targets">Armazenamento</a>. Mantenha <i>Encriptar cópias de segurança</i> ativada e guarde num lugar seguro a ficha de recuperação mostrada a seguir. Veja <a href="/docs/storage">Destinos de armazenamento</a>.</li>
+  <li><b>Instale agentes</b>: em <a href="/agents">Agentes</a> clique em <i>Criar token de registo</i>, transfira o instalador da mesma página e cole o código de registo quando o instalador do Windows pedir (Linux: <code>backupzit-agent enroll --code …</code>; macOS: a app da barra de menus pede o código depois da instalação, veja <a href="/docs/macos">Agentes macOS</a>). Para VMs, instale o agente no host Proxmox ou Hyper-V; adicione hosts VMware ESXi em Agentes → Hosts VMware ESXi. Veja <a href="/docs/agents">Agentes</a>.</li>
+  <li><b>Crie uma tarefa de cópia de segurança</b> em <a href="/jobs">Tarefas de cópia de segurança</a>: escolha o agente, o armazenamento, o que copiar (ficheiros, uma partilha NAS, uma imagem de disco, bases de dados, Microsoft 365, o sistema Linux inteiro ou as VMs de um host Proxmox, Hyper-V ou VMware ESXi), quando executar e quantas cópias de segurança manter. Veja <a href="/docs/jobs">Tarefas de cópia de segurança e agendamentos</a>.</li>
+  <li><b>Execute-a uma vez manualmente</b> com <i>Executar cópia de segurança agora</i> na página da tarefa e verifique o resultado em <a href="/runs">Atividade</a>.</li>
+  <li><b>Teste um restauro</b> — uma cópia de segurança só vale o que vale ao seu restauro. Os testes de restauro automáticos são executados semanalmente; restaure também algo à mão uma vez, com o <a href="/restore">assistente de restauro</a>. Veja <a href="/docs/restore">Restauro</a>.</li>
+  <li><b>Prepare-se para desastres</b>: transfira as ISOs de recuperação e crie um código de recuperação em <a href="/recovery">Suporte de recuperação</a>.</li>
+  <li><b>Configure alertas por e-mail</b> em <a href="/settings/email">Definições → Notificações por e-mail</a> para saber das falhas e, opcionalmente, um <a href="/reports">relatório</a> semanal.</li>
+</ol>
+
+<h2>A consola num relance</h2>
+<table>
+  <tr><th>Página</th><th>Para que serve</th></tr>
+  <tr><td><a href="/">Painel</a></td><td>O estado num relance: o que está protegido, quantas tarefas cumprem o seu RPO, o que requer atenção, agentes online, falhas nas últimas 24 horas, cópias de segurança suspeitas, atividade recente.</td></tr>
+  <tr><td><a href="/jobs">Tarefas de cópia de segurança</a></td><td>Tarefas de ficheiros, partilhas NAS, imagens de disco, sistemas Linux, máquinas virtuais, bases de dados, Microsoft 365 e cópias das cópias de segurança: criar, editar, executar, testar restauro, desativar, eliminar. A lista mostra o tipo de cada tarefa, as VMs ou bases de dados que protege, a próxima execução, o último resultado e o número de pontos de restauro; filtre por tipo ou pesquise. A página de uma tarefa lista as VMs ou bases de dados da sua cópia de segurança mais recente com links para restaurá-los.</td></tr>
+  <tr><td><a href="/restore">Restaurar</a></td><td>Assistente de restauro: escolha o que restaurar (VM, ficheiros, imagem de disco, base de dados, sistema Linux, Microsoft 365), a origem, o ponto de restauro e as opções. Veja <a href="/docs/restore">Restauro</a>.</td></tr>
+  <tr><td><a href="/runs">Atividade</a></td><td>Cada cópia de segurança, cópia, teste de restauro e restauro com detalhes, estatísticas e erros. Restauros e navegação de ficheiros também podem ser iniciados aqui, e execuções na fila ou em curso paradas — uma a uma ou todas de uma vez.</td></tr>
+  <tr><td><a href="/calendar">Calendário</a></td><td>O que foi executado nos dias passados e o que está agendado para o futuro.</td></tr>
+  <tr><td><a href="/reports">Relatórios</a></td><td>Taxas de sucesso e volumes de dados para qualquer período, exportação PDF e CSV, relatórios enviados por e-mail e agendados.</td></tr>
+  <tr><td><a href="/agents">Agentes</a></td><td>Máquinas protegidas com endereços IP e versões, códigos de registo, instaladores e atualizações de agentes.</td></tr>
+  <tr><td><a href="/targets">Armazenamento</a></td><td>Onde as cópias de segurança são guardadas, encriptação e chaves de recuperação, imutabilidade, espaço usado com a sua previsão.</td></tr>
+  <tr><td><a href="/recovery">Suporte de recuperação</a></td><td>ISOs de recuperação (Windows para imagens de disco, Linux para sistemas Linux) e códigos de recuperação para restauros bare metal.</td></tr>
+  <tr><td><a href="/approvals">Aprovações</a></td><td>Aparece quando a aprovação de quatro olhos está ativa: alterações que aguardam um segundo utilizador. Veja <a href="/docs/users">Utilizadores, funções e LDAP</a>.</td></tr>
+  <tr><td><a href="/users">Utilizadores</a></td><td>Contas, funções, tokens de API de todos os utilizadores, log de auditoria.</td></tr>
+  <tr><td><a href="/settings/email">Definições</a></td><td>Notificações por e-mail; Slack, Teams e webhooks; sessões de login, política de dois fatores, proteção contra força bruta, aprovação de quatro olhos e segredos guardados; testes de restauro; o certificado HTTPS para navegadores; no appliance, a sua rede (endereço, nome do servidor, SSH — veja <a href="/docs/install#setup-menu">Instalação</a>); atualizações do BackupZit e do sistema operativo; cópia de segurança da própria consola; LDAP / Active Directory; logon único com SAML ou OpenID Connect; diagnóstico: o log da consola e um zip para pedidos de suporte.</td></tr>
+  <tr><td><a href="/account">Minha conta</a> (o seu nome, no canto superior direito)</td><td>O seu perfil e função, palavra-passe, autenticação de dois fatores, tokens de API.</td></tr>
+  <tr><td><a href="/docs">Documentação</a></td><td>Este guia.</td></tr>
+</table>
+
+<h3>Idioma</h3>
+<p>A consola está disponível em 15 idiomas: inglês, alemão, francês, espanhol, italiano, português (Brasil), português (Portugal), neerlandês, polaco, checo, sérvio (alfabeto latino), turco, russo, chinês (simplificado) e japonês. Escolha um na lista de idiomas no canto superior direito ou na página de início de sessão; a escolha fica guardada no navegador. Sem escolha, decide o idioma do navegador (navegadores em português de Portugal (pt-PT) recebem português (Portugal), os restantes em português recebem português (Brasil); navegadores croatas, bósnios e montenegrinos recebem sérvio, eslovacos recebem checo, outros idiomas inglês). Este guia também está traduzido (uma página sem tradução é mostrada em inglês). A caixa de pesquisa no topo do menu do guia pesquisa o guia no seu idioma. E-mails, notificações de chat e relatórios usam o idioma escolhido em Definições → Notificações por e-mail; mensagens enviadas pelos agentes permanecem em inglês.</p>
+<p>As traduções estão no código-fonte, em <code>internal/server/i18n/&lt;idioma&gt;.json</code> (p. ex. <code>pt-PT.json</code>): o texto em inglês é a chave e a tradução o seu valor. <code>go run ./tools/i18n missing pt-PT</code> lista os textos sem tradução; textos não traduzidos são mostrados em inglês.</p>
+<h3>Tema claro e escuro</h3><p>A consola segue a configuração clara ou escura do sistema operativo. O botão da lua no canto superior direito (e na página de login) alterna entre claro e escuro; a escolha fica guardada neste navegador.</p>
+
+<h2>Conceitos-chave</h2>
+<h3>Snapshots e desduplicação</h3>
+<p>Cada cópia de segurança cria um <i>snapshot</i>: uma imagem completa e navegável dos dados naquele momento. Os ficheiros são divididos em pedaços de tamanho variável e os discos em blocos, e cada pedaço é guardado só uma vez, de modo que a segunda cópia de segurança e as seguintes só enviam o que mudou — e mesmo assim cada snapshot pode ser restaurado sozinho. Não há nenhuma «cadeia completa/incremental» para gerir.</p>
+<h3>Repositórios</h3>
+<p>Cada agente grava no seu próprio <i>repositório</i> sob o local do destino de armazenamento (<code>&lt;location&gt;/&lt;hostname&gt;_&lt;id&gt;</code>). Um repositório é autossuficiente: com o local, as credenciais do armazenamento e a chave de recuperação, pode ser restaurado mesmo que a consola já não exista.</p>
+<p>As cópias de segurança do Microsoft 365 são guardadas por tenant (<code>m365-&lt;tenant&gt;</code>) e as do VMware ESXi por host, por isso o agente que as lê pode ser substituído sem recomeçar do zero. As VMs de um cluster de failover do Hyper-V partilham um repositório por cluster (<code>hvcluster-&lt;cluster&gt;</code>), então uma VM mantém o seu histórico quando passa para outro nó.</p>
+<h3>Retenção</h3>
+<p>Cada tarefa mantém um número de cópias de segurança recentes, diários, semanais, mensais e anuais. Os snapshots mais antigos são removidos após cada execução e o espaço que usavam é libertado.</p>
+<h3>O que o BackupZit verifica por si</h3>
+<ul>
+  <li><b>Testes de restauro</b> — a cópia de segurança mais recente de cada tarefa é parcialmente restaurada e verificada semanalmente (<a href="/docs/restore">Restauro</a>).</li>
+  <li><b>Deteção de ransomware</b> — cópias de segurança incomuns (alterações em massa, dados encriptados, eliminação em massa, saltos súbitos do volume de dados) são sinalizadas e a retenção é pausada (<a href="/docs/ransomware">Proteção contra ransomware</a>).</li>
+  <li><b>Alertas e relatórios</b> — e-mails em caso de falha e um resumo diário; relatórios agendados para a gestão (<a href="/docs/notifications">Notificações por e-mail</a>, <a href="/docs/monitoring">Monitorização</a>).</li>
+  <li><b>Objetivos de ponto de recuperação</b> — uma tarefa cuja cópia de segurança boa mais recente fica mais antiga que o seu RPO aparece no painel e é informada uma vez por e-mail e chat (<a href="/docs/jobs#rpo">Tarefas de cópia de segurança</a>).</li>
+  <li><b>Verificações de dados</b> — uma vez por mês cada repositório é lido por completo e verificado (no S3 e no Azure só com <i>Também em armazenamento na nuvem</i>, por causa das taxas de download), o que encontra danos no próprio armazenamento (<a href="/docs/restore#data-check">Restauro</a>).</li>
+</ul>
+
+<h2>Licença e suporte</h2>
+<p>O BackupZit é software livre sob a <b>GNU Affero General Public License v3</b>: pode instalá-lo e usá-lo sem pagar, em qualquer número de máquinas. Suporte comercial está disponível pela MaxZit. O BackupZit inclui componentes de código aberto sob as suas próprias licenças (MIT, BSD, Apache 2.0, ISC, MPL 2.0, zlib); os seus textos são instalados com cada pacote como <code>THIRD_PARTY_LICENSES.txt</code> (<code>/usr/share/doc/backupzit-*/</code> no Linux, a pasta do programa do agente no Windows, <code>/Library/BackupZit/</code> no macOS).</p>
+{{template "docpager" .}}
+</article></div>{{end}}

@@ -1,0 +1,132 @@
+{{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
+<h1>Agentes para macOS</h1>
+<p class="lead">O agente macOS faz cópia de segurança dos ficheiros e pastas de um Mac, com Apple silicon ou Intel. Ele corre como serviço desde a primeira inicialização, lê cada cópia de segurança do disco de inicialização a partir de um snapshot local do APFS e preserva os metadados dos ficheiros do Mac. Uma app da barra de menus mostra o seu estado e guia o utilizador pelas permissões que só ele pode conceder.</p>
+<div class="callout warn"><p><b>Prévia.</b> O agente para macOS é novo na 0.59. Foi escrito e testado em Macs por um colaborador; nossos próprios testes correm no macOS no pipeline de build. Informe o que não funcionar em <a href="https://github.com/Max-Zit/backupzit/issues">GitHub Issues</a>.</p></div>
+
+<h2 id="requirements">Requisitos</h2>
+<ul>
+  <li>Um Mac com <b>Apple silicon</b> (M1 e mais novos) ou com processador <b>Intel</b>, e <b>macOS 13</b> ou mais recente. Um único pacote universal serve para os dois (desde a 0.60; a 0.59 era só para Apple silicon).</li>
+  <li>Uma conta de administrador no Mac, para a instalação e o registo.</li>
+  <li>O utilizador do Mac, para conceder o <a href="#permissions">Acesso completo ao disco</a>: o macOS não deixa mais ninguém fazer isso, nem um script nem a consola.</li>
+  <li>Como todo agente, o Mac precisa de alcançar o endereço de agentes da consola (normalmente a porta 8443) e o armazenamento.</li>
+</ul>
+
+<h2 id="install">Instalar</h2>
+<ol>
+  <li>Na página <a href="/agents">Agentes</a>, transfira <b>Agente para macOS</b> (<code>backupzit-agent_<i>versão</i>_darwin_universal.pkg</code>). O pacote da consola o inclui, como os instaladores de Windows e Linux.</li>
+  <li>Abra o <code>.pkg</code> no Mac e siga o instalador. Um pacote que não é assinado com um Apple Developer ID faz o macOS pedir confirmação antes: clique nele com o botão direito e escolha <b>Abrir</b> (em versões mais novas do macOS: <i>Definições do Sistema → Privacidade e Segurança → Abrir Mesmo Assim</i>).</li>
+  <li>A última página do instalador explica as <a href="#permissions">permissões</a> a conceder, e a app da barra de menus abre.</li>
+</ol>
+<p>O pacote instala:</p>
+<table>
+  <tr><th>O quê</th><th>Onde</th></tr>
+  <tr><td>O programa do agente</td><td><code>/Library/BackupZit/bin/backupzit-agent</code></td></tr>
+  <tr><td>O desinstalador</td><td><code>/Library/BackupZit/uninstall.sh</code></td></tr>
+  <tr><td>A app da barra de menus</td><td><code>/Applications/BackupZit.app</code></td></tr>
+  <tr><td>O serviço do agente (LaunchDaemon: corre como root, inicia com o sistema, é reiniciado quando para)</td><td><code>/Library/LaunchDaemons/com.backupzit.agent.plist</code></td></tr>
+  <tr><td>A app da barra de menus no login (LaunchAgent)</td><td><code>/Library/LaunchAgents/com.backupzit.tray.plist</code></td></tr>
+  <tr><td>Configuração (apenas root, criada no registo)</td><td><code>/Library/Application Support/BackupZit/agent.json</code></td></tr>
+  <tr><td>Log</td><td><code>/Library/Logs/BackupZit/agent.log</code></td></tr>
+</table>
+<p>O programa não é adicionado ao <code>PATH</code>: no Terminal, chame-o pelo caminho completo.</p>
+
+<h2 id="enroll">Registar</h2>
+<p>O serviço fica instalado e correndo mesmo antes de o Mac ser registado; ele começa a trabalhar assim que o Mac é registado. Na página <a href="/agents">Agentes</a>, <b>Criar token de registo</b> mostra o código e os comandos para macOS ao lado dos de Windows e Linux. Escolha uma das quatro formas:</p>
+<ol>
+  <li id="menu-bar"><b>Na app da barra de menus, depois da instalação</b> (a forma habitual, agentes 0.60 e mais novos): enquanto o Mac não está registado, a app do BackupZit na barra de menus pede o código logo depois da instalação. Cole-o, clique em <b>Enroll</b> e introduza o nome e a palavra-passe de um administrador quando o macOS pedir. A app informa então se o registo funcionou e, se não, por quê. Mais tarde, ou depois de <b>Later</b>, escolha <b>Enroll this Mac…</b> no menu da app; o item fica lá enquanto o Mac não está registado.</li>
+  <li><b>No Terminal, depois da instalação</b>:
+<pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre></li>
+  <li id="mdm"><b>Com um MDM</b> (Jamf, Intune, Mosyle…): antes de o pacote ser instalado, um script grava o código num ficheiro cujo dono é root:
+<pre>echo "BZ1-..." | sudo sh -c 'umask 077; mkdir -p "/Library/Application Support/BackupZit"; cat &gt; "/Library/Application Support/BackupZit/enroll-code"'</pre>
+  Depois distribua o pacote. A instalação dele regista o Mac com o código e apaga o ficheiro. Um ficheiro cujo dono não é root é ignorado. Esta também é a forma de mover um Mac registado para outra consola.</li>
+  <li><b>Um ficheiro ao lado do pacote</b>: <code>backupzit-enroll.txt</code> com o código, na mesma pasta que o <code>.pkg</code> no disco de inicialização do Mac (por exemplo em <code>/Users/Shared</code>; de uma pen USB ou partilha de rede, copie antes os dois para lá: num volume assim qualquer ficheiro pode dizer que pertence ao root). Ele só é usado enquanto o Mac ainda não está registado, e só se ninguém mais puder tê-lo gravado: o ficheiro pertence ao root ou a um administrador do Mac, tem um só nome e só o dono pode alterá-lo, e a sua pasta pertence ao root ou a um administrador e outros utilizadores não podem gravar nela (ou tem o sticky bit, como <code>/Users/Shared</code>).</li>
+</ol>
+<p>Se a consola não puder ser alcançada durante a instalação, o agente guarda o código e tenta de novo. Se o registo falhar, o motivo está em <code>/Library/Application Support/BackupZit/enroll-error.log</code>; registe depois pela app da barra de menus ou no Terminal. Atualizações e reinstalações mantêm o registo.</p>
+
+<h2 id="permissions">Permissões</h2>
+<p>O macOS protege alguns dados de qualquer programa, também de um que corre como root, até que o utilizador o permita nos Definições do Sistema. Só o utilizador diante do Mac pode conceder essas permissões; a última página do instalador e a app da barra de menus o guiam por elas.</p>
+<h3 id="full-disk-access">Acesso completo ao disco para o agente</h3>
+<p>Sem ele, as cópias de segurança deixam de fora as pastas que o macOS protege, e nenhum snapshot do APFS é criado (veja <a href="#backup">O que é copiado</a>).</p>
+<ol>
+  <li>Abra <b>Definições do Sistema → Privacidade e Segurança → Acesso completo ao disco</b>.</li>
+  <li>Clique em <b>+</b> abaixo da lista e introduza a sua palavra-passe.</li>
+  <li>Pressione <b>Command-Shift-G</b>, introduza <code>/Library/BackupZit/bin/backupzit-agent</code>, pressione Return e clique em <b>Abrir</b>.</li>
+  <li>Verifique se o botão ao lado de <b>backupzit-agent</b> está ativado.</li>
+</ol>
+<p>Em vez de <b>+</b>, você pode arrastar o ficheiro para a lista: no Finder escolha <i>Ir → Ir para a Pasta…</i>, introduza <code>/Library/BackupZit/bin</code> e arraste <b>backupzit-agent</b> para a lista.</p>
+<h3 id="background">O agente em segundo plano</h3>
+<p>Depois da instalação o macOS mostra <i>Itens em Segundo Plano Adicionados</i>. Em <b>Definições do Sistema → Geral → Itens de Início e Extensões</b>, em <b>Permitir em Segundo Plano</b>, <b>backupzit-agent</b> e <b>BackupZit</b> precisam de ficar ativados: desativados, o agente não corre e nenhuma cópia de segurança começa.</p>
+<h3 id="notifications">Notificações e abrir no login</h3>
+<ul>
+  <li><b>Notificações</b>: permita-as quando a app da barra de menus pedir, ou depois em <b>Definições do Sistema → Notificações → BackupZit</b> (<i>Permitir notificações</i>). A app avisa o utilizador por elas quando uma cópia de segurança falha.</li>
+  <li><b>Abrir no login</b>: a app da barra de menus abre a cada login enquanto <b>BackupZit</b> estiver ativado em <i>Itens de Início e Extensões → Permitir em Segundo Plano</i>.</li>
+</ul>
+<h3 id="assistant">A app da barra de menus e o seu assistente</h3>
+<p>O ícone do BackupZit na barra de menus mostra o estado do agente; o seu menu tem <b>Back up now</b> para cada tarefa do Mac, <b>Open consola in browser</b> e <b>Hide this icon</b> (até o próximo login; as cópias de segurança continuam). A sua secção <b>Permissions</b> lista o agente em segundo plano, o Acesso completo ao disco, as notificações e a abertura no login, cada um com ✅ ou ❌. Clique num item para abrir a sua página dos Definições do Sistema; uma permissão que falta também é explicada uma vez por login, numa janela com os passos a seguir. Enquanto faltar algo, ele verifica de novo sozinho a cada poucos segundos, de modo que ✅ aparece assim que a permissão é concedida. O agente também informa a consola sobre a falta do Acesso completo ao disco, no relatório da execução. <i>Open consola in browser</i> abre o endereço web da consola, também quando a porta 8443 atende apenas agentes (agente e consola 0.61 e mais recentes). Com agente e consola 0.61 e mais recentes, a página Agentes também marca um Mac sem esse acesso (<i>sem acesso completo ao disco</i>) e, quando ele passa de concedido para ausente, por exemplo após uma atualização, os administradores recebem um e-mail. Se mudar repetidamente, recebem no máximo um e-mail (e uma entrada no log de auditoria) por dia e por Mac.</p>
+<h3 id="status">Verificar no Terminal</h3>
+<pre>/Library/BackupZit/bin/backupzit-agent status</pre>
+<p>Funciona como utilizador comum e mostra a consola, as tarefas e <code>full disk access: granted</code> ou <code>denied</code> (com o programa a ativar).</p>
+<h3 id="unsigned">Acesso completo ao disco após uma atualização</h3>
+<p>O macOS vincula o Acesso completo ao disco à assinatura do programa. Pacotes assinados com um Apple Developer ID o mantêm entre atualizações. Um pacote gerado sem um (assinado <i>ad hoc</i>) o perde a cada atualização automática: as cópias de segurança então voltam a avisar, e a app da barra de menus diz que o Acesso completo ao disco se perdeu com a atualização. Conceda-o de novo: na lista Acesso completo ao disco selecione <b>backupzit-agent</b>, clique em <b>−</b> para removê-lo (desativar e ativar não basta) e adicione-o de novo com <b>+</b> como acima.</p>
+
+<h2 id="backup">O que é copiado</h2>
+<p>Um agente Mac executa tarefas de <b>ficheiros e pastas</b> como qualquer agente: caminhos como <code>/Users</code>, <code>/Applications</code> ou <code>/</code>, <a href="/docs/jobs#users">caminhos <code>{users}</code></a> (<code>/Users/&lt;name&gt;/Documents</code>) e curingas, também numa <a href="/docs/jobs#groups">tarefa para vários agentes</a> com <i>Todos os agentes macOS</i>.</p>
+<h3 id="snapshot">Snapshot local do APFS</h3>
+<p>Toda cópia de segurança de ficheiros do volume de dados do disco de inicialização é lido a partir de um <b>snapshot local do APFS</b>, o equivalente no macOS do VSS no Windows: a cópia de segurança vê cada ficheiro como estava num mesmo instante, também os que um programa continua a gravar. O agente cria o snapshot (<code>tmutil localsnapshot</code>), monta-o somente leitura, lê os ficheiros dele e o desmonta e apaga depois da cópia de segurança. Snapshots deixados por uma falha são limpos na inicialização seguinte; os snapshots do próprio Time Machine nunca são tocados. O relatório da execução diz <i>Read from an APFS local snapshot of /System/Volumes/Data.</i></p>
+<p>O snapshot precisa do serviço (root) e do <a href="#full-disk-access">Acesso completo ao disco</a>. Sem o Acesso completo ao disco, e para caminhos em outros volumes (<code>/Volumes</code>: discos externos, partilhas de rede), os ficheiros são lidos sem snapshot, e o relatório da execução diz isso.</p>
+<h3 id="metadata">Metadados</h3>
+<p>Mantidos com cada ficheiro e pasta: dono e grupo, permissões, atributos estendidos (exceto <code>com.apple.provenance</code>, que o próprio macOS gere), links físicos, links simbólicos, flags de ficheiro BSD (oculto, bloqueado, nodump, append-only…; as flags de sistema só quando o agente corre como root, como o serviço), a data de criação e as datas de modificação com precisão de nanossegundo. Ficheiros esparsos continuam esparsos: os seus buracos são recriados no APFS.</p>
+<h3 id="excludes">Pastas mantidas vazias</h3>
+<p>Algumas pastas do sistema abaixo de uma pasta copiada são mantidas como pastas vazias: outros volumes (<code>/Volumes</code>), swap (<code>/System/Volumes/VM</code>, <code>/private/var/vm</code>), os volumes de suporte em <code>/System/Volumes</code>, <code>/dev</code>, ficheiros temporários (<code>/private/tmp</code>, <code>/private/var/folders</code>), caches (<code>/Library/Caches</code>, <code>/System/Library/Caches</code>, <code>~/Library/Caches</code>), o Lixo (<code>~/.Trash</code>, <code>.Trashes</code>), Spotlight, FSEvents, versões de documentos e cópias de segurança do Time Machine locais e em HFS+. Com <code>/</code> como origem, as pastas do volume de dados que <code>/</code> já mostra (<code>/Users</code>, <code>/Applications</code>…) não são lidas duas vezes. Uma pasta indicada como origem da tarefa é sempre lida, por ex. <code>/Volumes/USB</code> ou <code>~/.Trash</code>.</p>
+<h3 id="warnings">Avisos no relatório da execução</h3>
+<p>Sem o Acesso completo ao disco as pastas que o macOS protege não podem ser lidas: Mail, Mensagens, Safari, Mesa e Documentos, dados de outras apps, volumes removíveis e de rede. Uma cópia de segurança cujas origens alcançam <code>/Users</code> (exceto <code>/Users/Shared</code>), <code>/Library</code> ou <code>/Volumes</code>, ou uma pasta acima delas como <code>/</code>, termina então com o aviso <i>Full Disk Access is not granted to the BackupZit agent</i>. Cópias de segurança de outras pastas (por ex. <code>/opt/data</code>) não avisam.</p>
+<h3 id="icloud">Ficheiros no iCloud Drive</h3>
+<p>Com <i>Mesa e Documentos</i> no iCloud Drive e <b>Otimizar Armazenamento do Mac</b> ativado, o macOS mantém o conteúdo dos ficheiros não usados há algum tempo apenas no iCloud. O ficheiro continua no Finder com nome e tamanho, mas os seus dados não estão no Mac (um ficheiro "dataless", mostrado com a seta de download do iCloud). Uma cópia de segurança não consegue ler um ficheiro assim: um snapshot do APFS não contém o seu conteúdo, e uma leitura direta no disco faria o iCloud transferi-lo na sessão do seu dono, o que falha enquanto esse utilizador não tiver iniciado sessão. Desde a 0.60, o agente nunca abre esses ficheiros e nunca faz o iCloud transferir nenhum deles:</p>
+<ul>
+  <li>Um ficheiro que estava na cópia de segurança anterior e não mudou desde então (mesmo tamanho e mesma data de modificação) mantém o conteúdo de lá, então um ficheiro cujo espaço foi libertado depois de uma cópia de segurança continua nas cópias de segurança.</li>
+  <li>Qualquer outro ficheiro desse tipo fica fora da cópia de segurança e é contado à parte dos erros de leitura. A execução termina com um aviso como <i>3360 files (1.2 GiB) are in iCloud Drive but not downloaded on this Mac</i>, e a página da execução os lista por pasta (por ex. <code>/Users/anna/Documents</code>) com o número de ficheiros e o tamanho.</li>
+</ul>
+<p>Para que entrem na cópia de segurança, transfira-os no Mac antes da cópia de segurança: no Finder, clique com o botão direito na pasta → <b>Transferir Agora</b>, ou no Terminal como esse utilizador <code>find ~/Documents -type f -exec brctl download {} \;</code>. Para mantê-los no Mac de vez, desative <b>Otimizar Armazenamento do Mac</b> em <i>Definições do Sistema → o seu nome → iCloud</i>. Os ficheiros de um utilizador que não iniciou sessão no Mac só podem ser transferidos depois que esse utilizador iniciar sessão.</p>
+
+<h2 id="restore">Restaurar</h2>
+<p>Os ficheiros de um Mac são restaurados como todas as <a href="/docs/restore">cópias de segurança de ficheiros</a>: a cópia de segurança inteira ou só alguns caminhos, numa pasta ou no local original, no Mac ou em outro agente; ficheiros individuais podem ser transferidos da consola. Um restauro num Mac define de novo os metadados acima. Como no Windows e no Linux, ele só grava através das pastas que abriu, nunca por caminho, de modo que um link colocado no caminho durante o restauro não é seguido. Um restauro sobre ficheiros bloqueados remove primeiro as suas flags de bloqueado e append-only e define de novo as guardadas (flags de sistema não podem ser removidas num Mac em funcionamento).</p>
+
+<h2 id="update">Atualizar e desinstalar</h2>
+<p>A página <a href="/agents">Agentes</a> oferece <b>Atualizar para <i>versão</i></b> para um Mac como para os outros agentes (veja <a href="/docs/agents">Agentes</a>). O agente transfere o <code>.pkg</code> da consola, verifica-o com a lista assinada de instaladores de agente e com a sua soma SHA-256, instala-o com o <code>installer</code> da Apple num job do launchd de execução única e reinicia com a nova versão. Se o launchd recusar esse job, a execução da atualização falha com a mensagem do launchd. O log do instalador fica em <code>/Library/Application Support/BackupZit/updates</code>. Verifique o <a href="#unsigned">Acesso completo ao disco</a> após a atualização de um pacote não assinado.</p>
+<p><b>Remover</b> na página Agentes com <b>Desinstalar o agente do computador</b> remove o programa, a app da barra de menus, o LaunchDaemon e o LaunchAgent e o recibo do pacote; a configuração e o log ficam. Para desinstalar manualmente:</p>
+<pre>sudo /Library/BackupZit/uninstall.sh            # keeps configuration and log
+sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
+<p>Sem <code>--purge</code> o registo é posto de lado (<code>agent.json.removed-<i>data</i></code>), de modo que uma nova instalação pede um código de novo. Depois de desinstalar, remova manualmente <b>backupzit-agent</b> de <i>Privacidade e Segurança → Acesso completo ao disco</i>: o macOS não deixa um programa fazer isso.</p>
+
+<h2 id="limits">O que um agente Mac não pode fazer</h2>
+<table>
+  <tr><th>Não num Mac</th><th>Em vez disso</th></tr>
+  <tr><td>Cópias de segurança de <a href="/docs/linux-system">sistema Linux</a> / bare metal</td><td>A consola recusa uma tarefa de sistema para um Mac (<i>is a Mac: back it up with a files job</i>): o seu volume de sistema é selado e assinado pela Apple e é reinstalado, não restaurado. Faça cópia de segurança dos dados com uma tarefa de ficheiros.</td></tr>
+  <tr><td><a href="/docs/images">Imagens de disco</a></td><td>Só Windows.</td></tr>
+  <tr><td>Hosts Hyper-V e Proxmox VE e proxy do VMware ESXi</td><td>Agentes no host Hyper-V (Windows), no nó Proxmox (Linux) ou um agente proxy Linux.</td></tr>
+  <tr><td>Tarefas de <a href="/docs/jobs#nas">NAS / partilha de ficheiros</a> (SMB, NFS)</td><td>Por enquanto um agente Windows ou Linux: o agente Mac ainda não monta partilhas.</td></tr>
+  <tr><td>Tarefas de <a href="/docs/sql">PostgreSQL / MySQL</a></td><td>Ainda não validadas no macOS: use-as num Mac só depois de testar um restauro.</td></tr>
+</table>
+<p>Tarefas do <a href="/docs/m365">Microsoft 365</a> correm em qualquer agente com acesso à internet, também num Mac.</p>
+
+<h2 id="troubleshooting">Resolução de problemas</h2>
+<table>
+  <tr><th>Situação</th><th>O que fazer</th></tr>
+  <tr><td>O Mac não aparece ou aparece como offline</td><td>Verifique se ele está registado (<code>backupzit-agent status</code>, <a href="#enroll">Registar</a>) e se <b>backupzit-agent</b> está ativado em <i>Itens de Início e Extensões → Permitir em Segundo Plano</i>. <code>sudo launchctl print system/com.backupzit.agent</code> mostra o serviço; <code>sudo /Library/BackupZit/bin/backupzit-agent service start</code> o inicia. Depois verifique o caminho de rede até a consola como para qualquer agente (<a href="/docs/troubleshooting">Resolução de problemas</a>).</td></tr>
+  <tr><td>"Full Disk Access is not granted to the BackupZit agent", <code>full disk access: denied</code></td><td>Conceda-o como em <a href="#full-disk-access">Acesso completo ao disco</a>.</td></tr>
+  <tr><td>Acesso completo ao disco perdido após uma atualização</td><td>O pacote não é assinado com um Apple Developer ID: remova backupzit-agent da lista com <b>−</b> e adicione-o de novo (<a href="#unsigned">Acesso completo ao disco após uma atualização</a>).</td></tr>
+  <tr><td>A execução diz que os ficheiros foram lidos "without a snapshot"</td><td>"No APFS local snapshot … was taken": conceda o Acesso completo ao disco. "Not on the startup disk's data volume": o caminho está num disco externo ou numa partilha, que os snapshots locais do APFS não cobrem; ele é copiado mesmo assim. Qualquer outro motivo está na mensagem.</td></tr>
+  <tr><td>Uma execução de atualização falhou</td><td>A execução mostra o motivo, por ex. a recusa do job do instalador pelo launchd. A saída do instalador fica em <code>/Library/Application Support/BackupZit/updates</code> (<b>Obter log</b> na página Agentes a inclui). Instalar manualmente o <code>.pkg</code> mais novo também funciona; o registo é mantido.</td></tr>
+  <tr><td>Uma tarefa de sistema para o Mac é recusada</td><td>É o esperado: veja <a href="#limits">O que um agente Mac não pode fazer</a>.</td></tr>
+  <tr><td>Uma tarefa NAS falha: "mount.cifs is missing on this machine; install cifs-utils" (ou <i>mount.nfs is missing</i>)</td><td>O agente do Mac ainda não monta partilhas; a mensagem é feita para o Linux. Mesmo assim, a consola aceita uma tarefa NAS para um Mac: execute-a num agente Windows ou Linux (veja <a href="#limits">O que um agente Mac não pode fazer</a>).</td></tr>
+  <tr><td>"… are in iCloud Drive but not downloaded on this Mac"</td><td>O conteúdo deles está só no iCloud (Otimizar Armazenamento do Mac). Transfira-os no Mac ou desative a opção: veja <a href="#icloud">Ficheiros no iCloud Drive</a>.</td></tr>
+</table>
+<h3 id="logs">Logs</h3>
+<ul>
+  <li>Agente: <code>/Library/Logs/BackupZit/agent.log</code> (também listado na app Consola); o rastro de uma falha vai para <code>/Library/Logs/BackupZit/launchd.log</code>.</li>
+  <li>Registo pelo instalador: <code>/Library/Application Support/BackupZit/enroll-error.log</code> e o log do instalador <code>/var/log/install.log</code>.</li>
+  <li>Atualizações: <code>/Library/Application Support/BackupZit/updates</code>.</li>
+  <li><b>Obter log</b> na página <a href="/agents">Agentes</a> busca o final do log a partir da consola (veja <a href="/docs/troubleshooting#logs">Logs</a>).</li>
+</ul>
+{{template "docpager" .}}
+</article></div>{{end}}

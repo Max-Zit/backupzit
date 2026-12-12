@@ -1,0 +1,195 @@
+{{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
+<h1>Referência da linha de comandos</h1>
+<p class="lead">O agente também funciona sozinho na linha de comandos: para scripts, para restaurar sem a consola e para emergências. Execute <code>backupzit-agent</code> sem argumentos para uma visão geral e <code>backupzit-agent &lt;command&gt; -h</code> para as opções de um comando.</p>
+
+<h2>Repositório e credenciais</h2>
+<p>Todos os comandos que leem ou gravam cópias de segurança aceitam <code>--repo</code> (ou <code>BACKUPZIT_REPO</code>); os comandos de <i>Modo gerido</i>, as ferramentas de recuperação do Windows exceto <code>access-package create</code>, <code>disks</code>, <code>prepare-hardware</code> e os subcomandos <code>list</code> não o usam. Para segredos, prefira variáveis de ambiente. O repositório de um agente é <code>&lt;local de armazenamento&gt;/&lt;hostname&gt;_&lt;id&gt;</code>: veja o campo <b>Repositório</b> na página da execução, ou a ficha de recuperação.</p>
+<table>
+  <tr><th>Local</th><th>Credenciais</th></tr>
+  <tr><td><code>D:\Backups\pc1</code>, <code>/mnt/backup/pc1</code></td><td>—</td></tr>
+  <tr><td><code>sftp://user@host:22/path</code></td><td><code>BACKUPZIT_SFTP_PASSWORD</code> ou <code>--sftp-key file</code> (<code>BACKUPZIT_SFTP_KEY</code>); <code>--sftp-hostkey SHA256:…</code> (<code>BACKUPZIT_SFTP_HOSTKEY</code>)</td></tr>
+  <tr><td><code>s3://endpoint/bucket/prefix</code> (<code>?tls=false</code> para HTTP)</td><td><code>BACKUPZIT_S3_ACCESS_KEY</code>, <code>BACKUPZIT_S3_SECRET_KEY</code>, <code>--s3-region</code>; <code>--s3-lock-days N</code> grava com Object Lock</td></tr>
+  <tr><td><code>smb://[domain;]user@host/share/path</code></td><td><code>BACKUPZIT_SMB_PASSWORD</code>, <code>--smb-domain</code></td></tr>
+  <tr><td><code>azure://account/container/path</code> (<code>?endpoint=URL</code> para nuvens soberanas, Azure Stack, Azurite)</td><td><code>BACKUPZIT_AZURE_KEY</code> ou <code>BACKUPZIT_AZURE_SAS</code></td></tr>
+  <tr><td><code>hardened://host:8500/path</code></td><td><code>BACKUPZIT_HARDENED_KEY</code>, <code>BACKUPZIT_HARDENED_FINGERPRINT</code></td></tr>
+  <tr><td><code>usb://LABEL/path</code> (curingas: <code>usb://BZBACKUP*/BackupZit</code>)</td><td>— (é usado o disco ligado com esse rótulo de volume)</td></tr>
+</table>
+<p>Repositórios encriptados precisam da chave de recuperação em <code>BACKUPZIT_PASSWORD</code> (ou <code>--password</code>).</p>
+<p><b>Vista num momento:</b> no S3 com Object Lock e num repositório protegido, <code>--as-of 2026-10-01T14:30</code> (ou uma data) mostra o repositório como estava nesse momento, somente leitura, para recuperar depois de cópias de segurança terem sido eliminados ou sobrescritos.</p>
+
+<h2>Ficheiros e pastas</h2>
+<table>
+  <tr><th>Comando</th><th>O que faz</th></tr>
+  <tr><td><code>init</code></td><td>Cria um novo repositório (encriptado se for dada uma palavra-passe).</td></tr>
+  <tr><td><code>backup [--vss] [--exclude PATTERN]… [--tag TAG]… [--force] [--host NAME] PATH…</code></td><td>Faz cópia de segurança de ficheiros e pastas. <code>--vss</code> lê de uma cópia de sombra do volume (Windows, administrador) ou de um snapshot local do APFS (macOS, root); <code>--force</code> lê todos os ficheiros, mesmo os inalterados.</td></tr>
+  <tr><td><code>snapshots</code></td><td>Lista os snapshots com hora, host, tamanho e caminhos.</td></tr>
+  <tr><td><code>ls SNAPSHOT|latest</code></td><td>Lista todos os ficheiros de um snapshot.</td></tr>
+  <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Restaura ficheiros em DIR (a estrutura de pastas original é recriada). <code>--original</code> grava-os no local original, sobrescrevendo os ficheiros existentes.</td></tr>
+  <tr><td><code>check [--read-data]</code></td><td>Verifica a estrutura do repositório; com <code>--read-data</code> cada byte é transferido e verificado.</td></tr>
+  <tr><td><code>repair [--dry-run]</code></td><td>Lê todos os dados e retira do índice os pacotes de dados danificados, para que as próximas cópias de segurança gravem esses dados de novo; lista as cópias de segurança que precisam dos dados perdidos. <code>--dry-run</code> só lista.</td></tr>
+  <tr><td><code>recover [--restore DIR | --save [--host NAME] [--path PATH]…] [--root ID]…</code></td><td>Encontra os dados de uma cópia de segurança de ficheiros interrompido antes de guardar o seu snapshot, e os restaura ou os mantém como snapshot; veja <a href="#recover">abaixo</a>.</td></tr>
+  <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Remove snapshots (pelo ID, pelo menos os 8 primeiros caracteres) e liberta o espaço que só eles usavam. Sem <code>--yes</code> só mostra o que seria removido e quanto espaço seria libertado.</td></tr>
+  <tr><td><code>prune [--dry-run | --yes]</code></td><td>Apaga os dados que nenhum snapshot usa, por exemplo pacotes deixados por uma cópia de segurança que falhou com o armazenamento cheio. Sem <code>--yes</code> só mostra quanto espaço liberaria.</td></tr>
+</table>
+<p><code>snapshot remove</code> e <code>prune</code> são para repositórios que nenhuma consola gere (agente 0.64 ou mais recente). Num repositório gerido pela consola, remova as cópias de segurança na consola: caso contrário, os pontos de restauro dele apontariam para snapshots removidos, e a retenção dele já liberta espaço após cada cópia de segurança. Os dois pegam o bloqueio exclusivo do repositório e recusam enquanto uma cópia de segurança, um prune ou uma verificação o tiver; também recusam armazenamento imutável (S3 Object Lock, repositório protegido) e <code>--as-of</code>.</p>
+<p id="cli-locks"><code>backup</code>, <code>restore</code> e <code>check</code> pegam o bloqueio partilhado do repositório, como as execuções da consola (agente 0.72 ou mais recente): enquanto um prune ou um reparo tiver o repositório, eles esperam até um minuto e então param com <i>the repository is in use by a prune or repair</i>. Num armazenamento que este computador só pode ler (uma partilha, uma chave de acesso ou um disco somente leitura), <code>restore</code> e <code>check</code> seguem sem bloqueio e mostram um aviso: não inicie um prune desse repositório nesse meio-tempo. <code>--as-of</code> não obtém bloqueio. <code>init</code> recusa um local que tem <code>data/</code>, <code>index/</code> ou <code>snapshots/</code> mas nenhum ficheiro <code>config</code>: um repositório novo ali deixaria as cópias de segurança antigas ilegíveis. Coloque o ficheiro <code>config</code> de volta ou use um local vazio.</p>
+<h3 id="recover">Recuperar uma cópia de segurança interrompida</h3>
+<p>Uma cópia de segurança de ficheiros guarda a lista de cada pasta assim que a pasta termina, mas o snapshot (o ponto de restauro) só no fim. Se a execução for interrompida antes (o computador falhou, a execução foi cancelada), os seus dados estão no armazenamento sem nenhum ponto de restauro que leve a eles. <code>backupzit-agent recover</code> (agente 0.72 ou mais recente) encontra as pastas que essa execução terminou: listas para as quais nenhuma outra lista e nenhum snapshot aponta. Pacotes cujo ficheiro de índice nunca foi gravado são lidos dos próprios cabeçalhos; pacotes danificados são listados e ignorados. Um ficheiro só é aproveitado quando todos os seus dados chegaram ao armazenamento; os outros são listados como incompletos e deixados de fora.</p>
+<ul><li>Sem opções, apenas mostra o que encontrou e não grava nada: para cada pasta <code>recovered-&lt;id&gt;</code> o número de pastas, ficheiros e bytes, as suas primeiras entradas e os ficheiros incompletos. O nome real da pasta estava na lista da pasta superior, que nunca foi gravada.</li><li><code>--restore DIR</code> restaura os ficheiros completos com as suas datas em <code>DIR/recovered-&lt;id&gt;/</code>. Nada é gravado no repositório, então isso também funciona numa cópia somente leitura.</li><li><code>--save</code> adiciona um snapshot com as tags <i>recovered</i> e <i>incomplete</i> (host <code>--host</code>, caminhos <code>--path</code>) que contém as pastas como <code>recovered-&lt;id&gt;</code> sem os ficheiros incompletos; ele é navegado e restaurado como qualquer outro. Cada pacote que ele usa é primeiro lido por inteiro e verificado, e um novo ficheiro de índice lista os pacotes que não tinham nenhum; nada no armazenamento é alterado ou eliminado. É recusado enquanto outra cópia de segurança, limpeza ou verificação usa o repositório, porque uma cópia de segurança ainda em execução também parece interrompida.</li></ul>
+<p>Só é possível recuperar ficheiros, partilhas NAS e os ficheiros de cópias de segurança do sistema: os dados de cópias de segurança de imagem de disco e de VM só são acessíveis pelo seu snapshot. <b>Recupere antes que o espaço seja libertado:</b> desde a 0.72 a próxima cópia de segurança bem-sucedida no mesmo repositório elimina os dados que nenhuma cópia de segurança usa, incluindo os restos da execução interrompida (veja <a href="/docs/jobs#interrupted">cópias de segurança interrompidas</a>); o mesmo fazem uma limpeza e a liberação de espaço após a retenção. Pause primeiro a tarefa ou trabalhe numa cópia do repositório. Pastas de cópias de segurança removidos antes cujo espaço ainda não foi libertado também podem aparecer. Desde a 0.73, um prune mantém por 7 dias as pastas que uma cópia de segurança de agente 0.73 ou mais recente anotou, essas pastas recebem os seus caminhos reais (<code>--restore</code> as coloca sob <code>DIR</code> pelo caminho, <code>--save</code> onde uma cópia de segurança as tem), e a consola oferece o mesmo na página de execução (veja <a href="/docs/jobs#recover">Recuperar o que foi enviado</a>).</p>
+
+<h2>Imagens de disco (Windows)</h2>
+<table>
+  <tr><th>Comando</th><th>O que faz</th></tr>
+  <tr><td><code>disks [--json]</code></td><td>Mostra discos e partições com os seus números.</td></tr>
+  <tr><td><code>image-backup --disk N [--partitions 1,2] [--no-vss]</code><br><code>image-backup --all-disks</code></td><td>Faz cópia de segurança de um disco inteiro ou de partições escolhidas, ou de todos os discos internos num único snapshot.</td></tr>
+  <tr><td><code>image-restore --target-disk N --yes-erase-target [--keep-offline] [--source-disk N] [--partitions 1,3] [--verify] [--delta auto|on|off] [--fit [--resize 3=200G] [--drop-others]] [--style gpt|mbr] SNAPSHOT|latest</code></td><td>Grava uma imagem num disco; <b>apaga o disco</b>. <code>--keep-offline</code> quando o disco original está na mesma máquina; <code>--source-disk</code> escolhe o disco de uma cópia de segurança de todos os discos. <code>--partitions</code> restaura só algumas partições; <code>--verify</code> verifica antes cada bloco do instantâneo; <code>--fit</code> ajusta as partições a um disco menor ou maior (o NTFS é reduzido, também movendo dados); <code>--style</code> converte a tabela de partições (um disco convertido não pode ficar offline). O destino é verificado de novo imediatamente antes da gravação, por tamanho, modelo, número de série e ID da tabela de partições: um disco que entretanto recebeu o número escolhido é recusado, tal como os discos que contêm o repositório ou o suporte de recuperação. Código de saída <code>3</code>: os dados foram gravados, mas a finalização do disco (sistemas de ficheiros, ficheiros de arranque, hardware novo) falhou; os avisos indicam o que fazer.</td></tr>
+  <tr><td><code>image-layout [--target-disk N | --target-size 256G] [--partitions 1,3] [--drop-others] [--resize 3=40G] [--as-source] [--json] SNAPSHOT|latest</code></td><td>Mostrar como as partições ficariam num disco de destino e o tamanho mínimo de cada uma, com o motivo quando uma partição não pode ser reduzida. <code>--as-source</code> mostra antes o layout da cópia de segurança, sem o ajustar.</td></tr>
+  <tr><td><code>partition-restore --partition N --target-disk N [--replace N | --offset 120G] [--size 40G] [--verify] [--delta auto|on|off] --yes-overwrite SNAPSHOT|latest</code></td><td>Restaurar uma partição num disco cujas outras partições se mantêm: sobre uma partição existente ou em espaço livre. <code>--yes-overwrite</code> é necessário com <code>--replace</code>. Também no disco do Windows em execução, exceto sobre a sua partição de sistema ou do Windows. Código de saída <code>3</code> como em <code>image-restore</code>.</td></tr>
+  <tr><td><code>disk-clone --source-disk N --target-disk M --yes-erase-target [--keep-offline] [--partitions 1,3] [--delta auto|on|off] [--fit [--resize 3=200G] [--drop-others]] [--style gpt|mbr]</code></td><td>Clona um disco para outro sem cópia de segurança (Windows PE, ou um disco sem volumes montados), com as opções de disposição de <code>image-restore</code>. Todos os dados do disco de destino perdem-se.</td></tr>
+  <tr><td><code>image-ls [--disk N] --partition N SNAPSHOT|latest [\path]</code></td><td>Lista os ficheiros de uma partição NTFS numa imagem (<code>--disk</code>: o disco guardado, em cópias de segurança de todos os discos).</td></tr>
+  <tr><td><code>image-extract [--disk N] --partition N --target DIR SNAPSHOT|latest \path…</code></td><td>Copia ficheiros e pastas de uma partição numa imagem.</td></tr>
+</table>
+
+<h2>Sistema Linux (bare metal, P2V)</h2>
+<table>
+  <tr><th>Comando</th><th>O que faz</th></tr>
+  <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>Faz cópia de segurança de todos os sistemas de ficheiros locais e do layout dos discos. Veja <a href="/docs/linux-system">Cópia de segurança do sistema Linux</a>.</td></tr>
+  <tr><td><code>system-show SNAPSHOT|latest</code></td><td>Mostra o layout dos discos de uma cópia de segurança de sistema.</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Recria o sistema num disco vazio, num volume lógico ou num ficheiro de imagem. <code>--disk</code> escolhe o disco copiado de um sistema em vários discos (predefinição: o disco do sistema); <code>--new-hardware</code> o adapta a outra máquina (definições de rede ligadas a endereços MAC, initramfs), <code>--rebuild-initramfs</code> só recria o initramfs (dracut).</td></tr>
+</table>
+<h2>Windows: hardware diferente</h2>
+<table>
+  <tr><th>Comando</th><th>O que faz</th></tr>
+  <tr><td><code>prepare-hardware --disk N [--drivers DIR]</code></td><td>Prepara um disco Windows restaurado para hardware diferente (drivers de arranque, drivers adicionais, ficheiros de arranque), tal como a opção de restauro, p. ex. para repetir a partir da ISO de recuperação.</td></tr>
+</table>
+<h2>Ferramentas de recuperação do Windows (ISO de recuperação ou Windows em execução)</h2>
+<table>
+  <tr><th>Comando</th><th>O que faz</th></tr>
+  <tr><td><code>boot-repair [--list] [--disk N --partition N] [--boot-files UEFI|BIOS|ALL] [--boot-drivers] [--active] [--mbr] [--backup-dir DIR]</code></td><td>Voltar a tornar arrancável um Windows existente: ficheiros de arranque e BCD para o firmware desta máquina. O primeiro MiB do disco, o setor de arranque da partição de sistema e o BCD são guardados antes, por predefinição em <code>\backupzit</code> noutra unidade (nunca o disco a reparar, nunca <code>X:</code>); sem uma unidade assim, indique <code>--backup-dir</code>. A partir de um Windows em execução, a entrada de arranque do disco reparado é adicionada em último lugar, para que o computador continue a arrancar a partir do seu próprio disco.</td></tr>
+  <tr><td><code>drivers missing</code><br><code>drivers load DIR</code><br><code>drivers add --disk N --partition N DIR</code></td><td>Dispositivos sem controlador; carregar controladores no ambiente de recuperação; adicionar controladores a um Windows instalado.</td></tr>
+  <tr><td><code>bitlocker list</code><br><code>bitlocker unlock --disk N --partition N</code></td><td>Volumes BitLocker bloqueados; desbloquear um com a sua chave de recuperação (em <code>BACKUPZIT_BITLOCKER_KEY</code>). Com vários volumes bloqueados, <code>--disk</code> e <code>--partition</code> são obrigatórios.</td></tr>
+  <tr><td><code>access-package create --repo LOCATION --out FILE.bzaccess [--name NAME]</code><br><code>access-package show [--test] FILE.bzaccess</code></td><td>Pacote de acesso: local e credenciais de repositórios, cifrados com uma frase-passe (<code>BACKUPZIT_ACCESS_PASSPHRASE</code>), para restauros sem a consola.</td></tr>
+  <tr><td><code>ntfs-check --device \\.\PhysicalDriveN --offset BYTES</code></td><td>Verificar as estruturas NTFS de uma partição (diagnóstico).</td></tr>
+</table>
+
+<h2>VMware ESXi (qualquer agente como proxy; palavra-passe em <code>BACKUPZIT_VMWARE_PASSWORD</code>)</h2>
+<table>
+  <tr><th>Comando</th><th>O que faz</th></tr>
+  <tr><td><code>vmware list --host H [--user root]</code></td><td>Mostra as VMs do host, o modo de licença, as impressões digitais do certificado e da chave SSH, e os datastores.</td></tr>
+  <tr><td><code>vmware backup --host H [--vmid N,N] [--hot-add]</code></td><td>Faz cópia de segurança de VMs (predefinição: todas) a partir de snapshots; com o Changed Block Tracking só são lidos os blocos alterados. <code>--hot-add</code> lê os discos das VMs em execução pela própria VM deste agente, em vez de copiá-los no datastore (veja <a href="/docs/vmware#hot-add">Hot-add</a>).</td></tr>
+  <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Restaura uma VM no local (predefinição) ou como nova VM com <code>--new</code>. <code>--overwrite</code> substitui os discos de uma VM existente; os antigos são mantidos renomeados. Veja <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
+  <tr><td><code>esxi-nfs-serve</code></td><td>Serve as VMs instantâneas dos hosts ESXi por NFS a partir de <code>/var/lib/backupzit-agent/instant-esxi</code> (Linux; iniciado pela recuperação instantânea como unidade systemd <code>backupzit-esxi-nfs</code>).</td></tr>
+</table>
+<p>Fixe o host com <code>--thumbprint SHA256:…</code> e <code>--ssh-host-key SHA256:…</code> (mostrados por <code>vmware list</code>).</p>
+
+<h2>Hyper-V (agente no host Hyper-V, como administrador)</h2>
+<table>
+  <tr><th>Comando</th><th>O que faz</th></tr>
+  <tr><td><code>hyperv list</code></td><td>Lista as VMs do host com os seus números BackupZit, e as pastas para discos restaurados.</td></tr>
+  <tr><td><code>hyperv backup [--vmid N,N]</code></td><td>Faz cópia de segurança de VMs (predefinição: todas) a partir de pontos de verificação de recuperação com Resilient Change Tracking (pontos de verificação de produção só em hosts que não os têm).</td></tr>
+  <tr><td><code>hyperv restore --vmid N [--new] [--name X] [--folder DIR] [--overwrite] [--start] SNAPSHOT|latest</code></td><td>Restaura uma VM no local (predefinição) ou como nova VM com <code>--new</code>. <code>--overwrite</code> substitui os discos de uma VM existente. Veja <a href="/docs/hyperv">Hyper-V</a>.</td></tr>
+</table>
+<p><code>pve show</code>, <code>pve ls</code> e <code>pve extract</code> também funcionam com cópias de segurança Hyper-V.</p>
+
+<h2>Proxmox VE (agente no host Proxmox)</h2>
+<table>
+  <tr><th>Comando</th><th>O que faz</th></tr>
+  <tr><td><code>pve list</code></td><td>Lista as VMs e contentores do cluster e o armazenamento utilizável para restauros.</td></tr>
+  <tr><td><code>pve backup [--vmid 100,200] [--exclude 300]</code></td><td>Faz cópia de segurança dos convidados deste nó (predefinição: todos) a partir de snapshots do Proxmox.</td></tr>
+  <tr><td><code>pve show SNAPSHOT|latest</code></td><td>Mostra os convidados e discos de uma cópia de segurança de VM.</td></tr>
+  <tr><td><code>pve ls --vmid N [--disk scsi0] [--volume ID] SNAPSHOT|latest [path]</code></td><td>Lista as partições e volumes lógicos de um disco de convidado, ou os ficheiros de uma pasta (NTFS, ext4, XFS, btrfs, também sobre LVM).</td></tr>
+  <tr><td><code>pve extract --vmid N --target DIR [--volume ID] SNAPSHOT|latest path...</code></td><td>Copia ficheiros e pastas de um disco de convidado sem restaurar a VM.</td></tr>
+  <tr><td><code>pve restore --vmid N [--new-vmid -1|N] [--name X] [--storage S] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest</code></td><td>Recria um convidado; <code>--new-vmid -1</code> usa o próximo ID livre, <code>--overwrite</code> substitui um convidado existente com o mesmo ID. Veja <a href="/docs/proxmox">Proxmox VE</a>.</td></tr>
+  <tr><td><code>pve instant --vmid N [--new-vmid N] [--name X] SNAPSHOT|latest</code></td><td>Recuperação instantânea: inicia uma VM em segundos enquanto os seus discos são lidos da cópia de segurança (nova VM, próximo ID livre por predefinição).</td></tr>
+  <tr><td><code>pve instant-finish --vmid N --storage S</code></td><td>Move os discos de uma VM instantânea para um armazenamento enquanto ela funciona; depois deixa de usar a cópia de segurança.</td></tr>
+  <tr><td><code>pve instant-discard --vmid N</code></td><td>Para e elimina uma VM instantânea com as suas alterações.</td></tr>
+  <tr><td><code>nbd-serve --snapshot ID --vmid N --socket PATH</code></td><td>Serve os discos de uma VM de uma cópia de segurança, somente leitura, por NBD num socket Unix (iniciado pela recuperação instantânea como unidade systemd).</td></tr>
+</table>
+<p><b><code>latest</code> com <code>--vmid</code></b> (comandos de VMware, Hyper-V e Proxmox VE) é o snapshot mais recente que contém esse convidado, não o mais recente do repositório, e o comando o informa (snapshot, host, hora, nome do convidado). Os IDs de convidados repetem-se entre hosts (todo Proxmox VE começa em 100): se convidados com nomes diferentes de vários hosts tiverem esse ID, <code>latest</code> é recusado; informe o ID do snapshot mostrado por <code>snapshots</code>. <code>pve show latest</code> continua a mostrar o snapshot mais recente do repositório.</p>
+
+<h2>Microsoft SQL Server (agente na máquina do SQL Server)</h2>
+<table>
+  <tr><th>Comando</th><th>O que faz</th></tr>
+  <tr><td><code>sql list [--instance I]</code></td><td>Lista as bases de dados de uma instância com o modelo de recuperação e o tamanho.</td></tr>
+  <tr><td><code>sql backup [--instance I] [--db a,b] [--system] [--log] [--copy-only]</code></td><td>Cópias de segurança completas (predefinição: todos os bancos de utilizador) ou, com <code>--log</code>, cópias de segurança de log de transações para o repositório.</td></tr>
+  <tr><td><code>sql show</code></td><td>Lista as cópias de segurança do SQL Server no repositório com os seus intervalos de LSN.</td></tr>
+  <tr><td><code>sql restore --db NAME [--as NEW] [--replace] [--at TIME] SNAPSHOT|latest</code></td><td>Restaura uma base de dados a partir de uma cópia de segurança completa e das cópias de segurança de log posteriores, opcionalmente para um momento. Veja <a href="/docs/sql">SQL Server</a>.</td></tr>
+</table>
+
+<h2>PostgreSQL e MySQL/MariaDB (agente no servidor de base de dados)</h2>
+<table>
+  <tr><th>Comando</th><th>O que faz</th></tr>
+  <tr><td><code>pg list [--port P]</code></td><td>Bases de dados do cluster local e se o arquivamento de WAL está ativo.</td></tr>
+  <tr><td><code>pg backup [--port P] [--db a,b] [--pitr | --wal]</code></td><td>Cópia de segurança completa (pg_basebackup, pg_dump de cada base de dados; <code>--pitr</code> configura o arquivamento de WAL) ou, com <code>--wal</code>, o WAL arquivado.</td></tr>
+  <tr><td><code>pg restore --db NAME|"(cluster)" [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>Restaura uma base de dados (do seu dump ou para um momento) ou o cluster inteiro como instância separada.</td></tr>
+  <tr><td><code>mysql list</code></td><td>Bases de dados e se o log binário está ativo.</td></tr>
+  <tr><td><code>mysql backup [--db a,b] [--binlog]</code></td><td>mysqldump de cada base de dados com a sua posição no log binário, ou os logs binários fechados.</td></tr>
+  <tr><td><code>mysql restore --db NAME [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>Carrega um dump e reaplica os logs binários até um momento. Veja <a href="/docs/sql">Bases de dados</a>.</td></tr>
+</table>
+
+<h2>Modo gerido</h2>
+<table>
+  <tr><th>Comando</th><th>O que faz</th></tr>
+  <tr><td><code>enroll --code BZ1-… [--force]</code></td><td>Liga o agente a uma consola com o código de registo da página Agentes (<code>--force</code> substitui um registo existente). A forma antiga <code>--server URL --token T --fingerprint F</code> continua a funcionar.</td></tr>
+  <tr><td><code>set-server https://address:8443</code></td><td>Aponta um agente registado para um novo endereço da consola (mesmo certificado); depois reinicie o serviço do agente. Veja <a href="/docs/agents#new-address">Agentes</a>.</td></tr>
+  <tr><td><code>status</code></td><td>Mostra o que o agente em execução está a fazer e os seus trabalhos de cópia de segurança (o ícone da bandeja do Windows mostra o mesmo). Num Mac também mostra <code>full disk access: granted</code> ou <code>denied</code>, também para um utilizador comum.</td></tr>
+  <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>Gere o serviço do agente (os instaladores fazem isso). Num Mac o serviço é o LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code> e o programa é <code>/Library/BackupZit/bin/backupzit-agent</code>, que não está no <code>PATH</code>; veja <a href="/docs/macos">Agentes macOS</a>.</td></tr>
+  <tr><td><code>recovery</code></td><td>Modo de recuperação, iniciado automaticamente pelas ISOs de recuperação; em qualquer sistema Linux live: <code>sudo backupzit-agent recovery --server URL --token CODE</code>. <code>--fingerprint SHA256:…</code> fixa o certificado da consola; sem essa opção, o agente mostra a impressão digital que a consola apresenta e pergunta se ela corresponde à mostrada na consola.</td></tr>
+  <tr><td><code>version</code></td><td>Mostra a versão.</td></tr>
+  <tr><td><code>forget</code></td><td>Deixa o registo de lado (renomeado, não apagado); os desinstaladores o executam, então uma nova instalação pede de novo um código de registo.</td></tr>
+</table>
+
+<h3>Exemplos</h3>
+<pre>set BACKUPZIT_PASSWORD=XXXX-XXXX-...
+set BACKUPZIT_S3_ACCESS_KEY=...
+set BACKUPZIT_S3_SECRET_KEY=...
+backupzit-agent snapshots --repo s3://s3.wasabisys.com/company-backups/backupzit/pc1_1a2b3c4d
+backupzit-agent restore --repo s3://s3.wasabisys.com/company-backups/backupzit/pc1_1a2b3c4d --target D:\Restore --include C:\Users\ana\Documents latest
+backupzit-agent check --repo s3://... --read-data
+
+backupzit-agent disks
+backupzit-agent image-ls --repo usb://BZBACKUP1/BackupZit/pc1_1a2b3c4d --partition 3 latest \Users
+backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --as-of 2026-10-01T14:00</pre>
+
+<h2>Repositório protegido (<code>backupzit-repo</code>)</h2>
+<table>
+  <tr><th>Comando</th><th>O que faz</th></tr>
+  <tr><td><code>backupzit-repo serve</code></td><td>Executa o serviço (o systemd faz isso).</td></tr>
+  <tr><td><code>backupzit-repo add-key NAME</code></td><td>Cria uma chave de acesso (mostrada uma vez).</td></tr>
+  <tr><td><code>backupzit-repo add-key NAME --path PATH --quota SIZE --daily SIZE --rate N</code></td><td>Chave de acesso associada a um caminho do repositório e limitada (consulte <a href="/docs/storage">Destinos de armazenamento</a>).</td></tr>
+  <tr><td><code>backupzit-repo set-key NAME --quota SIZE</code></td><td>Altera o caminho ou os limites de uma chave; <code>none</code> remove um.</td></tr>
+  <tr><td><code>backupzit-repo keys</code> / <code>remove-key NAME</code></td><td>Listar / revogar chaves de acesso.</td></tr>
+  <tr><td><code>backupzit-repo fingerprint</code></td><td>Impressão digital do certificado para a consola.</td></tr>
+  <tr><td><code>backupzit-repo status</code></td><td>Dados guardados e ocultos (eliminados, ainda retidos).</td></tr>
+  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>Torna novamente visíveis os ficheiros eliminados desde TIME.</td></tr>
+</table>
+<p>Configuração: <code>/etc/backupzit-repo/repo.env</code>, ou as mesmas configurações como opções de <code>serve</code>: <code>BACKUPZIT_REPO_DATA</code> / <code>--data</code> (diretório de armazenamento, predefinição <code>/srv/backupzit</code>), <code>BACKUPZIT_REPO_CONFIG</code> / <code>--config-dir</code> (chaves e certificado, predefinição <code>/etc/backupzit-repo</code>), <code>BACKUPZIT_REPO_LISTEN</code> / <code>--listen</code> (padrão <code>:8500</code>), <code>BACKUPZIT_REPO_LOCK_DAYS</code> / <code>--lock-days</code> (imutabilidade em dias, predefinição 30) e <code>BACKUPZIT_REPO_TLS_HOSTS</code> / <code>--tls-hosts</code> (nomes e endereços para o certificado autoassinado). Os comandos de chaves também aceitam <code>--data</code> e <code>--config-dir</code>.</p>
+<p id="cli-repo-metrics"><code>BACKUPZIT_REPO_METRICS_TOKEN</code> ativa métricas Prometheus por chave de acesso em <code>/metrics</code> (cabeçalho <code>Authorization: Bearer &lt;token&gt;</code>).</p>
+
+<h2>Servidor de gestão (<code>backupzit-server</code>)</h2>
+<table>
+  <tr><th>Opção / ambiente</th><th>Significado</th></tr>
+  <tr><td><code>--db</code> / <code>BACKUPZIT_DB</code></td><td>String de ligação do PostgreSQL (obrigatória).</td></tr>
+  <tr><td><code>--listen</code> / <code>BACKUPZIT_LISTEN</code></td><td>Endereço HTTPS, predefinição <code>:8443</code>.</td></tr>
+  <tr><td><code>--data-dir</code> / <code>BACKUPZIT_DATA_DIR</code></td><td>Certificado, <code>secrets.key</code>, downloads dos agentes (<code>dist/</code>).</td></tr>
+  <tr><td><code>--public-url</code> / <code>BACKUPZIT_PUBLIC_URL</code></td><td>URL usada pelos agentes e pelos links dos e-mails.</td></tr>
+  <tr><td><code>--tls-hosts</code> / <code>BACKUPZIT_TLS_HOSTS</code></td><td>Nomes/IPs adicionais para o certificado autoassinado.</td></tr>
+  <tr><td><code>BACKUPZIT_ADMIN_PASSWORD</code></td><td>Palavra-passe inicial do administrador (apenas no primeiro arranque).</td></tr>
+  <tr><td><code>BACKUPZIT_SECRETS_KEY</code></td><td>Chave de segredos (base64) em vez do ficheiro <code>secrets.key</code>.</td></tr>
+  <tr><td><code>--set-admin-password NEW</code></td><td>Redefine a palavra-passe de <i>admin</i> (reativa-o como administrador local) e sai.</td></tr>
+  <tr><td><code>--reset-two-factor USER</code></td><td>Desativa o início de sessão em dois passos de um utilizador que perdeu o autenticador e os códigos de recuperação, termina as suas sessões, regista-o no registo de auditoria e sai.</td></tr>
+  <tr><td><code>--unblock-ip ADDRESS|all</code></td><td>Remove o bloqueio de login de um endereço, ou de todos (proteção contra força bruta), e sai.</td></tr>
+  <tr><td><code>--restore-console --repo R [--snapshot ID]</code></td><td>Restaura a consola a partir de uma cópia de segurança da consola e sai (veja <a href="/docs/install">Instalar o servidor</a>).</td></tr>
+  <tr><td><code>--dev-embedded-db</code>, <code>--dev-http ADDR</code></td><td>Apenas para avaliação: PostgreSQL privado no diretório de dados, HTTP sem encriptação em localhost.</td></tr>
+  <tr><td><code>--setup</code></td><td>O menu de texto do appliance (rede, nome do servidor, palavra-passe do admin); como root.</td></tr>
+  <tr><td><code>--initial-password</code></td><td>Mostra a primeira palavra-passe gerada de <i>admin</i> enquanto ela ainda estiver em uso, e sai.</td></tr>
+  <tr><td><code>--restore-pre-upgrade FOLDER</code> / <code>list</code></td><td>Imagem de contentor: carrega a cópia da consola feita antes de uma atualização (uma pasta em <code>pre-upgrade</code> do diretório de dados) e sai; execute com a imagem da versão em que a cópia foi feita. <code>list</code> mostra as cópias.</td></tr>
+  <tr><td><code>--healthcheck</code></td><td>Imagem de contentor: sai com 0 quando a consola responde (a verificação de saúde da imagem).</td></tr>
+  <tr><td><code>--apply-update</code></td><td>Instala uma atualização solicitada na consola; é executado pelo serviço <code>backupzit-update</code> como root, não manualmente.</td></tr>
+  <tr><td><code>--version</code></td><td>Mostra a versão.</td></tr>
+</table>
+<pre>systemctl status backupzit-server
+journalctl -u backupzit-server -f</pre>
+{{template "docpager" .}}
+</article></div>{{end}}

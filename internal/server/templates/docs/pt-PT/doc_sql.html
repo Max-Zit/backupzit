@@ -1,0 +1,88 @@
+{{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
+<h1>Bases de dados: SQL Server, PostgreSQL, MySQL</h1>
+<p class="lead">O BackupZit faz cópia de segurança de bases de dados com as ferramentas do próprio servidor de base de dados, a partir do agente na máquina da base de dados: Microsoft SQL Server no Windows, PostgreSQL e MySQL/MariaDB no Linux. Cópias de segurança completas seguem o agendamento da tarefa; cópias de segurança de log a cada poucos minutos permitem restaurar uma única base de dados em qualquer momento — por exemplo um minuto antes de um DELETE errado.</p>
+
+<h2>Criar uma tarefa</h2>
+<p>Em <a href="/jobs">Tarefas de cópia de segurança</a> crie uma tarefa do tipo <b>Bases de dados</b>, no agente da máquina da base de dados, e escolha:</p>
+<ul>
+  <li><b>Servidor de base de dados</b>: Microsoft SQL Server, PostgreSQL ou MySQL/MariaDB. Não pode ser alterado depois.</li>
+  <li><b>Instância ou porta</b>: a instância do SQL Server (vazio para a instância padrão, por ex. <code>SQLEXPRESS</code>) ou a porta do PostgreSQL (vazio para 5432). O MySQL/MariaDB é acedido pelo socket local.</li>
+  <li><b>Bases de dados</b>: um nome por linha, ou vazio para todos os bancos de utilizador — bases de dados criadas depois são incluídas automaticamente.</li>
+  <li><b>Tabelas sem dados</b> (apenas MySQL/MariaDB): tabelas copiadas com a estrutura mas sem as linhas, veja <a href="#mysql-nodata">MySQL e MariaDB</a>.</li>
+  <li><b>Fazer cópia de segurança dos logs a cada … minutos</b>: de 5 a 1440, por ex. 15 — logs de transação (SQL Server), WAL arquivado (PostgreSQL) ou logs binários (MySQL). Deixe vazio se restaurar no horário de uma cópia de segurança completa for suficiente.</li>
+  <li>O <b>agendamento</b> é a das cópias de segurança completas, por ex. diariamente às 22:00.</li>
+</ul>
+<p>As cópias de segurança são deduplicadas — dados inalterados não são enviados de novo — e encriptados como qualquer cópia de segurança. A retenção conta as cópias de segurança completas; cópias de segurança de log são mantidas enquanto existir a cópia de segurança completa em que se baseiam. A página da execução lista o que cada cópia de segurança contém. Se faltar uma base de dados numa cópia de segurança completa (ele não existe mais, está offline ou não pôde ser exportado), a execução termina com um aviso e a retenção da tarefa não é aplicada, então as cópias de segurança anteriores que o contêm são mantidos.</p>
+<p>Uma cópia de segurança que não consegue reler um dos ficheiros que gravou (um dump ou um log) falha e não guarda nenhum ponto de restauro, então a retenção da tarefa não o conta; na linha de comando (<code>sql</code>, <code>pg</code>, <code>mysql backup</code>) termina com um erro.</p>
+
+<h2>Microsoft SQL Server</h2>
+<ol>
+  <li>Instale o agente na máquina Windows que corre o SQL Server (qualquer edição a partir de 2012, inclusive Express).</li>
+  <li>O agente corre como <code>NT AUTHORITY\SYSTEM</code> e liga-se com autenticação do Windows. Dê a essa conta a função <b>sysadmin</b>, uma vez por instância:
+    <pre>sqlcmd -S .\SQLEXPRESS -E -Q "ALTER SERVER ROLE sysadmin ADD MEMBER [NT AUTHORITY\SYSTEM]"</pre> Num Windows em outro idioma a conta tem um nome traduzido (por exemplo <code>AUTORIDADE NT\SISTEMA</code> em português) e o comando acima falha com o erro 15151. Esta linha do PowerShell funciona em qualquer idioma:<pre>$sys = ([Security.Principal.SecurityIdentifier]'S-1-5-18').Translate([Security.Principal.NTAccount]).Value; sqlcmd -S .\SQLEXPRESS -E -Q "ALTER SERVER ROLE sysadmin ADD MEMBER [$sys]"</pre></li>
+</ol>
+<ul>
+  <li>Cada execução grava um ficheiro de cópia de segurança por base de dados (BACKUP DATABASE / BACKUP LOG … WITH CHECKSUM) na pasta de cópia de segurança padrão da instância, armazena os ficheiros e os elimina. Enquanto a execução dura, a pasta precisa de espaço livre para o maior base de dados.</li>
+  <li>Com cópias de segurança de log ligados, as cópias de segurança completas iniciam a cadeia de logs. Sem eles, as cópias de segurança completas são feitas como <b>COPY_ONLY</b>, para não atrapalhar outros planos de cópia de segurança ou manutenção.</li>
+  <li>Cópias de segurança de log são feitas para bases de dados no modelo de recuperação <b>full</b> ou <b>bulk-logged</b>; bases de dados no modelo simple recebem só cópias de segurança completas. Marque <i>bases de dados do sistema</i> para incluir master, model e msdb.</li>
+</ul>
+
+<h2>PostgreSQL</h2>
+<p>O agente trabalha como a conta <code>postgres</code> pelo socket local — nada a configurar para cópias de segurança. Uma cópia de segurança completa armazena o cluster inteiro (<b>pg_basebackup</b>), as funções (<code>pg_dumpall --globals-only</code>) e um <b>pg_dump</b> de cada base de dados.</p>
+<p>A <b>recuperação para um momento específico</b> precisa de arquivamento de WAL. Com cópias de segurança de log ligados, a primeira cópia de segurança completa o configura com <code>ALTER SYSTEM</code>: <code>archive_mode = on</code> e um <code>archive_command</code> que copia os segmentos WAL concluídos para <code>/var/lib/backupzit-pg/wal</code>; as cópias de segurança de log os armazenam e removem dali. O <code>archive_mode</code> passa a valer após <b>uma reinicialização</b> do PostgreSQL (<code>systemctl restart postgresql</code>) — a execução avisa. Se outra ferramenta já usa <code>archive_command</code>, o BackupZit não mexe nele e faz cópia de segurança sem recuperação para um momento específico. Se as cópias de segurança de log pararem (tarefa desativada ou eliminada), desligue o arquivamento de novo (<code>ALTER SYSTEM RESET archive_mode</code>, reinicialização) para a pasta não encher. O comando copia cada segmento com um nome temporário e o renomeia quando completo, então uma cópia de segurança de logs nunca obtém um segmento copiado pela metade; agentes 0.55 e mais recentes atualizam sozinhos o comando de versões anteriores (um reload, sem reinício). A cópia é gravada em disco antes da renomeação. Se um segmento incompleto (deixado por uma versão anterior ou por uma falha) bloquear o arquivamento, a próxima cópia de segurança de logs avisa e o remove quando nada mais escreve nele, para que o PostgreSQL arquive o segmento de novo; se o arquivamento falhar por outro motivo, a cópia de segurança de logs também avisa.</p>
+<ul>
+  <li><b>Restaurar uma base de dados</b> no estado da cópia de segurança completa: a partir do pg_dump dele no servidor em execução, com um novo nome ou substituindo a base de dados.</li>
+  <li><b>Num momento específico</b> (ou o mais recente): o agente descompacta a cópia de segurança do cluster numa instância temporária numa porta livre (só socket, sem rede, sem arquivamento), reaplica o WAL até esse momento, exporta a base de dados dela para o servidor em execução e remove a instância temporária. A máquina precisa de espaço livre para o cluster por um tempo. Os tablespaces de utilizador também são descompactados na pasta temporária, nunca nos diretórios originais, que pertencem ao servidor em execução.</li>
+  <li><b>Cluster inteiro</b>: restaurado da mesma forma como uma instância separada que continua a correr numa porta livre; a execução informa a porta e o diretório de dados (em <code>/var/lib/backupzit-pg</code>) e como ligar e pará-la.</li>
+</ul>
+
+<h2>MySQL e MariaDB</h2>
+<p>O agente liga-se como <code>root</code> pelo socket local (autenticação por socket, predefinição no Debian e Ubuntu), ou com as credenciais de <code>/root/.my.cnf</code>. Uma cópia de segurança completa armazena um <b>mysqldump</b> de cada base de dados (consistente, com rotinas, eventos e triggers) junto com a posição do log binário correspondente.</p>
+<p>A <b>recuperação para um momento específico</b> precisa do log binário. Ative-o uma vez na configuração do servidor e reinicie o servidor, por ex. <code>/etc/mysql/mariadb.conf.d/60-binlog.cnf</code>:</p>
+<pre>[mysqld]
+server_id = 1
+log_bin = /var/log/mysql/mysql-bin
+binlog_format = ROW
+expire_logs_days = 7</pre>
+<p>(crie a pasta do log, tendo a conta mysql como dona). As cópias de segurança de log então armazenam cada log binário fechado. Mantenha a expiração própria do servidor maior que o intervalo das cópias de segurança de log; uma lacuna é informada, e os restauros não conseguem atravessá-la. Com outro <code>binlog_format</code> (MIXED ou STATEMENT), as cópias de segurança completas terminam com um aviso: restauros para um ponto no tempo reexecutam instruções, o que pode dar um resultado diferente do servidor original.</p>
+<ul>
+  <li><b>Restaurar uma base de dados</b>: o dump dele é carregado numa base de dados nova (ou substitui um existente). <b>Num momento específico</b> ou <b>o mais recente</b>, as alterações dessa base de dados registadas nos logs binários após o dump são reaplicadas até esse momento — também quando a base de dados recebe um novo nome. A reaplicação não é gravada no log binário do servidor.</li>
+  <li>Utilizadores e privilégios (o banco de sistema <code>mysql</code>) não fazem parte dos dumps.</li>
+  <li id="mysql-nodata"><b>Tabelas sem dados</b>: as tabelas cujas linhas não precisam de cópia (sessões, caches, logs) podem ser indicadas na tarefa como <code>base_de_dados.tabela</code>, uma por linha; <code>*</code> representa quaisquer caracteres e <code>?</code> um só, p. ex. <code>shop.sessions</code> ou <code>*.cache_*</code> (os nomes são comparados exatamente, maiúsculas e minúsculas contam). Cada dump contém então a sua estrutura, partições e triggers, mas não as linhas, e um restauro cria-as vazias; a página da execução e o formulário de restauro indicam-nas. Um padrão que não corresponde a nenhuma tabela termina a cópia com um aviso. Não em conjunto com cópias dos logs (as suas alterações não poderiam ser reaplicadas às tabelas vazias). Deixar mais tabelas de fora aguarda um segundo utilizador quando a aprovação a quatro olhos está ativa. O agente precisa da versão 0.72.0 ou mais recente.</li>
+</ul>
+<h3 id="mysql-grants">Permissões da conta da base de dados</h3>
+<p>Como <code>root</code> (o padrão) o agente tem todas estas permissões. Com uma conta própria em <code>/root/.my.cnf</code>, conceda a ela o que a tabela lista. Um restauro cria as rotinas, triggers, views e eventos do dump com o <b>DEFINER original</b> (por ex. <code>app@localhost</code>), e o servidor só permite isso com a permissão de definir outra conta como definer; sem ela o restauro para com <i>Access denied; you need (at least one of) the SUPER, SET USER privilege(s)</i> (MariaDB) ou <i>… SET_ANY_DEFINER …</i> (MySQL), e a base de dados fica carregada pela metade: conceda a permissão e restaure de novo com <i>substituí-lo</i>.</p>
+<table>
+  <tr><th>Para</th><th>MySQL 8</th><th>MariaDB 10.5 e mais recentes</th></tr>
+  <tr><td>Cópias de segurança completas</td><td><code>SELECT</code>, <code>SHOW VIEW</code>, <code>TRIGGER</code>, <code>EVENT</code>, <code>RELOAD</code> e <code>PROCESS</code> em <code>*.*</code>; as rotinas precisam do <code>SELECT</code> global ou de <code>SHOW_ROUTINE</code> (8.0.20 e mais recentes)</td><td><code>SELECT</code>, <code>SHOW VIEW</code>, <code>TRIGGER</code>, <code>EVENT</code> e <code>RELOAD</code> em <code>*.*</code> (o <code>SELECT</code> global cobre as rotinas)</td></tr>
+  <tr><td>Log binário (a posição na cópia de segurança completa, cópias de segurança de logs)</td><td><code>REPLICATION CLIENT</code>, <code>RELOAD</code>; o agente lê ele mesmo os ficheiros do log binário do disco</td><td><code>BINLOG MONITOR</code> (o novo nome de <code>REPLICATION CLIENT</code>), <code>RELOAD</code></td></tr>
+  <tr><td>Restauro</td><td colspan="2"><code>ALL PRIVILEGES</code> no banco de destino, incluindo <code>CREATE</code> e <code>DROP</code> da própria base de dados (o agente o cria e o elimina com <i>substituí-lo</i>): conceda-as em <code>*.*</code> ou num padrão de nomes que cubra os nomes novos</td></tr>
+  <tr><td>Restauro: o DEFINER original de rotinas, triggers, views e eventos</td><td><code>SET_ANY_DEFINER</code> (8.2 e mais recentes; 8.0.22 a 8.1: <code>SET_USER_ID</code>; anteriores: <code>SUPER</code>), mais <code>ALLOW_NONEXISTENT_DEFINER</code> (8.2 e mais recentes) quando a conta do definer não existe neste servidor, mais <code>SYSTEM_USER</code> quando a conta do definer a tem (por ex. <code>root@localhost</code>)</td><td><code>SET USER</code> (10.5.2 e mais recentes; até 10.11 também faz parte de <code>SUPER</code>, a partir de 11.0 só separada; antes de 10.5.2: <code>SUPER</code>)</td></tr>
+  <tr><td>Restauro a um momento ou ao estado mais recente (repetição do log binário)</td><td><code>SESSION_VARIABLES_ADMIN</code> (a repetição não é gravada no log binário), <code>REPLICATION_APPLIER</code> (as instruções <code>BINLOG</code> dos eventos de linha)</td><td><code>BINLOG ADMIN</code> (a repetição não é gravada no log binário), <code>BINLOG REPLAY</code> (as instruções <code>BINLOG</code> dos eventos de linha)</td></tr>
+</table>
+
+<h2>Restauro</h2>
+<p>Abra uma execução de cópia de segurança completo (ou use o <a href="/restore">assistente de restauro</a> → <i>Base de dados</i>) e escolha a base de dados, a máquina onde restaurar (o mesmo servidor ou outro com o mesmo servidor de base de dados), no SQL Server a <b>Instância</b> onde restaurar (vazio: a instância padrão) ou no PostgreSQL a <b>Porta</b> do servidor (vazio: 5432), ambas preenchidas com as da tarefa, e:</p>
+<ul>
+  <li><b>Como nova base de dados</b>: o nome é preenchido como a base de dados escolhida + <code>_restored</code> (por ex. <code>zabbix_restored</code>) e acompanha quando você escolhe outra base de dados; você pode introduzir outro. O original fica intacto e você pode copiar linhas de volta. Ou <b>com o nome original</b>; marque <i>substituí-lo</i> para sobrescrever uma base de dados existente (os utilizadores dele são desligados antes, e a consola pergunta mais uma vez). O botão diz o que vai acontecer, por ex. <i>Restaurar zabbix como zabbix_restored</i>; confira-o antes de clicar. Um nome novo igual ao do original, ou com espaço no início ou no fim, é recusado.</li>
+  <li><b>Estado</b>: a da cópia de segurança completa; o estado mais recente (a cópia de segurança completa e toda cópia de segurança de log depois dele); ou um <b>momento específico</b> entre a cópia de segurança completa e a cópia de segurança de log utilizável mais recente, como a tabela mostra. Introduza o horário como a consola mostra, no fuso horário do servidor da consola (veja <a href="/docs/install#setup-menu">Fuso horário</a>); o agente o converte para o fuso horário do servidor de base de dados.</li>
+</ul>
+
+<h2>Linha de comando</h2>
+<pre>backupzit-agent sql list    [--instance SQLEXPRESS]
+backupzit-agent sql backup  --repo ... [--instance I] [--db a,b] [--system] [--log] [--copy-only]
+backupzit-agent sql restore --repo ... [--instance I] --db NAME [--as NEW] [--replace] [--at "2026-10-04 14:59:00"] SNAPSHOT|latest
+backupzit-agent pg list     [--port 5432]
+backupzit-agent pg backup   --repo ... [--port P] [--db a,b] [--pitr | --wal]
+backupzit-agent pg restore  --repo ... --db NAME|"(cluster)" [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest
+backupzit-agent mysql list
+backupzit-agent mysql backup  --repo ... [--db a,b] [--binlog]
+backupzit-agent mysql restore --repo ... --db NAME [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</pre>
+
+<h2>Não incluído</h2>
+<ul>
+  <li>Cópias de segurança diferenciais do SQL Server e grupos de disponibilidade Always On; servidores de base de dados remotos — o agente faz cópia de segurança de servidores na própria máquina.</li>
+  <li>Restaurar tabelas avulsas: restaure a base de dados com um novo nome e copie as linhas.</li>
+</ul>
+{{template "docpager" .}}
+</article></div>{{end}}

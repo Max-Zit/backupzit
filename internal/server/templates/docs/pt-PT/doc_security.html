@@ -1,0 +1,102 @@
+{{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
+<h1>Segurança e boas práticas</h1>
+<p class="lead">Como o BackupZit protege os seus dados e a consola, e o que você deve fazer do seu lado.</p>
+
+<h2>Proteções embutidas</h2>
+<ul>
+  <li><b>Encriptação na origem</b> — AES-256-GCM no agente; o armazenamento só vê dados encriptados. As chaves são derivadas com Argon2id. Um repositório num destino encriptado que diz não ser encriptado (a sua configuração foi substituída no armazenamento) é recusado, então nada é gravado nele sem encriptação.</li>
+  <li><b>Ligações fixadas</b> — os agentes fixam o certificado da consola; chaves de host SFTP e certificados de repositórios protegidos também são fixados. Nenhuma autoridade certificadora pode ser usada para se passar por eles.</li>
+  <li><b>Certificado confiável para navegadores</b> — opcionalmente um certificado enviado ou do Let's Encrypt (TLS 1.2+) num endereço separado, renovado automaticamente; veja <a href="/docs/install">Instalar o servidor</a>.</li>
+  <li><b>Segredos em repouso</b> — palavras-passe e chaves de armazenamento, chaves de recuperação, palavras-passe SMTP/LDAP e segredos de dois fatores são encriptados na base de dados com uma chave mantida fora dele (<code>secrets.key</code>).</li>
+  <li><b>Segredos dos agentes</b> — cada agente tem seu próprio segredo, armazenado só como hash na consola e, no agente, num ficheiro que só administradores podem ler.</li>
+  <li><b>A consola controla os agentes</b> — quem controla a consola (uma conta de administrador ou o próprio servidor da consola) pode executar em cada agente cópias de segurança, restauros que sobrescrevem ficheiros e os comandos das tarefas como root ou SYSTEM. Proteja-o de acordo: login em dois fatores, aprovação de quatro olhos e acesso web apenas da rede dos administradores.</li>
+  <li><b>Máquinas num mesmo destino de armazenamento</b> — agentes que fazem cópia de segurança no mesmo destino usam as credenciais e a chave de recuperação dele: root ou SYSTEM num deles pode ler ali as cópias de segurança das outras máquinas e, sem armazenamento imutável, apagá-los. Use armazenamento imutável (<a href="/docs/storage">repositório reforçado</a>, S3 Object Lock) e, para máquinas que não devem confiar umas nas outras, destinos separados com conta e chave próprias.</li>
+  <li><b>Consola web</b> — cookies de sessão HttpOnly e SameSite=Strict; proteção contra pedidos entre sites e clickjacking; Content-Security-Policy rígida; palavras-passe com hash bcrypt; páginas sensíveis nunca ficam em cache.</li>
+  <li><b>Confirmação de alterações sensíveis</b> — guardar ou testar as definições de LDAP, guardar as definições de login único e dar mais direitos a um utilizador (uma função mais alta, ativar a conta) pedem a sua palavra-passe atual ou o código de dois fatores, para que uma sessão roubada não possa direcionar o login para um servidor próprio. Um segredo guardado de LDAP, SMTP ou login único só é reutilizado para o mesmo servidor e a mesma conta: alterar apenas o endereço pede o segredo de novo. Adicionar ou alterar os comandos antes e depois de uma cópia de segurança, ou as verificações de um teste de inicialização (são executados como root / SYSTEM nos agentes), também pede a sua palavra-passe ou código de dois fatores. Guardar as definições de login (duração da sessão, login em dois fatores obrigatório), a proteção contra força bruta, o acesso à consola web e a exportação do log de auditoria também os pede.</li>
+  <li><b>Proteção contra força bruta</b> — endereços que falham no login vezes demais são bloqueados: palavras-passe, códigos de dois fatores e tokens de API. Os bloqueios sobrevivem a reinicializações, reincidentes ficam bloqueados por mais tempo e os administradores recebem um e-mail. Veja abaixo.</li>
+  <li><b>Contas</b> — funções com privilégio mínimo, autenticação de dois fatores opcional (TOTP), login LDAP via LDAPS ou StartTLS e login único (OpenID Connect, SAML); tokens de API com função própria, mais baixa, e validade.</li>
+  <li><b>Aprovação a quatro olhos</b> (opcional) — eliminar ou desativar tarefas e tarefas para vários agentes, edições que fazem uma tarefa proteger menos (uma retenção mais curta, um agendamento que corre menos, menos origens, mais exclusões, discos ou agentes deixados de fora), retomar a retenção após uma cópia de segurança suspeita, eliminar agentes, hosts ESXi, destinos de armazenamento e utilizadores, excluir os pontos de restauro de uma VM, reparos que removem cópias de segurança, remover da consola as cópias de segurança ausentes do armazenamento imutável, desligar a aprovação e tudo o que poderia dar a um administrador um segundo aprovador (novos aprovadores, mais direitos, redefinição de palavra-passe e dois fatores, mudanças em LDAP e SSO) exigem a aprovação de um segundo utilizador. Veja <a href="/docs/users">Utilizadores, funções e LDAP</a>.</li>
+  <li><b>Trilha de auditoria</b> — logins, logins com falha, alterações de utilizadores e funções, tarefas, destinos de armazenamento, restauros, chaves de recuperação exibidas, alterações de configuração e ações de API são registados no <a href="/audit">log de auditoria</a>; as entradas são encadeadas para que alterações e eliminações na base de dados sejam detetadas, e podem ser copiadas para um servidor syslog ou SIEM (<a href="/docs/users#audit-integrity">Proteção contra alterações</a>); eliminações num repositório protegido são registadas naquele servidor.</li>
+  <li><b>Atualizações da consola</b> — as versões são assinadas com a chave de release do BackupZit (Ed25519). A consola e o serviço root que as instala verificam a assinatura, a base de dados é copiada antes e uma atualização com falha é revertida.</li>
+  <li><b>Atualizações dos agentes</b> — os agentes transferem novas versões apenas da sua consola pela ligação fixada e instalam uma somente se ela estiver na lista de instaladores de agentes assinada com a chave de publicação (verificada com a chave embutida no agente) e for mais nova que o agente; agentes anteriores à 0.56 verificam apenas a soma SHA-256 que a consola informa.</li>
+  <li><b>Canal de estado local</b> — a aplicação da bandeja fala com o serviço do agente por um named pipe local (Windows) ou um socket só para root (Linux). Utilizadores ligados à máquina podem ler o estado e iniciar as tarefas de cópia de segurança da própria máquina; nada mais (tarefas, agendamentos, armazenamento e restauros só são geridos na consola).</li>
+  <li><b>Cópias de segurança de hipervisores</b> — o agente num host Proxmox ou Hyper-V usa as ferramentas do próprio host; nenhuma palavra-passe de hipervisor é armazenada para eles. Para o VMware ESXi a consola armazena a palavra-passe do host encriptada, fixa o certificado HTTPS e a chave de host SSH dele, e só entrega a ligação ao agente proxy da ligação e aos agentes proxy adicionais dela (vCenter) para as execuções deles.</li>
+  <li><b>Integridade das cópias de segurança</b> — cada bloco é verificado pelo hash SHA-256 no restauro; testes de restauro automáticos e a deteção de ransomware vigiam as cópias de segurança continuamente.</li>
+</ul>
+
+<h2>Proteção contra força bruta</h2>
+<p>Configure em <a href="/settings/security">Definições → Login e segurança</a>. Os padrões são seguros para a maioria das instalações:</p>
+<table>
+  <tr><th>Configuração</th><th>Padrão</th><th>Significado</th></tr>
+  <tr><td>Tentativas falhas por endereço</td><td>5</td><td>Logins com falha de um endereço IP dentro do período de contagem bloqueiam esse endereço. Contam palavras-passe erradas, códigos de dois fatores errados e tokens de API inválidos. As verificações de palavras-passe e códigos de um endereço, e para um nome de utilizador, acontecem uma após a outra, então pedidos em paralelo não ganham tentativas extras; logins de muitos utilizadores atrás de um mesmo endereço apenas esperam um instante.</td></tr>
+  <tr><td>Período de contagem</td><td>15 minutos</td><td>Falhas mais antigas são esquecidas.</td></tr>
+  <tr><td>Bloquear por</td><td>30 minutos</td><td>Um endereço bloqueado não consegue entrar, nem com a palavra-passe certa. A página de login responde "Muitas tentativas de login com falha" e a API responde HTTP 429.</td></tr>
+  <tr><td>Bloquear reincidentes por mais tempo</td><td>ligado</td><td>Cada novo bloqueio de um endereço no mesmo dia dura o dobro: 30 minutos, 1 hora, 2 horas, … até 7 dias.</td></tr>
+  <tr><td>Tentativas falhas por nome de utilizador</td><td>20</td><td>Falhas para um nome de utilizador, de quaisquer endereços, pausam o login desse nome até passar o período de contagem. Isso barra tentativas espalhadas por muitos endereços. As contas nunca são bloqueadas permanentemente, então um atacante não consegue trancar o administrador do lado de fora.</td></tr>
+  <tr><td>Nunca bloquear estas redes</td><td>nenhuma</td><td>Redes opcionais, por ex. a sub-rede dos administradores, que nunca são bloqueadas. O limite por nome de utilizador continua a valer para elas.</td></tr>
+  <tr><td>Proxies reversos</td><td>nenhum</td><td>Se a consola corre atrás de nginx, Traefik ou outro proxy, informe o endereço dele: o endereço do cliente passa a ser lido de <code>X-Forwarded-For</code> (senão todos os clientes pareceriam ser o proxy) e, quando o proxy envia <code>X-Forwarded-Proto: https</code>, os cookies de login são marcados como Secure. Os dois cabeçalhos são ignorados vindos de qualquer outro endereço, então não podem ser falsificados. Se pedidos do próprio servidor da consola trazem <code>X-Forwarded-For</code> enquanto esta lista está vazia (um proxy na mesma máquina), esta página mostra um aviso e o log da consola regista isso.</td></tr>
+  <tr><td>E-mail quando um endereço é bloqueado</td><td>ligado</td><td>Enviado aos destinatários das <a href="/settings/email">definições de e-mail</a>.</td></tr>
+</table>
+<p>A mesma página lista os endereços bloqueados, com o motivo e a duração de cada bloqueio, e permite remover um bloqueio. Bloqueios e desbloqueios ficam registados no <a href="/audit">log de auditoria</a>.</p>
+<p>Se você se trancou do lado de fora, entre por outro endereço ou execute isto no servidor com as mesmas opções de base de dados do serviço:</p>
+<pre>backupzit-server --unblock-ip all</pre>
+<p>Para remover um único bloqueio, informe o endereço em vez de <code>all</code>.</p>
+
+<h2 id="web-access">Acesso à consola web (endereço público)</h2>
+<p>Os agentes ligam-se à consola na porta 8443. Para oferecer a consola num endereço público — para agentes em outros locais ou clientes — deixando só os seus administradores abrirem a consola web, use <b>Definições → Login e segurança → Acesso à consola web</b>:</p>
+<table>
+  <tr><th>Configuração</th><th>Efeito</th></tr>
+  <tr><td>Endereços permitidos</td><td>Endereços IP ou redes (por ex. <code>203.0.113.10</code>, <code>10.0.0.0/24</code>). A consola web, a REST API e todas as páginas só respondem a esses endereços; os demais recebem "not found", como se não houvesse consola. Os agentes sempre alcançam a API deles (registo, consultas, resultados, downloads, instalação remota). Vazio: todos. A consola recusa uma lista que não contenha o seu próprio endereço.</td></tr>
+  <tr><td>Porta 8443 só para agentes</td><td>A consola web fica então só na porta web com o certificado confiável (<a href="/docs/install">Definições → Certificado</a>, normalmente 443), de modo que um firewall pode abrir a 8443 para todos e a 443 só para os seus endereços. Disponível quando a porta web estiver ativa; altere-a pela porta web, não pela 8443.</td></tr>
+  <tr id="hsts"><td>Os navegadores usam apenas HTTPS para o endereço web (HSTS)</td><td>Ativado por predefinição. A porta web com um certificado confiável diz aos navegadores para abrir o seu endereço apenas por HTTPS durante um dia (<code>Strict-Transport-Security: max-age=86400</code>, sem <code>includeSubDomains</code> nem <code>preload</code>); a porta 8443, um certificado autoassinado e o sistema de teste do Let's Encrypt nunca o enviam. Os navegadores o aplicam ao nome em todas as portas: nesse dia, um navegador que abriu o endereço web também recusa o certificado própria da consola na porta 8443 com o mesmo nome, então abra a 8443 no navegador pelo endereço IP (os agentes não são afetados). Desativado, a porta web envia <code>max-age=0</code> e os navegadores o esquecem.</td></tr>
+</table>
+<p>Um firewall típico para uma consola público: 8443 aberta para todos (agentes), 443 só a partir dos seus endereços, 80 aberta para todos só se você usar a verificação HTTP do Let's Encrypt (o Let's Encrypt a faz a partir dos próprios servidores; a porta só responde à verificação e redireciona para HTTPS), caso contrário fechada, usando a verificação por DNS; SSH só a partir dos seus endereços ou desligado; todo o resto fechado.</p>
+<h3 id="agent-port-internet">Recomendação: só a porta 8443 aberta para a internet</h3>
+<p>Se agentes fora da sua rede precisam de alcançar a consola, abrir só a porta 8443 para a internet é seguro quando você configura assim (testamos com um atacante que alcança só essa porta):</p>
+<ol>
+  <li>Configure a porta web com um certificado confiável (<a href="/docs/install">Definições → Certificado</a>) e ative <b>Porta 8443 só para agentes</b>. A porta 8443 então não mostra nada da consola: todas as páginas, o login, a API REST (mesmo com um token válido) e os downloads dos instaladores do agente respondem "não encontrado", então não há onde adivinhar palavras-passe. Os agentes continuam a registar-se, fazendo cópia de segurança e restaurando por ela.</li>
+  <li>Não abra a porta web para a internet, ou limite-a com <b>Endereços permitidos</b> aos endereços dos seus administradores ou a uma VPN.</li>
+  <li>Os códigos de registo são a única entrada pela 8443: entregue-os só a quem instala agentes e, quando as máquinas estiverem registadas, clique em <b>Revogar todos os códigos de registo</b> na página <a href="/agents">Agentes</a> (agentes registados continuam a funcionar; os códigos também expiram após 7 dias).</li>
+  <li>Exija login em duas etapas para administradores.</li>
+</ol>
+<p>Nesse modo os instaladores do agente são transferidos da página <a href="/agents">Agentes</a> na porta web, não pela 8443; a instalação a partir da consola (Instalar numa máquina a partir daqui) continua a funcionar. Se um proxy reverso corre na mesma máquina da consola, informe-o em <b>Proxies reversos</b>; caso contrário, cada pedido parece vir do próprio servidor e os endereços permitidos não se aplicam.</p>
+<p>O appliance não responde o pedidos ICMP timestamp, que revelariam o relógio dele a qualquer um na rede (um achado de scanners de rede); ele usa para isso a própria pequena tabela nftables e não mexe nas outras regras de firewall.</p>
+<p>Ficou trancado do lado de fora? No próprio servidor (<code>localhost</code>) a consola sempre responde. No appliance, o item 5 do menu de configuração no ecrã dele remove bloqueios de login e essas restrições.</p>
+
+<h2>Recomendações</h2>
+<h3>Consola</h3>
+<ul>
+  <li>Mantenha a consola numa rede interna sempre que possível. Se agentes de outros locais precisarem alcançá-lo, publique só a porta 8443 e limite a consola web como descrito em <a href="#web-access">Acesso à consola web</a>; use VPN para a administração.</li>
+  <li>Use uma palavra-passe de administrador longa e única e troque a inicial.</li>
+  <li>Exija <b>autenticação de dois fatores</b> para administradores (<a href="/settings/security">Definições → Login e segurança</a>).</li>
+  <li>Mostrar uma chave ou folha de recuperação, a chave da cópia de segurança da consola e criar códigos de registo ou de recuperação pedem primeiro sua palavra-passe ou código de dois fatores, então uma sessão deixada aberta não basta. Instalar um agente pela consola (Instalar numa máquina a partir daqui) também pede. Transferir ficheiros de uma cópia de segurança de imagem de disco ou de VM, de uma cópia de segurança de sistema Linux ou dos contentores de uma cópia de segurança de VMs também pede essa confirmação (utilizadores de login único: um login de menos de 10 minutos atrás); depois disso, outros downloads na mesma sessão não precisam de nova confirmação por 5 minutos. Downloads de cópias de segurança de ficheiros não pedem, para que os operadores de restauro transfiram ficheiros avulsos sem ela. As cópias de segurança do Microsoft 365 e as cópias de segurança de ficheiros de unidades inteiras (como C:\) também são cópias de segurança de ficheiros: os seus ficheiros são transferidos sem confirmação, então dê o direito de restaurar apenas a quem pode lê-los. Ativar ou desativar o login em duas etapas encerra a janela de 5 minutos em todas as suas sessões.</li>
+  <li>Alterar a sua própria palavra-passe elimina os seus tokens de API; desativar o seu próprio login de dois fatores encerra as suas outras sessões; quando um administrador redefine o login de dois fatores de alguém, esse utilizador é desligado em todos os lugares e os seus tokens de API são eliminados.</li>
+  <li>Dê a cada pessoa a sua própria conta com a função mais baixa que funcione; use tokens de API com a função Visualizador para monitorização.</li>
+  <li>Faça cópia de segurança do <code>secrets.key</code> separado da base de dados (<a href="/docs/install">Instalar o servidor</a>).</li>
+  <li>Escolha em <a href="/settings/security">Definições → Login e segurança</a> uma duração de sessão adequada (mais curta é mais segura). Quando uma sessão termina (por inatividade ou pela duração da sessão), uma página aberta da consola passa sozinha para a página de login e não deixa nada no ecrã; depois de entrar de novo (também com dois fatores ou login único) você volta à mesma página. A atividade em outra aba do mesmo navegador mantém abertas a sessão e as outras abas.</li>
+  <li>Mantenha o servidor atualizado, incluindo o PostgreSQL: em <b>Definições → Atualizações → Sistema operativo</b> em toda consola instalada a partir do pacote (o appliance, o script de instalação, o pacote deb ou rpm; no appliance as atualizações de segurança são instaladas automaticamente), ou com <code>apt upgrade</code> / <code>dnf upgrade</code>; no Docker, atualize o host.</li>
+</ul>
+<h3>Armazenamento</h3>
+<ul>
+  <li>Dê a cada destino de armazenamento a sua própria conta, com acesso só à pasta ou bucket de cópia de segurança.</li>
+  <li>Não coloque o armazenamento de cópia de segurança no domínio Windows; use credenciais que não sejam usadas em nenhum outro lugar.</li>
+  <li>Mantenha pelo menos uma cópia imutável (S3 Object Lock ou repositório protegido) e uma cópia externa.</li>
+</ul>
+<h3>Chaves</h3>
+<ul>
+  <li>Guarde as folhas de recuperação offline. Sem elas, cópias de segurança encriptadas não podem ser restauradas se a consola for perdida.</li>
+  <li>Teste uma vez um restauro pela linha de comando só com a folha de recuperação, para saber que o procedimento funciona.</li>
+  <li>Trate uma pen USB com <code>recovery.json</code> como uma chave: até o código de recuperação expirar (30 dias), ele permite que uma máquina entre na consola como agente de recuperação. Crie um novo código quando precisar, em vez de guardar pens USB antigas.</li>
+  <li>As ISOs de recuperação dão uma linha de comando de root / administrador a quem der boot nelas — como qualquer suporte de boot. Proteja os servidores com palavra-passe de firmware (BIOS/UEFI) e definições de boot seguro.</li>
+</ul>
+
+<h3>Agentes e hipervisores</h3>
+<ul>
+  <li>A consola pode instalar software nos agentes (atualizações de agentes) e restaurar dados neles. Proteja as contas de administrador de acordo: autenticação de dois fatores, poucos administradores.</li>
+  <li>Ficheiros de discos de VM são analisados pela consola e pelos agentes quando você navega neles; dados de sistema de ficheiros danificados ou hostis geram um erro, não uma falha.</li>
+</ul>
+
+<h2>Relatar um problema de segurança</h2>
+<p>Relate vulnerabilidades em particular, em vez de abrir uma issue pública: em <a href="https://github.com/Max-Zit/backupzit/security">github.com/Max-Zit/backupzit</a>, abra a aba <b>Security</b> e escolha <b>Report a vulnerability</b>.</p>
+{{template "docpager" .}}
+</article></div>{{end}}

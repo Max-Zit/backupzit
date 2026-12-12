@@ -1,0 +1,79 @@
+{{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
+<h1>REST API</h1>
+<p class="lead">Integre o BackupZit a plataformas RMM, monitorização (PRTG, Zabbix, Nagios, Uptime Kuma…) e os seus próprios scripts.</p>
+
+<h2>Tokens</h2>
+<p>Crie um token em <a href="/account#tokens">Minha conta → Tokens de API</a>. Dê a ele a função mais baixa que seja suficiente — <b>Visualizador</b> para monitorização, <b>Operador de restauro</b> para também iniciar cópias de segurança e testes de restauro. O token é mostrado uma única vez; envie-o em cada pedido:</p>
+<pre>Authorization: Bearer bzt_...</pre>
+<p>Tokens podem expirar, ser revogados pelo dono ou por um administrador (<a href="/users">Utilizadores</a>) e param de funcionar quando o dono é desativado. Ações feitas com um token aparecem no log de auditoria com o nome do token. Uma nova palavra-passe definida por um administrador também revoga os tokens do proprietário. Criar um token pede a sua palavra-passe ou o seu código de dois fatores (utilizadores de login único: um login de menos de 10 minutos atrás), como criar um utilizador. Tokens de utilizadores LDAP e de login único devem expirar em até 365 dias; as contas de login único não são verificadas no provedor de identidade quando um token é usado. Desde a 0.62 o token de um utilizador LDAP também é verificado no diretório quando é usado (no máximo a cada 15 minutos): uma conta removida lá, ou fora de qualquer grupo do BackupZit, interrompe o token, e uma função menor lá o reduz; enquanto o diretório não puder ser alcançado, a última resposta vale por um dia.</p>
+
+<h2>Endpoints</h2>
+<p>Todas as respostas são JSON. URL base: <code>https://&lt;console&gt;:8443</code>. Com <i>Porta 8443 só para agentes</i> (veja <a href="/docs/security#web-access">Acesso à consola web</a>), a API, incluindo <code>/api/v1/metrics</code> e <code>openapi.json</code>, responde só na porta web (normalmente 443); com <i>Endereços permitidos</i>, só a esses endereços, então adicione também o servidor de monitorização ali.</p>
+<table>
+  <tr><th>Método e caminho</th><th>Função</th><th>Retorna</th></tr>
+  <tr><td><code>GET /api/v1/status</code></td><td>Visualizador</td><td>Estado geral: agentes online, falhas e avisos em 24 h, execuções ativas, cópias de segurança suspeitas não revisados, <code>"ok": true|false</code></td></tr>
+  <tr><td><code>GET /api/v1/agents</code></td><td>Visualizador</td><td>Agentes com sistema operativo, versão, estado online e último contacto</td></tr>
+  <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Visualizador</td><td>Tarefas com agendamento, próxima execução e último resultado</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Operador de restauro</td><td>Inicia a tarefa agora: <code>{"run_id": 123}</code> (202), ou 409 se já houver uma execução ativa</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Operador de restauro</td><td>Inicia um teste de restauro da cópia de segurança mais recente da tarefa</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Operador de restauro</td><td>Inicia uma verificação de dados do armazenamento com as cópias de segurança da tarefa: todos os dados guardados são lidos e verificados. <code>{"run_id": 123}</code> (202), ou 409 se a tarefa ainda não tiver cópia de segurança ou se uma verificação desse armazenamento já estiver na fila ou em curso</td></tr>
+  <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>Visualizador</td><td>Execuções recentes, da mais nova: até <code>limit</code> execuções (padrão 100, no máximo 1000) da tarefa ou do agente; com <code>status</code>, só as que têm esse estado, então <code>status=failed&amp;limit=20</code> retorna as 20 execuções com falha mais recentes. Um estado desconhecido ou um limite abaixo de 1 é recusado com 400</td></tr>
+  <tr><td><code>GET /api/v1/runs/{id}</code></td><td>Visualizador</td><td>Uma execução com mensagem, erros e estatísticas</td></tr>
+  <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>Visualizador</td><td>O <a href="/docs/monitoring">relatório</a> de um período: totais, taxa de sucesso e detalhes por tarefa</td></tr>
+  <tr><td><code>GET /api/v1/targets</code></td><td>Visualizador</td><td>Destinos de armazenamento (sem credenciais); <code>agents_only</code> marca o armazenamento acessível somente pelos agentes, <code>uploads</code> é o número de envios simultâneos</td></tr>
+  <tr><td><code>GET /api/v1/agents/{id}</code></td><td>Visualizador</td><td>Um agente</td></tr>
+  <tr><td><code>POST /api/v1/agents/{id}/log</code></td><td>Operador de cópia de segurança</td><td>Pede o log ao agente: <code>{"run_id": 124}</code>; leia-o com o próximo endpoint quando o agente o tiver enviado (agentes 0.38.0 ou mais novos)</td></tr>
+  <tr><td><code>GET /api/v1/runs/{id}/log</code></td><td>Operador de cópia de segurança</td><td>O log enviado pelo agente: <code>{"log": "..."}</code>, ou 404 até que chegue</td></tr>
+  <tr><td><code>POST /api/v1/runs/{id}/cancel</code></td><td>Operador de restauro</td><td>Cancela uma execução na fila ou para uma em curso: <code>{"state": "cancelled"}</code> ou <code>"stopping"</code>; 409 se já terminou</td></tr>
+  <tr><td><code>POST /api/v1/jobs/{id}/enable</code>, <code>/disable</code></td><td>Operador de cópia de segurança</td><td>Liga ou desliga o agendamento da tarefa; com a aprovação de quatro olhos, desativar só é possível na consola (409)</td></tr>
+  <tr><td><code>GET /api/v1/storage</code></td><td>Visualizador</td><td>Espaço usado por destino de armazenamento, capacidade e espaço livre quando conhecidos, crescimento por dia e dias até encher</td></tr>
+  <tr><td><code>GET /api/v1/metrics</code></td><td>Visualizador</td><td>Métricas no formato de texto do Prometheus (veja abaixo)</td></tr>
+  <tr><td><code>POST /api/v1/runs/{id}/restore</code></td><td>Operador de restauro</td><td>Restaura ficheiros de uma cópia de segurança com um agente: corpo <code>{"target": "D:/Restore"}</code> ou <code>{"original": true}</code>, opcionalmente <code>"paths"</code>, <code>"agent_id"</code> e <code>"verify": true</code>; retorna <code>{"run_id": 125}</code>. Aceita cópias de segurança de tarefas de ficheiros, partilhas NAS, Microsoft 365 e sistema Linux, cópias de cópias de segurança de ficheiros, NAS e Microsoft 365, e os ficheiros de contentores do Proxmox; Microsoft 365 e ficheiros de contentores só numa pasta. Imagens de disco, VMs e bases de dados são restauradas na consola (409)</td></tr>
+  <tr><td><code>GET /api/v1/openapi.json</code></td><td>sem token</td><td>A especificação OpenAPI 3 desta API, para ferramentas e geradores de clientes (também no repositório: <code>internal/server/openapi.json</code>)</td></tr>
+</table>
+<p>Períodos: <code>today</code>, <code>yesterday</code>, <code>last7</code>, <code>last30</code>, <code>last90</code>, <code>thisweek</code>, <code>lastweek</code>, <code>thismonth</code>, <code>lastmonth</code>, ou <code>custom</code> com <code>from=2026-09-01&amp;to=2026-09-30</code>. Sem período, o relatório abrange o dia de ontem.</p>
+<p>Erros retornam <code>{"error": "..."}</code> com 400 (pedido inválido), 401 (token ausente, inválido ou expirado), 403 (função insuficiente), 404 (não encontrado), 409 (não é possível agora: a tarefa já está em execução, o agente é antigo demais para o pedido ou a aprovação de quatro olhos está ativada), 429 (muitas tentativas de token com falha a partir do endereço; aguarde o fim do bloqueio) ou 500 (erro interno; veja o log da consola).</p>
+
+<h2>Exemplos</h2>
+<h3>curl</h3>
+<pre>curl -sk -H "Authorization: Bearer $BZ_TOKEN" https://backup.example.local:8443/api/v1/status
+curl -sk -X POST -H "Authorization: Bearer $BZ_TOKEN" https://backup.example.local:8443/api/v1/jobs/7/run</pre>
+<h3>PowerShell</h3>
+<pre>$h = @{ Authorization = "Bearer $env:BZ_TOKEN" }
+$s = Invoke-RestMethod -Uri https://backup.example.local:8443/api/v1/status -Headers $h -SkipCertificateCheck
+if (-not $s.ok) { Write-Warning "BackupZit needs attention: $($s.failed_24h) failed backups" }</pre>
+<p>Use <code>-k</code> / <code>-SkipCertificateCheck</code> somente com o certificado autoassinado da consola numa rede confiável, ou instale o certificado da consola no host de monitorização.</p>
+<h3>Verificação de monitorização</h3>
+<p>Consulte <code>/api/v1/status</code> a cada poucos minutos e alerte quando <code>ok</code> for false. Para verificar cada tarefa use <code>/api/v1/jobs</code> e alerte quando <code>last_status</code> for <code>failed</code> ou <code>last_finished</code> for mais antigo que o esperado.</p>
+<p><code>ok</code> é false quando uma execução de qualquer tipo (também um teste de restauro, uma verificação de dados ou um teste de ligação) falhou nas últimas 24 horas, uma cópia suspeita aguarda revisão ou um agente é considerado em falta. <code>agents_missing</code> conta os agentes sem contacto há mais tempo do que o seu próprio limite (15 minutos por predefinição; horas, dias ou nunca para computadores que não estão sempre ligados, veja <a href="/docs/agents#missing">Agentes</a>); <code>agents_online</code> conta os agentes vistos nos últimos 3 minutos. Cada agente devolve <code>missing</code> e <code>missing_after_minutes</code> (0: nunca). Nas métricas, a etiqueta <code>always_on="false"</code> marca os agentes com esse limite e os agentes de recuperação, pelo que <code>backupzit_agent_online{always_on="true"} == 0</code> só alerta para os outros. A etiqueta chegou com a 0.64; após a atualização, estas duas métricas continuam como novas séries temporais.</p>
+<p>Tarefas com RPO também retornam <code>rpo_hours</code>, <code>rpo_met</code> e <code>last_good_backup</code>; os agentes retornam <code>max_runs</code> (tarefas ao mesmo tempo). A métrica <code>backupzit_job_rpo_met</code> é 1 para uma tarefa dentro do RPO e 0 para uma que não o cumpriu.</p>
+<p><code>retention_paused</code> é <code>true</code> enquanto a retenção da tarefa está em pausa após uma cópia suspeita (veja <a href="/docs/ransomware">Proteção contra ransomware</a>); numa tarefa de cópia da cópia de segurança, também enquanto a da sua tarefa de origem está. As cópias que terminam entretanto sem remover nada acabam a mensagem com <i>Retention paused after a suspicious cópia de segurança</i>.</p>
+<p id="progress">As execuções em curso também devolvem <code>progress</code> assim que o agente o comunica (0.72), com os mesmos valores da página da execução: <code>stage</code> (<code>scanning</code>, <code>reading</code>, <code>finishing</code>, <code>restoring</code>, <code>comparing</code>, <code>copying</code>, <code>checking</code> ou <code>running</code>), <code>done</code> e <code>total</code> em <code>unit</code> (<code>bytes</code>, ou <code>packs</code> numa verificação ou reparação de dados), <code>percent</code>, <code>count</code> com <code>count_unit</code> (<code>files</code>, ou <code>items</code> no Microsoft 365), <code>speed_per_s</code> (unidades por segundo nos últimos minutos) e <code>seconds_left</code>. Nas cópias de segurança de ficheiros, cujo tamanho não é conhecido de antemão, <code>percent</code> e <code>seconds_left</code> são estimativas baseadas na cópia de segurança anterior (<code>"estimated": true</code>). <code>reported_at</code> é a última comunicação do agente; o que ainda não se sabe é omitido.</p>
+<h3>Prometheus e Grafana</h3>
+<p><code>/api/v1/metrics</code> retorna o estado no formato de texto do Prometheus: agentes online, execuções ativas, falhas e avisos das últimas 24 horas, cópias de segurança suspeitas e, por agente, tarefa e destino, <code>backupzit_agent_online</code>, <code>backupzit_job_last_status</code> (0 sucesso, 1 aviso, 2 falha), <code>backupzit_job_last_success_timestamp_seconds</code>, <code>backupzit_storage_used_bytes</code> e <code>backupzit_storage_free_bytes</code>. Um job de coleta com um token de Visualizador (com <i>Porta 8443 só para agentes</i>, use em vez disso o endereço da porta web):</p>
+<pre>- job_name: backupzit
+  scheme: https
+  metrics_path: /api/v1/metrics
+  authorization:
+    credentials: bzt_...
+  static_configs:
+    - targets: ['backup.example.local:8443']</pre>
+<table id="metrics">
+  <tr><th>Métrica</th><th>Rótulos</th><th>Significado</th></tr>
+  <tr><td><code>backupzit_info</code></td><td><code>version</code></td><td>sempre 1; a versão da consola</td></tr>
+  <tr><td><code>backupzit_agents</code></td><td><code>state</code> (online, offline)</td><td>número de agentes</td></tr>
+  <tr><td><code>backupzit_runs_active</code></td><td></td><td>execuções na fila ou em curso</td></tr>
+  <tr><td><code>backupzit_runs_24h</code></td><td><code>status</code> (failed, warning, all)</td><td>execuções das últimas 24 horas</td></tr>
+  <tr><td><code>backupzit_suspicious_backups</code></td><td></td><td>cópias de segurança suspeitas ainda não revisados</td></tr>
+  <tr><td><code>backupzit_agent_online</code></td><td><code>agent_id</code>, <code>agent</code>, <code>version</code>, <code>always_on</code></td><td>1 se o agente consultou a consola recentemente</td></tr>
+  <tr><td><code>backupzit_agent_last_seen_timestamp_seconds</code></td><td><code>agent_id</code>, <code>agent</code>, <code>always_on</code></td><td>quando o agente consultou a consola pela última vez</td></tr>
+  <tr><td><code>backupzit_job_enabled</code></td><td><code>job_id</code>, <code>job</code>, <code>kind</code>, <code>agent</code></td><td>1 se a tarefa corre no seu agendamento</td></tr>
+  <tr><td><code>backupzit_job_last_status</code></td><td>como acima</td><td>última execução concluída: 0 sucesso, 1 aviso, 2 falha</td></tr>
+  <tr><td><code>backupzit_job_last_success_timestamp_seconds</code></td><td>como acima</td><td>última cópia de segurança com sucesso ou com avisos</td></tr>
+  <tr><td><code>backupzit_job_rpo_met</code></td><td>como acima, <code>rpo_hours</code></td><td>1 dentro do RPO, 0 não cumprido (tarefas com RPO)</td></tr>
+  <tr><td><code>backupzit_storage_used_bytes</code></td><td><code>target_id</code>, <code>target</code></td><td>espaço ocupado pelos repositórios</td></tr>
+  <tr><td><code>backupzit_storage_free_bytes</code></td><td><code>target_id</code>, <code>target</code></td><td>espaço livre, quando o armazenamento o informa</td></tr>
+</table>
+<p>Alerte, por exemplo, quando <code>time() - backupzit_job_last_success_timestamp_seconds &gt; 2*86400</code> (dois dias sem uma cópia de segurança boa). O rótulo <code>agent</code> é o nome do host que o computador informa em <code>backupzit_agent_online</code> e <code>backupzit_agent_last_seen_timestamp_seconds</code>; nas métricas das tarefas é o <i>Nome mostrado na consola</i> do agente, se houver, e senão o nome do host.</p>
+{{template "docpager" .}}
+</article></div>{{end}}
