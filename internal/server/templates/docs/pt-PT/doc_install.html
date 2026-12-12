@@ -223,7 +223,7 @@ backupzit-server --restore-console --repo 'sftp://backup@nas:22/backups/backupzi
 systemctl start backupzit-server</pre></li>
   <li>Dê ao novo servidor o endereço IP ou o nome DNS do antigo. Os agentes confiam no certificado restaurado e voltam a ligar-se sozinhos.</li>
 </ol>
-<p>O restauro substitui a base de dados da nova consola pela da cópia de segurança e atualiza-o para a versão instalada. <code>--snapshot ID</code> restaura uma cópia de segurança mais antiga em vez do mais recente.</p>
+<p>O restauro substitui a base de dados da nova consola pela da cópia de segurança e atualiza-a para a versão instalada. <code>--snapshot ID</code> restaura uma cópia de segurança mais antiga em vez do mais recente.</p>
 <p>Guarde também uma cópia das <b>fichas de recuperação</b> e de <code>secrets.key</code> fora do servidor, por exemplo no seu gestor de palavras-passe.</p>
 
 {{template "docpager" .}}
