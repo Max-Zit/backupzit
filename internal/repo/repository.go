@@ -100,6 +100,7 @@ type Repository struct {
 
 	mu             sync.Mutex
 	pack           *packBuilder
+	treePack       *packBuilder // tree blobs, with SetSeparateTreePacks; nil: they go into pack
 	pending        map[BlobHandle]struct{}
 	unindexed      []indexPack // packs uploaded since the last index write
 	unindexedBlobs int         // blob entries in unindexed
@@ -210,6 +211,9 @@ func Init(ctx context.Context, be backend.Backend, opts ...Option) (*Repository,
 		Created:           time.Now().UTC(),
 		ChunkerPolynomial: polStr,
 		PackSize:          DefaultPackSize,
+	}
+	if o.packSize >= 1<<20 && o.packSize <= maxPackSize {
+		cfg.PackSize = o.packSize
 	}
 	var key []byte
 	if o.password != "" {
@@ -542,32 +546,84 @@ func (r *Repository) SaveBlob(ctx context.Context, t BlobType, data []byte) (ID,
 		stored, rawLen = data, 0
 	}
 	stored = r.seal(stored)
-	r.pack.add(t, id, stored, rawLen)
+	pb := r.builderFor(t)
+	(*pb).add(t, id, stored, rawLen)
 	r.pending[h] = struct{}{}
 	r.stats.NewBlobs++
 	r.stats.RawBytes += uint64(len(data))
 	r.stats.StoredBytes += uint64(len(stored))
 
-	if r.pack.len() >= r.cfg.PackSize {
-		if err := r.flushPackLocked(ctx); err != nil {
+	if (*pb).len() >= r.cfg.PackSize {
+		if err := r.flushBuilderLocked(ctx, pb); err != nil {
 			return id, true, err
 		}
 	}
 	return id, true, nil
 }
 
+// SetSeparateTreePacks puts tree blobs into packs of their own (on), so
+// that a storage can keep the packs a restore needs to browse apart from
+// the file data (tape copies keep them on disk). Call it before anything
+// is saved; reading never depends on it.
+func (r *Repository) SetSeparateTreePacks(on bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if on && r.treePack == nil {
+		r.treePack = &packBuilder{size: r.cfg.PackSize}
+	}
+	if !on && r.treePack != nil && len(r.treePack.blobs) == 0 {
+		r.treePack = nil
+	}
+}
+
+// builderFor returns the pack a blob of type t goes into.
+func (r *Repository) builderFor(t BlobType) **packBuilder {
+	if r.treePack != nil && t == TreeBlob {
+		return &r.treePack
+	}
+	return &r.pack
+}
+
+// flushPackLocked uploads the packs being filled.
 func (r *Repository) flushPackLocked(ctx context.Context) error {
+	if err := r.flushBuilderLocked(ctx, &r.pack); err != nil {
+		return err
+	}
+	if r.treePack != nil {
+		return r.flushBuilderLocked(ctx, &r.treePack)
+	}
+	return nil
+}
+
+// savePack stores a finished pack; a storage that implements
+// backend.PackSaver learns whether it holds tree blobs.
+func (r *Repository) savePack(ctx context.Context, id ID, data []byte, blobs []PackedBlob) error {
+	if ps, ok := backend.AsPackSaver(r.be); ok {
+		hasTrees := false
+		for _, b := range blobs {
+			if b.Type == TreeBlob {
+				hasTrees = true
+				break
+			}
+		}
+		return ps.SavePack(ctx, packName(id), data, hasTrees)
+	}
+	return r.be.Save(ctx, packName(id), data)
+}
+
+// flushBuilderLocked uploads the pack *pb and starts a new one there.
+func (r *Repository) flushBuilderLocked(ctx context.Context, pb **packBuilder) error {
 	if r.upErr != nil {
 		return r.upErr
 	}
-	if len(r.pack.blobs) == 0 {
+	if len((*pb).blobs) == 0 {
 		return nil
 	}
-	data, blobs, err := r.pack.finish(r.seal)
+	data, blobs, err := (*pb).finish(r.seal)
 	if err != nil {
 		return err
 	}
-	r.pack = &packBuilder{size: r.cfg.PackSize}
+	*pb = &packBuilder{size: r.cfg.PackSize}
 	// Wait for a free upload slot (Wait releases mu meanwhile, so other
 	// writers keep filling the next pack).
 	slots := max(r.uploads, 1)
@@ -595,7 +651,7 @@ func (r *Repository) flushPackLocked(ctx context.Context) error {
 		// The pack's ID is the hash of all its bytes, computed here while
 		// the next pack fills.
 		packID := Hash(data)
-		err := r.be.Save(uctx, packName(packID), data)
+		err := r.savePack(uctx, packID, data, blobs)
 		if err == nil {
 			r.noteWrote(packName(packID))
 		}

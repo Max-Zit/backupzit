@@ -48,7 +48,12 @@ type Option func(*options)
 type options struct {
 	password      string
 	indexProgress func(done, total int)
+	packSize      int
 }
+
+// PackSize sets the pack size of a new repository (Init): larger packs for
+// tape. Values outside 1 MiB to the maximum are ignored.
+func PackSize(n int) Option { return func(o *options) { o.packSize = n } }
 
 // Password sets the repository password. With Init it creates an encrypted
 // repository; with Open it unlocks one.
