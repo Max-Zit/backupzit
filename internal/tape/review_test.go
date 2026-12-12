@@ -24,6 +24,92 @@ func labelFor(t *testing.T, tp *FakeTape, set string) *Label {
 	return lb
 }
 
+// noPosDrive is a drive whose driver does not know the file and block
+// numbers.
+type noPosDrive struct{ *FakeDrive }
+
+func (d noPosDrive) Status() (Status, error) {
+	st, err := d.FakeDrive.Status()
+	st.File, st.Block = -1, -1
+	return st, err
+}
+
+// Review M3: a session cut off without its filemark (the agent stopped)
+// is ended before the next session appends, which starts in a file of its
+// own; a tape that ends before what the set's state knows is refused.
+func TestAppendAfterCrash(t *testing.T) {
+	ctx := context.Background()
+	for _, noPos := range []bool{false, true} {
+		set := NewUUID()
+		tp := NewFakeTape("BZ0001L7", 32<<20, 0)
+		fd := NewFakeDrive(tp)
+		var d Drive = fd
+		if noPos {
+			d = noPosDrive{fd}
+		}
+		objs := map[string][]byte{}
+		var entries []CatalogEntry
+		w, err := NewTapeWriter(ctx, cfg(set, 1), d, tp.Barcode, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		objs[objName(1)] = randBytes(t, 300<<10)
+		if err := w.WriteObject(ctx, objName(1), objs[objName(1)]); err != nil {
+			t.Fatal(err)
+		}
+		cat, tapes, err := w.Finish(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries = append(entries, cat.Entries...)
+		next := tapes[0].NextFile
+		lb, _, err := ReadLabel(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Session 2 is cut off: no trailer, no filemark.
+		c2 := cfg(set, 2)
+		c2.NextFile = next
+		w2, err := AppendWriter(ctx, c2, d, lb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w2.WriteObject(ctx, objName(2), randBytes(t, 200<<10)); err != nil {
+			t.Fatal(err)
+		}
+		// Session 3 appends after it.
+		c3 := cfg(set, 3)
+		c3.NextFile = next
+		w3, err := AppendWriter(ctx, c3, d, lb)
+		if err != nil {
+			t.Fatalf("no position %v: append after the cut-off session: %v", noPos, err)
+		}
+		objs[objName(3)] = randBytes(t, 300<<10)
+		if err := w3.WriteObject(ctx, objName(3), objs[objName(3)]); err != nil {
+			t.Fatal(err)
+		}
+		cat3, tapes3, err := w3.Finish(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cat3.Entries[0].File != next+1 {
+			t.Fatalf("no position %v: session 3 starts in file %d block %d, want file %d", noPos, cat3.Entries[0].File, cat3.Entries[0].Block, next+1)
+		}
+		entries = append(entries, cat3.Entries...)
+		for _, n := range []int{1, 3} {
+			if got := readObject(t, map[int]*FakeTape{1: tp}, entries, objName(n)); string(got) != string(objs[objName(n)]) {
+				t.Fatalf("no position %v: object of session %d not read back", noPos, n)
+			}
+		}
+		// The set's state knows more files than the tape has.
+		c4 := cfg(set, 4)
+		c4.NextFile = tapes3[0].NextFile + 5
+		if _, err := AppendWriter(ctx, c4, d, lb); err == nil {
+			t.Fatalf("no position %v: appended to a tape shorter than the set's state", noPos)
+		}
+	}
+}
+
 func readLabelOf(t *testing.T, tp *FakeTape) *Label {
 	t.Helper()
 	lb, _, err := ReadLabel(NewFakeDrive(tp))

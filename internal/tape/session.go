@@ -111,6 +111,7 @@ func StartSession(ctx context.Context, o SessionOptions) (*Session, error) {
 		if err != nil {
 			return nil, err
 		}
+		cfg.NextFile = last.NextFile
 		w, err = AppendWriter(ctx, cfg, lib.Drive, lb)
 		if err != nil {
 			return nil, err
