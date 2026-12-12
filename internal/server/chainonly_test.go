@@ -2,7 +2,11 @@ package server_test
 
 import (
 	"fmt"
+	"io"
+	"log/slog"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -150,5 +154,78 @@ func TestRunJobWithoutChain(t *testing.T) {
 	}
 	if !audited {
 		t.Error("API run without the chained jobs not in the audit log")
+	}
+}
+
+// #165: copies set to run after each backup still follow a backup started
+// with "Run this job only", but the jobs chained after the copy job do not
+// (the user asked for no chain); after a normal start they do.
+func TestRunJobWithoutChainCopies(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+	cfg, err := agent.Enroll(ctx, e.ts.URL, token, e.fp, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ag := agent.New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
+	ag.VSS = false
+	agents, _ := e.store.ListAgents(ctx)
+	aid := agents[0].ID
+	primary, _ := e.store.CreateTarget(ctx, server.Target{Name: "nas", Kind: "local", URL: filepath.Join(t.TempDir(), "nas")})
+	second, _ := e.store.CreateTarget(ctx, server.Target{Name: "usb", Kind: "local", URL: filepath.Join(t.TempDir(), "usb")})
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "a.txt"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	db, err := e.store.CreateJob(ctx, server.Job{AgentID: aid, TargetID: primary, Name: "files", Paths: []string{src}, Enabled: true,
+		Schedule: server.Schedule{Kind: server.SchedManual}.Encode()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp, err := e.store.CreateJob(ctx, server.Job{Kind: server.JobCopy, AgentID: aid, TargetID: second, Name: "files copy", SourceJobID: &db, Enabled: true,
+		Schedule: server.Schedule{Kind: server.SchedAfter}.Encode()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := e.store.CreateJob(ctx, server.Job{AgentID: aid, TargetID: primary, Name: "after copy", Paths: []string{src}, Enabled: true,
+		Schedule: server.Schedule{Kind: server.SchedChain, AfterJob: cp, AfterAny: true}.Encode()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name    string
+		queue   func() (int64, error)
+		noChain bool
+	}{
+		{"this job only", func() (int64, error) { return e.store.QueueBackupOnly(ctx, db, "manual") }, true},
+		{"with the chained jobs", func() (int64, error) { return e.store.QueueBackup(ctx, db, "manual") }, false},
+	} {
+		if _, err := c.queue(); err != nil {
+			t.Fatal(err)
+		}
+		runAgent(t, ag) // the backup; its copy is queued when it finishes
+		var copyRun int64
+		var noChain bool
+		if err := e.pool.QueryRow(ctx, `SELECT id, no_chain FROM runs WHERE job_id=$1 AND status='queued'`, cp).Scan(&copyRun, &noChain); err != nil {
+			t.Fatalf("%s: copy not queued: %v", c.name, err)
+		}
+		if noChain != c.noChain {
+			t.Errorf("%s: copy run no_chain=%v", c.name, noChain)
+		}
+		runAgent(t, ag) // the copy; the console decides its chain
+		if r, err := e.store.GetRun(ctx, copyRun); err != nil || r.Status != api.StatusSuccess {
+			t.Fatalf("%s: copy run %+v %v", c.name, r, err)
+		}
+		var chained int
+		if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM runs WHERE job_id=$1 AND trigger='after-job'`, after).Scan(&chained); err != nil {
+			t.Fatal(err)
+		}
+		if want := map[bool]int{true: 0, false: 1}[c.noChain]; chained != want {
+			t.Errorf("%s: %d runs chained after the copy, want %d", c.name, chained, want)
+		}
+		if _, err := e.pool.Exec(ctx, `DELETE FROM runs WHERE job_id=$1`, after); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

@@ -2305,6 +2305,17 @@ func TestSystemJobs(t *testing.T) {
 			t.Errorf("accepted system restore %+v on agent %d", bad.o, bad.agent)
 		}
 	}
+	// 0.75 cross-review: a Proxmox VE node running a recovery system is
+	// refused for the restore into a new VM, like the VM restore.
+	if _, err := e.pool.Exec(ctx, `UPDATE agents SET recovery=true WHERE id=$1`, node.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.QueueSystemRestore(ctx, runID, node.ID, api.SystemRestore{Mode: "pve-vm", Storage: "local-lvm", VMID: -1, Name: "web1-p2v"}); err == nil || !strings.Contains(err.Error(), "recovery system") {
+		t.Errorf("system restore into a VM on a recovery agent: %v", err)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE agents SET recovery=false WHERE id=$1`, node.ID); err != nil {
+		t.Fatal(err)
+	}
 	rr, err := e.store.QueueSystemRestore(ctx, runID, node.ID, api.SystemRestore{Mode: "pve-vm", Storage: "local-lvm", VMID: -1, Name: "web1-p2v", Start: true})
 	if err != nil {
 		t.Fatal(err)

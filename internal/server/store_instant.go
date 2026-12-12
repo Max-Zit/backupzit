@@ -128,6 +128,9 @@ func (s *Store) QueueVMInstant(ctx context.Context, backupRunID, agentID int64, 
 	if a.PVE() == nil || a.Platform() != "proxmox" {
 		return 0, fmt.Errorf("%s is not a Proxmox VE node", a.Hostname)
 	}
+	if err := vmRestoreAgentOK(a); err != nil {
+		return 0, err
+	}
 	if o.NewVMID != -1 && (o.NewVMID < 100 || o.NewVMID > 999999999) {
 		return 0, errors.New("guest IDs are between 100 and 999999999")
 	}

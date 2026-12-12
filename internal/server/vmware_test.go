@@ -532,6 +532,17 @@ func TestInstantRecovery(t *testing.T) {
 	if _, err := e.store.QueueVMInstant(ctx, backupRun, a.ID, api.VMRestore{VMID: 100, NewVMID: 200}); err == nil {
 		t.Error("instant recovery onto an existing guest ID accepted")
 	}
+	// 0.75 cross-review: an agent running a recovery system is refused
+	// here too, like for the VM restore.
+	if _, err := e.pool.Exec(ctx, `UPDATE agents SET recovery=true WHERE id=$1`, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.QueueVMInstant(ctx, backupRun, a.ID, api.VMRestore{VMID: 100, NewVMID: -1, Name: "web-instant"}); err == nil || !strings.Contains(err.Error(), "recovery system") {
+		t.Errorf("instant recovery on a recovery agent: %v", err)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE agents SET recovery=false WHERE id=$1`, a.ID); err != nil {
+		t.Fatal(err)
+	}
 	ir, err := e.store.QueueVMInstant(ctx, backupRun, a.ID, api.VMRestore{VMID: 100, NewVMID: -1, Name: "web-instant"})
 	if err != nil {
 		t.Fatal(err)

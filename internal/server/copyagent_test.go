@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
@@ -132,6 +133,21 @@ func TestCopyJobAgentThatCopies(t *testing.T) {
 	}
 	if _, _, page := c.do("GET", fmt.Sprintf("/runs/%d", rid), nil); !strings.Contains(page, fmt.Sprintf(`<option value="%d" selected>`, pc.ID)) {
 		t.Error("a restore of the copy does not suggest the source job's agent")
+	}
+	// The REST API without agent_id takes the same agent as the form.
+	tok := apiToken(t, c, "restore")
+	if code, out := apiPost(t, e, tok, fmt.Sprintf("/api/v1/runs/%d/restore", rid), `{"target":"/restore","paths":["/home/pc/doc.txt"]}`); code != 200 && code != 202 {
+		t.Fatalf("API restore of the copy: %d %s", code, out)
+	} else {
+		var res struct {
+			RunID int64 `json:"run_id"`
+		}
+		if err := json.Unmarshal([]byte(out), &res); err != nil {
+			t.Fatal(err)
+		}
+		if r, err := e.store.GetRun(ctx, res.RunID); err != nil || r.AgentID != pc.ID {
+			t.Errorf("API restore of the copy on agent %d, want the source job's agent %d (%v)", r.AgentID, pc.ID, err)
+		}
 	}
 
 	// On network storage the agent that copies can change; the

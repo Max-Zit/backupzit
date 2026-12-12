@@ -367,7 +367,7 @@
         "description": "Give either target or original: true.",
         "properties": {
           "agent_id": {
-            "description": "Agent that writes the files; default: the agent that was backed up",
+            "description": "Agent that writes the files; default: the agent the restore form preselects, the one that was backed up (for a copy made by another agent, the source job's agent unless the copy is on a disk of the copying agent)",
             "format": "int64",
             "type": "integer"
           },

@@ -230,10 +230,142 @@ func TestConsoleConfigInContainerSnapshot(t *testing.T) {
 	if err := r.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !consoleConfigInSnapshot(ctx, r, holding) {
+	if !consoleConfigInSnapshot(ctx, r, holding, nil) {
 		t.Error("the container's pgdata was not found")
 	}
-	if consoleConfigInSnapshot(ctx, r, other) {
+	if consoleConfigInSnapshot(ctx, r, other, nil) {
 		t.Error("a container without the console's secrets counts as holding them")
+	}
+}
+
+// 0.75 cross-review: the system PostgreSQL of the appliance and packaged
+// installs is admin-only like the embedded database.
+func TestConsoleSecretPostgreSQL(t *testing.T) {
+	split := func(p string) []string { return strings.Split(strings.Trim(p, "/"), "/") }
+	for p, want := range map[string]bool{
+		"/var/lib/postgresql":                               true,
+		"/var/lib/postgresql/17/main/global/pg_control":     true,
+		"/var/lib/pgsql/data/pg_hba.conf":                   true,
+		"/lxc/105/rootfs/var/lib/postgresql/17/main/base/1": true,
+		"/var/lib/postgresql-backup/x":                      false,
+		"/var/lib/mysql/ibdata1":                            false,
+	} {
+		if got := isConsoleConfigPath(split(p)); got != want {
+			t.Errorf("isConsoleConfigPath(%s) = %v", p, got)
+		}
+	}
+	if !vmConsoleConfigRestoreRefused(guestFS{"/var/lib/postgresql/17/main/PG_VERSION": true}, "/var/lib") {
+		t.Error("folder above the system PostgreSQL restored by a restore operator")
+	}
+}
+
+func vmConsoleConfigRestoreRefused(f vmfs.FS, sel string) bool {
+	r := httptest.NewRequest("POST", "/", nil)
+	r = r.WithContext(context.WithValue(r.Context(), userCtxKey, &User{Username: "restore", Role: "restore"}))
+	return vmConsoleConfigRestore(r, f, sel) != nil
+}
+
+// 0.75 cross-review: a container volume on its own mount point holds the
+// console's files from its root (mp0 at /var/lib/backupzit holds
+// secrets.key as lxc/101/mp0/secrets.key). The container's configuration
+// in the snapshot tells where each volume is mounted; ordinary files of
+// volumes mounted elsewhere stay free.
+func TestConsoleSecretsInMountedVolume(t *testing.T) {
+	conf := "arch: amd64\nhostname: console\nrootfs: local-zfs:subvol-101-disk-0,size=8G\n" +
+		"mp0: local-zfs:subvol-101-disk-1,mp=/var/lib/backupzit,backup=1,size=8G\n" +
+		"mp1: volume=local-zfs:subvol-101-disk-2,mp=/etc,size=1G\n" +
+		"mp2: local-zfs:subvol-101-disk-3,mp=/srv/certs,size=1G\n" +
+		"mp3: local-zfs:subvol-101-disk-4,mp=/var/lib/postgresql/17,size=8G\n" +
+		"[before-upgrade]\nmp4: local-zfs:subvol-101-disk-5,mp=/var/lib/backupzit,size=1G\n"
+	sn := &repo.Snapshot{Guests: []repo.Guest{{Platform: "proxmox", Type: "lxc", VMID: 101, Config: conf, Disks: []repo.GuestDisk{
+		{Key: "rootfs", Image: -1, Path: "lxc/101/rootfs"},
+		{Key: "mp0", Image: -1, Path: "lxc/101/mp0"},
+		{Key: "mp1", Image: -1, Path: "lxc/101/mp1"},
+		{Key: "mp2", Image: -1, Path: "lxc/101/mp2"},
+		{Key: "mp3", Image: -1, Path: "lxc/101/mp3"},
+		{Key: "mp4", Image: -1, Path: "lxc/101/mp4"},
+	}}}}
+	m := snapshotMounts(sn)
+	split := func(p string) []string { return strings.Split(strings.Trim(p, "/"), "/") }
+	for p, want := range map[string]bool{
+		"/lxc/101/mp0/secrets.key":                    true,
+		"/lxc/101/mp0/web/key.pem":                    true,
+		"/lxc/101/mp0/pgdata/base/1/2":                true,
+		"/LXC/101/MP0/initial-admin-password.txt":     true,
+		"/lxc/101/mp1/backupzit/server.env":           true,
+		"/lxc/101/mp3/main/PG_VERSION":                true,
+		"/lxc/101/rootfs/etc/backupzit/server.env":    true,
+		"/lxc/101/mp0/dist/backupzit-agent.msi":       false,
+		"/lxc/101/mp0/audit-head.json":                false,
+		"/lxc/101/mp1/hosts":                          false,
+		"/lxc/101/mp2/key.pem":                        false, // mounted at /srv/certs
+		"/lxc/101/mp2/web/key.pem":                    false,
+		"/lxc/101/mp4/secrets.key":                    false, // only in a snapshot section: not mounted
+		"/lxc/101/mp0/../mp2/secrets.key":             false,
+		"/lxc/101/mp2/../mp0/secrets.key":             true,
+		"/lxc/102/mp0/secrets.key":                    false, // another container
+		"/lxc/101/rootfs/var/lib/backupzit/audit.log": false,
+	} {
+		if got := m.isSecret(split(p)); got != want {
+			t.Errorf("isSecret(%s) = %v", p, got)
+		}
+	}
+	for p, want := range map[string]bool{
+		"/lxc/101/mp0": true, "/lxc/101/mp0/web": true, "/lxc/101/mp1": true, "/lxc/101/mp3": true,
+		"/lxc/101/mp0/dist": false, "/lxc/101/mp2/web": false, "/lxc/101/mp1/ssh": false,
+	} {
+		if got := m.holds(split(p)); got != want {
+			t.Errorf("holds(%s) = %v", p, got)
+		}
+	}
+	// Without the snapshot (the console cannot read it): any mount point
+	// counts, for volumes other than the root file system.
+	for p, want := range map[string]bool{
+		"/lxc/101/mp0/secrets.key": true, "/lxc/101/mp7/web/key.pem": true, "/lxc/101/mp7/backupzit/server.env": true,
+		"/lxc/101/mp7/pgdata/base": true, "/lxc/101/mp7/postgresql/17": true, "/lxc/101/mp7/web": true,
+		"/lxc/101/mp7/srv/www/index.html": false, "/lxc/101/rootfs/secrets.key": false, "/srv/secrets.key": false,
+	} {
+		if got := inVolumeSecret(split(p)); got != want {
+			t.Errorf("inVolumeSecret(%s) = %v", p, got)
+		}
+	}
+
+	// The tree: the volume mounted at /var/lib/backupzit holds the key at
+	// its root; one mounted at /srv/certs with key.pem does not count.
+	ctx := context.Background()
+	be, err := backend.OpenLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := repo.Init(ctx, be, repo.Password("pw"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	dir := func(name string, nodes ...repo.Node) repo.Node {
+		tr := &repo.Tree{Nodes: nodes}
+		tr.Sort()
+		id, err := r.SaveTree(ctx, tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return repo.Node{Name: name, Type: repo.NodeDir, Subtree: &id}
+	}
+	file := func(name string) repo.Node { return repo.Node{Name: name, Type: repo.NodeFile} }
+	root := func(n repo.Node) repo.ID { return *dir("", n).Subtree }
+	holding := root(dir("lxc", dir("101", dir("rootfs", dir("etc", file("hosts"))), dir("mp0", file("secrets.key")))))
+	certs := root(dir("lxc", dir("101", dir("rootfs", dir("etc", file("hosts"))), dir("mp2", file("key.pem")))))
+	pg := root(dir("lxc", dir("101", dir("mp3", dir("main", file("PG_VERSION"))))))
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !consoleConfigInSnapshot(ctx, r, holding, m) {
+		t.Error("secrets.key at the root of the volume mounted at /var/lib/backupzit was not found")
+	}
+	if consoleConfigInSnapshot(ctx, r, certs, m) {
+		t.Error("key.pem of a volume mounted at /srv/certs counts as the console's")
+	}
+	if !consoleConfigInSnapshot(ctx, r, pg, m) {
+		t.Error("a volume mounted inside /var/lib/postgresql was not found")
 	}
 }

@@ -201,8 +201,13 @@ func (s *Store) chainAfterRun(ctx context.Context, runID int64) ([]int64, error)
 		// backup to copy (also when the console ended the last part). A copy
 		// that cannot be queued does not stop the chain (decided now, once).
 		if anyOK && isBackupKind(run.Kind) {
-			_, cerr := s.QueueCopiesAfter(ctx, *run.JobID)
-			if s.runNoChain(ctx, *run.Batch) {
+			noChain := s.runNoChain(ctx, *run.Batch)
+			cctx := ctx
+			if noChain {
+				cctx = withoutChain(ctx) // the copies do not start their chains either
+			}
+			_, cerr := s.QueueCopiesAfter(cctx, *run.JobID)
+			if noChain {
 				return nil, cerr
 			}
 			queued, err := s.QueueChainAfter(ctx, *run.JobID, ok)

@@ -23,6 +23,14 @@ import (
 // get the rest of the folders without them. This is defence in depth: a
 // whole-VM restore of the console host brings everything back.
 //
+// The appliance and packaged installs keep the console's database in the
+// system PostgreSQL (/var/lib/postgresql on Debian/Ubuntu, /var/lib/pgsql
+// on AlmaLinux/Rocky): its folder is admin-only on every host, not only
+// where the backup also holds server.env. The per-path checks have no view
+// of the rest of the backup (an image volume, a guest disk), and a job that
+// leaves out /etc/backupzit would let the database through; restoring a
+// PostgreSQL data folder file by file is an administrator's task anyway.
+//
 // Each entry is a path in lower case; a component may be a pattern
 // (path.Match). An entry matches the path itself and, for a folder,
 // everything below it.
@@ -34,6 +42,8 @@ var consoleSecretPaths = [][]string{
 	{"var", "lib", "backupzit", "web", "acme-account.key"},
 	{"var", "lib", "backupzit", "pgdata"},
 	{"var", "lib", "backupzit", "initial-admin-password.txt"},
+	{"var", "lib", "postgresql"},
+	{"var", "lib", "pgsql"},
 }
 
 // consoleSecretPatterns are consoleSecretPaths, also inside the file
@@ -47,9 +57,9 @@ var consoleSecretPatterns = func() [][]string {
 	return out
 }()
 
-var errConsoleConfig = errors.New("the console's own secrets (/etc/backupzit/server.env, and in /var/lib/backupzit the secrets key, the certificate and ACME keys, the database folder pgdata and the initial admin password) are downloaded or restored only by an administrator; untick them")
+var errConsoleConfig = errors.New("the console's own secrets (/etc/backupzit/server.env, and in /var/lib/backupzit the secrets key, the certificate and ACME keys, the database folder pgdata and the initial admin password, plus the system database folder /var/lib/postgresql or /var/lib/pgsql) are downloaded or restored only by an administrator; untick them")
 
-var errConsoleConfigFolder = errors.New("this restore would include the console's own secrets (/etc/backupzit/server.env, and in /var/lib/backupzit the secrets key, the certificate and ACME keys, the database folder pgdata and the initial admin password), which only an administrator restores; tick the files and folders without them")
+var errConsoleConfigFolder = errors.New("this restore would include the console's own secrets (/etc/backupzit/server.env, and in /var/lib/backupzit the secrets key, the certificate and ACME keys, the database folder pgdata and the initial admin password, plus the system database folder /var/lib/postgresql or /var/lib/pgsql), which only an administrator restores; tick the files and folders without them")
 
 // mayGetConsoleConfig tells whether the user of the request may download
 // or restore the console's configuration: administrators (who may change
@@ -102,7 +112,12 @@ func isConsoleConfigPath(comps []string) bool {
 }
 
 // isConsoleConfigVolumePath is isConsoleConfigPath for a path inside the
-// file system of a VM disk ("/etc/backupzit/server.env").
+// file system of a VM disk ("/etc/backupzit/server.env"). The container
+// volume forms (lxc/<ID>/<volume>/...) never match there: a disk's file
+// system has no such folders unless someone made them. They are left in,
+// harmless; container volumes are files in a file snapshot and checked
+// with their mount points (containerMounts). The same holds for disk-image
+// downloads and restores (imageConsoleConfigRestore).
 func isConsoleConfigVolumePath(p string) bool {
 	return isConsoleConfigPath(strings.Split(strings.ReplaceAll(p, `\`, "/"), "/"))
 }
@@ -161,7 +176,8 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 	if mayGetConsoleConfig(r) {
 		return nil
 	}
-	above := len(includes) == 0
+	above, inVolume := len(includes) == 0, false
+	var ticked [][]string
 	for _, p := range includes {
 		comps, err := fsutil.ParseSnapshotPath(p)
 		if err != nil {
@@ -171,19 +187,37 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 			return errConsoleConfig
 		}
 		above = above || holdsConsoleConfig(comps)
+		// Inside a container volume: where the container mounts it decides
+		// (a volume mounted at /var/lib/backupzit holds secrets.key at its
+		// root), read from the backup.
+		c := cleanComps(comps)
+		inVolume = inVolume || (len(c) >= 3 && strings.EqualFold(c[0], "lxc"))
+		ticked = append(ticked, comps)
 	}
-	if !above {
+	if !above && !inVolume {
 		return nil
 	}
 	ctx := context.WithoutCancel(r.Context())
 	repoR, sn, err := s.fileSnapshot(ctx, run)
 	if err != nil {
-		if sourcesMayHoldConsoleConfig(run.Paths) {
+		for _, comps := range ticked {
+			if inVolumeSecret(comps) {
+				return errConsoleConfigFolder
+			}
+		}
+		if above && sourcesMayHoldConsoleConfig(run.Paths) {
 			return errConsoleConfigFolder
 		}
 		return nil
 	}
-	if consoleConfigInSnapshot(ctx, repoR, sn.Tree) {
+	mounts := snapshotMounts(sn)
+	for _, comps := range ticked {
+		if mounts.isSecret(comps) {
+			return errConsoleConfig
+		}
+		above = above || mounts.holds(comps)
+	}
+	if above && consoleConfigInSnapshot(ctx, repoR, sn.Tree, mounts) {
 		return errConsoleConfigFolder
 	}
 	return nil
@@ -270,15 +304,16 @@ func volumeHoldsConsoleConfig(v volumeStatter) bool {
 }
 
 // consoleConfigInSnapshot tells whether a snapshot holds one of the
-// console's secrets, also in a container's volume, by the names as they
-// are stored (case ignored).
-func consoleConfigInSnapshot(ctx context.Context, r *repo.Repository, root repo.ID) bool {
+// console's secrets, also in a container's volume (by the full path, or
+// by where the container mounts the volume), by the names as they are
+// stored (case ignored).
+func consoleConfigInSnapshot(ctx context.Context, r *repo.Repository, root repo.ID, mounts containerMounts) bool {
 	for _, want := range consoleSecretPatterns {
 		if treeHolds(ctx, r, root, want) {
 			return true
 		}
 	}
-	return false
+	return mounts.volumeHolds(ctx, r, root)
 }
 
 // treeHolds tells whether the tree id holds a path matching want. A tree
@@ -299,6 +334,150 @@ func treeHolds(ctx context.Context, r *repo.Repository, id repo.ID, want []strin
 		}
 		if n.Type == repo.NodeDir && n.Subtree != nil && treeHolds(ctx, r, *n.Subtree, want[1:]) {
 			return true
+		}
+	}
+	return false
+}
+
+// containerMounts maps the file volumes of the containers in a snapshot
+// ("lxc/101/mp0", lower case) to the components of the path where the
+// container mounts them, read from the container's configuration in the
+// snapshot. A volume holds its files from its own root: one mounted at
+// /var/lib/backupzit holds secrets.key as lxc/101/mp0/secrets.key.
+type containerMounts map[string][]string
+
+// snapshotMounts reads the mount points of the container volumes stored as
+// files in sn. The root file system is mounted at / (nothing to add).
+func snapshotMounts(sn *repo.Snapshot) containerMounts {
+	if sn == nil {
+		return nil
+	}
+	var m containerMounts
+	for _, g := range sn.Guests {
+		if g.Type != "lxc" {
+			continue
+		}
+		at := lxcMountPoints(g.Config)
+		for _, d := range g.Disks {
+			mp, ok := at[d.Key]
+			if d.Path == "" || !ok {
+				continue
+			}
+			if m == nil {
+				m = containerMounts{}
+			}
+			m[strings.ToLower(strings.Join(cleanComps(strings.Split(d.Path, "/")), "/"))] = cleanComps(strings.Split(strings.ToLower(mp), "/"))
+		}
+	}
+	return m
+}
+
+// lxcMountPoints reads the mount points (mp=) of the volumes mp<N> of a
+// Proxmox container configuration; rootfs is at /.
+func lxcMountPoints(conf string) map[string]string {
+	out := map[string]string{}
+	for _, line := range strings.Split(conf, "\n") {
+		if strings.HasPrefix(line, "[") {
+			break // snapshot sections
+		}
+		k, v, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		if k == "rootfs" {
+			out[k] = "/"
+			continue
+		}
+		if len(k) < 3 || !strings.HasPrefix(k, "mp") || strings.Trim(k[2:], "0123456789") != "" {
+			continue
+		}
+		for _, o := range strings.Split(v, ",") {
+			if p, ok := strings.CutPrefix(strings.TrimSpace(o), "mp="); ok && strings.HasPrefix(p, "/") {
+				out[k] = p
+			}
+		}
+	}
+	return out
+}
+
+// inContainer is comps (cleaned) with the mount point of its container
+// volume put after the volume (lxc/101/mp0/secrets.key becomes
+// lxc/101/mp0/var/lib/backupzit/secrets.key), so the secret paths match
+// it; ok is false outside a volume with a known mount point other than /.
+func (m containerMounts) inContainer(comps []string) (out []string, ok bool) {
+	if len(comps) < 3 {
+		return nil, false
+	}
+	mp, ok := m[strings.ToLower(strings.Join(comps[:3], "/"))]
+	if !ok || len(mp) == 0 {
+		return nil, false
+	}
+	out = append(append(append([]string(nil), comps[:3]...), mp...), comps[3:]...)
+	return out, true
+}
+
+// isSecret is isConsoleConfigPath, also for a file of a container volume
+// by where the container mounts it.
+func (m containerMounts) isSecret(comps []string) bool {
+	comps = cleanComps(comps)
+	if isConsoleConfigPath(comps) {
+		return true
+	}
+	c, ok := m.inContainer(comps)
+	return ok && isConsoleConfigPath(c)
+}
+
+// holds is holdsConsoleConfig, also for a folder of a container volume by
+// where the container mounts it.
+func (m containerMounts) holds(comps []string) bool {
+	comps = cleanComps(comps)
+	if holdsConsoleConfig(comps) {
+		return true
+	}
+	c, ok := m.inContainer(comps)
+	return ok && holdsConsoleConfig(c)
+}
+
+// inVolumeSecret tells, for a backup the console cannot read (no mount
+// points known), whether comps inside a container volume other than the
+// root file system (lxc/<ID>/mp<N>/...) could be one of the console's
+// secrets, or a folder above one, for some mount point: the volume's
+// path with a leading part of a secret path put in front.
+func inVolumeSecret(comps []string) bool {
+	comps = cleanComps(comps)
+	if len(comps) < 4 || !strings.EqualFold(comps[0], "lxc") || strings.EqualFold(comps[2], "rootfs") {
+		return false
+	}
+	for _, p := range consoleSecretPaths {
+		for k := 1; k < len(p); k++ {
+			c := append(append(append([]string(nil), comps[:3]...), p[:k]...), comps[3:]...)
+			if isConsoleConfigPath(c) || holdsConsoleConfig(c) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// volumeHolds tells whether the tree root holds one of the console's
+// secrets inside a container volume by where the container mounts it: the
+// part of a secret path below the mount point, from the volume's root, or
+// the whole volume when it is mounted at or below a secret folder.
+func (m containerMounts) volumeHolds(ctx context.Context, r *repo.Repository, root repo.ID) bool {
+	for vol, mp := range m {
+		if len(mp) == 0 {
+			continue
+		}
+		volComps := strings.Split(vol, "/")
+		for _, p := range consoleSecretPaths {
+			n := min(len(p), len(mp))
+			if !prefixMatches(p[:n], mp[:n]) {
+				continue
+			}
+			if treeHolds(ctx, r, root, append(append([]string(nil), volComps...), p[n:]...)) {
+				return true
+			}
 		}
 	}
 	return false

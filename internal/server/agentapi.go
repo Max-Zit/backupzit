@@ -533,7 +533,13 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 		// A backup split over several proxies is copied once, after its last
 		// part: chainAfterRun queues those copies when it decides the chain.
 		if res.Status != api.StatusFailed && run.Batch == nil {
-			ids, err := s.store.QueueCopiesAfter(ctx, *run.JobID)
+			// "Run this job only" (#165): the copies still follow, but the
+			// jobs chained after the copy jobs do not.
+			cctx := ctx
+			if s.store.runNoChain(ctx, id) {
+				cctx = withoutChain(ctx)
+			}
+			ids, err := s.store.QueueCopiesAfter(cctx, *run.JobID)
 			if err != nil {
 				s.log.Error("queue copy jobs", "job", *run.JobID, "err", err)
 			}
