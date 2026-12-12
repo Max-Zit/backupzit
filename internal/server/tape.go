@@ -714,8 +714,8 @@ func upsertTapeMediaTx(ctx context.Context, db pgx.Tx, targetID int64, m api.Tap
 		barcode=CASE WHEN $2<>'' THEN $2 ELSE barcode END,
 		uuid=CASE WHEN $3<>'' THEN $3 ELSE uuid END,
 		pool=CASE WHEN $4<>'' THEN $4 ELSE pool END,
-		set_id=CASE WHEN $5<>'' OR $11 THEN $5 ELSE set_id END,
-		seq=CASE WHEN $5<>'' OR $11 THEN $6 ELSE seq END,
+		set_id=CASE WHEN $5<>'' OR $11 OR ($7 IN ('blank','foreign') AND state NOT IN ('recyclable','damaged')) THEN $5 ELSE set_id END,
+		seq=CASE WHEN $5<>'' OR $11 OR ($7 IN ('blank','foreign') AND state NOT IN ('recyclable','damaged')) THEN $6 ELSE seq END,
 		state=CASE WHEN $7='' THEN state WHEN $11 OR state NOT IN ('recyclable','damaged') THEN $7 ELSE state END,
 		location=CASE WHEN $8<>'' THEN $8 ELSE location END,
 		slot=CASE WHEN $8<>'' THEN $9 ELSE slot END,
@@ -821,11 +821,18 @@ func (s *Store) recordTapeInventory(ctx context.Context, t Target, inv api.TapeI
 			slog.Warn("tape in the inventory skipped", "target", t.ID, "err", err)
 			continue
 		}
+		// Only what the agent read changes a tape's state: a tape in a slot
+		// it never read, or whose label it could not read, keeps its state;
+		// a tape of a set becomes blank only when it was read blank or
+		// labelled again without a set (review M2).
 		state := ""
 		switch {
 		case m.Foreign:
 			state = TapeForeign
+		case m.Blank:
+			state = TapeBlank
 		case !m.Labeled:
+		case m.SetID == "":
 			state = TapeBlank
 		case m.SetID != "" && m.Full:
 			state = TapeFull

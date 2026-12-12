@@ -133,6 +133,46 @@ func TestTapeSessionMergesMediaRows(t *testing.T) {
 	}
 }
 
+// Review M2: an inventory changes the state of a tape of a set only by
+// what the agent read: a tape it did not read (a slot tape unknown to it,
+// an unreadable label) stays in its set; one read blank becomes blank.
+func TestTapeInventoryKeepsUnreadTapes(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	lin := enrollTapeAgent(t, e, "tapehost", "Debian GNU/Linux 13 (trixie)", "amd64")
+	tid, err := e.store.CreateTarget(ctx, server.Target{Name: "LTO", Kind: "tape", TapeTarget: server.TapeTarget{TapeAgentID: lin.id, TapeDrive: "/dev/nst0", TapeChanger: "/dev/sg3"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO tape_media(target_id, barcode, uuid, set_id, seq, state) VALUES
+		($1,'A00001L5','1111-aaaa','set-one',1,'full'), ($1,'A00002L5','2222-bbbb','set-one',2,'in_set'), ($1,'A00003L5','3333-cccc','set-one',3,'in_set'),
+		($1,'A00004L5','4444-dddd','set-one',4,'in_set')`, tid); err != nil {
+		t.Fatal(err)
+	}
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	admin.do("POST", fmt.Sprintf("/targets/%d/tape/inventory", tid), url.Values{})
+	id := runID(t, lin.poll(t, e))
+	lin.finish(t, e, id, api.RunResult{Status: api.StatusSuccess, Details: tapeDetails("tape_inventory", api.TapeInventory{Changer: true, Slots: 8, DriveLoaded: true, Media: []api.TapeMedia{
+		{Barcode: "A00001L5", Slot: 1},                                   // never read by this agent
+		{Barcode: "A00002L5", InDrive: true},                             // label not readable
+		{Barcode: "A00003L5", Slot: 3, Blank: true},                      // read: blank
+		{Barcode: "A00004L5", Slot: 4, Labeled: true, UUID: "5555-eeee"}, // labelled again for a pool
+	}})})
+	got := map[string]string{}
+	rows, _ := e.pool.Query(ctx, `SELECT barcode, state || '/' || set_id FROM tape_media WHERE target_id=$1`, tid)
+	for rows.Next() {
+		var b, s string
+		rows.Scan(&b, &s)
+		got[b] = s
+	}
+	rows.Close()
+	want := map[string]string{"A00001L5": "full/set-one", "A00002L5": "in_set/set-one", "A00003L5": "blank/", "A00004L5": "blank/"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("after the inventory: %v, want %v", got, want)
+	}
+}
+
 // Review M1: one library (or standalone drive) of an agent is one tape
 // target.
 func TestTapeTargetOnePerLibrary(t *testing.T) {

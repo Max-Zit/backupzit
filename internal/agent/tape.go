@@ -540,7 +540,7 @@ func (a *Agent) tapeInventory(ctx context.Context, run api.Run) api.RunResult {
 	inv.Changer, inv.Slots, inv.DriveLoaded = lib.Changer != nil, slots, loaded
 	states := map[string]*tape.SetState{}
 	for _, m := range found {
-		tm := api.TapeMedia{Barcode: m.Barcode, Slot: m.Slot, InDrive: m.InDrive, Foreign: m.Foreign}
+		tm := api.TapeMedia{Barcode: m.Barcode, Slot: m.Slot, InDrive: m.InDrive, Foreign: m.Foreign, Blank: m.Blank && m.Label == nil}
 		if l := m.Label; l != nil {
 			tm.Labeled, tm.UUID, tm.Pool, tm.SetID, tm.Seq = true, l.UUID, l.Pool, l.SetID, l.Seq
 			if l.SetID != "" {
