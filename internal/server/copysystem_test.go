@@ -200,9 +200,11 @@ func TestSystemBackupCopyRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Its agent claims a system layout: the source job's kind decides.
+	forged := `{"system":{"os":"Forged Linux","disks":[{"name":"sda","size":1073741824,"table":"gpt","partitions":1}]}}`
 	var imgCopyRun int64
-	if err := e.pool.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, status, repo_url, target_id, snapshot_id, started_at, finished_at)
-		VALUES ($1, $2, 'copy', 'manual', 'success', $3, $4, $5, now(), now()) RETURNING id`, lin.ID, imgCopy, cr.RepoURL, second, snapID.String()).Scan(&imgCopyRun); err != nil {
+	if err := e.pool.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, status, repo_url, target_id, snapshot_id, details, started_at, finished_at)
+		VALUES ($1, $2, 'copy', 'manual', 'success', $3, $4, $5, $6, now(), now()) RETURNING id`, lin.ID, imgCopy, cr.RepoURL, second, snapID.String(), forged).Scan(&imgCopyRun); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.store.QueueSystemRestore(ctx, imgCopyRun, lin.ID, api.SystemRestore{Mode: "disk", Device: "/dev/sdb"}); err == nil {
@@ -214,6 +216,24 @@ func TestSystemBackupCopyRestore(t *testing.T) {
 	_, _, page = admin.do("GET", fmt.Sprintf("/runs/%d", imgCopyRun), nil)
 	if strings.Contains(page, fmt.Sprintf(`href="/runs/%d/files"`, imgCopyRun)) || strings.Contains(page, "Restore the whole system") {
 		t.Error("copy of a disk image offers the file browser or a system restore")
+	}
+	if strings.Contains(page, "Forged Linux") {
+		t.Error("copy of a disk image shows the layout its agent claims")
+	}
+	// A VM copy whose jobs are gone lists guests: a layout next to them is
+	// not believed either.
+	var vmCopyRun int64
+	vmForged := `{"guests":[{"vmid":101,"type":"qemu","name":"web","disks":1}],"system":{"os":"Forged Linux","disks":[{"name":"sda","size":1073741824,"table":"gpt","partitions":1}]}}`
+	if err := e.pool.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, job_name, kind, trigger, status, repo_url, target_id, snapshot_id, details, started_at, finished_at)
+		VALUES ($1, NULL, 'vm copy', 'copy', 'manual', 'success', $2, $3, $4, $5, now(), now()) RETURNING id`, lin.ID, cr.RepoURL, second, snapID.String(), vmForged).Scan(&vmCopyRun); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.QueueSystemRestore(ctx, vmCopyRun, lin.ID, api.SystemRestore{Mode: "disk", Device: "/dev/sdb"}); err == nil {
+		t.Error("system restore from a VM copy that claims a layout")
+	}
+	_, _, page = admin.do("GET", fmt.Sprintf("/runs/%d", vmCopyRun), nil)
+	if strings.Contains(page, "Restore the whole system") || strings.Contains(page, "Forged Linux") {
+		t.Error("VM copy that claims a layout offers a system restore")
 	}
 }
 

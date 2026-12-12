@@ -222,17 +222,26 @@ func (s *Store) copyOfFiles(ctx context.Context, run Run) bool {
 // copyOfSystem reports whether a copy run copied Linux system backups
 // (#167): the copies hold the files and the disk layout like the
 // originals, so they are browsed and restored like them. Agents 0.75 and
-// newer report the layout of the copy, which also tells it when the jobs
-// are gone.
+// newer report the layout of the copy, which tells it when the jobs are
+// gone. While the copy job is there, only the source job's kind counts: a
+// copy of a VM or image job is never taken for a system copy because its
+// agent reports a layout.
 func (s *Store) copyOfSystem(ctx context.Context, run Run) bool {
 	if run.Kind != api.KindCopy {
 		return false
 	}
-	if sysDetails(run) != nil {
-		return true
+	if run.JobID != nil {
+		if _, err := s.GetJob(ctx, *run.JobID); !errors.Is(err, ErrNotFound) {
+			src, ok := s.copySourceJob(ctx, run)
+			return ok && src.Kind == JobSystem
+		}
 	}
-	src, ok := s.copySourceJob(ctx, run)
-	return ok && src.Kind == JobSystem
+	// The jobs are gone: the agent's report is all there is, and a copy
+	// that lists guests is a VM copy. Image copies report no details and
+	// cannot be told apart once the jobs are gone; one that claims a layout
+	// still fails the restore, which reads the layout from the copied
+	// backup itself.
+	return sysDetails(run) != nil && vmDetails(run) == nil
 }
 
 // runSystem is the disk layout of a system backup run, or of a copy of
@@ -241,6 +250,9 @@ func (s *Store) copyOfSystem(ctx context.Context, run Run) bool {
 // started, the newest backup the copy holds. The page shows it; the
 // restore reads the layout from the copied backup itself.
 func (s *Store) runSystem(ctx context.Context, run Run) *systemDetails {
+	if run.Kind == api.KindCopy && !s.copyOfSystem(ctx, run) {
+		return nil
+	}
 	if d := sysDetails(run); d != nil || run.Kind != api.KindCopy {
 		return d
 	}
