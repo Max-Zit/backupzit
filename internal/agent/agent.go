@@ -799,6 +799,11 @@ func backendOptions(rs api.Repository) (opts backend.Options, cleanup func(), er
 }
 
 func (a *Agent) openRepo(ctx context.Context, rs api.Repository, create bool) (*repo.Repository, func(), error) {
+	if isTapeTarget(rs) {
+		// Tape sets are written by copy runs and read by file restores
+		// (tape.go); nothing else opens them as storage.
+		return nil, nil, errors.New("this kind of run is not supported on a tape target (tape: copies and file restores only)")
+	}
 	opts, cleanup, err := backendOptions(rs)
 	if err != nil {
 		return nil, nil, err

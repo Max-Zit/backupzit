@@ -256,6 +256,40 @@ func TestWriterSpansTapes(t *testing.T) {
 	}
 }
 
+// A drive without an early warning: the block that does not fit goes to
+// the next tape.
+func TestWriterSpansAtEndOfMedium(t *testing.T) {
+	ctx := context.Background()
+	set := NewUUID()
+	tapes := map[int]*FakeTape{1: NewFakeTape("", 700<<10, 0)}
+	d := NewFakeDrive(tapes[1])
+	c := cfg(set, 1)
+	c.NextTape = func(ctx context.Context, seq int) (Drive, string, error) {
+		tapes[seq] = NewFakeTape("", 700<<10, 0)
+		d.Remove()
+		d.Insert(tapes[seq])
+		return d, "", nil
+	}
+	w, err := NewTapeWriter(ctx, c, d, "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obj := randBytes(t, 1500<<10)
+	if err := w.WriteObject(ctx, objName(1), obj); err != nil {
+		t.Fatal(err)
+	}
+	cat, used, err := w.Finish(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(used) < 3 {
+		t.Fatalf("tapes: %+v", used)
+	}
+	if got := readObject(t, tapes, cat.Entries, objName(1)); !bytes.Equal(got, obj) {
+		t.Fatal("object spanned at the end of medium differs")
+	}
+}
+
 func TestReaderDetectsCorruption(t *testing.T) {
 	ctx := context.Background()
 	set := NewUUID()

@@ -231,7 +231,9 @@ func (w *Writer) put() (bool, error) {
 
 // span closes the current tape and goes on with the next one.
 func (w *Writer) span(ctx context.Context, cont *Continuation) error {
-	if err := w.d.WriteFilemarks(1); err != nil && !errors.Is(err, ErrEarlyWarning) {
+	// At the physical end even the filemark may not fit: the catalog has
+	// the exact length of the cut part, so the tape is still readable.
+	if err := w.d.WriteFilemarks(1); err != nil && !errors.Is(err, ErrEarlyWarning) && !errors.Is(err, ErrEndOfMedium) {
 		return fmt.Errorf("close full tape %d: %w", w.cur.Seq, err)
 	}
 	w.cur.Full = true
