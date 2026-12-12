@@ -126,6 +126,13 @@ func (r *Repository) RecoverNotes(ctx context.Context) (notes []*RecoverNote, ba
 			if errors.Is(err, backend.ErrNotFound) {
 				continue // removed since the listing
 			}
+			// A note the storage could not hand over (not one that is
+			// damaged or too large): what it names is not known, so
+			// nothing that relies on the notes may go on (0.75 review S4).
+			var se noteStorageError
+			if errors.As(err, &se) && !errors.Is(err, backend.ErrTooLarge) {
+				return nil, nil, fmt.Errorf("read %s: %w", name, se.err)
+			}
 			bad = append(bad, fmt.Sprintf("%s: %v", name, err))
 			continue
 		}
@@ -135,10 +142,16 @@ func (r *Repository) RecoverNotes(ctx context.Context) (notes []*RecoverNote, ba
 	return notes, bad, nil
 }
 
+// noteStorageError is an error of the storage while reading a note.
+type noteStorageError struct{ err error }
+
+func (e noteStorageError) Error() string { return e.err.Error() }
+func (e noteStorageError) Unwrap() error { return e.err }
+
 func (r *Repository) loadRecoverNote(ctx context.Context, name string) (*RecoverNote, error) {
 	sealed, err := backend.LoadMax(ctx, r.be, name, maxRecoverNoteSize)
 	if err != nil {
-		return nil, err
+		return nil, noteStorageError{err}
 	}
 	if base := name[strings.LastIndex(name, "/")+1:]; base != Hash(sealed).String() {
 		return nil, errors.New("content hash mismatch")
@@ -358,49 +371,68 @@ func (r *Repository) recoverHold(ctx context.Context, used map[BlobHandle]bool, 
 		pack ID
 		blob PackedBlob
 	}
+	// Only what is missing or damaged is skipped: any other error of the
+	// storage fails prune (and the retention that runs it), so that data a
+	// note still needs is never freed because it could not be read just
+	// then (fail closed, 0.75 review S4).
+	fail := func(err error) (map[BlobHandle]bool, []string, int, time.Time, error) {
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		return nil, nil, 0, time.Time{}, fmt.Errorf("read what the recover notes name: %w", err)
+	}
 	side := map[ID]at{}
-	if packs, err := r.ListPacks(ctx); err == nil {
-		indexed := r.idx.Packs()
-		for _, p := range packs {
-			if _, ok := indexed[p]; ok {
-				continue
+	packs, err := r.ListPacks(ctx)
+	if err != nil && !errors.Is(err, backend.ErrNotFound) {
+		return fail(err)
+	}
+	indexed := r.idx.Packs()
+	for _, p := range packs {
+		if _, ok := indexed[p]; ok {
+			continue
+		}
+		hdr, err := r.ReadPackHeader(ctx, p)
+		if err != nil {
+			if errors.Is(err, errPackHeader) || errors.Is(err, backend.ErrNotFound) {
+				continue // damaged, or removed since the listing
 			}
-			hdr, err := r.ReadPackHeader(ctx, p)
-			if err != nil {
-				if ctx.Err() != nil {
-					return nil, nil, 0, time.Time{}, ctx.Err()
-				}
-				continue
-			}
-			for _, b := range hdr {
-				if b.Type == TreeBlob {
-					side[b.ID] = at{p, b}
-				}
+			return fail(err)
+		}
+		for _, b := range hdr {
+			if b.Type == TreeBlob {
+				side[b.ID] = at{p, b}
 			}
 		}
 	}
+	// load reads a folder listing; nil without an error: not stored, gone
+	// or damaged (nothing to keep of it).
 	load := func(id ID) (*Tree, error) {
-		if r.idx.Has(BlobHandle{Type: TreeBlob, ID: id}) {
-			return r.LoadTree(ctx, id)
+		var pack ID
+		var blob PackedBlob
+		if loc, ok := r.idx.Lookup(BlobHandle{Type: TreeBlob, ID: id}); ok {
+			pack, blob = loc.Pack, PackedBlob{Offset: loc.Offset, Length: loc.Length, Raw: loc.Raw}
+		} else if s, ok := side[id]; ok {
+			pack, blob = s.pack, s.blob
+		} else {
+			return nil, nil // never stored
 		}
-		s, ok := side[id]
-		if !ok {
-			return nil, errors.New("not stored")
+		if blob.Length > maxStoredBlob {
+			return nil, nil // invalid stored size: damaged
 		}
-		if s.blob.Length > maxStoredBlob {
-			return nil, errors.New("invalid stored size")
+		stored, err := r.be.LoadRange(ctx, packName(pack), int64(blob.Offset), int(blob.Length))
+		if errors.Is(err, backend.ErrNotFound) {
+			return nil, nil
 		}
-		stored, err := r.be.LoadRange(ctx, packName(s.pack), int64(s.blob.Offset), int(s.blob.Length))
 		if err != nil {
 			return nil, err
 		}
-		b, err := r.decodeBlob(id, TreeBlob, stored, s.blob.Raw)
+		b, err := r.decodeBlob(id, TreeBlob, stored, blob.Raw)
 		if err != nil {
-			return nil, err
+			return nil, nil // damaged
 		}
 		var t Tree
 		if err := json.Unmarshal(b, &t); err != nil {
-			return nil, err
+			return nil, nil // damaged
 		}
 		return &t, nil
 	}
@@ -417,7 +449,10 @@ func (r *Repository) recoverHold(ctx context.Context, used map[BlobHandle]bool, 
 		}
 		t, err := load(id)
 		if err != nil {
-			continue // never stored or unreadable: nothing to keep of it
+			return fail(err)
+		}
+		if t == nil {
+			continue // never stored or damaged: nothing to keep of it
 		}
 		held[h] = true
 		for _, n := range t.Nodes {
