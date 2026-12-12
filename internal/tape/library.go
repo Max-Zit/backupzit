@@ -208,6 +208,31 @@ func (l *Library) load(ctx context.Context, inv *Inventory, addr int, barcode st
 	return l.waitReady(ctx)
 }
 
+// LoadBarcode makes the tape with barcode ready in the drive (from a slot
+// or a portal of the changer), unless it is there already.
+func (l *Library) LoadBarcode(ctx context.Context, barcode string) error {
+	if l.Changer == nil {
+		return errors.New("a standalone drive cannot load a tape by barcode")
+	}
+	inv, err := l.Changer.Inventory()
+	if err != nil {
+		return fmt.Errorf("changer inventory: %w", err)
+	}
+	de, err := l.driveElem(inv)
+	if err != nil {
+		return err
+	}
+	if de.Full && de.Barcode == barcode {
+		return l.waitReady(ctx)
+	}
+	for _, s := range append(append([]Element{}, inv.Slots...), inv.Portals...) {
+		if s.Full && s.Barcode == barcode {
+			return l.load(ctx, inv, s.Addr, barcode)
+		}
+	}
+	return fmt.Errorf("no tape with barcode %s in the library", barcode)
+}
+
 func isCleaning(barcode string) bool { return strings.HasPrefix(strings.ToUpper(barcode), "CLN") }
 
 // LoadBlank makes a tape ready that may be written as a new tape of a set

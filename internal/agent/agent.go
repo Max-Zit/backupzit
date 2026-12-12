@@ -315,6 +315,9 @@ type Agent struct {
 	// tray is where the tray icon setting lives (nil: the registry on
 	// Windows; tests set their own).
 	tray trayStore
+
+	// tapeWait asks for tapes (nil: the console's tape-wait, tape.go).
+	tapeWait tapeWaiter
 }
 
 func New(cfg *Config, log *slog.Logger, version string) *Agent {
@@ -573,6 +576,10 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 		res = a.recoverRun(ctx, run)
 	case api.KindTargetTest:
 		res = a.targetTest(ctx, run)
+	case api.RunTapeInventory:
+		res = a.tapeInventory(ctx, run)
+	case api.RunTapeLabel:
+		res = a.tapeLabel(ctx, run)
 	case api.KindLeftoverCleanup:
 		res = a.leftoverCleanup(ctx, run)
 	case api.KindVMwareProbe:
@@ -986,6 +993,9 @@ func (a *Agent) restore(ctx context.Context, run api.Run) api.RunResult {
 		share := api.Run{NAS: run.NAS}
 		run.NAS = nil
 		return a.withNAS(ctx, share, true, func([]string) api.RunResult { return a.restore(ctx, run) })
+	}
+	if isTapeTarget(run.Repository) {
+		return a.restoreFromTape(ctx, run)
 	}
 	r, closeRepo, err := a.openRepo(ctx, run.Repository, false)
 	if err != nil {

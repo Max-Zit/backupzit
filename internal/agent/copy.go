@@ -44,6 +44,9 @@ func (a *Agent) copyRun(ctx context.Context, run api.Run) api.RunResult {
 	if run.Source == nil || run.SourceTag == "" {
 		return failed(errors.New("copy run without source"))
 	}
+	if isTapeTarget(run.Repository) {
+		return a.copyToTape(ctx, run)
+	}
 	src, closeSrc, err := a.openRepo(ctx, *run.Source, false)
 	if err != nil {
 		return failed(fmt.Errorf("open source repository: %w", err))
@@ -65,9 +68,27 @@ func (a *Agent) copyRun(ctx context.Context, run api.Run) api.RunResult {
 	}
 	defer dstLock.Unlock()
 
-	all, err := src.ListSnapshots(ctx)
+	st, copied, older, source, err := a.copySnapshots(ctx, run, src, dst)
 	if err != nil {
 		return failed(err)
+	}
+	a.progressStage(ctx, "", 0, 0)
+	res := a.copyResult(run, st, copied, older, source, "uploaded")
+	_ = srcLock.Unlock()
+	_ = dstLock.Unlock()
+	// withRetention extends the locks of every copy the job keeps, the ones
+	// just copied included (they carry the job's tag).
+	return a.withRetention(ctx, dst, run, res)
+}
+
+// copySnapshots copies the source job's backups that the destination
+// lacks (copySelection) and returns what it copied, how many backups of
+// the source it left out as older than the job keeps, and how many the
+// source has.
+func (a *Agent) copySnapshots(ctx context.Context, run api.Run, src, dst *repo.Repository) (*repo.CopyStats, []*repo.Snapshot, int, int, error) {
+	all, err := src.ListSnapshots(ctx)
+	if err != nil {
+		return nil, nil, 0, 0, err
 	}
 	var sns []*repo.Snapshot
 	for _, sn := range all {
@@ -126,10 +147,14 @@ func (a *Agent) copyRun(ctx context.Context, run api.Run) api.RunResult {
 		}
 		copied = append(copied, c...)
 		if err != nil {
-			return failed(fmt.Errorf("copy: %w", err))
+			return st, copied, older, source, fmt.Errorf("copy: %w", err)
 		}
 	}
-	a.progressStage(ctx, "", 0, 0)
+	return st, copied, older, source, nil
+}
+
+// copyResult is the result of a copy (to storage or to tape).
+func (a *Agent) copyResult(run api.Run, st *repo.CopyStats, copied []*repo.Snapshot, older, source int, stored string) api.RunResult {
 	a.log.Info("copy finished", "run", run.ID, "backups", st.Snapshots, "copied", humanSize(st.BytesRead),
 		"uploaded", humanSize(st.BytesStored), "read_mb_s", mbPerSecond(st.Packed, st.ReadSeconds),
 		"write_mb_s", mbPerSecond(st.BytesStored, st.WriteSeconds))
@@ -146,7 +171,7 @@ func (a *Agent) copyRun(ctx context.Context, run api.Run) api.RunResult {
 			res.Details = runinfo.System(last)
 		}
 	}
-	res.Message = fmt.Sprintf("Copied %s (%d already copied); %s new data uploaded", count(st.Snapshots, "backup", "backups"), st.Skipped, humanSize(st.BytesStored))
+	res.Message = fmt.Sprintf("Copied %s (%d already copied); %s new data %s", count(st.Snapshots, "backup", "backups"), st.Skipped, humanSize(st.BytesStored), stored)
 	if older > 0 {
 		res.Message += fmt.Sprintf("; %s of the source not copied (older than what this job's retention keeps)", count(older, "backup", "backups"))
 	}
@@ -157,11 +182,7 @@ func (a *Agent) copyRun(ctx context.Context, run api.Run) api.RunResult {
 	if source == 0 {
 		res.Message = "The source job has no backups yet"
 	}
-	_ = srcLock.Unlock()
-	_ = dstLock.Unlock()
-	// withRetention extends the locks of every copy the job keeps, the ones
-	// just copied included (they carry the job's tag).
-	return a.withRetention(ctx, dst, run, res)
+	return res
 }
 
 // noteUnreadable turns a copy that left out unreadable source backups (the
