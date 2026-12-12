@@ -76,10 +76,9 @@ func (s *Server) handleTapePage(w http.ResponseWriter, r *http.Request, user str
 		return
 	}
 	ctx := r.Context()
-	// Sets whose restore points are all gone are recycled when looked at.
-	if err := s.store.expireEmptyTapeSets(ctx, t); err != nil {
-		s.log.Error("tape set retention", "target", t.ID, "err", err)
-	}
+	// Looking at the page changes nothing: sets whose restore points are all
+	// gone are recycled when a run of the target ends and by the
+	// scheduler (review L5).
 	media, err := s.store.tapeMedia(ctx, t.ID)
 	if err != nil {
 		s.serverError(w, err)

@@ -2,9 +2,11 @@ package server_test
 
 import (
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/server"
@@ -170,6 +172,35 @@ func TestTapeInventoryKeepsUnreadTapes(t *testing.T) {
 	want := map[string]string{"A00001L5": "full/set-one", "A00002L5": "in_set/set-one", "A00003L5": "blank/", "A00004L5": "blank/"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("after the inventory: %v, want %v", got, want)
+	}
+}
+
+// Review L5: looking at the tape page recycles nothing; the scheduler
+// recycles sets whose restore points all expired.
+func TestTapeRetentionNotOnPageView(t *testing.T) {
+	l := newTapeCopyLab(t, 5)
+	ctx, pool := l.e.ctx, l.e.pool
+	first, _ := l.copy(t, api.TapeSession{SetID: "set-one", Session: 1, Full: true, Tapes: []api.TapeMedia{{Barcode: "A00001L5", UUID: "1111-aaaa", Seq: 1, Labeled: true}}}, "aaaaaaaa11111111")
+	l.copy(t, api.TapeSession{SetID: "set-two", Session: 1, Full: true, Tapes: []api.TapeMedia{{Barcode: "A00002L5", UUID: "2222-bbbb", Seq: 1, Labeled: true}}}, "bbbbbbbb22222222")
+	if _, err := pool.Exec(ctx, `UPDATE runs SET expired=true WHERE id=$1`, first); err != nil {
+		t.Fatal(err)
+	}
+	state := func() string {
+		var s string
+		pool.QueryRow(ctx, `SELECT state FROM tape_sets WHERE id='set-one'`).Scan(&s)
+		return s
+	}
+	admin := newClient(t, l.e)
+	admin.login("admin", "admin-pass-123")
+	if code, _, _ := admin.do("GET", fmt.Sprintf("/targets/%d/tape", l.target), nil); code != 200 {
+		t.Fatalf("tape page: %d", code)
+	}
+	if s := state(); s != "closed" {
+		t.Fatalf("set recycled by a page view: %s", s)
+	}
+	server.NewScheduler(l.e.store, slog.New(slog.DiscardHandler)).Tick(ctx, time.Now())
+	if s := state(); s != "expired" {
+		t.Fatalf("set after the scheduler: %s", s)
 	}
 }
 

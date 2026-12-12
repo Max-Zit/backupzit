@@ -592,6 +592,11 @@ func (s *Store) recordTapeResult(ctx context.Context, runID int64, res api.RunRe
 	if _, err := s.db.Exec(ctx, `DELETE FROM tape_waits WHERE run_id=$1`, runID); err != nil {
 		slog.Error("end the wait for a tape", "run", runID, "err", err)
 	}
+	defer func() {
+		if err := s.expireEmptyTapeSets(ctx, t); err != nil {
+			slog.Error("tape set retention", "target", t.ID, "err", err)
+		}
+	}()
 	if res.Status == api.StatusFailed || len(res.Details) == 0 {
 		return
 	}
@@ -903,6 +908,30 @@ func (s *Store) expireEmptyTapeSets(ctx context.Context, t Target) error {
 		}
 	}
 	return nil
+}
+
+// expireAllEmptyTapeSets runs expireEmptyTapeSets for every tape target
+// (the scheduler: restore points also expire outside tape runs).
+func (s *Store) expireAllEmptyTapeSets(ctx context.Context) {
+	rows, err := s.db.Query(ctx, `SELECT id FROM storage_targets WHERE kind='tape'`)
+	if err != nil {
+		slog.Error("tape set retention", "err", err)
+		return
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		slog.Error("tape set retention", "err", err)
+		return
+	}
+	for _, id := range ids {
+		t, err := s.GetTarget(ctx, id)
+		if err != nil {
+			continue
+		}
+		if err := s.expireEmptyTapeSets(ctx, t); err != nil {
+			slog.Error("tape set retention", "target", id, "err", err)
+		}
+	}
 }
 
 // expireTapeSet ends a set: its restore points expire and its tapes may be
