@@ -55,6 +55,9 @@ func (s *Store) catchUpInterrupted(ctx context.Context, runID int64, now time.Ti
 			return 0, nil
 		}
 	}
+	if s.runNoChain(ctx, r.ID) {
+		ctx = withoutChain(ctx) // the repeat of "Run this job only" (#165)
+	}
 	id, err := s.QueueBackup(ctx, j.ID, triggerCatchUp)
 	if errors.Is(err, ErrRunActive) {
 		return 0, nil // another backup of the job waits already

@@ -1,4 +1,6 @@
 {
+  "Run this job and the chained jobs": "このジョブと後続のジョブを実行",
+  "Run this job only": "このジョブのみ実行",
   "(path not known)": "（パス不明）",
   "A recovery is queued:": "回収がキューにあります:",
   "Dismiss": "破棄",

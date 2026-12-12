@@ -969,11 +969,20 @@
     },
     "/api/v1/jobs/{id}/run": {
       "post": {
-        "description": "Role: restore operator. The backup is queued and starts when the agent is online.",
+        "description": "Role: restore operator. The backup is queued and starts when the agent is online. The jobs chained after this job start when it finishes, unless chain=false.",
         "operationId": "runJob",
         "parameters": [
           {
             "$ref": "#/components/parameters/ID"
+          },
+          {
+            "description": "false: run this job only; the jobs chained after it (\"After another job\" schedules) do not start when this backup finishes. Copies after each backup and replication still follow.",
+            "in": "query",
+            "name": "chain",
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

@@ -1006,6 +1006,9 @@ func (s *Store) QueueBackup(ctx context.Context, jobID int64, trigger string) (i
 	if err != nil {
 		return 0, err
 	}
+	if err := markNoChain(ctx, tx, id); err != nil {
+		return 0, err
+	}
 	return id, tx.Commit(ctx)
 }
 

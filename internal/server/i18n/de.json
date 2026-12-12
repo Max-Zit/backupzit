@@ -1,4 +1,6 @@
 {
+  "Run this job and the chained jobs": "Diesen Auftrag und die verketteten Aufträge ausführen",
+  "Run this job only": "Nur diesen Auftrag ausführen",
   "(path not known)": "(Pfad unbekannt)",
   "A recovery is queued:": "Eine Rettung ist eingeplant:",
   "Dismiss": "Verwerfen",

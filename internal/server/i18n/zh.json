@@ -1,4 +1,6 @@
 {
+  "Run this job and the chained jobs": "运行此作业及链接的作业",
+  "Run this job only": "仅运行此作业",
   "(path not known)": "（路径未知）",
   "A recovery is queued:": "恢复已在队列中：",
   "Dismiss": "放弃",

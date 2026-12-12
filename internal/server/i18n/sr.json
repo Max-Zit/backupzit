@@ -1,4 +1,6 @@
 {
+  "Run this job and the chained jobs": "Pokreni ovaj posao i nadovezane poslove",
+  "Run this job only": "Pokreni samo ovaj posao",
   "(path not known)": "(putanja nije poznata)",
   "A recovery is queued:": "Povraćaj je zakazan:",
   "Dismiss": "Odbaci",

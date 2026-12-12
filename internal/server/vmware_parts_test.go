@@ -210,6 +210,21 @@ func TestVMwareParts(t *testing.T) {
 	if again, _ := e.store.ChainAfterRun(ctx, ra.ID); len(again) != 0 {
 		t.Errorf("chain started twice: %v", again)
 	}
+	// "Run this job only" (#165): a split start started that way does not
+	// start the chained job after its last part.
+	e.pool.Exec(ctx, `UPDATE runs SET status='cancelled' WHERE id=ANY($1)`, ids)
+	if _, err := e.store.QueueBackupOnly(ctx, jobID, "manual"); err != nil {
+		t.Fatal(err)
+	}
+	ra, rb = poll(pa, "1.0.0", uuidA), poll(pb, "1.0.0", uuidB)
+	if ra == nil || rb == nil {
+		t.Fatalf("parts not handed out: %+v %+v", ra, rb)
+	}
+	e.store.FinishRun(ctx, pa.id, ra.ID, api.RunResult{Status: api.StatusSuccess, SnapshotID: snap('d'), Stats: json.RawMessage(`{}`)})
+	e.store.FinishRun(ctx, pb.id, rb.ID, api.RunResult{Status: api.StatusSuccess, SnapshotID: snap('e'), Stats: json.RawMessage(`{}`)})
+	if only, err := e.store.ChainAfterRun(ctx, rb.ID); err != nil || len(only) != 0 {
+		t.Errorf("chain after a split start of this job only: %v %v", only, err)
+	}
 	// H-N1: removing the further proxy with "delete backups" must not take
 	// the connection's repository with it; the connection's proxy owns it.
 	if urls := e.store.AgentRepoURLs(ctx, pb.id); len(urls) != 0 {

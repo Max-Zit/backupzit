@@ -1,4 +1,6 @@
 {
+  "Run this job and the chained jobs": "Запустить это задание и связанные задания",
+  "Run this job only": "Запустить только это задание",
   "(path not known)": "(путь неизвестен)",
   "A recovery is queued:": "Спасение данных в очереди:",
   "Dismiss": "Отклонить",

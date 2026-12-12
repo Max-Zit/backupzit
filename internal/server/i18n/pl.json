@@ -1,4 +1,6 @@
 {
+  "Run this job and the chained jobs": "Uruchom to zadanie i zadania powiązane",
+  "Run this job only": "Uruchom tylko to zadanie",
   "(path not known)": "(ścieżka nieznana)",
   "A recovery is queued:": "Odzyskiwanie jest w kolejce:",
   "Dismiss": "Odrzuć",

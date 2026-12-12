@@ -1,4 +1,6 @@
 {
+  "Run this job and the chained jobs": "Spustit tuto úlohu a navazující úlohy",
+  "Run this job only": "Spustit jen tuto úlohu",
   "(path not known)": "(cesta neznámá)",
   "A recovery is queued:": "Záchrana je ve frontě:",
   "Dismiss": "Zahodit",
