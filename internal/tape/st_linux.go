@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -262,10 +263,20 @@ func (d *stDrive) ReadBlock(p []byte) (int, error) {
 	case errors.Is(err, unix.ENOMEDIUM):
 		return 0, ErrNoTape
 	case errors.Is(err, unix.EIO):
-		// An error on the very first block of a tape: blank (some drives and
-		// mhvtl report no end of data, the position becomes unknown, block -1).
-		if g, gerr := d.get(); gerr == nil && (g.gstat&gmtEOD != 0 || g.fileno == 0 && g.blkno <= 0) {
-			return 0, ErrBlank
+		if g, gerr := d.get(); gerr == nil {
+			switch {
+			case g.gstat&gmtEOD != 0:
+				return 0, ErrBlank
+			case g.fileno == 0 && g.blkno <= 0:
+				// An error on the first block: st does not tell a blank tape
+				// (BLANK CHECK) from one it cannot read; ask the drive.
+				blank, berr := d.blankByDrive()
+				_ = d.op(mtREW, 1)
+				if berr == nil && blank {
+					return 0, ErrBlank
+				}
+				return 0, fmt.Errorf("%w: %v", ErrUnreadable, err)
+			}
 		}
 	}
 	return 0, err
@@ -342,4 +353,45 @@ func (d *stDrive) Reopen() error {
 	}
 	d.fd = fd
 	return nil
+}
+
+// blankByDrive asks the drive itself whether the tape is blank: a READ of
+// one byte (SILI) through the drive's SCSI generic device at the start of
+// the tape. Only the sense key BLANK CHECK means blank; a tape the drive
+// cannot read (damaged, encrypted by another program) is not. The st
+// driver reports both as EIO without telling them apart. The caller
+// rewinds afterwards (st's position is unknown after this read).
+func (d *stDrive) blankByDrive() (bool, error) {
+	base := filepath.Base(d.path)
+	ents, err := os.ReadDir(filepath.Join("/sys/class/scsi_tape", base, "device", "scsi_generic"))
+	if err != nil || len(ents) != 1 || !sgPath.MatchString("/dev/"+ents[0].Name()) {
+		return false, fmt.Errorf("no SCSI generic device for %s (load the sg module)", d.path)
+	}
+	fd, err := unix.Open("/dev/"+ents[0].Name(), unix.O_RDWR|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false, err
+	}
+	sg := &sgChanger{fd: fd}
+	defer sg.Close()
+	if err := d.op(mtREW, 1); err != nil {
+		return false, err
+	}
+	buf := make([]byte, 1)
+	for try := 0; try < 3; try++ {
+		_, err = sg.do([]byte{0x08, 0x02, 0x00, 0x00, 0x01, 0x00}, sgDxferFromDv, buf, 2*time.Minute)
+		var se senseError
+		if !errors.As(err, &se) {
+			return false, err // nil: a block was read, the tape holds data
+		}
+		switch se.key {
+		case 0x08: // BLANK CHECK
+			return true, nil
+		case 0x06: // UNIT ATTENTION (tape just loaded): ask again
+			continue
+		case 0x00: // NO SENSE with ILI: a block longer than one byte
+			return false, nil
+		}
+		return false, err
+	}
+	return false, err
 }

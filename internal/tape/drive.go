@@ -39,6 +39,9 @@ var (
 	// ErrBufferTooLarge: the driver could not use a read buffer this large;
 	// read again with a smaller one.
 	ErrBufferTooLarge = errors.New("tape: read buffer too large for the driver")
+	// ErrUnreadable: the drive cannot read the tape (damaged, or encrypted
+	// by another program); never taken for a blank tape.
+	ErrUnreadable = errors.New("tape: the tape cannot be read")
 	// ErrFilemark: a filemark was met while spacing over blocks.
 	ErrFilemark = errors.New("tape: filemark met while spacing over blocks")
 	// ErrNoTape: no tape is loaded in the drive.
