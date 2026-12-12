@@ -1424,6 +1424,8 @@
   "Run #%d": "Execução nº %d",
   "Run backup now": "Executar cópia de segurança agora",
   "Run backup now on all agents": "Executar cópia de segurança agora em todos os agentes",
+  "Run this job and the chained jobs": "Executar esta tarefa e as tarefas encadeadas",
+  "Run this job only": "Executar apenas esta tarefa",
   "Runs": "Execuções",
   "Runs after": "Executa depois de",
   "Runs only after another job from now on": "A partir de agora só corre depois de outro job",

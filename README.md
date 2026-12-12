@@ -15,7 +15,7 @@ BackupZit backs up Windows, Linux and macOS machines (files, or whole disks and 
 
 - **Your own server, your own network.** Every organization runs its own console. There is no cloud service and nothing has to be exposed to the internet.
 - **Free and open source** under the AGPLv3. [MaxZit](https://github.com/Max-Zit) offers commercial support.
-- The console is available in 14 languages: English, German, French, Spanish, Italian, Portuguese, Dutch, Polish, Czech, Serbian, Turkish, Russian, Chinese and Japanese.
+- The console is available in 15 languages: English, German, French, Spanish, Italian, Portuguese (Brazil), European Portuguese, Dutch, Polish, Czech, Serbian, Turkish, Russian, Chinese and Japanese.
 
 **Download:** [latest release](https://github.com/Max-Zit/backupzit/releases/latest) · **Install:** [quick start](#quick-start) · **Website:** [backupzit.com](https://backupzit.com/) (14 languages) · **Step-by-step guides:** [backupzit.com/guides](https://backupzit.com/guides/) · **Questions:** [Discussions](https://github.com/Max-Zit/backupzit/discussions)
 
@@ -24,7 +24,7 @@ BackupZit backs up Windows, Linux and macOS machines (files, or whole disks and 
 | | | |
 |---|---|---|
 | [![A finished backup with restore options](.github/readme/3-backup-run.jpg)](.github/readme/3-backup-run.jpg) | [![Calendar of backup runs](.github/readme/4-calendar.jpg)](.github/readme/4-calendar.jpg) | [![The built-in guide, here for Proxmox VE](.github/readme/5-guide-proxmox.jpg)](.github/readme/5-guide-proxmox.jpg) |
-| A finished backup: what was read, what was new, restore right from here | Calendar of runs | The built-in guide in 14 languages |
+| A finished backup: what was read, what was new, restore right from here | Calendar of runs | The built-in guide in 15 languages |
 
 ## Quick start
 
