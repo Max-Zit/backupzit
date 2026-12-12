@@ -24,6 +24,7 @@
     <dt>{{T "Storage"}}</dt><dd>{{.TargetName}}</dd>
     {{if eq .Kind "copy"}}
     <dt>{{T "Copies"}}</dt><dd>{{T "backups of"}} <a href="/jobs/{{.SourceJobID}}">{{deref .SourceJobName}}</a></dd>
+    {{if .Options.TapeFullEvery}}<dt>{{T "Tape"}}</dt><dd>{{T "pool"}} {{.Options.TapePool}} · {{T "a new tape set (full copy) every %d runs" .Options.TapeFullEvery}} · <a href="/targets/{{.TargetID}}/tape">{{T "Tapes"}}</a></dd>{{end}}
     {{else if eq .Kind "image"}}
     <dt>{{T "Backs up"}}</dt><dd>{{imagesel .ImageDisk .ImagePartitions}}</dd>
     {{with $.Data.JobDisk}}<dt>{{T "Disk"}}</dt><dd>{{if .Key}}{{template "diskkey" .Key}}{{if ge .Number 0}} <span class="muted">({{T "disk %d now" .Number}})</span>{{else}} <span class="muted">({{T "not connected now"}})</span>{{end}}{{else if not .Problem}}<span class="muted">{{T "recognized by serial number or disk ID from the next backup on"}}</span>{{end}}{{with .Problem}}<br><span class="error-text">{{.}}</span> <a href="/jobs/{{$.Data.Job.ID}}/edit">{{T "Choose the disk"}}</a>{{end}}</dd>{{end}}

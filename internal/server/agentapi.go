@@ -260,6 +260,12 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 	if err != nil {
 		return nil, errors.New("storage target was deleted")
 	}
+	if t.IsTape() {
+		// Only the agent of the drive reads and writes its tapes.
+		if err := s.checkTapeRun(ctx, t, run); err != nil {
+			return nil, err
+		}
+	}
 	ar := &api.Run{
 		ID:         run.ID,
 		Kind:       run.Kind,
@@ -450,6 +456,18 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 		}
 		ar.TargetIdentity = id
 	}
+	if t.IsTape() {
+		// A tape set is recycled whole by the console (tape set retention);
+		// the agent removes nothing from tapes.
+		ar.Retention, ar.KeepSnapshots, ar.RecentStats, ar.AutoPrune, ar.ScopeGrew = nil, nil, nil, false, false
+		p, err := s.tapeParams(ctx, *run)
+		if err != nil {
+			return nil, err
+		}
+		if p != nil {
+			p.apply(ar)
+		}
+	}
 	return ar, nil
 }
 
@@ -482,6 +500,13 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.Info("run finished", "run", id, "status", res.Status, "agent", a.Hostname)
+	// What a run of a tape target wrote or found goes into the tape catalog.
+	s.store.recordTapeResult(ctx, id, res)
+	if run, err := s.store.GetRun(ctx, id); err == nil && (run.Kind == api.RunTapeInventory || run.Kind == api.RunTapeLabel) {
+		// Shown on the tape page: no chains, no alerts.
+		writeJSON(w, http.StatusOK, struct{}{})
+		return
+	}
 	if res.Status == api.StatusFailed && res.Message == api.AgentStoppedMessage {
 		// The agent stopped in the middle of the run (shutdown, reboot,
 		// service stop) and said so: the most common cut-off backup of a

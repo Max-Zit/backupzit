@@ -140,6 +140,11 @@ type JobOptions struct {
 	// the source job, as before 0.64. Another agent gets the source
 	// storage's credentials and recovery key for each run.
 	CopyAgentID int64 `json:"copy_agent,omitempty"`
+	// Copy jobs to a tape target: the pool the tapes come from ("" = the
+	// target's first pool) and after how many runs a new tape set starts
+	// with a full copy (0 = 7).
+	TapePool      string `json:"tape_pool,omitempty"`
+	TapeFullEvery int    `json:"tape_full_every,omitempty"`
 }
 
 func (o JobOptions) Validate() error {
@@ -386,6 +391,10 @@ type jobForm struct {
 	// CopyAgentFixed says why an edited copy job keeps its agent.
 	CopyAgents     []Agent
 	CopyAgentFixed string
+	// TapePools are the pools of the tape target of an edited copy job
+	// (TapeEdit); a new job's form offers the tape settings for any target.
+	TapeEdit  bool
+	TapePools []string
 }
 
 // newJobForm prepares the form for job j (a new job: defaults).
@@ -503,6 +512,19 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 	o.CopyAgentID = old.CopyAgentID
 	if _, ok := r.Form["copy_agent"]; ok && currentUser(r).Can(string(PermStorage)) {
 		o.CopyAgentID = formID(r, "copy_agent")
+	}
+	// Copies to tape: pool and tape set rotation; a form without the fields
+	// keeps them.
+	o.TapePool, o.TapeFullEvery = old.TapePool, old.TapeFullEvery
+	if v, ok := r.Form["tape_pool"]; ok && len(v) > 0 {
+		o.TapePool = strings.TrimSpace(v[0])
+	}
+	if v, ok := r.Form["tape_full_every"]; ok && len(v) > 0 {
+		if n, err := strconv.Atoi(strings.TrimSpace(v[0])); err == nil {
+			o.TapeFullEvery = n
+		} else if strings.TrimSpace(v[0]) != "" {
+			o.TapeFullEvery = -1 // rejected by checkTapeJob
+		}
 	}
 	if r.FormValue("replicate") == "on" {
 		o.ReplicaAgentID, o.ReplicaStorage = formID(r, "replica_agent"), r.FormValue("replica_storage")
@@ -751,6 +773,9 @@ func (s *Server) jobForm(r *http.Request, j Job, edit bool, agents []Agent) jobF
 		}
 		if edit {
 			f.CopyAgentFixed = s.store.copyAgentFixed(r.Context(), j)
+			if t, err := s.store.GetTarget(r.Context(), j.TargetID); err == nil && t.IsTape() {
+				f.TapeEdit, f.TapePools = true, t.TapePools
+			}
 		}
 		if f.CopyAgentFixed == "" && !currentUser(r).Can(string(PermStorage)) {
 			f.CopyAgentFixed = "Only users who may manage storage choose another agent: it receives the storage credentials."

@@ -57,6 +57,9 @@ func (s *Server) noteCopyStalls(ctx context.Context) {
 		if err != nil || run.Kind != api.KindCopy || run.Status != "running" {
 			continue
 		}
+		if s.store.tapeWaitOf(ctx, id) != nil {
+			continue // waits for a tape: that notice says what to do
+		}
 		s.log.Warn("copy run moves no data, the agent still answers", "run", id, "since", since)
 		add[strconv.FormatInt(id, 10)] = copyStall{Since: since}
 	}

@@ -2,6 +2,7 @@
 {{with .Data.Run}}
 <h1>{{kindtitle .Kind}} #{{.ID}} {{template "status" .Status}}{{if eq .Trigger "recovered"}} <span class="badge warning" title="{{T "Recovered from an interrupted backup: only the folders it had finished."}}"><i></i>{{T "recovered"}}</span>{{end}}</h1>
 {{if and (or (eq .Status "queued") (eq .Status "running")) (ne .Kind "agent-update")}}{{if .CancelReason}}<div class="callout warn"><p><b>{{T "Stopping:"}}</b> {{deref .CancelReason}}. {{T "The agent stops the run within a few seconds."}}</p></div>{{else if $.Me.Can "run"}}<div class="actions"><form method="post" action="/runs/{{.ID}}/cancel" class="inline" data-confirm="{{T "Stop this run? A backup stopped halfway is not used for restores."}}"><button class="danger">{{template "icon" "stop"}}{{if eq .Status "queued"}}{{T "Cancel"}}{{else}}{{T "Stop run"}}{{end}}</button></form></div>{{end}}{{end}}
+{{with $.Data.TapeWait}}<div class="callout warn"><p><b>{{T "Waiting for a tape:"}}</b> {{tapewait .}} ({{T "since"}} {{ts .Since}}).</p><p>{{T "Insert the tape into the drive or the library, then click Tape inserted, continue. Stop run cancels the run."}}</p>{{if $.Me.Can "run"}}<form method="post" action="/runs/{{.RunID}}/tape-continue" class="inline"><button>{{T "Tape inserted, continue"}}</button></form>{{end}}</div>{{end}}
 {{if .Anomaly}}<div class="callout warn"><p><b>{{T "Suspicious backup — possible ransomware or mass deletion:"}}</b> {{.Anomaly}}.</p><p>{{T "Check the machine. Retention of the job is paused so older backups are kept; resume it on the"}} <a href="/jobs/{{.JobID}}">{{T "job page"}}</a> {{T "after review."}}</p></div>{{end}}
 <div class="panel" {{if or (eq .Status "queued") (eq .Status "running")}}data-autorefresh{{end}}>
   <dl class="kv">
@@ -16,12 +17,14 @@
     {{if .RepoURL}}<dt>{{T "Repository"}}</dt><dd class="mono">{{.RepoURL}}</dd>{{end}}
     {{if .SnapshotID}}<dt>{{T "Snapshot"}}</dt><dd class="mono">{{.SnapshotID}}</dd>{{end}}
     {{with $.Data.BootVerified}}<dt>{{T "Boot test"}}</dt><dd><span class="badge success"><i></i>{{T "verified"}}</span> {{T "its VMs booted and passed their checks in a restore test on"}} {{ts .}}</dd>{{end}}
+    {{with $.Data.TapesNeeded}}<dt>{{T "Tapes"}}</dt><dd>{{range $i, $m := .}}{{if $i}}, {{end}}<span class="mono">{{$m.Name}}</span> #{{$m.Seq}}{{end}}</dd>{{end}}
     {{if eq .Kind "backup"}}
       <dt>{{T "Paths"}}</dt><dd class="mono">{{join .Paths "\n"}}</dd>
     {{else if eq .Kind "verify"}}
       <dt>{{T "Tested backup"}}</dt><dd class="mono">{{.SnapshotID}}</dd>
     {{else if eq .Kind "copy"}}
       <dt>{{T "Copied from"}}</dt><dd class="mono">{{.SourceRepoURL}}</dd>
+      {{with $.Data.TapeSession}}<dt>{{T "Tape set"}}</dt><dd><a href="/targets/{{deref64 $.Data.Run.TargetID}}/tape" class="mono">{{shortid .SetID}}</a>, {{T "session"}} {{.Session}} ({{if .Full}}{{T "full"}}{{else}}{{T "incremental"}}{{end}}){{if eq .SetState "expired"}} <span class="badge warning"><i></i>{{T "recycled"}}</span>{{end}}</dd>{{end}}
     {{else if eq .Kind "image-backup"}}
       <dt>{{T "Backs up"}}</dt><dd>{{imagesel .ImageDisk .ImagePartitions}}</dd>
     {{else if or (eq .Kind "sql-backup") (eq .Kind "sql-log")}}

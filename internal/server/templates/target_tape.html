@@ -1,0 +1,90 @@
+{{define "content"}}
+{{$t := .Data.Target}}
+<h1>{{T "Tapes of %v" $t.Name}}</h1>
+{{range .Data.Waits}}<div class="callout warn"><p><b>{{T "Waiting for a tape:"}}</b> <a href="/runs/{{.RunID}}">{{T "run %d" .RunID}}</a>{{with .JobName}} ({{.}}){{end}} — {{tapewait .}}.</p>{{if $.Me.Can "run"}}<form method="post" action="/runs/{{.RunID}}/tape-continue" class="inline"><button>{{T "Tape inserted, continue"}}</button></form>{{end}}</div>{{end}}
+<div class="panel">
+  <dl class="kv">
+    <dt>{{T "Agent of the tape drive"}}</dt><dd>{{with .Data.Agent}}{{.}}{{else}}<span class="badge failed"><i></i>{{T "removed"}}</span>{{end}}</dd>
+    <dt>{{T "Tape drive"}}</dt><dd class="mono">{{$t.TapeDrive}}</dd>
+    <dt>{{T "Changer"}}</dt><dd>{{if $t.TapeChanger}}<span class="mono">{{$t.TapeChanger}}</span> · {{T "drive number"}} {{$t.TapeDriveIndex}}{{else}}{{T "none (standalone drive: tapes are changed by hand)"}}{{end}}</dd>
+    <dt>{{T "Block size"}}</dt><dd>{{$t.TapeBlockKiB}} KiB</dd>
+    <dt>{{T "Mirror folder on the agent"}}</dt><dd class="mono">{{$t.TapeMirror}}</dd>
+    <dt>{{T "Pools"}}</dt><dd>{{.Data.PoolText}}</dd>
+    <dt>{{T "Tape sets kept per copy job"}}</dt><dd>{{$t.TapeKeep}}</dd>
+  </dl>
+  {{if $.Me.Can "storage"}}<details class="mt"><summary>{{T "Change pools and tape sets kept"}}</summary>
+    <form method="post" action="/targets/{{$t.ID}}/tape/settings" class="stack">
+      <label>{{T "Pools"}} <small>{{T "names separated by commas, e.g. weekly, monthly; copy jobs choose one"}}</small><input name="pools" value="{{.Data.PoolText}}"></label>
+      <label>{{T "Tape sets kept per copy job"}} <small>{{T "older sets are recycled: their restore points expire and their tapes are overwritten"}}</small><input name="keep_sets" type="number" min="1" max="1000" value="{{$t.TapeKeep}}" class="narrow"></label>
+      <p class="muted small">{{T "Keeping fewer sets recycles the older ones at once: confirm with your password or two-factor code (with four-eyes approval a second user approves)."}}</p>
+      {{template "reauth" $.Me}}
+      <div class="actions"><button>{{T "Save"}}</button></div>
+    </form></details>{{end}}
+  <p class="mt"><a href="/targets">{{T "Back to storage"}}</a> · <a href="/docs/storage">{{T "help"}}</a></p>
+</div>
+
+<div class="panel" {{if .Data.InventoryRun}}data-autorefresh{{end}}>
+  <h2>{{T "Library and drive"}}</h2>
+  {{if .Data.InventoryRun}}<p class="muted"><a href="/runs/{{.Data.InventoryRun}}">{{T "Inventory running"}}</a> — {{T "the agent reads the library; this page shows the result when it is done."}}</p>{{end}}
+  {{with .Data.Inventory}}
+    <p>{{T "Last inventory:"}} {{ts $.Data.InventoryAt}} · {{if .Changer}}{{T "%d slots" .Slots}}{{else}}{{T "standalone drive"}}{{end}} · {{if .DriveLoaded}}{{T "a tape is in the drive"}}{{else}}{{T "the drive is empty"}}{{end}}</p>
+    {{with .Error}}<p class="callout warn">{{.}}</p>{{end}}
+    {{if .Media}}<div class="table-wrap"><table>
+      <tr><th>{{T "Where"}}</th><th>{{T "Barcode"}}</th><th>{{T "Label"}}</th><th>{{T "Pool"}}</th></tr>
+      {{range .Media}}<tr><td>{{if .InDrive}}{{T "drive"}}{{else if .Slot}}{{T "slot %d" .Slot}}{{end}}</td><td class="mono">{{.Barcode}}</td>
+        <td>{{if .Foreign}}<span class="badge warning"><i></i>{{T "foreign"}}</span>{{else if .Labeled}}{{if .SetID}}{{T "set"}} <span class="mono">{{shortid .SetID}}</span> #{{.Seq}}{{else}}{{T "labeled, empty"}}{{end}}{{else}}{{T "blank"}}{{end}}</td><td>{{.Pool}}</td></tr>{{end}}
+    </table></div>{{end}}
+  {{else}}{{if not .Data.InventoryRun}}<p class="muted">{{T "No inventory yet."}}</p>{{end}}{{end}}
+  {{if $.Me.Can "storage"}}<div class="actions mt">
+    <form method="post" action="/targets/{{$t.ID}}/tape/inventory" class="inline"><button class="secondary">{{T "Inventory now"}}</button></form>
+  </div>
+  <details class="mt"><summary>{{T "Label a tape"}}</summary>
+    <form method="post" action="/targets/{{$t.ID}}/tape/label" class="stack">
+      <div class="row">
+        <label>{{T "Barcode"}} <small>{{if $t.TapeChanger}}{{T "of the tape in the library"}}{{else}}{{T "optional: the tape in the drive is labeled"}}{{end}}</small><input name="barcode" {{if $t.TapeChanger}}required{{end}}></label>
+        <label>{{T "Pool"}} <select name="pool">{{range $t.TapePools}}<option>{{.}}</option>{{end}}</select></label>
+      </div>
+      <p class="muted small">{{T "Labeling writes a BackupZit label at the start of a blank tape. A tape with data is labeled again only when it is marked recyclable here first."}}</p>
+      <div class="actions"><button class="secondary">{{T "Label the tape"}}</button></div>
+    </form></details>{{end}}
+</div>
+
+<div class="panel">
+  <h2>{{T "Tapes"}}</h2>
+  {{if .Data.Media}}<div class="table-wrap"><table>
+    <tr><th>{{T "Tape"}}</th><th>{{T "State"}}</th><th>{{T "Pool"}}</th><th>{{T "Tape set"}}</th><th>{{T "Location"}}</th><th>{{T "Written"}}</th><th>{{T "Last seen"}}</th><th></th></tr>
+    {{range .Data.Media}}<tr>
+      <td class="mono">{{.Name}}</td>
+      <td><span class="badge {{if eq .State "damaged"}}failed{{else if or (eq .State "foreign") (eq .State "recyclable")}}warning{{else if or (eq .State "in_set") (eq .State "full")}}success{{end}}"><i></i>{{T (tapestate .State)}}</span></td>
+      <td>{{.Pool}}</td>
+      <td>{{if .SetID}}<span class="mono">{{shortid .SetID}}</span> #{{.Seq}}{{end}}</td>
+      <td>{{T (tapeloc .Location)}}{{if and (eq .Location "slot") .Slot}} {{.Slot}}{{end}}</td>
+      <td>{{if .BytesWritten}}{{bytes .Size}}{{end}}</td>
+      <td>{{ts .LastSeen}}</td>
+      <td>{{if $.Me.Can "storage"}}
+        {{if ne .Location "offsite"}}<form method="post" action="/targets/{{$t.ID}}/tape/media/{{.ID}}/mark" class="inline"><input type="hidden" name="what" value="offsite"><button class="link" title="{{T "The tape was taken out of the library, e.g. to a safe: restores ask for it."}}">{{T "Mark off-site"}}</button></form>{{else}}<form method="post" action="/targets/{{$t.ID}}/tape/media/{{.ID}}/mark" class="inline"><input type="hidden" name="what" value="onsite"><button class="link">{{T "Back on site"}}</button></form>{{end}}
+        {{if ne .State "damaged"}} · <form method="post" action="/targets/{{$t.ID}}/tape/media/{{.ID}}/mark" class="inline" data-confirm="{{T "Mark tape %v as damaged? Copies no longer use it." .Name}}"><input type="hidden" name="what" value="damaged"><button class="link">{{T "Mark damaged"}}</button></form>{{end}}
+        {{if ne .State "recyclable"}}<details class="mt"><summary>{{T "Mark recyclable"}}</summary>
+          <form method="post" action="/targets/{{$t.ID}}/tape/media/{{.ID}}/recycle" class="stack" data-confirm="{{T "Recycle tape %v? If it belongs to a tape set, the whole set is recycled: its restore points expire and its tapes are overwritten. This cannot be undone." .Name}}">
+            <p class="muted small">{{T "A recyclable tape may be overwritten by the next copy. A tape of a tape set recycles the whole set, as a set is only restorable complete."}}</p>
+            {{template "reauth" $.Me}}
+            <div class="actions"><button class="danger">{{T "Mark recyclable"}}</button></div>
+          </form></details>{{end}}
+      {{end}}</td>
+    </tr>{{end}}
+  </table></div>{{else}}<p class="muted">{{T "No tapes known yet: run an inventory, or label a tape."}}</p>{{end}}
+</div>
+
+<div class="panel">
+  <h2>{{T "Tape sets"}}</h2>
+  <p class="muted small">{{T "A tape set starts with a full copy and takes the following copies of its copy job until the job starts the next set. A set is restorable as long as all its tapes are there."}}</p>
+  {{range .Data.Sets}}<details class="mt" {{if eq .State "open"}}open{{end}}>
+    <summary><span class="mono">{{shortid .ID}}</span> · {{with .JobName}}{{.}}{{else}}{{T "no job"}}{{end}} · {{T "pool"}} {{.Pool}} · {{T "started"}} {{ts .StartedAt}} · <span class="badge {{if eq .State "open"}}success{{else if eq .State "expired"}}warning{{end}}"><i></i>{{T (tapesetstate .State)}}</span></summary>
+    {{if .Tapes}}<p>{{T "Tapes:"}} {{range $i, $m := .Tapes}}{{if $i}}, {{end}}<span class="mono">{{$m.Name}}</span> #{{$m.Seq}} ({{T (tapeloc $m.Location)}}){{end}}</p>{{end}}
+    <div class="table-wrap"><table>
+      <tr><th>{{T "Session"}}</th><th>{{T "Restore point"}}</th><th>{{T "Kind"}}</th><th>{{T "Written"}}</th></tr>
+      {{range .Sessions}}<tr><td>{{.Session}}</td><td>{{if .RunID}}<a href="/runs/{{.RunID}}">{{ts .At}}</a>{{else}}{{ts .At}}{{end}}{{if .Expired}} <span class="badge muted-badge">{{T "expired"}}</span>{{end}}</td><td>{{if .Full}}{{T "full"}}{{else}}{{T "incremental"}}{{end}}</td><td>{{bytes .Size}}</td></tr>{{end}}
+    </table></div>
+  </details>{{else}}<p class="muted">{{T "No tape sets yet: they appear with the first copy to tape."}}</p>{{end}}
+</div>
+{{end}}

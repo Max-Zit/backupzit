@@ -23,8 +23,8 @@ import (
 // minRepoScanVersion is the first agent version that searches its disks.
 const minRepoScanVersion = "0.44.0"
 
-// localTarget: a disk of an agent's computer.
-func localTarget(t Target) bool { return t.Kind == "local" || t.Kind == "usb" }
+// localTarget: a disk of an agent's computer, or its tape drive (tape.go).
+func localTarget(t Target) bool { return t.Kind == "local" || t.Kind == "usb" || t.Kind == "tape" }
 
 // agentSearched: Find backups on t runs on an agent, since the console
 // cannot reach the storage.
