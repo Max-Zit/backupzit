@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -314,173 +313,30 @@ func keepSet(mine []*repo.Snapshot, run api.Run, snapshotID string, load func() 
 // retentionPlan returns the snapshots of the job (mine) that retention
 // removes, with the failing VMs whose newest good restore point is held
 // and the newest clean image held (nil when none). run.Retention must be
-// set.
+// set. The rules live in repo (repo.RetentionPlan): the console applies
+// the same ones when an agent is removed with its newest backups kept.
 func retentionPlan(mine []*repo.Snapshot, run api.Run) (remove []*repo.Snapshot, held []string, clean *repo.Snapshot) {
-	all := retentionRemove(mine, *run.Retention)
 	// Never remove a backup a VM currently runs from (instant recovery).
 	keep := map[string]bool{}
 	for _, id := range run.KeepSnapshots {
 		keep[id] = true
 	}
-	for _, sn := range all {
-		if !keep[sn.ID.String()] {
-			remove = append(remove, sn)
-		}
-	}
-	// A VM that failed in the newer runs keeps its newest good restore
-	// point: the snapshots of those runs (kept because the other VMs were
-	// backed up) fill the policy's slots and would push it out while the
-	// VM keeps failing (0.70 review L4).
-	remove, held = keepLastGoodOfFailing(mine, remove)
-	// Image backups of a disk with bad sectors hold zeros where it could
-	// not be read: they must not push the newest complete image out (#141).
-	remove, clean = keepNewestCleanImage(mine, remove)
-	return remove, held, clean
+	return repo.RetentionPlan(mine, *run.Retention, func(sn *repo.Snapshot) bool { return keep[sn.ID.String()] })
 }
 
-// retentionRemove selects the snapshots a policy removes (see
-// repo.RetentionRemove), for each part of a split VMware backup on its
-// own: the parts back up different VMs, so one part's backups must never
-// take the place of another's (keep 7 daily = 7 days of every part). The
-// backups of a proxy that left the connection stay a group of their own.
-//
-// A restore point recovered from an interrupted backup holds only the
-// folders that run finished: it never takes a slot of the policy, so it
-// cannot push a complete backup out. The policy chooses among the
-// complete ones, and a recovered point stays besides them until a
-// complete backup newer than it exists; then it goes (0.73 review M2).
+// retentionRemove selects the snapshots a policy removes, each part of a
+// split VMware backup on its own, recovered points without a slot
+// (repo.JobRetentionRemove).
 func retentionRemove(sns []*repo.Snapshot, p repo.RetentionPolicy) []*repo.Snapshot {
-	var complete, recovered []*repo.Snapshot
-	for _, sn := range sns {
-		if hasTag(sn, repo.RecoveredTags[0]) {
-			recovered = append(recovered, sn)
-		} else {
-			complete = append(complete, sn)
-		}
-	}
-	out := retentionRemoveComplete(complete, p)
-	for _, rec := range recovered {
-		if slices.ContainsFunc(complete, func(sn *repo.Snapshot) bool { return sn.Time.After(rec.Time) }) {
-			out = append(out, rec)
-		}
-	}
-	return out
+	return repo.JobRetentionRemove(sns, p)
 }
 
-// retentionRemoveComplete is retentionRemove for complete backups.
-func retentionRemoveComplete(sns []*repo.Snapshot, p repo.RetentionPolicy) []*repo.Snapshot {
-	groups := map[string][]*repo.Snapshot{}
-	var keys []string
-	for _, sn := range sns {
-		k := partOf(sn)
-		if _, seen := groups[k]; !seen {
-			keys = append(keys, k)
-		}
-		groups[k] = append(groups[k], sn)
-	}
-	if len(keys) <= 1 {
-		return repo.RetentionRemove(sns, p)
-	}
-	var out []*repo.Snapshot
-	for _, k := range keys {
-		out = append(out, repo.RetentionRemove(groups[k], p)...)
-	}
-	return out
-}
-
-// keepNewestCleanImage takes out of remove the newest image backup that
-// was read completely while newer ones hold places the disk could not read
-// (bad sectors, stored as zeros; #141), and returns it (nil when nothing
-// was taken out). Without it, a disk that started failing would let its
-// damaged backups fill the policy's slots and push the last complete one
-// out.
+// keepNewestCleanImage is repo.KeepNewestCleanImage (#141).
 func keepNewestCleanImage(mine, remove []*repo.Snapshot) ([]*repo.Snapshot, *repo.Snapshot) {
-	var newest *repo.Snapshot // newest image backup read completely
-	damagedNewer := false
-	for _, sn := range mine {
-		if len(sn.Images) == 0 || sn.UnreadableBytes() > 0 {
-			continue
-		}
-		if newest == nil || sn.Time.After(newest.Time) {
-			newest = sn
-		}
-	}
-	if newest == nil {
-		return remove, nil
-	}
-	for _, sn := range mine {
-		if sn.UnreadableBytes() > 0 && sn.Time.After(newest.Time) {
-			damagedNewer = true
-		}
-	}
-	i := slices.Index(remove, newest)
-	if !damagedNewer || i < 0 {
-		return remove, nil
-	}
-	return slices.Delete(slices.Clone(remove), i, i+1), newest
+	return repo.KeepNewestCleanImage(mine, remove)
 }
 
-// keepLastGoodOfFailing takes out of remove, for each VM that failed in
-// snapshots newer than its newest good one, that newest good snapshot, and
-// names those VMs. Snapshots record the VMs they hold (Guests) and those
-// whose backup failed (Stats.Failed). A VM that is simply gone (deleted,
-// renamed) is not "failed" and keeps the normal retention.
+// keepLastGoodOfFailing is repo.KeepLastGoodOfFailing (0.70 review L4).
 func keepLastGoodOfFailing(mine, remove []*repo.Snapshot) ([]*repo.Snapshot, []string) {
-	removing := map[repo.ID]bool{}
-	for _, sn := range remove {
-		removing[sn.ID] = true
-	}
-	byTime := append([]*repo.Snapshot(nil), mine...)
-	sort.Slice(byTime, func(i, j int) bool { return byTime[i].Time.After(byTime[j].Time) })
-	failedNewer := map[string]bool{}
-	seen := map[string]bool{}
-	protect := map[repo.ID]bool{}
-	var held []string
-	for _, sn := range byTime {
-		for _, g := range sn.Guests {
-			k := failKey(g)
-			if k == "" || seen[k] {
-				continue
-			}
-			seen[k] = true // sn is the newest snapshot that holds g
-			if failedNewer[k] && removing[sn.ID] {
-				protect[sn.ID] = true
-				held = append(held, k)
-			}
-		}
-		for _, f := range sn.Stats.Failed {
-			if !seen[f] {
-				failedNewer[f] = true
-			}
-		}
-	}
-	if len(protect) == 0 {
-		return remove, nil
-	}
-	var out []*repo.Snapshot
-	for _, sn := range remove {
-		if !protect[sn.ID] {
-			out = append(out, sn)
-		}
-	}
-	sort.Strings(held)
-	return out, slices.Compact(held)
-}
-
-// failKey is how a guest is named in Stats.Failed: Proxmox records
-// "VM 101 (web)" / "CT 105" (pve guestLabel), Hyper-V and VMware the plain
-// VM name (0.72 review R1-1: matching Proxmox guests by name never held
-// anything).
-func failKey(g repo.Guest) string {
-	if g.Platform != "proxmox" {
-		return g.Name
-	}
-	kind := "VM"
-	if g.Type == "lxc" {
-		kind = "CT"
-	}
-	if g.Name != "" {
-		return fmt.Sprintf("%s %d (%s)", kind, g.VMID, g.Name)
-	}
-	return fmt.Sprintf("%s %d", kind, g.VMID)
+	return repo.KeepLastGoodOfFailing(mine, remove)
 }

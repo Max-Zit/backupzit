@@ -1,0 +1,193 @@
+package repo
+
+import (
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+)
+
+// The rules a job's retention follows, shared by the agent (retention
+// after a backup, copy jobs) and the console (keep the newest backup when
+// an agent is removed, 0.75 review S1), so both keep the same restore
+// points.
+
+// partTag is the part tag of sn: the proxy of a VMware backup split over
+// several proxies ("" for every other backup).
+func partTag(sn *Snapshot) string {
+	for _, t := range sn.Tags {
+		if strings.HasPrefix(t, "proxy:") {
+			return t
+		}
+	}
+	return ""
+}
+
+// JobRetentionRemove selects the snapshots a policy removes (see
+// RetentionRemove), for each part of a split VMware backup on its own:
+// the parts back up different VMs, so one part's backups must never take
+// the place of another's (keep 7 daily = 7 days of every part). The
+// backups of a proxy that left the connection stay a group of their own.
+//
+// A restore point recovered from an interrupted backup holds only the
+// folders that run finished: it never takes a slot of the policy, so it
+// cannot push a complete backup out. The policy chooses among the
+// complete ones, and a recovered point stays besides them until a
+// complete backup newer than it exists; then it goes (0.73 review M2).
+func JobRetentionRemove(sns []*Snapshot, p RetentionPolicy) []*Snapshot {
+	var complete, recovered []*Snapshot
+	for _, sn := range sns {
+		if slices.Contains(sn.Tags, RecoveredTags[0]) {
+			recovered = append(recovered, sn)
+		} else {
+			complete = append(complete, sn)
+		}
+	}
+	out := retentionRemoveComplete(complete, p)
+	for _, rec := range recovered {
+		if slices.ContainsFunc(complete, func(sn *Snapshot) bool { return sn.Time.After(rec.Time) }) {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
+// retentionRemoveComplete is JobRetentionRemove for complete backups.
+func retentionRemoveComplete(sns []*Snapshot, p RetentionPolicy) []*Snapshot {
+	groups := map[string][]*Snapshot{}
+	var keys []string
+	for _, sn := range sns {
+		k := partTag(sn)
+		if _, seen := groups[k]; !seen {
+			keys = append(keys, k)
+		}
+		groups[k] = append(groups[k], sn)
+	}
+	if len(keys) <= 1 {
+		return RetentionRemove(sns, p)
+	}
+	var out []*Snapshot
+	for _, k := range keys {
+		out = append(out, RetentionRemove(groups[k], p)...)
+	}
+	return out
+}
+
+// RetentionPlan returns the snapshots of a job (mine) that its policy
+// removes, with the failing VMs whose newest good restore point is held
+// and the newest clean image held (nil when none). Snapshots for which
+// pinned returns true (e.g. one a VM runs from) are never removed; pinned
+// may be nil.
+func RetentionPlan(mine []*Snapshot, p RetentionPolicy, pinned func(*Snapshot) bool) (remove []*Snapshot, held []string, clean *Snapshot) {
+	for _, sn := range JobRetentionRemove(mine, p) {
+		if pinned == nil || !pinned(sn) {
+			remove = append(remove, sn)
+		}
+	}
+	// A VM that failed in the newer runs keeps its newest good restore
+	// point: the snapshots of those runs (kept because the other VMs were
+	// backed up) fill the policy's slots and would push it out while the
+	// VM keeps failing (0.70 review L4).
+	remove, held = KeepLastGoodOfFailing(mine, remove)
+	// Image backups of a disk with bad sectors hold zeros where it could
+	// not be read: they must not push the newest complete image out (#141).
+	remove, clean = KeepNewestCleanImage(mine, remove)
+	return remove, held, clean
+}
+
+// KeepNewestCleanImage takes out of remove the newest image backup that
+// was read completely while newer ones hold places the disk could not read
+// (bad sectors, stored as zeros; #141), and returns it (nil when nothing
+// was taken out). Without it, a disk that started failing would let its
+// damaged backups fill the policy's slots and push the last complete one
+// out.
+func KeepNewestCleanImage(mine, remove []*Snapshot) ([]*Snapshot, *Snapshot) {
+	var newest *Snapshot // newest image backup read completely
+	damagedNewer := false
+	for _, sn := range mine {
+		if len(sn.Images) == 0 || sn.UnreadableBytes() > 0 {
+			continue
+		}
+		if newest == nil || sn.Time.After(newest.Time) {
+			newest = sn
+		}
+	}
+	if newest == nil {
+		return remove, nil
+	}
+	for _, sn := range mine {
+		if sn.UnreadableBytes() > 0 && sn.Time.After(newest.Time) {
+			damagedNewer = true
+		}
+	}
+	i := slices.Index(remove, newest)
+	if !damagedNewer || i < 0 {
+		return remove, nil
+	}
+	return slices.Delete(slices.Clone(remove), i, i+1), newest
+}
+
+// KeepLastGoodOfFailing takes out of remove, for each VM that failed in
+// snapshots newer than its newest good one, that newest good snapshot, and
+// names those VMs. Snapshots record the VMs they hold (Guests) and those
+// whose backup failed (Stats.Failed). A VM that is simply gone (deleted,
+// renamed) is not "failed" and keeps the normal retention.
+func KeepLastGoodOfFailing(mine, remove []*Snapshot) ([]*Snapshot, []string) {
+	removing := map[ID]bool{}
+	for _, sn := range remove {
+		removing[sn.ID] = true
+	}
+	byTime := append([]*Snapshot(nil), mine...)
+	sort.Slice(byTime, func(i, j int) bool { return byTime[i].Time.After(byTime[j].Time) })
+	failedNewer := map[string]bool{}
+	seen := map[string]bool{}
+	protect := map[ID]bool{}
+	var held []string
+	for _, sn := range byTime {
+		for _, g := range sn.Guests {
+			k := FailKey(g)
+			if k == "" || seen[k] {
+				continue
+			}
+			seen[k] = true // sn is the newest snapshot that holds g
+			if failedNewer[k] && removing[sn.ID] {
+				protect[sn.ID] = true
+				held = append(held, k)
+			}
+		}
+		for _, f := range sn.Stats.Failed {
+			if !seen[f] {
+				failedNewer[f] = true
+			}
+		}
+	}
+	if len(protect) == 0 {
+		return remove, nil
+	}
+	var out []*Snapshot
+	for _, sn := range remove {
+		if !protect[sn.ID] {
+			out = append(out, sn)
+		}
+	}
+	sort.Strings(held)
+	return out, slices.Compact(held)
+}
+
+// FailKey is how a guest is named in Stats.Failed: Proxmox records
+// "VM 101 (web)" / "CT 105" (pve guestLabel), Hyper-V and VMware the plain
+// VM name (0.72 review R1-1: matching Proxmox guests by name never held
+// anything).
+func FailKey(g Guest) string {
+	if g.Platform != "proxmox" {
+		return g.Name
+	}
+	kind := "VM"
+	if g.Type == "lxc" {
+		kind = "CT"
+	}
+	if g.Name != "" {
+		return fmt.Sprintf("%s %d (%s)", kind, g.VMID, g.Name)
+	}
+	return fmt.Sprintf("%s %d", kind, g.VMID)
+}

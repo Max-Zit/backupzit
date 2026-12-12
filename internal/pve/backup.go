@@ -217,7 +217,7 @@ type guestRun struct {
 }
 
 // guestLabel names a guest in messages and in Stats.Failed. Retention
-// matches Stats.Failed against this format (agent failKey): keep in step.
+// matches Stats.Failed against this format (repo.FailKey): keep in step.
 func guestLabel(g Guest) string {
 	kind := "VM"
 	if g.Type == "lxc" {
