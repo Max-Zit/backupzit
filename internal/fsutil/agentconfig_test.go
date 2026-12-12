@@ -38,6 +38,12 @@ func TestIsAgentConfigPath(t *testing.T) {
 		{[]string{"C", "PROGRA~X", "backupzit", "agent.json"}, false},
 		{[]string{"C", "Users", "PROGRA~1", "backupzit", "agent.json"}, false},
 		{[]string{"C", "PROGRA~3", "BACKUQ~1", "agent.json"}, false},
+		// The file volumes of a container backup (0.75 review S2).
+		{[]string{"lxc", "105", "rootfs", "etc", "backupzit", "agent.json"}, true},
+		{[]string{"LXC", "105", "mp0", "etc", "BackupZit", "pending-enrollment.json"}, true},
+		{[]string{"lxc", "105", "rootfs", "etc", "backupzit", "server.env"}, false},
+		{[]string{"lxc", "105", "etc", "backupzit", "agent.json"}, false},
+		{[]string{"srv", "105", "rootfs", "etc", "backupzit", "agent.json"}, false},
 	} {
 		if got := IsAgentConfigPath(c.comps); got != c.want {
 			t.Errorf("%q: %v, want %v", c.comps, got, c.want)

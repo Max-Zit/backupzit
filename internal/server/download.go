@@ -194,6 +194,9 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 	// lists: a short (8.3) name must not get past the agent configuration
 	// check (X2).
 	entries := make([]imaging.Entry, 0, len(sel))
+	// The console's secrets: administrators only, like the file browser
+	// (0.75 review S2); a ZIP of a folder leaves them out.
+	consoleConfigOK := mayGetConsoleConfig(r)
 	for _, sp := range sel {
 		rp, err := v.RealPath(sp)
 		if err != nil {
@@ -202,6 +205,10 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 		}
 		if fsutil.IsAgentConfigVolumePath(rp) {
 			redirectErr(w, r, back, errAgentConfig)
+			return
+		}
+		if !consoleConfigOK && isConsoleConfigVolumePath(rp) {
+			redirectErr(w, r, back, errConsoleConfig)
 			return
 		}
 		e, err := v.Stat(rp)
@@ -258,6 +265,9 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 		}
 		if fsutil.IsAgentConfigVolumePath(e.Path) {
 			return nil // left out of a folder (X2)
+		}
+		if !consoleConfigOK && isConsoleConfigVolumePath(e.Path) {
+			return nil // administrators only
 		}
 		rd, _, err := v.ReadFile(e.Path)
 		if err != nil {
