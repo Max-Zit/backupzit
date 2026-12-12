@@ -561,7 +561,8 @@ func (r *Repository) SaveBlob(ctx context.Context, t BlobType, data []byte) (ID,
 	return id, true, nil
 }
 
-// SetSeparateTreePacks puts tree blobs into packs of their own (on), so
+// SetSeparateTreePacks puts tree and block map blobs (all but file data)
+// into packs of their own (on), so
 // that a storage can keep the packs a restore needs to browse apart from
 // the file data (tape copies keep them on disk). Call it before anything
 // is saved; reading never depends on it.
@@ -578,7 +579,7 @@ func (r *Repository) SetSeparateTreePacks(on bool) {
 
 // builderFor returns the pack a blob of type t goes into.
 func (r *Repository) builderFor(t BlobType) **packBuilder {
-	if r.treePack != nil && t == TreeBlob {
+	if r.treePack != nil && t != DataBlob {
 		return &r.treePack
 	}
 	return &r.pack
@@ -596,12 +597,12 @@ func (r *Repository) flushPackLocked(ctx context.Context) error {
 }
 
 // savePack stores a finished pack; a storage that implements
-// backend.PackSaver learns whether it holds tree blobs.
+// backend.PackSaver learns whether it holds tree (or other non-data) blobs.
 func (r *Repository) savePack(ctx context.Context, id ID, data []byte, blobs []PackedBlob) error {
 	if ps, ok := backend.AsPackSaver(r.be); ok {
 		hasTrees := false
 		for _, b := range blobs {
-			if b.Type == TreeBlob {
+			if b.Type != DataBlob {
 				hasTrees = true
 				break
 			}

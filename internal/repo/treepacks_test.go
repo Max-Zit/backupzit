@@ -82,7 +82,7 @@ func TestSeparateTreePacks(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, b := range blobs {
-			if (b.Type == repo.TreeBlob) != hasTrees {
+			if (b.Type != repo.DataBlob) != hasTrees {
 				t.Fatalf("pack %s (trees %v) holds a %s blob", name, hasTrees, b.Type)
 			}
 		}
