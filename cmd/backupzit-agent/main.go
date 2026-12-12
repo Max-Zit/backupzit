@@ -52,6 +52,16 @@ Files and folders:
   prune          Delete the data no snapshot uses (--yes; without it, shows what it would free)
                  Both are for repositories no console manages: in the console, remove backups there
 
+Tape (LTO, Linux; manual checks for the lab and testers):
+  tape status     Show the drive's status and serial number (--drive /dev/nst0)
+  tape inventory  List the library's slots, drives and barcodes and the loaded tape's label
+                  (--drive /dev/nst0 [--changer /dev/sg3] [--json])
+  tape load       Load a tape from the library (--changer --drive, --slot N or --barcode B)
+  tape unload     Eject the drive's tape (back to its slot with --changer)
+  tape label      Label the loaded tape for a pool (--pool P [--barcode B] [--force])
+  tape scan       List the sessions and records on the loaded tape
+  tape selftest   Write, read back and verify a test set on the loaded tape (erases it; --yes)
+
 Disk images (Windows):
   disks          Show disks and partitions
   image-backup   Back up a whole disk or selected partitions
@@ -301,6 +311,8 @@ func run(ctx context.Context, args []string) error {
 		return cmdPrepareHardware(ctx, rest)
 	case "disks":
 		return cmdDisks(rest)
+	case "tape":
+		return cmdTape(ctx, rest)
 	case "forget":
 		return cmdForget(rest)
 	case "tray-icon":

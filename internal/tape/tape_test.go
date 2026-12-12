@@ -464,6 +464,21 @@ func TestParseElementStatus(t *testing.T) {
 	}
 }
 
+func TestSelfTest(t *testing.T) {
+	d := NewFakeDrive(NewFakeTape("", 64<<20, 0))
+	rep, err := SelfTest(context.Background(), d, SelfTestOptions{BlockSize: testBS, Objects: 3, ObjectSize: 300 << 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Records != 4 || rep.Written != 4*300<<10 {
+		t.Fatalf("%+v", rep)
+	}
+	l, _, err := ReadLabel(d)
+	if err != nil || l.SetID != "" || l.Pool != "" {
+		t.Fatalf("label after the self test: %v %+v", err, l)
+	}
+}
+
 func TestCDBs(t *testing.T) {
 	if c := cdbReadElementStatus(ElemDrive, 0x1f4, 2, maxElementReply, true, true); !bytes.Equal(c, []byte{0xb8, 0x14, 0x01, 0xf4, 0, 2, 1, 0x10, 0, 0, 0, 0}) {
 		t.Fatalf("read element status % x", c)
