@@ -209,6 +209,9 @@ func (s *Store) queueVMwareParts(ctx context.Context, j Job, repoURL string, tar
 	if _, err := tx.Exec(ctx, `UPDATE runs SET batch=$1 WHERE id=$1`, first); err != nil {
 		return 0, err
 	}
+	if err := markNoChain(ctx, tx, first); err != nil {
+		return 0, err
+	}
 	return first, tx.Commit(ctx)
 }
 
@@ -429,6 +432,9 @@ func (s *Store) queueCopyParts(ctx context.Context, j Job, trigger, repo string,
 		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE runs SET batch=$1 WHERE id=$1`, first); err != nil {
+		return 0, err
+	}
+	if err := markNoChain(ctx, tx, first); err != nil {
 		return 0, err
 	}
 	return first, tx.Commit(ctx)

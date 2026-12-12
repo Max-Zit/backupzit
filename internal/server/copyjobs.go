@@ -63,6 +63,9 @@ func (s *Store) queueCopy(ctx context.Context, j Job, a Agent, dst Target, trigg
 	if err != nil {
 		return 0, err
 	}
+	if err := markNoChain(ctx, tx, id); err != nil {
+		return 0, err
+	}
 	return id, tx.Commit(ctx)
 }
 

@@ -1,4 +1,6 @@
 {
+  "Run this job and the chained jobs": "Deze taak en de gekoppelde taken uitvoeren",
+  "Run this job only": "Alleen deze taak uitvoeren",
   "(path not known)": "(pad onbekend)",
   "A recovery is queued:": "Er staat een redding in de wachtrij:",
   "Dismiss": "Negeren",

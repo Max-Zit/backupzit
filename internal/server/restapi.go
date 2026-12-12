@@ -445,11 +445,23 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 		if _, err := s.store.GetJob(r.Context(), id); err != nil {
 			return nil, err
 		}
-		rid, err := s.store.QueueBackup(r.Context(), id, "api")
+		// chain=false runs the job only: the jobs chained after it do not
+		// follow this backup (#165).
+		queue, note := s.store.QueueBackup, ""
+		if v := r.URL.Query().Get("chain"); v != "" {
+			chain, err := strconv.ParseBool(v)
+			if err != nil {
+				return nil, apiErr(http.StatusBadRequest, "chain must be true or false")
+			}
+			if !chain {
+				queue, note = s.store.QueueBackupOnly, ", without the chained jobs"
+			}
+		}
+		rid, err := queue(r.Context(), id, "api")
 		if err != nil {
 			return nil, err
 		}
-		s.audit(r, "api.job_run", "job %d, run %d", id, rid)
+		s.audit(r, "api.job_run", "job %d, run %d%s", id, rid, note)
 		return map[string]int64{"run_id": rid}, nil
 	}))
 	mux.HandleFunc("POST /api/v1/jobs/{id}/test", s.api(PermRun, func(w http.ResponseWriter, r *http.Request) (any, error) {

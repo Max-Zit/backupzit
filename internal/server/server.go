@@ -1509,7 +1509,7 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request, user string) 
 	}
 	data := map[string]any{"Job": j, "Runs": s.withProgress(r.Context(), runs), "Coverage": s.coverageMap(r.Context())[j.ID], "Protected": nil, "ProtectedSQL": nil, "ProtectedRun": nil,
 		"Replicas": s.jobReplicas(r.Context(), j), "Active": activeRuns(runs), "RPO": rpoState(j, s.coverageMap(r.Context())[j.ID], time.Now()), "AfterJob": s.afterJob(r.Context(), j),
-		"AfterJobGone": s.afterJobGone(r.Context(), j)}
+		"AfterJobGone": s.afterJobGone(r.Context(), j), "ChainedJobs": s.store.chainedAfterEnabled(r.Context(), j.ID)}
 	if v := s.jobDiskOf(r.Context(), j); v != nil {
 		data["JobDisk"] = v // #113
 	}
@@ -1580,12 +1580,16 @@ func (s *Server) handleJobEditPage(w http.ResponseWriter, r *http.Request, user 
 func (s *Server) handleJobRun(w http.ResponseWriter, r *http.Request, _ string) {
 	id, _ := pathID(r)
 	back := fmt.Sprintf("/jobs/%d", id)
-	rid, err := s.store.QueueBackup(r.Context(), id, "manual")
+	queue, note := s.store.QueueBackup, ""
+	if r.FormValue("chain") == "0" { // "Run this job only" (#165)
+		queue, note = s.store.QueueBackupOnly, ", without the chained jobs"
+	}
+	rid, err := queue(r.Context(), id, "manual")
 	if err != nil {
 		redirectErr(w, r, back, err)
 		return
 	}
-	s.audit(r, "job.run", "job %d, run %d", id, rid) // as the API does (L-7)
+	s.audit(r, "job.run", "job %d, run %d%s", id, rid, note) // as the API does (L-7)
 	redirectMsg(w, r, back, "Backup queued. The agent picks it up on its next poll.")
 }
 

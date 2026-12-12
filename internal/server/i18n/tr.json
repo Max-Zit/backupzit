@@ -1,4 +1,6 @@
 {
+  "Run this job and the chained jobs": "Bu işi ve zincirlenmiş işleri çalıştır",
+  "Run this job only": "Yalnızca bu işi çalıştır",
   "(path not known)": "(yol bilinmiyor)",
   "A recovery is queued:": "Bir kurtarma sırada:",
   "Dismiss": "Vazgeç",

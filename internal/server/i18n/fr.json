@@ -1,4 +1,6 @@
 {
+  "Run this job and the chained jobs": "Lancer cette tâche et les tâches enchaînées",
+  "Run this job only": "Lancer cette tâche uniquement",
   "(path not known)": "(chemin inconnu)",
   "A recovery is queued:": "Une récupération est en file d'attente :",
   "Dismiss": "Ignorer",
