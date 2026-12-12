@@ -197,6 +197,28 @@ func sameHost(a, b string) bool {
 	return err1 == nil && err2 == nil && strings.EqualFold(ua.Host, ub.Host)
 }
 
+// knownConsoleAddress tells whether base names the host (and port) of an
+// address the console knows as its own: the web address with the trusted
+// certificate, --public-url, or the address signed-in users opened it
+// with (remembered for links).
+func (s *Server) knownConsoleAddress(ctx context.Context, base string) bool {
+	var known []string
+	if s.web != nil {
+		known = append(known, s.web.WebAddress())
+	}
+	known = append(known, s.PublicURL, s.ConsoleURL())
+	var seen string
+	if s.store != nil && s.store.GetSetting(ctx, settingConsoleURL, &seen) == nil {
+		known = append(known, seen)
+	}
+	for _, k := range known {
+		if k != "" && sameHost(k, base) {
+			return true
+		}
+	}
+	return false
+}
+
 // learnSAMLBase stores the address of an accepted SAML answer for a set-up
 // from before the address was stored (S28): the identity provider knows
 // the console by it, so nothing that works now breaks.
@@ -207,6 +229,15 @@ func (s *Server) learnSAMLBase(ctx context.Context, base string) {
 	}
 	clean, err := cleanSPBaseURL(base)
 	if err != nil {
+		return
+	}
+	// The address comes from the request's Host header: it is stored only
+	// when it is an address the console already knows as its own, so a
+	// sign-in through a forged Host cannot pin the entity ID and reply
+	// address to another name (0.75 review S6). Otherwise the
+	// administrator saves the address under Settings → Single sign-on.
+	if !s.knownConsoleAddress(ctx, clean) {
+		s.log.Warn("SAML: the console address of this sign-in is not stored, it is not the console's known address; save it under Settings → Single sign-on", "address", clean)
 		return
 	}
 	c.SPBaseURL = clean

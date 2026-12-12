@@ -60,7 +60,16 @@ func TestSAMLAddressNotFromHostHeader(t *testing.T) {
 	if _, _, body := get("/login/sso/metadata", u.Host); !strings.Contains(body, here+"/login/sso/acs") {
 		t.Fatalf("metadata of an existing set-up: %s", body)
 	}
-	// ... until the first accepted sign-in stores its address, once.
+	// An accepted sign-in under an address the console does not know as
+	// its own (a forged Host header) stores nothing (0.75 review S6) ...
+	e.srv.LearnSAMLBase(ctx, "https://evil.example")
+	_ = e.store.GetSetting(ctx, "sso", &c)
+	if c.SPBaseURL != "" {
+		t.Fatalf("an unknown address was learned: %q", c.SPBaseURL)
+	}
+	// ... the first one under the console's own address (here the one the
+	// administrator opened it with) stores it, once.
+	admin.do("GET", "/", nil)
 	e.srv.LearnSAMLBase(ctx, here)
 	e.srv.LearnSAMLBase(ctx, "https://evil.example")
 	_ = e.store.GetSetting(ctx, "sso", &c)
