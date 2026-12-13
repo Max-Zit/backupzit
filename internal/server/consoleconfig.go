@@ -655,6 +655,9 @@ func (s *Server) runOnConsoleHost(ctx context.Context, run Run) bool {
 	if host != "" && shortHost(run.ReportedHost) == host {
 		return true
 	}
+	if s.store == nil || run.AgentID == 0 {
+		return false
+	}
 	a, err := s.store.GetAgent(ctx, run.AgentID)
 	if err != nil {
 		return false
