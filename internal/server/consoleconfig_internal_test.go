@@ -194,7 +194,7 @@ func TestImageConsoleConfigRestore(t *testing.T) {
 		{[]string{`\etc\backupzit\server.env`}, "admin", holding, nil},
 		{[]string{`\`}, "admin", holding, nil},
 	} {
-		got := imageConsoleConfigRestore(req(c.role), c.paths, func() bool { return volumeHoldsConsoleConfig(c.vol) })
+		got := imageConsoleConfigRestore(req(c.role), c.paths, c.vol)
 		if got != c.want {
 			t.Errorf("%q by %s: %v, want %v", c.paths, c.role, got, c.want)
 		}
@@ -231,16 +231,19 @@ func TestConsoleConfigInContainerSnapshot(t *testing.T) {
 	if err := r.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !consoleConfigInSnapshot(ctx, r, holding, nil) {
+	if !consoleConfigInSnapshot(ctx, r, holding, nil, consoleOnlySecrets) {
 		t.Error("the container's pgdata was not found")
 	}
-	if consoleConfigInSnapshot(ctx, r, other, nil) {
+	if consoleConfigInSnapshot(ctx, r, other, nil, consoleOnlySecrets) {
 		t.Error("a container without the console's secrets counts as holding them")
 	}
 }
 
 // 0.75 cross-review: the system PostgreSQL of the appliance and packaged
-// installs is admin-only like the embedded database.
+// installs is admin-only like the embedded database, but only on the
+// console's host (0.76 F1): where the same guest file system or disk
+// image volume holds one of the console's other secrets. Restore
+// operators restore /var/lib of every other PostgreSQL server.
 func TestConsoleSecretPostgreSQL(t *testing.T) {
 	split := func(p string) []string { return strings.Split(strings.Trim(p, "/"), "/") }
 	for p, want := range map[string]bool{
@@ -251,12 +254,74 @@ func TestConsoleSecretPostgreSQL(t *testing.T) {
 		"/var/lib/postgresql-backup/x":                      false,
 		"/var/lib/mysql/ibdata1":                            false,
 	} {
-		if got := isConsoleConfigPath(split(p)); got != want {
-			t.Errorf("isConsoleConfigPath(%s) = %v", p, got)
+		if got := consoleHostSecrets.isPath(split(p)); got != want {
+			t.Errorf("console host: isPath(%s) = %v", p, got)
+		}
+		if consoleOnlySecrets.isPath(split(p)) || isConsoleConfigPath(split(p)) {
+			t.Errorf("%s is a secret on every host", p)
 		}
 	}
-	if !vmConsoleConfigRestoreRefused(guestFS{"/var/lib/postgresql/17/main/PG_VERSION": true}, "/var/lib") {
-		t.Error("folder above the system PostgreSQL restored by a restore operator")
+	// A guest disk.
+	pg := guestFS{"/var/lib/postgresql/17/main/PG_VERSION": true, "/etc/hosts": true}
+	consoleVM := guestFS{"/var/lib/postgresql/17/main/PG_VERSION": true, "/etc/backupzit/server.env": true}
+	for _, c := range []struct {
+		f    vmfs.FS
+		sel  string
+		want bool
+	}{
+		{pg, "/var/lib", false},
+		{pg, "/", false},
+		{pg, "/var/lib/postgresql/17/main/PG_VERSION", false},
+		{consoleVM, "/var/lib", true},
+		{consoleVM, "/var/lib/postgresql/17/main/PG_VERSION", true},
+	} {
+		if got := vmConsoleConfigRestoreRefused(c.f, c.sel); got != c.want {
+			t.Errorf("guest %v, %s: refused %v", c.f, c.sel, got)
+		}
+	}
+	if guestConsoleSecrets(pg).isVolumePath("/var/lib/postgresql/17/main/PG_VERSION") ||
+		!guestConsoleSecrets(consoleVM).isVolumePath("/var/lib/postgresql/17/main/PG_VERSION") {
+		t.Error("guest download check")
+	}
+	// A disk image volume; one the console cannot read may be the
+	// console host's.
+	req := httptest.NewRequest("POST", "/", nil)
+	req = req.WithContext(context.WithValue(req.Context(), userCtxKey, &User{Username: "restore", Role: "restore"}))
+	pgVol := imageVol{`\var\lib\postgresql`: true}
+	consoleVol := imageVol{`\var\lib\postgresql`: true, `\var\lib\backupzit\secrets.key`: true}
+	for _, c := range []struct {
+		path string
+		vol  volumeStatter
+		want error
+	}{
+		{`\var\lib\postgresql\17\main\PG_VERSION`, pgVol, nil},
+		{`\var\lib`, pgVol, nil},
+		{`\var\lib\postgresql\17\main\PG_VERSION`, consoleVol, errConsoleConfig},
+		{`\var\lib`, consoleVol, errConsoleConfigFolder},
+		{`\var\lib\postgresql\17\main\PG_VERSION`, nil, errConsoleConfig},
+	} {
+		if got := imageConsoleConfigRestore(req, []string{c.path}, c.vol); got != c.want {
+			t.Errorf("image %s in %v: %v, want %v", c.path, c.vol, got, c.want)
+		}
+	}
+	// A file backup the console cannot read: refused only when its sources
+	// may hold the console's files.
+	s := &Server{}
+	for _, c := range []struct {
+		sources  []string
+		includes []string
+		want     error
+	}{
+		{[]string{"/var/lib/postgresql"}, nil, nil},
+		{[]string{"/var/lib/postgresql"}, []string{"/var/lib/postgresql/17/main"}, nil},
+		{[]string{"/"}, []string{"/var/lib/postgresql/17/main"}, errConsoleConfig},
+		{[]string{"/var/lib"}, []string{"/var/lib/pgsql"}, errConsoleConfig},
+		{[]string{"/"}, []string{"/var/lib"}, errConsoleConfigFolder},
+	} {
+		run := Run{Kind: api.KindBackup, SnapshotID: "abc", Paths: c.sources}
+		if got := s.checkConsoleConfigRestore(req, run, c.includes); got != c.want {
+			t.Errorf("unreadable backup of %q, restore %q: %v, want %v", c.sources, c.includes, got, c.want)
+		}
 	}
 }
 
@@ -307,7 +372,7 @@ func TestConsoleSecretsInMountedVolume(t *testing.T) {
 		"/lxc/102/mp0/secrets.key":                    false, // another container
 		"/lxc/101/rootfs/var/lib/backupzit/audit.log": false,
 	} {
-		if got := m.isSecret(split(p)); got != want {
+		if got := m.isSecret(consoleHostSecrets, split(p)); got != want {
 			t.Errorf("isSecret(%s) = %v", p, got)
 		}
 	}
@@ -315,7 +380,7 @@ func TestConsoleSecretsInMountedVolume(t *testing.T) {
 		"/lxc/101/mp0": true, "/lxc/101/mp0/web": true, "/lxc/101/mp1": true, "/lxc/101/mp3": true,
 		"/lxc/101/mp0/dist": false, "/lxc/101/mp2/web": false, "/lxc/101/mp1/ssh": false,
 	} {
-		if got := m.holds(split(p)); got != want {
+		if got := m.holds(consoleHostSecrets, split(p)); got != want {
 			t.Errorf("holds(%s) = %v", p, got)
 		}
 	}
@@ -360,13 +425,13 @@ func TestConsoleSecretsInMountedVolume(t *testing.T) {
 	if err := r.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !consoleConfigInSnapshot(ctx, r, holding, m) {
+	if !consoleConfigInSnapshot(ctx, r, holding, m, consoleHostSecrets) {
 		t.Error("secrets.key at the root of the volume mounted at /var/lib/backupzit was not found")
 	}
-	if consoleConfigInSnapshot(ctx, r, certs, m) {
+	if consoleConfigInSnapshot(ctx, r, certs, m, consoleHostSecrets) {
 		t.Error("key.pem of a volume mounted at /srv/certs counts as the console's")
 	}
-	if !consoleConfigInSnapshot(ctx, r, pg, m) {
+	if !consoleConfigInSnapshot(ctx, r, pg, m, consoleHostSecrets) {
 		t.Error("a volume mounted inside /var/lib/postgresql was not found")
 	}
 }

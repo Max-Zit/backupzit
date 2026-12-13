@@ -266,7 +266,11 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 	// The console's configuration (server.env) likewise, for all but
 	// administrators.
 	consoleChecks := make([]vmfs.AgentConfigCheck, len(sel))
-	consoleConfigOK := mayGetConsoleConfig(r)
+	// The system PostgreSQL only in a guest of the console's host (F1).
+	consoleConfigOK, consoleSet := mayGetConsoleConfig(r), consoleOnlySecrets
+	if !consoleConfigOK {
+		consoleSet = guestConsoleSecrets(f)
+	}
 	for i, sp := range sel {
 		if _, err := f.Stat(sp); err != nil {
 			redirectErr(w, r, vmBack(p), err)
@@ -278,7 +282,7 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 			return
 		}
 		if !consoleConfigOK {
-			consoleChecks[i] = vmfs.NewPathCheck(f, sp, isConsoleConfigVolumePath)
+			consoleChecks[i] = vmfs.NewPathCheck(f, sp, consoleSet.isVolumePath)
 			if consoleChecks[i].Selected() {
 				redirectErr(w, r, vmBack(p), errConsoleConfig)
 				return
