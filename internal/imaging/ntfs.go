@@ -194,6 +194,10 @@ func fileMeta(c *ntfs.NTFSContext, mft *ntfs.MFT_ENTRY) (attrs, tag uint32) {
 // ErrNotNTFS is returned for partitions without an NTFS file system.
 var ErrNotNTFS = errors.New("partition does not contain an NTFS file system")
 
+// ErrBitLockerBrowse is returned for a partition or VM volume that is
+// encrypted with BitLocker in the backup (#181): its files cannot be read.
+var ErrBitLockerBrowse = errors.New("BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine")
+
 // OpenVolume opens the NTFS file system of an included partition.
 func OpenVolume(ctx context.Context, r *repo.Repository, p *repo.PartitionImage) (*Volume, error) {
 	if !strings.EqualFold(p.FileSystem, "NTFS") {
@@ -202,6 +206,10 @@ func OpenVolume(ctx context.Context, r *repo.Repository, p *repo.PartitionImage)
 	pr, err := NewPartitionReader(ctx, r, p)
 	if err != nil {
 		return nil, err
+	}
+	// Read raw, a BitLocker volume is its encrypted data (#181).
+	if IsBitLockerRaw(pr) {
+		return nil, ErrBitLockerBrowse
 	}
 	return OpenNTFS(pr)
 }
