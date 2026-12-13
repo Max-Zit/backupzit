@@ -130,6 +130,7 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.noteOtherOS(r.Context(), a, ch, remoteIP(r))
+	a.UserMode = req.UserMode // as stored by touchAgent (#161)
 	// A new host name is audited: the offer to connect the backups of a
 	// removed agent goes by the name (S25).
 	if ch.OldHostname != "" && ch.Hostname != ch.OldHostname {
@@ -187,7 +188,11 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		// A check of a VMware host or a storage connection test takes
 		// seconds: it does not wait behind the agent's backups (#51, #63).
 		if run, err := s.store.claimProbe(r.Context(), a.ID); err == nil && run != nil {
-			if ar, err := s.toAPIRun(r.Context(), run); err == nil {
+			ar, err := s.toAPIRun(r.Context(), run)
+			if err == nil {
+				err = userModeDispatchErr(a, run, ar)
+			}
+			if err == nil {
 				resp.Run = ar
 			} else if s.store.FinishRun(r.Context(), a.ID, run.ID, api.RunResult{Status: api.StatusFailed, Message: err.Error()}) == nil && run.Kind == api.KindVMwareProbe {
 				_ = s.store.applyVMwareProbe(r.Context(), *run, api.RunResult{Status: api.StatusFailed, Message: err.Error()})
@@ -209,6 +214,10 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 			ar, err := s.toAPIRun(r.Context(), run)
 			if err == nil && ar.Repository.NeedsVMBlocks && !req.ConfigurableVMBlocks {
 				err = errors.New("update the agent to use configurable VM block sizes")
+			}
+			if err == nil {
+				// What needs root does not go to an agent without it (#161).
+				err = userModeDispatchErr(a, run, ar)
 			}
 			if err != nil {
 				if s.store.FinishRun(r.Context(), a.ID, run.ID, api.RunResult{Status: api.StatusFailed, Message: err.Error()}) == nil {

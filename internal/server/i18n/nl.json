@@ -2801,5 +2801,12 @@
   "not on the host now": "nu niet op de host",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Een onderbroken back-up erin kan nog tot %v worden gered (zie de pagina van de run): de repository kan worden verwijderd zodra het redden is gedaan of afgewezen, of na dat tijdstip.",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "een onderbroken back-up in de repository kan nog worden gered; verwijder de repository nadat het redden is gedaan of afgewezen, of 7 dagen na die back-up",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM's worden teruggezet door een geïnstalleerde agent op de host; een agent die in een herstelsysteem draait, kan ze niet terugzetten"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM's worden teruggezet door een geïnstalleerde agent op de host; een agent die in een herstelsysteem draait, kan ze niet terugzetten",
+  "Linux — user mode": "Linux — gebruikersmodus",
+  "The console does not update agents without root: replace the program by hand": "De console werkt agents zonder root niet bij: vervang het programma met de hand",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Deze agent draait zonder root (gebruikersmodus). Hij voert bestands-, Microsoft 365- en kopieertaken uit en zet bestanden terug als zijn gebruiker; schijfimages, Linux-systemen, virtuele machines, databases en NAS-shares hebben de agent nodig die als root is geïnstalleerd. De console werkt hem niet bij: werk hem met de hand bij.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Deze agent draait zonder root (gebruikersmodus): hij voert alleen bestands-, Microsoft 365- en kopieertaken uit.",
+  "Update by hand to %v": "Met de hand bijwerken naar %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "draait zonder root: alleen bestands-, Microsoft 365- en kopieertaken; met de hand bijwerken",
+  "this kind of job needs root, and the agent runs without it (user mode)": "dit soort taak heeft root nodig, en de agent draait zonder (gebruikersmodus)"
 }

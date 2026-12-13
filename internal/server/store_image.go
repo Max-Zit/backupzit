@@ -207,6 +207,10 @@ type ImageRestoreOptions struct {
 }
 
 func (s *Store) QueueImageRestore(ctx context.Context, backupRunID, agentID int64, o ImageRestoreOptions) (int64, error) {
+	// Not on an agent without root (user mode, #161).
+	if err := s.refuseUserMode(ctx, agentID, api.KindImageRestore); err != nil {
+		return 0, err
+	}
 	targetDisk, keepOffline := o.TargetDisk, o.KeepOffline
 	if o.NewHardware && keepOffline {
 		return 0, errors.New("a disk that stays offline cannot be prepared for new hardware")

@@ -2801,5 +2801,12 @@
   "not on the host now": "şu anda ana makinede değil",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "İçindeki yarıda kalmış bir yedek %v tarihine kadar hâlâ kurtarılabilir (çalıştırma sayfasına bakın): depo, kurtarma yapıldıktan veya reddedildikten sonra ya da bu zamandan sonra silinebilir.",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "depodaki yarıda kalmış bir yedek hâlâ kurtarılabilir; depoyu kurtarma yapıldıktan veya reddedildikten sonra ya da o yedekten 7 gün sonra silin",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM'ler ana bilgisayarda kurulu bir ajan tarafından geri yüklenir; kurtarma sisteminde çalışan bir ajan bunları geri yükleyemez"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM'ler ana bilgisayarda kurulu bir ajan tarafından geri yüklenir; kurtarma sisteminde çalışan bir ajan bunları geri yükleyemez",
+  "Linux — user mode": "Linux — kullanıcı modu",
+  "The console does not update agents without root: replace the program by hand": "Konsol root olmadan çalışan aracıları güncellemez: programı elle değiştirin",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Bu aracı root olmadan çalışıyor (kullanıcı modu). Dosya, Microsoft 365 ve kopyalama işlerini çalıştırır ve dosyaları kendi kullanıcısı olarak geri yükler; disk imajları, Linux sistemleri, sanal makineler, veritabanları ve NAS paylaşımları root olarak kurulmuş aracı gerektirir. Konsol onu güncellemez: elle güncelleyin.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Bu aracı root olmadan çalışıyor (kullanıcı modu): yalnızca dosya, Microsoft 365 ve kopyalama işlerini çalıştırır.",
+  "Update by hand to %v": "Elle %v sürümüne güncelle",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "root olmadan çalışır: yalnızca dosya, Microsoft 365 ve kopyalama işleri; elle güncellenir",
+  "this kind of job needs root, and the agent runs without it (user mode)": "bu iş türü root gerektirir ve aracı root olmadan çalışıyor (kullanıcı modu)"
 }

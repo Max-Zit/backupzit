@@ -181,8 +181,22 @@ func fileKind(name string) string {
 	return ""
 }
 
-// availableUpdates maps agent IDs to the update offered for them.
+// availableUpdates maps agent IDs to the update offered for them. Agents
+// without root (user mode, #161) get none: the package manager needs root;
+// manualUpdates lists them.
 func (s *Server) availableUpdates(agents []Agent) map[int64]agentUpdate {
+	return s.newerPackages(agents, false)
+}
+
+// manualUpdates maps the agents in user mode to the newer version they
+// are updated to by hand (the agents page links the guide's steps).
+func (s *Server) manualUpdates(agents []Agent) map[int64]agentUpdate {
+	return s.newerPackages(agents, true)
+}
+
+// newerPackages maps agent IDs to the newest installer for them, of the
+// agents in user mode (userMode) or of the others.
+func (s *Server) newerPackages(agents []Agent, userMode bool) map[int64]agentUpdate {
 	out := map[int64]agentUpdate{}
 	if s.DistDir == "" {
 		return out
@@ -208,6 +222,9 @@ func (s *Server) availableUpdates(agents []Agent) map[int64]agentUpdate {
 		}
 	}
 	for _, a := range agents {
+		if a.UserMode != userMode {
+			continue
+		}
 		p, ok := best[packageKind(a)]
 		if !ok {
 			continue

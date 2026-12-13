@@ -215,6 +215,10 @@ func lsnLess(a, b string) bool {
 // o.LogSnapshots non-nil asks for the log backups to be applied (they are
 // filled in here); nil restores the full backup only.
 func (s *Store) QueueSQLRestore(ctx context.Context, fullRunID, agentID int64, instance string, o api.SQLRestore) (int64, error) {
+	// Not on an agent without root (user mode, #161).
+	if err := s.refuseUserMode(ctx, agentID, api.KindSQLRestore); err != nil {
+		return 0, err
+	}
 	b, err := s.GetRun(ctx, fullRunID)
 	if err != nil {
 		return 0, err

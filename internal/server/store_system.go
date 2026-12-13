@@ -64,6 +64,10 @@ func isLinuxAgent(a Agent) bool {
 
 // QueueSystemRestore creates a system-restore run from a system backup.
 func (s *Store) QueueSystemRestore(ctx context.Context, backupRunID, agentID int64, o api.SystemRestore) (int64, error) {
+	// Not on an agent without root (user mode, #161).
+	if err := s.refuseUserMode(ctx, agentID, api.KindSystemRestore); err != nil {
+		return 0, err
+	}
 	b, err := s.GetRun(ctx, backupRunID)
 	if err != nil {
 		return 0, err

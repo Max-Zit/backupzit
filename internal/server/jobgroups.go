@@ -59,6 +59,12 @@ func (g JobGroup) Matches(a Agent) bool {
 	if a.Recovery || a.RemovedAt != nil {
 		return false
 	}
+	// An agent without root runs only some kinds of jobs (#161): it gets
+	// no member of the others (one it had goes; its backups stay), and the
+	// group page lists it with the reason (groupRows).
+	if a.UserMode && !userModeJob(g.Kind) {
+		return false
+	}
 	if g.Scope == GroupHVCluster || g.Kind == JobVM {
 		return g.Scope == GroupHVCluster && g.Kind == JobVM && g.Options.HVCluster != "" && a.HVClusterTrusted() &&
 			strings.EqualFold(a.HVCluster(), g.Options.HVCluster) && !slices.Contains(g.ExcludeIDs, a.ID)
@@ -386,6 +392,14 @@ func (s *Store) groupRows(ctx context.Context, g JobGroup) ([]groupMemberRow, er
 		if g.Scope == GroupHVCluster && a.HVClusterWaits() && strings.EqualFold(a.HVCluster(), g.Options.HVCluster) && !slices.Contains(g.ExcludeIDs, a.ID) {
 			rows = append(rows, groupMemberRow{Agent: a, WaitsOK: true,
 				Issue: "waits for your OK: no trusted node of the cluster lists it as a node"})
+			continue
+		}
+		if a.UserMode && !userModeJob(g.Kind) {
+			asRoot := a
+			asRoot.UserMode = false
+			if g.Matches(asRoot) {
+				rows = append(rows, groupMemberRow{Agent: a, Issue: userModeGroupIssue})
+			}
 			continue
 		}
 		if !g.Matches(a) {

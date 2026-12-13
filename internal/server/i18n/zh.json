@@ -2801,5 +2801,12 @@
   "not on the host now": "当前不在此主机上",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "其中被中断的备份在 %v 之前仍可恢复（见其运行页面）：恢复完成或被放弃后，或过了该时间后，即可删除存储库。",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "存储库中被中断的备份仍可恢复；请在恢复完成或被放弃后，或在该备份 7 天后再删除存储库",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM 由主机上安装的代理还原；在恢复系统中运行的代理无法还原它们"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM 由主机上安装的代理还原；在恢复系统中运行的代理无法还原它们",
+  "Linux — user mode": "Linux — 用户模式",
+  "The console does not update agents without root: replace the program by hand": "控制台不会更新没有 root 权限的代理：请手动替换程序",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "此代理在没有 root 权限的情况下运行（用户模式）。它运行文件、Microsoft 365 和复制作业，并以其用户身份恢复文件；磁盘映像、Linux 系统、虚拟机、数据库和 NAS 共享需要以 root 身份安装的代理。控制台不会更新它：请手动更新。",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "此代理在没有 root 权限的情况下运行（用户模式）：只运行文件、Microsoft 365 和复制作业。",
+  "Update by hand to %v": "手动更新到 %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "无 root 运行：仅文件、Microsoft 365 和复制作业；手动更新",
+  "this kind of job needs root, and the agent runs without it (user mode)": "这种作业需要 root 权限，而代理在没有 root 的情况下运行（用户模式）"
 }

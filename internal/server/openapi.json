@@ -163,6 +163,10 @@
             },
             "type": "array"
           },
+          "user_mode": {
+            "description": "A Linux agent run without root (user mode, agents 0.76 and newer): it runs files, Microsoft 365 and copy jobs only and is updated by hand",
+            "type": "boolean"
+          },
           "version": {
             "type": "string"
           }

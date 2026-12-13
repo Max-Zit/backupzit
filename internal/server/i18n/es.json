@@ -2801,5 +2801,12 @@
   "not on the host now": "ahora no está en el host",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Una copia interrumpida en él aún se puede recuperar hasta %v (vea la página de su ejecución): el repositorio se puede eliminar cuando la recuperación esté hecha o descartada, o después de esa hora.",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "una copia interrumpida en el repositorio aún se puede recuperar; elimine el repositorio cuando la recuperación esté hecha o descartada, o 7 días después de esa copia",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "Las VM las restaura un agente instalado en el host; un agente que se ejecuta en un sistema de recuperación no puede restaurarlas"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "Las VM las restaura un agente instalado en el host; un agente que se ejecuta en un sistema de recuperación no puede restaurarlas",
+  "Linux — user mode": "Linux — modo de usuario",
+  "The console does not update agents without root: replace the program by hand": "La consola no actualiza agentes sin root: sustituya el programa a mano",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Este agente se ejecuta sin root (modo de usuario). Ejecuta trabajos de archivos, Microsoft 365 y copia y restaura archivos como su usuario; las imágenes de disco, los sistemas Linux, las máquinas virtuales, las bases de datos y los recursos compartidos NAS necesitan el agente instalado como root. La consola no lo actualiza: actualícelo a mano.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Este agente se ejecuta sin root (modo de usuario): solo ejecuta trabajos de archivos, Microsoft 365 y copia.",
+  "Update by hand to %v": "Actualizar a mano a %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "sin root: solo trabajos de archivos, Microsoft 365 y copia; se actualiza a mano",
+  "this kind of job needs root, and the agent runs without it (user mode)": "este tipo de trabajo necesita root, y el agente se ejecuta sin él (modo de usuario)"
 }

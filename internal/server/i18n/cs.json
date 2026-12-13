@@ -2801,5 +2801,12 @@
   "not on the host now": "teď není na hostiteli",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Přerušenou zálohu v něm lze ještě zachránit do %v (viz stránka jejího běhu): repozitář lze smazat po dokončení nebo odmítnutí záchrany, nebo po této době.",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "přerušenou zálohu v repozitáři lze ještě zachránit; repozitář smažte po dokončení nebo odmítnutí záchrany, nebo 7 dní po té záloze",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM obnovuje nainstalovaný agent na hostiteli; agent běžící v záchranném systému je obnovit nemůže"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM obnovuje nainstalovaný agent na hostiteli; agent běžící v záchranném systému je obnovit nemůže",
+  "Linux — user mode": "Linux — uživatelský režim",
+  "The console does not update agents without root: replace the program by hand": "Agenty bez rootu konzola neaktualizuje: program vyměňte ručně",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Tento agent běží bez rootu (uživatelský režim). Spouští úlohy souborů, Microsoft 365 a kopií a obnovuje soubory jako svůj uživatel; obrazy disků, systémy Linux, virtuální počítače, databáze a sdílené složky NAS vyžadují agenta nainstalovaného jako root. Konzola ho neaktualizuje: aktualizujte ho ručně.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Tento agent běží bez rootu (uživatelský režim): spouští jen úlohy souborů, Microsoft 365 a kopií.",
+  "Update by hand to %v": "Ručně aktualizovat na %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "běží bez rootu: jen úlohy souborů, Microsoft 365 a kopií; aktualizace ručně",
+  "this kind of job needs root, and the agent runs without it (user mode)": "tento druh úlohy vyžaduje root a agent běží bez něj (uživatelský režim)"
 }

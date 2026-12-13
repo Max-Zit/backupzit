@@ -95,6 +95,10 @@ func (s *Store) instantSnapshots(ctx context.Context) ([]string, error) {
 
 // QueueVMInstant starts a VM on a Proxmox node directly from a VM backup.
 func (s *Store) QueueVMInstant(ctx context.Context, backupRunID, agentID int64, o api.VMRestore) (int64, error) {
+	// Not on an agent without root (user mode, #161).
+	if err := s.refuseUserMode(ctx, agentID, api.KindVMInstant); err != nil {
+		return 0, err
+	}
 	b, err := s.GetRun(ctx, backupRunID)
 	if err != nil {
 		return 0, err
