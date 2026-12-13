@@ -199,6 +199,8 @@ func TestFileBrowseConsoleConfigAdminOnly(t *testing.T) {
 // it stays refused and left out of a ZIP.
 func TestFileBrowseSystemPostgreSQLOnlyOnConsoleHost(t *testing.T) {
 	e := setup(t)
+	// The test agent runs on the same computer: the console is elsewhere.
+	defer server.UseConsoleHost("console-elsewhere")()
 	ctx := e.ctx
 	s3, err := testutil.StartS3Server("backups")
 	if err != nil {
@@ -342,5 +344,35 @@ func TestFileBrowseSystemPostgreSQLOnlyOnConsoleHost(t *testing.T) {
 	}
 	if resp, _ := download(consoleHost, "var/lib/postgresql/17/main/PG_VERSION"); resp.StatusCode != http.StatusSeeOther {
 		t.Errorf("download of PG_VERSION of the console host: %d", resp.StatusCode)
+	}
+
+	// 0.76 M2: a backup of only /var/lib/postgresql by the console's own
+	// computer (its host name, or one of its addresses) holds the console's
+	// database too.
+	for _, own := range []func() func(){
+		func() func() { return server.UseConsoleHost(strings.ToUpper(a.Hostname) + ".example.lan") },
+		func() func() {
+			if err := e.store.TouchAgent(ctx, a.ID, api.PollRequest{IPs: []string{"192.0.2.7"}}, "192.0.2.7"); err != nil {
+				t.Fatal(err)
+			}
+			return server.UseConsoleHost("console-elsewhere", "198.51.100.1", "192.0.2.7")
+		},
+	} {
+		undo := own()
+		for _, inc := range []string{"/var/lib/postgresql", "/var/lib/postgresql/17/main/PG_VERSION"} {
+			if loc := restore(pgServer, inc); !strings.Contains(loc, "only by an administrator") {
+				t.Errorf("restore of %q of the console's own computer: %s", inc, loc)
+			}
+		}
+		if loc := restore(pgServer, "/var/lib"); !strings.Contains(loc, "only an administrator restores") {
+			t.Errorf("restore of /var/lib of the console's own computer: %s", loc)
+		}
+		if loc := restore(pgServer, "/var/lib/misc"); !strings.Contains(loc, "Restore queued") {
+			t.Errorf("restore of another folder of the console's own computer: %s", loc)
+		}
+		if resp, _ := download(pgServer, "var/lib/postgresql/17/main/PG_VERSION"); resp.StatusCode != http.StatusSeeOther {
+			t.Errorf("download of PG_VERSION of the console's own computer: %d", resp.StatusCode)
+		}
+		undo()
 	}
 }

@@ -225,3 +225,11 @@ func (s *Store) LastGoodForTest(ctx context.Context, jobID int64) (sched, covera
 	hist, err := s.recentStats(ctx, jobID, 0, "backup", "")
 	return sched, coverage, metric, len(hist), err
 }
+
+// UseConsoleHost sets the host name and addresses of the console's computer
+// (runOnConsoleHost) for a test.
+func UseConsoleHost(host string, ips ...string) func() {
+	saved := consoleHostIdentity
+	consoleHostIdentity = func() (string, []string) { return host, ips }
+	return func() { consoleHostIdentity = saved }
+}

@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
+	"os"
 	"path"
 	"strings"
 
@@ -221,7 +223,9 @@ func sourcesMayHoldConsoleConfig(sources []string) bool {
 // ticked itself, or inside a ticked folder (none = the whole backup) that
 // holds it. Whether the backup holds it is read from the backup when the
 // console can read it, else told by the backup's sources. The system
-// PostgreSQL counts only in a backup of the console's host (0.76 F1).
+// PostgreSQL counts only in a backup of the console's host (0.76 F1): one
+// that also holds the console's configuration, or of the console's own
+// computer (runOnConsoleHost, 0.76 M2).
 func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []string) error {
 	if mayGetConsoleConfig(r) {
 		return nil
@@ -257,7 +261,7 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 				return errConsoleConfigFolder
 			}
 		}
-		if (above || db) && runMayHoldConsoleConfig(run) {
+		if (above || db) && runMayHoldConsoleConfig(run) || db && s.runOnConsoleHost(ctx, run) {
 			for _, comps := range ticked {
 				if consoleHostSecrets.isPath(comps) {
 					return errConsoleConfig
@@ -268,7 +272,7 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 		return nil
 	}
 	mounts := snapshotMounts(sn)
-	set := consoleSecrets(consoleConfigInSnapshot(ctx, repoR, sn.Tree, mounts, consoleOnlySecrets))
+	set := consoleSecrets(s.runOnConsoleHost(ctx, run) || consoleConfigInSnapshot(ctx, repoR, sn.Tree, mounts, consoleOnlySecrets))
 	for _, comps := range ticked {
 		if mounts.isSecret(set, comps) {
 			return errConsoleConfig
@@ -587,6 +591,80 @@ func (m containerMounts) volumeHolds(ctx context.Context, r *repo.Repository, ro
 				continue
 			}
 			if treeHolds(ctx, r, root, append(append([]string(nil), volComps...), p[n:]...)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// consoleHostIdentity is the host name of the console's computer and its
+// own addresses (not loopback, link-local or those of container bridges,
+// which other hosts have too); a hook for tests.
+var consoleHostIdentity = func() (string, []string) {
+	host, _ := os.Hostname()
+	var ips []string
+	ifs, _ := net.Interfaces()
+	for _, ifc := range ifs {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || bridgeInterface(ifc.Name) {
+			continue
+		}
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			ipn, ok := a.(*net.IPNet)
+			if !ok || ipn.IP.IsLoopback() || ipn.IP.IsLinkLocalUnicast() || ipn.IP.IsMulticast() {
+				continue
+			}
+			ips = append(ips, ipn.IP.String())
+		}
+	}
+	return host, ips
+}
+
+// bridgeInterface tells whether a network interface is a bridge of
+// containers or VMs, whose addresses (172.17.0.1) many hosts share.
+func bridgeInterface(name string) bool {
+	for _, p := range []string{"docker", "br-", "veth", "virbr", "cni", "flannel", "podman", "lxcbr", "vEthernet"} {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// shortHost is a host name without its domain, in lower case ("" for none
+// or localhost, which says nothing).
+func shortHost(h string) string {
+	h = strings.ToLower(strings.TrimSpace(h))
+	if i := strings.IndexByte(h, '.'); i >= 0 {
+		h = h[:i]
+	}
+	if h == "localhost" {
+		return ""
+	}
+	return h
+}
+
+// runOnConsoleHost tells whether run is a backup of the console's own
+// computer: its agent reports the console's host name or one of its
+// addresses. The system PostgreSQL in it then holds the console's
+// database even without /etc/backupzit in the same backup (0.76 M2).
+func (s *Server) runOnConsoleHost(ctx context.Context, run Run) bool {
+	host, ips := consoleHostIdentity()
+	host = shortHost(host)
+	if host != "" && shortHost(run.ReportedHost) == host {
+		return true
+	}
+	a, err := s.store.GetAgent(ctx, run.AgentID)
+	if err != nil {
+		return false
+	}
+	if host != "" && (shortHost(a.Hostname) == host || shortHost(a.EnrollHostname) == host) {
+		return true
+	}
+	for _, ip := range a.LocalIPs {
+		for _, own := range ips {
+			if ip == own {
 				return true
 			}
 		}
