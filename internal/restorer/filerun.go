@@ -3,6 +3,7 @@ package restorer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"runtime"
 	"strings"
 
@@ -20,6 +21,17 @@ type entry struct {
 	// ignore: neither the entry nor anything below it is selected.
 	ignore   bool
 	selected bool
+	// name, if set, is the name the entry is written under instead of its
+	// own (Options.SafeNames).
+	name string
+}
+
+// diskName is the name the entry has on disk.
+func (e *entry) diskName() string {
+	if e.name != "" {
+		return e.name
+	}
+	return e.n.Name
 }
 
 // entries decides for each node of t (in the folder dir of prefix) whether
@@ -65,7 +77,20 @@ func (rs *restorer) entries(t *repo.Tree, prefix []string, dir *fsutil.Dir) []en
 			e.ignore = true
 			continue
 		}
-		key := n.Name
+		// A name Windows cannot hold (#180: dpkg's libtheoraenc1:amd64.shlibs
+		// in a Linux backup) is reported as such, not left to fail as a
+		// path that escapes its folder; a restore test writes it under a
+		// safe name and still verifies its content.
+		if checkWinNames {
+			if why := winNameProblem(n.Name); why != "" {
+				if !rs.opts.SafeNames {
+					e.skip, e.skipPath = fmt.Errorf("name not allowed on Windows: %q (%s), skipped", n.Name, why), rs.dest(comps)
+					continue
+				}
+				e.name = safeName(n.Name)
+			}
+		}
+		key := e.diskName()
 		if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
 			key = strings.ToLower(key) // case-insensitive file systems
 		}
