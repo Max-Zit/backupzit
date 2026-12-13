@@ -1013,6 +1013,8 @@ func (a *Agent) restore(ctx context.Context, run api.Run) api.RunResult {
 		Verify:  run.Verify,
 		// Backups made before 0.71 hold agent.json (X2).
 		SkipAgentConfig: true,
+		// Stops at once when a target file system is too small (#163).
+		CheckSpace: true,
 		Progress: func(_ string, s *restorer.Stats) {
 			a.progress(ctx, s.Bytes, max(total, s.Bytes), s.Files)
 		},

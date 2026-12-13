@@ -114,7 +114,7 @@ func sampleFiles(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o S
 		return st, err
 	}
 	defer os.RemoveAll(dir)
-	rs, err := Run(ctx, r, sn, Options{Target: dir, IncludeComps: include, Verify: true})
+	rs, err := Run(ctx, r, sn, Options{Target: dir, IncludeComps: include, Verify: true, CheckSpace: true})
 	if err != nil {
 		return st, err
 	}

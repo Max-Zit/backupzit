@@ -545,7 +545,7 @@ func cmdRestore(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Printf("restoring snapshot %s from %s\n", sn.ID.Short(), sn.Time.Local().Format("2006-01-02 15:04:05"))
-	st, err := restorer.Run(ctx, r, sn, restorer.Options{Target: *target, Include: includes, Verify: *verify})
+	st, err := restorer.Run(ctx, r, sn, restorer.Options{Target: *target, Include: includes, Verify: *verify, CheckSpace: true})
 	if err != nil {
 		return err
 	}

@@ -56,6 +56,12 @@ type Options struct {
 	// interrupted backup leaves out the files whose data never reached the
 	// storage (#151).
 	Leave func(n *repo.Node) bool
+	// CheckSpace compares the free space of each file system the restore
+	// writes to with the size of the selected files before anything is
+	// written, and fails with ErrNotEnoughSpace if one has too little
+	// (#163). File systems that compress (ZFS, btrfs) or whose free space
+	// cannot be read are not checked.
+	CheckSpace bool
 }
 
 // Stats summarises a restore.
@@ -98,6 +104,25 @@ func Run(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Option
 		rs.include = append(rs.include, comps)
 	}
 	rs.include = append(rs.include, opts.IncludeComps...)
+	if opts.CheckSpace {
+		root, err := r.LoadTree(ctx, sn.Tree)
+		if err != nil {
+			return nil, fmt.Errorf("load root tree: %w", err)
+		}
+		top := "/"
+		switch {
+		case opts.Target != "":
+			if top, err = filepath.Abs(opts.Target); err != nil {
+				return nil, err
+			}
+			rs.opts.Target = top
+		case runtime.GOOS == "windows":
+			top = ""
+		}
+		if err := rs.checkSpace(ctx, root, top); err != nil {
+			return nil, err
+		}
+	}
 	// The folder the first level of the snapshot goes into: the restore
 	// folder, or "/" at the original location (on Windows the first level
 	// are the volumes, each opened on its own).

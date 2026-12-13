@@ -35,6 +35,10 @@ func UsageOf(ctx context.Context, b Backend) (Usage, bool) {
 	return Usage{}, false
 }
 
+// DiskUsage returns the capacity of the file system that holds the
+// existing folder dir (a restore checks its free space first, #163).
+func DiskUsage(dir string) (Usage, error) { return diskUsage(dir) }
+
 // Unwrap returns the throttled backend.
 func (t *throttled) Unwrap() Backend { return t.Backend }
 
