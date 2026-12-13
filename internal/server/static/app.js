@@ -986,3 +986,35 @@ document.addEventListener("DOMContentLoaded", function () {
     if (form) restore(form, kept.fields);
   });
 })();
+
+// Settings forms (#176): show only the fields of the chosen option.
+// data-showfor="name=value1 value2" shows an element while the form's
+// control "name" (radio buttons, a select or a check box: "on" when ticked)
+// has one of the values. Hidden fields are not disabled: the form still
+// sends them, so saving never wipes the settings of another option.
+function syncShowFor(form) {
+  form.querySelectorAll("[data-showfor]").forEach(function (el) {
+    var spec = el.getAttribute("data-showfor"), eq = spec.indexOf("=");
+    var name = spec.slice(0, eq), values = spec.slice(eq + 1).split(" ");
+    var ctl = form.elements[name], cur = null;
+    if (!ctl) return;
+    if (ctl.length !== undefined && !ctl.tagName) { // radio buttons
+      for (var i = 0; i < ctl.length; i++) if (ctl[i].checked) cur = ctl[i].value;
+    } else if (ctl.type === "checkbox") {
+      cur = ctl.checked ? (ctl.value || "on") : "";
+    } else {
+      cur = ctl.value;
+    }
+    if (cur === null) return; // nothing chosen: keep everything visible
+    el.hidden = values.indexOf(cur) < 0;
+  });
+}
+document.addEventListener("change", function (e) {
+  var f = e.target.form;
+  if (f && f.querySelector("[data-showfor]")) syncShowFor(f);
+});
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll("form").forEach(function (f) {
+    if (f.querySelector("[data-showfor]")) syncShowFor(f);
+  });
+});

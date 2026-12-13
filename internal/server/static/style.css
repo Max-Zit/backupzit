@@ -570,3 +570,5 @@ a.danger-link:hover { text-decoration: underline; }
 .tiles > .stat small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 a.stat { color: inherit; text-decoration: none; }
 a.stat:hover { border-color: var(--accent); text-decoration: none; }
+/* Settings: the fields of the chosen option only (#176) */
+form.stack > .stack-in { display: grid; gap: 16px; }
