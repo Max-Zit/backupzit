@@ -437,6 +437,10 @@ func (s *Store) QueueVMwareRestore(ctx context.Context, backupRunID, hostID int6
 	if err := vmRestoreAgentOK(proxy); err != nil {
 		return 0, err
 	}
+	// Not on an agent without root (user mode, #161).
+	if err := userModeRunErr(proxy, api.KindVMRestore); err != nil {
+		return 0, err
+	}
 	if o.NewVMID != 0 && o.NewVMID != -1 {
 		return 0, errors.New("VMware VMs are restored as a new VM or in place of the original")
 	}

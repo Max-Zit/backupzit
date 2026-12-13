@@ -296,6 +296,10 @@ func (s *Server) queueVMCrossRestore(ctx context.Context, l *language, backupRun
 		if err := vmRestoreAgentOK(a); err != nil {
 			return 0, errors.New(l.T(err.Error()))
 		}
+		// Not on an agent without root (user mode, #161).
+		if err := userModeRunErr(a, api.KindVMRestore); err != nil {
+			return 0, err
+		}
 		if agentOlder(a, minCrossRestoreVersion) {
 			return 0, errors.New(l.T("The agent on %s (%s) cannot restore VMs from another hypervisor yet; update it to %s or newer (Agents page).", a.Hostname, a.Version, minCrossRestoreVersion))
 		}
@@ -309,6 +313,10 @@ func (s *Server) queueVMCrossRestore(ctx context.Context, l *language, backupRun
 		// Like the form (crossRestoreFormData), also on a crafted POST.
 		if err := vmRestoreAgentOK(a); err != nil {
 			return 0, errors.New(l.T(err.Error()))
+		}
+		// Not on an agent without root (user mode, #161).
+		if err := userModeRunErr(a, api.KindVMRestore); err != nil {
+			return 0, err
 		}
 		inv := a.PVE()
 		if inv == nil || a.Platform() != q.Target {
