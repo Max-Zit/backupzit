@@ -7,6 +7,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/repo"
@@ -205,7 +206,7 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 				return errConsoleConfigFolder
 			}
 		}
-		if above && sourcesMayHoldConsoleConfig(run.Paths) {
+		if above && runMayHoldConsoleConfig(run) {
 			return errConsoleConfigFolder
 		}
 		return nil
@@ -221,6 +222,17 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 		return errConsoleConfigFolder
 	}
 	return nil
+}
+
+// runMayHoldConsoleConfig tells, for a backup the console cannot read,
+// whether it may hold the console's configuration: always for VM and
+// container backups (and their copies), whose sources are guest IDs, not
+// paths (0.76 F2); else by its sources.
+func runMayHoldConsoleConfig(run Run) bool {
+	if run.Kind == api.KindVMBackup || vmDetails(run) != nil {
+		return true
+	}
+	return sourcesMayHoldConsoleConfig(run.Paths)
 }
 
 // statPath is where a secret path is looked for in a file system: up to
@@ -443,19 +455,38 @@ func (m containerMounts) holds(comps []string) bool {
 // points known), whether comps inside a container volume other than the
 // root file system (lxc/<ID>/mp<N>/...) could be one of the console's
 // secrets, or a folder above one, for some mount point: the volume's
-// path with a leading part of a secret path put in front.
+// path with a leading part of a secret path put in front. A volume that
+// may be mounted at a secret folder (pgdata, the system PostgreSQL) holds
+// nothing that could not be a secret: all of it is refused then.
 func inVolumeSecret(comps []string) bool {
 	comps = cleanComps(comps)
-	if len(comps) < 4 || !strings.EqualFold(comps[0], "lxc") || strings.EqualFold(comps[2], "rootfs") {
+	// The whole volume (lxc/<ID>/mp<N>) too (0.76 F2).
+	if len(comps) < 3 || !strings.EqualFold(comps[0], "lxc") || strings.EqualFold(comps[2], "rootfs") {
 		return false
 	}
 	for _, p := range consoleSecretPaths {
-		for k := 1; k < len(p); k++ {
+		// A volume can be mounted at a secret folder itself (pgdata, the
+		// system PostgreSQL), not at a secret file.
+		last := len(p) - 1
+		if secretFolder(p) {
+			last = len(p)
+		}
+		for k := 1; k <= last; k++ {
 			c := append(append(append([]string(nil), comps[:3]...), p[:k]...), comps[3:]...)
 			if isConsoleConfigPath(c) || holdsConsoleConfig(c) {
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// secretFolder tells whether the secret path p names a folder (pgdata, the
+// system PostgreSQL), not a file.
+func secretFolder(p []string) bool {
+	switch p[len(p)-1] {
+	case "pgdata", "postgresql", "pgsql":
+		return true
 	}
 	return false
 }

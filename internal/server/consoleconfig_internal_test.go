@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/repo"
@@ -323,7 +324,7 @@ func TestConsoleSecretsInMountedVolume(t *testing.T) {
 	for p, want := range map[string]bool{
 		"/lxc/101/mp0/secrets.key": true, "/lxc/101/mp7/web/key.pem": true, "/lxc/101/mp7/backupzit/server.env": true,
 		"/lxc/101/mp7/pgdata/base": true, "/lxc/101/mp7/postgresql/17": true, "/lxc/101/mp7/web": true,
-		"/lxc/101/mp7/srv/www/index.html": false, "/lxc/101/rootfs/secrets.key": false, "/srv/secrets.key": false,
+		"/lxc/101/rootfs/secrets.key": false, "/srv/secrets.key": false,
 	} {
 		if got := inVolumeSecret(split(p)); got != want {
 			t.Errorf("inVolumeSecret(%s) = %v", p, got)
@@ -367,5 +368,49 @@ func TestConsoleSecretsInMountedVolume(t *testing.T) {
 	}
 	if !consoleConfigInSnapshot(ctx, r, pg, m) {
 		t.Error("a volume mounted inside /var/lib/postgresql was not found")
+	}
+}
+
+// 0.76 F2: for a backup the console cannot read, a container volume
+// mounted exactly at a secret folder (pgdata, the system PostgreSQL) and a
+// whole volume count; a volume is never mounted at a secret file. A VM or
+// container backup, whose sources are guest IDs, may hold the console.
+func TestConsoleConfigUnreadableBackup(t *testing.T) {
+	split := func(p string) []string { return strings.Split(strings.Trim(p, "/"), "/") }
+	for p, want := range map[string]bool{
+		"/lxc/101/mp7/base/1/2":           true, // mounted at /var/lib/backupzit/pgdata
+		"/lxc/101/mp7/17/main/PG_VERSION": true, // mounted at /var/lib/postgresql
+		"/lxc/101/mp7":                    true,
+		"/lxc/101/mp7/srv/www/index.html": true, // the volume may be mounted at /var/lib/postgresql
+		"/lxc/101/rootfs":                 false,
+	} {
+		if got := inVolumeSecret(split(p)); got != want {
+			t.Errorf("inVolumeSecret(%s) = %v", p, got)
+		}
+	}
+	req := httptest.NewRequest("POST", "/", nil)
+	req = req.WithContext(context.WithValue(req.Context(), userCtxKey, &User{Username: "restore", Role: "restore"}))
+	ct := Run{Kind: api.KindVMBackup, SnapshotID: "abc", Paths: []string{"101"},
+		Details: []byte(`{"guests":[{"vmid":101,"type":"lxc","files":2,"path":"lxc/101"}]}`)}
+	vm := Run{Kind: api.KindVMBackup, SnapshotID: "abc", Paths: []string{"100"}}
+	files := Run{Kind: api.KindBackup, SnapshotID: "abc", Paths: []string{"/srv/www"}}
+	s := &Server{}
+	for _, c := range []struct {
+		name     string
+		run      Run
+		includes []string
+		want     error
+	}{
+		{"whole container backup", ct, nil, errConsoleConfigFolder},
+		{"container", ct, []string{"lxc/101"}, errConsoleConfigFolder},
+		{"container root file system /etc", ct, []string{"lxc/101/rootfs/etc"}, errConsoleConfigFolder},
+		{"container volume", ct, []string{"lxc/101/mp0"}, errConsoleConfigFolder},
+		{"container file", ct, []string{"lxc/101/rootfs/srv/www/index.html"}, nil},
+		{"VM backup", vm, nil, errConsoleConfigFolder},
+		{"file backup of other folders", files, nil, nil},
+	} {
+		if got := s.checkConsoleConfigRestore(req, c.run, c.includes); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
 	}
 }
