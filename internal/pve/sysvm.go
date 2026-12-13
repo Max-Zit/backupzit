@@ -73,7 +73,7 @@ func CreateSystemVM(ctx context.Context, o SystemVMOptions) (int, string, error)
 	// kernel stops right after "Probing EDD"). Older Proxmox VE versions do
 	// not know it and keep their default.
 	if _, err := command(ctx, "qm", append(args, "--cpu", "x86-64-v2-AES")...); err != nil {
-		if !strings.Contains(err.Error(), "cpu") {
+		if !cpuRefused(err) {
 			return 0, "", err
 		}
 		if _, err := command(ctx, "qm", args...); err != nil {
@@ -108,4 +108,20 @@ func DestroyVM(ctx context.Context, vmid int) {
 func StartVM(ctx context.Context, vmid int) error {
 	_, err := command(ctx, "qm", "start", strconv.Itoa(vmid))
 	return err
+}
+
+// cpuMention finds the cpu option (cpu, cpu.cputype, cputype) in a message.
+var cpuMention = regexp.MustCompile(`(?i)\bcpu\b|cputype`)
+
+// cpuRefused tells whether a failed qm create with --cpu x86-64-v2-AES was
+// refused for the CPU type (an older Proxmox VE that does not know it), by
+// qm's own message: the command line in the error names --cpu every time,
+// and a missing storage or a taken ID must not be retried without it.
+func cpuRefused(err error) bool {
+	msg := err.Error()
+	// --cpu x86-64-v2-AES is the last argument: qm's message follows it.
+	if _, after, ok := strings.Cut(msg, "x86-64-v2-AES: "); ok {
+		msg = after
+	}
+	return cpuMention.MatchString(msg)
 }
