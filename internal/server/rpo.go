@@ -50,6 +50,10 @@ type RPOSummary struct {
 	Jobs, Met int
 }
 
+// Missed is the number of jobs without a successful backup within their
+// RPO (a job that did not run at all counts too, not only failed runs).
+func (r RPOSummary) Missed() int { return r.Jobs - r.Met }
+
 func (s *Server) rpoSummary(ctx context.Context, now time.Time) *RPOSummary {
 	jobs, err := s.store.ListJobs(ctx)
 	if err != nil {

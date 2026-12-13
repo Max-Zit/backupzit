@@ -2818,5 +2818,15 @@
   "Show agent updates": "显示 Agent 更新",
   "All activity": "全部活动",
   "Show older runs": "显示更早的运行",
-  "on the Activity page": "在“活动”页面上"
+  "on the Activity page": "在“活动”页面上",
+  "%d items need attention": "%d 项需要关注",
+  "of them failed: %d": "其中失败：%d",
+  "Show the list": "显示列表",
+  "Everything is OK": "一切正常",
+  "All jobs succeeded recently and all agents are online.": "所有作业最近均已成功，所有代理均在线。",
+  "Protection": "保护",
+  "Counts jobs, not runs: a job also misses its RPO when it did not run in time, so this can be red while no run failed.": "统计的是作业而不是运行：作业未按时运行也会错过 RPO，因此即使没有运行失败，这里也可能显示为红色。",
+  "jobs with a successful backup within their RPO": "在 RPO 内有成功备份的作业",
+  "missed their RPO: %d": "错过 RPO：%d",
+  "changes waiting for approval": "等待批准的更改"
 }

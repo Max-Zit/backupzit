@@ -2818,5 +2818,15 @@
   "Show agent updates": "Mostrar actualizaciones de agentes",
   "All activity": "Toda la actividad",
   "Show older runs": "Mostrar ejecuciones anteriores",
-  "on the Activity page": "en la página Actividad"
+  "on the Activity page": "en la página Actividad",
+  "%d items need attention": "%d elemento requiere atención|%d elementos requieren atención",
+  "of them failed: %d": "de ellos con error: %d",
+  "Show the list": "Mostrar la lista",
+  "Everything is OK": "Todo está bien",
+  "All jobs succeeded recently and all agents are online.": "Todos los trabajos se completaron correctamente hace poco y todos los agentes están en línea.",
+  "Protection": "Protección",
+  "Counts jobs, not runs: a job also misses its RPO when it did not run in time, so this can be red while no run failed.": "Cuenta trabajos, no ejecuciones: un trabajo también incumple su RPO si no se ejecutó a tiempo, así que esto puede estar en rojo aunque no haya fallado ninguna ejecución.",
+  "jobs with a successful backup within their RPO": "trabajos con una copia correcta dentro de su RPO",
+  "missed their RPO: %d": "incumplieron su RPO: %d",
+  "changes waiting for approval": "cambios pendientes de aprobación"
 }
