@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
+
+	"github.com/max-zit/backupzit/internal/repo"
 )
 
 // checkWinNames: names are checked against what Windows allows (#180). A
@@ -13,7 +15,7 @@ import (
 var checkWinNames = runtime.GOOS == "windows"
 
 // winNameProblem says why Windows cannot hold the file name n (a name of a
-// Linux or macOS backup), or "" if it can. Separators and empty names are
+// Linux or macOS backup; windowsSnapshot), or "" if it can. Separators and empty names are
 // validName's.
 func winNameProblem(n string) string {
 	for _, c := range n {
@@ -50,4 +52,25 @@ func winNameProblem(n string) string {
 func safeName(n string) string {
 	h := sha256.Sum256([]byte(n))
 	return "bz-renamed-" + hex.EncodeToString(h[:12])
+}
+
+// windowsSnapshot reports whether sn is a backup of a Windows computer: its
+// source paths are Windows paths (C:\..., \\server\share) or it was read
+// from a shadow copy.
+func windowsSnapshot(sn *repo.Snapshot) bool {
+	if sn == nil {
+		return false
+	}
+	if len(sn.VSSVolumes) > 0 {
+		return true
+	}
+	for _, p := range sn.Paths {
+		if strings.HasPrefix(p, `\\`) {
+			return true
+		}
+		if len(p) >= 2 && p[1] == ':' && (p[0] >= 'A' && p[0] <= 'Z' || p[0] >= 'a' && p[0] <= 'z') {
+			return true
+		}
+	}
+	return false
 }
