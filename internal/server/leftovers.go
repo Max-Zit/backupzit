@@ -236,11 +236,10 @@ func (s *Store) queueLeftoverCleanup(ctx context.Context, agentID int64, hostID 
 	if snaps == nil {
 		snaps = []string{} // paths is NOT NULL
 	}
-	var id int64
-	err := s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, kind, trigger, repo_url, notified, chat_notified, vmware_host_id, paths)
+	id, err := s.insertRunOnce(ctx, fmt.Sprintf("leftover-cleanup:%d", agentID), `INSERT INTO runs(agent_id, kind, trigger, repo_url, notified, chat_notified, vmware_host_id, paths)
 		SELECT $1,'leftover-cleanup',$4,'',true,true,$2,$3
 		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE agent_id=$1 AND kind='leftover-cleanup' AND status IN ('queued','running') AND vmware_host_id IS NOT DISTINCT FROM $2)
-		RETURNING id`, agentID, hostID, snaps, trigger).Scan(&id)
+		RETURNING id`, agentID, hostID, snaps, trigger)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, errors.New("a clean-up of this agent is already queued")
 	}
