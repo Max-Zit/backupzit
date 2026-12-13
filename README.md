@@ -321,6 +321,8 @@ backupzit-agent enroll --code "BZ1-..."
 systemctl enable --now backupzit-agent
 ```
 
+Without root (for example on a shared server) the Linux agent also runs as an ordinary user, as a systemd user service ("user mode": files, Microsoft 365 and copy jobs, file restores; updated by hand). The steps are in the console's guide under *Agents → Linux agent without root*.
+
 **macOS** (Macs with Apple silicon or Intel, macOS 13 and newer):
 - Download `backupzit-agent_<version>_darwin_universal.pkg` from the *Agents* page, open it and follow the installer. It installs the agent service (a LaunchDaemon, running as root from boot) and the BackupZit menu bar app, which then asks for the enrollment code.
 - Paste the code into the menu bar app (later: *Enroll this Mac…* in its menu); macOS asks for an administrator's password. In Terminal it works too:
