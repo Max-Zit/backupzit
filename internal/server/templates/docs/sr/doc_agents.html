@@ -32,6 +32,44 @@ systemctl enable --now backupzit-agent</pre>
 <pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre>
 <p>Pokrenite je posle instalacije <code>.pkg</code> paketa, ili nalepite kod u BackupZit aplikaciju na traci menija, koja ga traži posle instalacije (kasnije: <b>Enroll this Mac…</b> u njenom meniju). MDM umesto toga upisuje kod u <code>/Library/Application Support/BackupZit/enroll-code</code> pre instalacije paketa. Pun pristup disku (Full Disk Access) zatim mora da da korisnik Mac-a; vidi <a href="/docs/macos">macOS agenti</a>.</p>
 
+<h2 id="usermode">Linux agent bez root-a</h2>
+<p>Gde ne možete da budete root, na primer na deljenom serveru, Linux agent radi i kao običan korisnik, kao systemd korisnički servis (agenti 0.76 i noviji). Tada radi u <b>korisničkom režimu</b>: stranica Agenti i stranica agenta prikazuju <i>Linux — korisnički režim</i>. Agent drži svoje radne fajlove u <code>~/.local/state/backupzit</code>, a svoj statusni socket u <code>$XDG_RUNTIME_DIR</code> (inače u tom folderu), pa <code>backupzit-agent status</code> radi za istog korisnika. Agent koji je već radio kao korisnik prelazi u korisnički režim kada se njegov program zameni novijim; konfiguracija, registracija, poslovi i istorija ostaju.</p>
+<p><b>Šta radi:</b> poslovi fajlova za sve što korisnik sme da čita, Microsoft 365 poslovi, kopije bekapa (i kao agent koji kopira), vraćanje fajlova i foldera (posle pripadaju korisniku; vlasnici se ne postavljaju), testovi vraćanja, fajlovi iz bekapa slika diska i VM-ova u folder, provere podataka i traženje bekapa na skladištu. Komande pre i posle bekapa rade kao i do sada, kao taj korisnik, sa istim <code>BACKUPZIT_*</code> promenljivama, a neuspela komanda pre bekapa i dalje preskače bekap. <b>Šta ne radi:</b> slike diskova, Linux sistemi, virtuelne mašine, baze podataka i NAS deljeni folderi, kojima treba root. Konzola ih ne nudi za takvog agenta, odbija ih i kroz poslove za više agenata i REST API, a i sam agent ih odbija. Konzola ne ažurira agenta i ne može da ga deinstalira.</p>
+<ol>
+  <li>Sa GitHub izdanja verzije vaše konzole preuzmite <code>backupzit-agent_<i>verzija</i>_amd64.deb</code>, <code>manifest.json</code> i <code>manifest.json.sig</code>. Proverite potpis liste ključem izdanja (napravite <code>backupzit-release.pem</code> kao što je prikazano u <a href="/docs/install">Instalaciji</a>), pa uporedite kontrolni zbir paketa sa njegovim <code>sha256</code> u listi:
+<pre>base64 -d manifest.json.sig &gt; manifest.json.sig.bin
+openssl pkeyutl -verify -pubin -inkey backupzit-release.pem -rawin -in manifest.json -sigfile manifest.json.sig.bin
+sha256sum backupzit-agent_*_amd64.deb
+grep -A5 '"backupzit-agent_.*_amd64.deb"' manifest.json</pre></li>
+  <li>Izvadite program iz paketa bez instaliranja:
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+mkdir -p ~/bin &amp;&amp; cp ~/bza/usr/bin/backupzit-agent ~/bin/ &amp;&amp; rm -r ~/bza</pre>
+  Bez <code>dpkg-deb</code>: <code>ar x backupzit-agent_*_amd64.deb</code>, pa <code>tar -xf data.tar.* ./usr/bin/backupzit-agent</code>.</li>
+  <li>Registrujte ga kodom sa stranice Agenti. <code>--code -</code> čita kod sa ulaza, pa se ne vidi u listi procesa:
+<pre>echo 'BZ1-...' | ~/bin/backupzit-agent enroll --config ~/.config/backupzit/agent.json --code -</pre></li>
+  <li>Pokrenite ga kao korisnički servis, u <code>~/.config/systemd/user/backupzit-agent.service</code>:
+<pre>[Unit]
+Description=BackupZit Agent (user mode)
+
+[Service]
+ExecStart=%h/bin/backupzit-agent service run --config %h/.config/backupzit/agent.json
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target</pre>
+<pre>systemctl --user daemon-reload
+systemctl --user enable --now backupzit-agent
+loginctl enable-linger "$USER"</pre>
+  <code>loginctl enable-linger</code> drži servis pokrenutim dok niste prijavljeni; na nekim serverima to sme da pokrene samo administrator. Log je <code>~/.config/backupzit/agent.log</code> (i <code>journalctl --user -u backupzit-agent</code>).</li>
+</ol>
+<p id="usermode-update"><b>Ažuriranje:</b> kada konzola ima noviju verziju, stranica Agenti pored agenta prikazuje <i>Ručno ažuriraj na x.y.z</i>. Preuzmite i proverite novi paket kao u koraku 1, pa zamenite program samo dok nijedan posao ne radi: ponovno pokretanje servisa prekida bekap ili vraćanje koje je u toku, i komandu pre ili posle bekapa koja je u toku.</p>
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+systemctl --user stop backupzit-agent
+cp ~/bza/usr/bin/backupzit-agent ~/bin/backupzit-agent &amp;&amp; rm -r ~/bza
+systemctl --user start backupzit-agent</pre>
+<p>Uklanjanje agenta: <code>systemctl --user disable --now backupzit-agent</code>, obrišite <code>~/bin/backupzit-agent</code>, <code>~/.config/backupzit</code> i <code>~/.local/state/backupzit</code> i uklonite agenta u konzoli (njegovi bekapi mogu da ostanu).</p>
+
 <h2>Instalacija agenata iz konzole</h2>
 <p>Umesto da instalaciju kopirate na svaku mašinu, prepustite instalaciju konzoli: na stranici <a href="/agents">Agenti</a> otvorite <b>Instaliraj na mašinu odavde</b>, izaberite Linux ili Windows i unesite adresu mašine i administratorski nalog.</p>
 <ul>

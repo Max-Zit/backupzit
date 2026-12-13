@@ -32,6 +32,44 @@ systemctl enable --now backupzit-agent</pre>
 <pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre>
 <p>Bunu <code>.pkg</code>'yi kurduktan sonra çalıştırın ya da kodu, kurulumdan sonra isteyen BackupZit menü çubuğu uygulamasına yapıştırın (daha sonra: menüsündeki <b>Enroll this Mac…</b>). Bir MDM bunun yerine paketi kurmadan önce kodu <code>/Library/Application Support/BackupZit/enroll-code</code> dosyasına yazar. Ardından Tam Disk Erişimi'ni Mac'in kullanıcısı vermelidir; bkz. <a href="/docs/macos">macOS aracıları</a>.</p>
 
+<h2 id="usermode">Root olmadan Linux aracısı</h2>
+<p>Root olamadığınız yerlerde, örneğin paylaşılan bir sunucuda, Linux aracısı sıradan bir kullanıcı olarak da, systemd kullanıcı hizmeti olarak çalışır (0.76 ve sonraki aracılar). Bu durumda <b>kullanıcı modunda</b> çalışır: Aracılar sayfası ve aracının sayfası <i>Linux — kullanıcı modu</i> gösterir. Aracı çalışma dosyalarını <code>~/.local/state/backupzit</code> içinde, durum soketini <code>$XDG_RUNTIME_DIR</code> içinde (yoksa o klasörde) tutar; böylece <code>backupzit-agent status</code> aynı kullanıcı için çalışır. Zaten kullanıcı olarak çalışan bir aracı, programı daha yenisiyle değiştirildiğinde kullanıcı moduna geçer; yapılandırması, kaydı, işleri ve geçmişi kalır.</p>
+<p><b>Çalışanlar:</b> kullanıcının okuyabildiği her şeyin dosya işleri, Microsoft 365 işleri, yedek kopyaları (kopyalayan aracı olarak da), dosya ve klasör geri yüklemeleri (sonrasında kullanıcıya aittir; sahipler ayarlanmaz), geri yükleme testleri, disk imajı ve VM yedeklerinden bir klasöre dosyalar, veri denetimleri ve depolamada yedek bulma. Yedeklemeden önceki ve sonraki komutlar eskisi gibi, o kullanıcı olarak, aynı <code>BACKUPZIT_*</code> değişkenleriyle çalışır ve yedeklemeden önceki komut başarısız olursa yedekleme yine atlanır. <b>Çalışmayanlar:</b> root gerektiren disk imajları, Linux sistemleri, sanal makineler, veritabanları ve NAS paylaşımları. Konsol bunları böyle bir aracı için sunmaz, birden fazla aracı için işler ve REST API üzerinden de reddeder; aracı da kendisi reddeder. Konsol aracıyı güncellemez ve kaldıramaz.</p>
+<ol>
+  <li>Konsolunuzun sürümüne ait GitHub sürümünden <code>backupzit-agent_<i>sürüm</i>_amd64.deb</code>, <code>manifest.json</code> ve <code>manifest.json.sig</code> dosyalarını indirin. Listenin imzasını sürüm anahtarıyla doğrulayın (<code>backupzit-release.pem</code> dosyasını <a href="/docs/install">Kurulum</a> bölümünde gösterildiği gibi oluşturun), ardından paketin sağlama toplamını listedeki <code>sha256</code> değeriyle karşılaştırın:
+<pre>base64 -d manifest.json.sig &gt; manifest.json.sig.bin
+openssl pkeyutl -verify -pubin -inkey backupzit-release.pem -rawin -in manifest.json -sigfile manifest.json.sig.bin
+sha256sum backupzit-agent_*_amd64.deb
+grep -A5 '"backupzit-agent_.*_amd64.deb"' manifest.json</pre></li>
+  <li>Programı paketi kurmadan paketten çıkarın:
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+mkdir -p ~/bin &amp;&amp; cp ~/bza/usr/bin/backupzit-agent ~/bin/ &amp;&amp; rm -r ~/bza</pre>
+  <code>dpkg-deb</code> yoksa: <code>ar x backupzit-agent_*_amd64.deb</code>, ardından <code>tar -xf data.tar.* ./usr/bin/backupzit-agent</code>.</li>
+  <li>Aracılar sayfasındaki bir kodla kaydedin. <code>--code -</code> kodu girdiden okur, böylece kod işlem listesinde görünmez:
+<pre>echo 'BZ1-...' | ~/bin/backupzit-agent enroll --config ~/.config/backupzit/agent.json --code -</pre></li>
+  <li>Kullanıcı hizmeti olarak çalıştırın, <code>~/.config/systemd/user/backupzit-agent.service</code> içinde:
+<pre>[Unit]
+Description=BackupZit Agent (user mode)
+
+[Service]
+ExecStart=%h/bin/backupzit-agent service run --config %h/.config/backupzit/agent.json
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target</pre>
+<pre>systemctl --user daemon-reload
+systemctl --user enable --now backupzit-agent
+loginctl enable-linger "$USER"</pre>
+  <code>loginctl enable-linger</code> siz oturum açmamışken hizmetin çalışmasını sürdürür; bazı sunucularda bunu yalnızca yönetici çalıştırabilir. Günlük <code>~/.config/backupzit/agent.log</code> dosyasıdır (ayrıca <code>journalctl --user -u backupzit-agent</code>).</li>
+</ol>
+<p id="usermode-update"><b>Güncelleme:</b> konsolda daha yeni bir sürüm olduğunda Aracılar sayfası aracının yanında <i>Elle x.y.z sürümüne güncelle</i> gösterir. Yeni paketi 1. adımdaki gibi indirip doğrulayın ve programı yalnızca hiçbir iş çalışmıyorken değiştirin: hizmeti yeniden başlatmak süren bir yedeklemeyi veya geri yüklemeyi, yedeklemeden önce ya da sonra süren bir komutu da durdurur.</p>
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+systemctl --user stop backupzit-agent
+cp ~/bza/usr/bin/backupzit-agent ~/bin/backupzit-agent &amp;&amp; rm -r ~/bza
+systemctl --user start backupzit-agent</pre>
+<p>Aracıyı kaldırmak için: <code>systemctl --user disable --now backupzit-agent</code>, <code>~/bin/backupzit-agent</code>, <code>~/.config/backupzit</code> ve <code>~/.local/state/backupzit</code> öğelerini silin ve aracıyı konsolda kaldırın (yedekleri kalabilir).</p>
+
 <h2>Aracıları konsoldan kurma</h2>
 <p>Yükleyicileri her makineye kopyalamak yerine aracıyı konsola kurdurun: <a href="/agents">Aracılar</a> sayfasında <b>Buradan bir makineye kur</b>'u açın, Linux veya Windows'u seçin ve makinenin adresini ve bir yönetici hesabını girin.</p>
 <ul>

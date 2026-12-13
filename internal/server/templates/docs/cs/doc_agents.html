@@ -32,6 +32,44 @@ systemctl enable --now backupzit-agent</pre>
 <pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre>
 <p>Spusťte ho po instalaci <code>.pkg</code>, nebo vložte kód do aplikace BackupZit v řádku nabídek, která o něj po instalaci požádá (později: <b>Enroll this Mac…</b> v její nabídce). MDM místo toho zapíše kód do <code>/Library/Application Support/BackupZit/enroll-code</code> ještě před instalací balíčku. Plný přístup k disku pak musí udělit uživatel Macu; viz <a href="/docs/macos">Agenti pro macOS</a>.</p>
 
+<h2 id="usermode">Linuxový agent bez rootu</h2>
+<p>Tam, kde nemůžete být root, například na sdíleném serveru, běží linuxový agent i jako běžný uživatel, jako uživatelská služba systemd (agenti 0.76 a novější). Pracuje pak v <b>uživatelském režimu</b>: stránka Agenti a stránka agenta ukazují <i>Linux — uživatelský režim</i>. Agent ukládá své pracovní soubory do <code>~/.local/state/backupzit</code> a svůj stavový socket do <code>$XDG_RUNTIME_DIR</code> (jinak do této složky), takže <code>backupzit-agent status</code> funguje pro stejného uživatele. Agent, který už běžel jako uživatel, přejde do uživatelského režimu, když jeho program nahradíte novějším; konfigurace, registrace, úlohy a historie zůstanou.</p>
+<p><b>Co funguje:</b> úlohy souborů všeho, co uživatel smí číst, úlohy Microsoft 365, kopie záloh (i jako agent, který kopíruje), obnovy souborů a složek (poté patří uživateli; vlastníci se nenastavují), testy obnovy, soubory ze záloh obrazů disků a VM do složky, kontroly dat a hledání záloh na úložišti. Příkazy před zálohou a po ní běží jako dosud, jako tento uživatel, se stejnými proměnnými <code>BACKUPZIT_*</code>, a neúspěšný příkaz před zálohou zálohu dál přeskočí. <b>Co nefunguje:</b> obrazy disků, systémy Linux, virtuální počítače, databáze a sdílené složky NAS, které potřebují root. Konzola je pro takového agenta nenabízí, odmítá je i přes úlohy pro více agentů a REST API a agent je odmítá i sám. Konzola agenta neaktualizuje a nemůže ho odinstalovat.</p>
+<ol>
+  <li>Z vydání na GitHubu ve verzi vaší konzole stáhněte <code>backupzit-agent_<i>verze</i>_amd64.deb</code>, <code>manifest.json</code> a <code>manifest.json.sig</code>. Ověřte podpis seznamu klíčem vydání (vytvořte <code>backupzit-release.pem</code>, jak ukazuje <a href="/docs/install">Instalace</a>) a pak porovnejte kontrolní součet balíčku s jeho <code>sha256</code> v seznamu:
+<pre>base64 -d manifest.json.sig &gt; manifest.json.sig.bin
+openssl pkeyutl -verify -pubin -inkey backupzit-release.pem -rawin -in manifest.json -sigfile manifest.json.sig.bin
+sha256sum backupzit-agent_*_amd64.deb
+grep -A5 '"backupzit-agent_.*_amd64.deb"' manifest.json</pre></li>
+  <li>Vyjměte program z balíčku, aniž byste ho instalovali:
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+mkdir -p ~/bin &amp;&amp; cp ~/bza/usr/bin/backupzit-agent ~/bin/ &amp;&amp; rm -r ~/bza</pre>
+  Bez <code>dpkg-deb</code>: <code>ar x backupzit-agent_*_amd64.deb</code>, pak <code>tar -xf data.tar.* ./usr/bin/backupzit-agent</code>.</li>
+  <li>Zaregistrujte ho kódem ze stránky Agenti. <code>--code -</code> čte kód ze vstupu, takže se neobjeví v seznamu procesů:
+<pre>echo 'BZ1-...' | ~/bin/backupzit-agent enroll --config ~/.config/backupzit/agent.json --code -</pre></li>
+  <li>Spusťte ho jako uživatelskou službu, v <code>~/.config/systemd/user/backupzit-agent.service</code>:
+<pre>[Unit]
+Description=BackupZit Agent (user mode)
+
+[Service]
+ExecStart=%h/bin/backupzit-agent service run --config %h/.config/backupzit/agent.json
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target</pre>
+<pre>systemctl --user daemon-reload
+systemctl --user enable --now backupzit-agent
+loginctl enable-linger "$USER"</pre>
+  <code>loginctl enable-linger</code> nechá službu běžet, i když nejste přihlášeni; na některých serverech to smí spustit jen správce. Protokol je <code>~/.config/backupzit/agent.log</code> (také <code>journalctl --user -u backupzit-agent</code>).</li>
+</ol>
+<p id="usermode-update"><b>Aktualizace:</b> když má konzola novější verzi, stránka Agenti ukáže u agenta <i>Ručně aktualizovat na x.y.z</i>. Stáhněte a ověřte nový balíček jako v kroku 1 a program nahraďte jen tehdy, když neběží žádná úloha: restart služby zastaví běžící zálohu nebo obnovu, i běžící příkaz před zálohou nebo po ní.</p>
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+systemctl --user stop backupzit-agent
+cp ~/bza/usr/bin/backupzit-agent ~/bin/backupzit-agent &amp;&amp; rm -r ~/bza
+systemctl --user start backupzit-agent</pre>
+<p>Odebrání agenta: <code>systemctl --user disable --now backupzit-agent</code>, smažte <code>~/bin/backupzit-agent</code>, <code>~/.config/backupzit</code> a <code>~/.local/state/backupzit</code> a odeberte agenta v konzoli (jeho zálohy mohou zůstat).</p>
+
 <h2>Instalace agentů z konzole</h2>
 <p>Místo kopírování instalátorů na každý počítač nechte agenta nainstalovat konzoli: na stránce <a href="/agents">Agenti</a> otevřete <b>Nainstalovat na počítač odsud</b>, zvolte Linux nebo Windows a zadejte adresu počítače a účet správce.</p>
 <ul>

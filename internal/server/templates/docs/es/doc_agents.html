@@ -32,6 +32,44 @@ systemctl enable --now backupzit-agent</pre>
 <pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre>
 <p>Ejecútelo después de instalar el <code>.pkg</code>, o pegue el código en la app de BackupZit de la barra de menús, que lo pide después de la instalación (más tarde: <b>Enroll this Mac…</b> en su menú). En su lugar, un MDM escribe el código en <code>/Library/Application Support/BackupZit/enroll-code</code> antes de instalar el paquete. Después, el usuario del Mac debe conceder el acceso total al disco; vea <a href="/docs/macos">Agentes macOS</a>.</p>
 
+<h2 id="usermode">Agente de Linux sin root</h2>
+<p>Donde no puede ser root, por ejemplo en un servidor compartido, el agente de Linux también se ejecuta como usuario normal, como servicio de usuario de systemd (agentes 0.76 y posteriores). Entonces trabaja en <b>modo de usuario</b>: la página Agentes y la página del agente muestran <i>Linux — modo de usuario</i>. El agente guarda sus archivos de trabajo en <code>~/.local/state/backupzit</code> y su socket de estado en <code>$XDG_RUNTIME_DIR</code> (si no, en esa carpeta), así que <code>backupzit-agent status</code> funciona para el mismo usuario. Un agente que ya se ejecutaba como usuario pasa al modo de usuario cuando su programa se sustituye por uno más reciente; su configuración, registro, trabajos e historial se mantienen.</p>
+<p><b>Qué funciona:</b> trabajos de archivos de todo lo que el usuario puede leer, trabajos de Microsoft 365, copias secundarias (también como agente que copia), restauraciones de archivos y carpetas (después pertenecen al usuario; no se establecen propietarios), pruebas de restauración, archivos de copias de imágenes de disco y de VM a una carpeta, verificaciones de datos y búsqueda de copias en el almacenamiento. Los comandos antes y después de la copia se ejecutan como hasta ahora, como ese usuario, con las mismas variables <code>BACKUPZIT_*</code>, y un comando previo fallido sigue omitiendo la copia. <b>Qué no funciona:</b> imágenes de disco, sistemas Linux, máquinas virtuales, bases de datos y recursos compartidos NAS, que necesitan root. La consola no los ofrece para un agente así, los rechaza también mediante trabajos para varios agentes y la API REST, y el propio agente los rechaza. La consola no actualiza el agente ni puede desinstalarlo.</p>
+<ol>
+  <li>Desde la versión de GitHub correspondiente a su consola descargue <code>backupzit-agent_<i>versión</i>_amd64.deb</code>, <code>manifest.json</code> y <code>manifest.json.sig</code>. Compruebe la firma de la lista con la clave de publicación (cree <code>backupzit-release.pem</code> como se muestra en <a href="/docs/install">Instalación</a>) y después compare la suma de comprobación del paquete con su <code>sha256</code> en la lista:
+<pre>base64 -d manifest.json.sig &gt; manifest.json.sig.bin
+openssl pkeyutl -verify -pubin -inkey backupzit-release.pem -rawin -in manifest.json -sigfile manifest.json.sig.bin
+sha256sum backupzit-agent_*_amd64.deb
+grep -A5 '"backupzit-agent_.*_amd64.deb"' manifest.json</pre></li>
+  <li>Extraiga el programa del paquete sin instalarlo:
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+mkdir -p ~/bin &amp;&amp; cp ~/bza/usr/bin/backupzit-agent ~/bin/ &amp;&amp; rm -r ~/bza</pre>
+  Sin <code>dpkg-deb</code>: <code>ar x backupzit-agent_*_amd64.deb</code> y luego <code>tar -xf data.tar.* ./usr/bin/backupzit-agent</code>.</li>
+  <li>Regístrelo con un código de la página Agentes. <code>--code -</code> lee el código de la entrada, así no aparece en la lista de procesos:
+<pre>echo 'BZ1-...' | ~/bin/backupzit-agent enroll --config ~/.config/backupzit/agent.json --code -</pre></li>
+  <li>Ejecútelo como servicio de usuario, en <code>~/.config/systemd/user/backupzit-agent.service</code>:
+<pre>[Unit]
+Description=BackupZit Agent (user mode)
+
+[Service]
+ExecStart=%h/bin/backupzit-agent service run --config %h/.config/backupzit/agent.json
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target</pre>
+<pre>systemctl --user daemon-reload
+systemctl --user enable --now backupzit-agent
+loginctl enable-linger "$USER"</pre>
+  <code>loginctl enable-linger</code> mantiene el servicio en marcha mientras usted no tiene la sesión iniciada; en algunos servidores solo el administrador puede ejecutarlo. El registro es <code>~/.config/backupzit/agent.log</code> (también <code>journalctl --user -u backupzit-agent</code>).</li>
+</ol>
+<p id="usermode-update"><b>Actualización:</b> cuando la consola tiene una versión más reciente, la página Agentes muestra <i>Actualizar a mano a x.y.z</i> junto al agente. Descargue y compruebe el paquete nuevo como en el paso 1 y sustituya el programa solo mientras no se ejecute ningún trabajo: reiniciar el servicio detiene una copia o restauración en curso, también un comando en curso antes o después de la copia.</p>
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+systemctl --user stop backupzit-agent
+cp ~/bza/usr/bin/backupzit-agent ~/bin/backupzit-agent &amp;&amp; rm -r ~/bza
+systemctl --user start backupzit-agent</pre>
+<p>Para quitar el agente: <code>systemctl --user disable --now backupzit-agent</code>, borre <code>~/bin/backupzit-agent</code>, <code>~/.config/backupzit</code> y <code>~/.local/state/backupzit</code> y quite el agente en la consola (sus copias pueden quedarse).</p>
+
 <h2>Instalar agentes desde la consola</h2>
 <p>En lugar de copiar instaladores a cada equipo, deje que la consola instale el agente: en <a href="/agents">Agentes</a> abra <b>Instalar en un equipo desde aquí</b>, elija Linux o Windows e introduzca la dirección del equipo y una cuenta de administrador.</p>
 <ul>
