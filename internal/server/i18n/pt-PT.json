@@ -2828,5 +2828,10 @@
   "Counts jobs, not runs: a job also misses its RPO when it did not run in time, so this can be red while no run failed.": "Conta tarefas, não execuções: uma tarefa também falha o seu RPO quando não foi executada a tempo, por isso isto pode ficar vermelho sem que nenhuma execução tenha falhado.",
   "jobs with a successful backup within their RPO": "tarefas com cópia de segurança bem-sucedida dentro do RPO",
   "missed their RPO: %d": "falharam o RPO: %d",
-  "changes waiting for approval": "alterações a aguardar aprovação"
+  "changes waiting for approval": "alterações a aguardar aprovação",
+  "Available version": "Versão disponível",
+  "not checked yet": "ainda não verificado",
+  "Only on the BackupZit appliance": "Apenas no appliance BackupZit",
+  "Needs the root helper of the console package": "Requer o auxiliar root do pacote da consola",
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Esta consola é executada num contentor: a sua rede é configurada no anfitrião Docker e no docker-compose.yml."
 }

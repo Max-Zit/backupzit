@@ -2828,5 +2828,10 @@
   "Counts jobs, not runs: a job also misses its RPO when it did not run in time, so this can be red while no run failed.": "Broji poslove, ne pokretanja: posao propušta svoj RPO i kada se nije pokrenuo na vreme, pa ovo može biti crveno iako nijedno pokretanje nije bilo neuspešno.",
   "jobs with a successful backup within their RPO": "poslova sa uspešnim bekapom u okviru svog RPO-a",
   "missed their RPO: %d": "propustilo RPO: %d",
-  "changes waiting for approval": "izmene čekaju odobrenje"
+  "changes waiting for approval": "izmene čekaju odobrenje",
+  "Available version": "Dostupna verzija",
+  "not checked yet": "još nije provereno",
+  "Only on the BackupZit appliance": "Samo na BackupZit appliance-u",
+  "Needs the root helper of the console package": "Potreban je root pomoćnik iz paketa konzole",
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Ova konzola radi u kontejneru: njena mreža se podešava na Docker hostu i u docker-compose.yml."
 }

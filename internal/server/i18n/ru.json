@@ -2828,5 +2828,10 @@
   "Counts jobs, not runs: a job also misses its RPO when it did not run in time, so this can be red while no run failed.": "Считает задания, а не запуски: задание не укладывается в RPO и тогда, когда оно не запустилось вовремя, поэтому плитка может быть красной, хотя ни один запуск не завершился ошибкой.",
   "jobs with a successful backup within their RPO": "заданий с успешной резервной копией в пределах их RPO",
   "missed their RPO: %d": "не уложились в RPO: %d",
-  "changes waiting for approval": "изменения ждут одобрения"
+  "changes waiting for approval": "изменения ждут одобрения",
+  "Available version": "Доступная версия",
+  "not checked yet": "ещё не проверено",
+  "Only on the BackupZit appliance": "Только на устройстве BackupZit",
+  "Needs the root helper of the console package": "Нужен root-помощник из пакета консоли",
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Эта консоль работает в контейнере: её сеть настраивается на хосте Docker и в docker-compose.yml."
 }

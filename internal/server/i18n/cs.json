@@ -2828,5 +2828,10 @@
   "Counts jobs, not runs: a job also misses its RPO when it did not run in time, so this can be red while no run failed.": "Počítá úlohy, ne běhy: úloha nesplní RPO i tehdy, když včas neproběhla, takže tato dlaždice může být červená, i když žádný běh neselhal.",
   "jobs with a successful backup within their RPO": "úloh s úspěšnou zálohou v rámci jejich RPO",
   "missed their RPO: %d": "nesplnilo RPO: %d",
-  "changes waiting for approval": "změny čekající na schválení"
+  "changes waiting for approval": "změny čekající na schválení",
+  "Available version": "Dostupná verze",
+  "not checked yet": "zatím nekontrolováno",
+  "Only on the BackupZit appliance": "Jen na appliance BackupZit",
+  "Needs the root helper of the console package": "Vyžaduje root helper balíčku konzole",
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Tato konzole běží v kontejneru: její síť se nastavuje na hostiteli Dockeru a v docker-compose.yml."
 }

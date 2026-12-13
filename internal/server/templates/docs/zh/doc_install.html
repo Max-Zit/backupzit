@@ -75,7 +75,7 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
   <tr><td>9 Time zone</td><td>设备以 UTC 启动。设置您的时区，例如 <code>Europe/Belgrade</code>：控制台会以该时区显示所有时间、运行计划并读取还原点（包括数据库还原的时间点）。控制台会重启以应用该设置。</td></tr>
   <tr><td>0 Command line</td><td>退出菜单。可使用 <code>sudo backupzit-server --setup</code> 再次打开（也可通过 SSH）。</td></tr>
 </table>
-<p>相同的网络、服务器名称、SSH 和时区设置也位于 Web 控制台的<b>设置 → 网络</b>下（仅管理员）。在那里，如果静态地址的网关在半分钟内没有响应，设置会自动撤销，因此输入错误不会使设备断网；如果仍无法访问控制台，请使用服务器屏幕上的菜单，即使关闭了 SSH 也能使用。</p>
+<p>相同的网络、服务器名称、SSH 和时区设置也位于 Web 控制台的<b>设置 → 网络</b>下（仅管理员）。在那里，如果静态地址的网关在半分钟内没有响应，设置会自动撤销，因此输入错误不会使设备断网；如果仍无法访问控制台，请使用服务器屏幕上的菜单，即使关闭了 SSH 也能使用。在设备之外，此项显示为灰色并说明原因：在安装了软件包的服务器上，网络用其操作系统的工具设置；在容器中，则在 Docker 主机和 docker-compose.yml 中设置。</p>
 <p>代理通过控制台的证书信任它，但会连接到注册时使用的地址。如果代理通过 IP 地址访问控制台且地址发生变化，请使用 <code>backupzit-agent set-server</code> 将其指向新地址（参见 <a href="/docs/agents#new-address">Agent</a>），或从一开始就使用 DNS 名称。使用 DHCP 时，请在 DHCP 服务器中为设备保留地址，使其不会变化。</p>
 <p>设备的 SSH 服务器仅提供 AES-GCM/CTR 加密算法和 SHA-2 MAC（不提供漏洞扫描器报告为弱的 chacha20-poly1305 和 64 位 MAC）。 它不允许通过设备建立隧道（端口、代理或 X11 转发），每个连接最多尝试三次密码。</p>
 
@@ -116,7 +116,7 @@ BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
 <pre>docker compose up -d
 docker compose exec backupzit backupzit-server --initial-password</pre>
 <p>打开 <code>https://&lt;主机&gt;:8443</code>，使用该密码以 <code>admin</code> 登录。数据库和控制台数据（密钥、证书、代理安装程序）位于卷 <code>db</code> 和 <code>data</code> 中；请备份两者，或使用 <a href="#console-backup">控制台备份</a>。代理照常安装在计算机上，并连接到主机的 8443 端口。控制台按 <code>TZ</code> 时区（在 <code>.env</code> 中设置，默认 UTC）显示时间并运行计划：设置 → 网络只在设备上管理。若要在设置 → 证书下使用受信任的证书，还需发布 80 和 443 端口：取消注释 <code>80:80</code> 和 <code>443:443</code>（在 <code>docker-compose.yml</code> 中）。<i>本地 / 挂载路径</i> 类型的存储目标是 agent 机器上的文件夹，控制台容器无需访问它们。</p>
-<p><b>更新：</b>控制台会检查新版本，并在 设置 → 更新 下显示，附带在该文件所在文件夹中运行的命令：<code>docker compose pull</code> 和 <code>docker compose up -d</code>（标签 <code>latest</code> 跟随正式版本，<code>testing</code> 跟随候选版本；在 <code>.env</code> 中设置 <code>BACKUPZIT_TAG</code> 可固定在某一版本）。新版本修改数据库之前，会在数据卷的 <code>pre-upgrade</code> 中保留控制台副本（最近三个）。如需回退：将 <code>BACKUPZIT_TAG</code> 设为上一版本，使用副本文件夹运行 <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;文件夹&gt;</code>，然后运行 <code>docker compose up -d</code>。代理仍照常从控制台更新。在容器中不显示设备的设置（网络、操作系统更新、SSH）：这些属于 Docker 主机。</p>
+<p><b>更新：</b>控制台会检查新版本，并在 设置 → 更新 下显示，附带在该文件所在文件夹中运行的命令：<code>docker compose pull</code> 和 <code>docker compose up -d</code>（标签 <code>latest</code> 跟随正式版本，<code>testing</code> 跟随候选版本；在 <code>.env</code> 中设置 <code>BACKUPZIT_TAG</code> 可固定在某一版本）。新版本修改数据库之前，会在数据卷的 <code>pre-upgrade</code> 中保留控制台副本（最近三个）。如需回退：将 <code>BACKUPZIT_TAG</code> 设为上一版本，使用副本文件夹运行 <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;文件夹&gt;</code>，然后运行 <code>docker compose up -d</code>。代理仍照常从控制台更新。在容器中不显示设备的设置（网络、操作系统更新、SSH）：这些属于 Docker 主机。该页面显示已安装和可用的版本，以及一行命令 <code>docker compose pull &amp;&amp; docker compose up -d</code>，并带有<b>复制</b>按钮；容器中没有安装按钮。</p>
 <p id="docker-logs"><b>日志：</b><code>docker compose logs -f backupzit</code> 显示控制台的日志。同一日志以 <code>logs/server.log</code> 保存在数据卷中，并包含在 <a href="/settings/diagnostics">设置 → 诊断</a> 下的下载内容中。该镜像不含 shell；<code>docker compose run --rm backupzit --restore-pre-upgrade list</code> 显示更新前创建的副本，最新的在前。</p>
 
 <h2 id="truenas">6. TrueNAS SCALE</h2>

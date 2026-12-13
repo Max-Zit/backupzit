@@ -272,6 +272,7 @@
   <h2>{{template "icon" "download"}} {{T "Updates"}}</h2>
   <dl class="kv">
     <dt>{{T "Installed version"}}</dt><dd><b>{{.Version}}</b></dd>
+    <dt>{{T "Available version"}}</dt><dd>{{with .Available}}<b>{{.Version}}</b>{{else}}{{if .Checked.IsZero}}<span class="muted">{{T "not checked yet"}}</span>{{else}}<span class="badge success"><i></i>{{T "up to date"}}</span>{{end}}{{end}}</dd>
     <dt>{{T "Last check"}}</dt><dd>{{if .Checked.IsZero}}{{T "never"}}{{else}}{{ago .Checked}}{{end}}{{with .CheckErr}} <span class="badge failed" title="{{.}}"><i></i>{{T "error"}}</span> <span class="small muted">{{.}}</span>{{end}}</dd>
     {{with .Last}}<dt>{{T "Last update"}}</dt><dd>{{.From}} → {{.Version}}: {{if eq .Status "installed"}}<span class="badge success"><i></i>{{T "installed"}}</span>{{else}}<span class="badge failed"><i></i>{{T .Status}}</span>{{end}} <span class="muted small">{{ts .Finished}}</span>{{if ne .Status "installed"}}<pre class="small mt">{{.Message}}</pre>{{end}}</dd>{{end}}
   </dl>
@@ -280,18 +281,20 @@
   <div class="callout tip mt">
     <p><b>{{T "BackupZit"}} {{.Version}} {{T "is available"}}</b>{{if not .Released.IsZero}}{{T ", released"}} {{ts .Released}}{{end}}.</p>
     {{with .Notes}}<div class="release-notes small">{{markdown .}}</div>{{end}}
-    {{if $.Data.Updates.Helper}}
+    {{if and $.Data.Updates.Helper (not $.Data.Updates.Container)}}
     <form method="post" action="/settings/updates/install" data-confirm="{{T "Install BackupZit %v now? The database is backed up first; the console restarts and is unavailable for a minute." .Version}}">
       <input type="hidden" name="version" value="{{.Version}}">
       <button>{{T "Install"}} {{.Version}}</button> <span class="muted small">{{T "The database is backed up first; if the new version does not start, the old one and its database are restored automatically. Running backups must finish first."}}</span>
     </form>
     {{end}}
-    {{if $.Data.Updates.Container}}
+  </div>
+  {{end}}
+  {{if .Container}}
+  <div class="mt" id="compose-update">
     <p>{{T "Update the container on its host, in the folder with docker-compose.yml:"}}</p>
-    <pre class="mono">docker compose pull
-docker compose up -d</pre>
+    <pre class="mono" id="compose-cmd">docker compose pull &amp;&amp; docker compose up -d</pre>
+    <button type="button" class="secondary" data-copy="#compose-cmd">{{T "Copy"}}</button>
     <p class="muted small">{{T "Let running backups finish first. The new version makes a copy of the console before it changes the database, so the previous image can be used again."}} <a href="/docs/install#docker">{{T "help"}}</a></p>
-    {{end}}
   </div>
   {{end}}
   {{if .Container}}<p class="muted small mt">{{T "This console runs in a container: it is updated by pulling the new image (docker compose pull), not from here. The console still checks for new versions and tells you."}}</p>{{else if not .Helper}}<p class="muted small mt">{{T "Updates from the console need the Linux package of the console. This installation is updated with its package manager."}}</p>{{end}}
@@ -314,7 +317,7 @@ docker compose up -d</pre>
     {{if or .Dist.Old (gt .PreUpgradeN .Settings.PreUpgradeKept)}}<form method="post" action="/settings/updates/cleanup" data-confirm="{{T "Remove the agent packages of old versions and the oldest copies before updates now?"}}"><button class="secondary">{{T "Remove old versions now"}}</button></form>{{end}}
   </div>
   <form method="post" action="/settings/updates/check" class="mt"><button class="secondary">{{T "Check now"}}</button></form>
-  {{if .Helper}}
+  {{if and .Helper (not .Container)}}
   <details class="mt">
     <summary>{{T "Install an update from files"}}</summary>
     <form method="post" action="/settings/updates/upload" enctype="multipart/form-data" class="stack mt" data-confirm="{{T "Install the uploaded release? The database is backed up first; the console restarts."}}">

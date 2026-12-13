@@ -22,6 +22,7 @@ var netSystem = netcfg.Default
 
 type networkPage struct {
 	Available bool   // the appliance with the root helper
+	Appliance bool   // the BackupZit appliance (#177: the Settings entry says why not)
 	Reason    string // why not
 	Status    *netcfg.Status
 	SSH       netcfg.SSHConfig
@@ -35,7 +36,11 @@ type networkPage struct {
 
 func (s *Server) networkPageData(ctx context.Context) networkPage {
 	var p networkPage
+	p.Appliance = netSystem.IsAppliance() && !InContainer()
 	switch {
+	case InContainer():
+		p.Reason = "This console runs in a container: its network is set on the Docker host and in docker-compose.yml."
+		return p
 	case !netSystem.IsAppliance():
 		p.Reason = "Network settings are managed here only on the BackupZit appliance. On this server, change them with the tools of its operating system."
 		return p
