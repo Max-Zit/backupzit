@@ -43,8 +43,10 @@ func setAttachment(w http.ResponseWriter, name, contentType string, size int64) 
 }
 
 // zipEntryName turns a path below the browsed folder into a safe ZIP entry
-// name: forward slashes, no leading slash, no "." or ".." parts and no
-// control characters.
+// name: forward slashes, no leading slash, no "." or ".." parts, no
+// control characters, and no drive letter in front (a Linux folder named
+// "C:" would make "C:/Windows/…" an absolute path when the ZIP is unpacked
+// on Windows; T1 pentest).
 func zipEntryName(rel string) string {
 	rel = strings.ReplaceAll(rel, `\`, "/")
 	var parts []string
@@ -63,6 +65,9 @@ func zipEntryName(rel string) string {
 	}
 	if len(parts) == 0 {
 		return "file"
+	}
+	if p := parts[0]; len(p) >= 2 && p[1] == ':' && (p[0]|0x20 >= 'a' && p[0]|0x20 <= 'z') {
+		parts[0] = p[:1] + "_" + p[2:]
 	}
 	return strings.Join(parts, "/")
 }

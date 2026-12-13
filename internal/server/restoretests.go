@@ -93,11 +93,10 @@ func (s *Store) QueueRestoreTest(ctx context.Context, jobID int64, trigger strin
 	if err != nil {
 		return 0, err
 	}
-	var id int64
-	err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, snapshot_id)
+	id, err := s.insertRunOnce(ctx, fmt.Sprintf("verify:%d", jobID), `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, snapshot_id)
 		SELECT $1,$2,'verify',$3,$4,$5,$6
 		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE job_id=$2 AND kind='verify' AND status IN ('queued','running'))
-		RETURNING id`, b.agentID, jobID, trigger, b.repoURL, b.targetID, b.snapshot).Scan(&id)
+		RETURNING id`, b.agentID, jobID, trigger, b.repoURL, b.targetID, b.snapshot)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrRunActive
 	}
