@@ -156,11 +156,37 @@ func TestUserModeAgent(t *testing.T) {
 	if r := poll(true); r.Run == nil || r.Run.Kind != api.KindBackup {
 		t.Errorf("files backup not handed out: %+v", r.Run)
 	}
-	// The system group drops its member again (its backups stay).
+	// 0.76 L5: the system group keeps the member it has (no delete on one
+	// report of user mode); back as root, the agent has the same job again,
+	// not a new one.
+	memberID := func() int64 {
+		jobs, _ := e.store.ListJobs(ctx)
+		for _, j := range jobs {
+			if j.GroupID != nil && *j.GroupID == sg {
+				return j.ID
+			}
+		}
+		return 0
+	}
+	before := memberID()
 	if err := e.store.SyncGroups(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if members(sg) != 0 {
-		t.Error("the system group kept the agent in user mode")
+	if members(sg) != 1 || memberID() != before {
+		t.Errorf("the system group deleted the member of the agent in user mode: %d members, job %d (was %d)", members(sg), memberID(), before)
+	}
+	// Its runs are refused while the agent lacks root.
+	if _, err := e.store.QueueBackup(ctx, before, "manual"); err == nil || !strings.Contains(err.Error(), "user mode") {
+		t.Errorf("member backup queued for an agent in user mode: %v", err)
+	}
+	if _, _, b := admin.do("GET", fmt.Sprintf("/job-groups/%d", sg), nil); !strings.Contains(b, fmt.Sprintf("/jobs/%d", before)) {
+		t.Error("the group page does not list the kept member")
+	}
+	poll(false)
+	if err := e.store.SyncGroups(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if members(sg) != 1 || memberID() != before {
+		t.Errorf("back as root: %d members, job %d (was %d)", members(sg), memberID(), before)
 	}
 }
