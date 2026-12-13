@@ -42,8 +42,16 @@
   <div class="stat {{if .Warning24h}}warn{{else}}ok{{end}}"><div class="si">{{template "icon" "warn"}}</div><b>{{.Warning24h}}</b><span>{{T "warnings in 24 h"}}</span></div>
 </div>
 {{end}}
-<div class="panel">
-  <h2>{{T "Recent activity"}}</h2>
+<div class="panel" id="recent">
+  <div class="panelhead">
+    <h2>{{T "Recent activity"}}</h2>
+    <form method="get" action="/" class="inline-filter noprint">
+      <select name="type" data-autosubmit aria-label="{{T "Run type"}}"><option value="">{{T "All types"}}</option>{{range .Data.RunTypes}}<option value="{{.Key}}" {{if eq .Key $.Data.RunType}}selected{{end}}>{{T .Title}}</option>{{end}}</select>
+      <label class="check"><input type="checkbox" name="updates" value="1" data-autosubmit {{if .Data.ShowUpdates}}checked{{end}}> {{T "Show agent updates"}}</label>
+      <noscript><button class="secondary sm">{{T "Filter"}}</button></noscript>
+      <a href="/runs{{with .Data.RunType}}?type={{.}}{{end}}" class="small">{{T "All activity"}}</a>
+    </form>
+  </div>
   {{template "runtable" .Data.Runs}}
 </div>
 {{end}}

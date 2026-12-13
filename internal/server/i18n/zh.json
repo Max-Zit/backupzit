@@ -2801,5 +2801,22 @@
   "not on the host now": "当前不在此主机上",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "其中被中断的备份在 %v 之前仍可恢复（见其运行页面）：恢复完成或被放弃后，或过了该时间后，即可删除存储库。",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "存储库中被中断的备份仍可恢复；请在恢复完成或被放弃后，或在该备份 7 天后再删除存储库",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM 由主机上安装的代理还原；在恢复系统中运行的代理无法还原它们"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM 由主机上安装的代理还原；在恢复系统中运行的代理无法还原它们",
+  "Run type": "运行类型",
+  "All types": "所有类型",
+  "All statuses": "所有状态",
+  "Show all": "显示全部",
+  "No runs match the filter.": "没有符合筛选条件的运行。",
+  "Pages": "页面",
+  "Newer": "较新",
+  "Older": "较旧",
+  "Page %d": "第 %d 页",
+  "Restores": "还原",
+  "Backup copies and replication": "备份副本和复制",
+  "Storage checks and maintenance": "存储检查和维护",
+  "Agent updates and logs": "Agent 更新和日志",
+  "Show agent updates": "显示 Agent 更新",
+  "All activity": "全部活动",
+  "Show older runs": "显示更早的运行",
+  "on the Activity page": "在“活动”页面上"
 }

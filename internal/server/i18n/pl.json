@@ -2801,5 +2801,22 @@
   "not on the host now": "teraz nie ma go na hoście",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Przerwaną kopię w nim można jeszcze odzyskać do %v (zobacz stronę jej uruchomienia): repozytorium można usunąć po wykonaniu lub odrzuceniu odzyskania albo po tym czasie.",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "przerwaną kopię w repozytorium można jeszcze odzyskać; usuń repozytorium po wykonaniu lub odrzuceniu odzyskania albo 7 dni po tej kopii",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "Maszyny wirtualne przywraca agent zainstalowany na hoście; agent działający w systemie odzyskiwania nie może ich przywrócić"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "Maszyny wirtualne przywraca agent zainstalowany na hoście; agent działający w systemie odzyskiwania nie może ich przywrócić",
+  "Run type": "Typ uruchomienia",
+  "All types": "Wszystkie typy",
+  "All statuses": "Wszystkie stany",
+  "Show all": "Pokaż wszystko",
+  "No runs match the filter.": "Żadne uruchomienie nie pasuje do filtra.",
+  "Pages": "Strony",
+  "Newer": "Nowsze",
+  "Older": "Starsze",
+  "Page %d": "Strona %d",
+  "Restores": "Przywracania",
+  "Backup copies and replication": "Kopie kopii zapasowych i replikacja",
+  "Storage checks and maintenance": "Sprawdzanie i konserwacja magazynu",
+  "Agent updates and logs": "Aktualizacje i dzienniki agentów",
+  "Show agent updates": "Pokaż aktualizacje agentów",
+  "All activity": "Cała aktywność",
+  "Show older runs": "Pokaż starsze uruchomienia",
+  "on the Activity page": "na stronie Aktywność"
 }

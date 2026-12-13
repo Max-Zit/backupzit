@@ -36,9 +36,10 @@ document.addEventListener("change", function (e) {
 });
 document.addEventListener("DOMContentLoaded", syncKind);
 
-// Selects that apply at once (the language switch).
+// Selects and check boxes that apply at once (the language switch, the
+// Recent activity filter).
 document.addEventListener("change", function (e) {
-  if (e.target.matches && e.target.matches("select[data-autosubmit]")) e.target.form.submit();
+  if (e.target.matches && e.target.matches("select[data-autosubmit], input[data-autosubmit]")) e.target.form.submit();
 });
 
 // Copy buttons: <button data-copy="#id">

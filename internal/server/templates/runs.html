@@ -1,5 +1,24 @@
 {{define "content"}}
 <h1>{{T "Activity"}}</h1>
+{{with .Data.Filter}}
+<form method="get" action="/runs" class="panel filters noprint" id="runfilter">
+  <label>{{T "Status"}}
+    <select name="status"><option value="">{{T "All statuses"}}</option>{{range $.Data.Statuses}}<option value="{{.}}" {{if eq . $.Data.Filter.Status}}selected{{end}}>{{T .}}</option>{{end}}</select>
+  </label>
+  <label>{{T "Run type"}}
+    <select name="type"><option value="">{{T "All types"}}</option>{{range $.Data.RunTypes}}<option value="{{.Key}}" {{if eq .Key $.Data.Filter.Type}}selected{{end}}>{{T .Title}}</option>{{end}}</select>
+  </label>
+  <label>{{T "Job"}}
+    <select name="job"><option value="">{{T "All jobs"}}</option>{{range $.Data.Jobs}}<option value="{{.ID}}" {{if eq .ID $.Data.Filter.JobID}}selected{{end}}>{{.Name}} ({{.Hostname}})</option>{{end}}</select>
+  </label>
+  <label>{{T "Agent"}}
+    <select name="agent"><option value="">{{T "All agents"}}</option>{{range $.Data.Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.Filter.AgentID}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+  </label>
+  <label>{{T "From"}} <input type="date" name="from" value="{{.From}}"></label>
+  <label>{{T "To"}} <input type="date" name="to" value="{{.To}}"></label>
+  <div><button>{{T "Filter"}}</button>{{if .Filtered}} <a class="btn secondary-link" href="/runs">{{T "Show all"}}</a>{{end}}</div>
+</form>
+{{end}}
 {{if and ($.Me.Can "run") $.Data.Cancellable}}{{$n := len $.Data.Cancellable}}
 <form method="post" action="/runs/cancel-all" class="panel inline-form noprint" data-confirm="{{T "Cancel the runs listed now as queued or running (%d)? Only these runs are cancelled: runs scheduled later today or on other days start as planned." $n}}">
   {{range $.Data.Cancellable}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
@@ -8,6 +27,13 @@
 </form>
 {{end}}
 <div class="panel">
-  {{template "runtable" .Data.Runs}}
+  {{if or .Data.Runs (not .Data.Filter.Filtered)}}{{template "runtable" .Data.Runs}}{{else}}<div class="empty">{{template "icon" "activity"}}<p>{{T "No runs match the filter."}}</p></div>{{end}}
+  {{if or .Data.Newer .Data.Older}}
+  <nav class="pager noprint" aria-label="{{T "Pages"}}">
+    {{with .Data.Newer}}<a class="btn secondary-link" href="{{.}}">{{template "icon" "chevl"}}{{T "Newer"}}</a>{{else}}<span></span>{{end}}
+    <span class="muted small">{{T "Page %d" .Data.Filter.Page}}</span>
+    {{with .Data.Older}}<a class="btn secondary-link" href="{{.}}">{{T "Older"}}{{template "icon" "chevr"}}</a>{{else}}<span></span>{{end}}
+  </nav>
+  {{end}}
 </div>
 {{end}}

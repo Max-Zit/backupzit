@@ -2801,5 +2801,22 @@
   "not on the host now": "ahora no está en el host",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Una copia interrumpida en él aún se puede recuperar hasta %v (vea la página de su ejecución): el repositorio se puede eliminar cuando la recuperación esté hecha o descartada, o después de esa hora.",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "una copia interrumpida en el repositorio aún se puede recuperar; elimine el repositorio cuando la recuperación esté hecha o descartada, o 7 días después de esa copia",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "Las VM las restaura un agente instalado en el host; un agente que se ejecuta en un sistema de recuperación no puede restaurarlas"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "Las VM las restaura un agente instalado en el host; un agente que se ejecuta en un sistema de recuperación no puede restaurarlas",
+  "Run type": "Tipo de ejecución",
+  "All types": "Todos los tipos",
+  "All statuses": "Todos los estados",
+  "Show all": "Mostrar todo",
+  "No runs match the filter.": "Ninguna ejecución coincide con el filtro.",
+  "Pages": "Páginas",
+  "Newer": "Más recientes",
+  "Older": "Más antiguas",
+  "Page %d": "Página %d",
+  "Restores": "Restauraciones",
+  "Backup copies and replication": "Copias secundarias y replicación",
+  "Storage checks and maintenance": "Comprobaciones y mantenimiento del almacenamiento",
+  "Agent updates and logs": "Actualizaciones y registros de agentes",
+  "Show agent updates": "Mostrar actualizaciones de agentes",
+  "All activity": "Toda la actividad",
+  "Show older runs": "Mostrar ejecuciones anteriores",
+  "on the Activity page": "en la página Actividad"
 }

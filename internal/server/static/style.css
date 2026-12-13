@@ -544,3 +544,10 @@ a.danger-link:hover { text-decoration: underline; }
 .row-menu .menu button.link:hover, .row-menu .menu a:hover { background: var(--panel-2); text-decoration: none; }
 .row-menu .menu a.danger-link { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; border-radius: 0 0 6px 6px; }
 @media (max-width: 700px) { .row-menu .menu { left: 0; right: auto; } }
+/* Activity filters and pages, Recent activity filter (#171) */
+.panelhead { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.panelhead h2 { margin: 0; }
+.inline-filter { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.inline-filter select { width: auto; }
+.inline-filter label.check { font-weight: 400; }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; }

@@ -106,5 +106,6 @@
 <div class="panel">
   <h2>{{T "History"}}</h2>
   {{template "runtable" .Data.Runs}}
+  {{if .Data.MoreRuns}}<p class="mt"><a href="/runs?job={{.Data.Job.ID}}">{{T "Show older runs"}}</a> <span class="muted small">{{T "on the Activity page"}}</span></p>{{end}}
 </div>
 {{end}}
