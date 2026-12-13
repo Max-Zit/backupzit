@@ -7,6 +7,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/repo"
@@ -25,11 +26,12 @@ import (
 //
 // The appliance and packaged installs keep the console's database in the
 // system PostgreSQL (/var/lib/postgresql on Debian/Ubuntu, /var/lib/pgsql
-// on AlmaLinux/Rocky): its folder is admin-only on every host, not only
-// where the backup also holds server.env. The per-path checks have no view
-// of the rest of the backup (an image volume, a guest disk), and a job that
-// leaves out /etc/backupzit would let the database through; restoring a
-// PostgreSQL data folder file by file is an administrator's task anyway.
+// on AlmaLinux/Rocky) (consoleDBPaths). Its folder is one of the console's
+// secrets only where the same backup, guest file system or disk image
+// volume also holds one of the secrets above: the console's host. On
+// every other PostgreSQL server it is restored like any other folder
+// (0.76 F1). A backup the console cannot read counts as the console
+// host's when its sources may hold the console's files.
 //
 // Each entry is a path in lower case; a component may be a pattern
 // (path.Match). An entry matches the path itself and, for a folder,
@@ -42,20 +44,51 @@ var consoleSecretPaths = [][]string{
 	{"var", "lib", "backupzit", "web", "acme-account.key"},
 	{"var", "lib", "backupzit", "pgdata"},
 	{"var", "lib", "backupzit", "initial-admin-password.txt"},
+}
+
+// consoleDBPaths are the folders of the system PostgreSQL: secrets on the
+// console's host only.
+var consoleDBPaths = [][]string{
 	{"var", "lib", "postgresql"},
 	{"var", "lib", "pgsql"},
 }
 
-// consoleSecretPatterns are consoleSecretPaths, also inside the file
+// secretSet is a list of secret paths, with the same paths inside the file
 // volumes of a container backup (lxc/<ID>/<volume>/...): a container may
 // run the console.
-var consoleSecretPatterns = func() [][]string {
-	out := append([][]string(nil), consoleSecretPaths...)
-	for _, p := range consoleSecretPaths {
-		out = append(out, append([]string{"lxc", "*", "*"}, p...))
+type secretSet struct {
+	paths    [][]string
+	patterns [][]string
+}
+
+func newSecretSet(lists ...[][]string) secretSet {
+	var s secretSet
+	for _, l := range lists {
+		s.paths = append(s.paths, l...)
 	}
-	return out
-}()
+	s.patterns = append([][]string(nil), s.paths...)
+	for _, p := range s.paths {
+		s.patterns = append(s.patterns, append([]string{"lxc", "*", "*"}, p...))
+	}
+	return s
+}
+
+var (
+	// consoleOnlySecrets are the secrets wherever they are.
+	consoleOnlySecrets = newSecretSet(consoleSecretPaths)
+	// consoleHostSecrets are those of the console's host: with the system
+	// PostgreSQL.
+	consoleHostSecrets = newSecretSet(consoleSecretPaths, consoleDBPaths)
+)
+
+// consoleSecrets are the secrets of a backup, guest file system or volume
+// that holds one of consoleOnlySecrets (host) or not.
+func consoleSecrets(host bool) secretSet {
+	if host {
+		return consoleHostSecrets
+	}
+	return consoleOnlySecrets
+}
 
 var errConsoleConfig = errors.New("the console's own secrets (/etc/backupzit/server.env, and in /var/lib/backupzit the secrets key, the certificate and ACME keys, the database folder pgdata and the initial admin password, plus the system database folder /var/lib/postgresql or /var/lib/pgsql) are downloaded or restored only by an administrator; untick them")
 
@@ -100,10 +133,15 @@ func prefixMatches(want, comps []string) bool {
 
 // isConsoleConfigPath tells whether comps, a path in a backup split into
 // its components, is one of the console's secrets or inside one of its
-// secret folders.
+// secret folders (not counting the system PostgreSQL: secretSet.isPath).
 func isConsoleConfigPath(comps []string) bool {
+	return consoleOnlySecrets.isPath(comps)
+}
+
+// isPath tells whether comps is one of the set's paths or inside one.
+func (s secretSet) isPath(comps []string) bool {
 	comps = cleanComps(comps)
-	for _, want := range consoleSecretPatterns {
+	for _, want := range s.patterns {
 		if prefixMatches(want, comps) {
 			return true
 		}
@@ -119,15 +157,26 @@ func isConsoleConfigPath(comps []string) bool {
 // with their mount points (containerMounts). The same holds for disk-image
 // downloads and restores (imageConsoleConfigRestore).
 func isConsoleConfigVolumePath(p string) bool {
-	return isConsoleConfigPath(strings.Split(strings.ReplaceAll(p, `\`, "/"), "/"))
+	return consoleOnlySecrets.isVolumePath(p)
+}
+
+// isVolumePath is isPath for a path inside a file system.
+func (s secretSet) isVolumePath(p string) bool {
+	return s.isPath(strings.Split(strings.ReplaceAll(p, `\`, "/"), "/"))
 }
 
 // holdsConsoleConfig tells whether comps is a folder above one of the
 // console's secrets (or the whole backup, for none), so that restoring it
 // would restore them too.
 func holdsConsoleConfig(comps []string) bool {
+	return consoleOnlySecrets.holds(comps)
+}
+
+// holds tells whether comps is a folder above one of the set's paths (or
+// the whole backup, for none).
+func (s secretSet) holds(comps []string) bool {
 	comps = cleanComps(comps)
-	for _, want := range consoleSecretPatterns {
+	for _, want := range s.patterns {
 		if len(comps) < len(want) && prefixMatches(want[:len(comps)], comps) {
 			return true
 		}
@@ -171,12 +220,14 @@ func sourcesMayHoldConsoleConfig(sources []string) bool {
 // is no administrator when it would restore the console's configuration:
 // ticked itself, or inside a ticked folder (none = the whole backup) that
 // holds it. Whether the backup holds it is read from the backup when the
-// console can read it, else told by the backup's sources.
+// console can read it, else told by the backup's sources. The system
+// PostgreSQL counts only in a backup of the console's host (0.76 F1).
 func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []string) error {
 	if mayGetConsoleConfig(r) {
 		return nil
 	}
-	above, inVolume := len(includes) == 0, false
+	// db: a ticked path is the system PostgreSQL, in it or above it.
+	above, inVolume, db := len(includes) == 0, false, false
 	var ticked [][]string
 	for _, p := range includes {
 		comps, err := fsutil.ParseSnapshotPath(p)
@@ -187,6 +238,7 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 			return errConsoleConfig
 		}
 		above = above || holdsConsoleConfig(comps)
+		db = db || consoleHostSecrets.isPath(comps) || consoleHostSecrets.holds(comps)
 		// Inside a container volume: where the container mounts it decides
 		// (a volume mounted at /var/lib/backupzit holds secrets.key at its
 		// root), read from the backup.
@@ -194,7 +246,7 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 		inVolume = inVolume || (len(c) >= 3 && strings.EqualFold(c[0], "lxc"))
 		ticked = append(ticked, comps)
 	}
-	if !above && !inVolume {
+	if !above && !inVolume && !db {
 		return nil
 	}
 	ctx := context.WithoutCancel(r.Context())
@@ -205,22 +257,39 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 				return errConsoleConfigFolder
 			}
 		}
-		if above && sourcesMayHoldConsoleConfig(run.Paths) {
+		if (above || db) && runMayHoldConsoleConfig(run) {
+			for _, comps := range ticked {
+				if consoleHostSecrets.isPath(comps) {
+					return errConsoleConfig
+				}
+			}
 			return errConsoleConfigFolder
 		}
 		return nil
 	}
 	mounts := snapshotMounts(sn)
+	set := consoleSecrets(consoleConfigInSnapshot(ctx, repoR, sn.Tree, mounts, consoleOnlySecrets))
 	for _, comps := range ticked {
-		if mounts.isSecret(comps) {
+		if mounts.isSecret(set, comps) {
 			return errConsoleConfig
 		}
-		above = above || mounts.holds(comps)
+		above = above || mounts.holds(set, comps)
 	}
-	if above && consoleConfigInSnapshot(ctx, repoR, sn.Tree, mounts) {
+	if above && consoleConfigInSnapshot(ctx, repoR, sn.Tree, mounts, set) {
 		return errConsoleConfigFolder
 	}
 	return nil
+}
+
+// runMayHoldConsoleConfig tells, for a backup the console cannot read,
+// whether it may hold the console's configuration: always for VM and
+// container backups (and their copies), whose sources are guest IDs, not
+// paths (0.76 F2); else by its sources.
+func runMayHoldConsoleConfig(run Run) bool {
+	if run.Kind == api.KindVMBackup || vmDetails(run) != nil {
+		return true
+	}
+	return sourcesMayHoldConsoleConfig(run.Paths)
 }
 
 // statPath is where a secret path is looked for in a file system: up to
@@ -238,46 +307,61 @@ func statPath(want []string) string {
 // system f of a guest disk by a user who is no administrator when it would
 // restore the console's secrets: sel is one (or a link to one), or a
 // folder above one (by its name or where it really is) while the guest
-// holds it.
+// holds it (the system PostgreSQL only while the guest holds one of the
+// others: the console's host).
 func vmConsoleConfigRestore(r *http.Request, f vmfs.FS, sel string) error {
 	if mayGetConsoleConfig(r) {
 		return nil
 	}
-	if vmfs.NewPathCheck(f, sel, isConsoleConfigVolumePath).Selected() {
+	set := guestConsoleSecrets(f)
+	if vmfs.NewPathCheck(f, sel, set.isVolumePath).Selected() {
 		return errConsoleConfig
 	}
-	above := holdsConsoleConfig(strings.Split(vmfs.Clean(sel), "/"))
+	above := set.holds(strings.Split(vmfs.Clean(sel), "/"))
 	if rp, err := vmfs.RealPath(f, sel); err == nil {
-		above = above || holdsConsoleConfig(strings.Split(rp, "/"))
+		above = above || set.holds(strings.Split(rp, "/"))
 	}
-	if !above {
-		return nil
-	}
-	for _, want := range consoleSecretPaths {
-		if _, err := f.Stat(statPath(want)); err == nil {
-			return errConsoleConfigFolder
-		}
+	if above && guestHolds(f, set.paths) {
+		return errConsoleConfigFolder
 	}
 	return nil
+}
+
+// guestHolds tells whether the guest file system f holds one of paths.
+func guestHolds(f vmfs.FS, paths [][]string) bool {
+	for _, want := range paths {
+		if _, err := f.Stat(statPath(want)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// guestConsoleSecrets are the console's secrets in the guest file system
+// f: with the system PostgreSQL when f holds one of the others.
+func guestConsoleSecrets(f vmfs.FS) secretSet {
+	return consoleSecrets(guestHolds(f, consoleSecretPaths))
 }
 
 // imageConsoleConfigRestore refuses a restore or download of paths from a
 // partition of a disk image by a user who is no administrator when it
 // would hand out the console's secrets, like the file browser: one is
-// ticked, or a folder above one while the volume holds it (holds; asked
-// only then).
-func imageConsoleConfigRestore(r *http.Request, paths []string, holds func() bool) error {
+// ticked, or a folder above one while the volume v holds it. The system
+// PostgreSQL counts while v holds one of the others; nil (the console
+// cannot read the volume, which may be the console host's) holds all.
+func imageConsoleConfigRestore(r *http.Request, paths []string, v volumeStatter) error {
 	if mayGetConsoleConfig(r) {
 		return nil
 	}
+	set := volumeConsoleSecrets(v)
 	above := false
 	for _, p := range paths {
-		if isConsoleConfigVolumePath(p) {
+		if set.isVolumePath(p) {
 			return errConsoleConfig
 		}
-		above = above || holdsConsoleConfig(strings.Split(strings.ReplaceAll(p, `\`, "/"), "/"))
+		above = above || set.holds(strings.Split(strings.ReplaceAll(p, `\`, "/"), "/"))
 	}
-	if above && holds() {
+	if above && volumeHolds(v, set.paths) {
 		return errConsoleConfigFolder
 	}
 	return nil
@@ -288,14 +372,14 @@ type volumeStatter interface {
 	Stat(p string) (imaging.Entry, error)
 }
 
-// volumeHoldsConsoleConfig tells whether the volume of a disk image holds
-// one of the console's secrets (or the folder of the certificate keys);
-// nil (the console cannot read it) counts as holding them.
-func volumeHoldsConsoleConfig(v volumeStatter) bool {
+// volumeHolds tells whether the volume of a disk image holds one of paths
+// (for a pattern, the folder of the matching files); nil (the console
+// cannot read it) counts as holding them.
+func volumeHolds(v volumeStatter, paths [][]string) bool {
 	if v == nil {
 		return true
 	}
-	for _, want := range consoleSecretPaths {
+	for _, want := range paths {
 		if _, err := v.Stat(strings.ReplaceAll(statPath(want), "/", `\`)); err == nil {
 			return true
 		}
@@ -303,17 +387,24 @@ func volumeHoldsConsoleConfig(v volumeStatter) bool {
 	return false
 }
 
+// volumeConsoleSecrets are the console's secrets in the disk image volume
+// v: with the system PostgreSQL when v holds one of the others (or cannot
+// be read).
+func volumeConsoleSecrets(v volumeStatter) secretSet {
+	return consoleSecrets(volumeHolds(v, consoleSecretPaths))
+}
+
 // consoleConfigInSnapshot tells whether a snapshot holds one of the
-// console's secrets, also in a container's volume (by the full path, or
-// by where the container mounts the volume), by the names as they are
-// stored (case ignored).
-func consoleConfigInSnapshot(ctx context.Context, r *repo.Repository, root repo.ID, mounts containerMounts) bool {
-	for _, want := range consoleSecretPatterns {
+// secrets of set, also in a container's volume (by the full path, or by
+// where the container mounts the volume), by the names as they are stored
+// (case ignored).
+func consoleConfigInSnapshot(ctx context.Context, r *repo.Repository, root repo.ID, mounts containerMounts, set secretSet) bool {
+	for _, want := range set.patterns {
 		if treeHolds(ctx, r, root, want) {
 			return true
 		}
 	}
-	return mounts.volumeHolds(ctx, r, root)
+	return mounts.volumeHolds(ctx, r, root, set)
 }
 
 // treeHolds tells whether the tree id holds a path matching want. A tree
@@ -417,45 +508,65 @@ func (m containerMounts) inContainer(comps []string) (out []string, ok bool) {
 	return out, true
 }
 
-// isSecret is isConsoleConfigPath, also for a file of a container volume
-// by where the container mounts it.
-func (m containerMounts) isSecret(comps []string) bool {
+// isSecret is set.isPath, also for a file of a container volume by where
+// the container mounts it.
+func (m containerMounts) isSecret(set secretSet, comps []string) bool {
 	comps = cleanComps(comps)
-	if isConsoleConfigPath(comps) {
+	if set.isPath(comps) {
 		return true
 	}
 	c, ok := m.inContainer(comps)
-	return ok && isConsoleConfigPath(c)
+	return ok && set.isPath(c)
 }
 
-// holds is holdsConsoleConfig, also for a folder of a container volume by
-// where the container mounts it.
-func (m containerMounts) holds(comps []string) bool {
+// holds is set.holds, also for a folder of a container volume by where the
+// container mounts it.
+func (m containerMounts) holds(set secretSet, comps []string) bool {
 	comps = cleanComps(comps)
-	if holdsConsoleConfig(comps) {
+	if set.holds(comps) {
 		return true
 	}
 	c, ok := m.inContainer(comps)
-	return ok && holdsConsoleConfig(c)
+	return ok && set.holds(c)
 }
 
 // inVolumeSecret tells, for a backup the console cannot read (no mount
 // points known), whether comps inside a container volume other than the
 // root file system (lxc/<ID>/mp<N>/...) could be one of the console's
 // secrets, or a folder above one, for some mount point: the volume's
-// path with a leading part of a secret path put in front.
+// path with a leading part of a secret path put in front. A volume that
+// may be mounted at a secret folder (pgdata, the system PostgreSQL) holds
+// nothing that could not be a secret: all of it is refused then. The
+// system PostgreSQL counts: the backup may be the console host's.
 func inVolumeSecret(comps []string) bool {
 	comps = cleanComps(comps)
-	if len(comps) < 4 || !strings.EqualFold(comps[0], "lxc") || strings.EqualFold(comps[2], "rootfs") {
+	// The whole volume (lxc/<ID>/mp<N>) too (0.76 F2).
+	if len(comps) < 3 || !strings.EqualFold(comps[0], "lxc") || strings.EqualFold(comps[2], "rootfs") {
 		return false
 	}
-	for _, p := range consoleSecretPaths {
-		for k := 1; k < len(p); k++ {
+	for _, p := range consoleHostSecrets.paths {
+		// A volume can be mounted at a secret folder itself (pgdata, the
+		// system PostgreSQL), not at a secret file.
+		last := len(p) - 1
+		if secretFolder(p) {
+			last = len(p)
+		}
+		for k := 1; k <= last; k++ {
 			c := append(append(append([]string(nil), comps[:3]...), p[:k]...), comps[3:]...)
-			if isConsoleConfigPath(c) || holdsConsoleConfig(c) {
+			if consoleHostSecrets.isPath(c) || consoleHostSecrets.holds(c) {
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// secretFolder tells whether the secret path p names a folder (pgdata, the
+// system PostgreSQL), not a file.
+func secretFolder(p []string) bool {
+	switch p[len(p)-1] {
+	case "pgdata", "postgresql", "pgsql":
+		return true
 	}
 	return false
 }
@@ -464,13 +575,13 @@ func inVolumeSecret(comps []string) bool {
 // secrets inside a container volume by where the container mounts it: the
 // part of a secret path below the mount point, from the volume's root, or
 // the whole volume when it is mounted at or below a secret folder.
-func (m containerMounts) volumeHolds(ctx context.Context, r *repo.Repository, root repo.ID) bool {
+func (m containerMounts) volumeHolds(ctx context.Context, r *repo.Repository, root repo.ID, set secretSet) bool {
 	for vol, mp := range m {
 		if len(mp) == 0 {
 			continue
 		}
 		volComps := strings.Split(vol, "/")
-		for _, p := range consoleSecretPaths {
+		for _, p := range set.paths {
 			n := min(len(p), len(mp))
 			if !prefixMatches(p[:n], mp[:n]) {
 				continue

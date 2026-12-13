@@ -420,7 +420,7 @@ func RestoreSpec(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, s v
 	o.Log("creating VM", "vmid", target, "name", name)
 	// x86-64-v2-AES as for CreateSystemVM; older Proxmox VE keeps its default.
 	if _, err := command(ctx, "qm", append(args, "--cpu", "x86-64-v2-AES")...); err != nil {
-		if !strings.Contains(err.Error(), "cpu") {
+		if !cpuRefused(err) {
 			return nil, fmt.Errorf("create VM %d: %w", target, err)
 		}
 		if _, err := command(ctx, "qm", args...); err != nil {

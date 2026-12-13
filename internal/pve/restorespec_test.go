@@ -22,6 +22,7 @@ type specEnv struct {
 	writes   []string // volumes written
 	guests   string   // JSON of /cluster/resources
 	failOn   string   // a call prefix that fails
+	failMsg  string   // the command's message for failOn, like command reports it
 	writeErr error
 	nextID   string
 	nextIDs  []string // answered first, one per call
@@ -64,6 +65,9 @@ func newSpecEnv(t *testing.T) *specEnv {
 		}
 		e.calls = append(e.calls, c)
 		if e.failOn != "" && strings.HasPrefix(c, e.failOn) {
+			if e.failMsg != "" {
+				return nil, fmt.Errorf("%s: exit status 255: %s", c, e.failMsg)
+			}
 			return nil, errors.New("failed")
 		}
 		if strings.HasPrefix(c, "pvesm alloc") {
@@ -402,6 +406,39 @@ func TestSpecHelpers(t *testing.T) {
 	for _, bad := range []string{"", "00:00:00:00:00:00", "zz:15:5D:01:02:03", "00:15:5D:01:02", "00:15:5D:01:02:03:04"} {
 		if _, err := normMAC(bad); err == nil {
 			t.Errorf("normMAC(%q) accepted", bad)
+		}
+	}
+}
+
+// qm create with --cpu x86-64-v2-AES is tried again without it only when
+// qm refused the CPU type; the command line in every error names --cpu
+// (F3).
+func TestCreateCPUFallback(t *testing.T) {
+	for _, tc := range []struct {
+		msg     string
+		creates int
+	}{
+		{"400 Parameter verification failed. / cpu.cputype: Built-in cputype 'x86-64-v2-AES' is not defined (missing 'custom-' prefix?)", 2},
+		{"400 Parameter verification failed. / cpu: value 'x86-64-v2-AES' does not have a value in the enumeration 'host, kvm64'", 2},
+		{"storage 'local-lvm' does not exist", 1},
+		{"unable to create VM 105 - VM 105 already exists on node 'pve'", 1},
+	} {
+		e := newSpecEnv(t)
+		e.failOn, e.failMsg = "qm create", tc.msg
+		if _, err := RestoreSpec(context.Background(), nil, specSnapshot(1), baseSpec(), SpecOptions{}); err == nil {
+			t.Errorf("%s: no error", tc.msg)
+		}
+		n := 0
+		for _, c := range e.calls {
+			if strings.HasPrefix(c, "qm create") {
+				n++
+			}
+		}
+		if n != tc.creates {
+			t.Errorf("%s: %d qm create calls, want %d", tc.msg, n, tc.creates)
+		}
+		if !cpuRefused(fmt.Errorf("qm create 105 --cpu x86-64-v2-AES: exit status 255: %s", tc.msg)) != (tc.creates == 1) {
+			t.Errorf("%s: cpuRefused wrong", tc.msg)
 		}
 	}
 }

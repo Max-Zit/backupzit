@@ -229,3 +229,56 @@ func TestRunJobWithoutChainCopies(t *testing.T) {
 		}
 	}
 }
+
+// 0.76 F7: when whether a run was started with "Run this job only" cannot
+// be read (a database error), its chained jobs are not started, the error
+// is returned for the log, and the run says why.
+func TestChainNotStartedWhenRunOnlyUnreadable(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+	if _, err := agent.Enroll(ctx, e.ts.URL, token, e.fp, "test"); err != nil {
+		t.Fatal(err)
+	}
+	agents, _ := e.store.ListAgents(ctx)
+	aid := agents[0].ID
+	target, _ := e.store.CreateTarget(ctx, server.Target{Name: "nas", Kind: "local", URL: t.TempDir()})
+	db, err := e.store.CreateJob(ctx, server.Job{AgentID: aid, TargetID: target, Name: "database", Paths: []string{"/srv"}, Enabled: true,
+		Schedule: server.Schedule{Kind: server.SchedManual}.Encode()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := e.store.CreateJob(ctx, server.Job{AgentID: aid, TargetID: target, Name: "files", Paths: []string{"/srv"}, Enabled: true,
+		Schedule: server.Schedule{Kind: server.SchedChain, AfterJob: db, AfterAny: true}.Encode()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rid, err := e.store.QueueBackup(ctx, db, "schedule")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := e.store.ClaimRun(ctx, aid); err != nil || r == nil || r.ID != rid {
+		t.Fatalf("claim %d: %+v %v", rid, r, err)
+	}
+	if err := e.store.FinishRun(ctx, aid, rid, api.RunResult{Status: api.StatusSuccess, SnapshotID: "abc", Message: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	// The column that tells it is gone: the read fails, nothing else does.
+	if _, err := e.pool.Exec(ctx, `ALTER TABLE runs RENAME COLUMN no_chain TO no_chain_unreadable`); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := e.store.ChainAfterRun(ctx, rid)
+	if err == nil || len(ids) != 0 {
+		t.Errorf("chain decided without knowing: ids %v, err %v", ids, err)
+	}
+	var n int
+	e.pool.QueryRow(ctx, `SELECT count(*) FROM runs WHERE job_id=$1`, files).Scan(&n)
+	if n != 0 {
+		t.Errorf("%d chained runs started", n)
+	}
+	var msg string
+	e.pool.QueryRow(ctx, `SELECT message FROM runs WHERE id=$1`, rid).Scan(&msg)
+	if !strings.HasPrefix(msg, "done — ") || !strings.Contains(msg, "chained after this job were not started") {
+		t.Errorf("run message %q", msg)
+	}
+}

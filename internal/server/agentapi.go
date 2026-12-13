@@ -535,8 +535,12 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 		if res.Status != api.StatusFailed && run.Batch == nil {
 			// "Run this job only" (#165): the copies still follow, but the
 			// jobs chained after the copy jobs do not.
+			// Not readable: the copies follow without their chains (F7).
 			cctx := ctx
-			if s.store.runNoChain(ctx, id) {
+			if noChain, err := s.store.runNoChain(ctx, id); err != nil || noChain {
+				if err != nil {
+					s.log.Error("queue copy jobs without their chains", "run", id, "err", err)
+				}
 				cctx = withoutChain(ctx)
 			}
 			ids, err := s.store.QueueCopiesAfter(cctx, *run.JobID)

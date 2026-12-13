@@ -196,7 +196,11 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 	entries := make([]imaging.Entry, 0, len(sel))
 	// The console's secrets: administrators only, like the file browser
 	// (0.75 review S2); a ZIP of a folder leaves them out.
-	consoleConfigOK := mayGetConsoleConfig(r)
+	// The system PostgreSQL only in a volume of the console's host (F1).
+	consoleConfigOK, consoleSet := mayGetConsoleConfig(r), consoleOnlySecrets
+	if !consoleConfigOK {
+		consoleSet = volumeConsoleSecrets(v)
+	}
 	for _, sp := range sel {
 		rp, err := v.RealPath(sp)
 		if err != nil {
@@ -207,7 +211,7 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 			redirectErr(w, r, back, errAgentConfig)
 			return
 		}
-		if !consoleConfigOK && isConsoleConfigVolumePath(rp) {
+		if !consoleConfigOK && consoleSet.isVolumePath(rp) {
 			redirectErr(w, r, back, errConsoleConfig)
 			return
 		}
@@ -266,7 +270,7 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 		if fsutil.IsAgentConfigVolumePath(e.Path) {
 			return nil // left out of a folder (X2)
 		}
-		if !consoleConfigOK && isConsoleConfigVolumePath(e.Path) {
+		if !consoleConfigOK && consoleSet.isVolumePath(e.Path) {
 			return nil // administrators only
 		}
 		rd, _, err := v.ReadFile(e.Path)
