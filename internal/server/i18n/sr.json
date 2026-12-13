@@ -2801,5 +2801,18 @@
   "not on the host now": "trenutno nije na hostu",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Prekinuti backup u njemu još može da se povrati do %v (pogledajte stranicu njegovog pokretanja): repozitorijum može da se obriše kada je povraćaj urađen ili odbačen, ili posle tog vremena.",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "prekinuti backup u repozitorijumu još može da se povrati; obrišite repozitorijum kada je povraćaj urađen ili odbačen, ili 7 dana posle tog backupa",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM-ove vraća instalirani agent na hostu; agent koji radi u sistemu za oporavak ne može da ih vrati"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM-ove vraća instalirani agent na hostu; agent koji radi u sistemu za oporavak ne može da ih vrati",
+  "%s available": "%s dostupno",
+  "%s free": "%s slobodno",
+  "%s free of %s": "%s slobodno od %s",
+  "+%d more disks": "+ još %d disk|+ još %d diska|+ još %d diskova",
+  "Disks and memory": "Diskovi i memorija",
+  "Free": "Slobodno",
+  "Memory": "Memorija",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "Još nije prijavljeno: agenti 0.76 i noviji prijavljuju svoje diskove i memoriju svakih 5 minuta.",
+  "RAM": "RAM",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "Agent je prijavio: %s; šalje ih svakih 5 minuta. Mrežni deljeni folderi i fajl sistemi u memoriji i kontejnerima nisu navedeni.",
+  "free: %s": "slobodno: %s",
+  "less than 10 percent free": "manje od 10 procenata slobodno",
+  "low": "malo mesta"
 }

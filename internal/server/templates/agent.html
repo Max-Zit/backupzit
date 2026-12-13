@@ -15,6 +15,18 @@
 </div>
 {{end}}
 
+<div class="panel" id="resources">
+  <h2>{{T "Disks and memory"}}</h2>
+  {{with $a.Resources}}
+  {{if .MemTotal}}<p>{{T "Memory"}}: <b>{{bytes .MemTotal}}</b>{{if .MemAvailable}} · {{T "%s available" (bytes .MemAvailable)}}{{end}}</p>{{end}}
+  {{if .Disks}}<div class="table-wrap"><table>
+    <tr><th>{{T "Disk"}}</th><th>{{T "Size"}}</th><th>{{T "Free"}}</th><th>{{T "Used"}}</th></tr>
+    {{range .Disks}}<tr><td data-label="{{T "Disk"}}" class="mono">{{.Mount}}</td><td data-label="{{T "Size"}}">{{bytes .Total}}</td><td data-label="{{T "Free"}}">{{bytes .Free}}{{if .Low}} <span class="badge warning" title="{{T "less than 10 percent free"}}"><i></i>{{T "low"}}</span>{{end}}</td><td data-label="{{T "Used"}}">{{.UsedPercent}} %</td></tr>{{end}}
+  </table></div>{{end}}
+  <p class="muted small mt">{{T "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed." (ago $a.ResourcesAt)}}</p>
+  {{else}}<p class="muted">{{T "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes."}}</p>{{end}}
+</div>
+
 <div class="panel">
   <h2>{{T "Name and tags"}}</h2>
   {{if $.Me.Can "agents"}}

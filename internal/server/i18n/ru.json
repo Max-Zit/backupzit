@@ -2801,5 +2801,18 @@
   "not on the host now": "сейчас нет на хосте",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Прерванную копию в нём ещё можно спасти до %v (см. страницу её запуска): репозиторий можно удалить, когда спасение выполнено или отклонено, или после этого времени.",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "прерванную копию в репозитории ещё можно спасти; удалите репозиторий после того, как спасение выполнено или отклонено, или через 7 дней после этой копии",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "ВМ восстанавливает агент, установленный на хосте; агент, работающий в системе восстановления, не может их восстановить"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "ВМ восстанавливает агент, установленный на хосте; агент, работающий в системе восстановления, не может их восстановить",
+  "%s available": "доступно %s",
+  "%s free": "свободно %s",
+  "%s free of %s": "свободно %s из %s",
+  "+%d more disks": "ещё %d диск|ещё %d диска|ещё %d дисков",
+  "Disks and memory": "Диски и память",
+  "Free": "Свободно",
+  "Memory": "Память",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "Пока не сообщалось: агенты 0.76 и новее сообщают о своих дисках и памяти каждые 5 минут.",
+  "RAM": "ОЗУ",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "Сообщено агентом: %s; он отправляет эти данные каждые 5 минут. Сетевые ресурсы, файловые системы в памяти и файловые системы контейнеров не показываются.",
+  "free: %s": "свободно: %s",
+  "less than 10 percent free": "свободно менее 10 процентов",
+  "low": "мало места"
 }

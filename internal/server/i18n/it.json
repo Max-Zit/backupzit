@@ -2801,5 +2801,18 @@
   "not on the host now": "al momento non è sull’host",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Un backup interrotto al suo interno può ancora essere recuperato fino al %v (vedete la pagina della sua esecuzione): il repository può essere eliminato dopo che il recupero è stato fatto o scartato, o dopo quel momento.",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "un backup interrotto nel repository può ancora essere recuperato; eliminate il repository dopo che il recupero è stato fatto o scartato, o 7 giorni dopo quel backup",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "Le VM vengono ripristinate da un agente installato sull'host; un agente in esecuzione in un sistema di ripristino non può ripristinarle"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "Le VM vengono ripristinate da un agente installato sull'host; un agente in esecuzione in un sistema di ripristino non può ripristinarle",
+  "%s available": "%s disponibili",
+  "%s free": "%s liberi",
+  "%s free of %s": "%s liberi su %s",
+  "+%d more disks": "+%d altro disco|+%d altri dischi",
+  "Disks and memory": "Dischi e memoria",
+  "Free": "Libero",
+  "Memory": "Memoria",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "Non ancora segnalato: gli agenti 0.76 e successivi segnalano dischi e memoria ogni 5 minuti.",
+  "RAM": "RAM",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "Segnalato dall'agente: %s; li invia ogni 5 minuti. Le condivisioni di rete e i file system in memoria o dei container non sono elencati.",
+  "free: %s": "libero: %s",
+  "less than 10 percent free": "meno del 10 per cento libero",
+  "low": "quasi pieno"
 }

@@ -2801,5 +2801,18 @@
   "not on the host now": "teď není na hostiteli",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Přerušenou zálohu v něm lze ještě zachránit do %v (viz stránka jejího běhu): repozitář lze smazat po dokončení nebo odmítnutí záchrany, nebo po této době.",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "přerušenou zálohu v repozitáři lze ještě zachránit; repozitář smažte po dokončení nebo odmítnutí záchrany, nebo 7 dní po té záloze",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM obnovuje nainstalovaný agent na hostiteli; agent běžící v záchranném systému je obnovit nemůže"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM obnovuje nainstalovaný agent na hostiteli; agent běžící v záchranném systému je obnovit nemůže",
+  "%s available": "%s k dispozici",
+  "%s free": "%s volno",
+  "%s free of %s": "%s volno z %s",
+  "+%d more disks": "+%d další disk|+%d další disky|+%d dalších disků",
+  "Disks and memory": "Disky a paměť",
+  "Free": "Volno",
+  "Memory": "Paměť",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "Zatím nenahlášeno: agenti 0.76 a novější hlásí své disky a paměť každých 5 minut.",
+  "RAM": "RAM",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "Nahlášeno agentem: %s; posílá je každých 5 minut. Síťové sdílené složky a souborové systémy v paměti a v kontejnerech nejsou uvedeny.",
+  "free: %s": "volno: %s",
+  "less than 10 percent free": "volno méně než 10 procent",
+  "low": "málo místa"
 }

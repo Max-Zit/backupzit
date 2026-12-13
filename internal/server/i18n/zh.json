@@ -2801,5 +2801,18 @@
   "not on the host now": "当前不在此主机上",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "其中被中断的备份在 %v 之前仍可恢复（见其运行页面）：恢复完成或被放弃后，或过了该时间后，即可删除存储库。",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "存储库中被中断的备份仍可恢复；请在恢复完成或被放弃后，或在该备份 7 天后再删除存储库",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM 由主机上安装的代理还原；在恢复系统中运行的代理无法还原它们"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM 由主机上安装的代理还原；在恢复系统中运行的代理无法还原它们",
+  "%s available": "可用 %s",
+  "%s free": "空闲 %s",
+  "%s free of %s": "空闲 %s / 共 %s",
+  "+%d more disks": "另有 %d 个磁盘",
+  "Disks and memory": "磁盘和内存",
+  "Free": "空闲",
+  "Memory": "内存",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "尚未报告：0.76 及更新版本的代理每 5 分钟报告一次磁盘和内存。",
+  "RAM": "内存",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "代理报告于：%s；每 5 分钟发送一次。不列出网络共享、内存文件系统和容器文件系统。",
+  "free: %s": "空闲：%s",
+  "less than 10 percent free": "空闲不足百分之十",
+  "low": "空间不足"
 }

@@ -2801,5 +2801,18 @@
   "not on the host now": "şu anda ana makinede değil",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "İçindeki yarıda kalmış bir yedek %v tarihine kadar hâlâ kurtarılabilir (çalıştırma sayfasına bakın): depo, kurtarma yapıldıktan veya reddedildikten sonra ya da bu zamandan sonra silinebilir.",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "depodaki yarıda kalmış bir yedek hâlâ kurtarılabilir; depoyu kurtarma yapıldıktan veya reddedildikten sonra ya da o yedekten 7 gün sonra silin",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM'ler ana bilgisayarda kurulu bir ajan tarafından geri yüklenir; kurtarma sisteminde çalışan bir ajan bunları geri yükleyemez"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM'ler ana bilgisayarda kurulu bir ajan tarafından geri yüklenir; kurtarma sisteminde çalışan bir ajan bunları geri yükleyemez",
+  "%s available": "%s kullanılabilir",
+  "%s free": "%s boş",
+  "%s free of %s": "%s boş (toplam %s)",
+  "+%d more disks": "+%d disk daha|+%d disk daha",
+  "Disks and memory": "Diskler ve bellek",
+  "Free": "Boş",
+  "Memory": "Bellek",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "Henüz bildirilmedi: 0.76 ve daha yeni aracılar disklerini ve belleklerini 5 dakikada bir bildirir.",
+  "RAM": "RAM",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "Aracının bildirimi: %s; bunları 5 dakikada bir gönderir. Ağ paylaşımları ile bellek içi ve konteyner dosya sistemleri listelenmez.",
+  "free: %s": "boş: %s",
+  "less than 10 percent free": "yüzde 10'dan az boş alan",
+  "low": "az yer"
 }

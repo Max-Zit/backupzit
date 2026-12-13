@@ -2801,5 +2801,18 @@
   "not on the host now": "derzeit nicht auf dem Host",
   "An interrupted backup in it can still be recovered until %v (see its run page): the repository can be deleted once the recovery is done or dismissed, or after that time.": "Eine unterbrochene Sicherung darin kann noch bis %v gerettet werden (siehe ihre Lauf-Seite): Das Repository kann gelöscht werden, sobald die Rettung erledigt oder verworfen ist, oder nach diesem Zeitpunkt.",
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "eine unterbrochene Sicherung im Repository kann noch gerettet werden; löschen Sie das Repository, nachdem die Rettung erledigt oder verworfen ist, oder 7 Tage nach dieser Sicherung",
-  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VMs stellt ein installierter Agent auf dem Host wieder her; ein Agent in einem Wiederherstellungssystem kann sie nicht wiederherstellen"
+  "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VMs stellt ein installierter Agent auf dem Host wieder her; ein Agent in einem Wiederherstellungssystem kann sie nicht wiederherstellen",
+  "%s available": "%s verfügbar",
+  "%s free": "%s frei",
+  "%s free of %s": "%s frei von %s",
+  "+%d more disks": "+%d weiterer Datenträger|+%d weitere Datenträger",
+  "Disks and memory": "Datenträger und Arbeitsspeicher",
+  "Free": "Frei",
+  "Memory": "Arbeitsspeicher",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "Noch nicht gemeldet: Agenten ab 0.76 melden ihre Datenträger und ihren Arbeitsspeicher alle 5 Minuten.",
+  "RAM": "RAM",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "Vom Agent gemeldet: %s; er sendet sie alle 5 Minuten. Netzwerkfreigaben sowie Dateisysteme im Arbeitsspeicher und von Containern sind nicht aufgeführt.",
+  "free: %s": "frei: %s",
+  "less than 10 percent free": "weniger als 10 Prozent frei",
+  "low": "knapp"
 }
