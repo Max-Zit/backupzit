@@ -2803,5 +2803,7 @@
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "un backup interrotto nel repository può ancora essere recuperato; eliminate il repository dopo che il recupero è stato fatto o scartato, o 7 giorni dopo quel backup",
   "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "Le VM vengono ripristinate da un agente installato sull'host; un agente in esecuzione in un sistema di ripristino non può ripristinarle",
   "BitLocker-encrypted": "crittografato con BitLocker",
-  "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "Crittografato con BitLocker: i file non si possono sfogliare — ripristina l'intera VM o l'intero disco, oppure esegui il backup dei file con un agente all'interno della macchina"
+  "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "Crittografato con BitLocker: i file non si possono sfogliare — ripristina l'intera VM o l'intero disco, oppure esegui il backup dei file con un agente all'interno della macchina",
+  "Choose file": "Scegli file",
+  "No file chosen": "Nessun file selezionato"
 }

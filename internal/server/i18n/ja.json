@@ -2803,5 +2803,7 @@
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "リポジトリ内の中断されたバックアップはまだ回収できます。回収が完了するか破棄された後、またはそのバックアップの 7 日後にリポジトリを削除してください",
   "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM はホストにインストールされたエージェントが復元します。リカバリ システムで動作しているエージェントは VM を復元できません",
   "BitLocker-encrypted": "BitLocker で暗号化",
-  "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "BitLocker で暗号化されています: ファイルを参照できません — VM またはディスク全体を復元するか、マシン内のエージェントでファイルをバックアップしてください"
+  "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "BitLocker で暗号化されています: ファイルを参照できません — VM またはディスク全体を復元するか、マシン内のエージェントでファイルをバックアップしてください",
+  "Choose file": "ファイルを選択",
+  "No file chosen": "ファイルが選択されていません"
 }

@@ -23,5 +23,7 @@
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup",
   "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them",
   "BitLocker-encrypted": "BitLocker-encrypted",
-  "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine"
+  "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine",
+  "Choose file": "Choose file",
+  "No file chosen": "No file chosen"
 }

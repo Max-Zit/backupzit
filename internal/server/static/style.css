@@ -163,6 +163,22 @@ label.check { display: flex; gap: 10px; align-items: center; font-weight: 500; }
 label.check input { width: 16px; height: 16px; accent-color: var(--accent); flex: none; padding: 0; }
 label.check.muted { color: var(--muted); }
 label.check.sub { margin-left: 26px; }
+/* A tick box with help text (#179): the help goes under the label, indented
+   like its text, instead of a narrow column beside it. Short notes beside a
+   name (small.inline: "(system disk)") stay on the line. */
+label.check:has(> small:not(.inline)) { display: block; padding-left: 26px; text-indent: -26px; }
+label.check:has(> small:not(.inline)) > input:first-child { margin: 0 10px 0 0; vertical-align: -3px; }
+label.check:has(> small:not(.inline)) > * { text-indent: 0; }
+label.check:has(> small:not(.inline)) > small:not(.inline) { display: block; margin: 2px 0 0; }
+label.check small.inline { display: inline; margin: 0; }
+/* The console's own file button in the console's language (#179); the real
+   file input lies over it, so mouse, keyboard and screen readers use it. */
+.filepick { position: relative; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 38px; font-weight: 400; }
+.filepick input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; }
+.filepick .btn { background: var(--panel); color: var(--text); border-color: var(--line-2); box-shadow: var(--shadow); pointer-events: none; }
+.filepick:hover .btn { background: var(--panel-2); border-color: var(--accent); }
+.filepick input[type=file]:focus-visible + .btn { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.filepick-name { overflow-wrap: anywhere; min-width: 0; }
 fieldset.sched { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px 16px; display: grid; gap: 12px; margin: 0; background: var(--panel-2); }
 fieldset.sched legend { font-weight: 650; font-size: 13px; padding: 0 6px; }
 .times, .days { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -171,6 +187,11 @@ fieldset.sched legend { font-weight: 650; font-size: 13px; padding: 0 6px; }
 .choice { display: flex; gap: 10px; flex-wrap: wrap; }
 .choice label.check { border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding: 10px 14px; background: var(--panel); cursor: pointer; }
 .choice label.check:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+/* Cards with help text (job type, certificate, agent install) are all one
+   width, as many per line as fit (#179). */
+.choice:has(> label.check > small:not(.inline)) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+.choice:has(> label.check > small:not(.inline)) > label.check { align-items: flex-start; }
+.choice label.check:has(> small:not(.inline)) { padding-left: 40px; }
 .keep { display: flex; gap: 12px; flex-wrap: wrap; } .keep label { width: 120px; }
 select.narrow { width: auto; }
 input.narrow { width: 5.5em; display: inline-block; }

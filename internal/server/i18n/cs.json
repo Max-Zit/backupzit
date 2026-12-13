@@ -2803,5 +2803,7 @@
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "přerušenou zálohu v repozitáři lze ještě zachránit; repozitář smažte po dokončení nebo odmítnutí záchrany, nebo 7 dní po té záloze",
   "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM obnovuje nainstalovaný agent na hostiteli; agent běžící v záchranném systému je obnovit nemůže",
   "BitLocker-encrypted": "šifrováno nástrojem BitLocker",
-  "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "Šifrováno nástrojem BitLocker: soubory nelze procházet — obnovte celý virtuální počítač nebo disk, nebo zálohujte soubory agentem uvnitř počítače"
+  "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "Šifrováno nástrojem BitLocker: soubory nelze procházet — obnovte celý virtuální počítač nebo disk, nebo zálohujte soubory agentem uvnitř počítače",
+  "Choose file": "Vybrat soubor",
+  "No file chosen": "Není vybrán žádný soubor"
 }

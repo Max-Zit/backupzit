@@ -2803,5 +2803,7 @@
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "depodaki yarıda kalmış bir yedek hâlâ kurtarılabilir; depoyu kurtarma yapıldıktan veya reddedildikten sonra ya da o yedekten 7 gün sonra silin",
   "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM'ler ana bilgisayarda kurulu bir ajan tarafından geri yüklenir; kurtarma sisteminde çalışan bir ajan bunları geri yükleyemez",
   "BitLocker-encrypted": "BitLocker ile şifreli",
-  "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "BitLocker ile şifreli: dosyalara göz atılamaz — VM'yi veya diski bütünüyle geri yükleyin ya da dosyaları makinenin içindeki bir ajanla yedekleyin"
+  "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "BitLocker ile şifreli: dosyalara göz atılamaz — VM'yi veya diski bütünüyle geri yükleyin ya da dosyaları makinenin içindeki bir ajanla yedekleyin",
+  "Choose file": "Dosya seç",
+  "No file chosen": "Dosya seçilmedi"
 }

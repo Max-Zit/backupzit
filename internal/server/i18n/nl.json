@@ -2803,5 +2803,7 @@
   "an interrupted backup in the repository can still be recovered; delete the repository after the recovery is done or dismissed, or 7 days after that backup": "een onderbroken back-up in de repository kan nog worden gered; verwijder de repository nadat het redden is gedaan of afgewezen, of 7 dagen na die back-up",
   "VMs are restored by an installed agent on the host; an agent running a recovery system cannot restore them": "VM's worden teruggezet door een geïnstalleerde agent op de host; een agent die in een herstelsysteem draait, kan ze niet terugzetten",
   "BitLocker-encrypted": "versleuteld met BitLocker",
-  "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "Versleuteld met BitLocker: bestanden kunnen niet worden doorzocht — herstel de hele VM of schijf, of maak een back-up van de bestanden met een agent in de machine"
+  "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "Versleuteld met BitLocker: bestanden kunnen niet worden doorzocht — herstel de hele VM of schijf, of maak een back-up van de bestanden met een agent in de machine",
+  "Choose file": "Bestand kiezen",
+  "No file chosen": "Geen bestand gekozen"
 }

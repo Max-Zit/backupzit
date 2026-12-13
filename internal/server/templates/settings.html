@@ -249,8 +249,8 @@
     <fieldset class="sched">
       <legend>{{T "Upload"}}</legend>
       <div class="row">
-        <label>{{T "Certificate (PEM)"}} <small>{{T "the certificate followed by its intermediate certificates"}}</small><textarea name="cert_pem" rows="4" placeholder="{{T "-----BEGIN CERTIFICATE-----"}}"></textarea><input type="file" name="cert_pem_file" accept=".pem,.crt,.cer"></label>
-        <label>{{T "Private key (PEM)"}} <small>{{T "not encrypted; stored readable only by the service"}}</small><textarea name="key_pem" rows="4" placeholder="{{T "-----BEGIN PRIVATE KEY-----"}}"></textarea><input type="file" name="key_pem_file" accept=".pem,.key"></label>
+        <label>{{T "Certificate (PEM)"}} <small>{{T "the certificate followed by its intermediate certificates"}}</small><textarea name="cert_pem" rows="4" placeholder="{{T "-----BEGIN CERTIFICATE-----"}}"></textarea><span class="filepick"><input type="file" name="cert_pem_file" aria-label="{{T "Certificate (PEM)"}}" accept=".pem,.crt,.cer"><span class="btn" aria-hidden="true">{{T "Choose file"}}</span><span class="filepick-name muted small" data-none="{{T "No file chosen"}}">{{T "No file chosen"}}</span></span></label>
+        <label>{{T "Private key (PEM)"}} <small>{{T "not encrypted; stored readable only by the service"}}</small><textarea name="key_pem" rows="4" placeholder="{{T "-----BEGIN PRIVATE KEY-----"}}"></textarea><span class="filepick"><input type="file" name="key_pem_file" aria-label="{{T "Private key (PEM)"}}" accept=".pem,.key"><span class="btn" aria-hidden="true">{{T "Choose file"}}</span><span class="filepick-name muted small" data-none="{{T "No file chosen"}}">{{T "No file chosen"}}</span></span></label>
       </div>
       <p class="muted small">{{T "Leave both empty to keep the uploaded certificate. Uploaded certificates are not renewed automatically; you get a warning 21 days before they expire."}}</p>
     </fieldset>
@@ -320,9 +320,9 @@ docker compose up -d</pre>
     <form method="post" action="/settings/updates/upload" enctype="multipart/form-data" class="stack mt" data-confirm="{{T "Install the uploaded release? The database is backed up first; the console restarts."}}">
       <p class="muted small">{{T "For servers without internet access: download the release files on another computer and upload them here. Only releases signed by the BackupZit release key are accepted."}}</p>
       <div class="row">
-        <label>{{T "manifest.json"}} <input type="file" name="manifest" required></label>
-        <label>{{T "manifest.json.sig"}} <input type="file" name="signature" required></label>
-        <label>{{T "Server package (.deb or .rpm)"}} <input type="file" name="package" required></label>
+        <label>{{T "manifest.json"}} <span class="filepick"><input type="file" name="manifest" required><span class="btn" aria-hidden="true">{{T "Choose file"}}</span><span class="filepick-name muted small" data-none="{{T "No file chosen"}}">{{T "No file chosen"}}</span></span></label>
+        <label>{{T "manifest.json.sig"}} <span class="filepick"><input type="file" name="signature" required><span class="btn" aria-hidden="true">{{T "Choose file"}}</span><span class="filepick-name muted small" data-none="{{T "No file chosen"}}">{{T "No file chosen"}}</span></span></label>
+        <label>{{T "Server package (.deb or .rpm)"}} <span class="filepick"><input type="file" name="package" required><span class="btn" aria-hidden="true">{{T "Choose file"}}</span><span class="filepick-name muted small" data-none="{{T "No file chosen"}}">{{T "No file chosen"}}</span></span></label>
       </div>
       <div><button>{{T "Upload and install"}}</button></div>
     </form>
