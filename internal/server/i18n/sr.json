@@ -2805,5 +2805,18 @@
   "BitLocker-encrypted": "šifrovano BitLockerom",
   "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "Šifrovano BitLockerom: fajlovi ne mogu da se pregledaju — vratite celu VM ili disk, ili pravite rezervnu kopiju fajlova agentom unutar mašine",
   "Choose file": "Izaberite fajl",
-  "No file chosen": "Nije izabran nijedan fajl"
+  "No file chosen": "Nije izabran nijedan fajl",
+  "%s available": "%s dostupno",
+  "%s free": "%s slobodno",
+  "%s free of %s": "%s slobodno od %s",
+  "+%d more disks": "+ još %d disk|+ još %d diska|+ još %d diskova",
+  "Disks and memory": "Diskovi i memorija",
+  "Free": "Slobodno",
+  "Memory": "Memorija",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "Još nije prijavljeno: agenti 0.76 i noviji prijavljuju svoje diskove i memoriju svakih 5 minuta.",
+  "RAM": "RAM",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "Agent je prijavio: %s; šalje ih svakih 5 minuta. Mrežni deljeni folderi i fajl sistemi u memoriji i kontejnerima nisu navedeni.",
+  "free: %s": "slobodno: %s",
+  "less than 10 percent free": "manje od 10 procenata slobodno",
+  "low": "malo mesta"
 }

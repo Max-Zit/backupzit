@@ -33,7 +33,7 @@
   <h3 class="mt">{{T "Or restore them on an agent"}}</h3>
   <div class="stack">
     <label>{{T "Restore on agent"}}
-      <select name="agent_id">{{range .Data.Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.Run.AgentID}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+      <select name="agent_id">{{range .Data.Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.Run.AgentID}}selected{{end}}>{{.Label}}{{with .FreeSpace}} — {{T "free: %s" .}}{{end}}</option>{{end}}</select>
     </label>
     <label class="check"><input type="radio" name="mode" value="folder" checked> {{T "Restore into a folder"}}</label>
     <label>{{T "Folder"}} <small>{{T "the original path structure is recreated below it, e.g. D:\\Restore\\C\\Users\\..."}}</small><input name="target" autocomplete="off" placeholder="{{T "C:\\Restore"}}"></label>

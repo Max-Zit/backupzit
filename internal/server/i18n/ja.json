@@ -2805,5 +2805,18 @@
   "BitLocker-encrypted": "BitLocker で暗号化",
   "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "BitLocker で暗号化されています: ファイルを参照できません — VM またはディスク全体を復元するか、マシン内のエージェントでファイルをバックアップしてください",
   "Choose file": "ファイルを選択",
-  "No file chosen": "ファイルが選択されていません"
+  "No file chosen": "ファイルが選択されていません",
+  "%s available": "利用可能 %s",
+  "%s free": "空き %s",
+  "%s free of %s": "空き %s / %s",
+  "+%d more disks": "ほか %d 台のディスク",
+  "Disks and memory": "ディスクとメモリ",
+  "Free": "空き",
+  "Memory": "メモリ",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "まだ報告されていません: エージェント 0.76 以降はディスクとメモリを 5 分ごとに報告します。",
+  "RAM": "RAM",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "エージェントの報告: %s。5 分ごとに送信されます。ネットワーク共有、メモリ上のファイルシステム、コンテナーのファイルシステムは表示されません。",
+  "free: %s": "空き: %s",
+  "less than 10 percent free": "空きが 10 パーセント未満",
+  "low": "残りわずか"
 }

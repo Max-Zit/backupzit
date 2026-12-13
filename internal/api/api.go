@@ -128,6 +128,40 @@ type PollRequest struct {
 	// TrayHidden is whether the tray icon is hidden on this computer
 	// (Windows agents 0.72 and newer, #146; nil elsewhere).
 	TrayHidden *bool `json:"tray_hidden,omitempty"`
+	// Resources are the agent's disks (mounted file systems or drives) and
+	// memory (0.76, #163), sent every few minutes; nil: not in this poll.
+	Resources *AgentResources `json:"resources,omitempty"`
+}
+
+// MaxAgentDisks bounds the disks an agent reports with its resources.
+const MaxAgentDisks = 32
+
+// AgentResources are the free space and memory of an agent's computer.
+type AgentResources struct {
+	Disks []DiskSpace `json:"disks,omitempty"`
+	// MemTotal and MemAvailable are the computer's memory in bytes (0:
+	// unknown; macOS agents send no available memory).
+	MemTotal     uint64 `json:"mem_total,omitempty"`
+	MemAvailable uint64 `json:"mem_available,omitempty"`
+}
+
+// DiskSpace is a file system of an agent: its mount point (Linux, macOS)
+// or drive ("D:\"), its size and the space free for the agent, in bytes.
+type DiskSpace struct {
+	Mount string `json:"mount"`
+	Total uint64 `json:"total"`
+	Free  uint64 `json:"free"`
+}
+
+// Low reports whether less than a tenth of the disk is free.
+func (d DiskSpace) Low() bool { return d.Total > 0 && d.Free < d.Total/10 }
+
+// UsedPercent is the used share of the disk in percent.
+func (d DiskSpace) UsedPercent() int {
+	if d.Total == 0 || d.Free >= d.Total {
+		return 0
+	}
+	return int(float64(d.Total-d.Free) * 100 / float64(d.Total))
 }
 
 // PollResponse returns work for the agent.

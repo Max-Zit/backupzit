@@ -2805,5 +2805,18 @@
   "BitLocker-encrypted": "зашифровано BitLocker",
   "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "Зашифровано BitLocker: просмотр файлов невозможен — восстановите всю ВМ или диск либо создавайте резервные копии файлов агентом внутри машины",
   "Choose file": "Выбрать файл",
-  "No file chosen": "Файл не выбран"
+  "No file chosen": "Файл не выбран",
+  "%s available": "доступно %s",
+  "%s free": "свободно %s",
+  "%s free of %s": "свободно %s из %s",
+  "+%d more disks": "ещё %d диск|ещё %d диска|ещё %d дисков",
+  "Disks and memory": "Диски и память",
+  "Free": "Свободно",
+  "Memory": "Память",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "Пока не сообщалось: агенты 0.76 и новее сообщают о своих дисках и памяти каждые 5 минут.",
+  "RAM": "ОЗУ",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "Сообщено агентом: %s; он отправляет эти данные каждые 5 минут. Сетевые ресурсы, файловые системы в памяти и файловые системы контейнеров не показываются.",
+  "free: %s": "свободно: %s",
+  "less than 10 percent free": "свободно менее 10 процентов",
+  "low": "мало места"
 }

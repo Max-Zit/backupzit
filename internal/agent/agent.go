@@ -312,6 +312,9 @@ type Agent struct {
 	janitorRunning bool
 	leftoversSent  json.RawMessage
 
+	// resourcesAt: when the disks and memory were last reported (#163).
+	resourcesAt time.Time
+
 	// tray is where the tray icon setting lives (nil: the registry on
 	// Windows; tests set their own).
 	tray trayStore
@@ -368,6 +371,7 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 	req.Leftovers = a.leftoverReport(sendInventory)
 	req.Time = time.Now().UnixMilli()
 	req.TrayHidden = a.trayReport()
+	req.Resources = a.resourceReport()
 	err := a.client.post(ctx, api.PathPoll, req, &resp, true)
 	a.recordPoll(err, resp.Status)
 	if err != nil {
@@ -381,6 +385,11 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 	if req.Leftovers != nil {
 		a.mu.Lock()
 		a.leftoversSent = req.Leftovers
+		a.mu.Unlock()
+	}
+	if req.Resources != nil {
+		a.mu.Lock()
+		a.resourcesAt = time.Now()
 		a.mu.Unlock()
 	}
 	if resp.Relay {
@@ -1013,6 +1022,8 @@ func (a *Agent) restore(ctx context.Context, run api.Run) api.RunResult {
 		Verify:  run.Verify,
 		// Backups made before 0.71 hold agent.json (X2).
 		SkipAgentConfig: true,
+		// Stops at once when a target file system is too small (#163).
+		CheckSpace: true,
 		Progress: func(_ string, s *restorer.Stats) {
 			a.progress(ctx, s.Bytes, max(total, s.Bytes), s.Files)
 		},

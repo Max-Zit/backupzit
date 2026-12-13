@@ -2805,5 +2805,18 @@
   "BitLocker-encrypted": "versleuteld met BitLocker",
   "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "Versleuteld met BitLocker: bestanden kunnen niet worden doorzocht — herstel de hele VM of schijf, of maak een back-up van de bestanden met een agent in de machine",
   "Choose file": "Bestand kiezen",
-  "No file chosen": "Geen bestand gekozen"
+  "No file chosen": "Geen bestand gekozen",
+  "%s available": "%s beschikbaar",
+  "%s free": "%s vrij",
+  "%s free of %s": "%s vrij van %s",
+  "+%d more disks": "+%d schijf meer|+%d schijven meer",
+  "Disks and memory": "Schijven en geheugen",
+  "Free": "Vrij",
+  "Memory": "Geheugen",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "Nog niet gemeld: agents 0.76 en nieuwer melden hun schijven en geheugen elke 5 minuten.",
+  "RAM": "RAM",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "Gemeld door de agent: %s; hij stuurt ze elke 5 minuten. Netwerkshares en bestandssystemen in het geheugen of van containers worden niet getoond.",
+  "free: %s": "vrij: %s",
+  "less than 10 percent free": "minder dan 10 procent vrij",
+  "low": "bijna vol"
 }

@@ -2805,5 +2805,18 @@
   "BitLocker-encrypted": "cifrado con BitLocker",
   "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "Cifrado con BitLocker: no se pueden examinar los archivos — restaure la VM o el disco completos, o haga copia de seguridad de los archivos con un agente dentro de la máquina",
   "Choose file": "Elegir archivo",
-  "No file chosen": "Ningún archivo seleccionado"
+  "No file chosen": "Ningún archivo seleccionado",
+  "%s available": "%s disponibles",
+  "%s free": "%s libres",
+  "%s free of %s": "%s libres de %s",
+  "+%d more disks": "+%d disco más|+%d discos más",
+  "Disks and memory": "Discos y memoria",
+  "Free": "Libre",
+  "Memory": "Memoria",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "Aún no informado: los agentes 0.76 y posteriores informan de sus discos y su memoria cada 5 minutos.",
+  "RAM": "RAM",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "Informado por el agente: %s; los envía cada 5 minutos. No se muestran los recursos compartidos de red ni los sistemas de archivos en memoria o de contenedores.",
+  "free: %s": "libre: %s",
+  "less than 10 percent free": "menos del 10 por ciento libre",
+  "low": "poco espacio"
 }

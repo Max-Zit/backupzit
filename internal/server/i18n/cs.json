@@ -2805,5 +2805,18 @@
   "BitLocker-encrypted": "šifrováno nástrojem BitLocker",
   "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "Šifrováno nástrojem BitLocker: soubory nelze procházet — obnovte celý virtuální počítač nebo disk, nebo zálohujte soubory agentem uvnitř počítače",
   "Choose file": "Vybrat soubor",
-  "No file chosen": "Není vybrán žádný soubor"
+  "No file chosen": "Není vybrán žádný soubor",
+  "%s available": "%s k dispozici",
+  "%s free": "%s volno",
+  "%s free of %s": "%s volno z %s",
+  "+%d more disks": "+%d další disk|+%d další disky|+%d dalších disků",
+  "Disks and memory": "Disky a paměť",
+  "Free": "Volno",
+  "Memory": "Paměť",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "Zatím nenahlášeno: agenti 0.76 a novější hlásí své disky a paměť každých 5 minut.",
+  "RAM": "RAM",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "Nahlášeno agentem: %s; posílá je každých 5 minut. Síťové sdílené složky a souborové systémy v paměti a v kontejnerech nejsou uvedeny.",
+  "free: %s": "volno: %s",
+  "less than 10 percent free": "volno méně než 10 procent",
+  "low": "málo místa"
 }

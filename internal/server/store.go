@@ -471,6 +471,10 @@ type Agent struct {
 	// agent reports (Windows agents 0.72 and newer; nil: not reported).
 	HideTray   *bool
 	TrayHidden *bool
+	// Resources are the disks and memory the agent reported last, at
+	// ResourcesAt (agents 0.76 and newer, #163; nil: not reported).
+	Resources   *api.AgentResources
+	ResourcesAt *time.Time
 }
 
 // Renamed reports whether the agent reports another host name than the one
@@ -493,12 +497,14 @@ func (a Agent) Online() bool {
 	return a.LastSeen != nil && time.Since(*a.LastSeen) < 3*time.Minute
 }
 
-const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after, os_family, hv_cluster_ok, enroll_hostname, hide_tray, tray_hidden`
+const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after, os_family, hv_cluster_ok, enroll_hostname, hide_tray, tray_hidden, resources, resources_at`
 
 func scanAgent(r pgx.Row, extra ...any) (Agent, error) {
 	var a Agent
-	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter, &a.OSFamily, &a.HVClusterOK, &a.EnrollHostname, &a.HideTray, &a.TrayHidden}, extra...)
+	var res []byte
+	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter, &a.OSFamily, &a.HVClusterOK, &a.EnrollHostname, &a.HideTray, &a.TrayHidden, &res, &a.ResourcesAt}, extra...)
 	err := r.Scan(dest...)
+	a.Resources = decodeResources(res)
 	return a, err
 }
 
@@ -556,6 +562,9 @@ func (s *Store) touchAgent(ctx context.Context, id int64, req api.PollRequest, r
 		req.IPs = []string{}
 	}
 	if _, err := s.db.Exec(ctx, `UPDATE agents SET local_ips=$2, remote_addr=$3 WHERE id=$1`, id, req.IPs, clip(remote, 64)); err != nil {
+		return ch, err
+	}
+	if err := s.saveResources(ctx, id, req.Resources); err != nil { // agents 0.76 and newer (#163)
 		return ch, err
 	}
 	if req.TrayHidden != nil { // Windows agents 0.72 and newer (#146)

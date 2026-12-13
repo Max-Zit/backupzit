@@ -25,5 +25,6 @@
   "BitLocker-encrypted": "BitLocker-encrypted",
   "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine",
   "Choose file": "Choose file",
-  "No file chosen": "No file chosen"
+  "No file chosen": "No file chosen",
+  "+%d more disks": "+%d more disk|+%d more disks"
 }

@@ -2805,5 +2805,18 @@
   "BitLocker-encrypted": "已用 BitLocker 加密",
   "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "已用 BitLocker 加密：无法浏览文件 — 请还原整个虚拟机或磁盘，或用机器内的代理备份这些文件",
   "Choose file": "选择文件",
-  "No file chosen": "未选择文件"
+  "No file chosen": "未选择文件",
+  "%s available": "可用 %s",
+  "%s free": "空闲 %s",
+  "%s free of %s": "空闲 %s / 共 %s",
+  "+%d more disks": "另有 %d 个磁盘",
+  "Disks and memory": "磁盘和内存",
+  "Free": "空闲",
+  "Memory": "内存",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "尚未报告：0.76 及更新版本的代理每 5 分钟报告一次磁盘和内存。",
+  "RAM": "内存",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "代理报告于：%s；每 5 分钟发送一次。不列出网络共享、内存文件系统和容器文件系统。",
+  "free: %s": "空闲：%s",
+  "less than 10 percent free": "空闲不足百分之十",
+  "low": "空间不足"
 }

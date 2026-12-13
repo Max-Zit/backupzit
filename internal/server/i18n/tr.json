@@ -2805,5 +2805,18 @@
   "BitLocker-encrypted": "BitLocker ile şifreli",
   "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine": "BitLocker ile şifreli: dosyalara göz atılamaz — VM'yi veya diski bütünüyle geri yükleyin ya da dosyaları makinenin içindeki bir ajanla yedekleyin",
   "Choose file": "Dosya seç",
-  "No file chosen": "Dosya seçilmedi"
+  "No file chosen": "Dosya seçilmedi",
+  "%s available": "%s kullanılabilir",
+  "%s free": "%s boş",
+  "%s free of %s": "%s boş (toplam %s)",
+  "+%d more disks": "+%d disk daha|+%d disk daha",
+  "Disks and memory": "Diskler ve bellek",
+  "Free": "Boş",
+  "Memory": "Bellek",
+  "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes.": "Henüz bildirilmedi: 0.76 ve daha yeni aracılar disklerini ve belleklerini 5 dakikada bir bildirir.",
+  "RAM": "RAM",
+  "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed.": "Aracının bildirimi: %s; bunları 5 dakikada bir gönderir. Ağ paylaşımları ile bellek içi ve konteyner dosya sistemleri listelenmez.",
+  "free: %s": "boş: %s",
+  "less than 10 percent free": "yüzde 10'dan az boş alan",
+  "low": "az yer"
 }
