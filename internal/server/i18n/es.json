@@ -2850,5 +2850,12 @@
   "not checked yet": "aún no comprobado",
   "Only on the BackupZit appliance": "Solo en el appliance de BackupZit",
   "Needs the root helper of the console package": "Necesita el asistente root del paquete de la consola",
-  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Esta consola se ejecuta en un contenedor: su red se configura en el host de Docker y en docker-compose.yml."
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Esta consola se ejecuta en un contenedor: su red se configura en el host de Docker y en docker-compose.yml.",
+  "Linux — user mode": "Linux — modo de usuario",
+  "The console does not update agents without root: replace the program by hand": "La consola no actualiza agentes sin root: sustituya el programa a mano",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Este agente se ejecuta sin root (modo de usuario). Ejecuta trabajos de archivos, Microsoft 365 y copia y restaura archivos como su usuario; las imágenes de disco, los sistemas Linux, las máquinas virtuales, las bases de datos y los recursos compartidos NAS necesitan el agente instalado como root. La consola no lo actualiza: actualícelo a mano.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Este agente se ejecuta sin root (modo de usuario): solo ejecuta trabajos de archivos, Microsoft 365 y copia.",
+  "Update by hand to %v": "Actualizar a mano a %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "sin root: solo trabajos de archivos, Microsoft 365 y copia; se actualiza a mano",
+  "this kind of job needs root, and the agent runs without it (user mode)": "este tipo de trabajo necesita root, y el agente se ejecuta sin él (modo de usuario)"
 }

@@ -32,6 +32,44 @@ systemctl enable --now backupzit-agent</pre>
 <pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre>
 <p>Voer dit uit na het installeren van het <code>.pkg</code>, of plak de code in de BackupZit-menubalk-app, die er na de installatie om vraagt (later: <b>Enroll this Mac…</b> in het menu van de app). Een MDM schrijft de code in plaats daarvan naar <code>/Library/Application Support/BackupZit/enroll-code</code> voordat het pakket wordt geïnstalleerd. Volledige schijftoegang moet daarna worden gegeven door de gebruiker van de Mac; zie <a href="/docs/macos">macOS-agents</a>.</p>
 
+<h2 id="usermode">Linux-agent zonder root</h2>
+<p>Waar u geen root kunt zijn, bijvoorbeeld op een gedeelde server, draait de Linux-agent ook als gewone gebruiker, als systemd-gebruikersservice (agents 0.76 en nieuwer). Hij werkt dan in <b>gebruikersmodus</b>: de pagina Agents en de pagina van de agent tonen <i>Linux — gebruikersmodus</i>. De agent bewaart zijn werkbestanden in <code>~/.local/state/backupzit</code> en zijn statussocket in <code>$XDG_RUNTIME_DIR</code> (anders in die map), zodat <code>backupzit-agent status</code> werkt voor dezelfde gebruiker. Een agent die al als gebruiker draaide, gaat naar gebruikersmodus wanneer zijn programma door een nieuwer wordt vervangen; configuratie, registratie, taken en geschiedenis blijven.</p>
+<p><b>Wat werkt:</b> bestandstaken van alles wat de gebruiker mag lezen, Microsoft 365-taken, back-upkopieën (ook als de agent die kopieert), herstel van bestanden en mappen (ze zijn daarna van de gebruiker; eigenaren worden niet ingesteld), hersteltests, bestanden uit back-ups van schijfimages en VM's naar een map, gegevenscontroles en back-ups zoeken op opslag. Opdrachten voor en na de back-up draaien zoals voorheen, als die gebruiker, met dezelfde <code>BACKUPZIT_*</code>-variabelen, en een mislukte opdracht voor de back-up slaat de back-up nog steeds over. <b>Wat niet werkt:</b> schijfimages, Linux-systemen, virtuele machines, databases en NAS-shares, die root nodig hebben. De console biedt ze voor zo'n agent niet aan, weigert ze ook via taken voor meerdere agents en de REST API, en de agent weigert ze zelf. De console werkt de agent niet bij en kan hem niet verwijderen.</p>
+<ol>
+  <li>Download uit de GitHub-release van de versie van uw console <code>backupzit-agent_<i>versie</i>_amd64.deb</code>, <code>manifest.json</code> en <code>manifest.json.sig</code>. Controleer de handtekening van de lijst met de releasesleutel (maak <code>backupzit-release.pem</code> zoals getoond in <a href="/docs/install">Installatie</a>) en vergelijk daarna de controlesom van het pakket met zijn <code>sha256</code> in de lijst:
+<pre>base64 -d manifest.json.sig &gt; manifest.json.sig.bin
+openssl pkeyutl -verify -pubin -inkey backupzit-release.pem -rawin -in manifest.json -sigfile manifest.json.sig.bin
+sha256sum backupzit-agent_*_amd64.deb
+grep -A5 '"backupzit-agent_.*_amd64.deb"' manifest.json</pre></li>
+  <li>Haal het programma uit het pakket zonder het te installeren:
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+mkdir -p ~/bin &amp;&amp; cp ~/bza/usr/bin/backupzit-agent ~/bin/ &amp;&amp; rm -r ~/bza</pre>
+  Zonder <code>dpkg-deb</code>: <code>ar x backupzit-agent_*_amd64.deb</code>, daarna <code>tar -xf data.tar.* ./usr/bin/backupzit-agent</code>.</li>
+  <li>Registreer hem met een code van de pagina Agents. <code>--code -</code> leest de code uit de invoer, zodat hij niet in de proceslijst verschijnt:
+<pre>echo 'BZ1-...' | ~/bin/backupzit-agent enroll --config ~/.config/backupzit/agent.json --code -</pre></li>
+  <li>Draai hem als gebruikersservice, in <code>~/.config/systemd/user/backupzit-agent.service</code>:
+<pre>[Unit]
+Description=BackupZit Agent (user mode)
+
+[Service]
+ExecStart=%h/bin/backupzit-agent service run --config %h/.config/backupzit/agent.json
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target</pre>
+<pre>systemctl --user daemon-reload
+systemctl --user enable --now backupzit-agent
+loginctl enable-linger "$USER"</pre>
+  <code>loginctl enable-linger</code> houdt de service draaiende terwijl u niet bent aangemeld; op sommige servers mag alleen de beheerder dit uitvoeren. Het logboek is <code>~/.config/backupzit/agent.log</code> (ook <code>journalctl --user -u backupzit-agent</code>).</li>
+</ol>
+<p id="usermode-update"><b>Bijwerken:</b> als de console een nieuwere versie heeft, toont de pagina Agents naast de agent <i>Met de hand bijwerken naar x.y.z</i>. Download en controleer het nieuwe pakket zoals in stap 1 en vervang het programma alleen terwijl er geen taak draait: de service herstarten stopt een lopende back-up of herstel, ook een lopende opdracht voor of na de back-up.</p>
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+systemctl --user stop backupzit-agent
+cp ~/bza/usr/bin/backupzit-agent ~/bin/backupzit-agent &amp;&amp; rm -r ~/bza
+systemctl --user start backupzit-agent</pre>
+<p>De agent verwijderen: <code>systemctl --user disable --now backupzit-agent</code>, verwijder <code>~/bin/backupzit-agent</code>, <code>~/.config/backupzit</code> en <code>~/.local/state/backupzit</code>, en verwijder de agent in de console (zijn back-ups kunnen blijven).</p>
+
 <h2>Agents installeren vanuit de console</h2>
 <p>In plaats van installatieprogramma's naar elke machine te kopiëren, laat u de console de agent installeren: open op <a href="/agents">Agents</a> <b>Vanaf hier op een machine installeren</b>, kies Linux of Windows en voer het adres van de machine en een beheerdersaccount in.</p>
 <ul>

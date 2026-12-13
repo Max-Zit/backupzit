@@ -2850,5 +2850,12 @@
   "not checked yet": "zatím nekontrolováno",
   "Only on the BackupZit appliance": "Jen na appliance BackupZit",
   "Needs the root helper of the console package": "Vyžaduje root helper balíčku konzole",
-  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Tato konzole běží v kontejneru: její síť se nastavuje na hostiteli Dockeru a v docker-compose.yml."
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Tato konzole běží v kontejneru: její síť se nastavuje na hostiteli Dockeru a v docker-compose.yml.",
+  "Linux — user mode": "Linux — uživatelský režim",
+  "The console does not update agents without root: replace the program by hand": "Agenty bez rootu konzola neaktualizuje: program vyměňte ručně",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Tento agent běží bez rootu (uživatelský režim). Spouští úlohy souborů, Microsoft 365 a kopií a obnovuje soubory jako svůj uživatel; obrazy disků, systémy Linux, virtuální počítače, databáze a sdílené složky NAS vyžadují agenta nainstalovaného jako root. Konzola ho neaktualizuje: aktualizujte ho ručně.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Tento agent běží bez rootu (uživatelský režim): spouští jen úlohy souborů, Microsoft 365 a kopií.",
+  "Update by hand to %v": "Ručně aktualizovat na %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "běží bez rootu: jen úlohy souborů, Microsoft 365 a kopií; aktualizace ručně",
+  "this kind of job needs root, and the agent runs without it (user mode)": "tento druh úlohy vyžaduje root a agent běží bez něj (uživatelský režim)"
 }

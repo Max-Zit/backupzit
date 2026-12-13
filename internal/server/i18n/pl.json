@@ -2850,5 +2850,12 @@
   "not checked yet": "jeszcze nie sprawdzono",
   "Only on the BackupZit appliance": "Tylko na appliance BackupZit",
   "Needs the root helper of the console package": "Wymaga pomocnika root z pakietu konsoli",
-  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Ta konsola działa w kontenerze: jej sieć ustawia się na hoście Dockera i w docker-compose.yml."
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Ta konsola działa w kontenerze: jej sieć ustawia się na hoście Dockera i w docker-compose.yml.",
+  "Linux — user mode": "Linux — tryb użytkownika",
+  "The console does not update agents without root: replace the program by hand": "Konsola nie aktualizuje agentów bez roota: wymień program ręcznie",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Ten agent działa bez roota (tryb użytkownika). Wykonuje zadania plików, Microsoft 365 i kopii oraz przywraca pliki jako swój użytkownik; obrazy dysków, systemy Linux, maszyny wirtualne, bazy danych i udziały NAS wymagają agenta zainstalowanego jako root. Konsola go nie aktualizuje: zaktualizuj go ręcznie.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Ten agent działa bez roota (tryb użytkownika): wykonuje tylko zadania plików, Microsoft 365 i kopii.",
+  "Update by hand to %v": "Zaktualizuj ręcznie do %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "działa bez roota: tylko zadania plików, Microsoft 365 i kopii; aktualizacja ręczna",
+  "this kind of job needs root, and the agent runs without it (user mode)": "ten rodzaj zadania wymaga roota, a agent działa bez niego (tryb użytkownika)"
 }

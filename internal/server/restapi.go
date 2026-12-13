@@ -228,6 +228,8 @@ type apiAgent struct {
 	// own threshold (15 by default, 0 never; #84). Status.ok counts these.
 	Missing             bool `json:"missing"`
 	MissingAfterMinutes int  `json:"missing_after_minutes"`
+	// UserMode: a Linux agent run without root (#161).
+	UserMode bool `json:"user_mode"`
 }
 
 type apiJob struct {
@@ -347,7 +349,7 @@ func toAPIAgent(a Agent) apiAgent {
 	}
 	return apiAgent{ID: a.ID, Hostname: a.Hostname, Name: a.Name(), DisplayName: a.DisplayName, Tags: tags, OS: a.OS + "/" + a.Arch, Version: a.Version, Online: a.Online(),
 		LastSeen: a.LastSeen, Recovery: a.Recovery, LocalIPs: a.LocalIPs, SeenFrom: a.RemoteAddr, Enrolled: a.EnrolledAt, MaxRuns: max(a.MaxRuns, 1),
-		Missing: a.Missing(time.Now()), MissingAfterMinutes: int(a.MissingThreshold() / time.Minute)}
+		Missing: a.Missing(time.Now()), MissingAfterMinutes: int(a.MissingThreshold() / time.Minute), UserMode: a.UserMode}
 }
 
 func toAPIJob(j Job) apiJob {

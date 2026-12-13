@@ -84,6 +84,9 @@ func cmdEnroll(ctx context.Context, args []string) error {
 			return fmt.Errorf("agent is already enrolled (%s); use --force to enroll again", *cfgPath)
 		}
 	}
+	// Run without root, the agent enrolls in user mode (#161): the console
+	// knows from the start which jobs it can run.
+	agent.SetUserMode(agent.RunsWithoutRoot())
 	cfg, err := agent.Enroll(ctx, *server, *token, *fp, version)
 	if err != nil {
 		// Installers run enroll without a console; keep the reason on disk.
@@ -166,6 +169,7 @@ func (p *program) Start(s service.Service) error {
 	// refusing (the tray shows why).
 	aside, trustErr := agent.TrustConfigDir(p.cfgPath)
 	logger := newLogger(p.cfgPath, trustErr == nil)
+	startUserMode(logger)
 	switch {
 	case trustErr != nil:
 		logger.Error("the configuration folder cannot be used", "err", trustErr)
@@ -211,6 +215,11 @@ func (p *program) Start(s service.Service) error {
 					// Repositories a backup left data in, freed after the
 					// next successful backup there (0.72).
 					ag.RepoStatePath = agent.RepoStatePath()
+				} else if agent.UserMode() {
+					// User mode keeps them in the user's own folder (#161),
+					// whatever the configuration is called; no hypervisor.
+					backend.RetainCacheFile = agent.RetainCachePath()
+					ag.RepoStatePath = agent.RepoStatePath()
 				}
 				go ag.ServeLocal(ctx)
 				if !service.Interactive() {
@@ -251,6 +260,28 @@ func (p *program) Stop(s service.Service) error {
 		<-p.done
 	}
 	return nil
+}
+
+// startUserMode switches a Linux agent run without root to user mode
+// (#161): working files and the status socket in the user's own folders,
+// only the runs it can do without root (the console is told with every
+// poll), no updates from the console. An existing installation run as a
+// user switches by replacing the program: the same configuration,
+// enrollment, jobs and history.
+func startUserMode(logger *slog.Logger) {
+	if !agent.RunsWithoutRoot() {
+		return
+	}
+	agent.SetUserMode(true)
+	if err := agent.PrepareUserMode(); err != nil {
+		logger.Warn("user mode: the agent's own folder cannot be used", "folder", agent.StateDir(), "err", err)
+	}
+	sock, _ := agent.UseUserSocket()
+	if sock == "" {
+		sock = "none"
+	}
+	logger.Info("running without root (user mode): files, copy and Microsoft 365 jobs only; update the agent by hand",
+		"state", agent.StateDir(), "status_socket", sock)
 }
 
 // newLogger writes the agent log; without toFile (the folder of the log is

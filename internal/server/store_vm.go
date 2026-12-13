@@ -241,6 +241,10 @@ func vmRestoreAgentOK(a Agent) error {
 
 // QueueVMRestore creates a vm-restore run from a VM backup run.
 func (s *Store) QueueVMRestore(ctx context.Context, backupRunID, agentID int64, o api.VMRestore) (int64, error) {
+	// Not on an agent without root (user mode, #161).
+	if err := s.refuseUserMode(ctx, agentID, api.KindVMRestore); err != nil {
+		return 0, err
+	}
 	b, err := s.GetRun(ctx, backupRunID)
 	if err != nil {
 		return 0, err

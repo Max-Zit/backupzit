@@ -2850,5 +2850,12 @@
   "not checked yet": "ainda não verificado",
   "Only on the BackupZit appliance": "Apenas no appliance BackupZit",
   "Needs the root helper of the console package": "Requer o auxiliar root do pacote da consola",
-  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Esta consola é executada num contentor: a sua rede é configurada no anfitrião Docker e no docker-compose.yml."
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Esta consola é executada num contentor: a sua rede é configurada no anfitrião Docker e no docker-compose.yml.",
+  "Linux — user mode": "Linux — modo de utilizador",
+  "The console does not update agents without root: replace the program by hand": "A consola não atualiza agentes sem root: substitua o programa manualmente",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Este agente está a ser executado sem root (modo de utilizador). Executa tarefas de ficheiros, Microsoft 365 e cópia e restaura ficheiros como o seu utilizador; imagens de disco, sistemas Linux, máquinas virtuais, bases de dados e partilhas NAS precisam do agente instalado como root. A consola não o atualiza: tem de o atualizar manualmente.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Este agente está a ser executado sem root (modo de utilizador): executa apenas tarefas de ficheiros, Microsoft 365 e cópia.",
+  "Update by hand to %v": "Atualizar manualmente para %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "executado sem root: apenas tarefas de ficheiros, Microsoft 365 e cópia; atualizado manualmente",
+  "this kind of job needs root, and the agent runs without it (user mode)": "este tipo de tarefa precisa de root, e o agente está a ser executado sem ele (modo de utilizador)"
 }

@@ -2850,5 +2850,12 @@
   "not checked yet": "još nije provereno",
   "Only on the BackupZit appliance": "Samo na BackupZit appliance-u",
   "Needs the root helper of the console package": "Potreban je root pomoćnik iz paketa konzole",
-  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Ova konzola radi u kontejneru: njena mreža se podešava na Docker hostu i u docker-compose.yml."
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Ova konzola radi u kontejneru: njena mreža se podešava na Docker hostu i u docker-compose.yml.",
+  "Linux — user mode": "Linux — korisnički režim",
+  "The console does not update agents without root: replace the program by hand": "Konzola ne ažurira agente bez root-a: zamenite program ručno",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Ovaj agent radi bez root-a (korisnički režim). Izvršava poslove fajlova, Microsoft 365 i kopiranja i vraća fajlove kao svoj korisnik; slike diskova, Linux sistemi, virtuelne mašine, baze podataka i NAS deljeni folderi traže agenta instaliranog kao root. Konzola ga ne ažurira: ažurirajte ga ručno.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Ovaj agent radi bez root-a (korisnički režim): izvršava samo poslove fajlova, Microsoft 365 i kopiranja.",
+  "Update by hand to %v": "Ručno ažuriraj na %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "radi bez root-a: samo poslovi fajlova, Microsoft 365 i kopiranja; ažurira se ručno",
+  "this kind of job needs root, and the agent runs without it (user mode)": "ova vrsta posla traži root, a agent radi bez njega (korisnički režim)"
 }

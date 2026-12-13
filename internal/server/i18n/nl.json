@@ -2850,5 +2850,12 @@
   "not checked yet": "nog niet gecontroleerd",
   "Only on the BackupZit appliance": "Alleen op de BackupZit-appliance",
   "Needs the root helper of the console package": "Vereist de root-helper van het consolepakket",
-  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Deze console draait in een container: het netwerk wordt ingesteld op de Docker-host en in docker-compose.yml."
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Deze console draait in een container: het netwerk wordt ingesteld op de Docker-host en in docker-compose.yml.",
+  "Linux — user mode": "Linux — gebruikersmodus",
+  "The console does not update agents without root: replace the program by hand": "De console werkt agents zonder root niet bij: vervang het programma met de hand",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Deze agent draait zonder root (gebruikersmodus). Hij voert bestands-, Microsoft 365- en kopieertaken uit en zet bestanden terug als zijn gebruiker; schijfimages, Linux-systemen, virtuele machines, databases en NAS-shares hebben de agent nodig die als root is geïnstalleerd. De console werkt hem niet bij: werk hem met de hand bij.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Deze agent draait zonder root (gebruikersmodus): hij voert alleen bestands-, Microsoft 365- en kopieertaken uit.",
+  "Update by hand to %v": "Met de hand bijwerken naar %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "draait zonder root: alleen bestands-, Microsoft 365- en kopieertaken; met de hand bijwerken",
+  "this kind of job needs root, and the agent runs without it (user mode)": "dit soort taak heeft root nodig, en de agent draait zonder (gebruikersmodus)"
 }

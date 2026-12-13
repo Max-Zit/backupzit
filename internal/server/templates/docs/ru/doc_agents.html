@@ -32,6 +32,44 @@ systemctl enable --now backupzit-agent</pre>
 <pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre>
 <p>Выполните её после установки <code>.pkg</code> или вставьте код в приложение BackupZit в строке меню, которое запрашивает его после установки (позже: <b>Enroll this Mac…</b> в его меню). Вместо этого MDM записывает код в <code>/Library/Application Support/BackupZit/enroll-code</code> до установки пакета. Затем полный доступ к диску должен предоставить пользователь Mac; см. <a href="/docs/macos">Агенты macOS</a>.</p>
 
+<h2 id="usermode">Агент Linux без root</h2>
+<p>Там, где у вас нет root, например на общем сервере, агент Linux работает и от имени обычного пользователя, как пользовательская служба systemd (агенты 0.76 и новее). Тогда он работает в <b>пользовательском режиме</b>: страница «Агенты» и страница агента показывают <i>Linux — пользовательский режим</i>. Агент хранит рабочие файлы в <code>~/.local/state/backupzit</code>, а сокет состояния — в <code>$XDG_RUNTIME_DIR</code> (иначе в этой папке), поэтому <code>backupzit-agent status</code> работает для того же пользователя. Агент, который уже работал от имени пользователя, переходит в пользовательский режим, когда его программа заменяется более новой; конфигурация, регистрация, задания и история сохраняются.</p>
+<p><b>Что работает:</b> задания файлов для всего, что пользователь может читать, задания Microsoft 365, копии резервных копий (и как копирующий агент), восстановление файлов и папок (после этого они принадлежат пользователю; владельцы не устанавливаются), тесты восстановления, файлы из резервных копий образов дисков и ВМ в папку, проверки данных и поиск резервных копий в хранилище. Команды до и после резервного копирования выполняются как раньше, от имени этого пользователя, с теми же переменными <code>BACKUPZIT_*</code>, и неудачная команда до резервного копирования по-прежнему его пропускает. <b>Что не работает:</b> образы дисков, системы Linux, виртуальные машины, базы данных и общие папки NAS, которым нужен root. Консоль не предлагает их для такого агента, отклоняет их и через задания для нескольких агентов и REST API, а агент отклоняет их и сам. Консоль не обновляет агент и не может его удалить.</p>
+<ol>
+  <li>Из выпуска на GitHub версии вашей консоли скачайте <code>backupzit-agent_<i>версия</i>_amd64.deb</code>, <code>manifest.json</code> и <code>manifest.json.sig</code>. Проверьте подпись списка ключом выпуска (создайте <code>backupzit-release.pem</code>, как показано в разделе <a href="/docs/install">Установка</a>), затем сравните контрольную сумму пакета с его <code>sha256</code> в списке:
+<pre>base64 -d manifest.json.sig &gt; manifest.json.sig.bin
+openssl pkeyutl -verify -pubin -inkey backupzit-release.pem -rawin -in manifest.json -sigfile manifest.json.sig.bin
+sha256sum backupzit-agent_*_amd64.deb
+grep -A5 '"backupzit-agent_.*_amd64.deb"' manifest.json</pre></li>
+  <li>Извлеките программу из пакета, не устанавливая его:
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+mkdir -p ~/bin &amp;&amp; cp ~/bza/usr/bin/backupzit-agent ~/bin/ &amp;&amp; rm -r ~/bza</pre>
+  Без <code>dpkg-deb</code>: <code>ar x backupzit-agent_*_amd64.deb</code>, затем <code>tar -xf data.tar.* ./usr/bin/backupzit-agent</code>.</li>
+  <li>Зарегистрируйте его кодом со страницы «Агенты». <code>--code -</code> читает код из ввода, поэтому он не виден в списке процессов:
+<pre>echo 'BZ1-...' | ~/bin/backupzit-agent enroll --config ~/.config/backupzit/agent.json --code -</pre></li>
+  <li>Запустите его как пользовательскую службу, в <code>~/.config/systemd/user/backupzit-agent.service</code>:
+<pre>[Unit]
+Description=BackupZit Agent (user mode)
+
+[Service]
+ExecStart=%h/bin/backupzit-agent service run --config %h/.config/backupzit/agent.json
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target</pre>
+<pre>systemctl --user daemon-reload
+systemctl --user enable --now backupzit-agent
+loginctl enable-linger "$USER"</pre>
+  <code>loginctl enable-linger</code> оставляет службу работающей, пока вы не вошли в систему; на некоторых серверах это может выполнить только администратор. Журнал — <code>~/.config/backupzit/agent.log</code> (также <code>journalctl --user -u backupzit-agent</code>).</li>
+</ol>
+<p id="usermode-update"><b>Обновление:</b> когда в консоли есть более новая версия, страница «Агенты» показывает рядом с агентом <i>Обновить вручную до x.y.z</i>. Скачайте и проверьте новый пакет, как в шаге 1, и заменяйте программу, только пока не выполняется ни одно задание: перезапуск службы прерывает идущее резервное копирование или восстановление, а также выполняющуюся команду до или после резервного копирования.</p>
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+systemctl --user stop backupzit-agent
+cp ~/bza/usr/bin/backupzit-agent ~/bin/backupzit-agent &amp;&amp; rm -r ~/bza
+systemctl --user start backupzit-agent</pre>
+<p>Удаление агента: <code>systemctl --user disable --now backupzit-agent</code>, удалите <code>~/bin/backupzit-agent</code>, <code>~/.config/backupzit</code> и <code>~/.local/state/backupzit</code> и удалите агент в консоли (его резервные копии могут остаться).</p>
+
 <h2>Установка агентов из консоли</h2>
 <p>Вместо копирования установщиков на каждую машину позвольте консоли установить агента: на странице <a href="/agents">Агенты</a> откройте <b>Установить на машину отсюда</b>, выберите Linux или Windows и введите адрес машины и учётную запись администратора.</p>
 <ul>

@@ -1,7 +1,13 @@
 {{define "content"}}
 {{$a := .Data.Agent}}
 <h1>{{$a.Name}}</h1>
-<p class="muted">{{T "Host name reported by the computer:"}} <b class="mono">{{$a.Hostname}}</b> · {{$a.OS}}/{{$a.Arch}} · {{T "agent"}} <span class="mono">{{$a.Version}}</span> · <a href="/agents">{{T "all agents"}}</a></p>
+<p class="muted">{{T "Host name reported by the computer:"}} <b class="mono">{{$a.Hostname}}</b> · {{$a.OS}}/{{$a.Arch}}{{if $a.UserMode}} · <b>{{T "Linux — user mode"}}</b>{{end}} · {{T "agent"}} <span class="mono">{{$a.Version}}</span> · <a href="/agents">{{T "all agents"}}</a></p>
+
+{{if $a.UserMode}}
+<div class="callout tip" id="usermode">
+  <p>{{T "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand."}} <a href="/docs/agents#usermode">{{T "help"}}</a></p>
+</div>
+{{end}}
 
 {{if eq $a.FullDiskAccess "denied"}}
 <div class="callout warn">

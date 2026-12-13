@@ -2850,5 +2850,12 @@
   "not checked yet": "まだ確認していません",
   "Only on the BackupZit appliance": "BackupZit アプライアンスのみ",
   "Needs the root helper of the console package": "コンソール パッケージの root ヘルパーが必要です",
-  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "このコンソールはコンテナーで動作しています。ネットワークは Docker ホストと docker-compose.yml で設定します。"
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "このコンソールはコンテナーで動作しています。ネットワークは Docker ホストと docker-compose.yml で設定します。",
+  "Linux — user mode": "Linux — ユーザーモード",
+  "The console does not update agents without root: replace the program by hand": "root なしのエージェントはコンソールから更新されません。プログラムを手動で置き換えてください",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "このエージェントは root なしで動作しています (ユーザーモード)。ファイル、Microsoft 365、コピーのジョブを実行し、そのユーザーとしてファイルを復元します。ディスクイメージ、Linux システム、仮想マシン、データベース、NAS 共有には root としてインストールしたエージェントが必要です。コンソールはこのエージェントを更新しません。手動で更新してください。",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "このエージェントは root なしで動作しています (ユーザーモード)。ファイル、Microsoft 365、コピーのジョブのみ実行します。",
+  "Update by hand to %v": "手動で %v に更新",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "root なしで動作: ファイル、Microsoft 365、コピーのジョブのみ。更新は手動",
+  "this kind of job needs root, and the agent runs without it (user mode)": "この種類のジョブには root が必要ですが、エージェントは root なしで動作しています (ユーザーモード)"
 }

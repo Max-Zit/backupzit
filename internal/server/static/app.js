@@ -360,7 +360,12 @@ function syncGroupChoice() {
   document.querySelectorAll("[data-single-agent]").forEach(function (n) { n.hidden = group || cluster; });
   var form = sel.closest("form");
   if (!form) return;
-  var allowed = cluster ? ["vm"] : group ? ["files", "image", "system"] : null;
+  // An agent without root (user mode, #161) runs files, Microsoft 365 and
+  // copy jobs only.
+  var user = !!(opt && opt.hasAttribute("data-usermode"));
+  var uhint = document.getElementById("usermode-hint");
+  if (uhint) uhint.hidden = !user;
+  var allowed = cluster ? ["vm"] : group ? ["files", "image", "system"] : user ? ["files", "m365", "copy"] : null;
   form.querySelectorAll("input[name=kind]").forEach(function (k) {
     var lbl = k.closest("label");
     if (lbl) lbl.hidden = !!allowed && allowed.indexOf(k.value) < 0;

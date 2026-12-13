@@ -2850,5 +2850,12 @@
   "not checked yet": "non ancora verificato",
   "Only on the BackupZit appliance": "Solo sull'appliance BackupZit",
   "Needs the root helper of the console package": "Richiede l'helper root del pacchetto della console",
-  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Questa console gira in un container: la sua rete si imposta sull'host Docker e in docker-compose.yml."
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Questa console gira in un container: la sua rete si imposta sull'host Docker e in docker-compose.yml.",
+  "Linux — user mode": "Linux — modalità utente",
+  "The console does not update agents without root: replace the program by hand": "La console non aggiorna gli agenti senza root: sostituisci il programma a mano",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Questo agente è in esecuzione senza root (modalità utente). Esegue job di file, Microsoft 365 e copia e ripristina i file come il suo utente; immagini disco, sistemi Linux, macchine virtuali, database e condivisioni NAS richiedono l'agente installato come root. La console non lo aggiorna: aggiornalo a mano.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Questo agente è in esecuzione senza root (modalità utente): esegue solo job di file, Microsoft 365 e copia.",
+  "Update by hand to %v": "Aggiorna a mano a %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "senza root: solo job di file, Microsoft 365 e copia; aggiornamento a mano",
+  "this kind of job needs root, and the agent runs without it (user mode)": "questo tipo di job richiede root, e l'agente è in esecuzione senza (modalità utente)"
 }

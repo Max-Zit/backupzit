@@ -2850,5 +2850,12 @@
   "not checked yet": "pas encore vérifié",
   "Only on the BackupZit appliance": "Uniquement sur l'appliance BackupZit",
   "Needs the root helper of the console package": "Nécessite l'assistant root du paquet de la console",
-  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Cette console tourne dans un conteneur : son réseau se règle sur l'hôte Docker et dans docker-compose.yml."
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Cette console tourne dans un conteneur : son réseau se règle sur l'hôte Docker et dans docker-compose.yml.",
+  "Linux — user mode": "Linux — mode utilisateur",
+  "The console does not update agents without root: replace the program by hand": "La console ne met pas à jour les agents sans root : remplacez le programme à la main",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Cet agent fonctionne sans root (mode utilisateur). Il exécute les tâches de fichiers, Microsoft 365 et copie et restaure les fichiers en tant que son utilisateur ; les images disque, les systèmes Linux, les machines virtuelles, les bases de données et les partages NAS nécessitent l’agent installé en root. La console ne le met pas à jour : mettez-le à jour à la main.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Cet agent fonctionne sans root (mode utilisateur) : il n’exécute que les tâches de fichiers, Microsoft 365 et copie.",
+  "Update by hand to %v": "Mettre à jour à la main vers %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "sans root : tâches de fichiers, Microsoft 365 et copie seulement ; mise à jour à la main",
+  "this kind of job needs root, and the agent runs without it (user mode)": "ce type de tâche nécessite root, et l’agent fonctionne sans (mode utilisateur)"
 }

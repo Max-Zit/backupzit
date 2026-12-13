@@ -369,9 +369,9 @@ func (s *Store) EnrollAgent(ctx context.Context, req api.EnrollRequest) (api.Enr
 	if !req.Recovery && osFamily(req.OS) == GroupWindows && s.newAgentsHideTray(ctx) {
 		hideTray = new(true)
 	}
-	_, err = s.db.Exec(ctx, `INSERT INTO agents(uuid, secret_hash, hostname, repo_dir, os, arch, version, last_seen_at, recovery, enroll_hostname, hide_tray)
-		VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8,$3,$9)`,
-		resp.AgentUUID, hashToken(resp.Secret), req.Hostname, agentRepoDir(req.Hostname, resp.AgentUUID), req.OS, req.Arch, req.Version, req.Recovery, hideTray)
+	_, err = s.db.Exec(ctx, `INSERT INTO agents(uuid, secret_hash, hostname, repo_dir, os, arch, version, last_seen_at, recovery, enroll_hostname, hide_tray, user_mode)
+		VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8,$3,$9,$10)`,
+		resp.AgentUUID, hashToken(resp.Secret), req.Hostname, agentRepoDir(req.Hostname, resp.AgentUUID), req.OS, req.Arch, req.Version, req.Recovery, hideTray, req.UserMode && !req.Recovery)
 	return resp, err
 }
 
@@ -475,6 +475,10 @@ type Agent struct {
 	// ResourcesAt (agents 0.76 and newer, #163; nil: not reported).
 	Resources   *api.AgentResources
 	ResourcesAt *time.Time
+	// UserMode: a Linux agent run without root, as the agent reports it
+	// with every poll (#161): it gets only what api.UserModeKind allows and
+	// no automatic updates.
+	UserMode bool
 }
 
 // Renamed reports whether the agent reports another host name than the one
@@ -497,12 +501,12 @@ func (a Agent) Online() bool {
 	return a.LastSeen != nil && time.Since(*a.LastSeen) < 3*time.Minute
 }
 
-const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after, os_family, hv_cluster_ok, enroll_hostname, hide_tray, tray_hidden, resources, resources_at`
+const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after, os_family, hv_cluster_ok, enroll_hostname, hide_tray, tray_hidden, resources, resources_at, user_mode`
 
 func scanAgent(r pgx.Row, extra ...any) (Agent, error) {
 	var a Agent
 	var res []byte
-	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter, &a.OSFamily, &a.HVClusterOK, &a.EnrollHostname, &a.HideTray, &a.TrayHidden, &res, &a.ResourcesAt}, extra...)
+	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter, &a.OSFamily, &a.HVClusterOK, &a.EnrollHostname, &a.HideTray, &a.TrayHidden, &res, &a.ResourcesAt, &a.UserMode}, extra...)
 	err := r.Scan(dest...)
 	a.Resources = decodeResources(res)
 	return a, err
@@ -571,6 +575,11 @@ func (s *Store) touchAgent(ctx context.Context, id int64, req api.PollRequest, r
 		if _, err := s.db.Exec(ctx, `UPDATE agents SET tray_hidden=$2 WHERE id=$1 AND tray_hidden IS DISTINCT FROM $2`, id, *req.TrayHidden); err != nil {
 			return ch, err
 		}
+	}
+	// User mode as the agent reports it now (#161): an agent installed as
+	// root later reports false and gets every job again.
+	if _, err := s.db.Exec(ctx, `UPDATE agents SET user_mode=$2 WHERE id=$1 AND user_mode<>$2`, id, req.UserMode); err != nil {
+		return ch, err
 	}
 	// The OS family is pinned at the first report: a later one is stored
 	// as the agent's system, but jobs for several agents keep going by the
@@ -783,6 +792,10 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 	if err != nil {
 		return errors.New("unknown agent")
 	}
+	// An agent without root runs only some kinds of jobs (#161).
+	if err := userModeJobErr(agent, j.Kind); err != nil {
+		return err
+	}
 	if j.Kind == JobSQL {
 		if err := sqlAgentOK(agent, j.Options.SQLEngine); err != nil {
 			return err
@@ -974,6 +987,10 @@ func (s *Store) QueueBackup(ctx context.Context, jobID int64, trigger string) (i
 	}
 	if j.Kind == JobCopy {
 		return s.queueCopy(ctx, j, a, t, trigger)
+	}
+	// A job made before its agent reported user mode (#161).
+	if err := userModeJobErr(a, j.Kind); err != nil {
+		return 0, err
 	}
 	dir, err := s.jobRepoDir(ctx, j, a)
 	if err != nil {

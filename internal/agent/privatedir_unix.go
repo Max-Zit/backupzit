@@ -43,3 +43,15 @@ func rootOwnedDir(dir string) bool {
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	return fi.IsDir() && ok && int(st.Uid) == os.Geteuid() && fi.Mode().Perm()&0o022 == 0
 }
+
+// ownPrivateDir tells whether dir is a real folder (not a link) of the
+// agent's user that nobody else may enter (user mode: the runtime and
+// state folders the status socket goes in).
+func ownPrivateDir(dir string) bool {
+	fi, err := os.Lstat(dir)
+	if err != nil {
+		return false
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return fi.IsDir() && ok && int(st.Uid) == os.Geteuid() && fi.Mode().Perm()&0o077 == 0
+}

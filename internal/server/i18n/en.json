@@ -27,5 +27,12 @@
   "Choose file": "Choose file",
   "No file chosen": "No file chosen",
   "+%d more disks": "+%d more disk|+%d more disks",
-  "%d items need attention": "%d item needs attention|%d items need attention"
+  "%d items need attention": "%d item needs attention|%d items need attention",
+  "Linux — user mode": "Linux — user mode",
+  "The console does not update agents without root: replace the program by hand": "The console does not update agents without root: replace the program by hand",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.",
+  "Update by hand to %v": "Update by hand to %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "runs without root: files, Microsoft 365 and copy jobs only; updated by hand",
+  "this kind of job needs root, and the agent runs without it (user mode)": "this kind of job needs root, and the agent runs without it (user mode)"
 }

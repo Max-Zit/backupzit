@@ -2850,5 +2850,12 @@
   "not checked yet": "noch nicht geprüft",
   "Only on the BackupZit appliance": "Nur auf der BackupZit-Appliance",
   "Needs the root helper of the console package": "Braucht den Root-Helfer des Konsolenpakets",
-  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Diese Konsole läuft in einem Container: Ihr Netzwerk wird auf dem Docker-Host und in docker-compose.yml eingestellt."
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Diese Konsole läuft in einem Container: Ihr Netzwerk wird auf dem Docker-Host und in docker-compose.yml eingestellt.",
+  "Linux — user mode": "Linux — Benutzermodus",
+  "The console does not update agents without root: replace the program by hand": "Agenten ohne root aktualisiert die Konsole nicht: Programm von Hand ersetzen",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Dieser Agent läuft ohne root (Benutzermodus). Er führt Datei-, Microsoft-365- und Kopierjobs aus und stellt Dateien als sein Benutzer wieder her; Festplattenabbilder, Linux-Systeme, virtuelle Maschinen, Datenbanken und NAS-Freigaben brauchen den als root installierten Agenten. Die Konsole aktualisiert ihn nicht: Aktualisieren Sie ihn von Hand.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Dieser Agent läuft ohne root (Benutzermodus): Er führt nur Datei-, Microsoft-365- und Kopierjobs aus.",
+  "Update by hand to %v": "Von Hand auf %v aktualisieren",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "läuft ohne root: nur Datei-, Microsoft-365- und Kopierjobs; Aktualisierung von Hand",
+  "this kind of job needs root, and the agent runs without it (user mode)": "diese Jobart braucht root, und der Agent läuft ohne (Benutzermodus)"
 }

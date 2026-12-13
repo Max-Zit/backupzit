@@ -2850,5 +2850,12 @@
   "not checked yet": "ещё не проверено",
   "Only on the BackupZit appliance": "Только на устройстве BackupZit",
   "Needs the root helper of the console package": "Нужен root-помощник из пакета консоли",
-  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Эта консоль работает в контейнере: её сеть настраивается на хосте Docker и в docker-compose.yml."
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Эта консоль работает в контейнере: её сеть настраивается на хосте Docker и в docker-compose.yml.",
+  "Linux — user mode": "Linux — пользовательский режим",
+  "The console does not update agents without root: replace the program by hand": "Консоль не обновляет агенты без root: замените программу вручную",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Этот агент работает без root (пользовательский режим). Он выполняет задания файлов, Microsoft 365 и копирования и восстанавливает файлы от имени своего пользователя; образам дисков, системам Linux, виртуальным машинам, базам данных и общим папкам NAS нужен агент, установленный от root. Консоль его не обновляет: обновляйте его вручную.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Этот агент работает без root (пользовательский режим): он выполняет только задания файлов, Microsoft 365 и копирования.",
+  "Update by hand to %v": "Обновить вручную до %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "работает без root: только задания файлов, Microsoft 365 и копирования; обновляется вручную",
+  "this kind of job needs root, and the agent runs without it (user mode)": "этому типу задания нужен root, а агент работает без него (пользовательский режим)"
 }

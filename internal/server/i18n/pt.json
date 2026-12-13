@@ -2850,5 +2850,12 @@
   "not checked yet": "ainda não verificado",
   "Only on the BackupZit appliance": "Somente no appliance BackupZit",
   "Needs the root helper of the console package": "Requer o auxiliar root do pacote do console",
-  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Este console é executado em um contêiner: a rede dele é configurada no host do Docker e no docker-compose.yml."
+  "This console runs in a container: its network is set on the Docker host and in docker-compose.yml.": "Este console é executado em um contêiner: a rede dele é configurada no host do Docker e no docker-compose.yml.",
+  "Linux — user mode": "Linux — modo de usuário",
+  "The console does not update agents without root: replace the program by hand": "O console não atualiza agentes sem root: substitua o programa manualmente",
+  "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand.": "Este agente roda sem root (modo de usuário). Ele executa tarefas de arquivos, Microsoft 365 e cópia e restaura arquivos como o seu usuário; imagens de disco, sistemas Linux, máquinas virtuais, bancos de dados e compartilhamentos NAS precisam do agente instalado como root. O console não o atualiza: atualize-o manualmente.",
+  "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "Este agente roda sem root (modo de usuário): ele executa somente tarefas de arquivos, Microsoft 365 e cópia.",
+  "Update by hand to %v": "Atualizar manualmente para %v",
+  "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "roda sem root: somente tarefas de arquivos, Microsoft 365 e cópia; atualizado manualmente",
+  "this kind of job needs root, and the agent runs without it (user mode)": "este tipo de tarefa precisa de root, e o agente roda sem ele (modo de usuário)"
 }
