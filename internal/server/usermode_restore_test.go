@@ -145,3 +145,43 @@ func TestUserModeVMRestoresRefused(t *testing.T) {
 		t.Errorf("queued VMware restore: %s %q", r.Status, r.Message)
 	}
 }
+
+// 0.76 L4: an agent that reports user mode loses its hypervisor inventory
+// at once (also one it reports with the same poll): no stale Proxmox VE
+// guests or storage are offered for VM jobs, restores or restore tests.
+// Installed as root again, its next report brings it back.
+func TestUserModeDropsHypervisorInventory(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+	creds, err := e.store.EnrollAgent(ctx, api.EnrollRequest{Token: token, Hostname: "pve1", OS: "Debian GNU/Linux 12", Arch: "amd64", Version: "0.76.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agents, _ := e.store.ListAgents(ctx)
+	var id int64
+	for _, a := range agents {
+		if a.UUID == creds.AgentUUID {
+			id = a.ID
+		}
+	}
+	inv := json.RawMessage(`{"node":"pve1","guests":[{"vmid":101,"name":"deb","type":"qemu","node":"pve1","status":"running"}],"storage":["local-lvm"]}`)
+	if err := e.store.TouchAgent(ctx, id, api.PollRequest{Hostname: "pve1", Hypervisor: inv}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := e.store.GetAgent(ctx, id); a.PVE() == nil || a.HypervisorAt == nil {
+		t.Fatal("inventory of the root agent not stored")
+	}
+	if err := e.store.TouchAgent(ctx, id, api.PollRequest{Hostname: "pve1", UserMode: true, Hypervisor: inv}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := e.store.GetAgent(ctx, id); a.PVE() != nil || len(a.Hypervisor) != 0 || a.HypervisorAt != nil {
+		t.Errorf("agent in user mode kept its hypervisor inventory: %s %v", a.Hypervisor, a.HypervisorAt)
+	}
+	if err := e.store.TouchAgent(ctx, id, api.PollRequest{Hostname: "pve1", Hypervisor: inv}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := e.store.GetAgent(ctx, id); a.PVE() == nil {
+		t.Error("inventory not stored again after root")
+	}
+}
