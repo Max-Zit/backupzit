@@ -105,8 +105,8 @@ func TestReplication(t *testing.T) {
 	if _, _, list := admin.do("GET", "/jobs", nil); !strings.Contains(list, "1 VM: web") || !strings.Contains(list, ">Virtual machines <small>1</small>") {
 		t.Error("job list lacks the protected VMs or the kind filter")
 	}
-	if _, _, dash := admin.do("GET", "/", nil); !strings.Contains(dash, "VMs protected") || !strings.Contains(dash, "Needs attention") || !strings.Contains(dash, "Replication") {
-		t.Error("dashboard lacks the protection counts, attention panel or readable run kinds")
+	if _, _, dash := admin.do("GET", "/", nil); !strings.Contains(dash, "VMs protected") || !strings.Contains(dash, `class="health`) || !strings.Contains(dash, "Replication") {
+		t.Error("dashboard lacks the protection counts, health banner or readable run kinds")
 	}
 	_, _, body := admin.do("GET", fmt.Sprintf("/jobs/%d", j.ID), nil)
 	if !strings.Contains(body, "Protected VMs") || !strings.Contains(body, "Restore points") {

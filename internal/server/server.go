@@ -1029,7 +1029,8 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user st
 		}()
 	}
 	spawn(func() { sum, sumErr = s.store.Summary(ctx) })
-	spawn(func() { runs, runErr = s.store.ListRuns(ctx, RunFilter{Limit: 15}) })
+	runType, showUpdates, runFilter := dashboardRunFilter(r.URL.Query())
+	spawn(func() { runs, runErr = s.store.ListRuns(ctx, runFilter) })
 	spawn(func() { instant, _ = s.store.RunningInstantVMs(ctx) })
 	spawn(func() { att = s.attention(ctx, now, lang) })
 	spawn(func() { prot = s.protection(ctx) })
@@ -1049,7 +1050,8 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user st
 	}
 	prog := s.withProgress(ctx, runs)
 	s.render(w, r, "dashboard", pageData{Title: "Dashboard", Nav: "dashboard", User: user,
-		Data: map[string]any{"Summary": sum, "Runs": prog, "Instant": instant, "Attention": att, "Protection": prot, "RPO": rpo}})
+		Data: map[string]any{"Summary": sum, "Runs": prog, "Instant": instant, "Attention": att, "Protection": prot, "RPO": rpo,
+			"RunType": runType, "ShowUpdates": showUpdates, "RunTypes": runTypes, "AttentionFailed": attentionFailed(att)}})
 }
 
 // ---- agents
@@ -1502,14 +1504,18 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request, user string) 
 		s.serverError(w, err)
 		return
 	}
-	runs, err := s.store.ListRuns(r.Context(), RunFilter{JobID: id, Limit: 50})
+	runs, err := s.store.ListRuns(r.Context(), RunFilter{JobID: id, Limit: 51})
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
+	moreRuns := len(runs) > 50 // the older ones: on the Activity page (#171)
+	if moreRuns {
+		runs = runs[:50]
+	}
 	data := map[string]any{"Job": j, "Runs": s.withProgress(r.Context(), runs), "Coverage": s.coverageMap(r.Context())[j.ID], "Protected": nil, "ProtectedSQL": nil, "ProtectedRun": nil,
 		"Replicas": s.jobReplicas(r.Context(), j), "Active": activeRuns(runs), "RPO": rpoState(j, s.coverageMap(r.Context())[j.ID], time.Now()), "AfterJob": s.afterJob(r.Context(), j),
-		"AfterJobGone": s.afterJobGone(r.Context(), j), "ChainedJobs": s.store.chainedAfterEnabled(r.Context(), j.ID)}
+		"AfterJobGone": s.afterJobGone(r.Context(), j), "ChainedJobs": s.store.chainedAfterEnabled(r.Context(), j.ID), "MoreRuns": moreRuns}
 	if v := s.jobDiskOf(r.Context(), j); v != nil {
 		data["JobDisk"] = v // #113
 	}
@@ -1646,12 +1652,32 @@ func (s *Server) handleJobDelete(w http.ResponseWriter, r *http.Request, _ strin
 // ---- runs
 
 func (s *Server) handleRuns(w http.ResponseWriter, r *http.Request, user string) {
-	runs, err := s.store.ListRuns(r.Context(), RunFilter{AgentID: formID(r, "agent"), Limit: 200})
+	q, f := parseRunsQuery(r.URL.Query(), time.Local)
+	f.Limit = runsPageSize + 1 // one more: is there an older page?
+	runs, err := s.store.ListRuns(r.Context(), f)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	s.render(w, r, "runs", pageData{Title: "Activity", Nav: "runs", User: user, Data: map[string]any{"Runs": s.withProgress(r.Context(), runs), "Cancellable": cancellableRuns(runs)}})
+	older, newer := "", ""
+	if len(runs) > runsPageSize {
+		runs, older = runs[:runsPageSize], q.URL(q.Page+1)
+	}
+	if q.Page > 1 {
+		newer = q.URL(q.Page - 1)
+	}
+	jobs, err := s.store.ListJobs(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	agents, err := s.store.ListAgents(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.render(w, r, "runs", pageData{Title: "Activity", Nav: "runs", User: user, Data: map[string]any{"Runs": s.withProgress(r.Context(), runs), "Cancellable": cancellableRuns(runs),
+		"Filter": q, "Jobs": jobs, "Agents": agents, "RunTypes": runTypes, "Statuses": runStatuses, "Older": older, "Newer": newer}})
 }
 
 func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) {

@@ -269,6 +269,18 @@ type Attention struct {
 	ActionLabel, ActionTitle, ActionPerm string
 }
 
+// attentionFailed counts the entries of severity failed (the health
+// banner of the dashboard is red with one, else yellow: #174).
+func attentionFailed(att []Attention) int {
+	n := 0
+	for _, a := range att {
+		if a.Severity == "failed" {
+			n++
+		}
+	}
+	return n
+}
+
 // attention lists failing jobs, offline agents and jobs without a recent
 // successful backup.
 func (s *Server) attention(ctx context.Context, now time.Time, l *language) []Attention {

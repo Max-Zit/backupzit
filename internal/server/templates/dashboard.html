@@ -13,37 +13,64 @@
 </div>
 {{end}}{{end}}
 {{with .Data.Instant}}<div class="callout warn"><p><b>{{len .}} {{N (len .) "VM still runs" "VMs still run"}} {{T "from a backup"}}</b> {{T "(instant recovery):"}} {{range $i, $v := .}}{{if $i}}, {{end}}<a href="/runs/{{$v.RunID}}">{{T "VM"}} {{$v.VMID}}{{if $v.Name}} ({{$v.Name}}){{end}} {{T "on host"}} {{$v.Hostname}}</a>{{end}}{{T ". Finish or discard"}} {{if gt (len .) 1}}{{T "them"}}{{else}}{{T "it"}}{{end}}{{T ": until then"}} {{if gt (len .) 1}}{{T "they depend"}}{{else}}{{T "it depends"}}{{end}} {{T "on the backup storage."}}</p></div>{{end}}
-{{with .Data.Protection}}
-<div class="grid">
-  <div class="stat"><div class="si">{{template "icon" "agents"}}</div><b>{{.Machines}}</b><span>{{T "machines protected"}}</span></div>
-  <div class="stat"><div class="si">{{template "icon" "vm"}}</div><b>{{.VMs}}</b><span>{{T "VMs protected"}}</span></div>
-  <div class="stat"><div class="si">{{template "icon" "storage"}}</div><b>{{.Databases}}</b><span>{{T "databases protected"}}</span></div>
-  {{if .Shares}}<div class="stat"><div class="si">{{template "icon" "folder"}}</div><b>{{.Shares}}</b><span>{{T "NAS shares protected"}}</span></div>{{end}}
-</div>
+{{with .Data.Attention}}
+<div class="health {{if $.Data.AttentionFailed}}bad{{else}}warn{{end}}" role="status">{{if $.Data.AttentionFailed}}{{template "icon" "alert"}}{{else}}{{template "icon" "warn"}}{{end}}<span><b>{{T "%d items need attention" (len .)}}</b>{{if $.Data.AttentionFailed}} <small>{{T "of them failed: %d" $.Data.AttentionFailed}}</small>{{end}}</span><a href="#attention" class="btn secondary-link">{{T "Show the list"}}</a></div>
+{{else}}
+<div class="health ok" role="status">{{template "icon" "check"}}<span><b>{{T "Everything is OK"}}</b> <small>{{T "All jobs succeeded recently and all agents are online."}}</small></span></div>
 {{end}}
-<div class="panel">
+<div class="statgroups">
+{{with .Data.Protection}}
+<section class="statgroup" aria-labelledby="sg-protection">
+  <h2 id="sg-protection">{{T "Protection"}}</h2>
+  <div class="tiles">
+    <div class="stat"><div class="si">{{template "icon" "agents"}}</div><b>{{.Machines}}</b><span>{{T "machines protected"}}</span></div>
+    <div class="stat"><div class="si">{{template "icon" "vm"}}</div><b>{{.VMs}}</b><span>{{T "VMs protected"}}</span></div>
+    <div class="stat"><div class="si">{{template "icon" "storage"}}</div><b>{{.Databases}}</b><span>{{T "databases protected"}}</span></div>
+    {{if .Shares}}<div class="stat"><div class="si">{{template "icon" "folder"}}</div><b>{{.Shares}}</b><span>{{T "NAS shares protected"}}</span></div>{{end}}
+    {{with $.Data.RPO}}<div class="stat wide {{if .Missed}}bad{{else}}ok{{end}}" title="{{T "Counts jobs, not runs: a job also misses its RPO when it did not run in time, so this can be red while no run failed."}}"><div class="si">{{template "icon" "clock"}}</div><b>{{.Met}} / {{.Jobs}}</b><span>{{T "jobs with a successful backup within their RPO"}}</span>{{if .Missed}}<small>{{T "missed their RPO: %d" .Missed}}</small>{{end}}</div>{{end}}
+    {{with $.Data.Summary}}<div class="stat"><div class="si">{{template "icon" "jobs"}}</div><b>{{.Jobs}}</b><span>{{T "backup jobs"}}</span></div>
+    <div class="stat"><div class="si">{{template "icon" "storage"}}</div><b>{{.Targets}}</b><span>{{T "storage targets"}}</span></div>{{end}}
+  </div>
+</section>
+{{end}}
+{{with .Data.Summary}}
+<section class="statgroup" aria-labelledby="sg-activity">
+  <h2 id="sg-activity">{{T "Activity"}}</h2>
+  <div class="tiles">
+    <div class="stat {{if lt .AgentsOnline .Agents}}warn{{else}}ok{{end}}"><div class="si">{{template "icon" "agents"}}</div><b>{{.AgentsOnline}} / {{.Agents}}</b><span>{{T "agents online"}}</span></div>
+    <div class="stat info"><div class="si">{{template "icon" "play"}}</div><b>{{.Running}}</b><span>{{T "queued / running"}}</span></div>
+    <div class="stat ok"><div class="si">{{template "icon" "activity"}}</div><b>{{.Runs24h}}</b><span>{{T "runs in 24 h"}}</span></div>
+    <div class="stat {{if .Failed24h}}bad{{else}}ok{{end}}"><div class="si">{{template "icon" "alert"}}</div><b>{{.Failed24h}}</b><span>{{T "failed in 24 h"}}</span></div>
+    <div class="stat {{if .Warning24h}}warn{{else}}ok{{end}}"><div class="si">{{template "icon" "warn"}}</div><b>{{.Warning24h}}</b><span>{{T "warnings in 24 h"}}</span></div>
+  </div>
+</section>
+<section class="statgroup" aria-labelledby="sg-security">
+  <h2 id="sg-security">{{T "Security"}}</h2>
+  <div class="tiles">
+    <div class="stat {{if .Suspicious}}bad{{else}}ok{{end}}"><div class="si">{{template "icon" "shield"}}</div><b>{{.Suspicious}}</b><span>{{T "suspicious backups to review"}}</span></div>
+    {{if or $.FourEyes $.Approvals}}<a class="stat {{if $.Approvals}}warn{{else}}ok{{end}}" href="/approvals"><div class="si">{{template "icon" "lock"}}</div><b>{{$.Approvals}}</b><span>{{T "changes waiting for approval"}}</span></a>{{end}}
+  </div>
+</section>
+{{end}}
+</div>
+{{with .Data.Attention}}
+<div class="panel" id="attention">
   <h2>{{T "Needs attention"}}</h2>
-  {{with .Data.Attention}}
   <ul class="attention">
     {{range .}}<li class="{{.Severity}}"><span class="badge {{.Severity}}"><i></i>{{if eq .Severity "failed"}}{{T "failed"}}{{else}}{{T "check"}}{{end}}</span> <a href="{{.Link}}"><b>{{.Title}}</b></a> — {{.Detail}}{{if and .Action ($.Me.Can (or .ActionPerm "agents"))}} <form method="post" action="{{.Action}}" class="inline"><button class="link small" title="{{if .ActionTitle}}{{T .ActionTitle}}{{else}}{{T "The agent removes it now (a run on the Activity page shows the result)"}}{{end}}">{{if .ActionLabel}}{{T .ActionLabel}}{{else}}{{T "Remove now"}}{{end}}</button></form>{{end}}</li>{{end}}
   </ul>
-  {{else}}<p class="ok-line">{{template "icon" "check"}} {{T "Everything is fine: all jobs succeeded recently and all agents are online."}}</p>{{end}}
-</div>
-{{with .Data.Summary}}
-<div class="grid">
-  <div class="stat {{if lt .AgentsOnline .Agents}}warn{{else}}ok{{end}}"><div class="si">{{template "icon" "agents"}}</div><b>{{.AgentsOnline}} / {{.Agents}}</b><span>{{T "agents online"}}</span></div>
-  <div class="stat"><div class="si">{{template "icon" "jobs"}}</div><b>{{.Jobs}}</b><span>{{T "backup jobs"}}</span></div>
-  <div class="stat"><div class="si">{{template "icon" "storage"}}</div><b>{{.Targets}}</b><span>{{T "storage targets"}}</span></div>
-  <div class="stat info"><div class="si">{{template "icon" "play"}}</div><b>{{.Running}}</b><span>{{T "queued / running"}}</span></div>
-  <div class="stat ok"><div class="si">{{template "icon" "activity"}}</div><b>{{.Runs24h}}</b><span>{{T "runs in 24 h"}}</span></div>
-  <div class="stat {{if .Failed24h}}bad{{else}}ok{{end}}"><div class="si">{{template "icon" "alert"}}</div><b>{{.Failed24h}}</b><span>{{T "failed in 24 h"}}</span></div>
-  {{with $.Data.RPO}}<div class="stat {{if lt .Met .Jobs}}bad{{else}}ok{{end}}" title="{{T "Jobs whose newest good backup is younger than their recovery point objective"}}"><div class="si">{{template "icon" "clock"}}</div><b>{{.Met}} / {{.Jobs}}</b><span>{{T "jobs within RPO"}}</span></div>{{end}}
-  <div class="stat {{if .Suspicious}}bad{{else}}ok{{end}}"><div class="si">{{template "icon" "shield"}}</div><b>{{.Suspicious}}</b><span>{{T "suspicious backups to review"}}</span></div>
-  <div class="stat {{if .Warning24h}}warn{{else}}ok{{end}}"><div class="si">{{template "icon" "warn"}}</div><b>{{.Warning24h}}</b><span>{{T "warnings in 24 h"}}</span></div>
 </div>
 {{end}}
-<div class="panel">
-  <h2>{{T "Recent activity"}}</h2>
+<div class="panel" id="recent">
+  <div class="panelhead">
+    <h2>{{T "Recent activity"}}</h2>
+    <form method="get" action="/" class="inline-filter noprint">
+      <select name="type" data-autosubmit aria-label="{{T "Run type"}}"><option value="">{{T "All types"}}</option>{{range .Data.RunTypes}}<option value="{{.Key}}" {{if eq .Key $.Data.RunType}}selected{{end}}>{{T .Title}}</option>{{end}}</select>
+      <label class="check"><input type="checkbox" name="updates" value="1" data-autosubmit {{if .Data.ShowUpdates}}checked{{end}}> {{T "Show agent updates"}}</label>
+      <noscript><button class="secondary sm">{{T "Filter"}}</button></noscript>
+      <a href="/runs{{with .Data.RunType}}?type={{.}}{{end}}" class="small">{{T "All activity"}}</a>
+    </form>
+  </div>
   {{template "runtable" .Data.Runs}}
 </div>
 {{end}}

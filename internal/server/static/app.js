@@ -36,9 +36,10 @@ document.addEventListener("change", function (e) {
 });
 document.addEventListener("DOMContentLoaded", syncKind);
 
-// Selects that apply at once (the language switch).
+// Selects and check boxes that apply at once (the language switch, the
+// Recent activity filter).
 document.addEventListener("change", function (e) {
-  if (e.target.matches && e.target.matches("select[data-autosubmit]")) e.target.form.submit();
+  if (e.target.matches && e.target.matches("select[data-autosubmit], input[data-autosubmit]")) e.target.form.submit();
 });
 
 // Copy buttons: <button data-copy="#id">
@@ -995,4 +996,36 @@ document.addEventListener("change", function (e) {
   if (!out) return;
   var names = Array.prototype.map.call(t.files || [], function (f) { return f.name; });
   out.textContent = names.length ? names.join(", ") : out.getAttribute("data-none");
+});
+
+// Settings forms (#176): show only the fields of the chosen option.
+// data-showfor="name=value1 value2" shows an element while the form's
+// control "name" (radio buttons, a select or a check box: "on" when ticked)
+// has one of the values. Hidden fields are not disabled: the form still
+// sends them, so saving never wipes the settings of another option.
+function syncShowFor(form) {
+  form.querySelectorAll("[data-showfor]").forEach(function (el) {
+    var spec = el.getAttribute("data-showfor"), eq = spec.indexOf("=");
+    var name = spec.slice(0, eq), values = spec.slice(eq + 1).split(" ");
+    var ctl = form.elements[name], cur = null;
+    if (!ctl) return;
+    if (ctl.length !== undefined && !ctl.tagName) { // radio buttons
+      for (var i = 0; i < ctl.length; i++) if (ctl[i].checked) cur = ctl[i].value;
+    } else if (ctl.type === "checkbox") {
+      cur = ctl.checked ? (ctl.value || "on") : "";
+    } else {
+      cur = ctl.value;
+    }
+    if (cur === null) return; // nothing chosen: keep everything visible
+    el.hidden = values.indexOf(cur) < 0;
+  });
+}
+document.addEventListener("change", function (e) {
+  var f = e.target.form;
+  if (f && f.querySelector("[data-showfor]")) syncShowFor(f);
+});
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll("form").forEach(function (f) {
+    if (f.querySelector("[data-showfor]")) syncShowFor(f);
+  });
 });

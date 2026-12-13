@@ -1176,19 +1176,40 @@ type RunFilter struct {
 	// before Limit.
 	Status string
 	Limit  int
+	// Kinds keeps runs of these kinds (empty: all); ExcludeKinds drops
+	// runs of these kinds (#171: run type filter; agent updates hidden on
+	// the dashboard).
+	Kinds, ExcludeKinds []string
+	// Until keeps runs queued before it (zero: all).
+	Until time.Time
+	// Offset skips that many of the newest matching runs (paging).
+	Offset int
 }
 
 func (s *Store) ListRuns(ctx context.Context, f RunFilter) ([]Run, error) {
 	if f.Limit <= 0 {
 		f.Limit = 100
 	}
-	var since any
+	var since, until any
 	if !f.Since.IsZero() {
 		since = f.Since
 	}
+	if !f.Until.IsZero() {
+		until = f.Until
+	}
+	kinds, notKinds := f.Kinds, f.ExcludeKinds
+	if kinds == nil {
+		kinds = []string{}
+	}
+	if notKinds == nil {
+		notKinds = []string{}
+	}
 	q := `SELECT ` + runCols + runFrom + ` WHERE r.kind <> 'vmware-probe' AND ($1::bigint=0 OR r.job_id=$1) AND ($2::bigint=0 OR r.agent_id=$2)
-		AND ($4::timestamptz IS NULL OR r.queued_at >= $4) AND ($5::text='' OR r.status=$5) ORDER BY r.queued_at DESC LIMIT $3`
-	rows, err := s.db.Query(ctx, q, f.JobID, f.AgentID, f.Limit, since, f.Status)
+		AND ($4::timestamptz IS NULL OR r.queued_at >= $4) AND ($5::text='' OR r.status=$5)
+		AND (cardinality($6::text[])=0 OR r.kind = ANY($6::text[])) AND NOT (r.kind = ANY($7::text[]))
+		AND ($8::timestamptz IS NULL OR r.queued_at < $8)
+		ORDER BY r.queued_at DESC, r.id DESC LIMIT $3 OFFSET $9`
+	rows, err := s.db.Query(ctx, q, f.JobID, f.AgentID, f.Limit, since, f.Status, kinds, notKinds, until, max(f.Offset, 0))
 	if err != nil {
 		return nil, err
 	}

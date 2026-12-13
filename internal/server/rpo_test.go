@@ -57,7 +57,7 @@ func TestRPO(t *testing.T) {
 	runAgent(t, ag)
 
 	// Within the RPO now.
-	if _, _, body := admin.do("GET", "/", nil); !strings.Contains(body, "1 / 1") || !strings.Contains(body, "jobs within RPO") {
+	if _, _, body := admin.do("GET", "/", nil); !strings.Contains(body, "1 / 1") || !strings.Contains(body, "jobs with a successful backup within their RPO") {
 		t.Error("dashboard lacks the RPO count")
 	}
 	if _, _, body := admin.do("GET", fmt.Sprintf("/jobs/%d", j.ID), nil); !strings.Contains(body, "badge success") || !strings.Contains(body, "24 h") {

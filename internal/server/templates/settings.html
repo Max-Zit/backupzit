@@ -241,12 +241,12 @@
       <label class="check"><input type="radio" name="mode" value="upload" {{if eq .Mode "upload"}}checked{{end}}> {{T "Upload a certificate"}} <small>{{T "from your company CA or a public CA, also wildcard"}}</small></label>
       <label class="check"><input type="radio" name="mode" value="acme" {{if eq .Mode "acme"}}checked{{end}}> {{T "Let's Encrypt"}} <small>{{T "free, renewed automatically"}}</small></label>
     </div>
-    <div class="row">
+    <div class="row" data-showfor="mode=upload acme">
       <label>{{T "DNS name"}} <small>{{T "the name browsers use; it must point to this server. For an uploaded certificate also an IP address, if your network has no internal DNS"}}</small><input name="hostname" value="{{.Hostname}}" placeholder="{{T "backup.example.com"}}"></label>
       <label>{{T "HTTPS port"}} <small>{{T "usually 443"}}</small><input name="port" type="number" min="1" max="65535" value="{{.Port}}" class="narrow"></label>
     </div>
-    <label class="check"><input type="checkbox" name="redirect_http" {{if .RedirectHTTP}}checked{{end}}> {{T "Serve port 80"}} <small>{{T "redirects http:// to https:// and answers Let's Encrypt's HTTP check"}}</small></label>
-    <fieldset class="sched">
+    <label class="check" data-showfor="mode=upload acme"><input type="checkbox" name="redirect_http" {{if .RedirectHTTP}}checked{{end}}> {{T "Serve port 80"}} <small>{{T "redirects http:// to https:// and answers Let's Encrypt's HTTP check"}}</small></label>
+    <fieldset class="sched" data-showfor="mode=upload">
       <legend>{{T "Upload"}}</legend>
       <div class="row">
         <label>{{T "Certificate (PEM)"}} <small>{{T "the certificate followed by its intermediate certificates"}}</small><textarea name="cert_pem" rows="4" placeholder="{{T "-----BEGIN CERTIFICATE-----"}}"></textarea><span class="filepick"><input type="file" name="cert_pem_file" aria-label="{{T "Certificate (PEM)"}}" accept=".pem,.crt,.cer"><span class="btn" aria-hidden="true">{{T "Choose file"}}</span><span class="filepick-name muted small" data-none="{{T "No file chosen"}}">{{T "No file chosen"}}</span></span></label>
@@ -254,12 +254,12 @@
       </div>
       <p class="muted small">{{T "Leave both empty to keep the uploaded certificate. Uploaded certificates are not renewed automatically; you get a warning 21 days before they expire."}}</p>
     </fieldset>
-    <fieldset class="sched">
+    <fieldset class="sched" data-showfor="mode=acme">
       <legend>{{T "Let's Encrypt"}}</legend>
       <label>{{T "Email"}} <small>{{T "Let's Encrypt sends expiry notices here"}}</small><input name="acme_email" type="email" value="{{.ACMEEmail}}"></label>
       <label class="check"><input type="radio" name="challenge" value="http" {{if ne .Challenge "cloudflare"}}checked{{end}}> {{T "HTTP check"}} <small>{{T "port 80 of this server must be reachable from the internet under the DNS name"}}</small></label>
       <label class="check"><input type="radio" name="challenge" value="cloudflare" {{if eq .Challenge "cloudflare"}}checked{{end}}> {{T "DNS check via Cloudflare"}} <small>{{T "for consoles that are not reachable from the internet (recommended): BackupZit creates a temporary TXT record"}}</small></label>
-      <label>{{T "Cloudflare API token"}} <small>{{if .HasToken}}{{T "stored; leave empty to keep it."}} {{end}}{{T "Create it in Cloudflare under My Profile → API Tokens with permission Zone → DNS → Edit for the zone"}}</small><input name="cloudflare_token" type="password" autocomplete="new-password"></label>
+      <label data-showfor="challenge=cloudflare">{{T "Cloudflare API token"}} <small>{{if .HasToken}}{{T "stored; leave empty to keep it."}} {{end}}{{T "Create it in Cloudflare under My Profile → API Tokens with permission Zone → DNS → Edit for the zone"}}</small><input name="cloudflare_token" type="password" autocomplete="new-password"></label>
       <label class="check"><input type="checkbox" name="staging" {{if .Staging}}checked{{end}}> {{T "Use the Let's Encrypt test system"}} <small>{{T "certificates are not trusted by browsers; for trying the setup without hitting rate limits"}}</small></label>
     </fieldset>
     <div><button>{{T "Save and install"}}</button></div>
@@ -272,6 +272,7 @@
   <h2>{{template "icon" "download"}} {{T "Updates"}}</h2>
   <dl class="kv">
     <dt>{{T "Installed version"}}</dt><dd><b>{{.Version}}</b></dd>
+    <dt>{{T "Available version"}}</dt><dd>{{with .Available}}<b>{{.Version}}</b>{{else}}{{if .Checked.IsZero}}<span class="muted">{{T "not checked yet"}}</span>{{else}}<span class="badge success"><i></i>{{T "up to date"}}</span>{{end}}{{end}}</dd>
     <dt>{{T "Last check"}}</dt><dd>{{if .Checked.IsZero}}{{T "never"}}{{else}}{{ago .Checked}}{{end}}{{with .CheckErr}} <span class="badge failed" title="{{.}}"><i></i>{{T "error"}}</span> <span class="small muted">{{.}}</span>{{end}}</dd>
     {{with .Last}}<dt>{{T "Last update"}}</dt><dd>{{.From}} → {{.Version}}: {{if eq .Status "installed"}}<span class="badge success"><i></i>{{T "installed"}}</span>{{else}}<span class="badge failed"><i></i>{{T .Status}}</span>{{end}} <span class="muted small">{{ts .Finished}}</span>{{if ne .Status "installed"}}<pre class="small mt">{{.Message}}</pre>{{end}}</dd>{{end}}
   </dl>
@@ -280,18 +281,20 @@
   <div class="callout tip mt">
     <p><b>{{T "BackupZit"}} {{.Version}} {{T "is available"}}</b>{{if not .Released.IsZero}}{{T ", released"}} {{ts .Released}}{{end}}.</p>
     {{with .Notes}}<div class="release-notes small">{{markdown .}}</div>{{end}}
-    {{if $.Data.Updates.Helper}}
+    {{if and $.Data.Updates.Helper (not $.Data.Updates.Container)}}
     <form method="post" action="/settings/updates/install" data-confirm="{{T "Install BackupZit %v now? The database is backed up first; the console restarts and is unavailable for a minute." .Version}}">
       <input type="hidden" name="version" value="{{.Version}}">
       <button>{{T "Install"}} {{.Version}}</button> <span class="muted small">{{T "The database is backed up first; if the new version does not start, the old one and its database are restored automatically. Running backups must finish first."}}</span>
     </form>
     {{end}}
-    {{if $.Data.Updates.Container}}
+  </div>
+  {{end}}
+  {{if .Container}}
+  <div class="mt" id="compose-update">
     <p>{{T "Update the container on its host, in the folder with docker-compose.yml:"}}</p>
-    <pre class="mono">docker compose pull
-docker compose up -d</pre>
+    <pre class="mono" id="compose-cmd">docker compose pull &amp;&amp; docker compose up -d</pre>
+    <button type="button" class="secondary" data-copy="#compose-cmd">{{T "Copy"}}</button>
     <p class="muted small">{{T "Let running backups finish first. The new version makes a copy of the console before it changes the database, so the previous image can be used again."}} <a href="/docs/install#docker">{{T "help"}}</a></p>
-    {{end}}
   </div>
   {{end}}
   {{if .Container}}<p class="muted small mt">{{T "This console runs in a container: it is updated by pulling the new image (docker compose pull), not from here. The console still checks for new versions and tells you."}}</p>{{else if not .Helper}}<p class="muted small mt">{{T "Updates from the console need the Linux package of the console. This installation is updated with its package manager."}}</p>{{end}}
@@ -314,7 +317,7 @@ docker compose up -d</pre>
     {{if or .Dist.Old (gt .PreUpgradeN .Settings.PreUpgradeKept)}}<form method="post" action="/settings/updates/cleanup" data-confirm="{{T "Remove the agent packages of old versions and the oldest copies before updates now?"}}"><button class="secondary">{{T "Remove old versions now"}}</button></form>{{end}}
   </div>
   <form method="post" action="/settings/updates/check" class="mt"><button class="secondary">{{T "Check now"}}</button></form>
-  {{if .Helper}}
+  {{if and .Helper (not .Container)}}
   <details class="mt">
     <summary>{{T "Install an update from files"}}</summary>
     <form method="post" action="/settings/updates/upload" enctype="multipart/form-data" class="stack mt" data-confirm="{{T "Install the uploaded release? The database is backed up first; the console restarts."}}">
@@ -481,6 +484,7 @@ systemctl start backupzit-server</pre></li>
   <p class="muted">{{T "Let users sign in with their directory accounts. Their role follows their group membership at every sign-in. Local accounts keep working, so an administrator can always sign in even if the directory is unreachable."}}</p>
   <form method="post" action="/settings/ldap" class="stack">
     <label class="check"><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}}> {{T "Allow sign-in with directory accounts"}}</label>
+    <div class="stack-in" data-showfor="enabled=on">
     <div class="row">
       <label>{{T "Server"}} <small>{{T "ldaps://dc1.example.local:636 (recommended) or ldap://…:389 with StartTLS"}}</small><input name="url" value="{{.URL}}" placeholder="{{T "ldaps://dc1.example.local:636"}}"></label>
       <label class="check top"><input type="checkbox" name="starttls" {{if .StartTLS}}checked{{end}}> {{T "Use StartTLS (only for ldap:// URLs)"}}</label>
@@ -520,6 +524,7 @@ systemctl start backupzit-server</pre></li>
       </div>
       <div><button name="action" value="test" class="secondary">{{T "Test connection"}}</button></div>
     </details>
+    </div>
     {{template "reauth_admin" $.Me}}
     <div><button name="action" value="save">{{T "Save LDAP settings"}}</button></div>
   </form>
@@ -535,9 +540,9 @@ systemctl start backupzit-server</pre></li>
       <label class="check"><input type="radio" name="protocol" value="" {{if eq .Protocol ""}}checked{{end}}> {{T "Off"}}</label>
       <label class="check"><input type="radio" name="protocol" value="oidc" {{if eq .Protocol "oidc"}}checked{{end}}> {{T "OpenID Connect"}} <small>{{T "recommended for Entra ID, Google, Okta, Keycloak"}}</small></label>
       <label class="check"><input type="radio" name="protocol" value="saml" {{if eq .Protocol "saml"}}checked{{end}}> {{T "SAML 2.0"}} <small>{{T "for ADFS and other SAML identity providers"}}</small></label>
-      <label>{{T "Button text"}} <small>{{T "on the sign-in page, e.g. Microsoft 365"}}</small><input name="label" value="{{.Label}}" placeholder="{{T "Single sign-on"}}"></label>
+      <label data-showfor="protocol=oidc saml">{{T "Button text"}} <small>{{T "on the sign-in page, e.g. Microsoft 365"}}</small><input name="label" value="{{.Label}}" placeholder="{{T "Single sign-on"}}"></label>
     </fieldset>
-    <fieldset>
+    <fieldset data-showfor="protocol=oidc">
       <legend>{{T "OpenID Connect"}}</legend>
       <p class="small muted">{{T "Register an application (web) at the identity provider with this redirect URI:"}} <code>{{.Callback}}</code></p>
       <label>{{T "Issuer"}} <small>{{T "e.g. https://login.microsoftonline.com/<tenant ID>/v2.0 or https://keycloak.example.com/realms/company"}}</small><input name="issuer" value="{{.Issuer}}" class="mono"></label>
@@ -547,18 +552,18 @@ systemctl start backupzit-server</pre></li>
       </div>
       <label>{{T "Additional scopes"}} <small>{{T "optional, separated by spaces; openid, profile and email are always requested, groups when the identity provider offers it"}}</small><input name="scopes" value="{{.Scopes}}" class="mono" placeholder="offline_access"></label>
     </fieldset>
-    <fieldset>
+    <fieldset data-showfor="protocol=saml">
       <legend>{{T "SAML 2.0"}}</legend>
       <p class="small muted">{{T "Add the console at the identity provider with its metadata:"}} <code>{{.Metadata}}</code> ({{T "assertion consumer service:"}} <code>{{.ACS}}</code>). {{T "Needs HTTPS."}}</p>
       <label>{{T "Console address for SAML"}} <small>{{T "the address the identity provider knows the console by; the entity ID and the assertion consumer service are made from it. Empty: for a new set-up the address of this page, for an existing one the address of its first accepted sign-in."}}</small><input name="sp_base_url" value="{{.SPBaseURL}}" class="mono" placeholder="{{.Here}}"></label>
       <label>{{T "Metadata URL of the identity provider"}}<input name="metadata_url" value="{{.MetadataURL}}" class="mono" placeholder="https://adfs.example.com/FederationMetadata/2007-06/FederationMetadata.xml"></label>
       <label>{{T "or paste its metadata XML"}}<textarea name="metadata_xml" rows="3" class="mono">{{.MetadataXML}}</textarea></label>
     </fieldset>
-    <fieldset>
+    <fieldset data-showfor="protocol=oidc saml">
       <legend>{{T "Certificate of the identity provider"}}</legend>
       <label>{{T "CA certificate (PEM)"}} <small>{{T "optional: only for an identity provider with a certificate from your own CA or a self-signed one (on-premises Keycloak, AD FS); public ones such as Entra ID, Okta or Google need nothing"}}</small><textarea name="ca_cert" rows="3" class="mono" placeholder="-----BEGIN CERTIFICATE-----">{{.CACert}}</textarea></label>
     </fieldset>
-    <fieldset>
+    <fieldset data-showfor="protocol=oidc saml">
       <legend>{{T "Users and roles"}}</legend>
       <div class="row">
         <label>{{T "User name claim / attribute"}} <small>{{T "empty: preferred_username, upn, email (SAML: NameID)"}}</small><input name="username_claim" value="{{.UsernameClaim}}" class="mono"></label>

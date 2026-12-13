@@ -565,3 +565,35 @@ a.danger-link:hover { text-decoration: underline; }
 .row-menu .menu button.link:hover, .row-menu .menu a:hover { background: var(--panel-2); text-decoration: none; }
 .row-menu .menu a.danger-link { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; border-radius: 0 0 6px 6px; }
 @media (max-width: 700px) { .row-menu .menu { left: 0; right: auto; } }
+/* Activity filters and pages, Recent activity filter (#171) */
+.panelhead { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.panelhead h2 { margin: 0; }
+.inline-filter { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.inline-filter select { width: auto; }
+.inline-filter label.check { font-weight: 400; }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; }
+/* Dashboard: health banner and grouped tiles (#174) */
+.health { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 22px; background: var(--ok-bg); color: var(--text); }
+.health > .ic { width: 22px; height: 22px; flex: none; color: var(--ok); }
+.health > span { flex: 1 1 260px; }
+.health b { font-size: 16px; }
+.health small { color: var(--muted); font-size: 13px; }
+.health.warn { border-left-color: var(--warn); background: var(--warn-bg); } .health.warn > .ic { color: var(--warn); }
+.health.bad { border-left-color: var(--bad); background: var(--bad-bg); } .health.bad > .ic { color: var(--bad); }
+.statgroups { margin-bottom: 8px; }
+.statgroup { margin-bottom: 18px; }
+.statgroup > h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+/* Wrapped rows stretch their tiles, so no row is half empty. */
+.tiles { display: flex; flex-wrap: wrap; gap: 14px; }
+.tiles > .stat { flex: 1 1 210px; min-width: 0; }
+.tiles > .stat.wide { flex-basis: 330px; }
+.tiles > .stat span { line-height: 1.3; text-wrap: balance; }
+.tiles > .stat small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+a.stat { color: inherit; text-decoration: none; }
+a.stat:hover { border-color: var(--accent); text-decoration: none; }
+/* Settings: the fields of the chosen option only (#176) */
+form.stack > .stack-in { display: grid; gap: 16px; }
+/* Settings entry that does not apply to this installation (#177) */
+.sidetabs a.off { color: var(--muted); font-weight: 500; }
+.sidetabs a.off.on { background: var(--panel-2); color: var(--muted); }
+.sidetabs a.off.on .ic { color: var(--muted); }
