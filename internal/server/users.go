@@ -188,7 +188,8 @@ func (s *Store) CreateUser(ctx context.Context, u User, password string) (int64,
 	return id, err
 }
 
-// UpdateUser changes profile, role and status. Disabling signs the user out.
+// UpdateUser changes profile, role and status. Disabling signs the user out
+// and revokes their API tokens: enabled again, the account has none.
 func (s *Store) UpdateUser(ctx context.Context, u User) error {
 	if _, ok := roleByKey(u.Role); !ok {
 		return errors.New("choose a role")
@@ -202,6 +203,9 @@ func (s *Store) UpdateUser(ctx context.Context, u User) error {
 		u.ID, strings.TrimSpace(u.DisplayName), u.Email, u.Role, u.Disabled)
 	if err == nil && u.Disabled {
 		_, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, u.ID)
+	}
+	if err == nil && u.Disabled {
+		_, err = s.revokeTokens(ctx, u.ID)
 	}
 	return err
 }

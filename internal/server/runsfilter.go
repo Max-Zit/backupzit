@@ -15,6 +15,10 @@ import (
 // runsPageSize is the number of runs on one Activity page.
 const runsPageSize = 100
 
+// runsMaxPages is the last Activity page (100,000 runs): a higher page
+// number is that one, so the OFFSET of the query stays bounded.
+const runsMaxPages = 1000
+
 // runType is a choice of the run type filter: a group of run kinds.
 type runType struct {
 	Key, Title string
@@ -74,8 +78,10 @@ func parseRunsQuery(v url.Values, loc *time.Location) (runsQuery, RunFilter) {
 		q.To, f.Until = d.Format("2006-01-02"), d.AddDate(0, 0, 1)
 	}
 	q.Page = 1
-	if p, err := strconv.Atoi(v.Get("page")); err == nil && p > 1 && p <= 100000 {
-		q.Page = p
+	if p, err := strconv.Atoi(v.Get("page")); err == nil && p > 1 {
+		// A page far back is the last one kept: the database skips at most
+		// runsMaxPages pages of runs.
+		q.Page = min(p, runsMaxPages)
 	}
 	f.Offset = (q.Page - 1) * runsPageSize
 	return q, f

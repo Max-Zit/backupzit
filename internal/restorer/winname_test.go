@@ -125,3 +125,30 @@ func TestWindowsNamesRestoreTest(t *testing.T) {
 		t.Fatalf("restore test verified %d of %d files, errors %q", st.Files, st.Candidates, st.Errors)
 	}
 }
+
+// The check is for names of Linux and macOS backups: a backup of a Windows
+// computer (Windows source paths, or a shadow copy) restores its names as
+// before, an NTFS name that ends in a dot included.
+func TestWindowsNamesOfWindowsBackup(t *testing.T) {
+	defer restorer.SetCheckWinNames(true)()
+	r, sn := winNamesRepo(t)
+	for _, win := range []repo.Snapshot{
+		{Tree: sn.Tree, Paths: []string{`C:\Users`}},
+		{Tree: sn.Tree, Paths: []string{`\\nas\share`}},
+		{Tree: sn.Tree, Paths: []string{`d:\data`}},
+		{Tree: sn.Tree, VSSVolumes: []string{`C:\`}},
+	} {
+		target := t.TempDir()
+		st, _ := restorer.Run(context.Background(), r, &win, restorer.Options{Target: target, Include: []string{"var/end."}})
+		// Written as before (on Windows itself the file system may still
+		// refuse a later step on such a name), not skipped by the check.
+		if st == nil || st.Files != 1 || strings.Contains(strings.Join(st.Errors, "\n"), "not allowed on Windows") {
+			t.Errorf("%q %q: restore of end.: %+v", win.Paths, win.VSSVolumes, st)
+		}
+	}
+	// A Linux backup with its source paths is still checked.
+	linux := repo.Snapshot{Tree: sn.Tree, Paths: []string{"/var"}}
+	if _, err := restorer.Run(context.Background(), r, &linux, restorer.Options{Target: t.TempDir(), Include: []string{"var/end."}}); err == nil {
+		t.Error("end. of a Linux backup restored")
+	}
+}

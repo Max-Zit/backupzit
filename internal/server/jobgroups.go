@@ -60,8 +60,8 @@ func (g JobGroup) Matches(a Agent) bool {
 		return false
 	}
 	// An agent without root runs only some kinds of jobs (#161): it gets
-	// no member of the others (one it had goes; its backups stay), and the
-	// group page lists it with the reason (groupRows).
+	// no new member of the others (one it had stays: userModeKeeps), and
+	// the group page lists it with the reason (groupRows).
 	if a.UserMode && !userModeJob(g.Kind) {
 		return false
 	}
@@ -334,7 +334,11 @@ func (s *Store) reconcileGroups(ctx context.Context) ([]groupChange, error) {
 			}
 		}
 		for _, m := range members {
-			if i := slices.IndexFunc(agents, func(a Agent) bool { return a.ID == m.AgentID }); i < 0 || !g.Matches(agents[i]) {
+			i := slices.IndexFunc(agents, func(a Agent) bool { return a.ID == m.AgentID })
+			if i >= 0 && g.userModeKeeps(agents[i]) {
+				continue
+			}
+			if i < 0 || !g.Matches(agents[i]) {
 				if err := s.DeleteJob(ctx, m.ID); err != nil {
 					return changes, err
 				}
@@ -395,10 +399,12 @@ func (s *Store) groupRows(ctx context.Context, g JobGroup) ([]groupMemberRow, er
 			continue
 		}
 		if a.UserMode && !userModeJob(g.Kind) {
-			asRoot := a
-			asRoot.UserMode = false
-			if g.Matches(asRoot) {
-				rows = append(rows, groupMemberRow{Agent: a, Issue: userModeGroupIssue})
+			if g.userModeKeeps(a) {
+				row := groupMemberRow{Agent: a, Issue: userModeGroupIssue}
+				if i := slices.IndexFunc(members, func(j Job) bool { return j.AgentID == a.ID }); i >= 0 {
+					row.Job = &members[i]
+				}
+				rows = append(rows, row)
 			}
 			continue
 		}
@@ -737,4 +743,18 @@ func groupCounts(jobs []Job) map[int64]int {
 // Scopes lists the choices of agents, for the edit form.
 func (JobGroup) Scopes() []string {
 	return []string{GroupAll, GroupWindows, GroupLinux, GroupMacOS, GroupAgents}
+}
+
+// userModeKeeps reports whether agent a is in user mode (#161) and would
+// be a member of the group with root: it gets no new member job, but one
+// it has stays (0.76 L5), so that an agent that reports user mode once (a
+// start by hand without sudo) and then root again keeps its job, its ID
+// and its history. Its runs are refused while it lacks root.
+func (g JobGroup) userModeKeeps(a Agent) bool {
+	if !a.UserMode || userModeJob(g.Kind) {
+		return false
+	}
+	asRoot := a
+	asRoot.UserMode = false
+	return g.Matches(asRoot)
 }

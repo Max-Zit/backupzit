@@ -183,8 +183,13 @@ func (s *Store) QueueVMwareInstant(ctx context.Context, backupRunID, hostID int6
 	if h.ProxyAgentID == nil {
 		return 0, fmt.Errorf("choose a proxy agent for %s first", h.Name)
 	}
-	if a, err := s.GetAgent(ctx, *h.ProxyAgentID); err != nil || !strings.Contains(strings.ToLower(a.OS), "linux") {
+	proxy, err := s.GetAgent(ctx, *h.ProxyAgentID)
+	if err != nil || !strings.Contains(strings.ToLower(proxy.OS), "linux") {
 		return 0, errors.New("instant recovery on ESXi needs a Linux proxy agent: it serves the disks to the host over NFS")
+	}
+	// Not on an agent without root (user mode, #161): NFS needs root.
+	if err := userModeRunErr(proxy, api.KindVMInstant); err != nil {
+		return 0, err
 	}
 	o.Name = strings.TrimSpace(o.Name)
 	if len(o.Name) > 80 || badVMName.MatchString(o.Name) {
@@ -223,13 +228,19 @@ func (s *Store) QueueInstantEnd(ctx context.Context, instantRunID int64, finish 
 		return 0, errors.New("finishing or discarding this VM is already queued")
 	}
 	kind := api.KindVMInstantDiscard
+	if finish {
+		kind = api.KindVMInstantFinish
+	}
+	// Not on an agent without root (user mode, #161).
+	if err := s.refuseUserMode(ctx, ir.AgentID, kind); err != nil {
+		return 0, err
+	}
 	o := api.VMRestore{VMID: d.InstantVMID, InstantVMID: d.InstantVMID, InstantRun: instantRunID}
 	host, err := s.vmwareHostOfRun(ctx, instantRunID)
 	if err != nil {
 		return 0, err
 	}
 	if finish {
-		kind = api.KindVMInstantFinish
 		ok := false
 		where := ""
 		if host != nil {

@@ -188,7 +188,12 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		// A check of a VMware host or a storage connection test takes
 		// seconds: it does not wait behind the agent's backups (#51, #63).
 		if run, err := s.store.claimProbe(r.Context(), a.ID); err == nil && run != nil {
-			ar, err := s.toAPIRun(r.Context(), run)
+			// What needs root is refused before the run is prepared (#161).
+			var ar *api.Run
+			err := userModeRunErr(a, run.Kind)
+			if err == nil {
+				ar, err = s.toAPIRun(r.Context(), run)
+			}
 			if err == nil {
 				err = userModeDispatchErr(a, run, ar)
 			}
@@ -211,7 +216,12 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if run != nil {
-			ar, err := s.toAPIRun(r.Context(), run)
+			// What needs root is refused before the run is prepared (#161).
+			var ar *api.Run
+			err := userModeRunErr(a, run.Kind)
+			if err == nil {
+				ar, err = s.toAPIRun(r.Context(), run)
+			}
 			if err == nil && ar.Repository.NeedsVMBlocks && !req.ConfigurableVMBlocks {
 				err = errors.New("update the agent to use configurable VM block sizes")
 			}

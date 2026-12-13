@@ -81,7 +81,7 @@ func (rs *restorer) entries(t *repo.Tree, prefix []string, dir *fsutil.Dir) []en
 		// in a Linux backup) is reported as such, not left to fail as a
 		// path that escapes its folder; a restore test writes it under a
 		// safe name and still verifies its content.
-		if checkWinNames {
+		if checkWinNames && !rs.winSource {
 			if why := winNameProblem(n.Name); why != "" {
 				if !rs.opts.SafeNames {
 					e.skip, e.skipPath = fmt.Errorf("name not allowed on Windows: %q (%s), skipped", n.Name, why), rs.dest(comps)

@@ -548,7 +548,14 @@ func (s *Store) touchAgent(ctx context.Context, id int64, req api.PollRequest, r
 			return ch, err
 		}
 	}
-	if len(req.Hypervisor) > 0 && len(req.Hypervisor) < 4<<20 {
+	// An agent in user mode (#161) restores and backs up no VMs: its
+	// hypervisor inventory (also one stored while it had root) is dropped,
+	// so that no VM job, restore or restore test is offered on it (0.76 L4).
+	if req.UserMode {
+		if _, err := s.db.Exec(ctx, `UPDATE agents SET hypervisor=NULL, hypervisor_at=NULL WHERE id=$1 AND (hypervisor IS NOT NULL OR hypervisor_at IS NOT NULL)`, id); err != nil {
+			return ch, err
+		}
+	} else if len(req.Hypervisor) > 0 && len(req.Hypervisor) < 4<<20 {
 		if _, err := s.db.Exec(ctx, `UPDATE agents SET hypervisor=$2, hypervisor_at=now() WHERE id=$1`, id, req.Hypervisor); err != nil {
 			return ch, err
 		}

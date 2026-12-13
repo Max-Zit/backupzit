@@ -38,6 +38,16 @@ func TestParseRunsQuery(t *testing.T) {
 					t.Errorf("until %v", f.Until)
 				}
 			}},
+		{"page far back", "page=99999999", runsQuery{Page: runsMaxPages}, func(t *testing.T, f RunFilter) {
+			if f.Offset != (runsMaxPages-1)*runsPageSize || f.Offset > 100000 {
+				t.Errorf("offset %d", f.Offset)
+			}
+		}},
+		{"last page", "page=1000", runsQuery{Page: 1000}, func(t *testing.T, f RunFilter) {
+			if f.Offset != 999*runsPageSize {
+				t.Errorf("offset %d", f.Offset)
+			}
+		}},
 		{"bad values ignored", "status=x'--&type=nope&job=-1&agent=abc&from=2026-13-01&to=yesterday&page=-4",
 			runsQuery{Page: 1}, func(t *testing.T, f RunFilter) {
 				if f.Status != "" || f.Kinds != nil || f.JobID != 0 || f.AgentID != 0 || !f.Since.IsZero() || !f.Until.IsZero() || f.Offset != 0 {

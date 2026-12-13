@@ -95,11 +95,15 @@ type restorer struct {
 	// dir is set by RunDir: the first level holds ordinary folders, not
 	// volume roots.
 	dir bool
+	// winSource: the snapshot is of a Windows computer (windowsSnapshot):
+	// its names are NTFS names and restored as before, without the check
+	// of #180 for Linux and macOS names (an NTFS name may end in a dot).
+	winSource bool
 }
 
 // Run restores sn according to opts.
 func Run(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Options) (*Stats, error) {
-	rs := &restorer{r: r, opts: opts}
+	rs := &restorer{r: r, opts: opts, winSource: windowsSnapshot(sn)}
 	defer rs.closeLinkSource()
 	for _, inc := range opts.Include {
 		comps, err := fsutil.ParseSnapshotPath(inc)
