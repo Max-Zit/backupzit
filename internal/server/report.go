@@ -785,7 +785,7 @@ func (rep *Report) VMCSV() []byte {
 	_ = w.Write([]string{"run", "type", "finished", "agent", "job", "vm", "guest_type", "disks", "size_bytes", "stored_bytes", "consistency"})
 	for _, v := range rep.VMs {
 		_ = w.Write([]string{strconv.FormatInt(v.RunID, 10), v.Kind, v.At.Local().Format("2006-01-02 15:04:05"), csvSafe(v.Host), csvSafe(v.Job),
-			csvSafe(v.VM), v.Type, strconv.Itoa(v.Disks), strconv.FormatUint(v.Size, 10), strconv.FormatUint(v.Stored, 10), csvSafe(v.Consistency)})
+			csvSafe(v.VM), csvSafe(v.Type), strconv.Itoa(v.Disks), strconv.FormatUint(v.Size, 10), strconv.FormatUint(v.Stored, 10), csvSafe(v.Consistency)})
 	}
 	w.Flush()
 	return b.Bytes()
