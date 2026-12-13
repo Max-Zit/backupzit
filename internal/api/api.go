@@ -31,6 +31,9 @@ type EnrollRequest struct {
 	Version  string `json:"version"`
 	// Recovery marks a temporary agent running from recovery media.
 	Recovery bool `json:"recovery,omitempty"`
+	// UserMode: a Linux agent run by an ordinary user, without root (0.76,
+	// #161); see UserModeKind.
+	UserMode bool `json:"user_mode,omitempty"`
 }
 
 // EnrollResponse carries the agent's permanent credentials.
@@ -128,6 +131,10 @@ type PollRequest struct {
 	// TrayHidden is whether the tray icon is hidden on this computer
 	// (Windows agents 0.72 and newer, #146; nil elsewhere).
 	TrayHidden *bool `json:"tray_hidden,omitempty"`
+	// UserMode: the agent runs without root (Linux, 0.76 and newer, #161)
+	// and runs only the kinds UserModeKind allows. Sent with every poll, so
+	// an agent installed as a system service later reports false again.
+	UserMode bool `json:"user_mode,omitempty"`
 }
 
 // PollResponse returns work for the agent.
@@ -230,6 +237,24 @@ const (
 	// or removes its recover notes (Run.RecoverDismiss); agents 0.73+, #151.
 	KindRecover = "recover"
 )
+
+// UserModeKind reports whether an agent in user mode (Linux, run by an
+// ordinary user without root, #161) can run a run of this kind: files
+// backups and their restores (as that user, without setting owners),
+// copies, restore tests, files out of image and VM backups into a folder,
+// and the storage work (data checks and repairs, finding backups,
+// connection tests, recovering an interrupted backup), plus sending its
+// log. What needs root (disk images, Linux systems, VMs, databases,
+// connecting network shares, installing updates, removing the package) is
+// refused by the console and by the agent itself.
+func UserModeKind(kind string) bool {
+	switch kind {
+	case KindBackup, KindRestore, KindCopy, KindVerify, KindImageFileRestore, KindVMFileRestore,
+		KindAgentLog, KindRepoCheck, KindRepoRepair, KindRepoScan, KindRecover, KindTargetTest:
+		return true
+	}
+	return false
+}
 
 // RecoverableDetails are the Details of a files backup that ended without
 // a snapshot (agents 0.73+): how many finished folders its recover note on

@@ -194,7 +194,7 @@ func enroll(ctx context.Context, serverURL, token, fingerprint, version string, 
 	host, osName, arch := hostInfo(version)
 	c := &Client{cfg: &Config{ServerURL: serverURL, Fingerprint: fingerprint}, http: httpClient(fingerprint)}
 	var resp api.EnrollResponse
-	req := api.EnrollRequest{Token: token, Hostname: host, OS: osName, Arch: arch, Version: version, Recovery: recovery}
+	req := api.EnrollRequest{Token: token, Hostname: host, OS: osName, Arch: arch, Version: version, Recovery: recovery, UserMode: userMode && !recovery}
 	err := c.post(ctx, api.PathEnroll, req, &resp, false)
 	if err != nil && errors.Is(err, tlsutil.ErrFingerprintMismatch) {
 		// Codes made by consoles before 0.33.6 on their web port (443,
@@ -346,7 +346,14 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 	if fda := macperm.FullDiskAccess(); fda != macperm.NotApplicable {
 		req.FullDiskAccess = string(fda)
 	}
+	// User mode (#161): the console sends only what the agent can run
+	// without root; nothing that needs root is tried (the BIOS UUID and the
+	// hypervisor are root's to read, and only VM work needs them).
+	req.UserMode = userMode
 	a.machineOnce.Do(func() {
+		if userMode {
+			return
+		}
 		if ids := vmware.MachineUUIDs(); len(ids) > 0 {
 			a.machineUUID = ids[0]
 		}
@@ -363,7 +370,9 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 	a.janitor(ctx)
 	if sendInventory {
 		req.Disks = a.diskInventory()
-		req.Hypervisor = a.hypervisorInventory(ctx)
+		if !userMode {
+			req.Hypervisor = a.hypervisorInventory(ctx)
+		}
 	}
 	req.Leftovers = a.leftoverReport(sendInventory)
 	req.Time = time.Now().UnixMilli()
@@ -456,7 +465,7 @@ func (a *Agent) Run(ctx context.Context) {
 	a.log.Info("agent started", "server", a.client.cfg.ServerURL, "version", a.version)
 	// After an update from the console: keep its package for a rollback of
 	// the next one (#133; deb and rpm in root's own update folder).
-	if dir := updateDir(); rootOwnedDir(dir) {
+	if dir := updateDir(); !userMode && rootOwnedDir(dir) {
 		if err := keepUpdatedPackage(dir, a.version, updateKeys, runtime.GOOS, runtime.GOARCH); err != nil {
 			a.log.Warn("keep the package of the update", "err", err)
 		}
@@ -522,7 +531,14 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 	}
 	kind := run.Kind
 	var commands []api.CommandResult
-	if run.PreCommand != "" && backupKind(run.Kind) {
+	// User mode (#161): what needs root is refused before anything runs,
+	// the job's commands included.
+	refused := userModeRefusal(run)
+	if refused != "" {
+		res = api.RunResult{Status: api.StatusFailed, Message: refused}
+		kind = ""
+	}
+	if refused == "" && run.PreCommand != "" && backupKind(run.Kind) {
 		out, err := a.jobCommand(ctx, run, "pre", run.PreCommand, "")
 		commands = append(commands, commandResult("pre", out, err))
 		if err != nil {
@@ -538,7 +554,7 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 	}
 	switch kind {
 	case "":
-		// The command before the backup failed.
+		// The command before the backup failed, or user mode refused the run.
 	case api.KindBackup:
 		res = a.backup(ctx, run)
 	case api.KindRestore:
@@ -609,7 +625,7 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 	if writes {
 		a.repoFinished(run, res.Status)
 	}
-	if run.PostCommand != "" && backupKind(run.Kind) {
+	if refused == "" && run.PostCommand != "" && backupKind(run.Kind) {
 		// Runs also after failures, e.g. to restart services the command
 		// before the backup stopped.
 		out, err := a.jobCommand(parent, run, "post", run.PostCommand, res.Status)
