@@ -22,8 +22,8 @@ const gibi = 1 << 30
 // system ("V2") and all others the first ("V1"), with the given free space.
 func fakeVolumes(t *testing.T, free1, free2 uint64, compressing bool) {
 	t.Helper()
-	k, n, f, c := volumeKeyOf, volumeNameOf, freeSpaceOf, compressingOf
-	t.Cleanup(func() { volumeKeyOf, volumeNameOf, freeSpaceOf, compressingOf = k, n, f, c })
+	k, n, f, c := volumeKeyOf, volumeNameOf, diskUsageOf, compressingOf
+	t.Cleanup(func() { volumeKeyOf, volumeNameOf, diskUsageOf, compressingOf = k, n, f, c })
 	key := func(p string) string {
 		if strings.Contains(filepath.ToSlash(p), "/vol2") {
 			return "V2"
@@ -32,11 +32,11 @@ func fakeVolumes(t *testing.T, free1, free2 uint64, compressing bool) {
 	}
 	volumeKeyOf = func(p string) (string, error) { return key(p), nil }
 	volumeNameOf = key
-	freeSpaceOf = func(p string) (uint64, error) {
+	diskUsageOf = func(p string) (backend.Usage, error) {
 		if key(p) == "V2" {
-			return free2, nil
+			return backend.Usage{Total: 1 << 40, Free: free2}, nil
 		}
-		return free1, nil
+		return backend.Usage{Total: 1 << 40, Free: free1}, nil
 	}
 	compressingOf = func(string) bool { return compressing }
 }
@@ -208,7 +208,7 @@ func TestRestoreSpaceNotCounted(t *testing.T) {
 		t.Errorf("compressing file system: %v", err)
 	}
 	fakeVolumes(t, gibi, 0, false)
-	freeSpaceOf = func(string) (uint64, error) { return 0, errors.New("unknown") }
+	diskUsageOf = func(string) (backend.Usage, error) { return backend.Usage{}, errors.New("unknown") }
 	if err := (&restorer{r: r, opts: Options{Target: target}}).checkSpace(ctx, root, target); err != nil {
 		t.Errorf("unknown free space: %v", err)
 	}
@@ -294,5 +294,29 @@ func TestRestoreSpaceRealFileSystem(t *testing.T) {
 	}
 	if volumeName(target) == "" {
 		t.Error("no volume name")
+	}
+}
+
+// A small file system (a fresh 256 MiB /boot of a system restore) keeps
+// 1 % and 2 % of its size, not 64 MiB: 200 MiB of kernels fit in 230 MiB.
+func TestRestoreSpaceSmallFileSystem(t *testing.T) {
+	ctx := context.Background()
+	target := t.TempDir()
+	r, sn := spaceRepo(t, map[string][]repo.Node{"boot": {file("vmlinuz", 150<<20), file("initrd", 50<<20)}})
+	root, _ := r.LoadTree(ctx, sn.Tree)
+	fakeVolumes(t, 0, 0, false)
+	usage := backend.Usage{Total: 256 << 20, Free: 230 << 20}
+	diskUsageOf = func(string) (backend.Usage, error) { return usage, nil }
+	if err := (&restorer{r: r, opts: Options{Target: target}}).checkSpace(ctx, root, target); err != nil {
+		t.Errorf("200 MiB on a 256 MiB file system with 230 MiB free: %v", err)
+	}
+	usage.Free = 200 << 20
+	if err := (&restorer{r: r, opts: Options{Target: target}}).checkSpace(ctx, root, target); !errors.Is(err, ErrNotEnoughSpace) {
+		t.Errorf("200 MiB free: err = %v, want ErrNotEnoughSpace", err)
+	}
+	for _, c := range []struct{ total, want uint64 }{{0, 64 << 20}, {256 << 20, (256 << 20) / 50}, {1 << 40, 64 << 20}} {
+		if got := spaceMargin(c.total); got != c.want {
+			t.Errorf("spaceMargin(%d) = %d, want %d", c.total, got, c.want)
+		}
 	}
 }

@@ -22,19 +22,27 @@ import (
 var ErrNotEnoughSpace = errors.New("not enough free space for the restore")
 
 // The free space a restore keeps on top of its files: 1 % and 64 MiB (the
-// folders, the file system's own blocks).
+// folders, the file system's own blocks), but at most 2 % of the file
+// system for the fixed part: a small partition (a fresh 256 MiB /boot of a
+// system restore) would otherwise be refused for files that fit.
 const spaceMarginFixed = 64 << 20
 
+// spaceMargin is the fixed part of the margin on a file system of total
+// bytes (0: unknown size).
+func spaceMargin(total uint64) uint64 {
+	if total == 0 {
+		return spaceMarginFixed
+	}
+	return min(spaceMarginFixed, total/50)
+}
+
 // Hooks for tests: the identity and name of the file system that holds an
-// existing path, its free space, and whether it compresses (then the size
+// existing path, its free space and size, and whether it compresses (then the size
 // of the files says nothing about the space they take).
 var (
-	volumeKeyOf  = volumeKey
-	volumeNameOf = volumeName
-	freeSpaceOf  = func(p string) (uint64, error) {
-		u, err := backend.DiskUsage(p)
-		return u.Free, err
-	}
+	volumeKeyOf   = volumeKey
+	volumeNameOf  = volumeName
+	diskUsageOf   = backend.DiskUsage
 	compressingOf = compressingFS
 )
 
@@ -93,9 +101,13 @@ func (rs *restorer) checkSpace(ctx context.Context, root *repo.Tree, topPath str
 		if v.skip || total == 0 {
 			continue
 		}
-		want := total + total/100 + spaceMarginFixed
-		free, err := freeSpaceOf(v.path)
-		if err != nil || free >= want {
+		u, err := diskUsageOf(v.path)
+		if err != nil {
+			continue
+		}
+		want := total + total/100 + spaceMargin(u.Total)
+		free := u.Free
+		if free >= want {
 			continue
 		}
 		msg := fmt.Sprintf("%s has %s free, the restore needs about %s", v.name, gib(free), gib(want))
