@@ -95,6 +95,8 @@ func open(v Volume) (FS, error) {
 			return nil, fmt.Errorf("read btrfs: %w", err)
 		}
 		return &ioFS{fsys: newLockedFS(f)}, nil
+	case "bitlocker":
+		return nil, imaging.ErrBitLockerBrowse
 	}
 	return nil, ErrNotBrowsable
 }

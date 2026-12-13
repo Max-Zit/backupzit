@@ -54,7 +54,7 @@
         <select name="target_id" required>{{range .Data.Targets}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
       </label>
     </div>
-    <fieldset class="checks" id="group-agents" hidden><legend>{{T "Agents"}}</legend>{{range .Data.Agents}}{{if not .Recovery}}<label class="check"><input type="checkbox" name="group_agents" value="{{.ID}}"> {{.Label}} <small class="muted">{{.OS}}</small></label>{{end}}{{end}}</fieldset>
+    <fieldset class="checks" id="group-agents" hidden><legend>{{T "Agents"}}</legend>{{range .Data.Agents}}{{if not .Recovery}}<label class="check"><input type="checkbox" name="group_agents" value="{{.ID}}"> {{.Label}} <small class="muted inline">{{.OS}}</small></label>{{end}}{{end}}</fieldset>
     <p class="callout tip" id="hvnode-hint" hidden>{{T "This agent is a node of a Hyper-V failover cluster. For its clustered VMs choose the cluster in the list above: then a VM is backed up on whichever node it runs. A job of this node alone only finds the VMs running here."}}</p>
     <p class="callout tip" id="hvcluster-hint" hidden>{{T "One job for the whole cluster: each node backs up the clustered VMs it runs at that moment, all into one repository of the cluster. When a VM moves to another node, its history and change tracking continue there."}} <a href="/docs/hyperv#cluster">{{T "help"}}</a></p>
     <p class="callout tip" id="group-hint" hidden>{{T "One job for several agents: each agent backs up these folders to its own repository on the storage, with its own history and restores. Agents added later join automatically."}} <a href="/docs/jobs#groups">{{T "help"}}</a></p>

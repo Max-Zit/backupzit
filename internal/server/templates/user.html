@@ -18,7 +18,7 @@
         {{if ne .Source "local"}}<small>{{T "Updated from the directory groups at every sign-in."}}</small>{{end}}
       </label>
       {{if $.Data.Self}}<input type="hidden" name="role" value="{{.Role}}">{{end}}
-      <label class="check"><input type="checkbox" name="disabled" {{if .Disabled}}checked{{end}} {{if $.Data.Self}}disabled{{end}}> {{T "Account disabled"}} <small>{{T "— the user cannot sign in; open sessions end immediately"}}</small></label>
+      <label class="check"><input type="checkbox" name="disabled" {{if .Disabled}}checked{{end}} {{if $.Data.Self}}disabled{{end}}> {{T "Account disabled"}} <small class="inline">{{T "— the user cannot sign in; open sessions end immediately"}}</small></label>
       <dl class="kv">
         <dt>{{T "Created"}}</dt><dd>{{ts .CreatedAt}}</dd>
         <dt>{{T "Last sign-in"}}</dt><dd>{{if .LastLogin}}{{ts .LastLogin}}{{else}}{{T "never"}}{{end}}</dd>

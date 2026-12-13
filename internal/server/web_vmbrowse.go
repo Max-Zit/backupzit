@@ -191,6 +191,7 @@ func (s *Server) handleVMBrowse(w http.ResponseWriter, r *http.Request, user str
 		c, err = s.vmDisk(r.Context(), p.run, p.vmid, p.disk)
 		if err == nil {
 			data["Disk"], data["Disks"], data["Volumes"] = c.disk, c.disks, c.vols
+			data["BitLocker"] = slices.ContainsFunc(c.vols, func(v vmfs.Volume) bool { return v.FS == "bitlocker" })
 			var v vmfs.Volume
 			var f vmfs.FS
 			v, f, err = c.fs(p.volume)

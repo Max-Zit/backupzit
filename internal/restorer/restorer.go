@@ -56,6 +56,11 @@ type Options struct {
 	// interrupted backup leaves out the files whose data never reached the
 	// storage (#151).
 	Leave func(n *repo.Node) bool
+	// SafeNames writes an entry whose name Windows cannot hold (a Linux
+	// name with ':', #180) under a safe name of its own instead of
+	// skipping it: for restore tests, which verify the content and remove
+	// the files again. A real restore reports such names and skips them.
+	SafeNames bool
 }
 
 // Stats summarises a restore.
@@ -276,7 +281,10 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 			continue
 		}
 		n, selected := e.n, e.selected
+		// comps are the snapshot's names (what the include paths match);
+		// name is the entry's name on disk (another one with SafeNames).
 		comps := append(append([]string(nil), prefix...), n.Name)
+		name := e.diskName()
 		dst := rs.dest(comps)
 		switch n.Type {
 		case repo.NodeDir:
@@ -284,7 +292,7 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 			// runs of their own, so only one run reads at a time.
 			run.close()
 			run = nil
-			sub, err := rs.openSub(dir, comps, dst, selected)
+			sub, err := rs.openSub(dir, comps, name, dst, selected)
 			if err != nil {
 				rs.addError(dst, err)
 				continue
@@ -314,7 +322,7 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 				// hidden and system, which would hide everything restored below it.
 				if sub != nil && (len(comps) > 1 || rs.dir || runtime.GOOS != "windows") {
 					setTimes := len(comps) > 1 || rs.dir
-					for _, err := range applyDirMeta(dir, sub, n.Name, rs.meta(n), setTimes) {
+					for _, err := range applyDirMeta(dir, sub, name, rs.meta(n), setTimes) {
 						rs.addError(dst, err)
 					}
 					metaSet = setTimes // flags are set with the times
@@ -332,7 +340,7 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 			}
 			if n.Unix != nil && n.Unix.LinkKey != "" {
 				if first, ok := rs.links[n.Unix.LinkKey]; ok {
-					if err := rs.linkTo(dir, n.Name, first); err == nil {
+					if err := rs.linkTo(dir, name, first); err == nil {
 						rs.stats.Files++
 						continue
 					}
@@ -343,7 +351,7 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 				run.close()
 				run = rs.newRun(ctx, entries, i)
 			}
-			id, err := rs.restoreFile(ctx, dir, n.Name, dst, n, run.loader(i))
+			id, err := rs.restoreFile(ctx, dir, name, dst, n, run.loader(i))
 			if err != nil {
 				rs.addError(dst, err)
 				continue
@@ -357,7 +365,7 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 				}
 			}
 			if rs.opts.Verify {
-				if err := rs.verifyFile(dir, n.Name, n); err != nil {
+				if err := rs.verifyFile(dir, name, n); err != nil {
 					rs.addError(dst, fmt.Errorf("verify: %w", err))
 				} else {
 					rs.stats.FilesVerified++
@@ -371,12 +379,12 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 				rs.addError(dst, errPrivateKind)
 				continue
 			}
-			if err := dir.Symlink(n.LinkTarget, n.Name); err != nil {
+			if err := dir.Symlink(n.LinkTarget, name); err != nil {
 				rs.addError(dst, err)
 				continue
 			}
 			rs.stats.Symlinks++
-			for _, err := range applyLinkMeta(dir, n.Name, n) {
+			for _, err := range applyLinkMeta(dir, name, n) {
 				rs.addError(dst, err)
 			}
 		case repo.NodeDev, repo.NodeFifo:
@@ -387,7 +395,7 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 				rs.addError(dst, errPrivateKind)
 				continue
 			}
-			for _, err := range makeSpecialAt(dir, n.Name, n) {
+			for _, err := range makeSpecialAt(dir, name, n) {
 				rs.addError(dst, err)
 			}
 		default:
@@ -398,7 +406,7 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 }
 
 // openSub opens the folder of comps (dst) for restoring into it, creating
-// it: in dir, or from the volume root for the first folders on Windows at
+// it as name: in dir, or from the volume root for the first folders on Windows at
 // the original location. Below a restore folder a link where a folder
 // belongs is replaced by a real folder: one put there by root in a
 // container, or by a forged backup, would send the restored files where it
@@ -409,7 +417,7 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 // folder the restore creates is private (0700) until applyDirMeta gives it
 // its own mode after its contents (MED 17); one above the selection keeps
 // 0755.
-func (rs *restorer) openSub(dir *fsutil.Dir, comps []string, dst string, selected bool) (*fsutil.Dir, error) {
+func (rs *restorer) openSub(dir *fsutil.Dir, comps []string, name, dst string, selected bool) (*fsutil.Dir, error) {
 	original := rs.opts.Target == "" && !rs.dir
 	if original && runtime.GOOS == "windows" {
 		switch {
@@ -425,9 +433,9 @@ func (rs *restorer) openSub(dir *fsutil.Dir, comps []string, dst string, selecte
 		return nil, errors.New("not inside a folder, skipped")
 	}
 	if selected {
-		return dir.SubPrivate(comps[len(comps)-1], original)
+		return dir.SubPrivate(name, original)
 	}
-	return dir.Sub(comps[len(comps)-1], original)
+	return dir.Sub(name, original)
 }
 
 // openDirOf opens the folder p again (for a hard link to a file restored

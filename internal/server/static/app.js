@@ -985,3 +985,14 @@ document.addEventListener("DOMContentLoaded", function () {
     if (form) restore(form, kept.fields);
   });
 })();
+
+// File inputs show the console's own button (in its language) and the name
+// of the chosen file next to it (#179).
+document.addEventListener("change", function (e) {
+  var t = e.target;
+  if (!t.matches || !t.matches(".filepick input[type=file]")) return;
+  var out = t.parentNode.querySelector(".filepick-name");
+  if (!out) return;
+  var names = Array.prototype.map.call(t.files || [], function (f) { return f.name; });
+  out.textContent = names.length ? names.join(", ") : out.getAttribute("data-none");
+});
