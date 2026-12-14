@@ -233,3 +233,8 @@ func UseConsoleHost(host string, ips ...string) func() {
 	consoleHostIdentity = func() (string, []string) { return host, ips }
 	return func() { consoleHostIdentity = saved }
 }
+
+// RunOnConsoleHost is runOnConsoleHost for tests.
+func (s *Server) RunOnConsoleHost(ctx context.Context, run Run, snapHost string) bool {
+	return s.runOnConsoleHost(ctx, run, snapHost)
+}

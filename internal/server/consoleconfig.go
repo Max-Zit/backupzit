@@ -261,7 +261,7 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 				return errConsoleConfigFolder
 			}
 		}
-		if (above || db) && runMayHoldConsoleConfig(run) || db && s.runOnConsoleHost(ctx, run) {
+		if (above || db) && runMayHoldConsoleConfig(run) || db && s.runOnConsoleHost(ctx, run, "") {
 			for _, comps := range ticked {
 				if consoleHostSecrets.isPath(comps) {
 					return errConsoleConfig
@@ -272,7 +272,7 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 		return nil
 	}
 	mounts := snapshotMounts(sn)
-	set := consoleSecrets(s.runOnConsoleHost(ctx, run) || consoleConfigInSnapshot(ctx, repoR, sn.Tree, mounts, consoleOnlySecrets))
+	set := consoleSecrets(s.runOnConsoleHost(ctx, run, sn.Hostname) || consoleConfigInSnapshot(ctx, repoR, sn.Tree, mounts, consoleOnlySecrets))
 	for _, comps := range ticked {
 		if mounts.isSecret(set, comps) {
 			return errConsoleConfig
@@ -646,21 +646,39 @@ func shortHost(h string) string {
 }
 
 // runOnConsoleHost tells whether run is a backup of the console's own
-// computer: its agent reports the console's host name or one of its
-// addresses. The system PostgreSQL in it then holds the console's
-// database even without /etc/backupzit in the same backup (0.76 M2).
-func (s *Server) runOnConsoleHost(ctx context.Context, run Run) bool {
+// computer: the backup (snapHost, the host name in its snapshot; "" when
+// unknown) or the agent of the backed-up computer reports the console's
+// host name or one of its addresses. The system PostgreSQL in it then
+// holds the console's database even without /etc/backupzit in the same
+// backup (0.76 M2). A copy run is a backup of the source job's agent (as
+// queueCopy keeps its repository folder), not of the agent that copies. A
+// removed agent still counts by its last host name and addresses; when the
+// agent of the backup cannot be told, the backup counts as the console's
+// (0.77 F1).
+func (s *Server) runOnConsoleHost(ctx context.Context, run Run, snapHost string) bool {
 	host, ips := consoleHostIdentity()
 	host = shortHost(host)
-	if host != "" && shortHost(run.ReportedHost) == host {
+	if host != "" && shortHost(snapHost) == host {
 		return true
 	}
-	if s.store == nil || run.AgentID == 0 {
+	copyRun := run.Kind == api.KindCopy
+	if host != "" && !copyRun && shortHost(run.ReportedHost) == host {
+		return true
+	}
+	if s.store == nil {
+		// No database: unit tests of the other checks.
 		return false
 	}
-	a, err := s.store.GetAgent(ctx, run.AgentID)
+	agentID := run.AgentID
+	if copyRun {
+		agentID = s.copySourceAgent(ctx, run)
+	}
+	if agentID == 0 {
+		return true
+	}
+	a, err := s.store.agentAny(ctx, agentID)
 	if err != nil {
-		return false
+		return true
 	}
 	if host != "" && (shortHost(a.Hostname) == host || shortHost(a.EnrollHostname) == host) {
 		return true
@@ -673,4 +691,21 @@ func (s *Server) runOnConsoleHost(ctx context.Context, run Run) bool {
 		}
 	}
 	return false
+}
+
+// copySourceAgent is the agent of the source job of a copy run (0 when it
+// cannot be told: the copy job or its source job was deleted).
+func (s *Server) copySourceAgent(ctx context.Context, run Run) int64 {
+	if run.JobID == nil {
+		return 0
+	}
+	j, err := s.store.GetJob(ctx, *run.JobID)
+	if err != nil || j.SourceJobID == nil {
+		return 0
+	}
+	src, err := s.store.GetJob(ctx, *j.SourceJobID)
+	if err != nil {
+		return 0
+	}
+	return src.AgentID
 }
