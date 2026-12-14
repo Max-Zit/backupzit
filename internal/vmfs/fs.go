@@ -43,6 +43,9 @@ type Entry struct {
 	// symlink marks an ext4, XFS or btrfs symbolic link in a listing
 	// (List), which reading follows.
 	symlink bool
+	// written bounds what a restore of the file writes, from the blocks
+	// its inode has allocated (sparse files); 0 when not known.
+	written int64
 }
 
 // IsLink reports whether the entry is an NTFS symbolic link or junction
@@ -167,7 +170,7 @@ func (f *ioFS) List(dir string) ([]Entry, error) {
 		}
 		e := Entry{Name: d.Name(), Path: path.Join(dir, d.Name()), IsDir: d.IsDir()}
 		if fi, err := d.Info(); err == nil {
-			e.Size, e.ModTime, e.Perm, e.ID = fi.Size(), fi.ModTime(), fi.Mode().Perm(), fileID(fi)
+			e.Size, e.ModTime, e.Perm, e.ID, e.written = fi.Size(), fi.ModTime(), fi.Mode().Perm(), fileID(fi), writtenBound(fi)
 			if fi.Mode()&fs.ModeSymlink != 0 {
 				e.IsDir = false
 				e.Size = 0
@@ -365,7 +368,7 @@ func (f *ioFS) Stat(p string) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
-	return Entry{Name: path.Base(p), Path: p, IsDir: fi.IsDir(), Size: fi.Size(), ModTime: fi.ModTime(), Perm: fi.Mode().Perm(), ID: fileID(fi)}, nil
+	return Entry{Name: path.Base(p), Path: p, IsDir: fi.IsDir(), Size: fi.Size(), ModTime: fi.ModTime(), Perm: fi.Mode().Perm(), ID: fileID(fi), written: writtenBound(fi)}, nil
 }
 
 func (f *ioFS) ReadFile(p string) (io.Reader, int64, error) {

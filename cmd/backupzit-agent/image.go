@@ -382,9 +382,17 @@ func cmdImageExtract(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	st, err := v.ExtractBelow(ctx, fs.Args()[1:], *target, func(p string) string {
+	dest := func(p string) string {
 		return filepath.Join(*target, filepath.FromSlash(strings.ReplaceAll(p, `\`, "/")))
-	}, nil)
+	}
+	note, err := v.CheckSpace(ctx, fs.Args()[1:], dest)
+	if note != "" {
+		fmt.Println(note)
+	}
+	if err != nil {
+		return err
+	}
+	st, err := v.ExtractBelow(ctx, fs.Args()[1:], *target, dest, nil)
 	if err != nil {
 		return err
 	}

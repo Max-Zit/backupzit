@@ -65,6 +65,24 @@ type spaceCheck struct {
 	order []*spaceVol
 	links map[string]bool
 	dummy *fsutil.Dir
+	// usage and compress replace diskUsageOf and compressingOf (FileSpace
+	// in tests of other packages; nil: those).
+	usage    func(dir string) (backend.Usage, error)
+	compress func(dir string) bool
+}
+
+func (sc *spaceCheck) diskUsage(dir string) (backend.Usage, error) {
+	if sc.usage != nil {
+		return sc.usage(dir)
+	}
+	return diskUsageOf(dir)
+}
+
+func (sc *spaceCheck) compressing(dir string) bool {
+	if sc.compress != nil {
+		return sc.compress(dir)
+	}
+	return compressingOf(dir)
 }
 
 // checkSpace walks the selected entries of root as the restore will and
@@ -95,13 +113,19 @@ func (rs *restorer) checkSpace(ctx context.Context, root *repo.Tree, topPath str
 	if err := sc.walk(ctx, root, nil, vol, exists); err != nil {
 		return err
 	}
+	return sc.check()
+}
+
+// check compares what the restore writes to each file system with its
+// free space plus the margin.
+func (sc *spaceCheck) check() error {
 	var short []string
 	for _, v := range sc.order {
 		total := v.need + v.overlap
 		if v.skip || total == 0 {
 			continue
 		}
-		u, err := diskUsageOf(v.path)
+		u, err := sc.diskUsage(v.path)
 		if err != nil {
 			continue
 		}
@@ -131,7 +155,7 @@ func (sc *spaceCheck) volume(p string) *spaceVol {
 	if v, ok := sc.vols[key]; ok {
 		return v
 	}
-	v := &spaceVol{name: volumeNameOf(p), path: p, skip: compressingOf(p)}
+	v := &spaceVol{name: volumeNameOf(p), path: p, skip: sc.compressing(p)}
 	sc.vols[key] = v
 	sc.order = append(sc.order, v)
 	return v
@@ -187,25 +211,36 @@ func (sc *spaceCheck) walk(ctx context.Context, t *repo.Tree, prefix []string, v
 				}
 				sc.links[n.Unix.LinkKey] = true
 			}
-			size := writtenSize(rs.r, n)
 			var old uint64
 			if exists {
-				if st, err := os.Lstat(rs.dest(comps)); err == nil && st.Mode().Type() == 0 {
-					old = uint64(st.Size()) // #nosec G115 -- file sizes are not negative
-				}
+				old = existingSize(rs.dest(comps))
 			}
-			if old == 0 {
-				vol.need += size
-				continue
-			}
-			vol.replaced = true
-			if size > old {
-				vol.need += size - old
-			}
-			vol.overlap = max(vol.overlap, min(size, old))
+			vol.add(writtenSize(rs.r, n), old)
 		}
 	}
 	return nil
+}
+
+// existingSize is the size of the regular file at p (0: none).
+func existingSize(p string) uint64 {
+	if st, err := os.Lstat(p); err == nil && st.Mode().Type() == 0 {
+		return uint64(st.Size()) // #nosec G115 -- file sizes are not negative
+	}
+	return 0
+}
+
+// add counts a file of size bytes that replaces one of old bytes (0: a new
+// file).
+func (v *spaceVol) add(size, old uint64) {
+	if old == 0 {
+		v.need += size
+		return
+	}
+	v.replaced = true
+	if size > old {
+		v.need += size - old
+	}
+	v.overlap = max(v.overlap, min(size, old))
 }
 
 var (
