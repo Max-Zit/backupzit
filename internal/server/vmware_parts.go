@@ -40,11 +40,12 @@ func partTag(agentID int64) string { return fmt.Sprintf("proxy:%d", agentID) }
 // (or no inventory yet), and one run on its proxy backs up all, as before.
 func (s *Store) vmwareParts(ctx context.Context, h VMwareHost, j Job) []vmwarePart {
 	// Only proxies that poll now: a part on a stopped proxy VM would wait
-	// forever and hold up every later start of the job. Their VMs go to
-	// the connection's proxy meanwhile.
+	// forever and hold up every later start of the job. Nor one in user
+	// mode, which refuses VM backups (0.77 F2). Their VMs go to the
+	// connection's proxy meanwhile.
 	var usable []int64
 	for _, id := range h.ExtraProxies {
-		if a, err := s.GetAgent(ctx, id); err == nil && a.Online() && !agentOlder(a, minPartsVersion) {
+		if a, err := s.GetAgent(ctx, id); err == nil && a.Online() && !agentOlder(a, minPartsVersion) && !a.UserMode {
 			usable = append(usable, id)
 		}
 	}
@@ -290,9 +291,10 @@ func proxyHost(inv *pve.Inventory, machineUUID string) string {
 	return ""
 }
 
-// proxyAgentOK: hot-add proxies are Linux agents (not a recovery system).
+// proxyAgentOK: hot-add proxies are Linux agents (not a recovery system,
+// not in user mode: VM backups need root).
 func proxyAgentOK(a Agent) bool {
-	return strings.Contains(strings.ToLower(a.OS), "linux") && !a.Recovery
+	return strings.Contains(strings.ToLower(a.OS), "linux") && !a.Recovery && !a.UserMode
 }
 
 // proxyChoices are the further proxies offered for each vCenter connection.
@@ -345,6 +347,10 @@ func (s *Server) handleVMwareProxies(w http.ResponseWriter, r *http.Request, _ s
 		a, err := s.store.GetAgent(r.Context(), aid)
 		if err != nil || a.RemovedAt != nil {
 			redirectErr(w, r, "/agents#vmware", errors.New("unknown agent"))
+			return
+		}
+		if err := userModeJobErr(a, JobVM); err != nil {
+			redirectErr(w, r, "/agents#vmware", err)
 			return
 		}
 		if !proxyAgentOK(a) {
