@@ -282,3 +282,72 @@ func TestChainNotStartedWhenRunOnlyUnreadable(t *testing.T) {
 		t.Errorf("run message %q", msg)
 	}
 }
+
+// 0.77 F4: in a backup split over several proxies too, the "after each
+// backup" copies follow when whether the start was "Run this job only"
+// cannot be read, without their chains (as after a backup in one run);
+// the chained jobs are not started and the run says why.
+func TestSplitBackupCopiesWhenRunOnlyUnreadable(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+	if _, err := agent.Enroll(ctx, e.ts.URL, token, e.fp, "test"); err != nil {
+		t.Fatal(err)
+	}
+	agents, _ := e.store.ListAgents(ctx)
+	aid := agents[0].ID
+	target, _ := e.store.CreateTarget(ctx, server.Target{Name: "nas", Kind: "local", URL: t.TempDir()})
+	second, _ := e.store.CreateTarget(ctx, server.Target{Name: "usb", Kind: "local", URL: t.TempDir()})
+	db, err := e.store.CreateJob(ctx, server.Job{AgentID: aid, TargetID: target, Name: "vms", Paths: []string{"/srv"}, Enabled: true,
+		Schedule: server.Schedule{Kind: server.SchedManual}.Encode()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp, err := e.store.CreateJob(ctx, server.Job{Kind: server.JobCopy, AgentID: aid, TargetID: second, Name: "vms copy", SourceJobID: &db, Enabled: true,
+		Schedule: server.Schedule{Kind: server.SchedAfter}.Encode()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chained, err := e.store.CreateJob(ctx, server.Job{AgentID: aid, TargetID: target, Name: "after", Paths: []string{"/srv"}, Enabled: true,
+		Schedule: server.Schedule{Kind: server.SchedChain, AfterJob: db, AfterAny: true}.Encode()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rid, err := e.store.QueueBackup(ctx, db, "schedule")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := e.store.ClaimRun(ctx, aid); err != nil || r == nil || r.ID != rid {
+		t.Fatalf("claim %d: %+v %v", rid, r, err)
+	}
+	if err := e.store.FinishRun(ctx, aid, rid, api.RunResult{Status: api.StatusSuccess, SnapshotID: strings.Repeat("a", 64), Message: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	// The run is the batch of a split start whose "Run this job only" mark
+	// cannot be read (NULL does not scan into a bool); other runs can.
+	if _, err := e.pool.Exec(ctx, `ALTER TABLE runs ALTER COLUMN no_chain DROP NOT NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE runs SET batch=id, no_chain=NULL WHERE id=$1`, rid); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := e.store.ChainAfterRun(ctx, rid)
+	if err == nil || len(ids) != 0 {
+		t.Errorf("chain decided without knowing: ids %v, err %v", ids, err)
+	}
+	var copies int
+	var noChain bool
+	if err := e.pool.QueryRow(ctx, `SELECT count(*), bool_and(no_chain) FROM runs WHERE job_id=$1 AND status='queued'`, cp).Scan(&copies, &noChain); err != nil || copies != 1 || !noChain {
+		t.Errorf("copy after the split backup: %d queued, no_chain %v, %v", copies, noChain, err)
+	}
+	var n int
+	e.pool.QueryRow(ctx, `SELECT count(*) FROM runs WHERE job_id=$1`, chained).Scan(&n)
+	if n != 0 {
+		t.Errorf("%d chained runs started", n)
+	}
+	var msg string
+	e.pool.QueryRow(ctx, `SELECT message FROM runs WHERE id=$1`, rid).Scan(&msg)
+	if !strings.Contains(msg, "chained after this job were not started") {
+		t.Errorf("run message %q", msg)
+	}
+}
