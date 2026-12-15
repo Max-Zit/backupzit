@@ -44,6 +44,53 @@ func TestCleanResources(t *testing.T) {
 	}
 }
 
+// #163: the Proxmox VE storages an agent reports are checked like its
+// disks: storage IDs and types as Proxmox VE allows them, sane sizes, each
+// once, at most api.MaxAgentStorages.
+func TestCleanResourcesStorages(t *testing.T) {
+	in := &api.AgentResources{}
+	in.Storages = append(in.Storages,
+		api.StorageSpace{Name: "local-lvm", Type: "lvmthin", Total: 100, Free: 150},   // free above size
+		api.StorageSpace{Name: "local-lvm", Type: "lvmthin", Total: 100, Free: 10},    // twice
+		api.StorageSpace{Name: "vol_sata.ssd", Type: "zfspool", Total: 100, Free: 10}, // fine
+		api.StorageSpace{Name: "", Type: "dir", Total: 100, Free: 10},                 // no name
+		api.StorageSpace{Name: "1st", Type: "dir", Total: 100, Free: 10},              // starts with a digit
+		api.StorageSpace{Name: "a b", Type: "dir", Total: 100, Free: 10},              // space
+		api.StorageSpace{Name: "x‮", Type: "dir", Total: 100, Free: 10},               // bidi control
+		api.StorageSpace{Name: strings.Repeat("a", 65), Type: "dir", Total: 100},      // long
+		api.StorageSpace{Name: "t", Type: "<i>", Total: 100, Free: 10},                // bad type
+		api.StorageSpace{Name: "t2", Type: strings.Repeat("d", 33), Total: 100},       // long type
+		api.StorageSpace{Name: "zero", Type: "dir"},                                   // no size
+		api.StorageSpace{Name: "huge", Type: "dir", Total: 1 << 62, Free: 1},          // not a storage
+	)
+	for i := range 40 {
+		in.Storages = append(in.Storages, api.StorageSpace{Name: fmt.Sprintf("s%d", i), Type: "dir", Total: 10, Free: 1})
+	}
+	out := cleanResources(in)
+	if out == nil || len(out.Storages) != api.MaxAgentStorages {
+		t.Fatalf("storages kept: %+v", out)
+	}
+	if s := out.Storages[0]; s.Name != "local-lvm" || s.Free != 100 {
+		t.Errorf("first storage %+v", s)
+	}
+	if s := out.Storages[1]; s.Name != "vol_sata.ssd" || s.Type != "zfspool" {
+		t.Errorf("second storage %+v", s)
+	}
+	if s := out.Storages[2]; s.Name != "s0" {
+		t.Errorf("a bad storage kept: %+v", s)
+	}
+	if out.Disks != nil || out.MemTotal != 0 {
+		t.Errorf("disks or memory from nothing: %+v", out)
+	}
+	a := Agent{Resources: out}
+	if a.StorageFree("local-lvm") != "100 B" || a.StorageFree("other") != "" || (Agent{}).StorageFree("x") != "" {
+		t.Errorf("StorageFree %q", a.StorageFree("local-lvm"))
+	}
+	if len(a.RowStorages()) != 3 || a.MoreStorages() != api.MaxAgentStorages-3 {
+		t.Errorf("row: %d storages, %d more", len(a.RowStorages()), a.MoreStorages())
+	}
+}
+
 func TestAgentFreeSpace(t *testing.T) {
 	a := Agent{}
 	if a.FreeSpace() != "" || a.RowDisks() != nil || a.MoreDisks() != 0 {

@@ -28,6 +28,9 @@ type crossTarget struct {
 	// minCrossRestoreVersion.
 	Old     bool
 	Storage []string // Proxmox storages for VM disks, Hyper-V folders, datastores
+	// Free is the free space of the Proxmox storages the agent reported
+	// (agents 0.77 and newer, #163).
+	Free    map[string]uint64
 	Nodes   []string // ESXi hosts of a vCenter
 	Cluster bool     // a node of a Hyper-V failover cluster
 }
@@ -101,6 +104,12 @@ func (s *Server) crossRestoreFormData(ctx context.Context, vm *vmBackupDetails, 
 			t.Label = a.Label()
 		}
 		if p == vmspec.Proxmox {
+			if a.Resources != nil && len(a.Resources.Storages) > 0 {
+				t.Free = map[string]uint64{}
+				for _, st := range a.Resources.Storages {
+					t.Free[st.Name] = st.Free
+				}
+			}
 			if len(inv.StorageInfo) > 0 {
 				for _, st := range inv.StorageInfo {
 					if st.VMs {

@@ -136,3 +136,89 @@ func mustAgents(t *testing.T, e *env) []server.Agent {
 	}
 	return a
 }
+
+// #163: a Proxmox VE host reports its storages (LVM-thin and the like have
+// no mount point): the Agents page, the agent's page and the storage
+// choices of the Proxmox restore forms show their free space.
+func TestAgentPVEStorages(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	targetID, _ := e.store.CreateTarget(ctx, server.Target{Name: "local", Kind: "local", URL: t.TempDir()})
+	token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+	enroll := func(host, inv string, res *api.AgentResources) int64 {
+		t.Helper()
+		creds, err := e.store.EnrollAgent(ctx, api.EnrollRequest{Token: token, Hostname: host, OS: "Linux", Arch: "amd64", Version: "0.77.0"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range mustAgents(t, e) {
+			if a.UUID == creds.AgentUUID {
+				req := api.PollRequest{Hostname: host, OS: "Linux", Arch: "amd64", Version: "0.77.0", Hypervisor: json.RawMessage(inv), Resources: res}
+				if err := e.store.TouchAgent(ctx, a.ID, req, ""); err != nil {
+					t.Fatal(err)
+				}
+				return a.ID
+			}
+		}
+		t.Fatal("agent not found")
+		return 0
+	}
+	res := &api.AgentResources{MemTotal: 64 << 30}
+	res.Disks = append(res.Disks, api.DiskSpace{Mount: "/", Total: 68 << 30, Free: 56 << 30})
+	res.Storages = append(res.Storages,
+		api.StorageSpace{Name: "local", Type: "dir", Total: 68 << 30, Free: 56 << 30},
+		api.StorageSpace{Name: "local-lvm", Type: "lvmthin", Total: 141 << 30, Free: 141 << 30},
+		api.StorageSpace{Name: "vol_sata_ssd", Type: "lvmthin", Total: 904 << 30, Free: 50 << 30},
+		api.StorageSpace{Name: "<b>x", Type: "dir", Total: 1 << 30, Free: 1 << 30}, // not a storage ID: dropped
+		api.StorageSpace{Name: "zz", Type: "dir", Total: 1 << 30, Free: 1 << 30},
+	)
+	pve := enroll("pve1", `{"node":"pve1","guests":[],"storage":["local-lvm","local","vol_sata_ssd"],"storage_info":[{"id":"local-lvm","type":"lvmthin","vms":true,"containers":true},{"id":"local","type":"dir","containers":true},{"id":"vol_sata_ssd","type":"lvmthin","vms":true}]}`, res)
+	hv := enroll("HV1", `{"platform":"hyperv","node":"HV1","guests":[],"storage":["D:\\VMs"]}`, nil)
+	a, _ := e.store.GetAgent(ctx, pve)
+	if a.Resources == nil || len(a.Resources.Storages) != 4 {
+		t.Fatalf("stored %+v", a.Resources)
+	}
+
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	_, _, raw := admin.do("GET", "/agents", nil)
+	list := html.UnescapeString(raw)
+	if !strings.Contains(list, `Storage <span class="mono">local-lvm</span> 141.0 GiB free of 141.0 GiB`) ||
+		!strings.Contains(list, `<b title="less than 10 percent free">Storage <span class="mono">vol_sata_ssd</span> 50.0 GiB free of 904.0 GiB</b>`) ||
+		!strings.Contains(list, fmt.Sprintf(`href="/agents/%d#pve-storages">+1 more storage<`, pve)) {
+		i := strings.Index(list, "pve1")
+		t.Errorf("Agents page lacks the storages: %.3000s", list[max(i, 0):])
+	}
+	_, _, page := admin.do("GET", fmt.Sprint("/agents/", pve), nil)
+	if !strings.Contains(page, `id="pve-storages"`) || !strings.Contains(page, `class="mono">zz</td><td data-label="Type">dir</td>`) || !strings.Contains(page, "94 %") {
+		i := strings.Index(page, "resources")
+		t.Errorf("agent page lacks the storages: %.3000s", page[max(i, 0):])
+	}
+	if _, _, page := admin.do("GET", fmt.Sprint("/agents/", hv), nil); strings.Contains(page, `id="pve-storages"`) {
+		t.Error("storages on an agent that reported none")
+	}
+
+	backup := func(agentID int64, guests string) int64 {
+		var id int64
+		if err := e.pool.QueryRow(ctx, `INSERT INTO runs(agent_id, kind, trigger, status, repo_url, target_id, snapshot_id, details, started_at, finished_at)
+			VALUES($1,'vm-backup','manual','success','repo',$2,$3,$4,now(),now()) RETURNING id`,
+			agentID, targetID, fmt.Sprintf("%064x", agentID), `{"guests":`+guests+`}`).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	pveRun := backup(pve, `[{"vmid":101,"type":"qemu","name":"deb","platform":"proxmox","disks":1}]`)
+	hvRun := backup(hv, `[{"vmid":1000000001,"type":"vm","name":"web","platform":"hyperv","disks":2}]`)
+	_, _, body := admin.do("GET", fmt.Sprintf("/runs/%d", pveRun), nil)
+	body = html.UnescapeString(body)
+	if !strings.Contains(body, `local-lvm (lvmthin) — free: 141.0 GiB</option>`) || !strings.Contains(body, `vol_sata_ssd (lvmthin) — free: 50.0 GiB</option>`) {
+		i := strings.Index(body, "data-pve-restore")
+		t.Errorf("Proxmox restore form lacks the free space: %.3000s", body[max(i, 0):])
+	}
+	_, _, body = admin.do("GET", fmt.Sprintf("/runs/%d", hvRun), nil)
+	body = html.UnescapeString(body)
+	if !strings.Contains(body, `<option value="vol_sata_ssd">vol_sata_ssd — free: 50.0 GiB</option>`) || !strings.Contains(body, `<option value="D:\VMs">D:\VMs</option>`) {
+		i := strings.Index(body, "cross-hypervisor")
+		t.Errorf("cross restore form lacks the free space: %.3000s", body[max(i, 0):])
+	}
+}

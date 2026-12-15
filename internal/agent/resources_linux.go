@@ -9,6 +9,9 @@ import (
 
 func collectResources() *api.AgentResources {
 	r := &api.AgentResources{}
+	// The Proxmox VE storages are listed while the disks are read.
+	storages := make(chan []api.StorageSpace, 1)
+	go func() { storages <- collectPVEStorages() }()
 	if b, err := os.ReadFile("/proc/self/mountinfo"); err == nil {
 		for _, m := range diskMounts(string(b)) {
 			if len(r.Disks) >= api.MaxAgentDisks*2 {
@@ -25,5 +28,6 @@ func collectResources() *api.AgentResources {
 	if b, err := os.ReadFile("/proc/meminfo"); err == nil {
 		r.MemTotal, r.MemAvailable = memInfo(string(b))
 	}
+	r.Storages = <-storages
 	return r
 }

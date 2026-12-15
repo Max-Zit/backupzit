@@ -27,6 +27,7 @@
   "Choose file": "Choose file",
   "No file chosen": "No file chosen",
   "+%d more disks": "+%d more disk|+%d more disks",
+  "+%d more storages": "+%d more storage|+%d more storages",
   "%d items need attention": "%d item needs attention|%d items need attention",
   "Linux — user mode": "Linux — user mode",
   "The console does not update agents without root: replace the program by hand": "The console does not update agents without root: replace the program by hand",

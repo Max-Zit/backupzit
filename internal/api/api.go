@@ -143,9 +143,17 @@ type PollRequest struct {
 // MaxAgentDisks bounds the disks an agent reports with its resources.
 const MaxAgentDisks = 32
 
+// MaxAgentStorages bounds the Proxmox VE storages an agent reports with its
+// resources.
+const MaxAgentStorages = 32
+
 // AgentResources are the free space and memory of an agent's computer.
 type AgentResources struct {
 	Disks []DiskSpace `json:"disks,omitempty"`
+	// Storages are the active storages of a Proxmox VE host (agents 0.77
+	// and newer running as root): LVM-thin, ZFS pools, Ceph and the like
+	// have no mount point of their own, so the disks do not show them.
+	Storages []StorageSpace `json:"storages,omitempty"`
 	// MemTotal and MemAvailable are the computer's memory in bytes (0:
 	// unknown; macOS agents send no available memory).
 	MemTotal     uint64 `json:"mem_total,omitempty"`
@@ -170,6 +178,24 @@ func (d DiskSpace) UsedPercent() int {
 	}
 	return int(float64(d.Total-d.Free) * 100 / float64(d.Total))
 }
+
+// StorageSpace is a Proxmox VE storage of an agent's host: its ID, its
+// type ("lvmthin", "zfspool", "dir", ...), its size and free space in
+// bytes.
+type StorageSpace struct {
+	Name  string `json:"name"`
+	Type  string `json:"type"`
+	Total uint64 `json:"total"`
+	Free  uint64 `json:"free"`
+}
+
+// Low reports whether less than a tenth of the storage is free.
+func (s StorageSpace) Low() bool { return s.space().Low() }
+
+// UsedPercent is the used share of the storage in percent.
+func (s StorageSpace) UsedPercent() int { return s.space().UsedPercent() }
+
+func (s StorageSpace) space() DiskSpace { return DiskSpace{Total: s.Total, Free: s.Free} }
 
 // PollResponse returns work for the agent.
 type PollResponse struct {

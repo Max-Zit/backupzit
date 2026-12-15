@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -11,8 +12,9 @@ import (
 // maxResourceBytes bounds a reported size (1 EiB): larger is not a disk.
 const maxResourceBytes = 1 << 60
 
-// cleanResources bounds and checks the disks and memory an agent reported
-// (#163): the agent is not trusted. Nil if nothing usable is left.
+// cleanResources bounds and checks the disks, Proxmox VE storages and
+// memory an agent reported (#163): the agent is not trusted. Nil if
+// nothing usable is left.
 func cleanResources(r *api.AgentResources) *api.AgentResources {
 	if r == nil {
 		return nil
@@ -31,14 +33,33 @@ func cleanResources(r *api.AgentResources) *api.AgentResources {
 		d.Free = min(d.Free, d.Total)
 		out.Disks = append(out.Disks, d)
 	}
+	seen = map[string]bool{}
+	for _, st := range r.Storages {
+		if len(out.Storages) >= api.MaxAgentStorages {
+			break
+		}
+		if !pveStorageName.MatchString(st.Name) || !pveStorageType.MatchString(st.Type) || seen[st.Name] || st.Total == 0 || st.Total > maxResourceBytes {
+			continue
+		}
+		seen[st.Name] = true
+		st.Free = min(st.Free, st.Total)
+		out.Storages = append(out.Storages, st)
+	}
 	if r.MemTotal > 0 && r.MemTotal <= maxResourceBytes {
 		out.MemTotal, out.MemAvailable = r.MemTotal, min(r.MemAvailable, r.MemTotal)
 	}
-	if len(out.Disks) == 0 && out.MemTotal == 0 {
+	if len(out.Disks) == 0 && len(out.Storages) == 0 && out.MemTotal == 0 {
 		return nil
 	}
 	return out
 }
+
+// pveStorageName and pveStorageType are what Proxmox VE allows as a
+// storage ID and type; a reported storage that differs is dropped.
+var (
+	pveStorageName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,63}$`)
+	pveStorageType = regexp.MustCompile(`^[a-z][a-z0-9]{0,31}$`)
+)
 
 // saveResources stores the disks and memory an agent reported.
 func (s *Store) saveResources(ctx context.Context, id int64, r *api.AgentResources) error {
@@ -102,4 +123,35 @@ func (a Agent) FreeSpace() string {
 		parts = append(parts, d.Mount+" "+humanBytes(d.Free))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// RowStorages are the Proxmox VE storages shown in the agent's row of the
+// Agents table; the agent's page shows all.
+func (a Agent) RowStorages() []api.StorageSpace {
+	if a.Resources == nil {
+		return nil
+	}
+	return a.Resources.Storages[:min(len(a.Resources.Storages), rowDisks)]
+}
+
+// MoreStorages is how many storages the row leaves out.
+func (a Agent) MoreStorages() int {
+	if a.Resources == nil {
+		return 0
+	}
+	return max(len(a.Resources.Storages)-rowDisks, 0)
+}
+
+// StorageFree is the free space of a Proxmox VE storage of the agent's
+// host for the restore forms ("" if not reported).
+func (a Agent) StorageFree(name string) string {
+	if a.Resources == nil {
+		return ""
+	}
+	for _, st := range a.Resources.Storages {
+		if st.Name == name {
+			return humanBytes(st.Free)
+		}
+	}
+	return ""
 }
