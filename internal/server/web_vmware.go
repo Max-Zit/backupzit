@@ -34,8 +34,14 @@ func (s *Server) handleVMwareCreate(w http.ResponseWriter, r *http.Request, user
 		return
 	}
 	if id := formID(r, "proxy_agent_id"); id > 0 {
-		if _, err := s.store.GetAgent(r.Context(), id); err != nil {
+		a, err := s.store.GetAgent(r.Context(), id)
+		if err != nil {
 			redirectErr(w, r, "/agents#vmware", errors.New("unknown proxy agent"))
+			return
+		}
+		// An agent in user mode cannot back up VMs (0.77 F2).
+		if err := userModeJobErr(a, JobVM); err != nil {
+			redirectErr(w, r, "/agents#vmware", err)
 			return
 		}
 		h.ProxyAgentID = &id
@@ -292,6 +298,10 @@ func (s *Server) handleVMwareProxy(w http.ResponseWriter, r *http.Request, _ str
 	// the VMware backups quietly (0.72 review R2-2).
 	if a.Recovery || a.RemovedAt != nil || (!a.Online() && s.store.fourEyes(r.Context())) {
 		redirectFlash(w, r, "/agents#vmware", "err", "Choose an installed agent that is online as the proxy agent.")
+		return
+	}
+	if err := userModeJobErr(a, JobVM); err != nil {
+		redirectErr(w, r, "/agents#vmware", err)
 		return
 	}
 	if err := s.store.UpdateVMwareProxy(r.Context(), id, aid); err != nil {

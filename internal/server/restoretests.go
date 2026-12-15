@@ -77,21 +77,29 @@ func (s *Store) restoreTestSettings(ctx context.Context) RestoreTestSettings {
 // a job (for copy jobs: of the newest copy).
 func (s *Store) QueueRestoreTest(ctx context.Context, jobID int64, trigger string) (int64, error) {
 	var b struct {
-		agentID, targetID int64
-		repoURL, snapshot string
+		agentID, targetID          int64
+		jobKind, repoURL, snapshot string
 	}
 	// On the job's agent (M-N4): the newest run may be a part of a further
 	// VMware proxy that is offline or removed now; the test reads the backup
 	// from the repository, which every proxy of the connection can.
-	err := s.db.QueryRow(ctx, `SELECT j.agent_id, r.target_id, r.repo_url, r.snapshot_id FROM runs r JOIN jobs j ON j.id=r.job_id
+	err := s.db.QueryRow(ctx, `SELECT j.agent_id, j.kind, r.target_id, r.repo_url, r.snapshot_id FROM runs r JOIN jobs j ON j.id=r.job_id
 		WHERE r.job_id=$1 AND r.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log') AND r.status IN ('success','warning')
 		AND r.snapshot_id<>'' AND NOT r.expired AND r.target_id IS NOT NULL
-		ORDER BY r.finished_at DESC LIMIT 1`, jobID).Scan(&b.agentID, &b.targetID, &b.repoURL, &b.snapshot)
+		ORDER BY r.finished_at DESC LIMIT 1`, jobID).Scan(&b.agentID, &b.jobKind, &b.targetID, &b.repoURL, &b.snapshot)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, errors.New("the job has no backup to test yet")
 	}
 	if err != nil {
 		return 0, err
+	}
+	// An agent in user mode no longer runs the job's kind (one that needs
+	// root): no restore test either, which would fail every week (0.77 F3);
+	// the scheduled tests skip the job.
+	if a, err := s.GetAgent(ctx, b.agentID); err == nil {
+		if err := userModeJobErr(a, b.jobKind); err != nil {
+			return 0, err
+		}
 	}
 	id, err := s.insertRunOnce(ctx, fmt.Sprintf("verify:%d", jobID), `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, snapshot_id)
 		SELECT $1,$2,'verify',$3,$4,$5,$6
@@ -182,11 +190,18 @@ func (s *Server) handleSettingsRestoreTests(w http.ResponseWriter, r *http.Reque
 	redirectMsg(w, r, "/settings/tests", "Restore test settings saved.")
 }
 
+// agentInUserMode tells whether the agent with this ID runs in user mode.
+func (s *Store) agentInUserMode(ctx context.Context, agentID int64) bool {
+	a, err := s.GetAgent(ctx, agentID)
+	return err == nil && a.UserMode
+}
+
 // addVerifyParams sets the sample size of a restore test run.
 func (s *Server) addVerifyParams(ctx context.Context, run Run, ar *api.Run) {
 	x := s.store.restoreTestSettings(ctx)
 	ar.VerifyFiles, ar.VerifyMaxBytes, ar.VerifyBlocks = x.Files, uint64(x.MaxMB)<<20, x.Blocks // #nosec G115 -- sizes and counts for display and statistics, not negative
-	if !x.BootVMs {
+	// A boot test needs root: never on an agent in user mode (0.77 F3).
+	if !x.BootVMs || s.store.agentInUserMode(ctx, run.AgentID) {
 		return
 	}
 	ar.VerifyBootSeconds = x.BootMinutes * 60

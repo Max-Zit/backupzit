@@ -297,3 +297,126 @@ func TestVMwareParts(t *testing.T) {
 		t.Errorf("after removing the further proxy: removed=%v, backups %d of %d, queued %d", removed, left, parts, queued)
 	}
 }
+
+// 0.77 F2: an agent in user mode cannot back up VMs. A further proxy that
+// reports user mode gets no part (its VMs go to the connection's proxy,
+// as for an offline proxy), is not offered as a proxy, and is refused as
+// the connection's proxy or a further one.
+func TestVMwarePartsUserModeProxy(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	admin := newClient(t, e)
+	if !admin.login("admin", "admin-pass-123") {
+		t.Fatal("login")
+	}
+	targetID, _ := e.store.CreateTarget(ctx, server.Target{Name: "local", Kind: "local", URL: t.TempDir()})
+	e.pool.Exec(ctx, `UPDATE storage_targets SET kind='sftp' WHERE id=$1`, targetID)
+	type proxy struct {
+		cfg *agent.Config
+		id  int64
+	}
+	enroll := func(name string) proxy {
+		token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+		cfg, err := agent.Enroll(ctx, e.ts.URL, token, e.fp, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		agents, _ := e.store.ListAgents(ctx)
+		for _, a := range agents {
+			if a.UUID == cfg.AgentUUID {
+				return proxy{cfg, a.ID}
+			}
+		}
+		t.Fatal("enrolled agent not found")
+		return proxy{}
+	}
+	poll := func(p proxy, machine string, userMode bool) *api.Run {
+		t.Helper()
+		b, _ := json.Marshal(api.PollRequest{Hostname: fmt.Sprintf("proxy%d", p.id), OS: "Linux", Arch: "amd64", Version: "1.0.0", MachineUUID: machine, UserMode: userMode})
+		req, _ := http.NewRequest("POST", e.ts.URL+api.PathPoll, bytes.NewReader(b))
+		req.Header.Set("Authorization", "Bearer "+p.cfg.AgentUUID+":"+p.cfg.Secret)
+		resp, err := e.ts.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var pr api.PollResponse
+		json.NewDecoder(resp.Body).Decode(&pr)
+		return pr.Run
+	}
+	const uuidA, uuidB = "aaaaaaaa-1111-2222-3333-000000000001", "bbbbbbbb-1111-2222-3333-000000000002"
+	pa, pb := enroll("a"), enroll("b")
+	poll(pa, uuidA, false)
+	poll(pb, uuidB, false)
+	inv, _ := json.Marshal(pve.Inventory{Platform: "vmware", Node: "vc1", Version: "vCenter 8.0.3", Hosts: []string{"esx1", "esx2"}, Guests: []pve.Guest{
+		{VMID: 1, Name: "proxy-a", Node: "esx1", BIOSUUID: uuidA}, {VMID: 2, Name: "proxy-b", Node: "esx2", BIOSUUID: uuidB},
+		{VMID: 10, Name: "web", Node: "esx1"}, {VMID: 11, Name: "db", Node: "esx2"},
+	}})
+	hostID, err := e.store.CreateVMwareHost(ctx, server.VMwareHost{Name: "vc1", Address: "vc1.example", Username: "administrator@vsphere.local",
+		Password: "x", ProxyAgentID: &pa.id, RepoDir: "esxi-vc1_0001", Inventory: inv, Version: "8.0.3", APIWrites: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/vmware/%d/proxies", hostID), url.Values{"agent_id": {fmt.Sprint(pb.id)}}); !strings.Contains(loc, "msg=") {
+		t.Fatalf("further proxy: %s", loc)
+	}
+	_, loc, _ := admin.do("POST", "/jobs", url.Values{"name": {"vc vms"}, "agent_id": {fmt.Sprintf("vmware:%d", hostID)}, "target_id": {fmt.Sprint(targetID)},
+		"kind": {"vm"}, "vm_mode": {"all"}, "keep_last": {"3"}, "sched_kind": {"manual"}})
+	m := regexp.MustCompile(`^/jobs/(\d+)`).FindStringSubmatch(loc)
+	if m == nil {
+		t.Fatalf("create job: %s", loc)
+	}
+	var jobID int64
+	fmt.Sscan(m[1], &jobID)
+	// The first backup creates the repository on the connection's proxy.
+	init, _ := e.store.QueueBackup(ctx, jobID, "manual")
+	if r := poll(pa, uuidA, false); r == nil || r.ID != init {
+		t.Fatalf("first backup: %+v", r)
+	}
+	e.store.FinishRun(ctx, pa.id, init, api.RunResult{Status: api.StatusSuccess, SnapshotID: strings.Repeat("0", 64), Stats: json.RawMessage(`{}`)})
+
+	// The further proxy now runs without root.
+	poll(pb, uuidB, true)
+	first, err := e.store.QueueBackup(ctx, jobID, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n, onB int
+	e.pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE agent_id=$2) FROM runs WHERE job_id=$1 AND id>=$3`, jobID, pb.id, first).Scan(&n, &onB)
+	if n != 1 || onB != 0 {
+		t.Fatalf("start with a further proxy in user mode: %d runs, %d on it", n, onB)
+	}
+	if r := poll(pa, uuidA, false); r == nil || r.ID != first {
+		t.Errorf("the connection's proxy does not back up all VMs: %+v", r)
+	}
+
+	// Not offered, and refused.
+	_, _, body := admin.do("GET", "/agents", nil)
+	if strings.Contains(body, "on esx2") {
+		t.Error("an agent in user mode is offered as a further proxy")
+	}
+	if sel := regexp.MustCompile(`(?s)<select name="proxy_agent_id"[^>]*>.*?</select>`).FindAllString(body, -1); len(sel) == 0 {
+		t.Error("no proxy choice on the agents page")
+	} else {
+		for _, s := range sel {
+			if strings.Contains(s, fmt.Sprintf(`value="%d"`, pb.id)) {
+				t.Errorf("an agent in user mode is offered as the proxy: %s", s)
+			}
+		}
+	}
+	for _, c := range []struct {
+		path string
+		form url.Values
+	}{
+		{fmt.Sprintf("/vmware/%d/proxies", hostID), url.Values{"agent_id": {fmt.Sprint(pb.id)}}},
+		{fmt.Sprintf("/vmware/%d/proxy", hostID), url.Values{"proxy_agent_id": {fmt.Sprint(pb.id)}}},
+		{"/vmware", url.Values{"name": {"esx9"}, "address": {"esx9.example"}, "username": {"root"}, "password": {"x"}, "proxy_agent_id": {fmt.Sprint(pb.id)}}},
+	} {
+		if _, loc, _ := admin.do("POST", c.path, c.form); !strings.Contains(unflash(loc), "user mode") {
+			t.Errorf("%s with an agent in user mode: %s", c.path, unflash(loc))
+		}
+	}
+	if h, _ := e.store.GetVMwareHost(ctx, hostID); h.ProxyAgentID == nil || *h.ProxyAgentID != pa.id {
+		t.Errorf("the connection's proxy changed to the agent in user mode: %v", h.ProxyAgentID)
+	}
+}
