@@ -70,9 +70,12 @@ jobs:
   macos:
     # The macOS agent (universal: Apple silicon and Intel): built natively, since the menu bar
     # app needs cgo and AppKit. Only the agent-side packages are tested
-    # here: the console runs on Linux.
+    # here: the console runs on Linux. Runs on an Intel runner: Apple silicon
+    # runners were often not assigned (cancelled after 15 minutes in the
+    # queue), and this is a required check. macos-arm.yml tests the arm64 half
+    # natively.
     name: Build and test (macOS)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,8 +112,8 @@ jobs:
           pkgutil --expand "$pkg" "$RUNNER_TEMP/pkgexpanded"
           test -x "$RUNNER_TEMP/pkgexpanded/backupzit-agent-component.pkg/Scripts/postinstall"
           grep -q 'hostArchitectures="arm64,x86_64"' "$RUNNER_TEMP/pkgexpanded/Distribution"
-          # The programs are universal; the Intel half runs under Rosetta
-          # where the runner has it (Intel Macs are tested by users).
+          # The programs are universal; the x86_64 half runs natively here
+          # (Intel runner), the arm64 half in macos-arm.yml.
           agent="$RUNNER_TEMP/pkgwork/payload/Library/BackupZit/bin/backupzit-agent"
           lipo -archs "$agent" | grep -q x86_64
           lipo -archs "$agent" | grep -q arm64
