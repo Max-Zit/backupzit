@@ -253,14 +253,15 @@ type Notifier struct {
 	mu        sync.Mutex // one pass at a time
 	send      func(ctx context.Context, e EmailSettings, subject, body string) error
 	sendWith  func(ctx context.Context, e EmailSettings, subject, body string, atts []attachment) error
-	// sendRun sends a run alert with its X-BackupZit headers.
-	sendRun func(ctx context.Context, e EmailSettings, subject, body string, hdr []mailHeader) error
+	// sendRun sends a run alert with its X-BackupZit headers and, when its
+	// job asks for it, the report of the run (runAttachments).
+	sendRun func(ctx context.Context, e EmailSettings, subject, body string, atts []attachment, hdr []mailHeader) error
 }
 
 func NewNotifier(store *Store, log *slog.Logger, publicURL func() string) *Notifier {
 	return &Notifier{store: store, log: log, publicURL: publicURL, send: sendMail, sendWith: sendMailWith,
-		sendRun: func(ctx context.Context, e EmailSettings, subject, body string, hdr []mailHeader) error {
-			return sendMailFull(ctx, e, subject, body, nil, hdr)
+		sendRun: func(ctx context.Context, e EmailSettings, subject, body string, atts []attachment, hdr []mailHeader) error {
+			return sendMailFull(ctx, e, subject, body, atts, hdr)
 		}}
 }
 
@@ -341,7 +342,7 @@ func (n *Notifier) runAlerts(ctx context.Context, l *language, e EmailSettings, 
 				mailDone = false
 			} else {
 				subject, body := n.runMessage(l, run)
-				if err := n.sendRun(ctx, e, subject, body, runHeaders(run)); err != nil {
+				if err := n.sendRun(ctx, e, subject, body, n.runAttachments(ctx, l, run), runHeaders(run)); err != nil {
 					// Retried on the next pass; no more mail this pass, so a
 					// broken mail server is not hammered. Chat goes on.
 					n.log.Warn("send run notification", "run", p.ID, "err", err)

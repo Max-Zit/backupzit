@@ -2904,5 +2904,7 @@
   "Discord": "Discord",
   "ntfy": "ntfy",
   "Gotify": "Gotify",
-  "Telegram": "Telegram"
+  "Telegram": "Telegram",
+  "Attach the report of the run to its email": "Прикладывать отчёт о запуске к его письму",
+  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "письмо о каждом запуске резервного копирования или копии этого задания получает отчёт о запуске в PDF и CSV, для виртуальных машин также CSV со списком ВМ, как отчёт задания за этот запуск. Отправляется, только если о запуске приходит письмо (Настройки → Уведомления по почте); файл больше 5 МБ не прикладывается."
 }

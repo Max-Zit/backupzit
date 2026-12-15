@@ -2904,5 +2904,7 @@
   "Discord": "Discord",
   "ntfy": "ntfy",
   "Gotify": "Gotify",
-  "Telegram": "Telegram"
+  "Telegram": "Telegram",
+  "Attach the report of the run to its email": "Het rapport van de uitvoering aan de e-mail toevoegen",
+  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "de e-mail over elke back-up- of kopieeruitvoering van deze taak krijgt het rapport van de uitvoering als PDF en CSV, bij virtuele machines ook de CSV van de VM's, zoals een rapport van de taak voor die uitvoering. Alleen als de uitvoering per e-mail wordt gemeld (Instellingen → E-mailmeldingen); een bestand boven 5 MB wordt weggelaten."
 }

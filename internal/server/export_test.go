@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -245,4 +246,12 @@ func UseTelegramAPI(u string) func() {
 	old := telegramAPI
 	telegramAPI = u
 	return func() { telegramAPI = old }
+}
+
+// FailRunReportPDF makes the PDF of a run's report fail (#107 follow-up);
+// it returns a function that restores it.
+func FailRunReportPDF() func() {
+	old := runReportPDF
+	runReportPDF = func(*Report, *language, string) ([]byte, error) { return nil, errors.New("PDF broken for the test") }
+	return func() { runReportPDF = old }
 }

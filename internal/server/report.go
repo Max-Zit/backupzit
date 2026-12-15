@@ -121,6 +121,9 @@ type Report struct {
 	// VMs are the guests of the period's VM backups and VM copies, one line
 	// per guest and run (#107), oldest first.
 	VMs []VMLine
+	// RunID: the report of one run (runReport), from RunFrom to RunTo.
+	RunID          int64
+	RunFrom, RunTo time.Time
 }
 
 // VMLine is one guest of a VM backup or copy run.
@@ -183,7 +186,7 @@ func (s *Store) BuildReport(ctx context.Context, p Period, agentID, jobID int64)
 	if err != nil {
 		return nil, err
 	}
-	rep := &Report{Period: p, Generated: time.Now(), Runs: runs}
+	rep := reportOf(p, runs)
 	if agentID != 0 {
 		if a, err := s.GetAgent(ctx, agentID); err == nil {
 			rep.AgentName = a.Name()
@@ -194,6 +197,32 @@ func (s *Store) BuildReport(ctx context.Context, p Period, agentID, jobID int64)
 			rep.JobName = j.Name
 		}
 	}
+	return rep, nil
+}
+
+// runReport is the report of one finished run, attached to its email when
+// the job asks for it (#107): the same figures, PDF and CSVs as a report of
+// the job, built from the run itself.
+func runReport(r Run) *Report {
+	from := r.QueuedAt
+	if r.StartedAt != nil {
+		from = *r.StartedAt
+	}
+	to := from
+	if r.FinishedAt != nil {
+		to = *r.FinishedAt
+	}
+	from, to = from.Local(), to.Local()
+	rep := reportOf(Period{Key: "run", From: midnight(from), To: midnight(to).AddDate(0, 0, 1)}, []Run{r})
+	rep.RunID, rep.RunFrom, rep.RunTo = r.ID, from, to
+	rep.JobName, rep.AgentName = deref(r.JobName), r.Hostname
+	rep.Period.Label = rep.periodText()
+	return rep
+}
+
+// reportOf computes the report of runs (newest first) in a period.
+func reportOf(p Period, runs []Run) *Report {
+	rep := &Report{Period: p, Generated: time.Now(), Runs: runs}
 	days := map[string]*DayReport{}
 	for d := p.From; d.Before(p.To); d = d.AddDate(0, 0, 1) {
 		dr := &DayReport{Date: d}
@@ -319,7 +348,7 @@ func (s *Store) BuildReport(ctx context.Context, p Period, agentID, jobID int64)
 	if len(rep.Problems) > 200 {
 		rep.Problems = rep.Problems[:200]
 	}
-	return rep, nil
+	return rep
 }
 
 func deref(p *string) string {
@@ -346,6 +375,13 @@ func (rep *Report) ScopeIn(l *language) string {
 // periodText is the report period with numeric dates, the same in every
 // language (the console page shows Period.Label).
 func (rep *Report) periodText() string {
+	if rep.RunID != 0 {
+		end := rep.RunTo.Format("15:04")
+		if !midnight(rep.RunTo).Equal(midnight(rep.RunFrom)) {
+			end = rep.RunTo.Format("2006-01-02 15:04")
+		}
+		return rep.RunFrom.Format("2006-01-02 15:04") + " – " + end
+	}
 	last := rep.Period.To.AddDate(0, 0, -1)
 	if rep.Period.From.Equal(last) {
 		return rep.Period.From.Format("2006-01-02")
@@ -463,6 +499,9 @@ func (rep *Report) Subject(l *language) string {
 }
 
 func (rep *Report) FileName() string {
+	if rep.RunID != 0 {
+		return fmt.Sprintf("backupzit-run-%d.csv", rep.RunID)
+	}
 	return fmt.Sprintf("backupzit-report-%s-%s.csv", rep.Period.From.Format("20060102"), rep.Period.To.AddDate(0, 0, -1).Format("20060102"))
 }
 
