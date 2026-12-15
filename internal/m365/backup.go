@@ -485,6 +485,16 @@ func (b *backup) files(ctx context.Context, at string, items []item, ptree *repo
 			b.mu.Lock()
 			b.ignored++
 			b.mu.Unlock()
+			// An ignored item is not downloaded; one the previous backup
+			// holds keeps that version, so it does not drop out of the
+			// newer snapshots (0.77 T2).
+			if ptree != nil {
+				if p := ptree.Find(it.name); p != nil && p.Type == repo.NodeFile && b.allKnown(p.Content) {
+					n.Content, n.Size, n.ModTime = p.Content, p.Size, p.ModTime
+					nodes[i], ok[i] = n, true
+					b.count(func(s *repo.SnapshotStats) { s.Files++; s.FilesSkipped++; s.Bytes += n.Size })
+				}
+			}
 			continue
 		}
 		todo = append(todo, i)

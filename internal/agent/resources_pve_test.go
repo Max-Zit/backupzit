@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -106,5 +107,53 @@ func TestCollectPVEStorages(t *testing.T) {
 	start := time.Now()
 	if s := collectPVEStorages(); s != nil || time.Since(start) > 5*time.Second {
 		t.Errorf("hanging pvesm: %+v after %v", s, time.Since(start))
+	}
+}
+
+// 0.77 T2: while one pvesm still hangs (dead NFS storage), later rounds start
+// no further one and report the last list, so hung processes do not pile up.
+func TestCollectPVEStoragesOneAtATime(t *testing.T) {
+	waitPVEIdle(t) // a hanging call of an earlier test may still be returning
+	oldHost, oldF, oldT, oldUser := pveHost, pveStoragesFunc, pveStoragesTimeout, userMode
+	t.Cleanup(func() { pveHost, pveStoragesFunc, pveStoragesTimeout, userMode = oldHost, oldF, oldT, oldUser })
+	pveHost, userMode = func() bool { return true }, false
+	pveStoragesTimeout = 10 * time.Millisecond
+	var calls atomic.Int32
+	pveStoragesFunc = func(context.Context) ([]pve.StorageStatus, error) {
+		calls.Add(1)
+		return []pve.StorageStatus{{Name: "local", Type: "dir", Status: "active", Total: 10 << 30, Avail: 5 << 30}}, nil
+	}
+	if s := collectPVEStorages(); len(s) != 1 {
+		t.Fatalf("first round: %+v", s)
+	}
+	release := make(chan struct{})
+	pveStoragesFunc = func(context.Context) ([]pve.StorageStatus, error) {
+		calls.Add(1)
+		<-release
+		return nil, nil
+	}
+	if s := collectPVEStorages(); s != nil {
+		t.Errorf("hanging round: %+v", s)
+	}
+	for range 3 {
+		if s := collectPVEStorages(); len(s) != 1 || s[0].Name != "local" {
+			t.Errorf("round while pvesm hangs: %+v, want the last list", s)
+		}
+	}
+	if n := calls.Load(); n != 2 {
+		t.Errorf("%d pvesm calls, want 2 (no new one while one hangs)", n)
+	}
+	close(release)
+	waitPVEIdle(t)
+}
+
+func waitPVEIdle(t *testing.T) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for pveStoragesBusy.Load() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if pveStoragesBusy.Load() {
+		t.Fatal("pvesm call still busy after it returned")
 	}
 }

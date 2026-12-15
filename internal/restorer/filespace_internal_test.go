@@ -120,3 +120,17 @@ func TestFileSpaceVisitBound(t *testing.T) {
 		t.Error("note without a partial walk")
 	}
 }
+
+// 0.77 T2: a file selected together with a folder above it is walked twice
+// but written once, so it counts once.
+func TestFileSpaceSameFileOnce(t *testing.T) {
+	fakeVolumes(t, 2*gibi, 10*gibi, false)
+	target := filepath.Join(t.TempDir(), "restore")
+	f := NewFileSpace()
+	for range 3 {
+		f.Add(filepath.Join(target, "etc", "big"), 1500<<20)
+	}
+	if err := f.Check(); err != nil {
+		t.Fatalf("one 1.5 GiB file counted more than once: %v", err)
+	}
+}

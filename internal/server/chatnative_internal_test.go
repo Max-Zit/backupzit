@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/max-zit/backupzit/internal/api"
 )
@@ -331,5 +332,20 @@ func TestDiscordEscape(t *testing.T) {
 	}
 	if n := len([]rune(e["description"].(string))); n > 4096 {
 		t.Errorf("description %d runes", n)
+	}
+}
+
+// 0.77 T2: the ntfy message stays under ntfy's 4096 bytes also for text
+// in Cyrillic or CJK (2-3 bytes a character), cut between characters.
+func TestNtfyMessageBytes(t *testing.T) {
+	for _, ch := range []string{"a", "ж", "備"} {
+		long := strings.Repeat(ch, 5000)
+		msg := ntfyPayload("alerts", chatNote{Severity: api.StatusFailed, Title: "t", Text: long, NoteLabel: "Note:", Note: long})["message"].(string)
+		if len(msg) > ntfyMaxMessage || !utf8.ValidString(msg) || !strings.HasSuffix(msg, "…") {
+			t.Errorf("%q: %d bytes, valid %v", ch, len(msg), utf8.ValidString(msg))
+		}
+	}
+	if got := clipBytes("short", 10); got != "short" {
+		t.Errorf("short text changed: %q", got)
 	}
 }

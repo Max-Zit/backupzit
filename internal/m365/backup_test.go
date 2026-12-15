@@ -617,3 +617,34 @@ func TestBackupIgnore(t *testing.T) {
 	}
 	readFile(t, r, res2.Snapshot, "ana@contoso.test/Mail/Inbox/2026-09-30 0715 Hello ["+idHash("m1")+"].eml")
 }
+
+// 0.77 T2: an ignored item that changed is not downloaded, but the version
+// the previous backup holds stays in the new snapshot instead of dropping
+// out of it.
+func TestBackupIgnoreKeepsPrevious(t *testing.T) {
+	srv := newFakeGraph(t)
+	g := fakes[srv.URL]
+	ctx := context.Background()
+	r := newRepo(t)
+	c := NewClient(Credentials{Tenant: "contoso.test", Client: "app", Secret: "s3cret"})
+	res, err := Backup(ctx, r, c, Options{Mail: true, OneDrive: true, Hostname: "proxy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "Ana@contoso.test/Mail/Inbox/Projects_ 2026/2026-09-30 0715 Plan [" + idHash("m3") + "].eml"
+	g.mu.Lock()
+	g.modified["m3"] = g.modified["m3"].Add(time.Hour)
+	g.mime["m3"] = "Subject: Plan\r\n\r\nchanged plan\r\n"
+	g.mu.Unlock()
+	g.downloads.Store(0)
+	res2, err := Backup(ctx, r, c, Options{Mail: true, OneDrive: true, Hostname: "proxy", Parent: res.Snapshot, Ignore: []string{strings.ToLower(path)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res2.Ignored != 1 || g.downloads.Load() != 0 {
+		t.Fatalf("ignored %d, downloads %d", res2.Ignored, g.downloads.Load())
+	}
+	if got, _ := readFile(t, r, res2.Snapshot, "a"+path[1:]); !strings.Contains(got, "project plan") {
+		t.Fatalf("previous version not kept: %q", got)
+	}
+}

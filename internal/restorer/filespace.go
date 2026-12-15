@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/max-zit/backupzit/internal/backend"
@@ -18,6 +20,9 @@ import (
 type FileSpace struct {
 	sc   spaceCheck
 	dirs map[string]fileSpaceDir
+	// files are the destinations counted so far: a path selected together
+	// with a folder above it is walked twice but written once (0.77 T2).
+	files map[string]bool
 	// MaxEntries and Deadline bound the walk: a selection with more
 	// entries, or one whose listing takes longer, is checked with what was
 	// counted until then (Partial).
@@ -47,6 +52,7 @@ func NewFileSpace() *FileSpace {
 	return &FileSpace{
 		sc:         spaceCheck{vols: map[string]*spaceVol{}},
 		dirs:       map[string]fileSpaceDir{},
+		files:      map[string]bool{},
 		MaxEntries: fileSpaceMaxEntries,
 		Deadline:   time.Now().Add(fileSpaceMaxTime),
 	}
@@ -79,6 +85,14 @@ func (f *FileSpace) Entries() int { return min(f.entries, f.MaxEntries) }
 // file already at dst counts only with what it grows, as in place for file
 // backups.
 func (f *FileSpace) Add(dst string, size uint64) {
+	key := dst
+	if runtime.GOOS == "windows" {
+		key = strings.ToLower(key)
+	}
+	if f.files[key] {
+		return
+	}
+	f.files[key] = true
 	d := f.dir(filepath.Dir(dst))
 	if d.vol == nil {
 		return

@@ -136,6 +136,24 @@ func clipRunes(s string, n int) string {
 	return string(r[:n-1]) + "…"
 }
 
+// ntfyMaxMessage bounds the ntfy message in bytes: ntfy takes 4096 bytes by
+// default and makes a longer one an attachment, which a server without
+// attachment storage refuses (413), so the alert would be lost (0.77 T2).
+const ntfyMaxMessage = 3500
+
+// clipBytes shortens s to at most n bytes, cut between characters.
+func clipBytes(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	const ell = "…"
+	cut := n - len(ell)
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + ell
+}
+
 // Discord embed colours.
 var discordColors = map[string]int{api.StatusSuccess: 0x2EA043, api.StatusWarning: 0xD29922, api.StatusFailed: 0xD1242F}
 
@@ -193,7 +211,7 @@ func ntfyPayload(topic string, m chatNote) map[string]any {
 	if m.Unusual {
 		prio, tag = 5, "rotating_light"
 	}
-	p := map[string]any{"topic": topic, "title": clipRunes(m.Title, 250), "message": m.plainText(), "priority": prio, "tags": []string{tag}}
+	p := map[string]any{"topic": topic, "title": clipRunes(m.Title, 250), "message": clipBytes(m.plainText(), ntfyMaxMessage), "priority": prio, "tags": []string{tag}}
 	if m.Link != "" {
 		p["click"] = m.Link
 	}

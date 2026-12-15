@@ -99,27 +99,37 @@ var pveHost = func() bool {
 // their size and free space (#163): LVM-thin, ZFS pools, Ceph and the like
 // have no mount point, so the disks alone do not show where guests go.
 // Nil on other machines, in user mode (pvesm needs root), on an error, and
-// when pvesm does not answer in time.
+// when pvesm does not answer in time. Only one pvesm runs at a time: while
+// one still hangs (a dead NFS/CIFS storage can keep it in uninterruptible
+// I/O past its kill), later calls start no new one and report the last
+// list instead, so hung processes cannot pile up every few minutes.
 func collectPVEStorages() []api.StorageSpace {
 	if userMode {
 		return nil
 	}
-	// The goroutine may outlive a timeout: it uses copies, not the variables.
+	if !pveStoragesBusy.CompareAndSwap(false, true) {
+		return pveStoragesLast.Load().([]api.StorageSpace)
+	}
+	// The goroutine may outlive a timeout: it uses copies, not the variables,
+	// and clears the busy flag only when pvesm has really returned.
 	isHost, list, limit := pveHost, pveStoragesFunc, pveStoragesTimeout
 	done := make(chan []api.StorageSpace, 1)
 	go func() {
+		defer pveStoragesBusy.Store(false)
 		if !isHost() {
+			pveStoragesLast.Store([]api.StorageSpace(nil))
 			done <- nil
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		defer cancel()
 		sts, err := list(ctx)
-		if err != nil {
-			done <- nil
-			return
+		var s []api.StorageSpace
+		if err == nil {
+			s = storageSpaces(sts)
 		}
-		done <- storageSpaces(sts)
+		pveStoragesLast.Store(s)
+		done <- s
 	}()
 	// pvesm is killed at the timeout, but a child of it that keeps the
 	// output open would still hold the call up.
@@ -132,6 +142,15 @@ func collectPVEStorages() []api.StorageSpace {
 		return nil
 	}
 }
+
+// pveStoragesBusy is set while a pvesm call runs; pveStoragesLast holds the
+// list of the last one that returned.
+var (
+	pveStoragesBusy atomic.Bool
+	pveStoragesLast atomic.Value
+)
+
+func init() { pveStoragesLast.Store([]api.StorageSpace(nil)) }
 
 // storageSpaces keeps the active storages that have a size, at most
 // api.MaxAgentStorages.
