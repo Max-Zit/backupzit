@@ -56,7 +56,7 @@ func TestCleanResourcesStorages(t *testing.T) {
 		api.StorageSpace{Name: "", Type: "dir", Total: 100, Free: 10},                 // no name
 		api.StorageSpace{Name: "1st", Type: "dir", Total: 100, Free: 10},              // starts with a digit
 		api.StorageSpace{Name: "a b", Type: "dir", Total: 100, Free: 10},              // space
-		api.StorageSpace{Name: "x‮", Type: "dir", Total: 100, Free: 10},               // bidi control
+		api.StorageSpace{Name: "x\u202e", Type: "dir", Total: 100, Free: 10},          // bidi control
 		api.StorageSpace{Name: strings.Repeat("a", 65), Type: "dir", Total: 100},      // long
 		api.StorageSpace{Name: "t", Type: "<i>", Total: 100, Free: 10},                // bad type
 		api.StorageSpace{Name: "t2", Type: strings.Repeat("d", 33), Total: 100},       // long type
