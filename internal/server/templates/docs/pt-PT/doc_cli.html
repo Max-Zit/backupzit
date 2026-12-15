@@ -112,7 +112,7 @@
 <table>
   <tr><th>Comando</th><th>O que faz</th></tr>
   <tr><td><code>sql list [--instance I]</code></td><td>Lista as bases de dados de uma instância com o modelo de recuperação e o tamanho.</td></tr>
-  <tr><td><code>sql backup [--instance I] [--db a,b] [--system] [--log] [--copy-only]</code></td><td>Cópias de segurança completas (predefinição: todos os bancos de utilizador) ou, com <code>--log</code>, cópias de segurança de log de transações para o repositório.</td></tr>
+  <tr><td><code>sql backup [--instance I] [--db a,b] [--system] [--log] [--copy-only]</code></td><td>Cópias de segurança completas (predefinição: todas as bases de dados de utilizador) ou, com <code>--log</code>, cópias de segurança de log de transações para o repositório.</td></tr>
   <tr><td><code>sql show</code></td><td>Lista as cópias de segurança do SQL Server no repositório com os seus intervalos de LSN.</td></tr>
   <tr><td><code>sql restore --db NAME [--as NEW] [--replace] [--at TIME] SNAPSHOT|latest</code></td><td>Restaura uma base de dados a partir de uma cópia de segurança completa e das cópias de segurança de log posteriores, opcionalmente para um momento. Veja <a href="/docs/sql">SQL Server</a>.</td></tr>
 </table>
