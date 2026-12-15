@@ -232,6 +232,13 @@ func cmdPVEFiles(ctx context.Context, cmd string, args []string) error {
 		return err
 	}
 	if cmd == "extract" {
+		note, err := vmfs.CheckSpace(ctx, fsys, fs.Args()[1:], *target)
+		if note != "" {
+			fmt.Println(note)
+		}
+		if err != nil {
+			return err
+		}
 		st, err := vmfs.Extract(ctx, fsys, fs.Args()[1:], *target)
 		if err != nil {
 			return err
