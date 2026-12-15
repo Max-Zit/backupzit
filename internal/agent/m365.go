@@ -42,6 +42,7 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 		Sites:        src.Sites,
 		ExcludeUsers: src.ExcludeUsers,
 		ExcludeSites: src.ExcludeSites,
+		Ignore:       src.Ignore,
 		Parent:       parent,
 		Hostname:     "m365-" + src.Tenant,
 		Version:      a.version,
@@ -67,6 +68,13 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 	}
 	if n, wait := c.Throttled(); n > 0 {
 		out.Message += fmt.Sprintf(". Microsoft 365 asked %d times to slow down (waited %s)", n, wait.Round(time.Second))
+	}
+	if res.Ignored > 0 {
+		// Said once, not per item: nothing is left out silently (#182).
+		out.Message += fmt.Sprintf(". %s skipped as ignored (see the job's ignored items)", count(res.Ignored, "item", "items"))
+	}
+	if len(res.ItemErrors) > 0 || res.Ignored > 0 {
+		out.Details, _ = json.Marshal(api.M365Details{ItemErrors: res.ItemErrors, Ignored: res.Ignored})
 	}
 	if len(sn.Stats.Errors) > 0 {
 		out.Status = api.StatusWarning

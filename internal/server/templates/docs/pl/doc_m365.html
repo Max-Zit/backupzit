@@ -44,6 +44,10 @@
 </ul>
 <p>Bezpośrednie przywracanie do skrzynki lub OneDrive jest planowane; będzie zapisywać tylko do nowego folderu i nigdy niczego nie nadpisze ani nie usunie.</p>
 
+<h2 id="ignore">Elementy, które zawodzą przy każdym uruchomieniu</h2>
+<p>Czasem pojedynczej wiadomości lub pliku nie da się odczytać przy żadnym uruchomieniu — uszkodzona wiadomość, plik, którego Microsoft nie wydaje. Uruchomienie kończy się wtedy za każdym razem ostrzeżeniem, które go wymienia. Po sprawdzeniu elementu kliknij <b>Ignoruj w kolejnych uruchomieniach</b> obok jego wiersza w błędach uruchomienia (użytkownicy, którzy mogą zmieniać zadania). Kolejne uruchomienia zadania pomijają element: nie pobierają go i nie ostrzegają o nim, a komunikat uruchomienia raz podaje, ile elementów pominięto jako ignorowane, więc nic nie znika po cichu. Przy włączonym zatwierdzaniu na cztery oczy najpierw zatwierdza to drugi użytkownik.</p>
+<p>Strona edycji zadania wyświetla ignorowane elementy wraz z tym, kto i kiedy je dodał; gdy któryś <b>Usuniesz</b>, kolejne uruchomienia znowu go kopiują (lub znowu ostrzegają, jeśli nadal zawodzi). Wpis zostaje, gdy element zostanie usunięty w Microsoft 365 — nie szkodzi. Zadanie ignoruje najwyżej 1000 elementów. Ignorować można tylko pojedyncze wiadomości, pliki, wydarzenia i kontakty, nie całe foldery ani konta — te wyklucz w ustawieniach zadania. Wymaga to agenta 0.77.0 lub nowszego; starsze agenty nadal ostrzegają.</p>
+
 <h2 id="troubleshooting">Rozwiązywanie problemów</h2>
 <ul>
   <li><b>AADSTS7000215 / invalid client secret</b>: skopiowano nie <i>Value</i> klucza tajnego (lecz jego ID) albo klucz wygasł — utwórz nowy i wpisz go w zadaniu.</li>

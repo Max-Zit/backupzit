@@ -34,5 +34,15 @@
     <div class="actions"><button>{{T "Save changes"}}</button> <a class="btn secondary-link" href="/jobs/{{.ID}}">{{T "Cancel"}}</a></div>
   </form>
 </div>
+{{if eq .Kind "m365"}}{{$job := .ID}}
+<div class="panel" id="m365-ignored">
+  <h2>{{T "Ignored items"}} ({{len $.Data.M365Ignored}})</h2>
+  <p class="muted small">{{T "Single messages or files that failed on every run and were ignored from a run's warnings: runs skip them and say how many they skipped. Removed, the item is backed up (or reported) again."}} <a href="/docs/m365#ignore">{{T "More"}}</a></p>
+  {{with $.Data.M365Ignored}}<div class="table-wrap"><table>
+    <tr><th>{{T "Item"}}</th><th>{{T "Added"}}</th><th></th></tr>
+    {{range .}}<tr><td class="mono">{{.Label}}</td><td>{{ts .AddedAt}}{{with .AddedBy}} · {{.}}{{end}}</td><td><form method="post" action="/jobs/{{$job}}/m365-ignore-remove" class="inline"><input type="hidden" name="item" value="{{.Key}}"><button class="link small">{{T "Remove"}}</button></form></td></tr>{{end}}
+  </table></div>{{else}}<p class="muted">{{T "No items are ignored."}}</p>{{end}}
+</div>
+{{end}}
 {{end}}
 {{end}}

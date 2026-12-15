@@ -23,6 +23,10 @@ import (
 	"github.com/max-zit/backupzit/internal/testutil"
 )
 
+// fakeBrokenMessage is the ID of a message of fakeTenant that cannot be
+// downloaded ("": none).
+var fakeBrokenMessage string
+
 // fakeTenant is a Microsoft 365 tenant with one mailbox (ana) holding two
 // messages and a OneDrive with one file. roles are the granted permissions.
 func fakeTenant(t *testing.T, roles ...string) *atomic.Int64 {
@@ -77,6 +81,11 @@ func fakeTenant(t *testing.T, roles ...string) *atomic.Int64 {
 				{"id": "a2", "subject": "Invoice 7/2026", "receivedDateTime": day.Add(time.Hour), "lastModifiedDateTime": day},
 			}})
 		case strings.HasPrefix(p, "/users/u1/messages/"):
+			if b := fakeBrokenMessage; b != "" && strings.HasPrefix(p, "/users/u1/messages/"+b+"/") {
+				w.WriteHeader(404)
+				j(w, map[string]any{"error": map[string]string{"code": "ErrorItemNotFound", "message": "the item is damaged"}})
+				return
+			}
 			downloads.Add(1)
 			id := strings.TrimSuffix(strings.TrimPrefix(p, "/users/u1/messages/"), "/$value")
 			fmt.Fprintf(w, "Subject: message %s\r\n\r\nbody of %s\r\n", id, id)

@@ -566,6 +566,8 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /runs/{id}/recover-dismiss", s.ui(PermJobs, s.handleRecover(true)))
 	mux.HandleFunc("POST /runs/{id}/forget-missing", s.ui(PermJobs, s.handleForgetMissing))
 	mux.HandleFunc("POST /runs/{id}/missing-ack", s.ui(PermJobs, s.handleMissingAck))
+	mux.HandleFunc("POST /runs/{id}/m365-ignore", s.ui(PermJobs, s.handleM365Ignore))
+	mux.HandleFunc("POST /jobs/{id}/m365-ignore-remove", s.ui(PermJobs, s.handleM365IgnoreRemove))
 	mux.HandleFunc("POST /jobs/{id}/release-hold", s.ui(PermJobs, s.handleJobReleaseHold))
 	mux.HandleFunc("POST /jobs/{id}/enable", s.ui(PermJobs, s.handleJobEnable(true)))
 	mux.HandleFunc("POST /jobs/{id}/disable", s.ui(PermJobs, s.handleJobEnable(false)))
@@ -1572,6 +1574,9 @@ func (s *Server) handleJobEditPage(w http.ResponseWriter, r *http.Request, user 
 		return
 	}
 	data := map[string]any{"Job": j, "Form": s.jobForm(r, j, true, nil), "Guests": s.jobGuests(r.Context(), j)}
+	if j.Kind == JobM365 {
+		data["M365Ignored"], _ = s.store.M365Ignored(r.Context(), j.ID) // #182
+	}
 	if j.Kind == JobImage && j.ImageDisk != nil && *j.ImageDisk == imaging.AllDisks {
 		a, _ := s.store.GetAgent(r.Context(), j.AgentID)
 		data["ExcludeChoices"] = imageExcludeChoices(a, j.Options.ImageExclude) // #83
@@ -1726,7 +1731,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) 
 		"CopyOfFiles": s.store.copyOfFiles(r.Context(), run), "CopyOfSystem": s.store.copyOfSystem(r.Context(), run), "Image": imageDetails(run),
 		"VMRestore": vmRestoreOptions(run), "CrossSource": s.store.crossSource(r.Context(), run), "SystemRestore": systemRestoreOptions(run),
 		"Instant": runInstant(run), "InstantStorage": s.instantStorage(r.Context(), run), "BootTests": bootTests(run),
-		"Recover": s.recoverOffer(r.Context(), run), "RecoverRun": s.recoverRunData(r.Context(), run)} {
+		"Recover": s.recoverOffer(r.Context(), run), "RecoverRun": s.recoverRunData(r.Context(), run), "M365Errors": s.m365ErrorLines(r.Context(), run)} {
 		data[k] = v
 	}
 	// A VM backup that a boot test showed booting (0.61): marked "verified".

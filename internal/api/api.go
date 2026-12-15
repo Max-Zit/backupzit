@@ -614,6 +614,17 @@ type M365Source struct {
 	// is backed up.
 	ExcludeUsers []string `json:"exclude_users,omitempty"`
 	ExcludeSites []string `json:"exclude_sites,omitempty"`
+	// Ignore are paths of single items the job skips because they fail on
+	// every run (#182; agents 0.77 and newer).
+	Ignore []string `json:"ignore,omitempty"`
+}
+
+// M365Details are the details of a Microsoft 365 backup run: the paths of
+// the single items that could not be read (each error line starts with
+// one) and how many items were skipped as ignored.
+type M365Details struct {
+	ItemErrors []string `json:"m365_item_errors,omitempty"`
+	Ignored    int      `json:"m365_ignored,omitempty"`
 }
 
 // RunResult is reported by the agent when a run finishes.

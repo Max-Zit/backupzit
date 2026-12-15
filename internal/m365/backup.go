@@ -61,6 +61,12 @@ type Options struct {
 	// is backed up (addresses; matched without case).
 	ExcludeUsers []string
 	ExcludeSites []string
+	// Ignore are paths of single items (as in Result.ItemErrors, compared
+	// without case) that the job's admin chose to skip because they fail
+	// on every run (#182): an ignored item that would have to be
+	// downloaded is left out without an error; one unchanged since the
+	// previous backup is kept from it as usual.
+	Ignore []string
 	// Parent is the previous backup of the same job (nil: full backup).
 	Parent   *repo.Snapshot
 	Hostname string
@@ -83,7 +89,20 @@ type Result struct {
 	Skipped  []string
 	// Sites are the SharePoint sites backed up.
 	Sites []string
+	// ItemErrors are the paths of the single messages, files, events and
+	// contacts that could not be read, as their lines in the snapshot's
+	// errors start ("<path>: <error>"); at most MaxItemErrors.
+	ItemErrors []string
+	// Ignored counts the items left out because of Options.Ignore.
+	Ignored int
 }
+
+// MaxItemErrors bounds Result.ItemErrors; longer paths than MaxItemPath
+// bytes are not listed (the console does not take them).
+const (
+	MaxItemErrors = 1000
+	MaxItemPath   = 2048
+)
 
 type backup struct {
 	r    *repo.Repository
@@ -98,6 +117,10 @@ type backup struct {
 	mu    sync.Mutex
 	stats repo.SnapshotStats
 	start time.Time
+
+	ignore   map[string]bool // Options.Ignore, lower case
+	ignored  int
+	itemErrs []string
 }
 
 // Backup reads the accounts from Microsoft 365 and saves a snapshot.
@@ -109,6 +132,12 @@ func Backup(ctx context.Context, r *repo.Repository, c *Client, opts Options) (*
 		opts.Workers = 4
 	}
 	b := &backup{r: r, c: c, opts: opts, start: time.Now()}
+	if len(opts.Ignore) > 0 {
+		b.ignore = make(map[string]bool, len(opts.Ignore))
+		for _, p := range opts.Ignore {
+			b.ignore[strings.ToLower(p)] = true
+		}
+	}
 	before := r.Stats()
 	res := &Result{}
 
@@ -222,6 +251,7 @@ func Backup(ctx context.Context, r *repo.Repository, c *Client, opts Options) (*
 		return nil, fmt.Errorf("save snapshot: %w", err)
 	}
 	res.Snapshot = sn
+	res.ItemErrors, res.Ignored = b.itemErrs, b.ignored
 	return res, nil
 }
 
@@ -451,6 +481,12 @@ func (b *backup) files(ctx context.Context, at string, items []item, ptree *repo
 			}
 		}
 		nodes[i] = n
+		if b.ignore[strings.ToLower(at+"/"+it.name)] {
+			b.mu.Lock()
+			b.ignored++
+			b.mu.Unlock()
+			continue
+		}
 		todo = append(todo, i)
 	}
 	if len(todo) > 0 {
@@ -492,7 +528,7 @@ func (b *backup) files(ctx context.Context, at string, items []item, ptree *repo
 							})
 							continue
 						}
-						b.addError(at+"/"+it.name, err)
+						b.addItemError(at+"/"+it.name, err)
 						continue
 					}
 					nodes[i].Content, nodes[i].Size = content, size
@@ -597,6 +633,17 @@ func (b *backup) addError(at string, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.stats.Errors = append(b.stats.Errors, fmt.Sprintf("%s: %v", at, err))
+}
+
+// addItemError records the error of a single item and its path, which
+// the console offers to ignore on later runs.
+func (b *backup) addItemError(path string, err error) {
+	b.addError(path, err)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.itemErrs) < MaxItemErrors && len(path) <= MaxItemPath {
+		b.itemErrs = append(b.itemErrs, path)
+	}
 }
 
 // dirNode saves a folder's tree.

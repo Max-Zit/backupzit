@@ -60,6 +60,7 @@ var approvalActions = map[string]approvalAction{
 	"storage.free_versions": {"Free hidden versions", PermStorage},
 	"storage.repo_delete":   {"Delete a repository without restore points", PermStorage},
 	"missing.forget":        {"Remove backups missing from immutable storage from the console", PermJobs},
+	"job.m365_ignore":       {"Ignore a Microsoft 365 item on later runs", PermJobs},
 }
 
 // Approval is a change waiting for (or decided by) a second user.
@@ -326,6 +327,8 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 		return s.executeFreeHidden(ctx, a)
 	case "storage.repo_delete":
 		return s.executeEmptyRepoDelete(ctx, a)
+	case "job.m365_ignore":
+		return s.executeM365Ignore(ctx, a)
 	case "missing.forget":
 		return s.executeForgetMissing(ctx, a)
 	case "user.delete":
