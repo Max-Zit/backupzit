@@ -22,7 +22,10 @@ permissions:
 jobs:
   pkg:
     name: Build the macOS package
-    runs-on: macos-latest
+    # Intel runner: macos-latest (Apple silicon) jobs were often cancelled
+    # after 15 minutes without a runner (2026-12-15). build-pkg.sh builds
+    # both architectures with clang -arch and checks the universal result.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
