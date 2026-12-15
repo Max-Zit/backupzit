@@ -19,8 +19,8 @@
       <td class="strong">{{T .Title}}{{if eq .Action "job.retention"}}<br><span class="muted small">{{retention .Policy}}</span>{{end}}{{if eq .Action "job.update"}}{{with .JobChange}}<ul class="small muted">{{range .Reasons}}<li>{{if .Value}}{{T .Format .Value}}{{else}}{{T .Format}}{{end}}</li>{{end}}{{if .ShorterRetention}}<li>{{T "Shorter retention:"}} {{retention .After.Retention}}</li>{{end}}</ul>{{end}}{{end}}{{if eq .Action "group.update"}}{{with .GroupUpdate.Reasons}}<ul class="small muted">{{range .}}<li>{{if .Value}}{{T .Format .Value}}{{else}}{{T .Format}}{{end}}</li>{{end}}</ul>{{end}}{{end}}</td>
       <td>{{.ObjectName}}</td>
       <td>{{.RequestedBy}}</td>
-      <td>{{ts .RequestedAt}} <span class="muted small">({{ago .RequestedAt}})</span></td>
-      <td>{{ts .Expires}}</td>
+      <td>{{when .RequestedAt}}</td>
+      <td>{{when .Expires}}</td>
       <td class="nowrap">
         {{if eq .RequestedBy $.User}}
         <form method="post" action="/approvals/{{.ID}}/cancel" class="inline"><button class="link">{{T "Cancel request"}}</button></form>
@@ -51,7 +51,7 @@
       <td>{{.RequestedBy}}</td>
       <td><span class="badge {{if eq .Status "approved"}}success{{else if eq .Status "failed"}}failed{{end}}"><i></i>{{T .Status}}</span>{{with .Note}}<br><span class="muted small">{{.}}</span>{{end}}</td>
       <td>{{with .DecidedBy}}{{.}}{{else}}—{{end}}</td>
-      <td>{{with .DecidedAt}}{{ts .}}{{end}}</td>
+      <td>{{with .DecidedAt}}{{when .}}{{end}}</td>
     </tr>
     {{end}}
     </tbody>

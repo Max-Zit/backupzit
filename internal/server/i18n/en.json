@@ -34,5 +34,6 @@
   "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.": "This agent runs without root (user mode): it runs files, Microsoft 365 and copy jobs only.",
   "Update by hand to %v": "Update by hand to %v",
   "runs without root: files, Microsoft 365 and copy jobs only; updated by hand": "runs without root: files, Microsoft 365 and copy jobs only; updated by hand",
-  "this kind of job needs root, and the agent runs without it (user mode)": "this kind of job needs root, and the agent runs without it (user mode)"
+  "this kind of job needs root, and the agent runs without it (user mode)": "this kind of job needs root, and the agent runs without it (user mode)",
+  "in %d days": "in %d day|in %d days"
 }

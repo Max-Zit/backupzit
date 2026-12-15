@@ -71,11 +71,17 @@ document.addEventListener("DOMContentLoaded", function () {
   if (!el) return;
   var delta = Number(el.getAttribute("data-ms")) - Date.now();
   var off = Number(el.getAttribute("data-off")) * 1000;
+  // data-fmt: the date format of the console language (datetime.go).
+  var fmt = el.getAttribute("data-fmt") || "YYYY-MM-DD hh:mm:ss";
   var pad = function (n) { return (n < 10 ? "0" : "") + n; };
   var tick = function () {
     var d = new Date(Date.now() + delta + off); // read in UTC = server zone
-    el.textContent = d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate()) + " " +
-      pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + ":" + pad(d.getUTCSeconds());
+    var v = {
+      YYYY: d.getUTCFullYear(), MM: pad(d.getUTCMonth() + 1), DD: pad(d.getUTCDate()),
+      M: d.getUTCMonth() + 1, D: d.getUTCDate(),
+      hh: pad(d.getUTCHours()), mm: pad(d.getUTCMinutes()), ss: pad(d.getUTCSeconds())
+    };
+    el.textContent = fmt.replace(/YYYY|MM|DD|hh|mm|ss|M|D/g, function (t) { return v[t]; });
   };
   setInterval(tick, 1000);
 });

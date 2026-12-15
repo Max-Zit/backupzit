@@ -65,7 +65,7 @@ func (s *Server) recoveryPageWith(w http.ResponseWriter, r *http.Request, user s
 	s.render(w, r, "recovery", pageData{Title: "Recovery", Nav: "recovery", User: user, Error: errMsg, Data: map[string]any{
 		"ISOs": isos, "Token": token, "Expires": exp, "ServerURL": s.publicURL(r),
 		"Fingerprint": s.CertFingerprint, "Agents": rec, "OnlineISO": online,
-		"Repos": repos, "AccessPackages": records, "StaleAccess": staleAccessPackages(records, targets),
+		"Repos": repos, "AccessPackages": records, "StaleAccess": staleAccessPackages(requestLanguage(r), records, targets),
 		"MinPassphrase": recovery.MinPassphraseLength, "MinPassphraseTwoKinds": recovery.MinPassphraseLengthTwoKinds,
 		"MinPassphraseOneKind": recovery.MinPassphraseLengthOneKind, "SuggestedPassphrase": suggested,
 	}})
