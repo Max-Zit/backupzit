@@ -40,13 +40,18 @@
 <p>週次または月次のサマリーには<a href="/docs/monitoring">スケジュール レポート</a>を使います。同じメール設定で送信され、独自の受信者を持ちます。件名は <code>[BackupZit]</code> で始まるため、メールのルールで振り分けられます。SMTP パスワードは暗号化して保存されます。メール、チャット メッセージ、レポートのリンクは、ブラウザーでコンソールを開いたアドレス（または <code>--public-url</code> で設定したアドレス）を指します。</p>
 <p>信頼された証明書の HTTPS Web ポートがオンのとき(設定 → 証明書)、メール、チャットメッセージ、レポートのリンクはそのアドレスを使います。ポート 8443 がエージェント専用の場合も同じです。 それ以外の場合は <code>--public-url</code> を使い、それもなければ、設定を変更できるユーザーが最後にコンソールを開いたアドレスを使います。</p>
 
-<h2>Slack、Microsoft Teams、Webhook</h2>
+<h2>Slack、Microsoft Teams、Discord、ntfy、Gotify、Telegram、Webhook</h2>
 <p><a href="/settings/chat">設定 → チャットと Webhook</a> でチャネルをいくつでも追加できます。各チャネルで失敗、警告、成功を受け取るかを選びます。通常と異なるバックアップ（ランサムウェアの可能性）は失敗として扱われます。<b>テスト送信</b> でチャネルをすぐに確認できます。</p>
 <ul>
   <li><b>Slack</b>: チャネル用の <i>incoming webhook</i> を作成し（Slack アプリの設定 → Incoming Webhooks）、その URL（<code>https://hooks.slack.com/services/…</code>）を貼り付けます。</li>
   <li><b>Microsoft Teams</b>: チャネルにワークフロー <i>Post to a channel when a webhook request is received</i> を追加し、その URL を貼り付けます。メッセージは、コンソールで実行を開くボタン付きのカードとして届きます。 名前とメッセージはプレーン テキストとして表示されるため（0.62 以降）、Markdown のリンクを含むジョブ名がチャネルでリンクになることはありません。</li>
+  <li><b>Discord</b>: チャンネルの編集の 連携サービス → ウェブフック で Webhook を作成し、その URL（<code>https://discord.com/api/webhooks/…</code>）を貼り付けます。メッセージは結果に応じた色（緑、琥珀、赤）の埋め込みとして、実行へのリンク付きで届きます。名前とメッセージはテキストとして表示されます。Markdown はエスケープされ、メンション（<code>@everyone</code>、<code>@here</code>、ユーザー、ロール）で誰かに通知されることはありません。</li>
+  <li><b>ntfy</b>: サーバー（<code>https://ntfy.sh</code> の場合は空。自前のサーバーは LAN 内で http:// も使えます）、トピック、保護されたトピックの場合はアクセス トークン（<code>tk_…</code>）。失敗は高優先度とタグ <code>x</code>、警告は既定の優先度と <code>warning</code>、成功は低優先度と <code>white_check_mark</code>、異常なバックアップは最高優先度で送信されます。通知を開くと実行が表示されます。</li>
+  <li><b>Gotify</b>: Gotify サーバーのアドレスとアプリケーションのトークン（Apps → Create application）。優先度は失敗 8、警告 5、成功 2、異常なバックアップ 10 です。メッセージは実行へのリンク付きのプレーン テキストです。</li>
+  <li><b>Telegram</b>: <code>@BotFather</code> でボットを作成し、グループまたはチャンネルに追加して、そのトークンとチャット ID（<code>-1001234567890</code> など。公開チャンネルは <code>@channelname</code>）を入力します。メッセージは <code>api.telegram.org</code> 経由で送信されます。名前とメッセージはエスケープされるため、書式やリンクを追加できません。</li>
   <li><b>Webhook</b>: JSON の POST を受け付ける任意の URL — チケット システム、監視、自動化ツールなど。署名シークレットを設定すると、各リクエストに本文の HMAC-SHA256 である <code>X-BackupZit-Signature: sha256=&lt;hex&gt;</code> が付き、受信側はコンソールから来たことを確認できます。 リダイレクトはたどりません（3xx の応答はエラーとみなされます）。リンクローカル アドレス（クラウドのメタデータ サービスなどの 169.254.x.x と fe80::）は拒否されます。内部アドレスは使えます。</li>
 </ul>
+<p>Webhook の URL とトークンは他の設定とともに暗号化して保存され、再表示されることはありません。変更するにはチャネルを削除して追加し直します。コンソール ログと <b>テスト送信</b> 後のエラー メッセージにはこれらは含まれません。すべてのチャネル タイプは Webhook と同じ規則に従います。リダイレクトなし、リンクローカル アドレスなし、タイムアウト 20 秒です。</p>
 <p>Webhook の JSON:</p>
 <pre>{"event": "run.finished", "run_id": 412, "kind": "vm-backup", "kind_title": "VM backup",
  "status": "failed", "suspicious": "", "job": "Proxmox VMs", "job_id": 7, "agent": "pve1", "agent_id": 3,

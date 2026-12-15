@@ -233,3 +233,11 @@ func UseConsoleHost(host string, ips ...string) func() {
 	consoleHostIdentity = func() (string, []string) { return host, ips }
 	return func() { consoleHostIdentity = saved }
 }
+
+// UseTelegramAPI points Telegram channels at u (#178); it returns a
+// function that restores the Bot API address.
+func UseTelegramAPI(u string) func() {
+	old := telegramAPI
+	telegramAPI = u
+	return func() { telegramAPI = old }
+}

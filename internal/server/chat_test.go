@@ -150,3 +150,104 @@ func TestChatNotifications(t *testing.T) {
 		t.Error("the run counts as notified although its email was not sent")
 	}
 }
+
+// #178: Discord, ntfy, Gotify and Telegram channels through the settings
+// page: each type takes its own fields, tokens are never shown back,
+// Send test reaches each service, and a failing test names no token.
+func TestNativeChatChannels(t *testing.T) {
+	e := setup(t)
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+
+	var mu sync.Mutex
+	got := map[string]http.Header{}
+	bodies := map[string]string{}
+	hook := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		got[r.URL.Path], bodies[r.URL.Path] = r.Header.Clone(), string(b)
+		mu.Unlock()
+		if strings.Contains(r.URL.Path, "failBotToken") {
+			http.Error(w, `{"ok":false,"description":"Unauthorized"}`, http.StatusUnauthorized)
+		}
+	}))
+	defer hook.Close()
+	defer server.TrustChatTLS(hook.Client())()
+	defer server.UseTelegramAPI(hook.URL)()
+
+	const bot = "123456789:AAH-secretBotToken_abcdefghijklmnop"
+	const badBot = "987654321:AAH-failBotToken_abcdefghijklmnopq"
+	add := func(v url.Values) string {
+		v.Set("action", "add")
+		v.Set("on_failure", "on")
+		_, loc, _ := admin.do("POST", "/settings/chat", v)
+		return loc
+	}
+	for name, v := range map[string]url.Values{
+		"discord":  {"kind": {"discord"}, "url": {hook.URL + "/api/webhooks/1/discordsecret"}},
+		"ntfy":     {"kind": {"ntfy"}, "server_url": {hook.URL + "/ntfy"}, "topic": {"backups"}, "ntfy_token": {"tk_ntfysecret"}, "url": {"https://ignored.example"}},
+		"gotify":   {"kind": {"gotify"}, "server_url": {hook.URL}, "gotify_token": {"Agotifysecret"}},
+		"telegram": {"kind": {"telegram"}, "bot_token": {bot}, "chat_id": {"-1001234567890"}},
+		"tgfail":   {"kind": {"telegram"}, "bot_token": {badBot}, "chat_id": {"42"}},
+	} {
+		v.Set("name", name)
+		if loc := add(v); strings.Contains(loc, "err=") {
+			t.Fatalf("add %s: %s", name, loc)
+		}
+	}
+	if loc := add(url.Values{"name": {"x"}, "kind": {"telegram"}, "bot_token": {"1:x/../../y"}, "chat_id": {"1"}}); !strings.Contains(loc, "err=") {
+		t.Error("bad bot token accepted")
+	}
+	if loc := add(url.Values{"name": {"x"}, "kind": {"discord"}, "url": {"http://discord.example/api/webhooks/1/x"}}); !strings.Contains(loc, "err=") {
+		t.Error("plain http Discord URL accepted")
+	}
+	_, _, page := admin.do("GET", "/settings/chat", nil)
+	for _, s := range []string{"discordsecret", "tk_ntfysecret", "Agotifysecret", "secretBotToken", "failBotToken", hook.URL} {
+		if strings.Contains(page, s) {
+			t.Errorf("settings page shows %q", s)
+		}
+	}
+	for _, s := range []string{"Discord", "ntfy", "Gotify", "Telegram", `data-showfor="kind=telegram"`} {
+		if !strings.Contains(page, s) {
+			t.Errorf("settings page lacks %q", s)
+		}
+	}
+	var cs server.ChatSettings
+	if err := e.store.GetSetting(e.ctx, "chat_channels", &cs); err != nil || len(cs.Channels) != 5 {
+		t.Fatalf("channels %+v %v", cs.Channels, err)
+	}
+	for _, c := range cs.Channels {
+		if c.Kind == "ntfy" && (c.URL != hook.URL+"/ntfy" || c.Topic != "backups" || c.Token != "tk_ntfysecret") {
+			t.Errorf("ntfy stored %+v", c)
+		}
+		if c.Kind == "telegram" && c.URL != "" {
+			t.Errorf("telegram keeps a URL %+v", c)
+		}
+	}
+	var raw string
+	e.pool.QueryRow(e.ctx, `SELECT value::text FROM settings WHERE key='chat_channels'`).Scan(&raw)
+	if strings.Contains(raw, "tk_ntfysecret") || strings.Contains(raw, "secretBotToken") {
+		t.Error("tokens are stored in plain text")
+	}
+
+	for _, c := range cs.Channels {
+		_, loc, _ := admin.do("POST", "/settings/chat", url.Values{"action": {"test"}, "id": {c.ID}})
+		if c.Name == "tgfail" {
+			if !strings.Contains(loc, "err=") || strings.Contains(loc, "failBotToken") || strings.Contains(loc, "987654321") {
+				t.Errorf("failing test: %s", loc)
+			}
+			continue
+		}
+		if !strings.Contains(loc, "msg=") {
+			t.Errorf("test %s: %s", c.Name, loc)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(bodies["/api/webhooks/1/discordsecret"], `"embeds"`) ||
+		got["/ntfy/"].Get("Authorization") != "Bearer tk_ntfysecret" ||
+		got["/message"].Get("X-Gotify-Key") != "Agotifysecret" ||
+		!strings.Contains(bodies["/bot"+bot+"/sendMessage"], `"parse_mode":"HTML"`) {
+		t.Errorf("test messages: %v %v", got, bodies)
+	}
+}
