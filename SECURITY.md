@@ -39,8 +39,8 @@ We confirm reports within a few working days, fix confirmed problems in a new re
 | [CI](https://github.com/Max-Zit/backupzit/actions/workflows/ci.yml): `go vet` and the full test suite on Linux, build for Windows | regressions; the tests run the console against an embedded PostgreSQL and in-process SFTP, S3 and vSphere simulators |
 | The whole test suite again with the Go **race detector** | data races between backups, schedules and web requests |
 | **Fuzzing** of every parser that reads untrusted input: repository pack headers, index files and compressed blobs, VMX files and datastore paths, VMFS/LVM metadata, update manifests and signatures, enrollment codes, snapshot paths, network files, hardened-repository object names and access-key files, schedules, redirect targets, SSO state, MFA tokens, SAML metadata and responses, and uploaded certificates | crashes, memory exhaustion and checks that can be bypassed |
-| [gosec](https://github.com/securego/gosec) for Linux and Windows | insecure Go patterns: command execution, file permissions, weak cryptography; every accepted finding carries a written reason in the code |
-| [staticcheck](https://staticcheck.dev/) for Linux and Windows | bugs and dead code |
+| [gosec](https://github.com/securego/gosec) for Linux, Windows and macOS | insecure Go patterns: command execution, file permissions, weak cryptography; every accepted finding carries a written reason in the code |
+| [staticcheck](https://staticcheck.dev/) for Linux, Windows and macOS (the macOS menu bar app on a Mac) | bugs and dead code |
 | [govulncheck](https://go.dev/doc/security/vuln/) | known vulnerabilities in Go and in the dependencies the code actually calls |
 | [CodeQL](https://codeql.github.com/) (Go, JavaScript, workflows) | injection, path traversal, unsafe redirects and other data-flow bugs |
 | [Dependabot](https://docs.github.com/code-security/dependabot) | vulnerable or outdated Go modules and actions |
