@@ -238,3 +238,11 @@ func UseConsoleHost(host string, ips ...string) func() {
 func (s *Server) RunOnConsoleHost(ctx context.Context, run Run, snapHost string) bool {
 	return s.runOnConsoleHost(ctx, run, snapHost)
 }
+
+// UseTelegramAPI points Telegram channels at u (#178); it returns a
+// function that restores the Bot API address.
+func UseTelegramAPI(u string) func() {
+	old := telegramAPI
+	telegramAPI = u
+	return func() { telegramAPI = old }
+}

@@ -6,13 +6,13 @@
 {{if eq .Data.Tab "chat"}}{{with .Data.Chat}}
 <div class="panel">
   <h2>{{template "icon" "activity"}} {{T "Chat & webhooks"}}</h2>
-  <p class="muted">{{T "Besides email, run results can go to a Slack or Microsoft Teams channel, or as JSON to any HTTP endpoint (ticket system, monitoring, automation). Each channel has its own choice of results. Unusual backups (possible ransomware) count as failures."}}</p>
+  <p class="muted">{{T "Besides email, run results can go to Slack, Microsoft Teams, Discord, ntfy, Gotify or Telegram, or as JSON to any HTTP endpoint (ticket system, monitoring, automation). Each channel has its own choice of results. Unusual backups (possible ransomware) count as failures."}}</p>
   {{if .Channels}}
   <div class="table-wrap"><table>
     <tr><th>{{T "Channel"}}</th><th>{{T "Type"}}</th><th>{{T "Sends"}}</th><th></th></tr>
     {{range .Channels}}<tr>
       <td><b>{{.Name}}</b></td>
-      <td>{{if eq .Kind "slack"}}{{T "Slack"}}{{else if eq .Kind "teams"}}{{T "Microsoft Teams"}}{{else}}{{T "Webhook"}}{{if .Secret}} <span class="muted small">{{T "(signed)"}}</span>{{end}}{{end}}</td>
+      <td>{{if eq .Kind "slack"}}{{T "Slack"}}{{else if eq .Kind "teams"}}{{T "Microsoft Teams"}}{{else if eq .Kind "discord"}}{{T "Discord"}}{{else if eq .Kind "ntfy"}}{{T "ntfy"}}{{else if eq .Kind "gotify"}}{{T "Gotify"}}{{else if eq .Kind "telegram"}}{{T "Telegram"}}{{else}}{{T "Webhook"}}{{if .Secret}} <span class="muted small">{{T "(signed)"}}</span>{{end}}{{end}}</td>
       <td><form method="post" action="/settings/chat" class="inline">
         <input type="hidden" name="action" value="update"><input type="hidden" name="id" value="{{.ID}}">
         <label class="check"><input type="checkbox" name="on_failure" {{if .OnFailure}}checked{{end}}> {{T "failures"}}</label>
@@ -29,10 +29,20 @@
     <input type="hidden" name="action" value="add">
     <div class="row">
       <label>{{T "Name"}} <input name="name" required placeholder="{{T "#backups"}}"></label>
-      <label>{{T "Type"}} <select name="kind"><option value="slack">{{T "Slack"}}</option><option value="teams">{{T "Microsoft Teams"}}</option><option value="webhook">{{T "Webhook (JSON)"}}</option></select></label>
+      <label>{{T "Type"}} <select name="kind"><option value="slack">{{T "Slack"}}</option><option value="teams">{{T "Microsoft Teams"}}</option><option value="discord">{{T "Discord"}}</option><option value="ntfy">{{T "ntfy"}}</option><option value="gotify">{{T "Gotify"}}</option><option value="telegram">{{T "Telegram"}}</option><option value="webhook">{{T "Webhook (JSON)"}}</option></select></label>
     </div>
-    <label>{{T "Webhook URL"}} <small>{{T "Slack: an incoming webhook (https://hooks.slack.com/services/…). Teams: a channel workflow \"Post to a channel when a webhook request is received\". Webhook: any URL that accepts a JSON POST."}}</small><input name="url" required></label>
-    <label>{{T "Signing secret"}} <small>{{T "webhook only, optional: the request then carries"}} <code>X-BackupZit-Signature: sha256=…</code>{{T ", an HMAC-SHA256 of the body with this secret"}}</small><input name="secret" autocomplete="off"></label>
+    <label data-showfor="kind=slack teams discord webhook">{{T "Webhook URL"}} <small>{{T "Slack: an incoming webhook (https://hooks.slack.com/services/…). Teams: a channel workflow \"Post to a channel when a webhook request is received\". Discord: the channel's webhook (channel settings → Integrations → Webhooks). Webhook: any URL that accepts a JSON POST."}}</small><input name="url" autocomplete="off"></label>
+    <label data-showfor="kind=ntfy gotify">{{T "Server URL"}} <small>{{T "ntfy: leave empty for https://ntfy.sh. Gotify: the address of your Gotify server."}}</small><input name="server_url" autocomplete="off" placeholder="https://ntfy.sh"></label>
+    <div class="row" data-showfor="kind=ntfy">
+      <label>{{T "Topic"}} <input name="topic" autocomplete="off"></label>
+      <label>{{T "Access token"}} <small>{{T "optional, for a protected topic (tk_…)"}}</small><input type="password" name="ntfy_token" autocomplete="new-password"></label>
+    </div>
+    <label data-showfor="kind=gotify">{{T "Application token"}} <small>{{T "in Gotify under Apps → Create application"}}</small><input type="password" name="gotify_token" autocomplete="new-password"></label>
+    <div class="row" data-showfor="kind=telegram">
+      <label>{{T "Bot token"}} <small>{{T "from @BotFather"}}</small><input type="password" name="bot_token" autocomplete="new-password"></label>
+      <label>{{T "Chat ID"}} <small>{{T "such as -1001234567890 for a group or channel, or @channelname; add the bot to the chat first"}}</small><input name="chat_id" autocomplete="off"></label>
+    </div>
+    <label data-showfor="kind=webhook">{{T "Signing secret"}} <small>{{T "webhook only, optional: the request then carries"}} <code>X-BackupZit-Signature: sha256=…</code>{{T ", an HMAC-SHA256 of the body with this secret"}}</small><input name="secret" autocomplete="off"></label>
     <div class="row">
       <label class="check"><input type="checkbox" name="on_failure" checked> {{T "Failures"}}</label>
       <label class="check"><input type="checkbox" name="on_warning"> {{T "Warnings"}}</label>
@@ -40,7 +50,7 @@
     </div>
     <div><button>{{T "Add channel"}}</button></div>
   </form>
-  <p class="muted small mt">{{T "Webhook URLs are stored encrypted like passwords."}}</p>
+  <p class="muted small mt">{{T "Webhook URLs and tokens are stored encrypted like passwords."}}</p>
 </div>
 {{end}}{{end}}
 {{if eq .Data.Tab "email"}}{{with .Data.Email}}
