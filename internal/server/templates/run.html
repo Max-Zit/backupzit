@@ -299,7 +299,9 @@
 {{if .Errors}}
 <div class="panel">
   <h2>{{T "Errors and warnings ("}}{{len .Errors}})</h2>
-  <pre>{{join .Errors "\n"}}</pre>
+  {{with $.Data.M365Errors}}<p class="muted small">{{T "A single item that fails on every run can be ignored: later runs of the job skip it and say how many items they skipped. The job's edit page lists the ignored items."}} <a href="/docs/m365#ignore">{{T "More"}}</a></p>
+  <div class="table-wrap"><table>{{range .}}<tr><td class="mono">{{.Text}}</td><td>{{if .Item}}{{if .Ignored}}<span class="muted small">{{T "ignored on later runs"}}</span>{{else if $.Me.Can "jobs"}}<form method="post" action="/runs/{{$.Data.Run.ID}}/m365-ignore" class="inline"><input type="hidden" name="item" value="{{.Item}}"><button class="link small" title="{{T "Later runs of the job skip this item and do not warn about it"}}">{{T "Ignore on later runs"}}</button></form>{{end}}{{end}}</td></tr>{{end}}</table></div>
+  {{else}}<pre>{{join .Errors "\n"}}</pre>{{end}}
 </div>
 {{end}}
 

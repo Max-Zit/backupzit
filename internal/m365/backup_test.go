@@ -580,3 +580,40 @@ func TestBackupExcludes(t *testing.T) {
 		t.Fatalf("accounts %v sites %v", res.Accounts, res.Sites)
 	}
 }
+
+// A message that cannot be read is reported with its path; once the job
+// ignores that path, later backups neither download it nor warn, and
+// count it as ignored (#182).
+func TestBackupIgnore(t *testing.T) {
+	srv := newFakeGraph(t)
+	g := fakes[srv.URL]
+	g.mu.Lock()
+	delete(g.mime, "m3") // the download fails
+	g.mu.Unlock()
+	ctx := context.Background()
+	r := newRepo(t)
+	c := NewClient(Credentials{Tenant: "contoso.test", Client: "app", Secret: "s3cret"})
+	res, err := Backup(ctx, r, c, Options{Mail: true, OneDrive: true, Hostname: "proxy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "Ana@contoso.test/Mail/Inbox/Projects_ 2026/2026-09-30 0715 Plan [" + idHash("m3") + "].eml"
+	if strings.Join(res.ItemErrors, "|") != path || len(res.Snapshot.Stats.Errors) != 1 || !strings.HasPrefix(res.Snapshot.Stats.Errors[0], path+": ") {
+		t.Fatalf("item errors %q, errors %q", res.ItemErrors, res.Snapshot.Stats.Errors)
+	}
+	if res.Ignored != 0 {
+		t.Fatalf("ignored %d", res.Ignored)
+	}
+	g.downloads.Store(0)
+	res2, err := Backup(ctx, r, c, Options{Mail: true, OneDrive: true, Hostname: "proxy", Parent: res.Snapshot, Ignore: []string{strings.ToLower(path)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res2.Snapshot.Stats.Errors) != 0 || len(res2.ItemErrors) != 0 || res2.Ignored != 1 {
+		t.Fatalf("second backup: errors %q, item errors %q, ignored %d", res2.Snapshot.Stats.Errors, res2.ItemErrors, res2.Ignored)
+	}
+	if got := g.downloads.Load(); got != 0 {
+		t.Fatalf("second backup downloaded %d items", got)
+	}
+	readFile(t, r, res2.Snapshot, "ana@contoso.test/Mail/Inbox/2026-09-30 0715 Hello ["+idHash("m1")+"].eml")
+}
