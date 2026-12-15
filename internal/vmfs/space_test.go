@@ -26,6 +26,23 @@ func fakeSpace(free uint64) *restorer.FileSpace {
 	return sp
 }
 
+// tempDir is t.TempDir whose files are made writable again before it is
+// removed: Extract gives restored folders the guest's modes, and the
+// implicit folders of an fstest.MapFS are read-only (0555), which Linux
+// does not let the test clean-up delete from.
+func tempDir(t *testing.T) string {
+	dir := t.TempDir()
+	t.Cleanup(func() {
+		_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+			if err == nil && d.IsDir() {
+				_ = os.Chmod(p, 0o700) // #nosec G302 -- test folder
+			}
+			return nil
+		})
+	})
+	return dir
+}
+
 func guestFS() FS {
 	return &ioFS{fsys: fstest.MapFS{
 		"etc/hosts":          {Data: []byte("127.0.0.1 localhost\n"), Mode: 0o644},
@@ -40,7 +57,7 @@ func guestFS() FS {
 func TestVMFileRestoreSpace(t *testing.T) {
 	ctx := context.Background()
 	f := guestFS()
-	target := filepath.Join(t.TempDir(), "restore")
+	target := filepath.Join(tempDir(t), "restore")
 	// srv/data holds 10 MiB: with the margin of 64 MiB about 74 MiB.
 	_, err := checkSpace(ctx, f, []string{"/srv/data"}, target, fakeSpace(70<<20))
 	if !errors.Is(err, restorer.ErrNotEnoughSpace) {
@@ -79,7 +96,7 @@ func TestVMFileRestoreSpace(t *testing.T) {
 func TestVMFileRestoreSpaceInPlace(t *testing.T) {
 	ctx := context.Background()
 	f := guestFS()
-	target := t.TempDir()
+	target := tempDir(t)
 	if _, err := Extract(ctx, f, []string{"/srv"}, target); err != nil {
 		t.Fatal(err)
 	}

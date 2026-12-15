@@ -104,15 +104,17 @@ func collectPVEStorages() []api.StorageSpace {
 	if userMode {
 		return nil
 	}
+	// The goroutine may outlive a timeout: it uses copies, not the variables.
+	isHost, list, limit := pveHost, pveStoragesFunc, pveStoragesTimeout
 	done := make(chan []api.StorageSpace, 1)
 	go func() {
-		if !pveHost() {
+		if !isHost() {
 			done <- nil
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), pveStoragesTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		defer cancel()
-		sts, err := pveStoragesFunc(ctx)
+		sts, err := list(ctx)
 		if err != nil {
 			done <- nil
 			return
@@ -121,7 +123,7 @@ func collectPVEStorages() []api.StorageSpace {
 	}()
 	// pvesm is killed at the timeout, but a child of it that keeps the
 	// output open would still hold the call up.
-	t := time.NewTimer(pveStoragesTimeout + time.Second)
+	t := time.NewTimer(limit + time.Second)
 	defer t.Stop()
 	select {
 	case s := <-done:
