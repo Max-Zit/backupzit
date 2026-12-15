@@ -407,19 +407,50 @@ var storageSpace = func(ctx context.Context, id string) (total, avail uint64, er
 	if err != nil {
 		return 0, 0, err
 	}
+	for _, st := range parseStorageStatus(out) {
+		if st.Name == id {
+			return st.Total, st.Avail, nil
+		}
+	}
+	return 0, 0, fmt.Errorf("unexpected pvesm status output: %s", strings.TrimSpace(string(out)))
+}
+
+// StorageStatus is a line of "pvesm status": a storage of this node, its
+// type, its state ("active", "inactive", "disabled") and its size and free
+// space in bytes.
+type StorageStatus struct {
+	Name, Type, Status string
+	Total, Avail       uint64
+}
+
+// parseStorageStatus reads the lines of "pvesm status" (sizes in KiB); the
+// header and lines that do not parse are skipped.
+func parseStorageStatus(out []byte) []StorageStatus {
+	var sts []StorageStatus
 	for _, line := range strings.Split(string(out), "\n") {
 		f := strings.Fields(line)
-		if len(f) < 6 || f[0] != id {
+		if len(f) < 6 {
 			continue
 		}
 		t, err1 := strconv.ParseUint(f[3], 10, 64)
 		a, err2 := strconv.ParseUint(f[5], 10, 64)
-		if err1 != nil || err2 != nil {
-			break
+		if err1 != nil || err2 != nil || t > 1<<50 || a > 1<<50 {
+			continue
 		}
-		return t * 1024, a * 1024, nil
+		sts = append(sts, StorageStatus{Name: f[0], Type: f[1], Status: f[2], Total: t * 1024, Avail: a * 1024})
 	}
-	return 0, 0, fmt.Errorf("unexpected pvesm status output: %s", strings.TrimSpace(string(out)))
+	return sts
+}
+
+// Storages lists the storages of this node with "pvesm status" (for the
+// agent's disks and memory report, #163). The caller bounds ctx: a storage
+// that does not answer can hold pvesm up.
+func Storages(ctx context.Context) ([]StorageStatus, error) {
+	out, err := command(ctx, "pvesm", "status")
+	if err != nil {
+		return nil, err
+	}
+	return parseStorageStatus(out), nil
 }
 
 // The writers of a restore (tests replace them).

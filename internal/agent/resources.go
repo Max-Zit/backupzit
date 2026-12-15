@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"context"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -8,6 +10,7 @@ import (
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/pve"
 )
 
 // resourcesInterval is how often the agent reports its disks and memory
@@ -67,7 +70,81 @@ func boundResources(r *api.AgentResources) *api.AgentResources {
 	if len(r.Disks) > api.MaxAgentDisks {
 		r.Disks = r.Disks[:api.MaxAgentDisks]
 	}
+	slices.SortStableFunc(r.Storages, func(a, b api.StorageSpace) int { return strings.Compare(a.Name, b.Name) })
+	if len(r.Storages) > api.MaxAgentStorages {
+		r.Storages = r.Storages[:api.MaxAgentStorages]
+	}
 	return r
+}
+
+// pveStoragesTimeout bounds "pvesm status": a storage that does not answer
+// (a dead NFS server) must not cost the rest of the report.
+var pveStoragesTimeout = 7 * time.Second
+
+// pveStoragesFunc lists the storages of a Proxmox VE host (a variable for
+// tests).
+var pveStoragesFunc = pve.Storages
+
+// pveHost reports whether this machine is a Proxmox VE node with pvesm (a
+// variable for tests).
+var pveHost = func() bool {
+	if !pve.Available() {
+		return false
+	}
+	_, err := exec.LookPath("pvesm")
+	return err == nil
+}
+
+// collectPVEStorages lists the active storages of a Proxmox VE host with
+// their size and free space (#163): LVM-thin, ZFS pools, Ceph and the like
+// have no mount point, so the disks alone do not show where guests go.
+// Nil on other machines, in user mode (pvesm needs root), on an error, and
+// when pvesm does not answer in time.
+func collectPVEStorages() []api.StorageSpace {
+	if userMode {
+		return nil
+	}
+	done := make(chan []api.StorageSpace, 1)
+	go func() {
+		if !pveHost() {
+			done <- nil
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), pveStoragesTimeout)
+		defer cancel()
+		sts, err := pveStoragesFunc(ctx)
+		if err != nil {
+			done <- nil
+			return
+		}
+		done <- storageSpaces(sts)
+	}()
+	// pvesm is killed at the timeout, but a child of it that keeps the
+	// output open would still hold the call up.
+	t := time.NewTimer(pveStoragesTimeout + time.Second)
+	defer t.Stop()
+	select {
+	case s := <-done:
+		return s
+	case <-t.C:
+		return nil
+	}
+}
+
+// storageSpaces keeps the active storages that have a size, at most
+// api.MaxAgentStorages.
+func storageSpaces(sts []pve.StorageStatus) []api.StorageSpace {
+	var out []api.StorageSpace
+	for _, st := range sts {
+		if st.Status != "active" || st.Total == 0 {
+			continue
+		}
+		if len(out) >= api.MaxAgentStorages {
+			break
+		}
+		out = append(out, api.StorageSpace{Name: st.Name, Type: st.Type, Total: st.Total, Free: min(st.Avail, st.Total)})
+	}
+	return out
 }
 
 // skipFS are Linux file systems that are not disks of the computer: kernel
@@ -113,7 +190,7 @@ func diskMounts(mountinfo string) []string {
 	byDev := map[string]string{}
 	var order []string
 	for _, e := range entries {
-		if skipFS[e.fstype] || strings.HasPrefix(e.source, "/dev/loop") || pseudoPlace(e.mount) {
+		if skipFS[e.fstype] || strings.HasPrefix(e.source, "/dev/loop") || pseudoPlace(e.mount) || pveMount(e) {
 			continue
 		}
 		cur, ok := byDev[e.dev]
@@ -137,6 +214,25 @@ func pseudoPlace(mount string) bool {
 		if strings.HasPrefix(mount, p) {
 			return true
 		}
+	}
+	return false
+}
+
+// pveMount: Proxmox VE mounts that are not disks of the host (#163) — the
+// cluster file system pmxcfs at /etc/pve, the ZFS datasets of containers
+// (subvol-<vmid>-disk-N, basevol-* of templates; a host with many
+// containers would otherwise fill the list) and container root file
+// systems mounted below /var/lib/lxc. Generally, a FUSE file system with
+// no type name of its own ("fuse" from /dev/fuse, like pmxcfs) is skipped;
+// FUSE disks name themselves (ntfs-3g: fuseblk, mergerfs: fuse.mergerfs).
+func pveMount(e mountEntry) bool {
+	if e.mount == "/etc/pve" || (e.fstype == "fuse" && e.source == "/dev/fuse") || strings.HasPrefix(e.mount, "/var/lib/lxc/") {
+		return true
+	}
+	if e.fstype == "zfs" {
+		_, ds, _ := strings.Cut(e.source, "/")
+		b := ds[strings.LastIndexByte(ds, '/')+1:]
+		return ds != "" && (strings.HasPrefix(b, "subvol-") || strings.HasPrefix(b, "basevol-"))
 	}
 	return false
 }

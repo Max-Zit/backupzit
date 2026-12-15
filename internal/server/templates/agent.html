@@ -29,6 +29,12 @@
     <tr><th>{{T "Disk"}}</th><th>{{T "Size"}}</th><th>{{T "Free"}}</th><th>{{T "Used"}}</th></tr>
     {{range .Disks}}<tr><td data-label="{{T "Disk"}}" class="mono">{{.Mount}}</td><td data-label="{{T "Size"}}">{{bytes .Total}}</td><td data-label="{{T "Free"}}">{{bytes .Free}}{{if .Low}} <span class="badge warning" title="{{T "less than 10 percent free"}}"><i></i>{{T "low"}}</span>{{end}}</td><td data-label="{{T "Used"}}">{{.UsedPercent}} %</td></tr>{{end}}
   </table></div>{{end}}
+  {{if .Storages}}<h3 class="mt" id="pve-storages">{{T "Proxmox storages"}}</h3>
+  <div class="table-wrap"><table>
+    <tr><th>{{T "Storage"}}</th><th>{{T "Type"}}</th><th>{{T "Size"}}</th><th>{{T "Free"}}</th><th>{{T "Used"}}</th></tr>
+    {{range .Storages}}<tr><td data-label="{{T "Storage"}}" class="mono">{{.Name}}</td><td data-label="{{T "Type"}}">{{.Type}}</td><td data-label="{{T "Size"}}">{{bytes .Total}}</td><td data-label="{{T "Free"}}">{{bytes .Free}}{{if .Low}} <span class="badge warning" title="{{T "less than 10 percent free"}}"><i></i>{{T "low"}}</span>{{end}}</td><td data-label="{{T "Used"}}">{{.UsedPercent}} %</td></tr>{{end}}
+  </table></div>
+  <p class="muted small">{{T "The active storages of this Proxmox VE host as pvesm status reports them; storages without a mount point of their own (LVM-thin, ZFS, Ceph) are not among the disks."}}</p>{{end}}
   <p class="muted small mt">{{T "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed." (ago $a.ResourcesAt)}}</p>
   {{else}}<p class="muted">{{T "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes."}}</p>{{end}}
 </div>

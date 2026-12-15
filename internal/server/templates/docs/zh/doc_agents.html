@@ -61,7 +61,7 @@ WantedBy=default.target</pre>
 <pre>systemctl --user daemon-reload
 systemctl --user enable --now backupzit-agent
 loginctl enable-linger "$USER"</pre>
-  <code>loginctl enable-linger</code> 让服务在您未登录时继续运行；在某些服务器上只有管理员才能执行它。日志为 <code>~/.config/backupzit/agent.log</code>（也可用 <code>journalctl --user -u backupzit-agent</code> 查看）。</li>
+  <code>loginctl enable-linger</code> 让服务在您未登录时继续运行；在某些服务器上只有管理员才能执行它。有些主机（例如许多 seedbox 服务商）已为每个用户启用了 lingering；可用 <code>loginctl show-user $USER -p Linger</code> 检查——显示 <code>Linger=yes</code> 则无需任何操作。日志为 <code>~/.config/backupzit/agent.log</code>（也可用 <code>journalctl --user -u backupzit-agent</code> 查看）。</li>
 </ol>
 <p id="usermode-update"><b>更新：</b>当控制台有更新的版本时，“代理”页面会在该代理旁显示 <i>手动更新到 x.y.z</i>。按第 1 步下载并检查新软件包，并且只在没有作业运行时替换程序：重启服务会中止正在运行的备份或恢复，也会中止正在运行的备份前后命令。</p>
 <pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
@@ -92,7 +92,7 @@ systemctl --user start backupzit-agent</pre>
   <li><b>缺少完全磁盘访问权限</b> — 此 Mac 的代理没有完全磁盘访问权限：在 Mac 用户重新授予之前，其备份会跳过 macOS 保护的文件夹；权限丢失时管理员会收到电子邮件（参见 <a href="/docs/macos#permissions">macOS 代理</a>）。</li>
 </ul>
 <p><b>IP 地址</b>列显示代理最近一次报告的机器自身地址。<i>来源地址</i>是其连接到达的地址：在局域网中是同一地址，对于 NAT 后面的机器（例如家里的笔记本电脑）是路由器的公网地址。控制台不会为此查询任何外部服务。</p>
-<p id="resources">0.76 及更新版本的代理每 5 分钟报告一次<b>磁盘和内存</b>：每个磁盘的盘符（Windows）或挂载点（Linux、macOS）、大小和可用空间，最多 32 个磁盘。网络共享、内存文件系统（tmpfs）、容器层和 snap 映像不包括在内。代理表格在代理所在行显示内存和前三个磁盘（可用空间不足百分之十的磁盘以粗体显示），代理页面在<b>磁盘和内存</b>下列出全部磁盘，还原表单在每个代理旁显示可用空间。macOS 代理只报告内存大小。0.76 之前的代理在更新之前不显示任何内容。在还原写入任何内容之前，代理会自行检查可用空间（参见<a href="/docs/restore#space">还原</a>）。</p>
+<p id="resources">0.76 及更新版本的代理每 5 分钟报告一次<b>磁盘和内存</b>：每个磁盘的盘符（Windows）或挂载点（Linux、macOS）、大小和可用空间，最多 32 个磁盘。网络共享、内存文件系统（tmpfs）、容器层和 snap 映像不包括在内。代理表格在代理所在行显示内存和前三个磁盘（可用空间不足百分之十的磁盘以粗体显示），代理页面在<b>磁盘和内存</b>下列出全部磁盘，还原表单在每个代理旁显示可用空间。macOS 代理只报告内存大小。0.76 之前的代理在更新之前不显示任何内容。在还原写入任何内容之前，代理会自行检查可用空间（参见<a href="/docs/restore#space">还原</a>）。在 Proxmox VE 主机上，代理（0.77 及更高版本，以 root 身份安装）还会按 <code>pvesm status</code> 的列表报告主机的活动存储，包括类型、大小和可用空间：LVM-thin、ZFS 和 Ceph 存储没有自己的挂载点，因此不在磁盘之中。代理表格在磁盘下方显示前三个，代理页面在 <b>Proxmox 存储</b> 下列出全部，Proxmox 恢复表单在每个存储旁显示可用空间。容器的 ZFS 数据集（<code>subvol-…</code>）、<code>/var/lib/lxc</code> 下的容器文件系统以及集群文件系统 <code>/etc/pve</code> 不会作为磁盘列出。</p>
 
 <h2 id="names">名称和标签</h2>
 <p>不同客户或站点的服务器经常使用相同的主机名。在<a href="/agents">代理</a>页面点击某个代理,可为其设置<b>控制台中显示的名称</b>和<b>标签</b>——自由填写的标记,如客户或站点,用逗号分隔。名称会用于作业表单、恢复、活动、报告和邮件;计算机报告的主机名仍显示在旁边,当其他代理报告相同主机名时,代理页面会给出提示。点击某个标签可只显示带有该标签的代理。</p>
