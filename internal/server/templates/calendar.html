@@ -15,7 +15,7 @@
 
 <div class="calwrap">
   <div class="panel cal">
-    <div class="calhead"><h2>{{.Month.Format "January 2006"}}</h2>
+    <div class="calhead"><h2>{{monthyear .Month}}</h2>
       <div class="legend"><span class="l-plan">{{T "planned"}}</span><span class="l-ok">{{T "successful"}}</span><span class="l-warn">{{T "warnings"}}</span><span class="l-fail">{{T "failed"}}</span></div>
     </div>
     <div class="calgrid">
@@ -37,7 +37,7 @@
     {{if .Upcoming}}
     <ul class="agenda-list">
       {{range .Upcoming}}
-      <li><div class="when"><b>{{.First.Format "Mon 2 Jan"}}</b><span>{{.First.Format "15:04"}}</span></div>
+      <li><div class="when"><b>{{daymonth .First}}</b><span>{{.First.Format "15:04"}}</span></div>
         <div><a href="/jobs/{{.JobID}}" class="strong">{{.JobName}}</a><div class="muted small">{{.Hostname}} · {{T .KindLabel}}</div></div></li>
       {{end}}
     </ul>

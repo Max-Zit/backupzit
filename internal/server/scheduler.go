@@ -33,14 +33,14 @@ func describeSchedule(l *language, stored string) string {
 	return s.DescribeIn(l)
 }
 
-// nextRunText is the next scheduled run, e.g. "Mon 2026-10-05 22:00".
+// nextRunText is the next scheduled run in the language's format, e.g.
+// "Mon 2026-10-05 22:00" (datetime.go).
 func nextRunText(l *language, stored string) string {
 	t := NextRun(stored, time.Now())
 	if t.IsZero() {
 		return "—"
 	}
-	t = t.Local()
-	return l.T(t.Format("Mon")) + " " + t.Format("2006-01-02 15:04")
+	return nextRunAt(l, t)
 }
 
 // Scheduler queues scheduled backups and fails runs of vanished agents.

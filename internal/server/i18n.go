@@ -194,11 +194,19 @@ var languageAliases = map[string]string{"hr": "sr", "bs": "sr", "sh": "sr", "cnr
 // whose output is text.
 func langFuncs(l *language) template.FuncMap {
 	return template.FuncMap{
-		"T":           l.T,
-		"N":           l.N,
-		"lang":        func() string { return l.Code },
-		"languages":   func() []*language { return languages },
+		"T":         l.T,
+		"N":         l.N,
+		"lang":      func() string { return l.Code },
+		"languages": func() []*language { return languages },
+		// Dates and times: the rule is in datetime.go.
 		"ago":         func(t any) string { return agoText(l, t) },
+		"ts":          func(t any) string { return tsText(l, t) },
+		"when":        func(t any) template.HTML { return whenHTML(l, t) },
+		"nextwhen":    func(stored string) template.HTML { return nextWhenHTML(l, stored) },
+		"monthyear":   func(t time.Time) string { return monthYearText(l, t) },
+		"daymonth":    func(t time.Time) string { return dayMonthText(l, t, true) },
+		"periodlabel": func(p Period) string { return periodLabel(l, p) },
+		"clock":       func() map[string]any { return clockData(l) },
 		"schedule":    func(stored string) string { return describeSchedule(l, stored) },
 		"nextrun":     func(stored string) string { return nextRunText(l, stored) },
 		"kindtitle":   func(k string) string { return l.T(kindTitleEN(k)) },
@@ -238,32 +246,6 @@ func retentionText(l *language, p repo.RetentionPolicy) string {
 		list = l.T("%s and %s", strings.Join(s[:len(s)-1], ", "), list)
 	}
 	return l.T("keep %s", list)
-}
-
-// agoText says how long ago t was.
-func agoText(l *language, t any) string {
-	var tm time.Time
-	switch v := t.(type) {
-	case time.Time:
-		tm = v
-	case *time.Time:
-		if v == nil {
-			return l.T("never")
-		}
-		tm = *v
-	default:
-		return ""
-	}
-	d := time.Since(tm)
-	switch {
-	case d < time.Minute:
-		return l.T("just now")
-	case d < time.Hour:
-		return l.T("%d min ago", int(d.Minutes()))
-	case d < 48*time.Hour:
-		return l.T("%d h ago", int(d.Hours()))
-	}
-	return l.T("%d days ago", int(d.Hours()/24))
 }
 
 // handleLanguage serves POST /lang: remembers the language in a cookie and

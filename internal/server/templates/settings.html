@@ -156,7 +156,7 @@
   <div class="table-wrap"><table>
     <tr><th>{{T "Address"}}</th><th>{{T "Blocked until"}}</th><th>{{T "Block"}}</th><th>{{T "Reason"}}</th><th></th></tr>
     {{range $.Data.Blocks}}
-    <tr><td class="mono">{{.IP}}</td><td class="nowrap">{{ts .Until}}</td><td>{{.Strikes}}</td><td class="small">{{.Reason}}<br><span class="muted">{{T "since"}} {{ts .BlockedAt}}</span></td>
+    <tr><td class="mono">{{.IP}}</td><td class="nowrap">{{when .Until}}</td><td>{{.Strikes}}</td><td class="small">{{.Reason}}<br><span class="muted">{{T "since"}} {{ts .BlockedAt}}</span></td>
       <td><form method="post" action="/settings/unblock" class="inline"><input type="hidden" name="ip" value="{{.IP}}"><button class="link">{{T "Unblock"}}</button></form></td></tr>
     {{end}}
   </table></div>
@@ -273,7 +273,7 @@
   <dl class="kv">
     <dt>{{T "Installed version"}}</dt><dd><b>{{.Version}}</b></dd>
     <dt>{{T "Available version"}}</dt><dd>{{with .Available}}<b>{{.Version}}</b>{{else}}{{if .Checked.IsZero}}<span class="muted">{{T "not checked yet"}}</span>{{else}}<span class="badge success"><i></i>{{T "up to date"}}</span>{{end}}{{end}}</dd>
-    <dt>{{T "Last check"}}</dt><dd>{{if .Checked.IsZero}}{{T "never"}}{{else}}{{ago .Checked}}{{end}}{{with .CheckErr}} <span class="badge failed" title="{{.}}"><i></i>{{T "error"}}</span> <span class="small muted">{{.}}</span>{{end}}</dd>
+    <dt>{{T "Last check"}}</dt><dd>{{if .Checked.IsZero}}{{T "never"}}{{else}}{{when .Checked}}{{end}}{{with .CheckErr}} <span class="badge failed" title="{{.}}"><i></i>{{T "error"}}</span> <span class="small muted">{{.}}</span>{{end}}</dd>
     {{with .Last}}<dt>{{T "Last update"}}</dt><dd>{{.From}} → {{.Version}}: {{if eq .Status "installed"}}<span class="badge success"><i></i>{{T "installed"}}</span>{{else}}<span class="badge failed"><i></i>{{T .Status}}</span>{{end}} <span class="muted small">{{ts .Finished}}</span>{{if ne .Status "installed"}}<pre class="small mt">{{.Message}}</pre>{{end}}</dd>{{end}}
   </dl>
   {{if .Pending}}<div class="callout tip mt" data-autorefresh><p><b>{{T "An update is being installed."}}</b> {{T "The console restarts in a moment; this page reloads by itself."}}</p></div>{{end}}
@@ -340,13 +340,13 @@
   {{with .Status}}
   <dl class="kv">
     <dt>{{T "System"}}</dt><dd>{{.OS}} <span class="muted small">{{T "kernel"}} {{.Kernel}}</span></dd>
-    <dt>{{T "Updates"}}</dt><dd>{{if .Pending}}<b>{{.Pending}}</b> {{T "available"}}{{if .Security}}, <span class="badge warning"><i></i>{{.Security}} {{T "security"}}</span>{{end}}{{else}}<span class="badge success"><i></i>{{T "up to date"}}</span>{{end}} <span class="muted small">{{T "checked"}} {{ago .Checked}}</span>{{with .Error}}<br><span class="small muted">{{.}}</span>{{end}}</dd>
-    <dt>{{T "Automatic security updates"}}</dt><dd>{{if .AutoSecurity}}<span class="badge success"><i></i>{{T "on"}}</span>{{if not .LastAutoRun.IsZero}} <span class="muted small">{{T "last run"}} {{ago .LastAutoRun}}</span>{{end}}{{else}}<span class="badge warning"><i></i>{{T "off"}}</span>{{end}}</dd>
+    <dt>{{T "Updates"}}</dt><dd>{{if .Pending}}<b>{{.Pending}}</b> {{T "available"}}{{if .Security}}, <span class="badge warning"><i></i>{{.Security}} {{T "security"}}</span>{{end}}{{else}}<span class="badge success"><i></i>{{T "up to date"}}</span>{{end}} <span class="muted small">{{T "checked"}} {{when .Checked}}</span>{{with .Error}}<br><span class="small muted">{{.}}</span>{{end}}</dd>
+    <dt>{{T "Automatic security updates"}}</dt><dd>{{if .AutoSecurity}}<span class="badge success"><i></i>{{T "on"}}</span>{{if not .LastAutoRun.IsZero}} <span class="muted small">{{T "last run"}} {{when .LastAutoRun}}</span>{{end}}{{else}}<span class="badge warning"><i></i>{{T "off"}}</span>{{end}}</dd>
     {{if .RebootRequired}}<dt>{{T "Restart"}}</dt><dd><span class="badge warning"><i></i>{{T "required"}}</span> <span class="muted small">{{T "updates (e.g. of the kernel) take effect after a restart"}}</span></dd>{{end}}
   </dl>
   {{with .Packages}}<details class="mt"><summary>{{T "Available updates"}}</summary><pre class="small">{{join . "\n"}}</pre></details>{{end}}
   {{else}}<p class="muted">{{T "The status is being read"}}{{if not $.Data.OS.Pending}}{{T "; click Check now"}}{{end}}.</p>{{end}}
-  {{with .Result}}<p class="small muted mt">{{T "Last action:"}} {{.Action}} — {{if eq .Status "done"}}{{T "done"}}{{else}}<b>{{T "failed"}}</b>{{end}}, {{ago .Finished}}{{if ne .Status "done"}}<br>{{.Message}}{{end}}</p>{{end}}
+  {{with .Result}}<p class="small muted mt">{{T "Last action:"}} {{.Action}} — {{if eq .Status "done"}}{{T "done"}}{{else}}<b>{{T "failed"}}</b>{{end}}, {{when .Finished}}{{if ne .Status "done"}}<br>{{.Message}}{{end}}</p>{{end}}
   {{if .Pending}}<div class="callout tip mt" data-autorefresh><p>{{T "A task is running on the server; this page reloads by itself."}}</p></div>{{end}}
   <div class="row mt">
     <form method="post" action="/settings/os" class="inline"><input type="hidden" name="action" value="status"><button class="secondary">{{T "Check now"}}</button></form>
@@ -364,7 +364,7 @@
   <p class="muted">{{T .Reason}}</p>
 </div>
 {{else}}
-{{with .Result}}<div class="callout {{if eq .Status "done"}}tip{{else}}warn{{end}}"><p>{{T "Last change:"}} {{.Action}} — {{if eq .Status "done"}}{{T "done"}}{{else}}<b>{{T "failed"}}</b>{{end}}, {{ago .Finished}}{{if ne .Status "done"}}<br>{{.Message}}{{end}}</p></div>{{end}}
+{{with .Result}}<div class="callout {{if eq .Status "done"}}tip{{else}}warn{{end}}"><p>{{T "Last change:"}} {{.Action}} — {{if eq .Status "done"}}{{T "done"}}{{else}}<b>{{T "failed"}}</b>{{end}}, {{when .Finished}}{{if ne .Status "done"}}<br>{{.Message}}{{end}}</p></div>{{end}}
 {{if .Pending}}<div class="callout tip" data-autorefresh><p>{{T "A task is running on the server; this page reloads by itself."}}</p></div>{{end}}
 <div class="panel" id="network">
   <h2>{{template "icon" "settings"}} {{T "Network"}}</h2>

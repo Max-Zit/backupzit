@@ -222,12 +222,8 @@ func usageChart(l *language, u *TargetUsage) template.HTML {
 		}
 		fmt.Fprintf(&b, `<line class="uc-proj" x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>`, x(last), y(float64(u.Used)), x(n), y(pv))
 	}
-	dayFormat := "Jan 2"
-	if l.Code == "sr" {
-		dayFormat = "2.1."
-	}
 	label := func(i int, t time.Time, anchor string) {
-		fmt.Fprintf(&b, `<text class="uc-text" x="%.1f" y="%.1f" text-anchor="%s">%s</text>`, x(i), h-6, anchor, t.Format(dayFormat))
+		fmt.Fprintf(&b, `<text class="uc-text" x="%.1f" y="%.1f" text-anchor="%s">%s</text>`, x(i), h-6, anchor, template.HTMLEscapeString(dayMonthText(l, t, false)))
 	}
 	label(0, u.Days[0].Day, "start")
 	label(last, u.Days[last].Day, map[bool]string{true: "middle", false: "end"}[future > 0])

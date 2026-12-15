@@ -157,53 +157,15 @@ var funcs = template.FuncMap{
 	"sourceurl": sourceURL,
 	// zone names the console server's time zone, e.g. "CEST, UTC+02:00".
 	"zone": func() string { return time.Now().Format("MST, UTC-07:00") },
-	// clock is the console server's current time for the sidebar clock;
-	// app.js keeps it ticking (data-ms: Unix ms, data-off: zone offset in s).
-	"clock": func() map[string]any {
-		now := time.Now()
-		_, off := now.Zone()
-		return map[string]any{"Text": now.Format("2006-01-02 15:04:05"), "MS": now.UnixMilli(), "Off": off}
-	},
-	"ago": func(t any) string {
-		var tm time.Time
-		switch v := t.(type) {
-		case time.Time:
-			tm = v
-		case *time.Time:
-			if v == nil {
-				return "never"
-			}
-			tm = *v
-		default:
-			return ""
-		}
-		d := time.Since(tm)
-		switch {
-		case d < time.Minute:
-			return "just now"
-		case d < time.Hour:
-			return fmt.Sprintf("%d min ago", int(d.Minutes()))
-		case d < 48*time.Hour:
-			return fmt.Sprintf("%d h ago", int(d.Hours()))
-		}
-		return fmt.Sprintf("%d days ago", int(d.Hours()/24))
-	},
+	// clock, ago, ts, nextrun: English here; langFuncs replaces them with
+	// the page language's (datetime.go).
+	"clock":     func() map[string]any { return clockData(languages[0]) },
+	"ago":       func(t any) string { return agoText(languages[0], t) },
 	"canDecide": canDecide,
-	"ts": func(t any) string {
-		switch v := t.(type) {
-		case time.Time:
-			return v.Local().Format("2006-01-02 15:04:05")
-		case *time.Time:
-			if v == nil {
-				return "—"
-			}
-			return v.Local().Format("2006-01-02 15:04:05")
-		}
-		return ""
-	},
-	"bytes": humanBytes,
-	"ratio": compressionRatio,
-	"saved": dedupSaved,
+	"ts":        func(t any) string { return tsText(languages[0], t) },
+	"bytes":     humanBytes,
+	"ratio":     compressionRatio,
+	"saved":     dedupSaved,
 	"signedbytes": func(f float64) string {
 		if f < 0 {
 			return "−" + humanBytes(uint64(-f))
@@ -240,13 +202,7 @@ var funcs = template.FuncMap{
 		}
 		return s
 	},
-	"nextrun": func(stored string) string {
-		t := NextRun(stored, time.Now())
-		if t.IsZero() {
-			return "—"
-		}
-		return t.Local().Format("Mon 2006-01-02 15:04")
-	},
+	"nextrun":  func(stored string) string { return nextRunText(languages[0], stored) },
 	"schedule": DescribeSchedule,
 	"imagesel": DescribeImageSelection,
 	"vmsel": func(paths []string, exclude ...[]string) string {

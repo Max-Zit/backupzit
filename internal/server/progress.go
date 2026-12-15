@@ -178,7 +178,7 @@ type runProgress struct {
 	// Backup is the time of the backup a copy run works on, First its
 	// first copy to that storage (everything is transferred), StalledMin
 	// the minutes without data moving while the agent answers (#75).
-	Backup     string
+	Backup     *time.Time
 	First      bool
 	StalledMin int
 }
@@ -355,9 +355,7 @@ func (s *Server) withProgress(ctx context.Context, runs []Run) []Run {
 		if f.VM != "" {
 			p.VMNumber = min(f.VMsDone+1, f.VMsTotal)
 		}
-		if f.Backup != nil {
-			p.Backup = f.Backup.Local().Format("2006-01-02 15:04")
-		}
+		p.Backup = f.Backup
 		if f.Stalled > 0 {
 			p.StalledMin = int(f.Stalled.Minutes())
 		}

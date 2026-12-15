@@ -32,11 +32,11 @@ func TestStaleAccessPackages(t *testing.T) {
 	s3 := Target{ID: 2, Name: "S3", URL: "s3://s3.example/b", S3SecretKey: "x"}
 	rec := accessRecord{Created: time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC), User: "admin",
 		Targets: map[int64]string{1: credentialsFingerprint(nas), 2: credentialsFingerprint(s3)}}
-	if got := staleAccessPackages([]accessRecord{rec}, []Target{nas, s3}); len(got) != 0 {
+	if got := staleAccessPackages(languages[0], []accessRecord{rec}, []Target{nas, s3}); len(got) != 0 {
 		t.Errorf("fresh package reported stale: %v", got)
 	}
 	nas.SMBPassword = "two"
-	got := staleAccessPackages([]accessRecord{rec}, []Target{nas})
+	got := staleAccessPackages(languages[0], []accessRecord{rec}, []Target{nas})
 	if len(got) != 1 || !strings.Contains(got[0], "NAS") || !strings.Contains(got[0], "removed") {
 		t.Errorf("stale: %v", got)
 	}

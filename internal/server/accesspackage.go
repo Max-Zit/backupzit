@@ -161,8 +161,9 @@ func accessRepo(t Target, name, url string) recovery.AccessRepo {
 }
 
 // staleAccessPackages describes access packages whose credentials have
-// changed since they were made (or whose storage was removed).
-func staleAccessPackages(records []accessRecord, targets []Target) []string {
+// changed since they were made (or whose storage was removed), with the
+// time in the format of language l.
+func staleAccessPackages(l *language, records []accessRecord, targets []Target) []string {
 	byID := map[int64]Target{}
 	for _, t := range targets {
 		byID[t.ID] = t
@@ -181,7 +182,7 @@ func staleAccessPackages(records []accessRecord, targets []Target) []string {
 		}
 		if len(changed) > 0 {
 			sort.Strings(changed)
-			out = append(out, fmt.Sprintf("%s (%s): %s", rec.Created.Local().Format("2006-01-02 15:04"), rec.User, strings.Join(changed, ", ")))
+			out = append(out, fmt.Sprintf("%s (%s): %s", dateTimeMinText(l, rec.Created), rec.User, strings.Join(changed, ", ")))
 		}
 	}
 	return out

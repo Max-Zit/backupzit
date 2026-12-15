@@ -13,7 +13,7 @@
       <td><span class="badge role-{{.Role}}">{{T .RoleName}}</span></td>
       <td>{{if eq .Source "ldap"}}<span class="badge info-badge">{{T "LDAP"}}</span>{{else if eq .Source "sso"}}<span class="badge info-badge">{{T "SSO"}}</span>{{else}}<span class="badge">{{T "local"}}</span>{{end}}</td>
       <td>{{if .Disabled}}{{template "status" "disabled"}}{{else}}{{template "status" "active"}}{{end}}</td>
-      <td class="nowrap">{{if .LastLogin}}{{ago .LastLogin}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}</td>
+      <td class="nowrap">{{if .LastLogin}}{{when .LastLogin}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}</td>
     </tr>
     {{end}}
     </tbody>
@@ -66,8 +66,8 @@
     {{range .Data.Tokens}}
     <tr>
       <td>{{.Username}}</td><td class="strong">{{.Name}}</td><td><span class="badge role-{{.Role}}">{{T .RoleName}}</span></td>
-      <td class="nowrap">{{if .LastUsed}}{{ago .LastUsed}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}</td>
-      <td class="nowrap">{{if .ExpiresAt}}{{if .Expired}}<span class="badge failed"><i></i>{{T "expired"}}</span>{{else}}{{ts .ExpiresAt}}{{end}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}</td>
+      <td class="nowrap">{{if .LastUsed}}{{when .LastUsed}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}</td>
+      <td class="nowrap">{{if .ExpiresAt}}{{if .Expired}}<span class="badge failed"><i></i>{{T "expired"}}</span>{{else}}{{when .ExpiresAt}}{{end}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}</td>
       <td><form method="post" action="/account/tokens/{{.ID}}/delete" class="inline" data-confirm="{{T "Revoke token %v of %v?" .Name .Username}}"><input type="hidden" name="back" value="/users"><button class="link">{{T "Revoke"}}</button></form></td>
     </tr>
     {{end}}
