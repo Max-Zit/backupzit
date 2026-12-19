@@ -63,8 +63,23 @@ func (a *Agent) sqlBackup(ctx context.Context, run api.Run) api.RunResult {
 		}
 		sn, problems, err = mysqldb.BackupToRepo(ctx, r, mo)
 	default:
-		sn, problems, err = mssql.BackupToRepo(ctx, r, mssql.BackupOptions{Instance: o.Instance, Databases: o.Databases, System: o.System,
-			Kind: kind, CopyOnly: !o.Logs, Version: a.version, Tags: tags, Log: logf, Progress: prog})
+		mo := mssql.BackupOptions{Instance: o.Instance, Databases: o.Databases, System: o.System,
+			Kind: kind, CopyOnly: !o.Logs, Version: a.version, Tags: tags, Log: logf, Progress: prog}
+		if kind == "log" {
+			// Where the stored log chain of this job ends, to report a gap
+			// (a log backup lost after SQL Server truncated the log). The
+			// readable snapshots suffice: this only adds a warning.
+			if all, _, lerr := r.ListReadableSnapshots(ctx); lerr == nil {
+				var mine []*repo.Snapshot
+				for _, s := range all {
+					if hasTag(s, jobTag(run.JobID)) {
+						mine = append(mine, s)
+					}
+				}
+				mo.LastLogs = mssql.StoredLogEnds(mine)
+			}
+		}
+		sn, problems, err = mssql.BackupToRepo(ctx, r, mo)
 	}
 	if err != nil {
 		res := failed(err)

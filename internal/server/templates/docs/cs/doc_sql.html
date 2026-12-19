@@ -25,6 +25,7 @@
   <li>Každý běh zapíše jeden soubor zálohy na databázi (BACKUP DATABASE / BACKUP LOG … WITH CHECKSUM) do výchozí složky záloh instance, uloží soubory a smaže je. Složka potřebuje po dobu běhu volné místo pro největší databázi.</li>
   <li>Se zapnutými zálohami protokolů zahajují úplné zálohy řetězec protokolů. Bez nich se úplné zálohy pořizují jako <b>COPY_ONLY</b>, takže neruší jiné plány záloh nebo údržby.</li>
   <li>Zálohy protokolů se pořizují pro databáze v modelu obnovení <b>full</b> nebo <b>bulk-logged</b>; databáze v modelu simple dostávají jen úplné zálohy. Zaškrtněte <i>systémové databáze</i> a přidáte master, model a msdb.</li>
+  <li>Pokud záloha protokolu nezačíná tam, kde končí uložený řetězec protokolů úlohy (běh zálohy protokolu selhal poté, co SQL Server protokol už zkrátil), skončí tento běh s varováním: obnovení k okamžiku uvnitř mezery ani k pozdějším okamžikům až do další úplné zálohy nejsou možná. Vyžaduje agenta 0.78.0 nebo novějšího.</li>
 </ul>
 
 <h2>PostgreSQL</h2>
@@ -48,6 +49,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Obnovit databázi</b>: její dump se načte do nové databáze (nebo nahradí existující). <b>K určitému okamžiku</b> nebo <b>nejnovější</b>: změny této databáze zaznamenané v binárních protokolech po dumpu se přehrají do tohoto okamžiku — i když databáze dostane nový název. Přehrávání se nezapisuje do binárního protokolu serveru.</li>
   <li>Uživatelé a oprávnění (systémová databáze <code>mysql</code>) nejsou součástí dumpů.</li>
+  <li><b>MySQL s GTID</b> (<code>gtid_mode</code> jiné než OFF): dumpy se vytvářejí bez sady GTID serveru (<code>--set-gtid-purged=OFF</code>) a přehrání k určitému okamžiku vynechá GTID z binárních logů (<code>--skip-gtids</code>), takže obnovení na původní server se načte a přehrané změny dostanou nová GTID. Dumpy starších agentů, které sadu GTID obsahují, se načtou bez ní. Dump proto nelze použít k založení nové repliky. MariaDB se to netýká. Agent musí mít verzi 0.78.0 nebo novější.</li>
   <li id="mysql-nodata"><b>Tabulky bez dat</b>: tabulky, jejichž řádky není třeba zálohovat (relace, mezipaměti, logy), lze v úloze uvést jako <code>databáze.tabulka</code>, jednu na řádek; <code>*</code> znamená libovolné znaky a <code>?</code> jeden znak, např. <code>shop.sessions</code> nebo <code>*.cache_*</code> (názvy se porovnávají přesně, rozlišují se velká a malá písmena). Každý dump pak obsahuje jejich strukturu, oddíly a triggery, ale ne jejich řádky, a obnova je vytvoří prázdné; stránka běhu a formulář obnovy je uvádějí. Vzor, který neodpovídá žádné tabulce, ukončí zálohu varováním. Nelze spolu se zálohami logů (jejich změny by nešlo přehrát do prázdných tabulek). Vynechání dalších tabulek čeká na druhého uživatele, když je zapnuté schvalování čtyř očí. Agent musí mít verzi 0.72.0 nebo novější.</li>
 </ul>
 <h3 id="mysql-grants">Práva databázového účtu</h3>

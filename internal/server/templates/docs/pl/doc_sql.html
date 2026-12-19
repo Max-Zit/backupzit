@@ -25,6 +25,7 @@
   <li>Każde uruchomienie zapisuje jeden plik kopii na bazę (BACKUP DATABASE / BACKUP LOG … WITH CHECKSUM) w domyślnym folderze kopii instancji, zapisuje pliki w magazynie i je usuwa. Na czas uruchomienia folder potrzebuje wolnego miejsca na największą bazę.</li>
   <li>Przy włączonych kopiach dzienników pełne kopie rozpoczynają łańcuch dzienników. Bez nich pełne kopie są wykonywane jako <b>COPY_ONLY</b>, aby nie zakłócać innych planów kopii ani konserwacji.</li>
   <li>Kopie dzienników są wykonywane dla baz w modelu odzyskiwania <b>full</b> lub <b>bulk-logged</b>; bazy w modelu simple dostają tylko pełne kopie. Zaznacz <i>bazy systemowe</i>, aby dodać master, model i msdb.</li>
+  <li>Jeśli kopia dziennika nie zaczyna się tam, gdzie kończy się zapisany łańcuch dzienników zadania (uruchomienie kopii dziennika nie powiodło się po tym, jak SQL Server już obciął dziennik), to uruchomienie kończy się ostrzeżeniem: przywracanie do chwili w luce oraz do późniejszych chwil aż do następnej pełnej kopii nie jest możliwe. Wymaga agenta 0.78.0 lub nowszego.</li>
 </ul>
 
 <h2>PostgreSQL</h2>
@@ -48,6 +49,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Przywróć bazę danych</b>: jej zrzut jest ładowany do nowej bazy (lub zastępuje istniejącą). <b>Na określoną chwilę</b> lub <b>najnowszy stan</b>: zmiany tej bazy zapisane w dziennikach binarnych po zrzucie są odtwarzane do tej chwili — także gdy baza dostaje nową nazwę. Odtwarzanie nie jest zapisywane w dzienniku binarnym serwera.</li>
   <li>Użytkownicy i uprawnienia (systemowa baza <code>mysql</code>) nie są częścią zrzutów.</li>
+  <li><b>MySQL z GTID</b> (<code>gtid_mode</code> inne niż OFF): zrzuty są tworzone bez zbioru GTID serwera (<code>--set-gtid-purged=OFF</code>), a odtwarzanie do punktu w czasie pomija GTID z dzienników binarnych (<code>--skip-gtids</code>), więc przywracanie na oryginalny serwer się wczytuje, a odtworzone zmiany dostają nowe GTID. Zrzuty starszych agentów zawierające zbiór GTID są wczytywane bez niego. Dlatego zrzut nie nadaje się do założenia nowej repliki. MariaDB to nie dotyczy. Agent musi mieć wersję 0.78.0 lub nowszą.</li>
   <li id="mysql-nodata"><b>Tabele bez danych</b>: tabele, których wierszy nie trzeba kopiować (sesje, pamięci podręczne, logi), można podać w zadaniu jako <code>baza.tabela</code>, jedną w wierszu; <code>*</code> oznacza dowolne znaki, a <code>?</code> jeden znak, np. <code>shop.sessions</code> lub <code>*.cache_*</code> (nazwy są porównywane dokładnie, wielkość liter ma znaczenie). Każdy zrzut zawiera wtedy ich strukturę, partycje i wyzwalacze, ale nie wiersze, a przywracanie tworzy je puste; strona przebiegu i formularz przywracania je wymieniają. Wzorzec, który nie pasuje do żadnej tabeli, kończy kopię ostrzeżeniem. Nie razem z kopiami logów (ich zmian nie dałoby się odtworzyć w pustych tabelach). Pominięcie kolejnych tabel czeka na drugiego użytkownika, gdy włączona jest zasada czterech oczu. Agent musi mieć wersję 0.72.0 lub nowszą.</li>
 </ul>
 <h3 id="mysql-grants">Uprawnienia konta bazy danych</h3>

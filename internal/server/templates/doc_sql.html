@@ -25,6 +25,7 @@
   <li>Each run writes one backup file per database (BACKUP DATABASE / BACKUP LOG … WITH CHECKSUM) into the instance's default backup folder, stores the files and deletes them. The folder needs free space for the largest database while the run lasts.</li>
   <li>With log backups on, the full backups start the log chain. Without them, full backups are taken <b>COPY_ONLY</b>, so they do not disturb other backup or maintenance plans.</li>
   <li>Log backups are taken for databases in the <b>full</b> or <b>bulk-logged</b> recovery model; databases in the simple model only get full backups. Tick <i>system databases</i> to add master, model and msdb.</li>
+  <li>If a log backup does not start where the job's stored log chain ends (a log run failed after SQL Server had already truncated the log), that log run ends with a warning: point-in-time restores into the gap, and to later times up to the next full backup, are not possible. This needs agent 0.78.0 or newer.</li>
 </ul>
 
 <h2>PostgreSQL</h2>
@@ -48,6 +49,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Restore a database</b>: its dump is loaded into a new database (or replaces an existing one). <b>At a point in time</b> or <b>latest</b>, the changes of that database recorded in the binary logs after the dump are replayed up to that time — also when the database gets a new name. The replay is not written to the server's binary log.</li>
   <li>Users and privileges (the <code>mysql</code> system database) are not part of the dumps.</li>
+  <li><b>MySQL with GTIDs</b> (<code>gtid_mode</code> not OFF): the dumps are made without the server's GTID set (<code>--set-gtid-purged=OFF</code>) and a point-in-time replay leaves out the GTIDs of the binary logs (<code>--skip-gtids</code>), so a restore onto the original server loads and the replayed changes get new GTIDs. Dumps of older agents that hold the GTID set are loaded without it. A dump therefore cannot seed a new replica. MariaDB is not affected. The agent needs version 0.78.0 or newer.</li>
   <li id="mysql-nodata"><b>Tables without data</b>: tables whose rows need no backup (sessions, caches, logs) can be listed in the job as <code>database.table</code>, one per line; <code>*</code> stands for any characters and <code>?</code> for one, e.g. <code>shop.sessions</code> or <code>*.cache_*</code> (names are matched exactly, upper and lower case count). Each dump then holds their structure, partitions and triggers but not their rows, and a restore creates them empty; the run page and the restore form name them. A pattern that matches no table ends the backup with a warning. Not together with log backups (their changes could not be replayed into the empty tables). Leaving out more tables waits for a second user when four-eyes approval is on. The agent needs version 0.72.0 or newer.</li>
 </ul>
 <h3 id="mysql-grants">Rights of the database account</h3>

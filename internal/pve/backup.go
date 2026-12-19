@@ -102,8 +102,17 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 	}
 	// Changed block tracking: the bitmaps of the previous backups are
 	// dropped only once this backup is saved.
-	prev := previousDisks(ctx, r)
-	prevVolumes := previousVolumes(ctx, r, opts.Hostname)
+	// The readable snapshots suffice: one unreadable file must not turn
+	// every disk into a full read and leave the old bitmaps in QEMU.
+	snaps, skipped, err := r.ListReadableSnapshots(ctx)
+	if err != nil {
+		opts.Log("earlier backups could not be listed; every disk is read in full", "err", err)
+	}
+	for _, s := range skipped {
+		opts.Log("unreadable snapshot file skipped", "file", s)
+	}
+	prev := previousDisks(snaps)
+	prevVolumes := previousVolumes(ctx, r, snaps, opts.Hostname)
 	volumes := map[string]repo.Node{}
 	var trackers []*tracker
 	saved := false

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,10 +39,10 @@ func TestPreviousVolumesOfThisHostOnly(t *testing.T) {
 	if _, err := r.SaveSnapshot(ctx, &repo.Snapshot{Time: time.Now().UTC(), Hostname: "other", Tree: *root.Subtree, Guests: []repo.Guest{g}}); err != nil {
 		t.Fatal(err)
 	}
-	if prev := previousVolumes(ctx, r, "pve1"); prev["lxc/100/rootfs"] != nil {
+	if prev := previousVolumes(ctx, r, readable(t, r), "pve1"); prev["lxc/100/rootfs"] != nil {
 		t.Fatal("another host's container volume used as the previous backup")
 	}
-	if prev := previousVolumes(ctx, r, "other"); prev["lxc/100/rootfs"] == nil {
+	if prev := previousVolumes(ctx, r, readable(t, r), "other"); prev["lxc/100/rootfs"] == nil {
 		t.Fatal("the host's own previous backup not found")
 	}
 }
@@ -57,5 +58,50 @@ func TestMountedDirRefusesPlainFolder(t *testing.T) {
 	}
 	if !mountedDir("/proc") {
 		t.Error("/proc does not count as mounted")
+	}
+}
+
+// readable lists the readable snapshots of r, as Backup does.
+func readable(t *testing.T, r *repo.Repository) []*repo.Snapshot {
+	t.Helper()
+	sns, _, err := r.ListReadableSnapshots(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sns
+}
+
+// One unreadable file in snapshots/ (garbage, a damaged file) does not
+// hide the earlier backups: their bitmaps and volumes are still found, so
+// the disks are not read in full and old bitmaps are still dropped.
+func TestPreviousWithUnreadableSnapshot(t *testing.T) {
+	ctx := context.Background()
+	be, err := backend.OpenLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := repo.Init(ctx, be)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := r.SaveTree(ctx, &repo.Tree{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	g := repo.Guest{Platform: "proxmox", Type: "qemu", VMID: 100, Disks: []repo.GuestDisk{{Key: "scsi0", Image: 0, ChangeID: "backupzit-1"}}}
+	if _, err := r.SaveSnapshot(ctx, &repo.Snapshot{Time: time.Now().UTC(), Hostname: "pve1", Tree: id, Guests: []repo.Guest{g}, Images: []repo.DiskImage{{}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := be.Save(ctx, "snapshots/"+strings.Repeat("ab", 32), []byte("garbage")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ListSnapshots(ctx); err == nil {
+		t.Fatal("the strict list accepted the garbage file; the test needs it to fail")
+	}
+	if prev := previousDisks(readable(t, r)); prev["100/scsi0"].ChangeID != "backupzit-1" {
+		t.Fatalf("previous disk not found next to an unreadable snapshot file: %v", prev)
 	}
 }

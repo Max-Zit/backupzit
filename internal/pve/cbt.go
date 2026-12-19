@@ -307,13 +307,9 @@ func (t *tracker) finish(ok bool) {
 }
 
 // previousDisks finds, per "<vmid>/<disk key>", the newest backup of each
-// Proxmox VM disk in r that recorded a bitmap.
-func previousDisks(ctx context.Context, r *repo.Repository) map[string]diskimg.Previous {
+// Proxmox VM disk in snaps (oldest first) that recorded a bitmap.
+func previousDisks(snaps []*repo.Snapshot) map[string]diskimg.Previous {
 	out := map[string]diskimg.Previous{}
-	snaps, err := r.ListSnapshots(ctx)
-	if err != nil {
-		return out
-	}
 	for i := len(snaps) - 1; i >= 0; i-- { // newest first
 		sn := snaps[i]
 		for _, g := range sn.Guests {

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
@@ -65,7 +66,7 @@ func OpenAzure(ctx context.Context, u *url.URL, opts Options) (*Azure, error) {
 		return nil, errors.New("azure: storage account key or SAS token is required")
 	}
 	if err != nil {
-		return nil, fmt.Errorf("azure: %w", err)
+		return nil, fmt.Errorf("azure: %w", redactSAS(err))
 	}
 	if _, err := c.GetProperties(ctx, nil); err != nil {
 		if bloberror.HasCode(err, bloberror.ContainerNotFound) {
@@ -76,7 +77,9 @@ func OpenAzure(ctx context.Context, u *url.URL, opts Options) (*Azure, error) {
 	return &Azure{c: c, prefix: prefix, uploads: opts.Uploads, loc: fmt.Sprintf("azure://%s/%s/%s", account, cname, prefix)}, nil
 }
 
-// shortAzureErr keeps the first line of the SDK's verbose errors.
+// shortAzureErr keeps the first line of the SDK's verbose errors. The
+// signature of a SAS token never stays in the text: network errors
+// (*url.Error) carry the whole request URL.
 func shortAzureErr(err error) error {
 	var re *azcore.ResponseError
 	if errors.As(err, &re) {
@@ -85,8 +88,32 @@ func shortAzureErr(err error) error {
 		}
 		return fmt.Errorf("%s (HTTP %d)", re.ErrorCode, re.StatusCode)
 	}
-	return err
+	return redactSAS(err)
 }
+
+var sasSigRe = regexp.MustCompile(`(?i)([?&]sig=)[^&\s"']+`)
+
+// redactSAS hides the signature of a SAS token (sig=...) in the text of
+// err; errors.Is and errors.As still see the original error.
+func redactSAS(err error) error {
+	if err == nil {
+		return nil
+	}
+	m := err.Error()
+	r := sasSigRe.ReplaceAllString(m, "${1}REDACTED")
+	if r == m {
+		return err
+	}
+	return &redactedError{msg: r, err: err}
+}
+
+type redactedError struct {
+	msg string
+	err error
+}
+
+func (e *redactedError) Error() string { return e.msg }
+func (e *redactedError) Unwrap() error { return e.err }
 
 func (a *Azure) key(name string) string {
 	if a.prefix == "" {
@@ -128,7 +155,7 @@ func (a *Azure) download(ctx context.Context, name string, rng blob.HTTPRange) (
 	defer resp.Body.Close()
 	var b bytes.Buffer
 	if _, err := io.Copy(&b, resp.Body); err != nil {
-		return nil, err
+		return nil, shortAzureErr(err)
 	}
 	return b.Bytes(), nil
 }

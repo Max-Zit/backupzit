@@ -81,6 +81,28 @@ func esxiPath(parts ...string) string {
 	return esxiPathIn(esxiBase(), parts...)
 }
 
+// newExportDir creates the export folder of an instant start in parent:
+// base, base_2, base_3, ..., each created exclusively, so two starts of the
+// same name never share a folder (and the clean-up of a failed one never
+// removes the other's export).
+func newExportDir(parent, base string) (string, error) {
+	if err := os.MkdirAll(parent, 0o700); err != nil {
+		return "", err
+	}
+	dir := base
+	for i := 2; i <= 1000; i++ {
+		err := os.Mkdir(filepath.Join(parent, dir), 0o700)
+		if err == nil {
+			return dir, nil
+		}
+		if !os.IsExist(err) {
+			return "", err
+		}
+		dir = fmt.Sprintf("%s_%d", base, i)
+	}
+	return "", fmt.Errorf("no free folder name for %q in %s", base, parent)
+}
+
 func esxiPathIn(base string, parts ...string) string {
 	return filepath.Join(append([]string{base}, parts...)...)
 }
@@ -374,12 +396,8 @@ func (a *Agent) vmwareInstant(ctx context.Context, run api.Run) api.RunResult {
 	}
 	ebase := esxiBase() // one folder for the whole start (R1-9)
 	esxiPath := func(parts ...string) string { return esxiPathIn(ebase, parts...) }
-	base := dir
-	for i := 2; ; i++ {
-		if _, err := os.Stat(esxiPath("export", dir)); os.IsNotExist(err) {
-			break
-		}
-		dir = fmt.Sprintf("%s_%d", base, i)
+	if dir, err = newExportDir(esxiPath("export"), dir); err != nil {
+		return failed(err)
 	}
 	plan, err := vmware.InstantPrepare(sn, o.VMID, esxiPath("export", dir), name, asNew)
 	if err != nil {

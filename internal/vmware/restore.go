@@ -159,6 +159,34 @@ func (c *Client) writeDisk(ctx context.Context, r *repo.Repository, img *repo.Di
 	return w.Close()
 }
 
+// newDir creates a new top-level folder base, base_2, base_3, ... on
+// datastore ds, exclusively: a folder that exists already (another
+// restore's, also one created in the meantime by a restore of the same
+// name started in the same minute) is never shared, so the clean-up of a
+// failed restore removes only its own folder.
+func (c *Client) newDir(ctx context.Context, ds, base string) (string, error) {
+	dir := base
+	for i := 2; i <= 1000; i++ {
+		// folderExists, not exists: over the API a plain HEAD does not
+		// see folders.
+		taken, err := c.folderExists(ctx, ds, dir)
+		if err != nil {
+			return "", fmt.Errorf("check datastore %s: %w", ds, err)
+		}
+		if !taken {
+			err := c.mkdirNew(ctx, ds, dir)
+			if err == nil {
+				return dir, nil
+			}
+			if taken, _ := c.folderExists(ctx, ds, dir); !taken {
+				return "", fmt.Errorf("create folder %q on datastore %s: %w", dir, ds, err)
+			}
+		}
+		dir = fmt.Sprintf("%s_%d", base, i)
+	}
+	return "", fmt.Errorf("no free folder name for %q on datastore %s", base, ds)
+}
+
 func (c *Client) restoreNew(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, g *repo.Guest, cfg guestConfig, name string,
 	opts RestoreOptions, progress func(uint64)) (*RestoreResult, error) {
 	orig, err := parseDSPath(cfg.VM.VMX)
@@ -176,15 +204,12 @@ func (c *Client) restoreNew(ctx context.Context, r *repo.Repository, sn *repo.Sn
 	if err := c.checkSpace(ctx, ds, data); err != nil {
 		return nil, err
 	}
-	dir := badNameChars.ReplaceAllString(name, "_")
-	for i := 2; c.exists(ctx, ds, dir); i++ {
-		dir = fmt.Sprintf("%s_%d", badNameChars.ReplaceAllString(name, "_"), i)
+	dir, err := c.newDir(ctx, ds, badNameChars.ReplaceAllString(name, "_"))
+	if err != nil {
+		return nil, err
 	}
 	vmxPath := dsPath{DS: ds, Path: dir + "/" + dir + ".vmx"}
 	res := &RestoreResult{Name: name, VMX: vmxPath.String()}
-	if err := c.mkdir(ctx, ds, dir); err != nil {
-		return nil, err
-	}
 	cleanup := true
 	defer func() {
 		if cleanup {

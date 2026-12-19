@@ -539,6 +539,17 @@ func (b *backup) files(ctx context.Context, at string, items []item, ptree *repo
 							continue
 						}
 						b.addItemError(at+"/"+it.name, err)
+						// The version the previous backup holds stays in
+						// this snapshot, as for an ignored item: otherwise
+						// each failed run drops it, and ignoring the item
+						// later (#182) would find nothing to keep.
+						if ptree != nil {
+							if p := ptree.Find(it.name); p != nil && p.Type == repo.NodeFile && b.allKnown(p.Content) {
+								nodes[i].Content, nodes[i].Size, nodes[i].ModTime = p.Content, p.Size, p.ModTime
+								ok[i] = true
+								b.count(func(s *repo.SnapshotStats) { s.Files++; s.FilesSkipped++; s.Bytes += p.Size })
+							}
+						}
 						continue
 					}
 					nodes[i].Content, nodes[i].Size = content, size

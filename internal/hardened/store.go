@@ -171,7 +171,11 @@ func (s *Store) SaveCreated(name string, r io.Reader) (bool, error) {
 	defer s.mu.Unlock()
 	s.reloadLogLocked()
 	lock := isLockFile(name)
-	if _, err := os.Lstat(p); err == nil && !lock {
+	if fi, err := os.Lstat(p); err == nil && !lock {
+		if !fi.Mode().IsRegular() {
+			// A folder (or anything but a file) where the file belongs.
+			return false, ErrExists
+		}
 		same, err := sameContent(p, h.Sum(nil))
 		if err != nil {
 			return false, err
@@ -187,6 +191,12 @@ func (s *Store) SaveCreated(name string, r io.Reader) (bool, error) {
 			}
 			return false, s.retainLocked(p, s.now().Add(s.period()))
 		}
+		if fi.ModTime().Before(s.now().Add(s.period())) {
+			// A retried upload of a file whose retention failed (or the
+			// service stopped right after the rename): protect it now,
+			// instead of confirming a file a client could still delete.
+			return false, s.retainLocked(p, s.now().Add(s.period()+24*time.Hour))
+		}
 		return false, nil
 	}
 	if err := os.Rename(tmp, p); err != nil {
@@ -201,6 +211,22 @@ func (s *Store) SaveCreated(name string, r io.Reader) (bool, error) {
 	// One extra day keeps a file retained for the full period after a long
 	// backup that reuses it (see Keep).
 	return true, s.retainLocked(p, s.now().Add(s.period()+24*time.Hour))
+}
+
+// writeFileSync writes a file and syncs it to disk before it returns.
+func writeFileSync(name string, data []byte) error {
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- the store's own metadata file
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // syncDir makes a rename in dir durable.
@@ -323,6 +349,9 @@ func (s *Store) Remove(name string) error {
 	if err != nil {
 		return err
 	}
+	if !fi.Mode().IsRegular() {
+		return ErrNotFound // folders are not files of the store
+	}
 	if isLockFile(name) {
 		return os.Remove(p)
 	}
@@ -354,12 +383,19 @@ func (s *Store) Keep(names []string) (int, []string, error) {
 		if !ValidName(name) {
 			return n, missing, ErrInvalidName
 		}
-		if isLockFile(name) || !s.visibleLocked(name, 0) {
+		if isLockFile(name) {
+			continue
+		}
+		if !s.visibleLocked(name, 0) {
+			// Deleted (hidden) but asked for: a backup still needs it. It
+			// counts as missing, so the agent warns before the retention
+			// ends and Sweep removes it (it can still be undeleted).
+			missing = append(missing, name)
 			continue
 		}
 		p := s.path(name)
 		fi, err := os.Lstat(p)
-		if errors.Is(err, fs.ErrNotExist) {
+		if errors.Is(err, fs.ErrNotExist) || err == nil && !fi.Mode().IsRegular() {
 			missing = append(missing, name)
 			continue
 		}
@@ -377,6 +413,19 @@ func (s *Store) Keep(names []string) (int, []string, error) {
 	return n, missing, nil
 }
 
+// HiddenCount returns how many of names are deleted (hidden) files.
+func (s *Store) HiddenCount(names []string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, name := range names {
+		if _, ok := s.deleted[name]; ok {
+			n++
+		}
+	}
+	return n
+}
+
 // Sweep removes hidden files whose retention ended and stale temporary
 // files of interrupted uploads.
 func (s *Store) Sweep() (removed int, err error) {
@@ -385,6 +434,8 @@ func (s *Store) Sweep() (removed int, err error) {
 	s.reloadLogLocked()
 	now := s.now()
 	changed := false
+	failed := 0
+	var firstErr error
 	for name := range s.deleted {
 		p := s.path(name)
 		fi, err := os.Lstat(p)
@@ -396,11 +447,18 @@ func (s *Store) Sweep() (removed int, err error) {
 		if err != nil || now.Before(fi.ModTime()) {
 			continue
 		}
-		if err := setImmutableAttr(p, false); err != nil {
-			return removed, err
+		// One file that cannot be removed (e.g. inside a folder that is
+		// immutable) must not stop the sweep of the whole server.
+		err = setImmutableAttr(p, false)
+		if err == nil {
+			err = os.Remove(p)
 		}
-		if err := os.Remove(p); err != nil {
-			return removed, err
+		if err != nil {
+			failed++
+			if firstErr == nil {
+				firstErr = fmt.Errorf("%s: %w", name, err)
+			}
+			continue
 		}
 		delete(s.deleted, name)
 		changed = true
@@ -419,6 +477,9 @@ func (s *Store) Sweep() (removed int, err error) {
 		}
 		return nil
 	})
+	if failed > 0 {
+		return removed, fmt.Errorf("%d hidden files whose retention ended could not be removed (the others were), first %w", failed, firstErr)
+	}
 	return removed, nil
 }
 
@@ -557,11 +618,17 @@ func (s *Store) writeLogLocked() error {
 	for _, n := range names {
 		fmt.Fprintf(&b, "D %d %s\n", s.deleted[n], n)
 	}
+	// Synced before and after the rename: after a power loss the log is
+	// the old or the new one, never empty (all hidden files would show
+	// again).
 	tmp := s.logPath + ".tmp"
-	if err := os.WriteFile(tmp, []byte(b.String()), 0o600); err != nil {
+	if err := writeFileSync(tmp, []byte(b.String())); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, s.logPath); err != nil {
+		return err
+	}
+	if err := syncDir(filepath.Dir(s.logPath)); err != nil {
 		return err
 	}
 	s.logSig = s.logSignature()

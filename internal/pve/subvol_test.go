@@ -109,7 +109,7 @@ func (f *subvolFixture) backup(t *testing.T, snap string) (*repo.Snapshot, uint6
 	ctx := context.Background()
 	var read, done uint64
 	run := guestRun{
-		prevVolumes: previousVolumes(ctx, f.r, "pve"), volumes: map[string]repo.Node{},
+		prevVolumes: previousVolumes(ctx, f.r, readable(t, f.r), "pve"), volumes: map[string]repo.Node{},
 		progress: func(n uint64) { done += n }, read: &read, log: func(string, ...any) {},
 	}
 	g := Guest{VMID: 201, Type: "lxc", Name: "storage02"}

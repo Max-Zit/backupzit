@@ -22,6 +22,8 @@ import (
 type lockBucket struct {
 	next    http.Handler
 	lockCfg string // body of GET ?object-lock
+	// lockCode: the status of GET ?object-lock (0 = 200)
+	lockCode int
 	// answer returns the status and body of GET ?retention or ?legal-hold
 	// for an object path; 0 = "no retention" (NoSuchObjectLockConfiguration).
 	answer func(path, what string) (int, string)
@@ -44,7 +46,7 @@ func (l *lockBucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.Method == http.MethodGet && q.Has("object-lock"):
-		xml(http.StatusOK, l.lockCfg)
+		xml(max(l.lockCode, http.StatusOK), l.lockCfg)
 		return
 	case r.Method == http.MethodGet && (q.Has("retention") || q.Has("legal-hold")):
 		what := "retention"
@@ -228,5 +230,32 @@ func TestS3FreeHiddenRetentionAnswers(t *testing.T) {
 		if v := versionsOf(t, s, s.key(n)); v != want {
 			t.Errorf("%s: %d versions or markers left, want %d", n, v, want)
 		}
+	}
+}
+
+// A key that may not read the bucket's Object Lock configuration: the
+// bucket counts as "lock possibly on", so a version the storage refuses to
+// delete (a default retention) is hidden behind a delete marker instead of
+// failing every prune.
+func TestS3RemoveLockConfigRefused(t *testing.T) {
+	ctx := context.Background()
+	lb := &lockBucket{lockCode: http.StatusForbidden, lockCfg: `<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>`, refuse: map[string]string{}}
+	s, done := openLockBucket(t, lb)
+	defer done()
+	id := putVersion(t, s, "data/aa/one", "v1")
+	if n := versionsOf(t, s, s.key("data/aa/one")); n != 1 || id == "" {
+		t.Skipf("the test S3 server keeps %d versions: no versioning to test", n)
+	}
+	lb.mu.Lock()
+	lb.refuse[id] = "object is WORM protected and cannot be overwritten"
+	lb.mu.Unlock()
+	if err := s.Remove(ctx, "data/aa/one"); err != nil {
+		t.Fatalf("remove on a bucket whose lock configuration cannot be read: %v", err)
+	}
+	if !s.versioned || !s.lockOn {
+		t.Errorf("versioned=%v lockOn=%v, want both (lock possibly on)", s.versioned, s.lockOn)
+	}
+	if _, err := s.Size(ctx, "data/aa/one"); err == nil {
+		t.Error("the refused object is still visible")
 	}
 }

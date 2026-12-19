@@ -14,3 +14,18 @@ func TestBinlogOrder(t *testing.T) {
 		t.Errorf("next after 999999: %s", got)
 	}
 }
+
+// D4: the replay takes the binary logs after the .999999 -> .1000000
+// rollover too.
+func TestBinlogsFromRollover(t *testing.T) {
+	got := binlogsFrom([]string{"mysql-bin.999998", "mysql-bin.999999", "mysql-bin.1000000", "mysql-bin.1000001"}, "mysql-bin.999999")
+	want := []string{"mysql-bin.999999", "mysql-bin.1000000", "mysql-bin.1000001"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+}

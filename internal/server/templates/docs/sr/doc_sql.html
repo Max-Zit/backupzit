@@ -25,6 +25,7 @@
   <li>Svako pokretanje upisuje po jedan fajl bekapa za svaku bazu (BACKUP DATABASE / BACKUP LOG … WITH CHECKSUM) u podrazumevani folder za bekape instance, čuva fajlove i briše ih. Folderu tokom pokretanja treba slobodnog prostora za najveću bazu.</li>
   <li>Uz uključen bekap logova, puni bekapi započinju lanac logova. Bez njega, puni bekapi se prave kao <b>COPY_ONLY</b>, pa ne ometaju druge planove bekapa ili održavanja.</li>
   <li>Bekap logova se pravi za baze u modelu oporavka <b>full</b> ili <b>bulk-logged</b>; baze u modelu simple dobijaju samo pune bekape. Označite <i>sistemske baze</i> da biste dodali master, model i msdb.</li>
+  <li>Ako bekap loga ne počinje tamo gde se završava sačuvani lanac logova posla (pokretanje bekapa loga nije uspelo nakon što je SQL Server već skratio log), to pokretanje se završava upozorenjem: vraćanje na trenutak u praznini i na kasnije trenutke do sledećeg punog bekapa nije moguće. Potreban je agent 0.78.0 ili noviji.</li>
 </ul>
 
 <h2>PostgreSQL</h2>
@@ -48,6 +49,7 @@ expire_logs_days = 7</pre>
 <ul>
   <li><b>Vraćanje baze</b>: njen dump se učitava u novu bazu (ili zamenjuje postojeću). <b>U određenom trenutku</b> ili <b>najnovije</b>, izmene te baze zabeležene u binarnim logovima posle dump-a ponavljaju se do tog trenutka — i kada baza dobije novo ime. Ponavljanje se ne upisuje u binarni log servera.</li>
   <li>Korisnici i prava (sistemska baza <code>mysql</code>) nisu deo dump-ova.</li>
+  <li><b>MySQL sa GTID-ovima</b> (<code>gtid_mode</code> nije OFF): dump-ovi se prave bez GTID skupa servera (<code>--set-gtid-purged=OFF</code>), a ponovno izvršavanje do trenutka izostavlja GTID-ove binarnih logova (<code>--skip-gtids</code>), pa se vraćanje na originalni server učitava, a ponovljene izmene dobijaju nove GTID-ove. Dump-ovi starijih agenata koji sadrže GTID skup učitavaju se bez njega. Zato dump ne može da posluži za pravljenje nove replike. MariaDB se to ne tiče. Agent mora imati verziju 0.78.0 ili noviju.</li>
   <li id="mysql-nodata"><b>Tabele bez podataka</b>: tabele čiji redovi ne trebaju bekap (sesije, keševi, logovi) mogu se navesti u poslu kao <code>baza.tabela</code>, jedna po redu; <code>*</code> zamenjuje bilo koje znakove, a <code>?</code> jedan znak, npr. <code>shop.sessions</code> ili <code>*.cache_*</code> (imena se porede tačno, velika i mala slova se razlikuju). Svaki dump tada sadrži njihovu strukturu, particije i okidače, ali ne i redove, a vraćanje ih pravi prazne; stranica pokretanja i obrazac za vraćanje ih navode. Obrazac koji ne odgovara nijednoj tabeli završava bekap upozorenjem. Ne zajedno sa bekapima logova (njihove izmene ne bi mogle da se ponove u praznim tabelama). Izostavljanje dodatnih tabela čeka drugog korisnika kada je uključeno odobravanje „četiri oka“. Agent mora imati verziju 0.72.0 ili noviju.</li>
 </ul>
 <h3 id="mysql-grants">Prava naloga baze</h3>
