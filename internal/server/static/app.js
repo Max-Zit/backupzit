@@ -53,10 +53,16 @@ document.addEventListener("click", function (e) {
   }
 });
 
-// Auto-refresh pages with active runs.
+// Auto-refresh pages with active runs. The reload marks itself with a short
+// cookie: it is not the user's activity, so it does not keep the session
+// alive past the idle timeout (0.78 F1). The console clears the cookie.
 document.addEventListener("DOMContentLoaded", function () {
+  document.cookie = "bz_autorefresh=; path=/; max-age=0; SameSite=Strict";
   if (document.querySelector("[data-autorefresh]")) {
-    var timer = setTimeout(function () { location.reload(); }, 5000);
+    var timer = setTimeout(function () {
+      document.cookie = "bz_autorefresh=1; path=/; max-age=30; SameSite=Strict";
+      location.reload();
+    }, 5000);
     // A reload must not interrupt a form being sent (e.g. after a confirm).
     document.addEventListener("submit", function (e) {
       if (!e.defaultPrevented) clearTimeout(timer);
