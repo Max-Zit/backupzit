@@ -863,28 +863,40 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 	if run.M365 != nil {
 		return a.m365Backup(ctx, run)
 	}
+	// A job saved before the console cleaned its lines may still hold the
+	// invisible characters of a copied path (#188).
+	run.Paths, run.Excludes = cleanSources(run.Paths), cleanExcludes(run.Excludes)
 	if run.NAS != nil {
 		return a.withNAS(ctx, run, false, func(paths []string) api.RunResult {
-			return a.backupPaths(ctx, run, paths, false, false, "")
+			return a.backupPaths(ctx, run, paths, false, false, "", false)
 		})
 	}
 	// {users} and wildcards become the folders that exist now, so new users
 	// and new folders are included without editing the job.
 	paths, unmatched := fsutil.ExpandSources(run.Paths)
+	// A plain path that does not exist (a folder deleted, a drive not
+	// connected) is left out like a pattern that matched nothing, instead of
+	// failing the whole backup (#188).
+	paths, missing := existingSources(paths)
 	paths = longPaths(paths)
-	note := ""
+	var notes []string
 	if len(unmatched) > 0 {
-		note = "Nothing matched " + strings.Join(unmatched, ", ") + "."
+		notes = append(notes, "Nothing matched "+strings.Join(unmatched, ", ")+".")
+	}
+	if len(missing) > 0 {
+		notes = append(notes, "Not found, so not backed up: "+strings.Join(missing, ", ")+".")
+		a.log.Warn("backup: sources not found", "run", run.ID, "paths", strings.Join(missing, ", "))
 	}
 	if len(paths) == 0 {
-		return api.RunResult{Status: api.StatusFailed, Message: "Nothing to back up: no folder or file matches " + strings.Join(unmatched, ", ")}
+		return api.RunResult{Status: api.StatusFailed, Message: "Nothing to back up: no folder or file matches " + strings.Join(append(slices.Clip(unmatched), missing...), ", ")}
 	}
+	skipped := unmatchedWarns(unmatched) || len(missing) > 0
 	useVSS, required := vssChoice(run.VSSMode, a.VSS, runtime.GOOS)
-	res := a.backupPaths(ctx, run, a.withPVEConfigCopy(paths), useVSS, required, note)
-	if res.Status == api.StatusSuccess && unmatchedWarns(unmatched) {
+	res := a.backupPaths(ctx, run, a.withPVEConfigCopy(paths), useVSS, required, strings.Join(notes, " "), skipped)
+	if res.Status == api.StatusSuccess && skipped {
 		// A drive gone or a folder renamed: a source the job names matched
-		// nothing. Not a plain success, or the data stops being backed up
-		// without anyone told (0.70 review L6).
+		// nothing or is not there. Not a plain success, or the data stops
+		// being backed up without anyone told (0.70 review L6).
 		res.Status = api.StatusWarning
 	}
 	return res
@@ -939,8 +951,10 @@ func vssChoice(mode string, def bool, goos string) (useVSS, required bool) {
 
 // backupPaths backs up local paths (or those of a mounted NAS share). note
 // is added to the message of the result. vssRequired fails the backup when
-// a source cannot be read from a snapshot.
-func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, useVSS, vssRequired bool, note string) api.RunResult {
+// a source cannot be read from a snapshot. skipped tells that a source of
+// the job was left out (matched nothing, not found): the job's retention
+// does not run then (G1), nor when a source itself could not be read.
+func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, useVSS, vssRequired bool, note string, skipped bool) api.RunResult {
 	r, closeRepo, err := a.openRepo(ctx, run.Repository, true)
 	if err != nil {
 		return failed(fmt.Errorf("open repository: %w", err))
@@ -951,7 +965,7 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 		return failed(err)
 	}
 	defer lock.Unlock()
-	var warns []string
+	var warns, unreadable []string
 	notes := a.startRecoverNotes(r, run, paths)
 	sn, err := archiver.Run(ctx, r, archiver.Options{
 		FolderDone:  notes.folderDone,
@@ -967,6 +981,7 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 			a.log.Warn("backup", "run", run.ID, "msg", msg)
 			warns = append(warns, msg)
 		},
+		SourceUnreadable: func(p string, _ error) { unreadable = append(unreadable, p) },
 	})
 	if err != nil {
 		res := failed(err)
@@ -1001,8 +1016,31 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 		res.Message = strings.TrimSpace(strings.Join(warns, ". ") + ". " + res.Message)
 	}
 	res.Message = strings.TrimSpace(res.Message + " " + note)
+	if (skipped || len(unreadable) > 0) && run.Retention != nil && !run.Retention.Empty() {
+		// A source of the job is missing from this backup: with a drive gone
+		// for longer than the job keeps backups, retention would remove
+		// every backup that holds it (G1). The older backups stay, as after
+		// a SQL backup with a missing database; the locks of immutable
+		// storage are still extended, then for every backup of the job.
+		// Errors of single files and folders below a source do not stop
+		// retention.
+		if len(unreadable) > 0 {
+			a.log.Warn("backup: sources could not be read, retention skipped", "run", run.ID, "paths", strings.Join(unreadable, ", "))
+		}
+		run.Retention = nil
+		run.AutoPrune = false // nothing is deleted after it
+		res.Message = addSentence(res.Message, "Older backups were kept: a source of the job could not be read")
+	}
 	_ = lock.Unlock() // retention needs an exclusive lock
 	return a.withRetention(ctx, r, run, res)
+}
+
+// addSentence adds s to a run message, with one full stop between them.
+func addSentence(msg, s string) string {
+	if msg = strings.TrimSpace(msg); msg == "" {
+		return s
+	}
+	return strings.TrimSuffix(msg, ".") + ". " + s
 }
 
 func (a *Agent) restore(ctx context.Context, run api.Run) api.RunResult {

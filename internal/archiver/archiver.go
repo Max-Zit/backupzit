@@ -77,6 +77,11 @@ type Options struct {
 	// FolderDone, if set, is called with each folder (its source path) once
 	// its tree is saved: the recover notes of the run (#151).
 	FolderDone func(path string, tree repo.ID)
+	// SourceUnreadable, if set, is called from the walk when a path of
+	// Paths itself could not be read: not found when the walk came to it,
+	// its folder not listed, or the file not read. Errors of files and
+	// folders below a source are not reported here (they are in the stats).
+	SourceUnreadable func(path string, err error)
 }
 
 // Archiver performs one backup run.
@@ -97,6 +102,9 @@ type Archiver struct {
 	// volumes; systemSkips), except roots, the paths the job names.
 	skips *skipSet
 	roots []string
+	// sources are the paths of the sources as the walk sees them, for
+	// Options.SourceUnreadable.
+	sources map[string]bool
 	// links maps hard link keys to the first stored node (used by the walk
 	// only: hard-linked files are read in the walk, not by the readers).
 	links map[string]*repo.Node
@@ -352,6 +360,10 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 			pt := opts.Parent.Tree
 			pnode = &repo.Node{Type: repo.NodeDir, Subtree: &pt}
 		}
+		a.sources = map[string]bool{}
+		for _, p := range abs {
+			a.sources[p] = true
+		}
 		n, ok, err := a.archivePath(ctx, "/", "", pnode, nil)
 		if err != nil {
 			return nil, err
@@ -552,6 +564,7 @@ func (a *Archiver) saveVDir(ctx context.Context, d *vdir, parent *repo.Tree) (re
 			pnode = parent.Find(name)
 		}
 		if child.source {
+			a.markSource(child.realPath)
 			n, ok, err := a.archivePath(ctx, child.realPath, name, pnode, nil)
 			if err != nil {
 				return repo.ID{}, err
@@ -579,6 +592,22 @@ func (a *Archiver) saveVDir(ctx context.Context, d *vdir, parent *repo.Tree) (re
 	}
 	t.Sort()
 	return a.bw.SaveTree(ctx, t)
+}
+
+// markSource records p as the path of a source (Options.SourceUnreadable).
+func (a *Archiver) markSource(p string) {
+	if a.sources == nil {
+		a.sources = map[string]bool{}
+	}
+	a.sources[p] = true
+}
+
+// sourceFailed reports p to Options.SourceUnreadable when it is a source.
+// It runs in the walk (a file source is read in the walk too).
+func (a *Archiver) sourceFailed(p string, err error) {
+	if a.opts.SourceUnreadable != nil && a.sources[p] {
+		a.opts.SourceUnreadable(p, err)
+	}
 }
 
 func (a *Archiver) addError(path string, err error) {
@@ -623,6 +652,7 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 	fi, err := os.Lstat(a.src(p))
 	if err != nil {
 		a.addError(p, err)
+		a.sourceFailed(p, err)
 		return repo.Node{}, false, nil
 	}
 	n := repo.Node{
@@ -692,6 +722,7 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 		entries, err := os.ReadDir(a.src(p))
 		if err != nil {
 			a.addError(p, err)
+			a.sourceFailed(p, err)
 			// Keep the directory itself so the structure is restorable.
 		}
 		t := &repo.Tree{}
@@ -835,6 +866,7 @@ func (a *Archiver) fileFailed(ctx context.Context, p string, n repo.Node, err er
 		return n, false, repoErr.err
 	}
 	a.addError(p, err)
+	a.sourceFailed(p, err)
 	return n, false, nil
 }
 

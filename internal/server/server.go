@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/repo"
@@ -872,11 +873,13 @@ func formID(r *http.Request, name string) int64 {
 	return id
 }
 
-// lines splits a textarea into trimmed, non-empty lines.
+// lines splits a textarea into trimmed, non-empty lines, without the
+// invisible characters a line copied from a web page or a code block may
+// carry (a BOM, zero-width characters, no-break spaces: #188).
 func lines(s string) []string {
 	var out []string
 	for _, l := range strings.Split(s, "\n") {
-		if l = strings.TrimSpace(l); l != "" {
+		if l = fsutil.CleanSource(l); l != "" {
 			out = append(out, l)
 		}
 	}
