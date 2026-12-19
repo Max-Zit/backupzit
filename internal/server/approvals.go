@@ -433,6 +433,11 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		if err := s.executeApproval(ctx, a); err != nil {
 			_, _ = s.store.db.Exec(ctx, `UPDATE approvals SET status='failed', note=$2 WHERE id=$1`, id, err.Error())
 			s.audit(r, "approval.failed", "%s: %s: %v", a.Title(), a.ObjectName, err)
+			if errors.Is(err, errUserChangedMeanwhile) {
+				// A fixed text: translated (X9); it says what to do.
+				redirectErr(w, r, "/approvals", err)
+				return
+			}
 			redirectErr(w, r, "/approvals", fmt.Errorf("approved, but the change failed: %w", err))
 			return
 		}

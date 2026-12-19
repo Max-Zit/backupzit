@@ -2924,5 +2924,6 @@
   "Delete the ticked restore points of %v? They are locked on the immutable storage until %v: deleting hides them, the data stays there until then and can be brought back. The space is freed only after that date.": "%v için işaretli geri yükleme noktaları silinsin mi? %v tarihine kadar değiştirilemez depolamada kilitliler: silmek yalnızca onları gizler, veriler o zamana kadar orada kalır ve geri getirilebilir. Alan ancak bu tarihten sonra boşalır.",
   "needed only when you add or change commands or boot test checks, or shorten the retention": "yalnızca komut veya önyükleme testi denetimi eklerken ya da değiştirirken veya saklamayı kısaltırken gerekli",
   "needed only when you shorten the retention": "yalnızca saklamayı kısaltırken gerekli",
-  "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "bu istekteki konsol adresi kurulum için kullanılamaz; konsolu ana bilgisayar adı veya IP adresiyle açın ya da genel URL'sini ayarlayın"
+  "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "bu istekteki konsol adresi kurulum için kullanılamaz; konsolu ana bilgisayar adı veya IP adresiyle açın ya da genel URL'sini ayarlayın",
+  "the user was changed after the request; request the change again": "kullanıcı istekten sonra değiştirildi; değişikliği yeniden isteyin"
 }

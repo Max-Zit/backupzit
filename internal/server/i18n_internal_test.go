@@ -200,3 +200,16 @@ func TestLocalPathAndNames(t *testing.T) {
 		}
 	}
 }
+
+// X9: an approved user change that a newer change overtook says so in
+// every language.
+func TestUserChangedMeanwhileTranslated(t *testing.T) {
+	for _, l := range languages {
+		if l.Code == "en" {
+			continue
+		}
+		if got := l.T(errUserChangedMeanwhile.Error()); got == errUserChangedMeanwhile.Error() {
+			t.Errorf("%s: not translated", l.Code)
+		}
+	}
+}

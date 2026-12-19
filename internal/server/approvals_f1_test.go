@@ -57,7 +57,8 @@ func TestFourEyesStaleUserRequests(t *testing.T) {
 	if _, loc, _ := admin.do("POST", fmt.Sprintf("/users/%d", bob), url.Values{"role": {"viewer"}, "disabled": {"on"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("disable bob: %s", loc)
 	}
-	if _, loc, _ := admin2.do("POST", fmt.Sprintf("/approvals/%d/approve", roleReq), url.Values{}); !strings.Contains(loc, "err=") {
+	// X9: the fixed text alone, so that the page translates it.
+	if _, loc, _ := admin2.do("POST", fmt.Sprintf("/approvals/%d/approve", roleReq), url.Values{}); !strings.Contains(loc, "err="+url.QueryEscape("the user was changed after the request; request the change again")+"&") {
 		t.Fatalf("stale role request approved: %s", loc)
 	}
 	if u, _ := e.store.GetUser(ctx, bob); !u.Disabled || u.Role != "viewer" {
