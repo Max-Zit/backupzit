@@ -910,6 +910,7 @@ func (a *Archiver) rememberLink(n *repo.Node) {
 func (a *Archiver) prepareFile(p string, fi fs.FileInfo, n *repo.Node, parent *repo.Node) (*curFile, bool, error) {
 	size := uint64(fi.Size()) // #nosec G115 -- file sizes and counts are not negative
 	n.Size = size
+	n.CTime = changeTime(fi)
 	// The file is counted in one step with what it turns out to be (shared,
 	// unchanged, cloud-only or to be read), so that a reader's progress
 	// report in between never sees it counted twice or taken back.
@@ -920,8 +921,11 @@ func (a *Archiver) prepareFile(p string, fi fs.FileInfo, n *repo.Node, parent *r
 			n.Content, reuse = l.Content, true
 		}
 	}
+	// Unchanged: same size and modification time and, where both backups
+	// recorded it (Linux, macOS: G2), the same change time, which a write
+	// that sets the modification time back changes too.
 	if !reuse && parent != nil && parent.Type == repo.NodeFile && parent.Size == size &&
-		parent.ModTime.Equal(n.ModTime) && a.allBlobsKnown(parent.Content) {
+		parent.ModTime.Equal(n.ModTime) && sameChangeTime(parent.CTime, n.CTime) && a.allBlobsKnown(parent.Content) {
 		n.Content, reuse = parent.Content, true
 	}
 	// Content only in the cloud and not in the previous backup: never
@@ -1068,6 +1072,12 @@ func (a *Archiver) readFile(ctx context.Context, rd *fileReader, cur *curFile, p
 		a.mu.Unlock()
 	}
 	return nil
+}
+
+// sameChangeTime compares the change times of a file in two backups; one
+// that was not recorded (older snapshots, Windows) does not count.
+func sameChangeTime(prev, cur int64) bool {
+	return prev == 0 || cur == 0 || prev == cur
 }
 
 func (a *Archiver) allBlobsKnown(ids []repo.ID) bool {
