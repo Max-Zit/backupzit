@@ -483,3 +483,23 @@ func TestMkdirNewExclusive(t *testing.T) {
 		t.Errorf("folder gone: %v %v", ok, err)
 	}
 }
+
+// A native restore as new never shares an existing folder: a folder of
+// the same name (another restore's, also one started in the same minute)
+// makes it take the next free name, which it creates itself.
+func TestNewDirNeverShares(t *testing.T) {
+	ctx := context.Background()
+	c := newSpecSim(t, false).c
+	if err := c.mkdirNew(ctx, "LocalDS_0", "web-restored"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"web-restored_2", "web-restored_3"} {
+		got, err := c.newDir(ctx, "LocalDS_0", "web-restored")
+		if err != nil || got != want {
+			t.Fatalf("newDir = %q, %v; want %q", got, err, want)
+		}
+		if ok, err := c.folderExists(ctx, "LocalDS_0", got); !ok || err != nil {
+			t.Fatalf("%s not created: %v %v", got, ok, err)
+		}
+	}
+}
