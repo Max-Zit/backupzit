@@ -137,13 +137,33 @@ func (s *Server) Databases(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseDatabases(out), nil
+}
+
+// parseDatabases reads the answer to SHOW DATABASES: one name per line,
+// with the escapes of the batch output undone (a name with a backslash,
+// tab or newline comes escaped, and mysqldump needs the real name).
+func parseDatabases(out string) []string {
 	var dbs []string
 	for _, d := range strings.Split(out, "\n") {
+		d = unescapeBatch(strings.TrimSuffix(d, "\r"))
 		if d != "" && !systemDBs[strings.ToLower(d)] {
 			dbs = append(dbs, d)
 		}
 	}
-	return dbs, nil
+	return dbs
+}
+
+// dumpFile returns a file name in stage for the dump of db that no other
+// database of this run uses: safeName maps several characters to "_".
+func dumpFile(stage, db string, used map[string]bool) string {
+	base := safeName(db)
+	name := base + ".sql"
+	for i := 2; used[name]; i++ {
+		name = fmt.Sprintf("%s-%d.sql", base, i)
+	}
+	used[name] = true
+	return filepath.Join(stage, name)
 }
 
 var posRe = regexp.MustCompile(`(?:MASTER_LOG_FILE|SOURCE_LOG_FILE)='([^']+)',\s*(?:MASTER_LOG_POS|SOURCE_LOG_POS)=(\d+)`)
@@ -318,11 +338,12 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 				problems = append(problems, fmt.Sprintf("database %s does not exist", want))
 			}
 		}
+		files := map[string]bool{}
 		for _, db := range dbs {
 			if len(o.Databases) > 0 && !containsFold(o.Databases, db) {
 				continue
 			}
-			f := filepath.Join(stage, safeName(db)+".sql")
+			f := dumpFile(stage, db, files)
 			t0 := time.Now()
 			var noData []string
 			if mentionsDB(o.NoData, db) {
