@@ -144,7 +144,7 @@ func TestFileBrowseRefusesAgentConfig(t *testing.T) {
 	if resp, body := download("home/u/.config/other/agent.json"); resp.StatusCode != http.StatusOK || !bytes.Contains(body, []byte(`"other":"fine"`)) {
 		t.Errorf("download of .config/other/agent.json: %d %s", resp.StatusCode, body)
 	}
-	resp, body = download("home")
+	_, body = download("home")
 	zr, err = zip.NewReader(bytes.NewReader(body), int64(len(body)))
 	if err != nil {
 		t.Fatalf("zip of home: %v", err)

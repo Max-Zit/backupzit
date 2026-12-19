@@ -356,13 +356,9 @@ func runMayHoldConsoleConfig(run Run) bool {
 	return sourcesMayHoldConsoleConfig(run.Paths)
 }
 
-// statPath is where a secret path is looked for in a file system: up to
-// its first pattern component (the folder that holds the matching files).
-func statPath(want []string) string {
-	return statPathFrom(want, 0)
-}
-
-// statPathFrom is statPath with the components before from taken as names.
+// statPathFrom is where a secret path is looked for in a file system: up
+// to its first pattern component at or after from (the folder that holds
+// the matching files); the components before from are taken as names.
 func statPathFrom(want []string, from int) string {
 	for i, w := range want {
 		if i >= from && strings.ContainsAny(w, "*?[") {
@@ -421,7 +417,7 @@ func guestHolds(f vmfs.FS, paths [][]string) bool {
 // fsHolds tells whether a file system holds the secret path want: stat
 // tells whether a path ("/a/b") is there, list the names in a folder (nil
 // when it cannot). A pattern as the last component counts by the folder
-// of the matching files (statPath); one in between (the name of a
+// of the matching files (statPathFrom); one in between (the name of a
 // container volume, a user's home) by each matching folder listed.
 func fsHolds(stat func(string) bool, list func(string) []string, want []string) bool {
 	return fsHoldsFrom(stat, list, want, 0)
