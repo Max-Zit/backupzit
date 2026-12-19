@@ -96,3 +96,17 @@ func mustID(t *testing.T, s string) repo.ID {
 	}
 	return id
 }
+
+// X8: the end of a SQL Server log chain (and the MySQL binary log state)
+// is read from the job's own backups only, never from imported ones with
+// the same tag.
+func TestJobSnapshotsSkipImported(t *testing.T) {
+	id := func(b byte) repo.ID { var x repo.ID; x[0] = b; return x }
+	own := &repo.Snapshot{ID: id(1), Tags: []string{"job:5"}}
+	imported := &repo.Snapshot{ID: id(2), Tags: []string{"job:5"}}
+	other := &repo.Snapshot{ID: id(3), Tags: []string{"job:6"}}
+	run := api.Run{JobID: 5, ForeignSnapshots: []string{imported.ID.String()}}
+	if got := jobSnapshots([]*repo.Snapshot{own, imported, other}, run); !slices.Equal(got, []*repo.Snapshot{own}) {
+		t.Fatalf("jobSnapshots = %v, want only the job's own", got)
+	}
+}
