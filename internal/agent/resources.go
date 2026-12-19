@@ -115,9 +115,11 @@ func collectPVEStorages() []api.StorageSpace {
 	isHost, list, limit := pveHost, pveStoragesFunc, pveStoragesTimeout
 	done := make(chan []api.StorageSpace, 1)
 	go func() {
-		defer pveStoragesBusy.Store(false)
+		// The flag is cleared before the answer is handed over, so a call
+		// right after this one starts a new pvesm instead of seeing it busy.
 		if !isHost() {
 			pveStoragesLast.Store([]api.StorageSpace(nil))
+			pveStoragesBusy.Store(false)
 			done <- nil
 			return
 		}
@@ -129,6 +131,7 @@ func collectPVEStorages() []api.StorageSpace {
 			s = storageSpaces(sts)
 		}
 		pveStoragesLast.Store(s)
+		pveStoragesBusy.Store(false)
 		done <- s
 	}()
 	// pvesm is killed at the timeout, but a child of it that keeps the
