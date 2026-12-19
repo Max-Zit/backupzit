@@ -82,7 +82,8 @@ func isShortAlias(comp, long string) bool {
 
 // IsAgentConfigPath tells whether comps, a path in a file backup split into
 // its components (on Windows first the drive: "C" or "C:"), is a
-// configuration file of a BackupZit agent at its default location (X2): it
+// configuration file of a BackupZit agent at its default location (X2) or
+// in user mode (…/.config/backupzit, 0.78 review S1): it
 // holds the agent's secret, with which anyone could act as that agent and
 // get its jobs' storage keys, so it is never handed out by a download or a
 // restore. File backups of agents 0.71 and newer leave it out; older ones
@@ -107,6 +108,11 @@ func isAgentConfigPath(comps []string) bool {
 	if d := dir[0]; (len(d) == 1 || len(d) == 2 && d[1] == ':') && len(dir) > 1 && sameName(dir[1], "programdata") {
 		dir = dir[1:]
 	}
+	// The agent in user mode (0.76, doc_agents): ~/.config/backupzit, below
+	// any home folder (0.78 review S1).
+	if n := len(dir); n >= 2 && sameName(dir[n-2], ".config") && sameName(dir[n-1], "backupzit") {
+		return true
+	}
 	for _, want := range agentConfigDirs {
 		if len(dir) != len(want) {
 			continue
@@ -128,10 +134,10 @@ func isAgentConfigPath(comps []string) bool {
 // IsAgentConfigVolumePath tells whether p, a path inside the file system of
 // a disk image or a VM disk (`\ProgramData\backupzit\agent.json`,
 // "/etc/backupzit/agent.json": without a drive or volume), is a
-// configuration file of a BackupZit agent at its default location, or an
-// NTFS stream of one ("agent.json:name"). Disk-image, system and VM backups
-// keep the file, so that a whole machine comes back enrolled; it is only
-// never handed out file by file (X2). Case is ignored.
+// configuration file of a BackupZit agent at its default location or in
+// user mode, or an NTFS stream of one ("agent.json:name"). Disk-image,
+// system and VM backups keep the file, so that a whole machine comes back
+// enrolled; it is only never handed out file by file (X2). Case is ignored.
 func IsAgentConfigVolumePath(p string) bool {
 	p = path.Clean("/" + strings.ReplaceAll(p, `\`, "/"))
 	comps := strings.Split(strings.TrimPrefix(p, "/"), "/")

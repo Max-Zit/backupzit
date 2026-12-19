@@ -442,6 +442,10 @@ type Run struct {
 	RestoreTarget string   `json:"restore_target,omitempty"` // "" = original location
 	Includes      []string `json:"includes,omitempty"`
 	Verify        bool     `json:"verify,omitempty"`
+	// RestoreOtherAgent: the restoring agent is not the one the backup was
+	// made on (0.78 review S4): set-user-ID programs and device nodes do
+	// not come back, also at the original location. Older agents ignore it.
+	RestoreOtherAgent bool `json:"restore_other_agent,omitempty"`
 
 	// Repair (KindRepoRepair): also remove the backups that need the data
 	// of the damaged packs, so that later checks pass again.
