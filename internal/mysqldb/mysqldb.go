@@ -449,10 +449,12 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 				return 0, err
 			}
 			entries, _ := os.ReadDir(dir)
+			var names []string
 			for _, e := range entries {
-				if e.Name() >= want {
-					binlogs = append(binlogs, filepath.Join(dir, e.Name()))
-				}
+				names = append(names, e.Name())
+			}
+			for _, n := range binlogsFrom(names, want) {
+				binlogs = append(binlogs, filepath.Join(dir, n))
 			}
 			want = nextBinlog(b.LastLSN)
 			if !o.StopAt.IsZero() && !b.Finish.Before(o.StopAt) {
@@ -616,6 +618,19 @@ func binlogLess(a, b string) bool {
 		}
 	}
 	return a < b
+}
+
+// binlogsFrom returns the names that are want or a later binary log, by
+// number: mysql-bin.1000000 comes after mysql-bin.999999 (a text compare
+// would leave it out of the replay).
+func binlogsFrom(names []string, want string) []string {
+	var out []string
+	for _, n := range names {
+		if !binlogLess(n, want) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // BinlogLess is binlogLess for the console.
