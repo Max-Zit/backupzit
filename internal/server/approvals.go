@@ -415,6 +415,10 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 			redirectErr(w, r, "/approvals", errors.New("a different user with the right role, whose account existed before the request, must decide"))
 			return
 		}
+		if !s.store.requesterActive(ctx, a.RequestedBy) {
+			redirectErr(w, r, "/approvals", errRequesterGone)
+			return
+		}
 		if a.DeletesBackups() {
 			if err := s.confirmIdentity(r); err != nil {
 				redirectErr(w, r, "/approvals", err)
@@ -482,4 +486,16 @@ func shorterRetention(old, cur repo.RetentionPolicy) bool {
 		return true
 	}
 	return cur.KeepLast < old.KeepLast || cur.KeepDaily < old.KeepDaily || cur.KeepWeekly < old.KeepWeekly || cur.KeepMonthly < old.KeepMonthly || cur.KeepYearly < old.KeepYearly
+}
+
+// errRequesterGone refuses to approve a request of a user who was disabled
+// or deleted after making it (0.78 F1).
+var errRequesterGone = errors.New("the requester was disabled or deleted; the request can no longer be approved")
+
+// requesterActive tells whether the user who made a request still exists
+// and is enabled.
+func (s *Store) requesterActive(ctx context.Context, username string) bool {
+	var ok bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE lower(username)=lower($1) AND NOT disabled)`, username).Scan(&ok)
+	return err == nil && ok
 }

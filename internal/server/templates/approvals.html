@@ -49,7 +49,7 @@
       <td>{{T .Title}}{{if eq .Action "job.retention"}}<br><span class="muted small">{{retention .Policy}}</span>{{end}}</td>
       <td>{{.ObjectName}}</td>
       <td>{{.RequestedBy}}</td>
-      <td><span class="badge {{if eq .Status "approved"}}success{{else if eq .Status "failed"}}failed{{end}}"><i></i>{{T .Status}}</span>{{with .Note}}<br><span class="muted small">{{.}}</span>{{end}}</td>
+      <td><span class="badge {{if eq .Status "approved"}}success{{else if eq .Status "failed"}}failed{{end}}"><i></i>{{T .Status}}</span>{{with .Note}}<br><span class="muted small">{{T .}}</span>{{end}}</td>
       <td>{{with .DecidedBy}}{{.}}{{else}}—{{end}}</td>
       <td>{{with .DecidedAt}}{{when .}}{{end}}</td>
     </tr>

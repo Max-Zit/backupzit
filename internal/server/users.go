@@ -207,6 +207,9 @@ func (s *Store) UpdateUser(ctx context.Context, u User) error {
 	if err == nil && u.Disabled {
 		_, err = s.revokeTokens(ctx, u.ID)
 	}
+	if err == nil && u.Disabled {
+		err = s.cancelRequestsOf(ctx, u.ID)
+	}
 	return err
 }
 
@@ -231,7 +234,23 @@ func (s *Store) SetUserPassword(ctx context.Context, id int64, password string) 
 }
 
 func (s *Store) DeleteUser(ctx context.Context, id int64) error {
+	if err := s.cancelRequestsOf(ctx, id); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(ctx, `DELETE FROM users WHERE id=$1`, id)
+	return err
+}
+
+// noteRequesterGone is the note of the requests cancelled with their
+// requester's account.
+const noteRequesterGone = "The requester was disabled or deleted."
+
+// cancelRequestsOf cancels the pending requests of a user who is disabled
+// or deleted: disabling or deleting is the answer to a stolen account, whose
+// requests must not be approved afterwards (0.78 F1).
+func (s *Store) cancelRequestsOf(ctx context.Context, id int64) error {
+	_, err := s.db.Exec(ctx, `UPDATE approvals SET status='cancelled', decided_at=now(), note=$2
+		WHERE status='pending' AND lower(requested_by)=(SELECT lower(username) FROM users WHERE id=$1)`, id, noteRequesterGone)
 	return err
 }
 
@@ -524,7 +543,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, _ stri
 		}
 	}
 	if s.store.fourEyes(r.Context()) && gainsApproval(old.Role, old.Disabled, u.Role, u.Disabled) {
-		p := User{DisplayName: u.DisplayName, Email: u.Email, Role: u.Role, Disabled: u.Disabled}
+		p := userRoleRequest{User: User{DisplayName: u.DisplayName, Email: u.Email, Role: u.Role, Disabled: u.Disabled}, BeforeRole: &old.Role, BeforeDisabled: &old.Disabled}
 		if s.needsApproval(w, r, back, "user.role", u.ID, u.Username+" → "+u.RoleName(), p) {
 			return
 		}

@@ -2906,5 +2906,7 @@
   "Gotify": "Gotify",
   "Telegram": "Telegram",
   "Attach the report of the run to its email": "Dołącz raport z przebiegu do jego e-maila",
-  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "e-mail o każdym przebiegu kopii zapasowej lub kopiowania tego zadania otrzymuje raport z przebiegu jako PDF i CSV, dla maszyn wirtualnych także CSV z listą VM, jak raport zadania dla tego przebiegu. Wysyłane tylko wtedy, gdy o przebiegu wysyłany jest e-mail (Ustawienia → Powiadomienia e-mail); plik powyżej 5 MB jest pomijany."
+  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "e-mail o każdym przebiegu kopii zapasowej lub kopiowania tego zadania otrzymuje raport z przebiegu jako PDF i CSV, dla maszyn wirtualnych także CSV z listą VM, jak raport zadania dla tego przebiegu. Wysyłane tylko wtedy, gdy o przebiegu wysyłany jest e-mail (Ustawienia → Powiadomienia e-mail); plik powyżej 5 MB jest pomijany.",
+  "the requester was disabled or deleted; the request can no longer be approved": "wnioskodawca został wyłączony lub usunięty; wniosku nie można już zatwierdzić",
+  "The requester was disabled or deleted.": "Wnioskodawca został wyłączony lub usunięty."
 }
