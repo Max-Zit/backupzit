@@ -365,10 +365,31 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 			reasons = append(reasons, weakenReason{Format: "Runs only after another job from now on"})
 		}
 	} else if cur.Schedule != old.Schedule {
-		// Daily to monthly, every 15 minutes to every 12 hours (R2-2).
-		if n, o := runsPerMonth(cur.Schedule), runsPerMonth(old.Schedule); n >= 0 && n < o {
+		o, oerr := ParseSchedule(old.Schedule)
+		n, nerr := ParseSchedule(cur.Schedule)
+		switch {
+		case oerr == nil && nerr == nil && o.Kind == SchedChain && n.Kind == SchedChain:
+			// Another job to follow, or no longer after its failed runs
+			// (0.78 F1).
+			if n.AfterJob != o.AfterJob {
+				held = append(held, "schedule")
+				reasons = append(reasons, weakenReason{Format: "Runs only after another job from now on"})
+			} else if o.AfterAny && !n.AfterAny {
+				held = append(held, "schedule")
+				reasons = append(reasons, weakenReason{Format: "Runs less often from now on"})
+			}
+		case oerr == nil && o.Kind == SchedAfter && (nerr != nil || n.Kind != SchedAfter):
+			// After each backup is the most frequent automatic schedule
+			// (0.78 F1): any other one runs less often.
 			held = append(held, "schedule")
 			reasons = append(reasons, weakenReason{Format: "Runs less often from now on"})
+		case nerr == nil && n.Kind == SchedAfter:
+		default:
+			// Daily to monthly, every 15 minutes to every 12 hours (R2-2).
+			if nr, or := runsPerMonth(cur.Schedule), runsPerMonth(old.Schedule); nr >= 0 && nr < or {
+				held = append(held, "schedule")
+				reasons = append(reasons, weakenReason{Format: "Runs less often from now on"})
+			}
 		}
 	}
 	if cur.Window.hours() < old.Window.hours() {
@@ -465,12 +486,17 @@ func holdWeakened(old Job, cur *Job) (jobChange, bool) { return holdWeakenedIdle
 func holdWeakenedIdle(old Job, cur *Job, idle func(jobID int64) bool) (jobChange, bool) {
 	before, after := protectOf(old), protectOf(*cur)
 	held, reasons := weakens(old.Kind, before, after)
-	if idle != nil && !slices.Contains(held, "schedule") && cur.Schedule != old.Schedule {
+	if idle != nil && cur.Schedule != old.Schedule {
+		// Any other job to follow is held (0.78 F1); say so when that job
+		// does not start by itself.
 		o, oerr := ParseSchedule(old.Schedule)
 		n, nerr := ParseSchedule(cur.Schedule)
 		if oerr == nil && nerr == nil && o.Kind == SchedChain && n.Kind == SchedChain && n.AfterJob != o.AfterJob && idle(n.AfterJob) && !idle(o.AfterJob) {
-			held = append(held, "schedule")
-			reasons = append(reasons, weakenReason{Format: "Runs only after a job that does not start by itself from now on"})
+			for i := range reasons {
+				if reasons[i].Format == "Runs only after another job from now on" {
+					reasons[i].Format = "Runs only after a job that does not start by itself from now on"
+				}
+			}
 		}
 	}
 	if len(held) == 0 {

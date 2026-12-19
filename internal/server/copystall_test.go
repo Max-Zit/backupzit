@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -33,6 +34,16 @@ func TestCopyStallNotice(t *testing.T) {
 	if _, loc, _ := x.admin.do("POST", "/settings/chat", url.Values{"action": {"add"}, "name": {"tickets"}, "kind": {"webhook"}, "url": {hook.URL + "/hook"},
 		"on_failure": {"on"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("add webhook: %s", loc)
+	}
+	// 0.78 F1: the mail server is down; the chat notice goes out anyway.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadPort := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	if err := x.e.store.SetSetting(ctx, "email", server.EmailSettings{Enabled: true, Host: "127.0.0.1", Port: deadPort, Security: "none", From: "bz@example.com", To: []string{"ops@example.com"}, OnFailure: true}); err != nil {
+		t.Fatal(err)
 	}
 	jobs, _ := x.e.store.ListJobs(ctx)
 	runID, _ := x.e.store.QueueBackup(ctx, jobs[0].ID, "manual")

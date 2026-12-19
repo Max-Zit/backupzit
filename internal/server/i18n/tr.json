@@ -2906,5 +2906,7 @@
   "Gotify": "Gotify",
   "Telegram": "Telegram",
   "Attach the report of the run to its email": "Çalıştırmanın raporunu e-postasına ekle",
-  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "bu işin her yedekleme veya kopyalama çalıştırmasının e-postası, çalıştırmanın raporunu PDF ve CSV olarak alır; sanal makinelerde ayrıca VM'lerin CSV'sini de alır, o çalıştırma için işin raporu gibi. Yalnızca çalıştırma e-postayla bildirildiğinde gönderilir (Ayarlar → E-posta bildirimleri); 5 MB'tan büyük bir dosya eklenmez."
+  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "bu işin her yedekleme veya kopyalama çalıştırmasının e-postası, çalıştırmanın raporunu PDF ve CSV olarak alır; sanal makinelerde ayrıca VM'lerin CSV'sini de alır, o çalıştırma için işin raporu gibi. Yalnızca çalıştırma e-postayla bildirildiğinde gönderilir (Ayarlar → E-posta bildirimleri); 5 MB'tan büyük bir dosya eklenmez.",
+  "the requester was disabled or deleted; the request can no longer be approved": "talep sahibi devre dışı bırakıldı veya silindi; talep artık onaylanamaz",
+  "The requester was disabled or deleted.": "Talep sahibi devre dışı bırakıldı veya silindi."
 }

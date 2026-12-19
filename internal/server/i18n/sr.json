@@ -2906,5 +2906,7 @@
   "Gotify": "Gotify",
   "Telegram": "Telegram",
   "Attach the report of the run to its email": "Priloži izveštaj o pokretanju uz njegov email",
-  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "email o svakom pokretanju bekapa ili kopije ovog posla dobija izveštaj o pokretanju kao PDF i CSV, za virtuelne mašine i CSV sa VM-ovima, kao izveštaj posla za to pokretanje. Šalje se samo kada se o pokretanju šalje email (Podešavanja → Email obaveštenja); fajl veći od 5 MB se izostavlja."
+  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "email o svakom pokretanju bekapa ili kopije ovog posla dobija izveštaj o pokretanju kao PDF i CSV, za virtuelne mašine i CSV sa VM-ovima, kao izveštaj posla za to pokretanje. Šalje se samo kada se o pokretanju šalje email (Podešavanja → Email obaveštenja); fajl veći od 5 MB se izostavlja.",
+  "the requester was disabled or deleted; the request can no longer be approved": "podnosilac zahteva je isključen ili obrisan; zahtev više ne može da se odobri",
+  "The requester was disabled or deleted.": "Podnosilac zahteva je isključen ili obrisan."
 }

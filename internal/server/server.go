@@ -713,6 +713,9 @@ type pageData struct {
 	DownloadOK bool
 }
 
+// autoRefreshCookie marks the automatic reload of a page with active runs.
+const autoRefreshCookie = "bz_autorefresh"
+
 // ui requires a signed-in user whose role has perm, and rejects
 // cross-site form posts.
 func (s *Server) ui(perm Perm, h func(w http.ResponseWriter, r *http.Request, user string)) http.HandlerFunc {
@@ -722,7 +725,14 @@ func (s *Server) ui(perm Perm, h func(w http.ResponseWriter, r *http.Request, us
 			http.Redirect(w, r, loginURL(r), http.StatusSeeOther)
 			return
 		}
-		u, left, err := s.store.sessionUserLeft(r.Context(), c.Value, s.sessionSettings(r.Context()).Idle())
+		// The automatic reload of a page with active runs (app.js) marks
+		// itself with a cookie: it is not the user's activity (0.78 F1).
+		auto := false
+		if _, err := r.Cookie(autoRefreshCookie); err == nil {
+			auto = r.Method == http.MethodGet
+			http.SetCookie(w, &http.Cookie{Name: autoRefreshCookie, Value: "", Path: "/", MaxAge: -1, SameSite: http.SameSiteStrictMode})
+		}
+		u, left, err := s.store.sessionUserLeft(r.Context(), c.Value, s.sessionSettings(r.Context()).Idle(), !auto)
 		if err != nil {
 			http.Redirect(w, r, loginURL(r), http.StatusSeeOther)
 			return

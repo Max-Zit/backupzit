@@ -2906,5 +2906,7 @@
   "Gotify": "Gotify",
   "Telegram": "Telegram",
   "Attach the report of the run to its email": "Bericht des Laufs an seine E-Mail anhängen",
-  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "die E-Mail zu jedem Sicherungs- oder Kopierlauf dieses Auftrags erhält den Bericht des Laufs als PDF und CSV, bei virtuellen Maschinen auch die CSV der VMs, wie ein Bericht des Auftrags für diesen Lauf. Nur wenn der Lauf per E-Mail gemeldet wird (Einstellungen → E-Mail-Benachrichtigungen); eine Datei über 5 MB wird weggelassen."
+  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "die E-Mail zu jedem Sicherungs- oder Kopierlauf dieses Auftrags erhält den Bericht des Laufs als PDF und CSV, bei virtuellen Maschinen auch die CSV der VMs, wie ein Bericht des Auftrags für diesen Lauf. Nur wenn der Lauf per E-Mail gemeldet wird (Einstellungen → E-Mail-Benachrichtigungen); eine Datei über 5 MB wird weggelassen.",
+  "the requester was disabled or deleted; the request can no longer be approved": "der Antragsteller wurde deaktiviert oder gelöscht; die Anfrage kann nicht mehr freigegeben werden",
+  "The requester was disabled or deleted.": "Der Antragsteller wurde deaktiviert oder gelöscht."
 }

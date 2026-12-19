@@ -30,6 +30,12 @@ func (s *Store) catchUpInterrupted(ctx context.Context, runID int64, now time.Ti
 	if err != nil || r.JobID == nil || r.Trigger == triggerCatchUp || r.Batch != nil {
 		return 0, err
 	}
+	// A run that was stopped (by a user, or by its time limit) was not cut
+	// off: the agent reports even such a run as stopped when its service
+	// ends before it confirmed the stop (0.78 F1).
+	if r.Status != api.StatusFailed || r.CancelReason != nil {
+		return 0, nil
+	}
 	switch r.Kind {
 	case api.KindBackup, api.KindImageBackup, api.KindVMBackup, api.KindSystemBackup, api.KindSQLBackup, api.KindCopy:
 	default:

@@ -121,6 +121,16 @@ func TestJobChainsAndWindow(t *testing.T) {
 	if r, _ := e.store.GetRun(ctx, rid); r.Status != "cancelled" || !strings.Contains(r.Message, "backup window") {
 		t.Errorf("missed window: %s %q", r.Status, r.Message)
 	}
+	// 0.78 F1: so does the repeat of a cut-off backup.
+	rid, _ = e.store.QueueBackup(ctx, night, "catch-up")
+	runAgent(t, ag)
+	if r, _ := e.store.GetRun(ctx, rid); r.Status != "queued" {
+		t.Fatalf("repeated backup outside the window started: %s", r.Status)
+	}
+	sched.Tick(ctx, time.Now().Add(2*time.Minute))
+	if r, _ := e.store.GetRun(ctx, rid); r.Status != "cancelled" || !strings.Contains(r.Message, "backup window") {
+		t.Errorf("missed window of a repeated backup: %s %q", r.Status, r.Message)
+	}
 	rid, _ = e.store.QueueBackup(ctx, night, "manual")
 	runAgent(t, ag)
 	if r, _ := e.store.GetRun(ctx, rid); r.Status != "success" {

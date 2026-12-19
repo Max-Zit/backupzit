@@ -150,6 +150,36 @@ func TestInterruptedBackupIsRepeated(t *testing.T) {
 	if again := stopped(next.ID); again != nil {
 		t.Fatalf("repetition of a stopped agent repeated: %+v", again)
 	}
+
+	// 0.78 F1: a backup a user cancelled, or its time limit stopped, is not
+	// repeated, even when the agent's service ended before it confirmed the
+	// stop and it reports the run as stopped.
+	for _, by := range []string{"admin", ""} {
+		id, _ = e.store.QueueBackup(ctx, jobID, "manual")
+		if run := poll(); run == nil || run.ID != id {
+			t.Fatalf("the agent did not get run %d: %+v", id, run)
+		}
+		if _, err := e.store.CancelRun(ctx, id, by, "Cancelled"); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(api.RunResult{Status: api.StatusFailed, Message: api.AgentStoppedMessage})
+		hr, _ := http.NewRequest("POST", fmt.Sprintf("%s%s%d/finish", e.ts.URL, api.PathRunsPrefix, id), bytes.NewReader(b))
+		hr.Header.Set("Authorization", "Bearer "+cfg.AgentUUID+":"+cfg.Secret)
+		resp, err := e.ts.Client().Do(hr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if r, _ := e.store.GetRun(ctx, id); r.Status == api.StatusRunning {
+			t.Fatalf("run %d still running", id)
+		}
+		runs, _ := e.store.ListRuns(ctx, server.RunFilter{JobID: jobID})
+		for _, r := range runs {
+			if r.JobID != nil && *r.JobID == jobID && r.Status == api.StatusQueued {
+				t.Fatalf("stopped run (by %q) repeated: %+v", by, r)
+			}
+		}
+	}
 }
 
 // #91: also a backup the agent forgot because it was restarted in the

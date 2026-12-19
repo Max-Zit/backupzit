@@ -44,7 +44,7 @@ func TestOSFamilyPin(t *testing.T) {
 func TestClusterVouch(t *testing.T) {
 	node := func(id int64, name, cluster, ok string, nodes ...string) Agent {
 		b, _ := json.Marshal(pve.Inventory{Platform: "hyperv", Node: name, ClusterName: cluster, ClusterNodes: nodes})
-		return Agent{ID: id, Hostname: name, OS: "Windows Server 2022", Hypervisor: b, HVClusterOK: ok}
+		return Agent{ID: id, Hostname: name, EnrollHostname: name, OS: "Windows Server 2022", Hypervisor: b, HVClusterOK: ok}
 	}
 	g := JobGroup{Kind: JobVM, Scope: GroupHVCluster, Options: JobOptions{HVCluster: "HVC"}}
 	hv1 := node(1, "HV1", "HVC", "hvc", "HV1", "hv2.corp.example", "HV3")
@@ -67,6 +67,23 @@ func TestClusterVouch(t *testing.T) {
 	}
 	if !moved.HVClusterWaits() || hv1.HVClusterWaits() || other.HVCluster() != "OTHER" {
 		t.Fatal("waiting state")
+	}
+	// 0.78 F1: the node name is the agent's own claim. An agent that enrolled
+	// under another host name, or a name two agents claim, waits for a user.
+	laptop := hv2
+	laptop.EnrollHostname = "laptop7"
+	if by := clusterVouch(laptop, []Agent{hv1, laptop}); by != nil {
+		t.Fatal("vouched for an agent that enrolled under another host name")
+	}
+	fake := node(7, "HV2", "HVC", "")
+	fake.EnrollHostname = "hv2.corp.example"
+	for _, a := range []Agent{hv2, fake} {
+		if by := clusterVouch(a, []Agent{hv1, hv2, fake}); by != nil {
+			t.Errorf("agent %d vouched for while two agents claim the node", a.ID)
+		}
+	}
+	if by := clusterVouch(fake, []Agent{hv1, fake}); by == nil {
+		t.Fatal("the full enrollment name of a listed node is not accepted")
 	}
 	// Without a trusted node nobody gets in by itself.
 	hv1.HVClusterOK = ""

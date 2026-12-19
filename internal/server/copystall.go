@@ -23,6 +23,9 @@ const settingCopyStalls = "copy_stalls"
 type copyStall struct {
 	Since    time.Time `json:"since"`
 	Notified bool      `json:"notified,omitempty"`
+	// MailPending: the chat notice went out but the email failed; it is
+	// tried again on the next pass (0.78 F1).
+	MailPending bool `json:"mail_pending,omitempty"`
 }
 
 // stalledCopies returns the copy runs (in the transfer step) that have
@@ -82,7 +85,8 @@ func (n *Notifier) copyStallAlerts(ctx context.Context, l *language, e EmailSett
 	if err := n.store.GetSetting(ctx, settingCopyStalls, &m); err != nil || len(m) == 0 {
 		return
 	}
-	var drop, notified []string
+	var drop, notified, mailPending []string
+	mailBroken := false // the mail server failed in this pass: no further tries
 	for key, x := range m {
 		id, err := strconv.ParseInt(key, 10, 64)
 		if err != nil {
@@ -97,7 +101,7 @@ func (n *Notifier) copyStallAlerts(ctx context.Context, l *language, e EmailSett
 			drop = append(drop, key) // ended (or gone): nothing to report any more
 			continue
 		}
-		if x.Notified {
+		if x.Notified && !x.MailPending {
 			continue
 		}
 		name := ""
@@ -112,14 +116,19 @@ func (n *Notifier) copyStallAlerts(ctx context.Context, l *language, e EmailSett
 		if u := n.publicURL(); u != "" {
 			fmt.Fprintf(&b, "\n%s %s/runs/%d\n", l.T("Details:"), u, run.ID)
 		}
+		// Email and chat go apart: a failing mail server does not hold back
+		// the chat notice, and is tried once per pass (0.78 F1).
+		pending := false
 		if e.Enabled && e.OnFailure && e.Host != "" && len(e.To) > 0 {
-			if err := n.send(ctx, e, subject, b.String()); err != nil {
+			if mailBroken {
+				pending = true
+			} else if err := n.send(ctx, e, subject, b.String()); err != nil {
 				n.log.Warn("send stalled copy notification", "run", run.ID, "err", err)
-				continue // again on the next pass
+				mailBroken, pending = true, true
 			}
 		}
 		for _, c := range chat.Channels {
-			if !c.OnFailure {
+			if !c.OnFailure || x.Notified {
 				continue
 			}
 			if err := n.sendChatText(ctx, l, c, strings.TrimPrefix(subject, "[BackupZit] "), text, fmt.Sprintf("/runs/%d", run.ID), map[string]any{
@@ -127,11 +136,19 @@ func (n *Notifier) copyStallAlerts(ctx context.Context, l *language, e EmailSett
 				n.log.Warn("send stalled copy chat notification", "run", run.ID, "channel", c.Name, "err", err)
 			}
 		}
-		notified = append(notified, key)
+		if pending {
+			mailPending = append(mailPending, key)
+		} else {
+			notified = append(notified, key)
+		}
 	}
 	// Only what this pass did is written: stalls noted meanwhile stay.
 	if err := settleNotices(ctx, n.store, settingCopyStalls, m, drop, notified,
-		func(x copyStall) time.Time { return x.Since }, func(x copyStall) copyStall { x.Notified = true; return x }); err != nil {
+		func(x copyStall) time.Time { return x.Since }, func(x copyStall) copyStall { x.Notified, x.MailPending = true, false; return x }); err != nil {
+		n.log.Error("save stalled copies", "err", err)
+	}
+	if err := settleNotices(ctx, n.store, settingCopyStalls, m, nil, mailPending,
+		func(x copyStall) time.Time { return x.Since }, func(x copyStall) copyStall { x.Notified, x.MailPending = true, true; return x }); err != nil {
 		n.log.Error("save stalled copies", "err", err)
 	}
 }

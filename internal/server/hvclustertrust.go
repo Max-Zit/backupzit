@@ -37,23 +37,30 @@ func hvNodeName(s string) string {
 
 // clusterVouch returns the trusted node of a's cluster that lists a's node
 // among the cluster's nodes, nil when none does or when a trusted agent is
-// that node already (a second agent claiming its name).
+// that node already (a second agent claiming its name). The node name is
+// the agent's own claim, so a listed name is not enough by itself (0.78
+// F1): the agent must have enrolled under that host name, and no other
+// agent, trusted or waiting, may claim the same node. Otherwise a user
+// confirms it.
 func clusterVouch(a Agent, agents []Agent) *Agent {
 	if !a.HVClusterWaits() {
 		return nil
 	}
 	node := hvNodeName(a.PVE().Node)
-	if node == "" {
+	if node == "" || hvNodeName(a.EnrollHostname) != node {
 		return nil
 	}
 	var by *Agent
 	for i, b := range agents {
-		if b.ID == a.ID || !b.HVClusterTrusted() || b.Recovery || b.RemovedAt != nil || !strings.EqualFold(b.HVCluster(), a.HVCluster()) {
+		if b.ID == a.ID || b.Recovery || b.RemovedAt != nil {
 			continue
 		}
 		inv := b.PVE()
-		if hvNodeName(inv.Node) == node {
-			return nil
+		if b.HVCluster() != "" && hvNodeName(inv.Node) == node {
+			return nil // another agent claims this node
+		}
+		if !b.HVClusterTrusted() || !strings.EqualFold(b.HVCluster(), a.HVCluster()) {
+			continue
 		}
 		if by == nil && slices.ContainsFunc(inv.ClusterNodes, func(n string) bool { return hvNodeName(n) == node }) {
 			by = &agents[i]

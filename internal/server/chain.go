@@ -284,13 +284,14 @@ const jobWindowClosedTmpl = `(COALESCE((j.options->>'window')::boolean, false)
 		ELSE $H >= COALESCE((j.options->>'window_from')::int,0) OR $H < COALESCE((j.options->>'window_to')::int,0) END))`
 
 // windowClosedTmpl is an SQL condition on runs r joined with jobs j: the
-// run waits for its job's backup window (scheduled and chained runs only;
-// $H stands for the parameter with the console's current hour). The window
+// run waits for its job's backup window (scheduled and chained runs and the
+// repeats of cut-off backups (0.78 F1) only; $H stands for the parameter
+// with the console's current hour). The window
 // is for the job's backups and copies (MED 9): SQL log backups keep
 // point-in-time restore going all day, a replica follows its backup, and
 // restore tests and data checks are queued while the window is open
 // instead; none of them waits for the window or is cancelled by it.
-const windowClosedTmpl = `(r.trigger IN ('schedule','after-job','after-backup')
+const windowClosedTmpl = `(r.trigger IN ('schedule','after-job','after-backup','catch-up')
 	AND r.kind IN ('backup','image-backup','vm-backup','system-backup','sql-backup','copy') AND ` + jobWindowClosedTmpl + `)`
 
 // expireWindowRuns cancels scheduled and chained backups and copies that
