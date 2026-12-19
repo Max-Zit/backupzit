@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/repo"
 )
 
@@ -79,15 +81,53 @@ func recoveredRuns(ctx context.Context, q runQuerier, t Target, base, dir string
 	return out, rows.Err()
 }
 
-// mayHaveRecovered tells whether the folder dir on t (in base) has runs
-// that recoveredSQL could find: only then is a folder the console knows
-// read during a search.
-func (s *Store) mayHaveRecovered(ctx context.Context, t Target, base, dir string) bool {
-	var ok bool
-	_ = s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE target_id=$1 AND repo_url=$2 AND expired AND snapshot_id<>''
-		AND status IN ('success','warning') AND (kind IN `+backupRunKinds+` OR kind='vm-backup'))`,
-		t.ID, repoURL(Target{Kind: t.Kind, URL: base}, Agent{RepoDir: dir})).Scan(&ok)
-	return ok
+// expiredSnapshotIDs are the snapshot IDs of the runs in the folder dir
+// on t (in base) that recoveredSQL could find: deleted or expired restore
+// points that may be back on the storage.
+func (s *Store) expiredSnapshotIDs(ctx context.Context, t Target, base, dir string) (map[string]bool, error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT snapshot_id FROM runs WHERE target_id=$1 AND repo_url=$2 AND expired AND snapshot_id<>''
+		AND status IN ('success','warning') AND (kind IN `+backupRunKinds+` OR kind='vm-backup')`,
+		t.ID, repoURL(Target{Kind: t.Kind, URL: base}, Agent{RepoDir: dir}))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
+}
+
+// mayHaveRecovered tells whether a folder the console knows is read during
+// a search (X2): restore points only come back after a delete on immutable
+// storage (undelete on a hardened repository, the locked versions of an S3
+// bucket), so only there, and only when the snapshot file of a deleted or
+// expired restore point of the folder is among the file names of its
+// snapshots, listed without reading them. Otherwise every folder with
+// expired runs (any job with a retention) would be read in full.
+func (s *Store) mayHaveRecovered(ctx context.Context, t Target, be backend.Backend, dir string) bool {
+	if !t.Immutable() {
+		return false
+	}
+	ids, err := s.expiredSnapshotIDs(ctx, t, t.URL, dir)
+	if err != nil || len(ids) == 0 {
+		return false
+	}
+	names, err := be.List(ctx, dir+"/snapshots")
+	if err != nil {
+		return false
+	}
+	for _, n := range names {
+		if ids[path.Base(n)] {
+			return true
+		}
+	}
+	return false
 }
 
 // addRecovered adds the restore points of the folder dir on t (in base,

@@ -103,8 +103,8 @@ func (s *Server) scanTarget(ctx context.Context, t Target) (scanResult, error) {
 	if err != nil {
 		return res, fmt.Errorf("connect: %w", err)
 	}
+	defer done() // listed again for known folders (mayHaveRecovered)
 	dirs, err := backend.RepositoryDirs(ctx, be)
-	done()
 	if err != nil {
 		return res, fmt.Errorf("list: %w", err)
 	}
@@ -136,8 +136,8 @@ func (s *Server) scanTarget(ctx context.Context, t Target) (scanResult, error) {
 		}
 		if known(d) {
 			res.Known++
-			// Read only when it has restore points that may be back (#185).
-			if s.store.mayHaveRecovered(ctx, t, t.URL, d) {
+			// Read only when it has restore points that may be back (#185, X2).
+			if s.store.mayHaveRecovered(ctx, t, be, d) {
 				if sns, err := readRepoSnapshots(ctx, t, d); err == nil {
 					if _, err := s.store.addRecovered(ctx, &res, t, t.URL, d, sns, 0); err != nil {
 						return res, err

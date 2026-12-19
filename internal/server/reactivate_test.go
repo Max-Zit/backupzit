@@ -3,11 +3,14 @@ package server_test
 import (
 	"fmt"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/server"
@@ -198,5 +201,75 @@ func TestImmutableDeleteSaysHidden(t *testing.T) {
 	var hidden *time.Time
 	if err := x.e.pool.QueryRow(ctx, `SELECT hidden_until FROM runs WHERE id=$1`, oldest.ID).Scan(&hidden); err != nil || hidden != nil {
 		t.Fatalf("hidden_until after reactivating: %v %v", hidden, err)
+	}
+}
+
+// X2: a folder the console already knows (here of a removed agent, whose
+// runs still hold restore points) is not read by Find backups on storage
+// that is not immutable: deleted restore points do not come back there,
+// and every folder with a retention has expired runs.
+func TestFindBackupsSkipsKnownFoldersOnMutableStorage(t *testing.T) {
+	x := newRemoveEnv(t, "0.42.9")
+	ctx := x.e.ctx
+	targets, _ := x.e.store.ListTargets(ctx)
+	runs, err := x.e.store.ListRuns(ctx, server.RunFilter{AgentID: x.agentID, Limit: 50})
+	if err != nil || len(runs) != 3 {
+		t.Fatalf("runs: %d %v", len(runs), err)
+	}
+	if _, err := x.e.pool.Exec(ctx, `UPDATE runs SET expired=true WHERE id=$1`, runs[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.e.pool.Exec(ctx, `UPDATE agents SET removed_at=now() WHERE id=$1`, x.agentID); err != nil {
+		t.Fatal(err)
+	}
+	code, _, b := x.admin.do("GET", fmt.Sprintf("/targets/%d/scan", targets[0].ID), nil)
+	if code != 200 || !strings.Contains(b, "already in the console: 1") {
+		t.Fatalf("scan: %d\n%s", code, b)
+	}
+	if strings.Contains(b, "Back on the storage") {
+		t.Fatal("a known folder on storage that is not immutable was read")
+	}
+}
+
+// X2: on a hardened repository a known folder is read when the snapshot
+// file of one of its expired runs is there (listed by name first), and the
+// restore point is offered; without such a file it is not.
+func TestFindBackupsReadsKnownFolderOnHardened(t *testing.T) {
+	v := newHardenedVault(t)
+	e, ctx := v.e, v.e.ctx
+	src := filepath.Join(t.TempDir(), "data")
+	writeTree(t, src)
+	jobID, _ := e.store.CreateJob(ctx, server.Job{AgentID: v.agentID, TargetID: v.targetID, Name: "to vault", Paths: []string{src}, Enabled: true})
+	var runs []server.Run
+	for i := 0; i < 2; i++ {
+		id, _ := e.store.QueueBackup(ctx, jobID, "manual")
+		runAgent(t, v.ag)
+		run, _ := e.store.GetRun(ctx, id)
+		if run.Status != api.StatusSuccess || run.SnapshotID == "" {
+			t.Fatalf("backup: %s %q", run.Status, run.Message)
+		}
+		runs = append(runs, run)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE runs SET expired=true WHERE id=$1`, runs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE agents SET removed_at=now() WHERE id=$1`, v.agentID); err != nil {
+		t.Fatal(err)
+	}
+	offered := func() bool {
+		code, _, b := v.admin.do("GET", fmt.Sprintf("/targets/%d/scan", v.targetID), nil)
+		if code != 200 || !strings.Contains(b, "already in the console: 1") {
+			t.Fatalf("scan: %d\n%s", code, b)
+		}
+		return strings.Contains(b, fmt.Sprintf(`name="point" value="%d"`, runs[0].ID))
+	}
+	if !offered() {
+		t.Fatal("the expired restore point whose snapshot is on the hardened repository is not offered")
+	}
+	if err := os.Remove(filepath.Join(v.dir(runs[0].RepoURL), "snapshots", runs[0].SnapshotID)); err != nil {
+		t.Fatal(err)
+	}
+	if offered() {
+		t.Fatal("offered without its snapshot file")
 	}
 }
