@@ -15,8 +15,9 @@ import (
 
 // 0.78 review S4: restored into a folder or on another computer
 // (Elsewhere), a program loses its setuid and setgid bits and device nodes
-// are left out and counted; without it (in place on the backed-up
-// computer) the program keeps its bits.
+// are left out and counted, and so are the programs that lost their bits
+// (X4); without it (in place on the backed-up computer) the program keeps
+// its bits.
 func TestRestoreElsewhere(t *testing.T) {
 	ctx := context.Background()
 	be, err := backend.OpenLocal(t.TempDir())
@@ -65,7 +66,7 @@ func TestRestoreElsewhere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.DevicesSkipped != 2 || len(st.Errors) != 0 || st.Files != 1 {
+	if st.DevicesSkipped != 2 || st.PrivilegesRemoved != 1 || len(st.Errors) != 0 || st.Files != 1 {
 		t.Errorf("stats: %+v", st)
 	}
 	for _, name := range []string{"sda", "tty"} {
@@ -86,7 +87,7 @@ func TestRestoreElsewhere(t *testing.T) {
 	// Without Elsewhere the program keeps its bits.
 	target = t.TempDir()
 	st, err = restorer.Run(ctx, r, sn, restorer.Options{Target: target, Include: []string{"bin/su"}})
-	if err != nil || len(st.Errors) != 0 || st.DevicesSkipped != 0 {
+	if err != nil || len(st.Errors) != 0 || st.DevicesSkipped != 0 || st.PrivilegesRemoved != 0 {
 		t.Fatalf("in place: %+v %v", st, err)
 	}
 	if got := modeOf(filepath.Join(target, "bin", "su")); got != 0o755|fs.ModeSetuid|fs.ModeSetgid {

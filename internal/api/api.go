@@ -400,6 +400,11 @@ type Run struct {
 	// as the job's own: no retention, no parent, no copy. Older agents
 	// ignore it.
 	ForeignSnapshots []string `json:"foreign_snapshots,omitempty"`
+	// ForeignCapped tells that the repositories hold more imported backups
+	// than ForeignSnapshots names (the newest are named): the older ones
+	// may count as the job's own if their tag matches (0.78 X7). The agent
+	// logs it.
+	ForeignCapped bool `json:"foreign_capped,omitempty"`
 	// RecentStats are the statistics of the job's last clean backups (newest
 	// first, 0.62): the agent compares the new backup with them before it
 	// applies Retention and skips retention when the backup looks like

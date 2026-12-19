@@ -53,14 +53,7 @@ func (a *Agent) sqlBackup(ctx context.Context, run api.Run) api.RunResult {
 			if lerr != nil {
 				return failed(lerr)
 			}
-			var mine []*repo.Snapshot
-			foreign := foreignFilter(run) // imported backups with the same tag (G3)
-			for _, s := range all {
-				if hasTag(s, jobTag(run.JobID)) && !foreign(s) {
-					mine = append(mine, s)
-				}
-			}
-			mo.Previous, mo.From = mysqldb.StoredState(mine)
+			mo.Previous, mo.From = mysqldb.StoredState(jobSnapshots(all, run))
 		}
 		sn, problems, err = mysqldb.BackupToRepo(ctx, r, mo)
 	default:
@@ -71,13 +64,7 @@ func (a *Agent) sqlBackup(ctx context.Context, run api.Run) api.RunResult {
 			// (a log backup lost after SQL Server truncated the log). The
 			// readable snapshots suffice: this only adds a warning.
 			if all, _, lerr := r.ListReadableSnapshots(ctx); lerr == nil {
-				var mine []*repo.Snapshot
-				for _, s := range all {
-					if hasTag(s, jobTag(run.JobID)) {
-						mine = append(mine, s)
-					}
-				}
-				mo.LastLogs = mssql.StoredLogEnds(mine)
+				mo.LastLogs = mssql.StoredLogEnds(jobSnapshots(all, run))
 			}
 		}
 		sn, problems, err = mssql.BackupToRepo(ctx, r, mo)
@@ -245,4 +232,18 @@ func (a *Agent) sqlRestore(ctx context.Context, run api.Run) api.RunResult {
 		}
 	}
 	return api.RunResult{Status: api.StatusSuccess, Message: msg}
+}
+
+// jobSnapshots are the snapshots of the run's job among all, never the
+// imported backups with the same tag (G3): the stored state of a MySQL
+// binary log chain and the end of a SQL Server log chain (X8).
+func jobSnapshots(all []*repo.Snapshot, run api.Run) []*repo.Snapshot {
+	var mine []*repo.Snapshot
+	tag, foreign := jobTag(run.JobID), foreignFilter(run)
+	for _, s := range all {
+		if hasTag(s, tag) && !foreign(s) {
+			mine = append(mine, s)
+		}
+	}
+	return mine
 }

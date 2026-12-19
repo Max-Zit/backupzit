@@ -2924,5 +2924,6 @@
   "Delete the ticked restore points of %v? They are locked on the immutable storage until %v: deleting hides them, the data stays there until then and can be brought back. The space is freed only after that date.": "删除 %v 已勾选的恢复点吗？它们在不可变存储上锁定至 %v：删除只会隐藏它们，在此之前数据仍保留在那里，可以找回。空间要到该日期之后才会释放。",
   "needed only when you add or change commands or boot test checks, or shorten the retention": "仅在添加或更改命令或启动测试检查、或缩短保留期时需要",
   "needed only when you shorten the retention": "仅在缩短保留期时需要",
-  "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "此请求中的控制台地址不能用于安装；请通过主机名或 IP 地址打开控制台，或设置其公共 URL"
+  "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "此请求中的控制台地址不能用于安装；请通过主机名或 IP 地址打开控制台，或设置其公共 URL",
+  "the user was changed after the request; request the change again": "该用户在请求之后已被更改；请重新请求此更改"
 }

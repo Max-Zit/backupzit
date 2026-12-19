@@ -2924,5 +2924,6 @@
   "Delete the ticked restore points of %v? They are locked on the immutable storage until %v: deleting hides them, the data stays there until then and can be brought back. The space is freed only after that date.": "Excluir os pontos de restauração marcados de %v? Eles estão bloqueados no armazenamento imutável até %v: excluí-los apenas os oculta, os dados permanecem lá até então e podem ser recuperados. O espaço só é liberado depois dessa data.",
   "needed only when you add or change commands or boot test checks, or shorten the retention": "necessário só ao adicionar ou alterar comandos ou verificações do teste de inicialização, ou ao encurtar a retenção",
   "needed only when you shorten the retention": "necessário só ao encurtar a retenção",
-  "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "o endereço do console nesta solicitação não pode ser usado para a instalação; abra o console pelo nome do host ou endereço IP, ou defina a URL pública dele"
+  "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "o endereço do console nesta solicitação não pode ser usado para a instalação; abra o console pelo nome do host ou endereço IP, ou defina a URL pública dele",
+  "the user was changed after the request; request the change again": "o usuário foi alterado depois da solicitação; solicite a alteração novamente"
 }

@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/backend"
+	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/vmfs"
 )
 
@@ -47,10 +49,10 @@ func TestConsoleSecretsInDockerVolumes(t *testing.T) {
 	split := func(p string) []string { return strings.Split(strings.Trim(p, "/"), "/") }
 	for p, want := range map[string]bool{
 		"/var/lib/docker/volumes/backupzit_data/_data/secrets.key":                              true,
-		"/var/lib/docker/volumes/backupzit_data/_data/key.pem":                                  true,
-		"/var/lib/docker/volumes/x_data/_data/web/le.pem":                                       true,
-		"/var/lib/docker/volumes/x_data/_data/web/acme-account.key":                             true,
-		"/var/lib/docker/volumes/x_data/_data/initial-admin-password.txt":                       true,
+		"/var/lib/docker/volumes/backupzit_data/_data/key.pem":                                  false, // only next to secrets.key (X5)
+		"/var/lib/docker/volumes/x_data/_data/web/le.pem":                                       false,
+		"/var/lib/docker/volumes/x_data/_data/web/acme-account.key":                             false,
+		"/var/lib/docker/volumes/x_data/_data/initial-admin-password.txt":                       false,
 		"/var/lib/containers/storage/volumes/bz_data/_data/secrets.key":                         true,
 		"/home/ana/.local/share/containers/storage/volumes/bz_data/_data/secrets.key":           true,
 		"/lxc/105/rootfs/var/lib/docker/volumes/bz_data/_data/secrets.key":                      true,
@@ -67,10 +69,10 @@ func TestConsoleSecretsInDockerVolumes(t *testing.T) {
 		}
 	}
 	for p, want := range map[string]bool{
-		"/var/lib/docker/volumes/backupzit_db/_data":                               true,
-		"/var/lib/docker/volumes/backupzit_db/_data/base/1/2":                      true,
-		"/var/lib/containers/storage/volumes/bz_db/_data/PG_VERSION":               true,
-		"/home/ana/.local/share/containers/storage/volumes/bz_db/_data/PG_VERSION": true,
+		"/var/lib/docker/volumes/backupzit_db/_data":                               false, // only next to secrets.key (X5)
+		"/var/lib/docker/volumes/backupzit_db/_data/base/1/2":                      false,
+		"/var/lib/containers/storage/volumes/bz_db/_data/PG_VERSION":               false,
+		"/home/ana/.local/share/containers/storage/volumes/bz_db/_data/PG_VERSION": false,
 		"/var/lib/docker/volumes/backupzit_data/_data/secrets.key":                 true,
 		"/var/lib/docker/volumes/backupzit_dbx/_data/PG_VERSION":                   false,
 		"/var/lib/docker/volumes/mysql/_data/ibdata1":                              false,
@@ -80,7 +82,7 @@ func TestConsoleSecretsInDockerVolumes(t *testing.T) {
 		}
 	}
 	for p, want := range map[string]bool{
-		"/var/lib/docker": true, "/var/lib/docker/volumes": true, "/var/lib/docker/volumes/x_data/_data/web": true,
+		"/var/lib/docker": true, "/var/lib/docker/volumes": true, "/var/lib/docker/volumes/x_data/_data/web": false,
 		"/home/ana/.local": true, "/var/lib/docker/image": false, "/home/ana/Documents": false,
 	} {
 		if got := holdsConsoleConfig(split(p)); got != want {
@@ -129,9 +131,20 @@ func TestConsoleSecretsInDockerVolumes(t *testing.T) {
 		"/home/ana/notes.txt":                             true,
 	}}
 	console := treeFS{guestFS{
-		"/var/lib/docker/volumes/backupzit_db/_data/PG_VERSION":  true,
-		"/var/lib/docker/volumes/backupzit_data/_data/key.pem":   true,
-		"/var/lib/docker/volumes/backupzit_data/_data/audit.log": true,
+		"/var/lib/docker/volumes/backupzit_db/_data/PG_VERSION":    true,
+		"/var/lib/docker/volumes/backupzit_data/_data/secrets.key": true,
+		"/var/lib/docker/volumes/backupzit_data/_data/key.pem":     true,
+		"/var/lib/docker/volumes/backupzit_data/_data/audit.log":   true,
+		// X5: on the console's host too, another container's volumes are
+		// no console secrets.
+		"/var/lib/docker/volumes/proxy_certs/_data/key.pem":  true,
+		"/var/lib/docker/volumes/nextcloud_db/_data/ibdata1": true,
+	}}
+	// X5: key.pem and a database volume without the console's secrets key.
+	proxy := treeFS{guestFS{
+		"/var/lib/docker/volumes/proxy_data/_data/key.pem":      true,
+		"/var/lib/docker/volumes/proxy_data/_data/web/site.pem": true,
+		"/var/lib/docker/volumes/proxy_db/_data/PG_VERSION":     true,
 	}}
 	rootless := treeFS{guestFS{
 		"/home/bob/.local/share/containers/storage/volumes/bz_data/_data/secrets.key": true,
@@ -148,6 +161,14 @@ func TestConsoleSecretsInDockerVolumes(t *testing.T) {
 		{console, "/var/lib/docker/volumes/backupzit_data/_data/audit.log", false},
 		{console, "/var/lib/docker", true},
 		{console, "/var/lib/docker/volumes/backupzit_db/_data/PG_VERSION", true},
+		{console, "/var/lib/docker/volumes/backupzit_db", true},
+		{console, "/var/lib/docker/volumes/proxy_certs/_data/key.pem", false},
+		{console, "/var/lib/docker/volumes/nextcloud_db/_data/ibdata1", false},
+		{proxy, "/var/lib/docker/volumes/proxy_data/_data/key.pem", false},
+		{proxy, "/var/lib/docker/volumes/proxy_data/_data/web/site.pem", false},
+		{proxy, "/var/lib/docker/volumes/proxy_db/_data/PG_VERSION", false},
+		{proxy, "/var/lib/docker", false},
+		{proxy, "/", false},
 		{rootless, "/home", true},
 		{rootless, "/home/bob/.local/share/containers/storage/volumes/bz_data/_data/secrets.key", true},
 	} {
@@ -196,5 +217,57 @@ func TestFSHolds(t *testing.T) {
 	}
 	if fsHolds(stat, nil, []string{"v", "*", "_data", "x"}) {
 		t.Error("without a listing a pattern in the middle holds nothing")
+	}
+}
+
+// X5 in a file backup: key.pem of another container's volume and a
+// database volume without the console's secrets key stay restorable for
+// restore operators; in the console's volume (with secrets.key) they and
+// its <project>_db volume are not. Names are found as stored (case,
+// pattern characters taken literally).
+func TestSnapshotConsoleSecretsInVolumes(t *testing.T) {
+	ctx := context.Background()
+	be, err := backend.OpenLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := repo.Init(ctx, be, repo.Password("pw"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	dir := func(name string, nodes ...repo.Node) repo.Node {
+		tr := &repo.Tree{Nodes: nodes}
+		tr.Sort()
+		id, err := r.SaveTree(ctx, tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return repo.Node{Name: name, Type: repo.NodeDir, Subtree: &id}
+	}
+	file := func(name string) repo.Node { return repo.Node{Name: name, Type: repo.NodeFile} }
+	vols := dir("", dir("var", dir("lib", dir("docker", dir("volumes",
+		dir("BZ_data", dir("_data", file(SecretKeyFile), file("key.pem"))),
+		dir("BZ_db", dir("_data", file("PG_VERSION"))),
+		dir("proxy[1]_data", dir("_data", file("key.pem"))),
+		dir("proxy[1]_db", dir("_data", file("PG_VERSION"))),
+		dir("p_data", dir("_data", file("key.pem"))),
+	)))))
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	set := snapshotConsoleSecrets(ctx, r, &repo.Snapshot{Tree: *vols.Subtree}, false)
+	split := func(p string) []string { return strings.Split(strings.Trim(p, "/"), "/") }
+	for p, want := range map[string]bool{
+		"/var/lib/docker/volumes/BZ_data/_data/secrets.key":    true,
+		"/var/lib/docker/volumes/BZ_data/_data/key.pem":        true,
+		"/var/lib/docker/volumes/BZ_db/_data/PG_VERSION":       true,
+		"/var/lib/docker/volumes/proxy[1]_data/_data/key.pem":  false,
+		"/var/lib/docker/volumes/proxy[1]_db/_data/PG_VERSION": false,
+		"/var/lib/docker/volumes/p_data/_data/key.pem":         false,
+	} {
+		if got := set.isPath(split(p)); got != want {
+			t.Errorf("isPath(%s) = %v", p, got)
+		}
 	}
 }

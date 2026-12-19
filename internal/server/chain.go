@@ -296,11 +296,15 @@ const windowClosedTmpl = `(r.trigger IN ('schedule','after-job','after-backup','
 
 // expireWindowRuns cancels scheduled and chained backups and copies that
 // could not start within their job's backup window (queued over a minute
-// ago, window closed now), so they do not start during working hours.
+// ago, window closed now), so they do not start during working hours. The
+// repeat of a cut-off backup (catch-up) is not cancelled: it is queued
+// whenever the backup was cut off, also outside the window, and waits for
+// the window to open instead (X3); cancelling it would send a notice of a
+// missed window for a job that missed nothing.
 func (s *Store) expireWindowRuns(ctx context.Context, now time.Time) ([]int64, error) {
 	rows, err := s.db.Query(ctx, `UPDATE runs r SET status='cancelled', finished_at=now(), notified=true,
 		message=format('Not started: the backup window %s:00–%s:00 closed', lpad(COALESCE(j.options->>'window_from','0'),2,'0'), lpad(COALESCE(j.options->>'window_to','0'),2,'0'))
-		FROM jobs j WHERE j.id=r.job_id AND r.status='queued' AND r.queued_at < $2 AND `+windowClosed(1)+`
+		FROM jobs j WHERE j.id=r.job_id AND r.status='queued' AND r.queued_at < $2 AND r.trigger<>'catch-up' AND `+windowClosed(1)+`
 		RETURNING r.job_id`,
 		now.Hour(), now.Add(-time.Minute))
 	if err != nil {

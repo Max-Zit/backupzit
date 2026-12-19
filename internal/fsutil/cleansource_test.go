@@ -11,9 +11,11 @@ func TestCleanSource(t *testing.T) {
 		{"  /srv/data \t", "/srv/data"},
 		{"\uFEFF{users}/Documents", "{users}/Documents"},
 		{"\u00a0{users}/Documents", "{users}/Documents"},
-		{"{users}/\u200bDocuments\u2060", "{users}/Documents"},
-		{"C:\\My\u00a0Files", "C:\\My Files"},
-		{"/data/a\u202fb\u200c\u200d", "/data/a b"},
+		{"\u200b{users}/Documents\u2060", "{users}/Documents"},
+		{"C:\\My\u00a0Files", "C:\\My\u00a0Files"}, // inside a name it stays (X6)
+		{"/data/a\u202fb\u200c\u200d", "/data/a\u202fb"},
+		{"/data/\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", "/data/\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"}, // a Persian name with a ZWNJ
+		{"/photos/\U0001F468\u200d\U0001F469", "/photos/\U0001F468\u200d\U0001F469"},                                         // an emoji with a ZWJ
 		{"\uFEFF", ""},
 	} {
 		if got := CleanSource(c.in); got != c.want {

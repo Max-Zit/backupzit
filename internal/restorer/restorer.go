@@ -88,8 +88,11 @@ type Stats struct {
 	FilesVerified uint64
 	// DevicesSkipped counts the device nodes Options.Elsewhere left out.
 	DevicesSkipped uint64 `json:",omitempty"`
-	Duration       time.Duration
-	Errors         []string
+	// PrivilegesRemoved counts the files Options.Elsewhere restored without
+	// their setuid or setgid bit or file capabilities (X4).
+	PrivilegesRemoved uint64 `json:",omitempty"`
+	Duration          time.Duration
+	Errors            []string
 }
 
 type restorer struct {
@@ -322,6 +325,19 @@ func elsewhereMeta(n *repo.Node) *repo.Node {
 		}
 	}
 	return &m
+}
+
+// privileged tells whether n runs with more rights than its user's: a
+// setuid or setgid bit or file capabilities.
+func privileged(n *repo.Node) bool {
+	if n.Mode&uint32(fs.ModeSetuid|fs.ModeSetgid) != 0 {
+		return true
+	}
+	if n.Unix != nil {
+		_, ok := n.Unix.Xattrs[capabilityXattr]
+		return ok
+	}
+	return false
 }
 
 // capabilityXattr holds the file capabilities of a Linux program: like a
@@ -676,6 +692,9 @@ func (rs *restorer) restoreFile(ctx context.Context, dir *fsutil.Dir, name, dst 
 	}
 	rs.stats.Files++
 	rs.stats.Bytes += written
+	if rs.opts.Elsewhere && !rs.opts.Private && privileged(n) {
+		rs.stats.PrivilegesRemoved++
+	}
 	if rs.opts.Progress != nil {
 		rs.opts.Progress(dst, &rs.stats)
 	}

@@ -121,3 +121,46 @@ func splitPath(p string) []string {
 	}
 	return out
 }
+
+// X10: a file with more than one hard link is compared by size and
+// modification time only: another link (a rotation of rsnapshot, Dirvish
+// or BackupPC) changes its change time, and it must not be read again.
+func TestHardLinkedFileIgnoresChangeTime(t *testing.T) {
+	ctx := context.Background()
+	r := testRepo(t)
+	src, links := t.TempDir(), t.TempDir()
+	f := filepath.Join(src, "rotated.dat")
+	if err := os.WriteFile(f, []byte("daily.0"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(f, filepath.Join(links, "daily.1")); err != nil {
+		t.Skip("no hard links here:", err)
+	}
+	first, err := Run(ctx, r, Options{Paths: []string{src}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := ctimeOf(t, f); c != 0 {
+		t.Fatalf("change time %d of a hard-linked file, want 0 (not known)", c)
+	}
+	// Another link changes the change time of the file (later than the
+	// clock's resolution).
+	time.Sleep(50 * time.Millisecond)
+	if err := os.Link(f, filepath.Join(links, "daily.2")); err != nil {
+		t.Fatal(err)
+	}
+	second, err := Run(ctx, r, Options{Paths: []string{src}, Parent: first})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Stats.FilesSkipped != 1 || second.Stats.FilesChanged != 0 {
+		t.Fatalf("hard-linked file: changed %d, unchanged %d; want 0 and 1", second.Stats.FilesChanged, second.Stats.FilesSkipped)
+	}
+	tree, err := r.LoadTree(ctx, second.Tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := findNode(t, ctx, r, tree, f); n.CTime != 0 {
+		t.Fatalf("change time recorded for a hard-linked file: %d", n.CTime)
+	}
+}

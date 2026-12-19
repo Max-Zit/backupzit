@@ -86,6 +86,17 @@ func TestImportedJobTagsNeverOwned(t *testing.T) {
 	if len(ar.ForeignSnapshots) != len(foreign) {
 		t.Fatalf("named %v, want only the imported %v", ar.ForeignSnapshots, foreign)
 	}
+	if ar.ForeignCapped {
+		t.Fatal("capped below the limit")
+	}
+
+	// X7: with more imported backups than a run names, the newest are named
+	// and the agent is told (it logs it).
+	defer server.SetMaxForeignSnapshots(1)()
+	ar = x.claimBackup(t, job.ID)
+	if !ar.ForeignCapped || !slices.Equal(ar.ForeignSnapshots, foreign[1:]) {
+		t.Fatalf("over the limit: capped %v, named %v, want %v", ar.ForeignCapped, ar.ForeignSnapshots, foreign[1:])
+	}
 }
 
 // claimBackup queues a backup of the job, takes it as the agent does and

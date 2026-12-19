@@ -509,6 +509,11 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 	ctx = withRunID(ctx, run.ID)
 	ctx = leftover.WithRun(ctx, run.ID) // what the run creates on a hypervisor is recorded with it
 	a.log.Info("run started", "run", run.ID, "kind", run.Kind, "job", run.JobName)
+	if run.ForeignCapped {
+		// The console named only the newest imported backups (X7).
+		a.log.Warn("the repository holds more imported backups than the console names; older ones may count as the job's own if their job tag matches",
+			"run", run.ID, "named", len(run.ForeignSnapshots))
+	}
 	a.runStarted(run)
 	// The console can cancel the run; the command after the backup still runs
 	// (with the agent's context), e.g. to restart services stopped before.
@@ -868,7 +873,7 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 	run.Paths, run.Excludes = cleanSources(run.Paths), cleanExcludes(run.Excludes)
 	if run.NAS != nil {
 		return a.withNAS(ctx, run, false, func(paths []string) api.RunResult {
-			return a.backupPaths(ctx, run, paths, false, false, "", false)
+			return a.backupPaths(ctx, run, paths, false, false, "", nil)
 		})
 	}
 	// {users} and wildcards become the folders that exist now, so new users
@@ -890,10 +895,16 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 	if len(paths) == 0 {
 		return api.RunResult{Status: api.StatusFailed, Message: "Nothing to back up: no folder or file matches " + strings.Join(append(slices.Clip(unmatched), missing...), ", ")}
 	}
-	skipped := unmatchedWarns(unmatched) || len(missing) > 0
+	var skipped []string
+	for _, u := range unmatched {
+		if unmatchedWarns([]string{u}) {
+			skipped = append(skipped, u)
+		}
+	}
+	skipped = append(skipped, missing...)
 	useVSS, required := vssChoice(run.VSSMode, a.VSS, runtime.GOOS)
 	res := a.backupPaths(ctx, run, a.withPVEConfigCopy(paths), useVSS, required, strings.Join(notes, " "), skipped)
-	if res.Status == api.StatusSuccess && skipped {
+	if res.Status == api.StatusSuccess && len(skipped) > 0 {
 		// A drive gone or a folder renamed: a source the job names matched
 		// nothing or is not there. Not a plain success, or the data stops
 		// being backed up without anyone told (0.70 review L6).
@@ -951,10 +962,12 @@ func vssChoice(mode string, def bool, goos string) (useVSS, required bool) {
 
 // backupPaths backs up local paths (or those of a mounted NAS share). note
 // is added to the message of the result. vssRequired fails the backup when
-// a source cannot be read from a snapshot. skipped tells that a source of
-// the job was left out (matched nothing, not found): the job's retention
-// does not run then (G1), nor when a source itself could not be read.
-func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, useVSS, vssRequired bool, note string, skipped bool) api.RunResult {
+// a source cannot be read from a snapshot. skipped lists the sources of
+// the job that were left out (a pattern that matched nothing, a path not
+// found): the job's retention does not run when it would remove an older
+// backup that holds one of them (G1, X1), nor one that holds a source that
+// could not be read now.
+func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, useVSS, vssRequired bool, note string, skipped []string) api.RunResult {
 	r, closeRepo, err := a.openRepo(ctx, run.Repository, true)
 	if err != nil {
 		return failed(fmt.Errorf("open repository: %w", err))
@@ -1027,12 +1040,15 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 		res.Message = addSentence(res.Message, changedMessage(n))
 	}
 	res.Message = strings.TrimSpace(res.Message + " " + note)
-	if (skipped || len(unreadable) > 0) && run.Retention != nil && !run.Retention.Empty() {
+	if (len(skipped) > 0 || len(unreadable) > 0) && run.Retention != nil && !run.Retention.Empty() &&
+		a.retentionDropsSources(ctx, r, run, skipped, unreadable) {
 		// A source of the job is missing from this backup: with a drive gone
 		// for longer than the job keeps backups, retention would remove
 		// every backup that holds it (G1). The older backups stay, as after
 		// a SQL backup with a missing database; the locks of immutable
 		// storage are still extended, then for every backup of the job.
+		// A source no backup of the job holds (a folder only some agents of
+		// the job have) keeps nothing: retention runs as before 0.78 (X1).
 		// Errors of single files and folders below a source do not stop
 		// retention.
 		if len(unreadable) > 0 {
@@ -1118,10 +1134,27 @@ func (a *Agent) restore(ctx context.Context, run api.Run) api.RunResult {
 		res.Status = api.StatusWarning
 		res.Message = fmt.Sprintf("%d items could not be restored", len(st.Errors))
 	}
-	if st.DevicesSkipped > 0 {
-		res.Message = strings.TrimSpace(fmt.Sprintf("%s %d device nodes were not restored (restore into a folder or on another computer).", res.Message, st.DevicesSkipped))
-	}
+	res.Message = strings.TrimSpace(res.Message + " " + elsewhereMessage(st))
 	return res
+}
+
+// elsewhereMessage tells what a restore into a folder or on another
+// computer left out (0.78 review S4): device nodes, and the setuid/setgid
+// bits and file capabilities of programs (X4). A machine set up again and
+// enrolled anew is another computer too, so it is said, not silent.
+func elsewhereMessage(st *restorer.Stats) string {
+	var out []string
+	if st.DevicesSkipped > 0 {
+		out = append(out, fmt.Sprintf("%d device nodes were not restored (restore into a folder or on another computer).", st.DevicesSkipped))
+	}
+	if n := st.PrivilegesRemoved; n > 0 {
+		what := fmt.Sprintf("%d programs were", n)
+		if n == 1 {
+			what = "1 program was"
+		}
+		out = append(out, what+" restored without set-user-ID/set-group-ID bits or file capabilities (restore into a folder or on another computer); set them again where needed, e.g. for sudo, passwd or ping.")
+	}
+	return strings.Join(out, " ")
 }
 
 // FetchFingerprint connects to serverURL and returns the fingerprint of the

@@ -2924,5 +2924,6 @@
   "Delete the ticked restore points of %v? They are locked on the immutable storage until %v: deleting hides them, the data stays there until then and can be brought back. The space is freed only after that date.": "Obrisati označene tačke vraćanja za %v? Zaključane su na nepromenljivom skladištu do %v: brisanje ih samo sakriva, podaci do tada ostaju tamo i mogu da se vrate. Prostor se oslobađa tek posle tog datuma.",
   "needed only when you add or change commands or boot test checks, or shorten the retention": "potrebno samo kada dodajete ili menjate komande ili provere testa pokretanja, ili skraćujete čuvanje",
   "needed only when you shorten the retention": "potrebno samo kada skraćujete čuvanje",
-  "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "adresa konzole u ovom zahtevu ne može da se koristi za instalaciju; otvorite konzolu preko imena hosta ili IP adrese, ili podesite njen javni URL"
+  "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "adresa konzole u ovom zahtevu ne može da se koristi za instalaciju; otvorite konzolu preko imena hosta ili IP adrese, ili podesite njen javni URL",
+  "the user was changed after the request; request the change again": "korisnik je izmenjen posle zahteva; zatražite izmenu ponovo"
 }
