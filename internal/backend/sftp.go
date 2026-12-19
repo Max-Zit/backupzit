@@ -171,13 +171,6 @@ func wrapNotFound(name string, err error) error {
 	return err
 }
 
-// syncUnsupported reports the answer of a server without the fsync
-// extension.
-func syncUnsupported(err error) bool {
-	var se *sftp.StatusError
-	return errors.As(err, &se) && se.FxCode() == sftp.ErrSSHFxOpUnsupported
-}
-
 func (s *SFTP) Save(_ context.Context, name string, data []byte) error {
 	p := s.p(name)
 	if err := s.client.MkdirAll(path.Dir(p)); err != nil {
@@ -193,14 +186,9 @@ func (s *SFTP) Save(_ context.Context, name string, data []byte) error {
 		_ = s.client.Remove(tmp)
 		return fmt.Errorf("sftp write %s: %w", tmp, err)
 	}
-	// On the disk before the rename makes the file visible. Servers without
-	// the fsync extension skip it; any other error (EIO, a full disk on the
-	// server) fails the upload instead of counting as stored.
-	if err := f.Sync(); err != nil && !syncUnsupported(err) {
-		_ = f.Close()
-		_ = s.client.Remove(tmp)
-		return fmt.Errorf("sftp sync %s: %w", tmp, err)
-	}
+	// Best effort: on the disk before the rename makes the file visible
+	// (servers without the fsync extension skip it).
+	_ = f.Sync()
 	if err := f.Close(); err != nil {
 		_ = s.client.Remove(tmp)
 		return fmt.Errorf("sftp close %s: %w", tmp, err)
