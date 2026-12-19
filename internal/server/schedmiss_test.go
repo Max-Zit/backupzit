@@ -3,6 +3,7 @@ package server_test
 import (
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -48,6 +49,16 @@ func TestScheduleMissNotice(t *testing.T) {
 	if _, err := e.store.QueueBackup(ctx, jobID, "manual"); err != nil { // the run that hangs
 		t.Fatal(err)
 	}
+	// 0.78 F1: the mail server is down; the chat notice goes out anyway.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadPort := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	if err := e.store.SetSetting(ctx, "email", server.EmailSettings{Enabled: true, Host: "127.0.0.1", Port: deadPort, Security: "none", From: "bz@example.com", To: []string{"ops@example.com"}, OnFailure: true}); err != nil {
+		t.Fatal(err)
+	}
 	sched := server.NewScheduler(e.store, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	n := server.NewNotifier(e.store, slog.New(slog.NewTextHandler(io.Discard, nil)), func() string { return "https://backup.example" })
 	now := time.Now()
@@ -69,6 +80,11 @@ func TestScheduleMissNotice(t *testing.T) {
 	}
 	if c := count(); c != 1 {
 		t.Fatalf("%d notices for three skipped schedules, want 1 (%v)", c, events)
+	}
+	var stored string
+	e.pool.QueryRow(ctx, `SELECT value::text FROM settings WHERE key='schedule_misses'`).Scan(&stored)
+	if !strings.Contains(stored, `"mail_pending": true`) {
+		t.Errorf("the failed email is not kept for another try: %s", stored)
 	}
 	// A successful backup clears it; the next miss notifies again.
 	if _, err := e.pool.Exec(ctx, `UPDATE runs SET status='success', started_at=$2, finished_at=$2 WHERE job_id=$1`, jobID, now.Add(time.Minute)); err != nil {
