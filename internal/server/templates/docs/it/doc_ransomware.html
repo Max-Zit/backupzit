@@ -59,6 +59,14 @@ backupzit-agent restore   --repo &lt;repository&gt; --as-of 2026-10-01T14:30 --t
 <pre>backupzit-repo status
 backupzit-repo undelete --since 2026-10-01T14:00</pre>
 
+<div class="callout" id="deleted-by-mistake"><p><b>Hai eliminato per errore un backup su storage immutabile?</b> Su un repository protetto o su S3 con Object Lock, eliminare un punto di ripristino nella console lo nasconde soltanto: i suoi dati restano sullo storage fino alla fine del blocco. La conferma di eliminazione dice fino a quando (con Object Lock: il backup più recente del suo job più i giorni di blocco; su un repository protetto solo il suo server conosce il periodo, quindi dice «fino alla fine del blocco»), e dopo la pagina dell'esecuzione e il registro di audit indicano <i>nascosto sullo storage immutabile fino al</i> quella data. Fino ad allora si può recuperare in tre passi:</p>
+<ol>
+  <li>Rendilo di nuovo visibile sullo storage: sul server del repository protetto <code>backupzit-repo undelete --since ORA</code> con un'ora poco prima dell'eliminazione; su S3 rimuovi i marcatori di eliminazione dei suoi file, così che le versioni bloccate tornino correnti.</li>
+  <li>Apri <a href="/docs/storage#find-reactivate">Trova backup</a> per quella destinazione nell'elenco degli storage.</li>
+  <li>In <i>Di nuovo sullo storage — riattiva</i> fai clic su <b>Riattiva</b>: gli stessi punti di ripristino si possono di nuovo ripristinare e il registro di audit lo annota.</li>
+</ol>
+<p>Un punto di ripristino più vecchio di quanto conserva la retention del suo job vi è segnalato: il prossimo backup del job lo rimuove di nuovo, quindi ripristina prima ciò che ti serve.</p></div>
+
 <h2>Raccomandazioni</h2>
 <ul>
   <li>Usa per l'archiviazione un account separato che non faccia parte del tuo dominio Windows.</li>

@@ -27,7 +27,7 @@
 {{$b := .}}
 <details class="panel">
   <summary><b>{{.Hostname}}</b> <span class="muted">{{T .Type}}{{if .Job}} · {{.Job}}{{end}}</span>{{if .NoJob}} <span class="badge warning" title="{{T "The job of these backups was deleted: no retention removes them any more."}}"><i></i>{{T "no job"}}</span>{{end}} · {{T "%d restore points" (len .Points)}} · {{ts .Oldest}} – {{ts .Newest}}</summary>
-  <form method="post" action="/targets/{{$t.ID}}/backups/delete" data-confirm="{{T "Delete the ticked restore points of %v? They cannot be restored afterwards." .Hostname}}">
+  <form method="post" action="/targets/{{$t.ID}}/backups/delete" data-confirm="{{if $t.Immutable}}{{$u := lockeduntil $t .Newest}}{{if $u.IsZero}}{{T "Delete the ticked restore points of %v? They are locked on the immutable storage until their lock ends: deleting hides them, the data stays there until then and can be brought back. The space is freed only when the lock ends." .Hostname}}{{else}}{{T "Delete the ticked restore points of %v? They are locked on the immutable storage until %v: deleting hides them, the data stays there until then and can be brought back. The space is freed only after that date." .Hostname (ts $u)}}{{end}}{{else}}{{T "Delete the ticked restore points of %v? They cannot be restored afterwards." .Hostname}}{{end}}">
     <div class="table-wrap"><table>
       <tr><th></th><th>{{T "Time"}}</th><th>{{T "Status"}}</th><th>{{T "Protected"}}</th><th>{{T "Uploaded"}}</th></tr>
       {{range .Points}}
@@ -42,6 +42,7 @@
     </table></div>
     {{if $b.Chain}}<p class="muted small">{{T "Database backups of an existing job: the job's retention removes them, so the log chain stays restorable."}}</p>{{end}}
     {{if and $.Data.Deletable ($.Me.Can "storage") $b.Deletable}}
+    {{if $t.Immutable}}{{template "immutable_delete" (lockeduntil $t $b.Newest)}}{{end}}
     {{template "reauth" $.Me}}
     <div class="actions mt"><button class="danger">{{T "Delete the ticked restore points"}}</button></div>
     {{end}}

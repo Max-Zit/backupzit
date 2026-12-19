@@ -59,6 +59,14 @@ backupzit-agent restore   --repo &lt;repository&gt; --as-of 2026-10-01T14:30 --t
 <pre>backupzit-repo status
 backupzit-repo undelete --since 2026-10-01T14:00</pre>
 
+<div class="callout" id="deleted-by-mistake"><p><b>Deleted a backup on immutable storage by mistake?</b> On a hardened repository or S3 with Object Lock, deleting a restore point in the console only hides it: its data stays on the storage until its lock ends. The delete confirmation says until when (with Object Lock: the newest backup of its job plus the lock days; on a hardened repository only its server knows the period, so it says until its lock ends), and afterwards the run page and the audit log say <i>hidden on immutable storage until</i> that date. Until then it can be brought back in three steps:</p>
+<ol>
+  <li>Make it visible on the storage again: on the hardened repository server <code>backupzit-repo undelete --since TIME</code> with a time shortly before the delete; on S3 remove the delete markers of its files, so that the locked versions are current again.</li>
+  <li>Open <a href="/docs/storage#find-reactivate">Find backups</a> for that storage target in the storage list.</li>
+  <li>Under <i>Back on the storage — reactivate</i> click <b>Reactivate</b>: the same restore points can be restored again, and the audit log records it.</li>
+</ol>
+<p>A restore point older than its job's retention keeps is marked there: the job's next backup removes it again, so restore what you need first.</p></div>
+
 <h2>Recommendations</h2>
 <ul>
   <li>Use a separate account for the storage that is not part of your Windows domain.</li>

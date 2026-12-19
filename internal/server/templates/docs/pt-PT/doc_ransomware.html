@@ -59,6 +59,14 @@ backupzit-agent restore   --repo &lt;repositório&gt; --as-of 2026-10-01T14:30 -
 <pre>backupzit-repo status
 backupzit-repo undelete --since 2026-10-01T14:00</pre>
 
+<div class="callout" id="deleted-by-mistake"><p><b>Eliminou por engano uma cópia de segurança em armazenamento imutável?</b> Num repositório protegido ou no S3 com Object Lock, eliminar um ponto de restauro na consola apenas o oculta: os dados ficam no armazenamento até ao fim do bloqueio. A confirmação de eliminação indica até quando (com Object Lock: a cópia de segurança mais recente da tarefa mais os dias de bloqueio; num repositório protegido só o servidor conhece o período, por isso indica «até ao fim do bloqueio»), e depois a página da execução e o registo de auditoria mostram <i>oculto no armazenamento imutável até</i> essa data. Até lá pode ser recuperado em três passos:</p>
+<ol>
+  <li>Torne-o de novo visível no armazenamento: no servidor do repositório protegido <code>backupzit-repo undelete --since HORA</code> com uma hora pouco antes da eliminação; no S3 remova os marcadores de eliminação dos ficheiros, para que as versões bloqueadas voltem a ser as atuais.</li>
+  <li>Abra <a href="/docs/storage#find-reactivate">Localizar cópias de segurança</a> para esse destino na lista de armazenamento.</li>
+  <li>Em <i>De volta ao armazenamento — reativar</i> clique em <b>Reativar</b>: os mesmos pontos de restauro podem voltar a ser restaurados, e o registo de auditoria regista-o.</li>
+</ol>
+<p>Um ponto de restauro mais antigo do que a retenção da tarefa mantém aparece aí marcado: a próxima cópia de segurança da tarefa volta a removê-lo, por isso restaure primeiro o que precisar.</p></div>
+
 <h2>Recomendações</h2>
 <ul>
   <li>Use para o armazenamento uma conta separada que não faça parte do seu domínio Windows.</li>

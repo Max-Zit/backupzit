@@ -59,6 +59,14 @@ backupzit-agent restore   --repo &lt;存储库&gt; --as-of 2026-10-01T14:30 --ta
 <pre>backupzit-repo status
 backupzit-repo undelete --since 2026-10-01T14:00</pre>
 
+<div class="callout" id="deleted-by-mistake"><p><b>误删了不可变存储上的备份？</b>在加固存储库或启用 Object Lock 的 S3 上，在控制台中删除恢复点只会隐藏它：在锁定结束前，其数据仍保留在存储上。删除确认会说明保留到何时（Object Lock：其作业最新一次备份加上锁定天数；加固存储库的期限只有其服务器知道，因此显示“直到锁定结束”），删除后运行页面和审计日志会显示<i>在不可变存储上隐藏至</i>该日期。在此之前，可以通过三个步骤找回：</p>
+<ol>
+  <li>让它在存储上重新可见：在加固存储库服务器上运行 <code>backupzit-repo undelete --since 时间</code>，时间取删除前不久；在 S3 上删除其文件的删除标记，使锁定的版本重新成为当前版本。</li>
+  <li>在存储列表中为该存储目标打开<a href="/docs/storage#find-reactivate">查找备份</a>。</li>
+  <li>在<i>已回到存储 — 重新激活</i>下点击<b>重新激活</b>：同样的恢复点可以再次用于恢复，审计日志会记录此操作。</li>
+</ol>
+<p>比其作业保留策略所保留的更旧的恢复点会在那里标出：作业的下一次备份会再次删除它，因此请先恢复所需内容。</p></div>
+
 <h2>建议</h2>
 <ul>
   <li>为存储使用不属于 Windows 域的独立帐户。</li>

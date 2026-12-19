@@ -162,7 +162,7 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>backupzit-repo keys</code> / <code>remove-key NAME</code></td><td>Vypsat / odvolat přístupové klíče.</td></tr>
   <tr><td><code>backupzit-repo fingerprint</code></td><td>Otisk certifikátu pro konzoli.</td></tr>
   <tr><td><code>backupzit-repo status</code></td><td>Uložená a skrytá (smazaná, ještě uchovávaná) data.</td></tr>
-  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>Znovu zviditelní soubory smazané od TIME.</td></tr>
+  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>Znovu zviditelní soubory smazané od TIME. Body obnovy smazané v konzoli se pak vrátí pomocí <i>Najít zálohy</i> → <i>Znovu aktivovat</i> (<a href="/docs/ransomware#deleted-by-mistake">více</a>).</td></tr>
 </table>
 <p>Konfigurace: <code>/etc/backupzit-repo/repo.env</code>, nebo totéž jako volby <code>serve</code>: <code>BACKUPZIT_REPO_DATA</code> / <code>--data</code> (adresář úložiště, výchozí <code>/srv/backupzit</code>), <code>BACKUPZIT_REPO_CONFIG</code> / <code>--config-dir</code> (klíče a certifikát, výchozí <code>/etc/backupzit-repo</code>), <code>BACKUPZIT_REPO_LISTEN</code> / <code>--listen</code> (výchozí <code>:8500</code>), <code>BACKUPZIT_REPO_LOCK_DAYS</code> / <code>--lock-days</code> (neměnnost ve dnech, výchozí 30) a <code>BACKUPZIT_REPO_TLS_HOSTS</code> / <code>--tls-hosts</code> (názvy a adresy pro certifikát podepsaný sám sebou). Příkazy pro klíče přijímají také <code>--data</code> a <code>--config-dir</code>.</p>
 <p id="cli-repo-metrics"><code>BACKUPZIT_REPO_METRICS_TOKEN</code> zapne metriky Prometheus pro každý přístupový klíč na <code>/metrics</code> (hlavička <code>Authorization: Bearer &lt;token&gt;</code>).</p>

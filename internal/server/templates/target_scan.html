@@ -19,6 +19,25 @@
   <div class="callout tip" data-autorefresh><p>{{if .Data.Network}}{{T "The agent on %s is searching the storage; this page reloads by itself." .Data.Run.Hostname}}{{else}}{{T "The agent on %s is searching the disk; this page reloads by itself." .Data.Run.Hostname}}{{end}}</p></div>
   {{else}}
   {{with .Data.Result}}
+  {{if .Recovered}}
+  <h2 id="recovered">{{T "Back on the storage — reactivate"}}</h2>
+  <p>{{T "These restore points were deleted in the console, but they are on the storage again. Reactivate them to restore from them again."}} <a href="/docs/ransomware#deleted-by-mistake">{{T "More"}}</a></p>
+  <form method="post" action="/targets/{{$t.ID}}/reactivate">
+    {{with $.Data.Run}}<input type="hidden" name="run" value="{{.ID}}">{{end}}
+    <div class="table-wrap"><table>
+      <tr><th>{{T "Computer"}}</th><th>{{T "Job"}}</th><th>{{T "Time"}}</th><th></th></tr>
+      {{range .Recovered}}
+      <tr>
+        <td>{{.Hostname}}<input type="hidden" name="point" value="{{.RunID}}"><input type="hidden" name="dir" value="{{.Dir}}"></td>
+        <td>{{or .Job "—"}}</td>
+        <td class="nowrap"><a href="/runs/{{.RunID}}">{{ts .Time}}</a></td>
+        <td class="muted small">{{if .RetentionRemoves}}{{T "The job keeps no restore point this old: its next backup removes it again. Restore what you need before that."}}{{end}}</td>
+      </tr>
+      {{end}}
+    </table></div>
+    <div class="actions"><button>{{T "Reactivate %d restore points" (len .Recovered)}}</button></div>
+  </form>
+  {{end}}
   <p>{{T "Repositories on this storage that the console does not know, e.g. of agents removed earlier or made by another console. Added backups appear under removed agents and in Activity; they can be restored to any agent or connected to the agent of that computer."}}</p>
   {{if .Unknown}}
   <form method="post" action="/targets/{{$t.ID}}/import">

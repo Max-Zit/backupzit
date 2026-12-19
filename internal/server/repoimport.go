@@ -81,6 +81,9 @@ type scanResult struct {
 	Unknown  []foundRepo
 	Enrolled []enrolledRepo
 	Known    int // repositories the console already has
+	// Recovered are restore points deleted or expired in the console that
+	// are on the storage again (#185): they can be reactivated.
+	Recovered []recoveredPoint
 }
 
 // errScanLocal: local disks are only reachable by their agent.
@@ -126,10 +129,21 @@ func (s *Server) scanTarget(ctx context.Context, t Target) (scanResult, error) {
 			if err := s.store.addEnrolled(ctx, &res, t, t.URL, d, a, sns); err != nil {
 				return res, err
 			}
+			if _, err := s.store.addRecovered(ctx, &res, t, t.URL, d, sns, 0); err != nil {
+				return res, err
+			}
 			continue
 		}
 		if known(d) {
 			res.Known++
+			// Read only when it has restore points that may be back (#185).
+			if s.store.mayHaveRecovered(ctx, t, t.URL, d) {
+				if sns, err := readRepoSnapshots(ctx, t, d); err == nil {
+					if _, err := s.store.addRecovered(ctx, &res, t, t.URL, d, sns, 0); err != nil {
+						return res, err
+					}
+				}
+			}
 			continue
 		}
 		f := foundRepo{Dir: d}
@@ -137,7 +151,16 @@ func (s *Server) scanTarget(ctx context.Context, t Target) (scanResult, error) {
 		if err != nil {
 			f.Error = err.Error()
 		} else {
-			f.summarize(sns)
+			// Restore points the console lists as deleted are reactivated,
+			// not added again (#185).
+			rest, err := s.store.addRecovered(ctx, &res, t, t.URL, d, sns, 0)
+			if err != nil {
+				return res, err
+			}
+			if len(rest) == 0 && len(sns) > 0 {
+				continue
+			}
+			f.summarize(rest)
 		}
 		res.Unknown = append(res.Unknown, f)
 	}

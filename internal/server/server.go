@@ -173,6 +173,15 @@ var funcs = template.FuncMap{
 		return "+" + humanBytes(uint64(f))
 	},
 	"join": strings.Join,
+	// lockeduntil is when restore points of t whose job last backed up at
+	// newest stay locked at least (S3 Object Lock days; zero: not known, as
+	// on a hardened repository, whose period only its server knows; B2).
+	"lockeduntil": func(t Target, newest time.Time) time.Time {
+		if t.S3LockDays <= 0 {
+			return time.Time{}
+		}
+		return newest.AddDate(0, 0, t.S3LockDays)
+	},
 	"days": days,
 	"sub":  func(a, b int) int { return a - b },
 	"pct":  func(f float64) string { return fmt.Sprintf("%.1f", f) },
@@ -502,6 +511,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("GET /targets/{id}/scan", s.ui(PermStorage, s.handleTargetScan))
 	mux.HandleFunc("POST /targets/{id}/scan", s.ui(PermStorage, s.handleTargetScanStart))
 	mux.HandleFunc("POST /targets/{id}/import", s.ui(PermStorage, s.handleTargetImport))
+	mux.HandleFunc("POST /targets/{id}/reactivate", s.ui(PermStorage, s.handleTargetReactivate))
 	mux.HandleFunc("POST /targets/{id}/recovery-key", s.ui(PermStorage, s.handleRecoveryKey))
 	mux.HandleFunc("POST /targets/{id}/recovery-sheet", s.ui(PermStorage, s.handleRecoverySheet))
 	mux.HandleFunc("GET /jobs", s.ui(PermView, s.handleJobs))
@@ -1689,6 +1699,12 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) 
 		"Instant": runInstant(run), "InstantStorage": s.instantStorage(r.Context(), run), "BootTests": bootTests(run),
 		"Recover": s.recoverOffer(r.Context(), run), "RecoverRun": s.recoverRunData(r.Context(), run), "M365Errors": s.m365ErrorLines(r.Context(), run)} {
 		data[k] = v
+	}
+	// Deleted on immutable storage: hidden there until its lock ends (B2).
+	if run.Expired {
+		if until := s.store.hiddenUntil(r.Context(), run.ID); !until.IsZero() {
+			data["HiddenUntil"] = until
+		}
 	}
 	// A VM backup that a boot test showed booting (0.61): marked "verified".
 	if run.Kind == api.KindVMBackup {

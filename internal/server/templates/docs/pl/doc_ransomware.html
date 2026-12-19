@@ -59,6 +59,14 @@ backupzit-agent restore   --repo &lt;repozytorium&gt; --as-of 2026-10-01T14:30 -
 <pre>backupzit-repo status
 backupzit-repo undelete --since 2026-10-01T14:00</pre>
 
+<div class="callout" id="deleted-by-mistake"><p><b>Usunięto przez pomyłkę kopię w niezmiennym magazynie?</b> W utwardzonym repozytorium lub w S3 z Object Lock usunięcie punktu przywracania w konsoli tylko go ukrywa: jego dane pozostają w magazynie do końca blokady. Potwierdzenie usunięcia mówi, do kiedy (z Object Lock: najnowsza kopia jego zadania plus dni blokady; w utwardzonym repozytorium okres zna tylko jego serwer, więc pojawia się „do końca blokady”), a potem strona uruchomienia i dziennik audytu podają <i>ukryty w niezmiennym magazynie do</i> tej daty. Do tego czasu można go odzyskać w trzech krokach:</p>
+<ol>
+  <li>Spraw, by znów był widoczny w magazynie: na serwerze utwardzonego repozytorium <code>backupzit-repo undelete --since CZAS</code> z czasem tuż przed usunięciem; w S3 usuń znaczniki usunięcia jego plików, aby zablokowane wersje znów były bieżące.</li>
+  <li>Na liście magazynów otwórz <a href="/docs/storage#find-reactivate">Znajdź kopie</a> dla tego celu.</li>
+  <li>W sekcji <i>Znów w magazynie — reaktywuj</i> kliknij <b>Reaktywuj</b>: z tych samych punktów przywracania znów można przywracać, a dziennik audytu to zapisuje.</li>
+</ol>
+<p>Punkt przywracania starszy, niż zachowuje retencja jego zadania, jest tam oznaczony: następna kopia zadania znów go usunie, więc najpierw przywróć to, czego potrzebujesz.</p></div>
+
 <h2>Zalecenia</h2>
 <ul>
   <li>Używaj dla magazynu osobnego konta, które nie należy do Twojej domeny Windows.</li>

@@ -2906,5 +2906,18 @@
   "Gotify": "Gotify",
   "Telegram": "Telegram",
   "Attach the report of the run to its email": "実行のレポートをそのメールに添付する",
-  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "このジョブのバックアップまたはコピーの各実行のメールに、その実行のレポートを PDF と CSV で添付します。仮想マシンでは VM の CSV も添付します（その実行についてのジョブのレポートと同じ内容）。実行がメールで通知される場合のみ送信されます（設定 → メール通知）。5 MB を超えるファイルは添付されません。"
+  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "このジョブのバックアップまたはコピーの各実行のメールに、その実行のレポートを PDF と CSV で添付します。仮想マシンでは VM の CSV も添付します（その実行についてのジョブのレポートと同じ内容）。実行がメールで通知される場合のみ送信されます（設定 → メール通知）。5 MB を超えるファイルは添付されません。",
+  "Back on the storage — reactivate": "ストレージに戻ったもの — 再有効化",
+  "These restore points were deleted in the console, but they are on the storage again. Reactivate them to restore from them again.": "これらの復元ポイントはコンソールで削除されましたが、再びストレージ上にあります。再有効化すると、再びそこから復元できます。",
+  "The job keeps no restore point this old: its next backup removes it again. Restore what you need before that.": "ジョブはこれほど古い復元ポイントを保持しません。次のバックアップで再び削除されます。その前に必要なものを復元してください。",
+  "Reactivate %d restore points": "復元ポイント %d 個を再有効化",
+  "Choose the restore points to reactivate.": "再有効化する復元ポイントを選択してください。",
+  "No restore points were reactivated: search again.": "再有効化された復元ポイントはありません。もう一度検索してください。",
+  "%d restore points reactivated: they can be restored again.": "復元ポイント %d 個を再有効化しました。再び復元できます。",
+  "This restore point was deleted in the console. It is hidden on immutable storage until %v: the data stays there until then and can be brought back (Find backups → Reactivate).": "この復元ポイントはコンソールで削除されました。%v まで変更不可ストレージ上で非表示になっています。それまではデータが残り、元に戻せます（バックアップを検索 → 再有効化）。",
+  "These restore points are on immutable storage and stay locked there until their lock ends. Deleting hides them: the data stays on the storage until then and can be brought back (hardened repository: backupzit-repo undelete; S3: the locked versions stay in the bucket). The space is freed only when the lock ends.": "これらの復元ポイントは変更不可ストレージ上にあり、ロックが終わるまでロックされたままです。削除すると非表示になるだけで、それまではデータがストレージに残り、元に戻せます（強化リポジトリ: backupzit-repo undelete、S3: ロックされたバージョンがバケットに残ります）。容量はロックが終わってから解放されます。",
+  "These restore points are on immutable storage and stay locked there until %v. Deleting hides them: the data stays on the storage until then and can be brought back (hardened repository: backupzit-repo undelete; S3: the locked versions stay in the bucket). The space is freed only after %v.": "これらの復元ポイントは変更不可ストレージ上にあり、%v までロックされたままです。削除すると非表示になるだけで、それまではデータがストレージに残り、元に戻せます（強化リポジトリ: backupzit-repo undelete、S3: ロックされたバージョンがバケットに残ります）。容量は %v 以降に解放されます。",
+  "Deleted a backup on immutable storage by mistake?": "変更不可ストレージ上のバックアップを誤って削除しましたか？",
+  "Delete the ticked restore points of %v? They are locked on the immutable storage until their lock ends: deleting hides them, the data stays there until then and can be brought back. The space is freed only when the lock ends.": "%v のチェックした復元ポイントを削除しますか？ ロックが終わるまで変更不可ストレージ上でロックされています。削除すると非表示になるだけで、それまではデータが残り、元に戻せます。容量はロックが終わってから解放されます。",
+  "Delete the ticked restore points of %v? They are locked on the immutable storage until %v: deleting hides them, the data stays there until then and can be brought back. The space is freed only after that date.": "%v のチェックした復元ポイントを削除しますか？ %v まで変更不可ストレージ上でロックされています。削除すると非表示になるだけで、それまではデータが残り、元に戻せます。容量はその日以降に解放されます。"
 }
