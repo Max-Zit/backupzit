@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -44,9 +45,12 @@ import (
 // /var/lib/docker/volumes/<project>_data/_data, with Podman under
 // /var/lib/containers/storage/volumes or, rootless, a user's
 // ~/.local/share/containers/storage/volumes) and its database in the
-// volume <project>_db (0.78 S2): the data folder's files count in any
-// volume's _data folder, and a volume named *_db counts like the system
-// PostgreSQL.
+// volume <project>_db (0.78 S2). Only the secrets key is the console's
+// in any volume's _data folder: the other names (key.pem, web/*.pem, the
+// ACME key, the initial password) are common in other containers'
+// volumes, so they count only in a volume that also holds the secrets key,
+// and a volume <project>_db only next to such a volume <project>_data
+// (X5, volumeSecrets).
 var consoleSecretPaths = append([][]string{
 	{"etc", "backupzit", "server.env"},
 	{"var", "lib", "backupzit", SecretKeyFile},
@@ -55,17 +59,27 @@ var consoleSecretPaths = append([][]string{
 	{"var", "lib", "backupzit", "web", "acme-account.key"},
 	{"var", "lib", "backupzit", "pgdata"},
 	{"var", "lib", "backupzit", "initial-admin-password.txt"},
-}, inVolumes(allVolumeRoots(), "*", consoleDataFiles)...)
+}, inVolumes(allVolumeRoots(), "*", [][]string{{SecretKeyFile}})...)
 
-// consoleDBPaths are the folders of the system PostgreSQL and the database
-// volume of the Docker deployment: secrets on the console's host only.
-var consoleDBPaths = append([][]string{
+// consoleDBPaths are the folders of the system PostgreSQL: secrets on the
+// console's host only.
+var consoleDBPaths = [][]string{
 	{"var", "lib", "postgresql"},
 	{"var", "lib", "pgsql"},
-}, inVolumes(allVolumeRoots(), "*_db", [][]string{nil})...)
+}
+
+// volumeDataPaths are the files of the console's data folder in a
+// container volume besides the secrets key, and volumeDBPaths its
+// database volume: the console's only in or next to a volume that holds
+// the secrets key (X5).
+var (
+	volumeDataPaths = inVolumes(allVolumeRoots(), "*", consoleDataFiles[1:])
+	volumeDBPaths   = inVolumes(allVolumeRoots(), "*_db", [][]string{nil})
+)
 
 // consoleDataFiles are the secrets of the console's data folder as a
-// container volume mounted there holds them, from its root. Not pgdata:
+// container volume mounted there holds them, from its root; the secrets
+// key first. Not pgdata:
 // the Docker deployment keeps its database in a volume of its own, and a
 // pgdata folder is common in the volumes of other PostgreSQL containers.
 var consoleDataFiles = [][]string{
@@ -107,10 +121,79 @@ func inVolumes(roots [][]string, volume string, files [][]string) [][]string {
 
 // secretSet is a list of secret paths, with the same paths inside the file
 // volumes of a container backup (lxc/<ID>/<volume>/...): a container may
-// run the console.
+// run the console. volumes are the console's files in a container volume
+// that count only where volumeKey (set by withVolumes) finds the secrets
+// key for them (X5).
 type secretSet struct {
-	paths    [][]string
-	patterns [][]string
+	paths     [][]string
+	patterns  [][]string
+	volumes   []volumeSecret
+	volumeKey func(keyPath []string) bool
+}
+
+// volumeSecret is a pattern of volumeDataPaths or volumeDBPaths; vol is
+// the index of the volume's name in it.
+type volumeSecret struct {
+	pattern []string
+	vol     int
+	db      bool
+}
+
+// keyPath is where the secrets key is for the path comps that matches v:
+// in the same volume, or for a database volume <project>_db in
+// <project>_data.
+func (v volumeSecret) keyPath(comps []string) []string {
+	name := comps[v.vol]
+	if v.db {
+		name = name[:len(name)-len("_db")] + "_data"
+	}
+	return append(append(append([]string(nil), comps[:v.vol]...), name), "_data", SecretKeyFile)
+}
+
+// volumeSecrets are volumeDataPaths and volumeDBPaths, also in the file
+// volumes of a container backup.
+var volumeSecrets = func() []volumeSecret {
+	var out []volumeSecret
+	for _, l := range []struct {
+		paths [][]string
+		db    bool
+	}{{volumeDataPaths, false}, {volumeDBPaths, true}} {
+		for _, p := range l.paths {
+			vol := slices.Index(p, "_data") - 1 // the volume's name before its _data
+			out = append(out, volumeSecret{pattern: p, vol: vol, db: l.db},
+				volumeSecret{pattern: append([]string{"lxc", "*", "*"}, p...), vol: vol + 3, db: l.db})
+		}
+	}
+	return out
+}()
+
+// withVolumes is s with the console's files in container volumes, which
+// count where key finds the secrets key at the path it is given (from the
+// path checked, names as in the backup).
+func (s secretSet) withVolumes(key func(keyPath []string) bool) secretSet {
+	s.volumes, s.volumeKey = volumeSecrets, key
+	return s
+}
+
+// inVolume tells whether comps is one of the console's files in a volume
+// that holds the secrets key (above: a folder above one, at or below the
+// volume's folder; one further up holds the secrets key itself).
+func (s secretSet) inVolume(comps []string, above bool) bool {
+	if s.volumeKey == nil {
+		return false
+	}
+	for _, v := range s.volumes {
+		var ok bool
+		if above {
+			ok = len(comps) < len(v.pattern) && len(comps) > v.vol && prefixMatches(v.pattern[:len(comps)], comps)
+		} else {
+			ok = prefixMatches(v.pattern, comps)
+		}
+		if ok && s.volumeKey(v.keyPath(comps)) {
+			return true
+		}
+	}
+	return false
 }
 
 func newSecretSet(lists ...[][]string) secretSet {
@@ -131,6 +214,10 @@ var (
 	// consoleHostSecrets are those of the console's host: with the system
 	// PostgreSQL.
 	consoleHostSecrets = newSecretSet(consoleSecretPaths, consoleDBPaths)
+	// consoleAnySecrets are all that may be the console's, for a backup
+	// the console cannot read: also the console's files in every
+	// container volume (X5).
+	consoleAnySecrets = newSecretSet(consoleSecretPaths, consoleDBPaths, volumeDataPaths, volumeDBPaths)
 )
 
 // consoleSecrets are the secrets of a backup, guest file system or volume
@@ -198,7 +285,7 @@ func (s secretSet) isPath(comps []string) bool {
 			return true
 		}
 	}
-	return false
+	return s.inVolume(comps, false)
 }
 
 // isConsoleConfigVolumePath is isConsoleConfigPath for a path inside the
@@ -233,7 +320,7 @@ func (s secretSet) holds(comps []string) bool {
 			return true
 		}
 	}
-	return false
+	return s.inVolume(comps, true)
 }
 
 // sourcesMayHoldConsoleConfig tells whether the sources of a backup may
@@ -302,7 +389,7 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 			return errConsoleConfig
 		}
 		above = above || holdsConsoleConfig(comps)
-		db = db || consoleHostSecrets.isPath(comps) || consoleHostSecrets.holds(comps)
+		db = db || consoleAnySecrets.isPath(comps) || consoleAnySecrets.holds(comps)
 		// Inside a container volume: where the container mounts it decides
 		// (a volume mounted at /var/lib/backupzit holds secrets.key at its
 		// root), read from the backup.
@@ -323,7 +410,7 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 		}
 		if (above || db) && runMayHoldConsoleConfig(run) || db && s.runOnConsoleHost(ctx, run, "") {
 			for _, comps := range ticked {
-				if consoleHostSecrets.isPath(comps) {
+				if consoleAnySecrets.isPath(comps) {
 					return errConsoleConfig
 				}
 			}
@@ -332,7 +419,7 @@ func (s *Server) checkConsoleConfigRestore(r *http.Request, run Run, includes []
 		return nil
 	}
 	mounts := snapshotMounts(sn)
-	set := consoleSecrets(s.runOnConsoleHost(ctx, run, sn.Hostname) || consoleConfigInSnapshot(ctx, repoR, sn.Tree, mounts, consoleOnlySecrets))
+	set := snapshotConsoleSecrets(ctx, repoR, sn, s.runOnConsoleHost(ctx, run, sn.Hostname) || consoleConfigInSnapshot(ctx, repoR, sn.Tree, mounts, consoleOnlySecrets))
 	for _, comps := range ticked {
 		if mounts.isSecret(set, comps) {
 			return errConsoleConfig
@@ -451,7 +538,35 @@ func fsHoldsFrom(stat func(string) bool, list func(string) []string, want []stri
 // guestConsoleSecrets are the console's secrets in the guest file system
 // f: with the system PostgreSQL when f holds one of the others.
 func guestConsoleSecrets(f vmfs.FS) secretSet {
-	return consoleSecrets(guestHolds(f, consoleSecretPaths))
+	return consoleSecrets(guestHolds(f, consoleSecretPaths)).withVolumes(func(k []string) bool {
+		_, err := f.Stat("/" + strings.Join(k, "/"))
+		return err == nil
+	})
+}
+
+// snapshotConsoleSecrets are the console's secrets in the file backup sn
+// (host: with the system PostgreSQL), with the console's files in the
+// container volumes that hold the secrets key (X5).
+func snapshotConsoleSecrets(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, host bool) secretSet {
+	return consoleSecrets(host).withVolumes(func(k []string) bool {
+		want := make([]string, len(k))
+		for i, c := range k {
+			want[i] = matchLiteral(strings.ToLower(c))
+		}
+		return treeHolds(ctx, r, sn.Tree, want)
+	})
+}
+
+// matchLiteral escapes the pattern characters of a name for path.Match.
+func matchLiteral(name string) string {
+	var b strings.Builder
+	for _, c := range name {
+		if strings.ContainsRune(`\*?[`, c) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(c)
+	}
+	return b.String()
 }
 
 // imageConsoleConfigRestore refuses a restore or download of paths from a
@@ -522,7 +637,13 @@ type volumeLister interface {
 // v: with the system PostgreSQL when v holds one of the others (or cannot
 // be read).
 func volumeConsoleSecrets(v volumeStatter) secretSet {
-	return consoleSecrets(volumeHolds(v, consoleSecretPaths))
+	return consoleSecrets(volumeHolds(v, consoleSecretPaths)).withVolumes(func(k []string) bool {
+		if v == nil {
+			return true // cannot be read: may be the console host's
+		}
+		_, err := v.Stat(`\` + strings.Join(k, `\`))
+		return err == nil
+	})
 }
 
 // consoleConfigInSnapshot tells whether a snapshot holds one of the
@@ -675,7 +796,7 @@ func inVolumeSecret(comps []string) bool {
 	if len(comps) < 3 || !strings.EqualFold(comps[0], "lxc") || strings.EqualFold(comps[2], "rootfs") {
 		return false
 	}
-	for _, p := range consoleHostSecrets.paths {
+	for _, p := range consoleAnySecrets.paths {
 		// A volume can be mounted at a secret folder itself (pgdata, the
 		// system PostgreSQL), not at a secret file.
 		last := len(p) - 1
@@ -684,7 +805,7 @@ func inVolumeSecret(comps []string) bool {
 		}
 		for k := 1; k <= last; k++ {
 			c := append(append(append([]string(nil), comps[:3]...), p[:k]...), comps[3:]...)
-			if consoleHostSecrets.isPath(c) || consoleHostSecrets.holds(c) {
+			if consoleAnySecrets.isPath(c) || consoleAnySecrets.holds(c) {
 				return true
 			}
 		}
