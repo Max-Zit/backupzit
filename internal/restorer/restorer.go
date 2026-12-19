@@ -46,6 +46,16 @@ type Options struct {
 	// its recorded mode or ACL a setuid bit or a write entry would come
 	// back on a file of root.
 	Private bool
+	// Elsewhere: the files do not go back in place on the computer they
+	// were backed up from (another folder or another agent). Files lose
+	// their setuid and setgid bits and their file capabilities
+	// (security.capability), and device nodes are not restored (counted in
+	// Stats.DevicesSkipped): a backup of another computer, or files put
+	// into a folder another user can reach, must not bring a program that
+	// runs as root or a raw disk device (0.78 review S4). The console's
+	// file restores set it; a restore in place, a system restore and bare
+	// metal do not.
+	Elsewhere bool
 	// SkipAgentConfig leaves the configuration files of a BackupZit agent
 	// out (fsutil.IsAgentConfigPath), listed as skipped: backups made
 	// before 0.71 hold the agent's secret (X2). Restores the console asks
@@ -76,8 +86,10 @@ type Stats struct {
 	Symlinks      uint64
 	Bytes         uint64
 	FilesVerified uint64
-	Duration      time.Duration
-	Errors        []string
+	// DevicesSkipped counts the device nodes Options.Elsewhere left out.
+	DevicesSkipped uint64 `json:",omitempty"`
+	Duration       time.Duration
+	Errors         []string
 }
 
 type restorer struct {
@@ -279,6 +291,9 @@ var errPrivateKind = errors.New("not a file or folder, not restored here")
 // no access for others.
 func (rs *restorer) meta(n *repo.Node) *repo.Node {
 	if !rs.opts.Private {
+		if rs.opts.Elsewhere && n.Type != repo.NodeDir {
+			return elsewhereMeta(n)
+		}
 		return n
 	}
 	m := repo.Node{Name: n.Name, Type: n.Type, ModTime: n.ModTime, Mode: 0o600}
@@ -287,6 +302,31 @@ func (rs *restorer) meta(n *repo.Node) *repo.Node {
 	}
 	return &m
 }
+
+// elsewhereMeta is the metadata of n for Options.Elsewhere: without the
+// setuid and setgid bits and without file capabilities. A folder keeps its
+// setgid bit (new files take its group; nothing runs with it).
+func elsewhereMeta(n *repo.Node) *repo.Node {
+	m := *n
+	m.Mode &^= uint32(fs.ModeSetuid | fs.ModeSetgid)
+	if n.Unix != nil {
+		if _, ok := n.Unix.Xattrs[capabilityXattr]; ok {
+			u := *n.Unix
+			u.Xattrs = make(map[string][]byte, len(n.Unix.Xattrs))
+			for k, v := range n.Unix.Xattrs {
+				if k != capabilityXattr {
+					u.Xattrs[k] = v
+				}
+			}
+			m.Unix = &u
+		}
+	}
+	return &m
+}
+
+// capabilityXattr holds the file capabilities of a Linux program: like a
+// setuid bit, they give it rights of root when it runs.
+const capabilityXattr = "security.capability"
 
 // restoreTree restores the entries of t, which belong into the folder dir
 // (the folder of prefix). dir is nil only above the volumes on Windows at
@@ -424,7 +464,11 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 				rs.addError(dst, errPrivateKind)
 				continue
 			}
-			for _, err := range makeSpecialAt(dir, name, n) {
+			if rs.opts.Elsewhere && n.Type == repo.NodeDev {
+				rs.stats.DevicesSkipped++
+				continue
+			}
+			for _, err := range makeSpecialAt(dir, name, rs.meta(n)) {
 				rs.addError(dst, err)
 			}
 		default:

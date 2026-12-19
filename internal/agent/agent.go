@@ -1038,6 +1038,9 @@ func (a *Agent) restore(ctx context.Context, run api.Run) api.RunResult {
 		Verify:  run.Verify,
 		// Backups made before 0.71 hold agent.json (X2).
 		SkipAgentConfig: true,
+		// Into a folder or on another computer: no setuid/setgid, no
+		// device nodes (0.78 review S4).
+		Elsewhere: run.RestoreTarget != "" || run.RestoreOtherAgent,
 		// Stops at once when a target file system is too small (#163).
 		CheckSpace: true,
 		Progress: func(_ string, s *restorer.Stats) {
@@ -1052,6 +1055,9 @@ func (a *Agent) restore(ctx context.Context, run api.Run) api.RunResult {
 	if len(st.Errors) > 0 {
 		res.Status = api.StatusWarning
 		res.Message = fmt.Sprintf("%d items could not be restored", len(st.Errors))
+	}
+	if st.DevicesSkipped > 0 {
+		res.Message = strings.TrimSpace(fmt.Sprintf("%s %d device nodes were not restored (restore into a folder or on another computer).", res.Message, st.DevicesSkipped))
 	}
 	return res
 }

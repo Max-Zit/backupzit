@@ -1045,6 +1045,19 @@ func (s *Store) QueueBackup(ctx context.Context, jobID int64, trigger string) (i
 	return id, tx.Commit(ctx)
 }
 
+// restoreOnOtherAgent tells whether the restore run is done by another
+// agent than the one whose files the backup holds (0.78 review S4): the
+// agent of the backup run of its snapshot, for a copy the agent of the
+// copied job. Not found counts as another agent.
+func (s *Store) restoreOnOtherAgent(ctx context.Context, run *Run) bool {
+	var src int64
+	err := s.db.QueryRow(ctx, `SELECT COALESCE((SELECT sj.agent_id FROM jobs cj JOIN jobs sj ON sj.id=cj.source_job_id
+			WHERE r.kind='copy' AND cj.id=r.job_id), r.agent_id)
+		FROM runs r WHERE r.repo_url=$1 AND r.snapshot_id=$2 AND r.kind IN ('backup','system-backup','copy')
+		ORDER BY r.id LIMIT 1`, run.RepoURL, run.SnapshotID).Scan(&src)
+	return err != nil || src != run.AgentID
+}
+
 // QueueRestore creates a restore run from a successful backup run.
 // agentID selects the agent that performs the restore; it may differ from
 // the machine that was backed up.
