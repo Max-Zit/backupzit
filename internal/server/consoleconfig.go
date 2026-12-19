@@ -38,7 +38,16 @@ import (
 // Each entry is a path in lower case; a component may be a pattern
 // (path.Match). An entry matches the path itself and, for a folder,
 // everything below it.
-var consoleSecretPaths = [][]string{
+//
+// The Docker and Podman deployment (packaging/docker) keeps the data
+// folder in a named volume (<project>_data, on the host
+// /var/lib/docker/volumes/<project>_data/_data, with Podman under
+// /var/lib/containers/storage/volumes or, rootless, a user's
+// ~/.local/share/containers/storage/volumes) and its database in the
+// volume <project>_db (0.78 S2): the data folder's files count in any
+// volume's _data folder, and a volume named *_db counts like the system
+// PostgreSQL.
+var consoleSecretPaths = append([][]string{
 	{"etc", "backupzit", "server.env"},
 	{"var", "lib", "backupzit", SecretKeyFile},
 	{"var", "lib", "backupzit", "key.pem"},
@@ -46,13 +55,54 @@ var consoleSecretPaths = [][]string{
 	{"var", "lib", "backupzit", "web", "acme-account.key"},
 	{"var", "lib", "backupzit", "pgdata"},
 	{"var", "lib", "backupzit", "initial-admin-password.txt"},
-}
+}, inVolumes(allVolumeRoots(), "*", consoleDataFiles)...)
 
-// consoleDBPaths are the folders of the system PostgreSQL: secrets on the
-// console's host only.
-var consoleDBPaths = [][]string{
+// consoleDBPaths are the folders of the system PostgreSQL and the database
+// volume of the Docker deployment: secrets on the console's host only.
+var consoleDBPaths = append([][]string{
 	{"var", "lib", "postgresql"},
 	{"var", "lib", "pgsql"},
+}, inVolumes(allVolumeRoots(), "*_db", [][]string{nil})...)
+
+// consoleDataFiles are the secrets of the console's data folder as a
+// container volume mounted there holds them, from its root. Not pgdata:
+// the Docker deployment keeps its database in a volume of its own, and a
+// pgdata folder is common in the volumes of other PostgreSQL containers.
+var consoleDataFiles = [][]string{
+	{SecretKeyFile},
+	{"key.pem"},
+	{"web", "*.pem"},
+	{"web", "acme-account.key"},
+	{"initial-admin-password.txt"},
+}
+
+// containerVolumeRoots are the folders of the named volumes of Docker and
+// Podman (each volume as <name>/_data).
+var containerVolumeRoots = [][]string{
+	{"var", "lib", "docker", "volumes"},
+	{"var", "lib", "containers", "storage", "volumes"},
+}
+
+// rootlessVolumeRoots are those of rootless Podman, in each user's home.
+var rootlessVolumeRoots = [][]string{
+	{"home", "*", ".local", "share", "containers", "storage", "volumes"},
+}
+
+func allVolumeRoots() [][]string {
+	return append(append([][]string(nil), containerVolumeRoots...), rootlessVolumeRoots...)
+}
+
+// inVolumes is each of files in the _data folder of the volumes named like
+// volume (a pattern) under each of roots.
+func inVolumes(roots [][]string, volume string, files [][]string) [][]string {
+	var out [][]string
+	for _, root := range roots {
+		for _, f := range files {
+			p := append(append([]string(nil), root...), volume, "_data")
+			out = append(out, append(p, f...))
+		}
+	}
+	return out
 }
 
 // secretSet is a list of secret paths, with the same paths inside the file
@@ -211,11 +261,21 @@ func sourcesMayHoldConsoleConfig(sources []string) bool {
 		if err != nil {
 			return true
 		}
-		if isConsoleConfigPath(comps) || holdsConsoleConfig(comps) {
+		if isConsoleConfigPath(comps) || holdsConsoleConfig(comps) && !homeFolder(comps) {
 			return true
 		}
 	}
 	return false
+}
+
+// homeFolder tells whether comps is /home or a user's home folder: above
+// the volumes of rootless Podman only, which so rarely hold the console
+// that a backup of the homes the console cannot read is not taken for the
+// console's (a restore of all of them stays possible). A source at or
+// below ~/.local still counts.
+func homeFolder(comps []string) bool {
+	c := cleanComps(comps)
+	return len(c) >= 1 && len(c) <= 2 && strings.EqualFold(c[0], "home")
 }
 
 // checkConsoleConfigRestore refuses a file restore of run by a user who
@@ -299,8 +359,13 @@ func runMayHoldConsoleConfig(run Run) bool {
 // statPath is where a secret path is looked for in a file system: up to
 // its first pattern component (the folder that holds the matching files).
 func statPath(want []string) string {
+	return statPathFrom(want, 0)
+}
+
+// statPathFrom is statPath with the components before from taken as names.
+func statPathFrom(want []string, from int) string {
 	for i, w := range want {
-		if strings.ContainsAny(w, "*?[") {
+		if i >= from && strings.ContainsAny(w, "*?[") {
 			return "/" + strings.Join(want[:i], "/")
 		}
 	}
@@ -333,12 +398,58 @@ func vmConsoleConfigRestore(r *http.Request, f vmfs.FS, sel string) error {
 
 // guestHolds tells whether the guest file system f holds one of paths.
 func guestHolds(f vmfs.FS, paths [][]string) bool {
+	stat := func(p string) bool {
+		_, err := f.Stat(p)
+		return err == nil
+	}
+	list := func(dir string) []string {
+		es, _ := f.List(dir)
+		names := make([]string, 0, len(es))
+		for _, e := range es {
+			names = append(names, e.Name)
+		}
+		return names
+	}
 	for _, want := range paths {
-		if _, err := f.Stat(statPath(want)); err == nil {
+		if fsHolds(stat, list, want) {
 			return true
 		}
 	}
 	return false
+}
+
+// fsHolds tells whether a file system holds the secret path want: stat
+// tells whether a path ("/a/b") is there, list the names in a folder (nil
+// when it cannot). A pattern as the last component counts by the folder
+// of the matching files (statPath); one in between (the name of a
+// container volume, a user's home) by each matching folder listed.
+func fsHolds(stat func(string) bool, list func(string) []string, want []string) bool {
+	return fsHoldsFrom(stat, list, want, 0)
+}
+
+// fsHoldsFrom is fsHolds with the components before from already resolved
+// (names as listed, never taken for patterns again).
+func fsHoldsFrom(stat func(string) bool, list func(string) []string, want []string, from int) bool {
+	for i := from; i < len(want)-1; i++ {
+		w := want[i]
+		if !strings.ContainsAny(w, "*?[") {
+			continue
+		}
+		if list == nil {
+			return false
+		}
+		for _, name := range list("/" + strings.Join(want[:i], "/")) {
+			if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) || !compMatches(w, name) {
+				continue
+			}
+			p := append(append(append([]string(nil), want[:i]...), name), want[i+1:]...)
+			if fsHoldsFrom(stat, list, p, i+1) {
+				return true
+			}
+		}
+		return false
+	}
+	return stat(statPathFrom(want, from))
 }
 
 // guestConsoleSecrets are the console's secrets in the guest file system
@@ -383,12 +494,32 @@ func volumeHolds(v volumeStatter, paths [][]string) bool {
 	if v == nil {
 		return true
 	}
+	stat := func(p string) bool {
+		_, err := v.Stat(strings.ReplaceAll(p, "/", `\`))
+		return err == nil
+	}
+	var list func(string) []string
+	if l, ok := v.(volumeLister); ok {
+		list = func(dir string) []string {
+			es, _ := l.List(strings.ReplaceAll(dir, "/", `\`))
+			names := make([]string, 0, len(es))
+			for _, e := range es {
+				names = append(names, e.Name)
+			}
+			return names
+		}
+	}
 	for _, want := range paths {
-		if _, err := v.Stat(strings.ReplaceAll(statPath(want), "/", `\`)); err == nil {
+		if fsHolds(stat, list, want) {
 			return true
 		}
 	}
 	return false
+}
+
+// volumeLister lists a folder of a volume (imaging.Volume).
+type volumeLister interface {
+	List(dir string) ([]imaging.Entry, error)
 }
 
 // volumeConsoleSecrets are the console's secrets in the disk image volume
@@ -569,7 +700,7 @@ func inVolumeSecret(comps []string) bool {
 // system PostgreSQL), not a file.
 func secretFolder(p []string) bool {
 	switch p[len(p)-1] {
-	case "pgdata", "postgresql", "pgsql":
+	case "pgdata", "postgresql", "pgsql", "_data":
 		return true
 	}
 	return false
