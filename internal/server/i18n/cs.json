@@ -2906,5 +2906,7 @@
   "Gotify": "Gotify",
   "Telegram": "Telegram",
   "Attach the report of the run to its email": "Přiložit k e-mailu zprávu o běhu",
-  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "e-mail o každém běhu zálohy nebo kopie této úlohy dostane zprávu o běhu jako PDF a CSV, u virtuálních strojů také CSV se seznamem VM, stejně jako zpráva úlohy za tento běh. Odesílá se jen tehdy, když se o běhu posílá e-mail (Nastavení → E-mailová oznámení); soubor nad 5 MB se vynechá."
+  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "e-mail o každém běhu zálohy nebo kopie této úlohy dostane zprávu o běhu jako PDF a CSV, u virtuálních strojů také CSV se seznamem VM, stejně jako zpráva úlohy za tento běh. Odesílá se jen tehdy, když se o běhu posílá e-mail (Nastavení → E-mailová oznámení); soubor nad 5 MB se vynechá.",
+  "needed only when you add or change commands or boot test checks, or shorten the retention": "nutné jen při přidání nebo změně příkazů či kontrol testu spuštění nebo při zkrácení uchovávání",
+  "needed only when you shorten the retention": "nutné jen při zkrácení uchovávání"
 }

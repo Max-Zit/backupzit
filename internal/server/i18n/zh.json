@@ -2906,5 +2906,7 @@
   "Gotify": "Gotify",
   "Telegram": "Telegram",
   "Attach the report of the run to its email": "将运行报告附加到其邮件",
-  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "此作业每次备份或复制运行的邮件都会附带该次运行的报告（PDF 和 CSV），虚拟机还会附带 VM 的 CSV，与该次运行的作业报告相同。仅在该运行发送邮件时附加（设置 → 电子邮件通知）；超过 5 MB 的文件不附加。"
+  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "此作业每次备份或复制运行的邮件都会附带该次运行的报告（PDF 和 CSV），虚拟机还会附带 VM 的 CSV，与该次运行的作业报告相同。仅在该运行发送邮件时附加（设置 → 电子邮件通知）；超过 5 MB 的文件不附加。",
+  "needed only when you add or change commands or boot test checks, or shorten the retention": "仅在添加或更改命令或启动测试检查、或缩短保留期时需要",
+  "needed only when you shorten the retention": "仅在缩短保留期时需要"
 }

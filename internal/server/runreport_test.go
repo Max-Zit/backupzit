@@ -78,6 +78,7 @@ func TestRunEmailAttachesRunReport(t *testing.T) {
 		form.Set("paths", missing)
 		form.Set("sched_kind", "manual")
 		form.Set("keep_last", "5")
+		form.Set("reauth_password", "admin-pass-123") // shorter than the stored retention (0.78 S3)
 		if _, loc, _ := admin.do("POST", fmt.Sprintf("/jobs/%d/edit", jobID), form); !strings.Contains(loc, "msg=") {
 			t.Fatalf("edit: %s", loc)
 		}

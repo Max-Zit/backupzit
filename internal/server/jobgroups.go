@@ -590,7 +590,7 @@ func (s *Server) handleGroupEdit(w http.ResponseWriter, r *http.Request, _ strin
 	g := groupFromForm(r, old)
 	g.Schedule, g.Retention = sched, retentionFromForm(r)
 	g.Options = optionsFromForm(r, old.Options, canCommands(r))
-	if err := s.confirmCommands(r, old.Options, g.Options); err != nil {
+	if err := s.confirmJobEdit(r, old.Options, g.Options, old.Retention, g.Retention); err != nil {
 		redirectErr(w, r, back+"/edit", err)
 		return
 	}

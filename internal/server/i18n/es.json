@@ -2906,5 +2906,7 @@
   "Gotify": "Gotify",
   "Telegram": "Telegram",
   "Attach the report of the run to its email": "Adjuntar el informe de la ejecución a su correo",
-  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "el correo de cada ejecución de copia de seguridad o de copia de este trabajo lleva el informe de la ejecución en PDF y CSV, para máquinas virtuales también el CSV de las VM, como un informe del trabajo para esa ejecución. Solo cuando la ejecución se notifica por correo (Configuración → Notificaciones por correo); un archivo de más de 5 MB se omite."
+  "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "el correo de cada ejecución de copia de seguridad o de copia de este trabajo lleva el informe de la ejecución en PDF y CSV, para máquinas virtuales también el CSV de las VM, como un informe del trabajo para esa ejecución. Solo cuando la ejecución se notifica por correo (Configuración → Notificaciones por correo); un archivo de más de 5 MB se omite.",
+  "needed only when you add or change commands or boot test checks, or shorten the retention": "solo necesario al añadir o cambiar comandos o comprobaciones de la prueba de arranque, o al acortar la retención",
+  "needed only when you shorten the retention": "solo necesario al acortar la retención"
 }
