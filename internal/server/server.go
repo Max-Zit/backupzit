@@ -895,7 +895,8 @@ func formID(r *http.Request, name string) int64 {
 
 // lines splits a textarea into trimmed, non-empty lines, without the
 // invisible characters a line copied from a web page or a code block may
-// carry (a BOM, zero-width characters, no-break spaces: #188).
+// carry at its start or end (a BOM, zero-width characters, no-break
+// spaces: #188); inside a name they stay (X6).
 func lines(s string) []string {
 	var out []string
 	for _, l := range strings.Split(s, "\n") {
