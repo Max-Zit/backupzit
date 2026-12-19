@@ -360,13 +360,16 @@ type jobForm struct {
 	S           Schedule
 	Edit        bool
 	CanCommands bool
-	Times       [3]string
-	Days        map[int]bool
-	Window      bool
-	From, To    int
-	MonthTime   string
-	LimitFrom   int
-	LimitTo     int
+	// StepUpRetention: an edit that shortens the retention asks for the
+	// password or two-factor code (four-eyes approval is off, 0.78 S3).
+	StepUpRetention bool
+	Times           [3]string
+	Days            map[int]bool
+	Window          bool
+	From, To        int
+	MonthTime       string
+	LimitFrom       int
+	LimitTo         int
 	// ReplicaAgents are the Proxmox nodes replicas can go to.
 	ReplicaAgents []pveAgent
 	// ChainJobs are the jobs this one can run after.
@@ -609,6 +612,19 @@ func (s *Server) confirmCommands(r *http.Request, old, cur JobOptions) error {
 	return s.confirmAdmin(r)
 }
 
+// confirmJobEdit is confirmCommands for an edit of a job or of a job for
+// several agents that also asks for the password or two-factor code when
+// the edit shortens the retention while four-eyes approval is off: a
+// stolen session would otherwise have the next run delete backups (0.78
+// S3). With four-eyes approval such an edit waits for a second user
+// instead. One confirmation covers both (a two-factor code is used once).
+func (s *Server) confirmJobEdit(r *http.Request, old, cur JobOptions, oldRet, curRet repo.RetentionPolicy) error {
+	if commandsChanged(old, cur) || shorterRetention(oldRet, curRet) && !s.store.fourEyes(r.Context()) {
+		return s.confirmAdmin(r)
+	}
+	return nil
+}
+
 // handleJobEdit serves POST /jobs/{id}/edit.
 func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string) {
 	_ = r.ParseForm()
@@ -630,7 +646,7 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 	j := old
 	j.Name, j.Schedule, j.Retention = r.FormValue("name"), sched, retentionFromForm(r)
 	j.Options = optionsFromForm(r, old.Options, canCommands(r))
-	if err := s.confirmCommands(r, old.Options, j.Options); err != nil {
+	if err := s.confirmJobEdit(r, old.Options, j.Options, old.Retention, j.Retention); err != nil {
 		redirectErr(w, r, back+"/edit", err)
 		return
 	}
@@ -722,6 +738,7 @@ func minutesTextIn(l *language, m int) string {
 // jobForm prepares the shared job form fields for request r.
 func (s *Server) jobForm(r *http.Request, j Job, edit bool, agents []Agent) jobForm {
 	f := newJobForm(j, edit, canCommands(r))
+	f.StepUpRetention = edit && !s.store.fourEyes(r.Context())
 	if agents == nil {
 		agents, _ = s.store.ListAgents(r.Context())
 	}

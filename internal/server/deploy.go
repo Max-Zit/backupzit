@@ -374,9 +374,16 @@ func (q *deployRequest) validate() error {
 }
 
 // startDeploy begins an installation in the background.
+// errDeployConsoleAddress: the address the machine would reach the console
+// by is unusable (publicURL refused the request's host name, 0.78 S5).
+var errDeployConsoleAddress = errors.New("the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL")
+
 func (s *Server) startDeploy(q deployRequest, consoleURL string) (*deployment, error) {
 	if err := q.validate(); err != nil {
 		return nil, err
+	}
+	if consoleURL == "" || !safeConsoleAddress(consoleURL) {
+		return nil, errDeployConsoleAddress
 	}
 	d := &deployment{ID: randomID(9), Host: q.Host, OS: q.OS, By: q.By, Started: time.Now(), secrets: q.secrets()}
 	dp := s.deployState()
@@ -584,8 +591,8 @@ func (s *Server) deployLinux(ctx context.Context, d *deployment, q deployRequest
 	script := `set -e
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
-if command -v curl >/dev/null 2>&1; then curl -fsSk -o "$t/` + name + `" '` + url + `'
-else wget -q --no-check-certificate -O "$t/` + name + `" '` + url + `'; fi
+if command -v curl >/dev/null 2>&1; then curl -fsSk -o "$t/` + name + `" ` + shellQuote(url) + `
+else wget -q --no-check-certificate -O "$t/` + name + `" ` + shellQuote(url) + `; fi
 echo '` + sum + `  '"$t/` + name + `" | sha256sum -c - >/dev/null
 echo "package verified"
 { ` + install + `; } >"$t/install.log" 2>&1 || { cat "$t/install.log"; exit 1; }
@@ -791,7 +798,7 @@ Restart-Service backupzit-agent
 	ps := `$ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 ` + pin + `$f = Join-Path $env:TEMP '` + name + `'
-(New-Object Net.WebClient).DownloadFile('` + url + `', $f)
+(New-Object Net.WebClient).DownloadFile(` + psq(url) + `, $f)
 if ((Get-FileHash $f -Algorithm SHA256).Hash -ne '` + strings.ToUpper(sum) + `') { Remove-Item $f; throw 'the downloaded package is damaged (checksum mismatch)' }
 'package verified'
 $log = Join-Path $env:TEMP 'backupzit-agent-install.log'
@@ -952,3 +959,14 @@ func (s *Server) handleDeployPage(w http.ResponseWriter, r *http.Request, user s
 	}
 	s.render(w, r, "deploy", pageData{Title: "Installing agent on " + d.Host, Nav: "agents", User: user, Data: d.view()})
 }
+
+// shellQuote quotes s as one word for sh: in single quotes, each single
+// quote ends the quotes, is escaped and opens them again (0.78 S5).
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// psq quotes s for a single-quoted PowerShell string. PowerShell ends such
+// a string at the ASCII quote and the typographic ‘ ’ ‚ ‛; each is escaped
+// by doubling it (0.78 S5).
+func psq(s string) string { return "'" + psQuotes.Replace(s) + "'" }
+
+var psQuotes = strings.NewReplacer("'", "''", "‘", "‘‘", "’", "’’", "‚", "‚‚", "‛", "‛‛")

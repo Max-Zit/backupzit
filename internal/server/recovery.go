@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/max-zit/backupzit/internal/recovery"
 )
@@ -74,10 +75,15 @@ func (s *Server) recoveryPageWith(w http.ResponseWriter, r *http.Request, user s
 // publicURL is how agents reach the console: PublicURL, or the host name
 // the browser used with the agents' port. The page may be open on the web
 // port (with another certificate), which agents must not use: they pin
-// the certificate of the agents' port.
+// the certificate of the agents' port. A host name with characters that no
+// host name has (quotes, a backslash, $, `, ;, spaces) is refused: ""
+// (0.78 S5): the address goes into install scripts and enrollment codes.
 func (s *Server) publicURL(r *http.Request) string {
 	if s.PublicURL != "" {
 		return s.PublicURL
+	}
+	if !safeConsoleAddress(r.Host) {
+		return ""
 	}
 	host := r.Host
 	if h, _, err := net.SplitHostPort(r.Host); err == nil {
@@ -87,6 +93,16 @@ func (s *Server) publicURL(r *http.Request) string {
 		return "https://" + r.Host // one listener (tests, --listen only)
 	}
 	return "https://" + net.JoinHostPort(strings.Trim(host, "[]"), s.AgentPort)
+}
+
+// safeConsoleAddress tells whether a console address (a host name from a
+// request, a URL) is free of characters that no host name or URL of the
+// console has but that mean something in a shell or PowerShell script:
+// quotes, a backslash, $, `, ;, spaces and control characters.
+func safeConsoleAddress(a string) bool {
+	return !strings.ContainsFunc(a, func(c rune) bool {
+		return strings.ContainsRune("'\"‘’‚‛“”„\\$`;", c) || c < ' ' || c == 0x7f || unicode.IsSpace(c)
+	})
 }
 
 func (s *Server) handleRecovery(w http.ResponseWriter, r *http.Request, user string) {

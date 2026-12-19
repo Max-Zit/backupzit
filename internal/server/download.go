@@ -44,9 +44,10 @@ func setAttachment(w http.ResponseWriter, name, contentType string, size int64) 
 
 // zipEntryName turns a path below the browsed folder into a safe ZIP entry
 // name: forward slashes, no leading slash, no "." or ".." parts, no
-// control characters, and no drive letter in front (a Linux folder named
-// "C:" would make "C:/Windows/…" an absolute path when the ZIP is unpacked
-// on Windows; T1 pentest).
+// control characters, and no ':' in any part: a Linux folder named "C:"
+// would make "C:/Windows/…" an absolute path when the ZIP is unpacked on
+// Windows (T1 pentest), and "a.txt:x" would write an NTFS alternate data
+// stream of a.txt (0.78 S5). Each ':' becomes '_'.
 func zipEntryName(rel string) string {
 	rel = strings.ReplaceAll(rel, `\`, "/")
 	var parts []string
@@ -54,6 +55,9 @@ func zipEntryName(rel string) string {
 		s = strings.Map(func(r rune) rune {
 			if r < 0x20 || r == 0x7f {
 				return -1
+			}
+			if r == ':' {
+				return '_'
 			}
 			return r
 		}, s)
@@ -65,9 +69,6 @@ func zipEntryName(rel string) string {
 	}
 	if len(parts) == 0 {
 		return "file"
-	}
-	if p := parts[0]; len(p) >= 2 && p[1] == ':' && (p[0]|0x20 >= 'a' && p[0]|0x20 <= 'z') {
-		parts[0] = p[:1] + "_" + p[2:]
 	}
 	return strings.Join(parts, "/")
 }

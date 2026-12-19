@@ -41,7 +41,7 @@ func (s *Server) ConsoleURL() string {
 
 // noteConsoleURL remembers the address a signed-in user opened a page with.
 func (s *Server) noteConsoleURL(r *http.Request) {
-	if s.PublicURL != "" || r.Host == "" {
+	if s.PublicURL != "" || r.Host == "" || !safeConsoleAddress(r.Host) {
 		return
 	}
 	scheme := "https"

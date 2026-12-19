@@ -84,7 +84,8 @@ func TestInterruptedBackupIsRepeated(t *testing.T) {
 	}
 
 	// The form switches it on.
-	if _, loc, _ := admin.do("POST", fmt.Sprintf("/jobs/%d/edit", jobID), url.Values{"name": {"laptop"}, "paths": {src}, "sched_kind": {"manual"}, "keep_last": {"5"}, "catch_up": {"on"}}); !strings.Contains(loc, "msg=") {
+	// Its retention is shorter than the stored one: the password (0.78 S3).
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/jobs/%d/edit", jobID), url.Values{"name": {"laptop"}, "paths": {src}, "sched_kind": {"manual"}, "keep_last": {"5"}, "catch_up": {"on"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("edit: %s", loc)
 	}
 	if j, _ := e.store.GetJob(ctx, jobID); !j.Options.CatchUp {

@@ -2921,5 +2921,8 @@
   "These restore points are on immutable storage and stay locked there until %v. Deleting hides them: the data stays on the storage until then and can be brought back (hardened repository: backupzit-repo undelete; S3: the locked versions stay in the bucket). The space is freed only after %v.": "这些恢复点位于不可变存储上，锁定至 %v。删除只会隐藏它们：在此之前数据仍保留在存储上，可以找回（加固存储库：backupzit-repo undelete；S3：锁定的版本保留在存储桶中）。空间要到 %v 之后才会释放。",
   "Deleted a backup on immutable storage by mistake?": "误删了不可变存储上的备份？",
   "Delete the ticked restore points of %v? They are locked on the immutable storage until their lock ends: deleting hides them, the data stays there until then and can be brought back. The space is freed only when the lock ends.": "删除 %v 已勾选的恢复点吗？它们在不可变存储上锁定，直到锁定结束：删除只会隐藏它们，在此之前数据仍保留在那里，可以找回。空间要到锁定结束后才会释放。",
-  "Delete the ticked restore points of %v? They are locked on the immutable storage until %v: deleting hides them, the data stays there until then and can be brought back. The space is freed only after that date.": "删除 %v 已勾选的恢复点吗？它们在不可变存储上锁定至 %v：删除只会隐藏它们，在此之前数据仍保留在那里，可以找回。空间要到该日期之后才会释放。"
+  "Delete the ticked restore points of %v? They are locked on the immutable storage until %v: deleting hides them, the data stays there until then and can be brought back. The space is freed only after that date.": "删除 %v 已勾选的恢复点吗？它们在不可变存储上锁定至 %v：删除只会隐藏它们，在此之前数据仍保留在那里，可以找回。空间要到该日期之后才会释放。",
+  "needed only when you add or change commands or boot test checks, or shorten the retention": "仅在添加或更改命令或启动测试检查、或缩短保留期时需要",
+  "needed only when you shorten the retention": "仅在缩短保留期时需要",
+  "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "此请求中的控制台地址不能用于安装；请通过主机名或 IP 地址打开控制台，或设置其公共 URL"
 }
