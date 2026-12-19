@@ -740,7 +740,7 @@ func (s *Server) ui(perm Perm, h func(w http.ResponseWriter, r *http.Request, us
 		auto := false
 		if _, err := r.Cookie(autoRefreshCookie); err == nil {
 			auto = r.Method == http.MethodGet
-			http.SetCookie(w, &http.Cookie{Name: autoRefreshCookie, Value: "", Path: "/", MaxAge: -1, SameSite: http.SameSiteStrictMode})
+			http.SetCookie(w, &http.Cookie{Name: autoRefreshCookie, Value: "", Path: "/", MaxAge: -1, Secure: s.guard.Secure(r), SameSite: http.SameSiteStrictMode}) // #nosec G124 -- clears the marker app.js sets (not HttpOnly by design: the page script sets it); holds no secret
 		}
 		u, left, err := s.store.sessionUserLeft(r.Context(), c.Value, s.sessionSettings(r.Context()).Idle(), !auto)
 		if err != nil {
