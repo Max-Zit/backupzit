@@ -119,13 +119,10 @@ func volumeErrors(key, dir string, errs []string) []string {
 // it instead of being read again. Only backups of this host count: guest IDs
 // repeat across hosts (every Proxmox VE starts at 100), and a file of the
 // same size and time in another host's container 100 is another file. A
-// container moved to another node is read in full once.
-func previousVolumes(ctx context.Context, r *repo.Repository, host string) map[string]*repo.Node {
+// container moved to another node is read in full once. snaps are the
+// readable snapshots of r, oldest first.
+func previousVolumes(ctx context.Context, r *repo.Repository, snaps []*repo.Snapshot, host string) map[string]*repo.Node {
 	out := map[string]*repo.Node{}
-	snaps, err := r.ListSnapshots(ctx)
-	if err != nil {
-		return out
-	}
 	for i := len(snaps) - 1; i >= 0; i-- { // newest first
 		sn := snaps[i]
 		if sn.Hostname != host {
