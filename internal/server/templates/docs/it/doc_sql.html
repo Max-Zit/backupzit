@@ -25,6 +25,7 @@
   <li>Ogni esecuzione scrive un file di backup per database (BACKUP DATABASE / BACKUP LOG … WITH CHECKSUM) nella cartella di backup predefinita dell'istanza, archivia i file e li elimina. Durante l'esecuzione la cartella deve avere spazio libero per il database più grande.</li>
   <li>Con i backup dei log attivi, i backup completi avviano la catena dei log. Senza, i backup completi vengono eseguiti come <b>COPY_ONLY</b>, così non disturbano altri piani di backup o di manutenzione.</li>
   <li>I backup dei log vengono eseguiti per i database con modello di recupero <b>full</b> o <b>bulk-logged</b>; i database con modello simple ricevono solo backup completi. Seleziona <i>database di sistema</i> per aggiungere master, model e msdb.</li>
+  <li>Se un backup del log non inizia dove finisce la catena di log salvata del job (un'esecuzione dei log non è riuscita dopo che SQL Server aveva già troncato il log), quell'esecuzione termina con un avviso: i ripristini a un momento nel buco, e a momenti successivi fino al backup completo seguente, non sono possibili. Richiede l'agent 0.78.0 o successivo.</li>
 </ul>
 
 <h2>PostgreSQL</h2>

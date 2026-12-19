@@ -25,6 +25,7 @@
   <li>Cada ejecución escribe un archivo de copia por base de datos (BACKUP DATABASE / BACKUP LOG … WITH CHECKSUM) en la carpeta de copias predeterminada de la instancia, guarda los archivos y los borra. Mientras dura la ejecución, la carpeta necesita espacio libre para la base más grande.</li>
   <li>Con las copias de registros activadas, las copias completas inician la cadena de registros. Sin ellas, las copias completas se hacen como <b>COPY_ONLY</b>, para no alterar otros planes de copia o mantenimiento.</li>
   <li>Las copias de registros se hacen para bases con modelo de recuperación <b>full</b> o <b>bulk-logged</b>; las bases con modelo simple solo tienen copias completas. Marque <i>bases del sistema</i> para añadir master, model y msdb.</li>
+  <li>Si una copia de registro no empieza donde termina la cadena de registros guardada del trabajo (una ejecución de registros falló después de que SQL Server ya había truncado el registro), esa ejecución termina con una advertencia: no es posible restaurar a un momento dentro del hueco ni a momentos posteriores hasta la siguiente copia completa. Requiere el agente 0.78.0 o posterior.</li>
 </ul>
 
 <h2>PostgreSQL</h2>

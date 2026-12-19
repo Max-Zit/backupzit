@@ -25,6 +25,7 @@
   <li>Jeder Lauf schreibt eine Sicherungsdatei pro Datenbank (BACKUP DATABASE / BACKUP LOG … WITH CHECKSUM) in den Standard-Sicherungsordner der Instanz, speichert die Dateien und löscht sie. Der Ordner braucht während des Laufs freien Platz für die größte Datenbank.</li>
   <li>Mit aktivierten Log-Sicherungen beginnen die Vollsicherungen die Log-Kette. Ohne sie werden Vollsicherungen als <b>COPY_ONLY</b> erstellt, sodass sie andere Sicherungs- oder Wartungspläne nicht stören.</li>
   <li>Log-Sicherungen werden für Datenbanken im Wiederherstellungsmodell <b>full</b> oder <b>bulk-logged</b> erstellt; Datenbanken im Modell simple erhalten nur Vollsicherungen. Aktivieren Sie <i>Systemdatenbanken</i>, um master, model und msdb hinzuzufügen.</li>
+  <li>Beginnt eine Log-Sicherung nicht dort, wo die gespeicherte Log-Kette des Jobs endet (ein Log-Lauf ist fehlgeschlagen, nachdem SQL Server das Log bereits gekürzt hatte), endet dieser Log-Lauf mit einer Warnung: Wiederherstellungen zu einem Zeitpunkt in der Lücke und zu späteren Zeitpunkten bis zur nächsten Vollsicherung sind nicht möglich. Dafür ist Agent 0.78.0 oder neuer nötig.</li>
 </ul>
 
 <h2>PostgreSQL</h2>

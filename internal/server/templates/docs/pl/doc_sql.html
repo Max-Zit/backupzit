@@ -25,6 +25,7 @@
   <li>Każde uruchomienie zapisuje jeden plik kopii na bazę (BACKUP DATABASE / BACKUP LOG … WITH CHECKSUM) w domyślnym folderze kopii instancji, zapisuje pliki w magazynie i je usuwa. Na czas uruchomienia folder potrzebuje wolnego miejsca na największą bazę.</li>
   <li>Przy włączonych kopiach dzienników pełne kopie rozpoczynają łańcuch dzienników. Bez nich pełne kopie są wykonywane jako <b>COPY_ONLY</b>, aby nie zakłócać innych planów kopii ani konserwacji.</li>
   <li>Kopie dzienników są wykonywane dla baz w modelu odzyskiwania <b>full</b> lub <b>bulk-logged</b>; bazy w modelu simple dostają tylko pełne kopie. Zaznacz <i>bazy systemowe</i>, aby dodać master, model i msdb.</li>
+  <li>Jeśli kopia dziennika nie zaczyna się tam, gdzie kończy się zapisany łańcuch dzienników zadania (uruchomienie kopii dziennika nie powiodło się po tym, jak SQL Server już obciął dziennik), to uruchomienie kończy się ostrzeżeniem: przywracanie do chwili w luce oraz do późniejszych chwil aż do następnej pełnej kopii nie jest możliwe. Wymaga agenta 0.78.0 lub nowszego.</li>
 </ul>
 
 <h2>PostgreSQL</h2>

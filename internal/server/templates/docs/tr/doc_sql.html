@@ -25,6 +25,7 @@
   <li>Her çalıştırma, veritabanı başına bir yedek dosyasını (BACKUP DATABASE / BACKUP LOG … WITH CHECKSUM) örneğin varsayılan yedek klasörüne yazar, dosyaları saklar ve siler. Klasörün, çalıştırma süresince en büyük veritabanı için boş alana ihtiyacı vardır.</li>
   <li>Günlük yedekleri açıkken tam yedekler günlük zincirini başlatır. Kapalıyken tam yedekler <b>COPY_ONLY</b> olarak alınır, böylece diğer yedekleme veya bakım planlarını bozmaz.</li>
   <li>Günlük yedekleri <b>full</b> veya <b>bulk-logged</b> kurtarma modelindeki veritabanları için alınır; simple modeldeki veritabanları yalnızca tam yedek alır. master, model ve msdb'yi eklemek için <i>sistem veritabanları</i>'nı işaretleyin.</li>
+  <li>Bir günlük yedeği, işin saklanan günlük zincirinin bittiği yerden başlamıyorsa (SQL Server günlüğü zaten kestikten sonra bir günlük çalıştırması başarısız olduysa), o çalıştırma bir uyarıyla biter: boşluktaki bir ana ve sonraki tam yedeğe kadar daha sonraki anlara geri yükleme mümkün değildir. Aracı 0.78.0 veya daha yenisi gerekir.</li>
 </ul>
 
 <h2>PostgreSQL</h2>

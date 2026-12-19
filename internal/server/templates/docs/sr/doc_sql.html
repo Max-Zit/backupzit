@@ -25,6 +25,7 @@
   <li>Svako pokretanje upisuje po jedan fajl bekapa za svaku bazu (BACKUP DATABASE / BACKUP LOG … WITH CHECKSUM) u podrazumevani folder za bekape instance, čuva fajlove i briše ih. Folderu tokom pokretanja treba slobodnog prostora za najveću bazu.</li>
   <li>Uz uključen bekap logova, puni bekapi započinju lanac logova. Bez njega, puni bekapi se prave kao <b>COPY_ONLY</b>, pa ne ometaju druge planove bekapa ili održavanja.</li>
   <li>Bekap logova se pravi za baze u modelu oporavka <b>full</b> ili <b>bulk-logged</b>; baze u modelu simple dobijaju samo pune bekape. Označite <i>sistemske baze</i> da biste dodali master, model i msdb.</li>
+  <li>Ako bekap loga ne počinje tamo gde se završava sačuvani lanac logova posla (pokretanje bekapa loga nije uspelo nakon što je SQL Server već skratio log), to pokretanje se završava upozorenjem: vraćanje na trenutak u praznini i na kasnije trenutke do sledećeg punog bekapa nije moguće. Potreban je agent 0.78.0 ili noviji.</li>
 </ul>
 
 <h2>PostgreSQL</h2>

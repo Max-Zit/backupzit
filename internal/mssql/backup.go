@@ -24,6 +24,10 @@ type BackupOptions struct {
 	// CopyOnly takes full backups that do not reset other tools'
 	// differential base; off when BackupZit also backs up the logs.
 	CopyOnly bool
+	// LastLogs are the log backups this job stored last, per database
+	// (lower-case name; see StoredLogEnds). A log backup that does not start
+	// where the stored one ended is reported: the chain has a gap.
+	LastLogs map[string]repo.SQLDatabase
 	Tags     []string
 	Version  string
 	Log      func(msg string, args ...any)
@@ -101,6 +105,11 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 			}
 			problems = append(problems, fmt.Sprintf("database %s: %v", d.Name, err))
 			continue
+		}
+		if o.Kind == "log" {
+			if p := logChainGap(o.LastLogs, d.Name, info.FirstLSN); p != "" {
+				problems = append(problems, p)
+			}
 		}
 		meta.Databases = append(meta.Databases, repo.SQLDatabase{Name: d.Name, File: file, Recovery: d.Recovery, Size: info.Size,
 			FirstLSN: info.FirstLSN, LastLSN: info.LastLSN, CheckpointLSN: info.CheckpointLSN, DatabaseLSN: info.DatabaseLSN,
@@ -244,4 +253,35 @@ func findFile(dir, base string) (string, error) {
 		return "", fmt.Errorf("%s was not restored", base)
 	}
 	return found, nil
+}
+
+// StoredLogEnds returns, from the snapshots of a job, the newest stored
+// log backup of each database (by its last LSN; key: lower-case name).
+func StoredLogEnds(sns []*repo.Snapshot) map[string]repo.SQLDatabase {
+	out := map[string]repo.SQLDatabase{}
+	for _, sn := range sns {
+		if sn.SQL == nil || sn.SQL.Kind != "log" || (sn.SQL.Engine != "" && sn.SQL.Engine != "mssql") {
+			continue
+		}
+		for _, d := range sn.SQL.Databases {
+			k := strings.ToLower(d.Name)
+			if p, ok := out[k]; d.LastLSN != "" && (!ok || LSNLess(p.LastLSN, d.LastLSN)) {
+				out[k] = d
+			}
+		}
+	}
+	return out
+}
+
+// logChainGap describes the gap before a new log backup of db that starts
+// at first, when the job's stored logs end earlier: a log backup was lost
+// after SQL Server had already truncated the log (a run that failed
+// storing it), so point-in-time restores cannot reach into the gap.
+func logChainGap(last map[string]repo.SQLDatabase, db, first string) string {
+	p, ok := last[strings.ToLower(db)]
+	if !ok || first == "" || !LSNLess(p.LastLSN, first) {
+		return ""
+	}
+	return fmt.Sprintf("database %s: the log chain is broken after the log backup of %s (a later log backup is missing, e.g. a run that failed after SQL Server had truncated the log); point-in-time restores into the gap, and to later times up to the next full backup, are not possible",
+		db, p.Finish.Local().Format("2006-01-02 15:04"))
 }

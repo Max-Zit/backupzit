@@ -25,6 +25,7 @@
   <li>Cada execução grava um arquivo de backup por banco (BACKUP DATABASE / BACKUP LOG … WITH CHECKSUM) na pasta de backup padrão da instância, armazena os arquivos e os exclui. Enquanto a execução dura, a pasta precisa de espaço livre para o maior banco.</li>
   <li>Com backups de log ligados, os backups completos iniciam a cadeia de logs. Sem eles, os backups completos são feitos como <b>COPY_ONLY</b>, para não atrapalhar outros planos de backup ou manutenção.</li>
   <li>Backups de log são feitos para bancos no modelo de recuperação <b>full</b> ou <b>bulk-logged</b>; bancos no modelo simple recebem só backups completos. Marque <i>bancos do sistema</i> para incluir master, model e msdb.</li>
+  <li>Se um backup de log não começa onde termina a cadeia de logs guardada da tarefa (uma execução de log falhou depois que o SQL Server já tinha truncado o log), essa execução termina com um aviso: restaurações para um momento dentro da lacuna, e para momentos posteriores até o próximo backup completo, não são possíveis. Requer o agente 0.78.0 ou mais recente.</li>
 </ul>
 
 <h2>PostgreSQL</h2>

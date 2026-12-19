@@ -25,6 +25,7 @@
   <li>Chaque exécution écrit un fichier de sauvegarde par base (BACKUP DATABASE / BACKUP LOG … WITH CHECKSUM) dans le dossier de sauvegarde par défaut de l'instance, stocke les fichiers puis les supprime. Le dossier a besoin, pendant l'exécution, d'espace libre pour la plus grande base.</li>
   <li>Avec les sauvegardes de journaux activées, les sauvegardes complètes démarrent la chaîne de journaux. Sans elles, les sauvegardes complètes sont prises en <b>COPY_ONLY</b>, afin de ne pas perturber d'autres plans de sauvegarde ou de maintenance.</li>
   <li>Les sauvegardes de journaux sont prises pour les bases en mode de récupération <b>full</b> ou <b>bulk-logged</b> ; les bases en mode simple n'ont que des sauvegardes complètes. Cochez <i>bases système</i> pour ajouter master, model et msdb.</li>
+  <li>Si une sauvegarde de journal ne commence pas là où se termine la chaîne de journaux enregistrée de la tâche (une exécution de journal a échoué après que SQL Server a déjà tronqué le journal), cette exécution se termine par un avertissement : les restaurations à un instant dans l'écart, et aux instants suivants jusqu'à la prochaine sauvegarde complète, ne sont pas possibles. Cela nécessite l'agent 0.78.0 ou plus récent.</li>
 </ul>
 
 <h2>PostgreSQL</h2>
