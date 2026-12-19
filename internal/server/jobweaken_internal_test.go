@@ -13,6 +13,7 @@ func TestWeakens(t *testing.T) {
 	games := imaging.DiskKey{Model: "Games NVMe", Serial: "GAME-7", Size: 2 << 40}
 	daily := `{"kind":"daily","times":["21:00"],"days":[1,2,3,4,5]}`
 	chain := `{"kind":"chain","after_job":3}`
+	after := `{"kind":"after"}`
 	for _, c := range []struct {
 		name     string
 		kind     string
@@ -23,6 +24,15 @@ func TestWeakens(t *testing.T) {
 		{"to chain", JobFiles, protectSet{Schedule: daily}, protectSet{Schedule: chain}, "schedule"},
 		{"chain to daily", JobFiles, protectSet{Schedule: chain}, protectSet{Schedule: daily}, ""},
 		{"to manual", JobFiles, protectSet{Schedule: chain}, protectSet{Schedule: ""}, "schedule"},
+		// 0.78 F1: after each backup is the most frequent schedule; another
+		// job to follow is held.
+		{"after each backup to monthly", JobCopy, protectSet{Schedule: after}, protectSet{Schedule: `{"kind":"monthly","times":["21:00"],"day_of_month":1}`}, "schedule"},
+		{"after each backup to every 15 min", JobCopy, protectSet{Schedule: after}, protectSet{Schedule: `{"kind":"interval","every_minutes":15}`}, "schedule"},
+		{"daily to after each backup", JobCopy, protectSet{Schedule: daily}, protectSet{Schedule: after}, ""},
+		{"chain to after each backup", JobCopy, protectSet{Schedule: chain}, protectSet{Schedule: after}, ""},
+		{"another job to follow", JobFiles, protectSet{Schedule: chain}, protectSet{Schedule: `{"kind":"chain","after_job":4}`}, "schedule"},
+		{"no longer after failed runs", JobFiles, protectSet{Schedule: `{"kind":"chain","after_job":3,"after_any":true}`}, protectSet{Schedule: chain}, "schedule"},
+		{"also after failed runs", JobFiles, protectSet{Schedule: chain}, protectSet{Schedule: `{"kind":"chain","after_job":3,"after_any":true}`}, ""},
 		{"folder added", JobFiles, protectSet{Paths: []string{"/a"}}, protectSet{Paths: []string{"/a", "/b"}}, ""},
 		{"folder removed", JobFiles, protectSet{Paths: []string{"/a", "/b"}}, protectSet{Paths: []string{"/a"}}, "paths"},
 		{"all VMs to a list", JobVM, protectSet{Paths: []string{"*"}}, protectSet{Paths: []string{"100", "101"}}, "paths"},
@@ -188,9 +198,13 @@ func TestHoldWeakenedChainToIdleJob(t *testing.T) {
 	if !ok || strings.Join(c.Held, ",") != "schedule" || cur.Schedule != old.Schedule {
 		t.Fatalf("held %v %v, saved %s", c.Held, ok, cur.Schedule)
 	}
+	if c.Reasons[0].Format != "Runs only after a job that does not start by itself from now on" {
+		t.Errorf("reason %q", c.Reasons[0].Format)
+	}
+	// 0.78 F1: any other job to follow waits too.
 	cur.Schedule = `{"kind":"chain","after_job":4}`
-	if _, ok := holdWeakenedIdle(old, &cur, idle); ok {
-		t.Error("chain to a running job held")
+	if c, ok := holdWeakenedIdle(old, &cur, idle); !ok || c.Reasons[0].Format != "Runs only after another job from now on" {
+		t.Errorf("chain to a running job: held %v %+v", ok, c.Reasons)
 	}
 }
 
