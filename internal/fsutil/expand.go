@@ -231,3 +231,32 @@ func globFold(pattern string) []string {
 	}
 	return cur
 }
+
+// Covers reports whether the backed-up path p is the source src or lies
+// below it; for a wildcard source, whether p or a folder above it matches
+// the pattern. Upper and lower case count as the same on Windows. It tells
+// which sources of a job an older backup holds (X1).
+func Covers(src, p string) bool {
+	norm := func(s string) string {
+		s = filepath.Clean(s)
+		if goos == "windows" {
+			s = strings.ToLower(s)
+		}
+		return s
+	}
+	src, p = norm(src), norm(p)
+	for {
+		if IsPattern(src) {
+			if ok, err := filepath.Match(literalBrackets(src), p); err == nil && ok {
+				return true
+			}
+		} else if p == src {
+			return true
+		}
+		up := filepath.Dir(p)
+		if up == p {
+			return false
+		}
+		p = up
+	}
+}

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,19 +12,34 @@ import (
 	"github.com/max-zit/backupzit/internal/repo"
 )
 
-// #188 + G1: a source that does not exist is left out with a warning, the
-// others are backed up, and the job's retention (and the automatic prune)
-// does not run, so a drive gone for long loses no backup. With every source
-// back, retention runs again.
+// #188 + G1 + X1: a source that does not exist is left out with a warning,
+// the others are backed up, and the job's retention (and the automatic
+// prune) does not run while it would remove an older backup that holds the
+// missing source, so a drive gone for long loses no backup. With every
+// source back, retention runs again.
 func TestMissingSourceSkippedAndRetentionKept(t *testing.T) {
 	ctx := context.Background()
 	l := newAutoPruneLab(t)
 	l.run.Repository.Password = "auto-prune"
 	l.run.Retention = &repo.RetentionPolicy{KeepLast: 1}
-	before := l.packs(t)
-	missing := filepath.Join(l.dir, "gone", "data")
-
+	gone := filepath.Join(l.dir, "gone")
+	missing := filepath.Join(gone, "data")
+	if err := os.MkdirAll(missing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(missing, "a.txt"), []byte("held"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	run := l.run
+	run.Paths = []string{l.src, missing}
+	if res := l.a.backup(ctx, run); res.Status != api.StatusSuccess {
+		t.Fatalf("first backup: %s: %s", res.Status, res.Message)
+	}
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+	before := l.packs(t)
+
 	run.Paths = []string{"\uFEFF" + l.src, missing} // a BOM from a copied line (#188)
 	res := l.a.backup(ctx, run)
 	if res.Status != api.StatusWarning || res.SnapshotID == "" {
@@ -43,12 +59,56 @@ func TestMissingSourceSkippedAndRetentionKept(t *testing.T) {
 	if !slices.Equal(sn.Paths, []string{l.src}) || sn.Stats.Files != 2 {
 		t.Errorf("snapshot paths %v, files %d", sn.Paths, sn.Stats.Files)
 	}
+	// Still gone: the backup that holds it stays.
+	if res = l.a.backup(ctx, run); len(res.Forgotten) > 0 || !strings.Contains(res.Message, "Older backups were kept") {
+		t.Fatalf("second run without the source: forgotten %v: %s", res.Forgotten, res.Message)
+	}
 
 	// Every source there again: retention runs.
 	run.Paths = []string{l.src}
 	res = l.a.backup(ctx, run)
-	if res.Status != api.StatusSuccess || len(res.Forgotten) != 2 || strings.Contains(res.Message, "Older backups were kept") {
+	if res.Status != api.StatusSuccess || len(res.Forgotten) != 3 || strings.Contains(res.Message, "Older backups were kept") {
 		t.Fatalf("status %s, forgotten %v: %s", res.Status, res.Forgotten, res.Message)
+	}
+}
+
+// X1: a source that no backup of the job holds (a folder only some agents
+// of a job have, a pattern that never matched) keeps nothing: the run is a
+// warning as in 0.77 and retention runs.
+func TestNeverPresentSourceRetentionRuns(t *testing.T) {
+	ctx := context.Background()
+	l := newAutoPruneLab(t)
+	l.run.Repository.Password = "auto-prune"
+	l.run.Retention = &repo.RetentionPolicy{KeepLast: 1}
+	never, pattern := filepath.Join(l.dir, "never"), filepath.Join(l.dir, "opt", "*")
+	run := l.run
+	run.Paths = []string{l.src, never, pattern}
+	res := l.a.backup(ctx, run)
+	if res.Status != api.StatusWarning || !strings.Contains(res.Message, "Not found, so not backed up: "+never+".") ||
+		!strings.Contains(res.Message, "Nothing matched "+pattern+".") {
+		t.Fatalf("status %s: %s", res.Status, res.Message)
+	}
+	if len(res.Forgotten) != 1 || strings.Contains(res.Message, "Older backups were kept") {
+		t.Fatalf("retention did not run: forgotten %v: %s", res.Forgotten, res.Message)
+	}
+
+	// A pattern that matched before and now matches nothing keeps the
+	// backup that holds what it matched.
+	app := filepath.Join(l.dir, "opt", "app")
+	if err := os.MkdirAll(app, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(app, "x"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if res = l.a.backup(ctx, run); len(res.Forgotten) != 1 {
+		t.Fatalf("with the pattern matching: forgotten %v: %s", res.Forgotten, res.Message)
+	}
+	if err := os.RemoveAll(app); err != nil {
+		t.Fatal(err)
+	}
+	if res = l.a.backup(ctx, run); len(res.Forgotten) > 0 || !strings.Contains(res.Message, "Older backups were kept") {
+		t.Fatalf("pattern gone: forgotten %v: %s", res.Forgotten, res.Message)
 	}
 }
 
