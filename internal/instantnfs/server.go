@@ -41,11 +41,19 @@ func Serve(ctx context.Context, h *Handler, logf func(string, ...any)) error {
 		}
 	}
 	go func() { <-ctx.Done(); _ = l.Close() }()
-	err = nfs.Serve(&filtered{Listener: l, h: h, logf: logf}, h)
+	err = newServer(h).Serve(&filtered{Listener: l, h: h, logf: logf})
 	if ctx.Err() != nil {
 		return nil
 	}
 	return err
+}
+
+// newServer is the NFS server for h: NFSv3 only (ESXi mounts v3; go-nfs
+// 0.1.0 also serves NFSv4, which instant recovery neither needs nor was
+// tested with), and one request at a time per connection (the handler is
+// not made for concurrent calls on one connection).
+func newServer(h *Handler) *nfs.Server {
+	return &nfs.Server{Handler: h, EnabledNFSVersions: []uint32{3}}
 }
 
 // Unregister removes the services from rpcbind.
