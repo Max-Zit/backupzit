@@ -965,7 +965,7 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 		return failed(err)
 	}
 	defer lock.Unlock()
-	var warns, unreadable []string
+	var warns, unreadable, changed []string
 	notes := a.startRecoverNotes(r, run, paths)
 	sn, err := archiver.Run(ctx, r, archiver.Options{
 		FolderDone:  notes.folderDone,
@@ -982,6 +982,11 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 			warns = append(warns, msg)
 		},
 		SourceUnreadable: func(p string, _ error) { unreadable = append(unreadable, p) },
+		ChangedWhileRead: func(p string) {
+			if len(changed) < maxChangedNames {
+				changed = append(changed, p)
+			}
+		},
 	})
 	if err != nil {
 		res := failed(err)
@@ -1015,6 +1020,11 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 		res.Status = api.StatusWarning
 		res.Message = strings.TrimSpace(strings.Join(warns, ". ") + ". " + res.Message)
 	}
+	if n := sn.Stats.FilesChangedWhileRead; n > 0 {
+		// Growing log files change all the time: a note, no warning (G4).
+		a.log.Info("backup: files changed while they were read", "run", run.ID, "count", n, "first", strings.Join(changed, ", "))
+		res.Message = addSentence(res.Message, changedMessage(n))
+	}
 	res.Message = strings.TrimSpace(res.Message + " " + note)
 	if (skipped || len(unreadable) > 0) && run.Retention != nil && !run.Retention.Empty() {
 		// A source of the job is missing from this backup: with a drive gone
@@ -1033,6 +1043,19 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 	}
 	_ = lock.Unlock() // retention needs an exclusive lock
 	return a.withRetention(ctx, r, run, res)
+}
+
+// maxChangedNames is how many of the files changed while they were read
+// the agent log names.
+const maxChangedNames = 10
+
+// changedMessage is the note of a backup with files that changed while
+// they were read (G4).
+func changedMessage(n uint64) string {
+	if n == 1 {
+		return "1 file changed while it was read; it may be inconsistent."
+	}
+	return fmt.Sprintf("%d files changed while they were read; they may be inconsistent.", n)
 }
 
 // addSentence adds s to a run message, with one full stop between them.

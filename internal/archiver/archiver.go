@@ -82,6 +82,10 @@ type Options struct {
 	// its folder not listed, or the file not read. Errors of files and
 	// folders below a source are not reported here (they are in the stats).
 	SourceUnreadable func(path string, err error)
+	// ChangedWhileRead, if set, is called when the size of a file changed
+	// while it was read (no snapshot of its volume): the stored content is
+	// what was read. Calls do not overlap.
+	ChangedWhileRead func(path string)
 }
 
 // Archiver performs one backup run.
@@ -1057,6 +1061,10 @@ func (a *Archiver) readFile(ctx context.Context, rd *fileReader, cur *curFile, p
 		a.mu.Lock()
 		a.stats.Bytes = a.stats.Bytes - size + read
 		delete(a.inflight, cur)
+		a.stats.FilesChangedWhileRead++
+		if a.opts.ChangedWhileRead != nil {
+			a.opts.ChangedWhileRead(p)
+		}
 		a.mu.Unlock()
 	}
 	return nil

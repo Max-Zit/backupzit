@@ -111,6 +111,10 @@ type SnapshotStats struct {
 	CloudOnlyFiles uint64            `json:"cloud_only_files,omitempty"`
 	CloudOnlyBytes uint64            `json:"cloud_only_bytes,omitempty"`
 	CloudOnly      []CloudOnlyFolder `json:"cloud_only,omitempty"`
+	// FilesChangedWhileRead counts the files whose size changed while they
+	// were read (no snapshot of their volume): what was read is stored, and
+	// may be inconsistent. A note, not an error.
+	FilesChangedWhileRead uint64 `json:"files_changed_while_read,omitempty"`
 }
 
 // MaxCloudOnlyFolders bounds SnapshotStats.CloudOnly; files of further
