@@ -10,6 +10,7 @@ import (
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/repo"
+	"github.com/max-zit/backupzit/internal/restorer"
 )
 
 // #188 + G1 + X1: a source that does not exist is left out with a warning,
@@ -140,5 +141,20 @@ func TestCleanSources(t *testing.T) {
 	exist, missing := existingSources([]string{dir, filepath.Join(dir, "no"), filepath.Join(dir, "no", "deeper")})
 	if !slices.Equal(exist, []string{dir}) || len(missing) != 2 {
 		t.Fatalf("exist %v, missing %v", exist, missing)
+	}
+}
+
+// X4: a restore elsewhere names the programs that lost their setuid/setgid
+// bits or file capabilities, besides the device nodes left out.
+func TestElsewhereMessage(t *testing.T) {
+	if m := elsewhereMessage(&restorer.Stats{}); m != "" {
+		t.Errorf("nothing left out: %q", m)
+	}
+	m := elsewhereMessage(&restorer.Stats{DevicesSkipped: 2, PrivilegesRemoved: 3})
+	if !strings.Contains(m, "2 device nodes were not restored") || !strings.Contains(m, "3 programs were restored without set-user-ID/set-group-ID bits or file capabilities") {
+		t.Errorf("message %q", m)
+	}
+	if m := elsewhereMessage(&restorer.Stats{PrivilegesRemoved: 1}); !strings.HasPrefix(m, "1 program was restored without") {
+		t.Errorf("message %q", m)
 	}
 }

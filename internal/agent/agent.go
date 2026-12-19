@@ -1129,10 +1129,27 @@ func (a *Agent) restore(ctx context.Context, run api.Run) api.RunResult {
 		res.Status = api.StatusWarning
 		res.Message = fmt.Sprintf("%d items could not be restored", len(st.Errors))
 	}
-	if st.DevicesSkipped > 0 {
-		res.Message = strings.TrimSpace(fmt.Sprintf("%s %d device nodes were not restored (restore into a folder or on another computer).", res.Message, st.DevicesSkipped))
-	}
+	res.Message = strings.TrimSpace(res.Message + " " + elsewhereMessage(st))
 	return res
+}
+
+// elsewhereMessage tells what a restore into a folder or on another
+// computer left out (0.78 review S4): device nodes, and the setuid/setgid
+// bits and file capabilities of programs (X4). A machine set up again and
+// enrolled anew is another computer too, so it is said, not silent.
+func elsewhereMessage(st *restorer.Stats) string {
+	var out []string
+	if st.DevicesSkipped > 0 {
+		out = append(out, fmt.Sprintf("%d device nodes were not restored (restore into a folder or on another computer).", st.DevicesSkipped))
+	}
+	if n := st.PrivilegesRemoved; n > 0 {
+		what := fmt.Sprintf("%d programs were", n)
+		if n == 1 {
+			what = "1 program was"
+		}
+		out = append(out, what+" restored without set-user-ID/set-group-ID bits or file capabilities (restore into a folder or on another computer); set them again where needed, e.g. for sudo, passwd or ping.")
+	}
+	return strings.Join(out, " ")
 }
 
 // FetchFingerprint connects to serverURL and returns the fingerprint of the
