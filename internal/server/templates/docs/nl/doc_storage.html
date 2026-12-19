@@ -33,6 +33,8 @@
   <li>wanneer een agent wordt verwijderd, verwijdert de console zijn back-ups daar niet; verwijder de map op de opslag zelf.</li>
 </ul>
 
+<p id="delete-target">Een opslagdoel verwijderen (mogelijk zodra geen taak het gebruikt) laat de back-ups op de opslag zelf ongemoeid. Sinds 0.78 verdwijnen de herstelpunten ervan van de herstelpagina's en blijven ze als verwijderd in de uitvoeringsgeschiedenis; om er weer uit te herstellen, voegt u de opslag opnieuw toe en gebruikt u <a href="#find">Back-ups zoeken</a>.</p>
+
 <h2>SFTP</h2>
 <p>Locatie: <code>sftp://user@host:22/path</code> (gebruik <code>/~/path</code> voor een pad relatief aan de thuismap van de gebruiker). Voer een wachtwoord of een privésleutel in, en de vingerafdruk van de hostsleutel van de server, die u op de server krijgt met:</p>
 <pre>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</pre>

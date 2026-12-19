@@ -33,6 +33,8 @@
   <li>bir aracı kaldırıldığında konsol onun oradaki yedeklerini silmez; klasörü depolamanın kendisinde silin.</li>
 </ul>
 
+<p id="delete-target">Bir depolama hedefini silmek (hiçbir iş onu kullanmadığında mümkündür) depolamanın kendisindeki yedeklere dokunmaz. 0.78'den beri geri yükleme noktaları geri yükleme sayfalarından çıkar ve çalıştırma geçmişinde silinmiş olarak kalır; onlardan yeniden geri yüklemek için depolamayı yeniden ekleyin ve <a href="#find">Yedekleri bul</a> özelliğini kullanın.</p>
+
 <h2>SFTP</h2>
 <p>Konum: <code>sftp://user@host:22/path</code> (kullanıcının ana dizinine göreli bir yol için <code>/~/path</code> kullanın). Bir parola veya özel anahtar ve sunucuda şu komutla alacağınız sunucu ana bilgisayar anahtarı parmak izini girin:</p>
 <pre>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</pre>

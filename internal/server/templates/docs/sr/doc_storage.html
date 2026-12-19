@@ -33,6 +33,8 @@
   <li>kada se agent ukloni, konzola ne briše njegove bekape na tom skladištu; obrišite folder na samom skladištu.</li>
 </ul>
 
+<p id="delete-target">Brisanje skladišta (moguće kada ga nijedan posao ne koristi) ostavlja rezervne kopije na samom skladištu netaknutim. Od verzije 0.78 njegove tačke vraćanja nestaju sa stranica za vraćanje i ostaju u istoriji pokretanja kao obrisane; da biste ponovo vraćali iz njih, ponovo dodajte skladište i upotrebite <a href="#find">Pronađi backup-e</a>.</p>
+
 <h2>SFTP</h2>
 <p>Lokacija: <code>sftp://korisnik@host:22/putanja</code> (koristite <code>/~/putanja</code> za putanju u odnosu na home folder korisnika). Unesite lozinku ili privatni ključ, i otisak ključa hosta servera, koji dobijate na serveru sa:</p>
 <pre>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</pre>

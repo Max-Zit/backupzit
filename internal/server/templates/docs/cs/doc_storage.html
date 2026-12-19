@@ -33,6 +33,8 @@
   <li>při odebrání agenta konzole jeho zálohy na tomto úložišti nesmaže; smažte složku přímo na úložišti.</li>
 </ul>
 
+<p id="delete-target">Smazání cíle úložiště (možné, jakmile ho nepoužívá žádná úloha) ponechá zálohy na samotném úložišti beze změny. Od verze 0.78 jeho body obnovy zmizí ze stránek obnovy a zůstanou v historii běhů jako smazané; chcete-li z nich znovu obnovovat, přidejte úložiště znovu a použijte <a href="#find">Najít zálohy</a>.</p>
+
 <h2>SFTP</h2>
 <p>Umístění: <code>sftp://user@host:22/path</code> (pro cestu relativní k domovskému adresáři uživatele použijte <code>/~/path</code>). Zadejte heslo nebo soukromý klíč a otisk hostitelského klíče serveru, který na serveru získáte příkazem:</p>
 <pre>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</pre>

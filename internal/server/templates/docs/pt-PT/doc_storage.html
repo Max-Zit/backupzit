@@ -33,6 +33,8 @@
   <li>quando um agente é removido, a consola não elimina as cópias de segurança dele nesse armazenamento; elimine a pasta diretamente no armazenamento.</li>
 </ul>
 
+<p id="delete-target">Eliminar um destino de armazenamento (possível quando nenhuma tarefa o utiliza) mantém intactas as cópias de segurança no próprio armazenamento. Desde a 0.78 os seus pontos de restauro saem das páginas de restauro e ficam no histórico de execuções como eliminados; para voltar a restaurar a partir deles, adicione novamente o armazenamento e utilize <a href="#find">Localizar cópias de segurança</a>.</p>
+
 <h2>SFTP</h2>
 <p>Local: <code>sftp://user@host:22/path</code> (use <code>/~/path</code> para um caminho relativo à pasta pessoal do utilizador). Informe uma palavra-passe ou uma chave privada, e a impressão digital da chave de host do servidor, que obtém no servidor com:</p>
 <pre>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</pre>

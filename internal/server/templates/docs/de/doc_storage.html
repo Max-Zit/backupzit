@@ -33,6 +33,8 @@
   <li>wird ein Agent entfernt, löscht die Konsole seine Sicherungen dort nicht; löschen Sie den Ordner auf dem Speicher selbst.</li>
 </ul>
 
+<p id="delete-target">Das Löschen eines Speicherziels (möglich, sobald es kein Auftrag mehr verwendet) lässt die Sicherungen auf dem Speicher selbst unverändert. Seit 0.78 verschwinden seine Wiederherstellungspunkte aus den Wiederherstellungsseiten und bleiben als gelöscht im Laufverlauf; um wieder aus ihnen wiederherzustellen, fügen Sie den Speicher erneut hinzu und verwenden Sie <a href="#find">Sicherungen suchen</a>.</p>
+
 <h2>SFTP</h2>
 <p>Ort: <code>sftp://user@host:22/path</code> (verwenden Sie <code>/~/path</code> für einen Pfad relativ zum Home-Verzeichnis des Benutzers). Geben Sie ein Passwort oder einen privaten Schlüssel ein und den Fingerabdruck des Host-Schlüssels des Servers, den Sie auf dem Server erhalten mit:</p>
 <pre>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</pre>

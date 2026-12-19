@@ -280,12 +280,27 @@ func (s *Store) GetTarget(ctx context.Context, id int64) (Target, error) {
 	return t, notFound(err)
 }
 
+// DeleteTarget deletes a storage target. The restore points stored on it
+// are marked expired in the same step (#189): without the storage they can
+// no longer be restored, so they leave the restore pages; their runs stay
+// in the history.
 func (s *Store) DeleteTarget(ctx context.Context, id int64) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM storage_targets WHERE id=$1`, id)
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `UPDATE runs SET expired=true WHERE target_id=$1 AND snapshot_id<>'' AND NOT expired`, id); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM storage_targets WHERE id=$1`, id)
 	if err != nil && strings.Contains(err.Error(), "violates foreign key") {
 		return errors.New("target is used by jobs; delete them first")
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // ---- enrollment & agents

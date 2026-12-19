@@ -33,6 +33,8 @@
   <li>quando si rimuove un agente, la console non elimina i suoi backup su quello storage; elimina la cartella direttamente sullo storage.</li>
 </ul>
 
+<p id="delete-target">Eliminare una destinazione di archiviazione (possibile quando nessun job la usa) lascia intatti i backup sull'archiviazione stessa. Dalla 0.78 i suoi punti di ripristino escono dalle pagine di ripristino e restano nella cronologia delle esecuzioni come eliminati; per ripristinare di nuovo da essi, aggiungi di nuovo l'archiviazione e usa <a href="#find">Trova backup</a>.</p>
+
 <h2>SFTP</h2>
 <p>Posizione: <code>sftp://user@host:22/path</code> (usate <code>/~/path</code> per un percorso relativo alla home dell'utente). Inserite una password o una chiave privata, e l'impronta della chiave host del server, che ottenete sul server con:</p>
 <pre>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</pre>

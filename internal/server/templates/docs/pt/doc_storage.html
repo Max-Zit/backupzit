@@ -33,6 +33,8 @@
   <li>quando um agente é removido, o console não exclui os backups dele nesse armazenamento; exclua a pasta diretamente no armazenamento.</li>
 </ul>
 
+<p id="delete-target">Excluir um destino de armazenamento (possível quando nenhuma tarefa o usa) mantém intactos os backups no próprio armazenamento. Desde a 0.78 seus pontos de restauração saem das páginas de restauração e ficam no histórico de execuções como excluídos; para restaurar deles de novo, adicione o armazenamento novamente e use <a href="#find">Localizar backups</a>.</p>
+
 <h2>SFTP</h2>
 <p>Local: <code>sftp://user@host:22/path</code> (use <code>/~/path</code> para um caminho relativo à pasta pessoal do usuário). Informe uma senha ou uma chave privada, e a impressão digital da chave de host do servidor, que obtém no servidor com:</p>
 <pre>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</pre>

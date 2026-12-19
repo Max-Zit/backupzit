@@ -33,6 +33,8 @@
   <li>when an agent is removed, the console does not delete its backups there; delete the folder on the storage itself.</li>
 </ul>
 
+<p id="delete-target">Deleting a storage target (possible once no job uses it) leaves the backups on the storage itself untouched. Since 0.78 its restore points leave the restore pages and stay in the run history as deleted; to restore from them again, add the storage again and use <a href="#find">Find backups</a>.</p>
+
 <h2>SFTP</h2>
 <p>Location: <code>sftp://user@host:22/path</code> (use <code>/~/path</code> for a path relative to the user's home). Enter a password or a private key, and the server's host key fingerprint, which you get on the server with:</p>
 <pre>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</pre>

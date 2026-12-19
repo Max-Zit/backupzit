@@ -33,6 +33,8 @@
   <li>po usunięciu agenta konsola nie usuwa jego kopii w tym magazynie; usuń folder bezpośrednio w magazynie.</li>
 </ul>
 
+<p id="delete-target">Usunięcie miejsca docelowego (możliwe, gdy żadne zadanie go nie używa) pozostawia kopie zapasowe na samym magazynie bez zmian. Od wersji 0.78 jego punkty przywracania znikają ze stron przywracania i zostają w historii uruchomień jako usunięte; aby znów z nich przywracać, dodaj magazyn ponownie i użyj <a href="#find">Znajdź kopie</a>.</p>
+
 <h2>SFTP</h2>
 <p>Lokalizacja: <code>sftp://user@host:22/path</code> (użyj <code>/~/path</code> dla ścieżki względnej do katalogu domowego użytkownika). Podaj hasło lub klucz prywatny oraz odcisk klucza hosta serwera, który uzyskasz na serwerze poleceniem:</p>
 <pre>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</pre>

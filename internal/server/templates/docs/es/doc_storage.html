@@ -33,6 +33,8 @@
   <li>cuando se quita un agente, la consola no elimina sus copias allí; elimine la carpeta directamente en el almacenamiento.</li>
 </ul>
 
+<p id="delete-target">Eliminar un destino de almacenamiento (posible cuando ninguna tarea lo usa) deja intactas las copias en el propio almacenamiento. Desde la 0.78 sus puntos de restauración desaparecen de las páginas de restauración y quedan en el historial de ejecuciones como eliminados; para volver a restaurar desde ellos, añada de nuevo el almacenamiento y use <a href="#find">Buscar copias</a>.</p>
+
 <h2>SFTP</h2>
 <p>Ubicación: <code>sftp://user@host:22/path</code> (use <code>/~/path</code> para una ruta relativa al directorio personal del usuario). Introduzca una contraseña o una clave privada, y la huella de la clave de host del servidor, que obtiene en el servidor con:</p>
 <pre>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</pre>
