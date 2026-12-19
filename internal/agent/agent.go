@@ -509,6 +509,11 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 	ctx = withRunID(ctx, run.ID)
 	ctx = leftover.WithRun(ctx, run.ID) // what the run creates on a hypervisor is recorded with it
 	a.log.Info("run started", "run", run.ID, "kind", run.Kind, "job", run.JobName)
+	if run.ForeignCapped {
+		// The console named only the newest imported backups (X7).
+		a.log.Warn("the repository holds more imported backups than the console names; older ones may count as the job's own if their job tag matches",
+			"run", run.ID, "named", len(run.ForeignSnapshots))
+	}
 	a.runStarted(run)
 	// The console can cancel the run; the command after the backup still runs
 	// (with the agent's context), e.g. to restart services stopped before.

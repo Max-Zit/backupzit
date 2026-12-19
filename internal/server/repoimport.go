@@ -562,7 +562,7 @@ func passJobTags(ctx context.Context, tx pgx.Tx, sns []*repo.Snapshot) error {
 
 // maxForeignSnapshots bounds the imported backups a run names to its agent
 // (api.Run.ForeignSnapshots; about 70 bytes each).
-const maxForeignSnapshots = 10000
+var maxForeignSnapshots = 10000 // a variable for the tests
 
 // importedSnapshots are the snapshot IDs of the runs recorded as imported
 // (found on storage) in the repository at url on target targetID, newest
@@ -612,10 +612,20 @@ func (s *Server) addForeign(ctx context.Context, run *Run, ar *api.Run) {
 		if p.target == nil {
 			continue
 		}
-		ids, err := s.store.importedSnapshots(ctx, *p.target, p.url, maxForeignSnapshots-len(ar.ForeignSnapshots))
+		limit := maxForeignSnapshots - len(ar.ForeignSnapshots)
+		// One more than fits tells that some are left out (X7).
+		ids, err := s.store.importedSnapshots(ctx, *p.target, p.url, limit+1)
 		if err != nil {
 			s.log.Warn("list imported backups", "run", run.ID, "err", err)
 			continue
+		}
+		if len(ids) > limit {
+			ids = ids[:limit]
+			if !ar.ForeignCapped {
+				s.log.Warn("more imported backups in the repository than a run names to its agent; older ones may count as the job's own if their job tag matches",
+					"run", run.ID, "repository", p.url, "named", maxForeignSnapshots)
+			}
+			ar.ForeignCapped = true
 		}
 		for _, id := range ids {
 			if !seen[id] {

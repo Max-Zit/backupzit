@@ -255,3 +255,11 @@ func FailRunReportPDF() func() {
 	runReportPDF = func(*Report, *language, string) ([]byte, error) { return nil, errors.New("PDF broken for the test") }
 	return func() { runReportPDF = old }
 }
+
+// SetMaxForeignSnapshots changes how many imported backups a run names
+// (X7) and returns the function that restores it.
+func SetMaxForeignSnapshots(n int) func() {
+	old := maxForeignSnapshots
+	maxForeignSnapshots = n
+	return func() { maxForeignSnapshots = old }
+}
