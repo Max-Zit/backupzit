@@ -59,6 +59,14 @@ backupzit-agent restore   --repo &lt;depo&gt; --as-of 2026-10-01T14:30 --target 
 <pre>backupzit-repo status
 backupzit-repo undelete --since 2026-10-01T14:00</pre>
 
+<div class="callout" id="deleted-by-mistake"><p><b>Değiştirilemez depolamadaki bir yedeği yanlışlıkla mı sildiniz?</b> Güçlendirilmiş bir depoda veya Object Lock'lu S3'te konsolda bir geri yükleme noktasını silmek onu yalnızca gizler: verileri kilidi bitene kadar depolamada kalır. Silme onayı ne zamana kadar olduğunu söyler (Object Lock ile: işinin en yeni yedeği artı kilit günleri; güçlendirilmiş depoda süreyi yalnızca sunucusu bilir, bu yüzden „kilidi bitene kadar” yazar), sonrasında çalıştırma sayfası ve denetim günlüğü bu tarihle <i>şu tarihe kadar değiştirilemez depolamada gizli</i> der. O zamana kadar üç adımda geri getirilebilir:</p>
+<ol>
+  <li>Depolamada yeniden görünür yapın: güçlendirilmiş depo sunucusunda silmeden kısa bir süre önceki bir zamanla <code>backupzit-repo undelete --since ZAMAN</code>; S3'te dosyalarının silme işaretlerini kaldırın, böylece kilitli sürümler yeniden güncel olur.</li>
+  <li>Depolama listesinde o depolama hedefi için <a href="/docs/storage#find-reactivate">Yedekleri bul</a>'u açın.</li>
+  <li><i>Yeniden depolamada — yeniden etkinleştir</i> altında <b>Yeniden etkinleştir</b>'e tıklayın: aynı geri yükleme noktalarından yeniden geri yüklenebilir ve denetim günlüğü bunu kaydeder.</li>
+</ol>
+<p>İşinin saklama kuralının tuttuğundan daha eski bir geri yükleme noktası orada işaretlenir: işin sonraki yedeklemesi onu yeniden kaldırır, bu yüzden gerekenleri önce geri yükleyin.</p></div>
+
 <h2>Öneriler</h2>
 <ul>
   <li>Depolama için Windows etki alanınızın parçası olmayan ayrı bir hesap kullanın.</li>

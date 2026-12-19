@@ -59,6 +59,14 @@ backupzit-agent restore   --repo &lt;repositorio&gt; --as-of 2026-10-01T14:30 --
 <pre>backupzit-repo status
 backupzit-repo undelete --since 2026-10-01T14:00</pre>
 
+<div class="callout" id="deleted-by-mistake"><p><b>¿Eliminó por error una copia en almacenamiento inmutable?</b> En un repositorio reforzado o en S3 con Object Lock, eliminar un punto de restauración en la consola solo lo oculta: sus datos permanecen en el almacenamiento hasta que termina su bloqueo. La confirmación de eliminación indica hasta cuándo (con Object Lock: la copia más reciente de su trabajo más los días de bloqueo; en un repositorio reforzado solo su servidor conoce el periodo, por eso dice «hasta que termine su bloqueo»), y después la página de la ejecución y el registro de auditoría indican <i>oculto en el almacenamiento inmutable hasta</i> esa fecha. Hasta entonces se puede recuperar en tres pasos:</p>
+<ol>
+  <li>Hágalo visible de nuevo en el almacenamiento: en el servidor del repositorio reforzado <code>backupzit-repo undelete --since HORA</code> con una hora poco antes de la eliminación; en S3 quite los marcadores de eliminación de sus archivos, para que las versiones bloqueadas vuelvan a ser las actuales.</li>
+  <li>Abra <a href="/docs/storage#find-reactivate">Buscar copias</a> para ese destino en la lista de almacenamiento.</li>
+  <li>En <i>De nuevo en el almacenamiento — reactivar</i> haga clic en <b>Reactivar</b>: los mismos puntos de restauración se pueden restaurar de nuevo y el registro de auditoría lo anota.</li>
+</ol>
+<p>Un punto de restauración más antiguo de lo que conserva la retención de su trabajo aparece marcado: la próxima copia del trabajo lo elimina de nuevo, así que restaure primero lo que necesite.</p></div>
+
 <h2>Recomendaciones</h2>
 <ul>
   <li>Use para el almacenamiento una cuenta independiente que no forme parte de su dominio de Windows.</li>

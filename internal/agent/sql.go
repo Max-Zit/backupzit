@@ -54,8 +54,9 @@ func (a *Agent) sqlBackup(ctx context.Context, run api.Run) api.RunResult {
 				return failed(lerr)
 			}
 			var mine []*repo.Snapshot
+			foreign := foreignFilter(run) // imported backups with the same tag (G3)
 			for _, s := range all {
-				if hasTag(s, jobTag(run.JobID)) {
+				if hasTag(s, jobTag(run.JobID)) && !foreign(s) {
 					mine = append(mine, s)
 				}
 			}

@@ -59,6 +59,14 @@ backupzit-agent restore   --repo &lt;úložiště&gt; --as-of 2026-10-01T14:30 -
 <pre>backupzit-repo status
 backupzit-repo undelete --since 2026-10-01T14:00</pre>
 
+<div class="callout" id="deleted-by-mistake"><p><b>Omylem jste smazali zálohu v neměnném úložišti?</b> V zabezpečeném úložišti nebo v S3 s Object Lock smazání bodu obnovy v konzoli bod pouze skryje: jeho data zůstávají v úložišti, dokud neskončí jeho zámek. Potvrzení smazání říká, do kdy (s Object Lock: nejnovější záloha jeho úlohy plus dny zámku; u zabezpečeného úložiště dobu zná jen jeho server, proto říká „dokud jeho zámek neskončí“), a poté stránka běhu a auditní protokol uvádějí <i>skryto v neměnném úložišti do</i> tohoto data. Do té doby jej lze vrátit ve třech krocích:</p>
+<ol>
+  <li>Zviditelněte jej v úložišti znovu: na serveru zabezpečeného úložiště <code>backupzit-repo undelete --since ČAS</code> s časem krátce před smazáním; v S3 odstraňte značky smazání jeho souborů, aby uzamčené verze byly opět aktuální.</li>
+  <li>V seznamu úložišť otevřete pro tento cíl <a href="/docs/storage#find-reactivate">Najít zálohy</a>.</li>
+  <li>V části <i>Opět v úložišti — znovu aktivovat</i> klikněte na <b>Znovu aktivovat</b>: z týchž bodů obnovy lze opět obnovovat a auditní protokol to zaznamená.</li>
+</ol>
+<p>Bod obnovy starší, než kolik uchovává retence jeho úlohy, je tam označen: příští záloha úlohy jej znovu odstraní, proto nejprve obnovte, co potřebujete.</p></div>
+
 <h2>Doporučení</h2>
 <ul>
   <li>Pro úložiště používejte samostatný účet, který není součástí vaší domény Windows.</li>

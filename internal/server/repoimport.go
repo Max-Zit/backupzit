@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -79,6 +81,9 @@ type scanResult struct {
 	Unknown  []foundRepo
 	Enrolled []enrolledRepo
 	Known    int // repositories the console already has
+	// Recovered are restore points deleted or expired in the console that
+	// are on the storage again (#185): they can be reactivated.
+	Recovered []recoveredPoint
 }
 
 // errScanLocal: local disks are only reachable by their agent.
@@ -124,10 +129,21 @@ func (s *Server) scanTarget(ctx context.Context, t Target) (scanResult, error) {
 			if err := s.store.addEnrolled(ctx, &res, t, t.URL, d, a, sns); err != nil {
 				return res, err
 			}
+			if _, err := s.store.addRecovered(ctx, &res, t, t.URL, d, sns, 0); err != nil {
+				return res, err
+			}
 			continue
 		}
 		if known(d) {
 			res.Known++
+			// Read only when it has restore points that may be back (#185).
+			if s.store.mayHaveRecovered(ctx, t, t.URL, d) {
+				if sns, err := readRepoSnapshots(ctx, t, d); err == nil {
+					if _, err := s.store.addRecovered(ctx, &res, t, t.URL, d, sns, 0); err != nil {
+						return res, err
+					}
+				}
+			}
 			continue
 		}
 		f := foundRepo{Dir: d}
@@ -135,7 +151,16 @@ func (s *Server) scanTarget(ctx context.Context, t Target) (scanResult, error) {
 		if err != nil {
 			f.Error = err.Error()
 		} else {
-			f.summarize(sns)
+			// Restore points the console lists as deleted are reactivated,
+			// not added again (#185).
+			rest, err := s.store.addRecovered(ctx, &res, t, t.URL, d, sns, 0)
+			if err != nil {
+				return res, err
+			}
+			if len(rest) == 0 && len(sns) > 0 {
+				continue
+			}
+			f.summarize(rest)
 		}
 		res.Unknown = append(res.Unknown, f)
 	}
@@ -465,6 +490,9 @@ func (s *Store) importRepo(ctx context.Context, t Target, base, dir string, sns 
 // to add as runs of agentID (trigger imported) in the folder at url on
 // target targetID. Job names come from all of sns.
 func insertImportedRuns(ctx context.Context, tx pgx.Tx, agentID, targetID int64, url string, sns []*repo.Snapshot, add func(*repo.Snapshot) bool) (added int, err error) {
+	if err := passJobTags(ctx, tx, sns); err != nil {
+		return 0, err
+	}
 	for _, g := range groupSnapshots(sns) {
 		for _, sn := range g.sns {
 			if !add(sn) {
@@ -498,6 +526,104 @@ func insertImportedRuns(ctx context.Context, tx pgx.Tx, agentID, targetID int64,
 		}
 	}
 	return added, nil
+}
+
+// maxJobTag bounds the job tags passJobTags follows: a tag no console
+// reaches (a damaged or crafted snapshot) must not use up the job IDs.
+const maxJobTag = 1<<31 - 1
+
+// highestJobTag is the highest N of the tags job:N in sns (0: none).
+func highestJobTag(sns []*repo.Snapshot) int64 {
+	var top int64
+	for _, sn := range sns {
+		for _, t := range sn.Tags {
+			n, err := strconv.ParseInt(strings.TrimPrefix(t, "job:"), 10, 64)
+			if strings.HasPrefix(t, "job:") && err == nil && n > top && n <= maxJobTag {
+				top = n
+			}
+		}
+	}
+	return top
+}
+
+// passJobTags moves the job ID sequence past the highest tag job:N of
+// backups found on storage (G3): they may come from another console, and a
+// job created here later must not get an ID whose tag they carry. The
+// sequence never goes back.
+func passJobTags(ctx context.Context, tx pgx.Tx, sns []*repo.Snapshot) error {
+	top := highestJobTag(sns)
+	if top == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `SELECT setval('jobs_id_seq', $1) FROM jobs_id_seq
+		WHERE last_value < $1 OR (last_value = $1 AND NOT is_called)`, top)
+	return err
+}
+
+// maxForeignSnapshots bounds the imported backups a run names to its agent
+// (api.Run.ForeignSnapshots; about 70 bytes each).
+const maxForeignSnapshots = 10000
+
+// importedSnapshots are the snapshot IDs of the runs recorded as imported
+// (found on storage) in the repository at url on target targetID, newest
+// first, deleted ones too: one brought back on the storage carries its old
+// job tag as well. On a rotating USB disk the folder may be on any disk of
+// the target, so the folder name counts there.
+func (s *Store) importedSnapshots(ctx context.Context, targetID int64, loc string, limit int) ([]string, error) {
+	if loc == "" || limit <= 0 {
+		return nil, nil
+	}
+	folder := "/" + path.Base(strings.TrimRight(loc, "/"))
+	if u, err := url.Parse(loc); err == nil && u.Path != "" {
+		folder = "/" + path.Base(u.Path)
+	}
+	rows, err := s.db.Query(ctx, `SELECT r.snapshot_id FROM runs r
+		WHERE r.trigger='imported' AND r.snapshot_id<>'' AND r.target_id=$1
+		AND (r.repo_url=$2 OR (EXISTS (SELECT 1 FROM storage_targets t WHERE t.id=$1 AND t.kind='usb') AND right(r.repo_url, length($3))=$3))
+		ORDER BY r.id DESC LIMIT $4`, targetID, loc, folder, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// addForeign names the imported backups in the run's repository (and, for
+// a copy, in its source) to the agent: never the job's own (G3).
+func (s *Server) addForeign(ctx context.Context, run *Run, ar *api.Run) {
+	type place struct {
+		target *int64
+		url    string
+	}
+	places := []place{{run.TargetID, run.RepoURL}}
+	if run.Kind == api.KindCopy {
+		places = append(places, place{run.SourceTargetID, run.SourceRepoURL})
+	}
+	seen := map[string]bool{}
+	for _, p := range places {
+		if p.target == nil {
+			continue
+		}
+		ids, err := s.store.importedSnapshots(ctx, *p.target, p.url, maxForeignSnapshots-len(ar.ForeignSnapshots))
+		if err != nil {
+			s.log.Warn("list imported backups", "run", run.ID, "err", err)
+			continue
+		}
+		for _, id := range ids {
+			if !seen[id] {
+				seen[id] = true
+				ar.ForeignSnapshots = append(ar.ForeignSnapshots, id)
+			}
+		}
+	}
 }
 
 // errImportRunning: a backup into the folder is running; the backup it

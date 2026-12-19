@@ -28,7 +28,7 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 		return failed(err)
 	}
 	defer lock.Unlock()
-	parent, err := lastJobSnapshot(ctx, r, run.JobID)
+	parent, err := lastJobSnapshot(ctx, r, run)
 	if err != nil {
 		return failed(err)
 	}
@@ -84,9 +84,10 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 	return a.withRetention(ctx, r, run, out)
 }
 
-// lastJobSnapshot is the newest snapshot of a job, or nil.
-func lastJobSnapshot(ctx context.Context, r *repo.Repository, jobID int64) (*repo.Snapshot, error) {
-	if jobID == 0 {
+// lastJobSnapshot is the newest snapshot of the run's job, or nil; never
+// one the console recorded as imported (G3).
+func lastJobSnapshot(ctx context.Context, r *repo.Repository, run api.Run) (*repo.Snapshot, error) {
+	if run.JobID == 0 {
 		return nil, nil
 	}
 	sns, err := r.ListSnapshots(ctx)
@@ -94,8 +95,9 @@ func lastJobSnapshot(ctx context.Context, r *repo.Repository, jobID int64) (*rep
 		return nil, err
 	}
 	var last *repo.Snapshot
+	foreign := foreignFilter(run)
 	for _, sn := range sns {
-		if hasTag(sn, jobTag(jobID)) && (last == nil || sn.Time.After(last.Time)) {
+		if hasTag(sn, jobTag(run.JobID)) && !foreign(sn) && (last == nil || sn.Time.After(last.Time)) {
 			last = sn
 		}
 	}

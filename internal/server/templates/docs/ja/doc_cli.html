@@ -162,7 +162,7 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>backupzit-repo keys</code> / <code>remove-key NAME</code></td><td>アクセス キーの一覧表示 / 失効。</td></tr>
   <tr><td><code>backupzit-repo fingerprint</code></td><td>コンソール用の証明書フィンガープリント。</td></tr>
   <tr><td><code>backupzit-repo status</code></td><td>保存済みのデータと非表示（削除済みだが保持中）のデータ。</td></tr>
-  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>TIME 以降に削除されたファイルを再び表示可能にします。</td></tr>
+  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>TIME 以降に削除されたファイルを再び表示可能にします。 コンソールで削除した復元ポイントは、その後<i>バックアップを検索</i> → <i>再有効化</i>で戻せます（<a href="/docs/ransomware#deleted-by-mistake">詳細</a>）。</td></tr>
 </table>
 <p>構成: <code>/etc/backupzit-repo/repo.env</code>、または同じ内容を <code>serve</code> のオプションとして指定します: <code>BACKUPZIT_REPO_DATA</code> / <code>--data</code>（ストレージ ディレクトリ、既定は <code>/srv/backupzit</code>）、<code>BACKUPZIT_REPO_CONFIG</code> / <code>--config-dir</code>（キーと証明書、既定は <code>/etc/backupzit-repo</code>）、<code>BACKUPZIT_REPO_LISTEN</code> / <code>--listen</code>（既定は <code>:8500</code>）、<code>BACKUPZIT_REPO_LOCK_DAYS</code> / <code>--lock-days</code>（変更不可にする日数、既定は 30）、<code>BACKUPZIT_REPO_TLS_HOSTS</code> / <code>--tls-hosts</code>（自己署名証明書の名前とアドレス）。キーのコマンドも <code>--data</code> と <code>--config-dir</code> を受け付けます。</p>
 <p id="cli-repo-metrics"><code>BACKUPZIT_REPO_METRICS_TOKEN</code> を設定すると、<code>/metrics</code> でアクセス キーごとの Prometheus メトリクスが有効になります (ヘッダー <code>Authorization: Bearer &lt;token&gt;</code>)。</p>

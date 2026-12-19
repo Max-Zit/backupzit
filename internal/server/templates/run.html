@@ -306,7 +306,8 @@
 {{end}}
 
 {{if .Expired}}
-<div class="panel"><p class="muted">{{T "This backup was removed by the job's retention policy and can no longer be restored."}}</p></div>
+{{with $.Data.HiddenUntil}}<div class="panel"><p class="muted">{{T "This restore point was deleted in the console. It is hidden on immutable storage until %v: the data stays there until then and can be brought back (Find backups → Reactivate)." (ts .)}} <a href="/docs/ransomware#deleted-by-mistake">{{T "More"}}</a></p></div>
+{{else}}<div class="panel"><p class="muted">{{T "This backup was removed by the job's retention policy and can no longer be restored."}}</p></div>{{end}}
 {{end}}
 
 {{if and (or (eq .Kind "backup") (eq .Kind "system-backup") $.Data.CopyOfFiles $.Data.CopyOfSystem) .SnapshotID (not .Expired)}}

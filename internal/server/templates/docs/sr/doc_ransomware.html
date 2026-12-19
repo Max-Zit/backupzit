@@ -59,6 +59,14 @@ backupzit-agent restore   --repo &lt;repozitorijum&gt; --as-of 2026-10-01T14:30 
 <pre>backupzit-repo status
 backupzit-repo undelete --since 2026-10-01T14:00</pre>
 
+<div class="callout" id="deleted-by-mistake"><p><b>Greškom ste obrisali backup na nepromenljivom skladištu?</b> Na ojačanom repozitorijumu ili na S3 sa Object Lock brisanje tačke vraćanja u konzoli je samo sakriva: njeni podaci ostaju na skladištu dok joj zaključavanje ne istekne. Potvrda brisanja kaže do kada (sa Object Lock: najnoviji backup njenog posla plus dani zaključavanja; kod ojačanog repozitorijuma period zna samo njegov server, pa piše „dok joj zaključavanje ne istekne”), a posle toga stranica pokretanja i dnevnik revizije pokazuju <i>skrivena na nepromenljivom skladištu do</i> tog datuma. Do tada može da se vrati u tri koraka:</p>
+<ol>
+  <li>Učinite je ponovo vidljivom na skladištu: na serveru ojačanog repozitorijuma <code>backupzit-repo undelete --since VREME</code> sa vremenom malo pre brisanja; na S3 uklonite oznake brisanja njenih fajlova, da zaključane verzije opet budu tekuće.</li>
+  <li>U listi skladišta otvorite <a href="/docs/storage#find-reactivate">Pronađi backup-e</a> za to skladište.</li>
+  <li>Pod <i>Ponovo na skladištu — ponovo aktiviraj</i> kliknite <b>Ponovo aktiviraj</b>: iz istih tačaka vraćanja se opet može vraćati, a dnevnik revizije to beleži.</li>
+</ol>
+<p>Tačka vraćanja starija od onoga što zadržavanje njenog posla čuva tu je označena: sledeći backup posla je ponovo uklanja, zato prvo vratite ono što vam treba.</p></div>
+
 <h2>Preporuke</h2>
 <ul>
   <li>Za skladište koristite poseban nalog koji nije deo vašeg Windows domena.</li>

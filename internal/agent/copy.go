@@ -70,8 +70,9 @@ func (a *Agent) copyRun(ctx context.Context, run api.Run) api.RunResult {
 		return failed(err)
 	}
 	var sns []*repo.Snapshot
+	foreign := foreignFilter(run) // imported backups with the same tag (G3)
 	for _, sn := range all {
-		if hasTag(sn, run.SourceTag) && inPart(sn, run) {
+		if hasTag(sn, run.SourceTag) && inPart(sn, run) && !foreign(sn) {
 			sns = append(sns, sn)
 		}
 	}

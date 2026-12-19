@@ -163,6 +163,15 @@ func (s *Server) scanFromRun(ctx context.Context, t Target, run Run) (scanResult
 		if _, listed := sns[d.Dir]; !listed || d.Dir == consoleRepoDir {
 			continue
 		}
+		// Restore points that are on the storage again (#185), of the
+		// searching agent only: its search reports what the folders hold.
+		rest := sns[d.Dir]
+		if d.Error == "" {
+			var err error
+			if rest, err = s.store.addRecovered(ctx, &res, t, scan.Base, d.Dir, sns[d.Dir], run.AgentID); err != nil {
+				return res, err
+			}
+		}
 		if a, ok := owners[d.Dir]; ok {
 			if d.Error != "" || !enrolledScanAgent(t, run, a) {
 				res.Known++ // as before: the agent's own folder
@@ -179,7 +188,10 @@ func (s *Server) scanFromRun(ctx context.Context, t Target, run Run) (scanResult
 		}
 		f := foundRepo{Dir: d.Dir, Error: d.Error}
 		if f.Error == "" {
-			f.summarize(sns[d.Dir])
+			if len(rest) == 0 && len(sns[d.Dir]) > 0 {
+				continue // all of them to reactivate
+			}
+			f.summarize(rest)
 		}
 		res.Unknown = append(res.Unknown, f)
 	}

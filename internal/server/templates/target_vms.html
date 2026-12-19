@@ -12,7 +12,7 @@
 {{$vm := .}}
 <details class="panel">
   <summary><b>{{.Name}}</b> <span class="muted">{{.Type}} {{.VMID}} · {{.Hostname}}</span>{{if .NoJob}} <span class="badge warning" title="{{T "No existing job backs up this VM any more: its job was deleted or no longer selects it."}}"><i></i>{{T "no job"}}</span>{{end}} · {{T "%d restore points" (len .Points)}} · {{ts .Oldest}} – {{ts .Newest}}</summary>
-  <form method="post" action="/targets/{{$t.ID}}/vms/delete" data-confirm="{{T "Delete the ticked restore points of %v? They cannot be restored afterwards." .Name}}{{if .DeletesOthers}} {{T "Ticked restore points that also hold other VMs are deleted with the backups of those VMs."}}{{end}}">
+  <form method="post" action="/targets/{{$t.ID}}/vms/delete" data-confirm="{{if $t.Immutable}}{{$u := lockeduntil $t .Newest}}{{if $u.IsZero}}{{T "Delete the ticked restore points of %v? They are locked on the immutable storage until their lock ends: deleting hides them, the data stays there until then and can be brought back. The space is freed only when the lock ends." .Name}}{{else}}{{T "Delete the ticked restore points of %v? They are locked on the immutable storage until %v: deleting hides them, the data stays there until then and can be brought back. The space is freed only after that date." .Name (ts $u)}}{{end}}{{else}}{{T "Delete the ticked restore points of %v? They cannot be restored afterwards." .Name}}{{end}}{{if .DeletesOthers}} {{T "Ticked restore points that also hold other VMs are deleted with the backups of those VMs."}}{{end}}">
     <div class="table-wrap"><table>
       <tr><th></th><th>{{T "Time"}}</th><th>{{T "Job"}}</th><th>{{T "Size"}}</th><th></th></tr>
       {{range .Points}}
@@ -26,6 +26,7 @@
       {{end}}
     </table></div>
     {{if and $.Data.Deletable ($.Me.Can "storage") $vm.Deletable}}
+    {{if $t.Immutable}}{{template "immutable_delete" (lockeduntil $t $vm.Newest)}}{{end}}
     {{template "reauth" $.Me}}
     <div class="actions mt"><button class="danger">{{T "Delete the ticked restore points"}}</button></div>
     {{end}}

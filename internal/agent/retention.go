@@ -46,9 +46,35 @@ func partOf(sn *repo.Snapshot) string {
 
 // ownSnapshot tells whether retention of this run deals with sn: a
 // snapshot of the run's job and, for a part of a split VMware backup, of
-// that part.
+// that part, never one the console recorded as imported (G3).
 func ownSnapshot(sn *repo.Snapshot, run api.Run) bool {
-	return hasTag(sn, jobTag(run.JobID)) && inPart(sn, run)
+	return ownFilter(run)(sn)
+}
+
+// ownFilter is ownSnapshot for many snapshots: the set of imported
+// backups is built once.
+func ownFilter(run api.Run) func(*repo.Snapshot) bool {
+	tag, foreign := jobTag(run.JobID), foreignFilter(run)
+	return func(sn *repo.Snapshot) bool {
+		return hasTag(sn, tag) && inPart(sn, run) && !foreign(sn)
+	}
+}
+
+// foreignFilter reports the backups the console recorded as imported in
+// the run's repository (G3): found on storage and made by another console,
+// they may carry a tag job:N of that console that a job of this console
+// has as well. They are never the job's own: its retention never removes
+// them and a new backup never builds on them. An older console sends
+// none, and every snapshot counts as before.
+func foreignFilter(run api.Run) func(*repo.Snapshot) bool {
+	if len(run.ForeignSnapshots) == 0 {
+		return func(*repo.Snapshot) bool { return false }
+	}
+	set := make(map[string]bool, len(run.ForeignSnapshots))
+	for _, id := range run.ForeignSnapshots {
+		set[id] = true
+	}
+	return func(sn *repo.Snapshot) bool { return set[sn.ID.String()] }
 }
 
 // inPart tells whether sn belongs to the run's part (a run without a part
@@ -72,8 +98,9 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 		return nil, "retention skipped: " + err.Error(), true
 	}
 	var mine []*repo.Snapshot
+	own := ownFilter(run)
 	for _, sn := range sns {
-		if ownSnapshot(sn, run) {
+		if own(sn) {
 			mine = append(mine, sn)
 		}
 	}
@@ -239,8 +266,9 @@ func (a *Agent) keepImmutable(ctx context.Context, r *repo.Repository, run api.R
 		if err != nil {
 			return err
 		}
+		own := ownFilter(run)
 		for _, sn := range all {
-			if ownSnapshot(sn, run) {
+			if own(sn) {
 				mine = append(mine, sn)
 			}
 		}

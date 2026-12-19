@@ -600,6 +600,8 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 	}
 	ar.JobID = j.ID
 	j.Options.apply(ar, run.Kind)
+	// Backups found on storage that may carry this job's tag (G3).
+	s.addForeign(ctx, run, ar)
 	if j.RetentionHold {
 		return // paused after a suspicious backup
 	}
