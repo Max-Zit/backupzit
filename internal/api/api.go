@@ -393,6 +393,13 @@ type Run struct {
 	// KeepSnapshots are never removed by retention or by a repair: VMs run from them
 	// (instant recovery).
 	KeepSnapshots []string `json:"keep_snapshots,omitempty"`
+	// ForeignSnapshots are the backups in the run's repositories (for a
+	// copy also in its source) that the console recorded as imported, found
+	// on storage (0.78, G3): made by another console, they may carry its
+	// tag job:N of a job with the same ID here. The agent never counts them
+	// as the job's own: no retention, no parent, no copy. Older agents
+	// ignore it.
+	ForeignSnapshots []string `json:"foreign_snapshots,omitempty"`
 	// RecentStats are the statistics of the job's last clean backups (newest
 	// first, 0.62): the agent compares the new backup with them before it
 	// applies Retention and skips retention when the backup looks like

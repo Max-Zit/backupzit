@@ -31,8 +31,11 @@ type Options struct {
 	// is used (unless NoParent is set).
 	Parent   *repo.Snapshot
 	NoParent bool
-	Hostname string
-	Version  string
+	// SkipParent, if set, rules snapshots out as the parent found here:
+	// backups the console recorded as imported from another console (G3).
+	SkipParent func(*repo.Snapshot) bool
+	Hostname   string
+	Version    string
 	// Excludes are glob patterns matched against the base name (*.tmp,
 	// node_modules); a pattern with a path separator is matched against the
 	// full path (/srv/data/cache, C:\Data\Temp\*).
@@ -285,7 +288,7 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 	opts.Paths = abs
 
 	if opts.Parent == nil && !opts.NoParent {
-		p, err := findParent(ctx, r, opts.Hostname, abs, opts.Tags)
+		p, err := findParent(ctx, r, opts.Hostname, abs, opts.Tags, opts.SkipParent)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, err
@@ -469,11 +472,21 @@ func Dir(ctx context.Context, r *repo.Repository, dir, name string, parent *repo
 // The parent is the newest snapshot of the host with the same paths; else
 // the newest of the same job (tag job:N), whose paths changed because a
 // {users} or wildcard source now finds other folders. Unchanged files are
-// found by their path in either.
-func findParent(ctx context.Context, r *repo.Repository, host string, paths, tags []string) (*repo.Snapshot, error) {
-	sns, err := r.ListSnapshots(ctx)
+// found by their path in either. A snapshot skip rules out is never the
+// parent.
+func findParent(ctx context.Context, r *repo.Repository, host string, paths, tags []string, skip func(*repo.Snapshot) bool) (*repo.Snapshot, error) {
+	all, err := r.ListSnapshots(ctx)
 	if err != nil {
 		return nil, err
+	}
+	sns := all
+	if skip != nil {
+		sns = nil
+		for _, sn := range all {
+			if !skip(sn) {
+				sns = append(sns, sn)
+			}
+		}
 	}
 	for i := len(sns) - 1; i >= 0; i-- {
 		sn := sns[i]

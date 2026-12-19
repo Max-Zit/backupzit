@@ -959,6 +959,7 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 		Excludes:    append(slices.Clip(run.Excludes), a.ownConfigExcludes()...),
 		Version:     a.version,
 		Tags:        []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)},
+		SkipParent:  foreignFilter(run),
 		VSS:         useVSS,
 		VSSRequired: vssRequired,
 		FileReaders: run.FileReaders,
