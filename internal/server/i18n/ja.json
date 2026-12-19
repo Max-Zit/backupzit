@@ -2908,5 +2908,6 @@
   "Attach the report of the run to its email": "実行のレポートをそのメールに添付する",
   "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "このジョブのバックアップまたはコピーの各実行のメールに、その実行のレポートを PDF と CSV で添付します。仮想マシンでは VM の CSV も添付します（その実行についてのジョブのレポートと同じ内容）。実行がメールで通知される場合のみ送信されます（設定 → メール通知）。5 MB を超えるファイルは添付されません。",
   "needed only when you add or change commands or boot test checks, or shorten the retention": "コマンドまたはブート テストのチェックを追加・変更するとき、または保持期間を短くするときだけ必要",
-  "needed only when you shorten the retention": "保持期間を短くするときだけ必要"
+  "needed only when you shorten the retention": "保持期間を短くするときだけ必要",
+  "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "このリクエストのコンソールのアドレスはインストールに使用できません。ホスト名または IP アドレスでコンソールを開くか、公開 URL を設定してください"
 }

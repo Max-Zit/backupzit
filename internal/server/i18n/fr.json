@@ -2908,5 +2908,6 @@
   "Attach the report of the run to its email": "Joindre le rapport de l'exécution à son e-mail",
   "the email about each backup or copy run of this job gets the run's report as PDF and CSV, for virtual machines also the CSV of the VMs, like a report of the job for that run. Sent only when the run is emailed (Settings → Email notifications); a file over 5 MB is left out.": "l'e-mail de chaque exécution de sauvegarde ou de copie de cette tâche reçoit le rapport de l'exécution en PDF et CSV, pour les machines virtuelles aussi le CSV des VM, comme un rapport de la tâche pour cette exécution. Envoyé seulement quand l'exécution est notifiée par e-mail (Paramètres → Notifications par e-mail) ; un fichier de plus de 5 Mo est omis.",
   "needed only when you add or change commands or boot test checks, or shorten the retention": "nécessaire seulement si vous ajoutez ou modifiez des commandes ou des vérifications du test de démarrage, ou raccourcissez la rétention",
-  "needed only when you shorten the retention": "nécessaire seulement si vous raccourcissez la rétention"
+  "needed only when you shorten the retention": "nécessaire seulement si vous raccourcissez la rétention",
+  "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "l'adresse de la console dans cette requête ne peut pas servir à l'installation ; ouvrez la console par son nom d'hôte ou son adresse IP, ou définissez son URL publique"
 }

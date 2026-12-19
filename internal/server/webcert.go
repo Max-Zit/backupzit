@@ -277,7 +277,7 @@ func (w *webTLS) apply(cfg CertSettings) error {
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("port 80: %v", err))
 		} else {
-			hs := &http.Server{Handler: http.HandlerFunc(w.serveHTTP), ReadHeaderTimeout: 15 * time.Second, ReadTimeout: time.Minute}
+			hs := newPort80Server(http.HandlerFunc(w.serveHTTP))
 			w.http = hs
 			go hs.Serve(ln)
 		}
@@ -412,4 +412,12 @@ func pemEncode(der [][]byte) []byte {
 		b = append(b, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: d})...)
 	}
 	return b
+}
+
+// newPort80Server is the server of port 80 (redirects and ACME challenges):
+// every phase of a connection has a time limit, so slow or idle clients
+// cannot hold connections open (0.78 S5).
+func newPort80Server(h http.Handler) *http.Server {
+	return &http.Server{Handler: h, ReadHeaderTimeout: 15 * time.Second, ReadTimeout: time.Minute,
+		WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
 }
