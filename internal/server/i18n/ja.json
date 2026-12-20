@@ -1744,6 +1744,8 @@
   "The console restarts to use the new zone (a few seconds); running backups continue on the agents.": "新しいタイムゾーンを使うためにコンソールが再起動します（数秒）。実行中のバックアップはエージェント上で続行されます。",
   "The console shows all times, runs the schedules and reads restore points in this time zone.": "コンソールはこのタイムゾーンですべての時刻を表示し、スケジュールを実行し、復元ポイントを解釈します。",
   "The copy run %d of %s has moved no data since %s, although its agent still answers. It keeps running; check the source and destination storage and the agent log.": "コピー実行 %d（%s）は、エージェントが応答しているにもかかわらず %s 以降データを転送していません。実行は続いています。コピー元とコピー先のストレージ、およびエージェントのログを確認してください。",
+  "Backup makes no progress: %s": "バックアップが進んでいません: %s",
+  "The backup run %d of %s has made no progress since %s, although its agent still answers. It keeps running; check the source, the storage and the agent log, and stop the run if it does not go on.": "バックアップ実行 %d（%s）は、エージェントが応答しているにもかかわらず %s 以降進んでいません。実行は続いています。ソース、ストレージ、およびエージェントのログを確認し、先に進まない場合は実行を停止してください。",
   "The current certificate stays in use until it expires. Check Settings → Certificate.": "現在の証明書は期限が切れるまで使用されます。「設定 → 証明書」を確認してください。",
   "The daily backup of the BackupZit console failed:": "BackupZit コンソールの日次バックアップに失敗しました:",
   "The database is backed up first; if the new version does not start, the old one and its database are restored automatically. Running backups must finish first.": "まずデータベースがバックアップされます。新しいバージョンが起動しない場合、旧バージョンとそのデータベースが自動で復元されます。実行中のバックアップは先に完了する必要があります。",

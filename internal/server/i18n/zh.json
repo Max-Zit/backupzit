@@ -1744,6 +1744,8 @@
   "The console restarts to use the new zone (a few seconds); running backups continue on the agents.": "控制台会重启以使用新时区（几秒钟）；正在进行的备份在代理上继续。",
   "The console shows all times, runs the schedules and reads restore points in this time zone.": "控制台按此时区显示所有时间、执行计划并解析恢复点。",
   "The copy run %d of %s has moved no data since %s, although its agent still answers. It keeps running; check the source and destination storage and the agent log.": "复制运行 %d（%s）自 %s 起未传输任何数据，但其代理仍在响应。运行仍在继续；请检查源存储和目标存储以及代理日志。",
+  "Backup makes no progress: %s": "备份没有进展：%s",
+  "The backup run %d of %s has made no progress since %s, although its agent still answers. It keeps running; check the source, the storage and the agent log, and stop the run if it does not go on.": "备份运行 %d（%s）自 %s 起没有任何进展，但其代理仍在响应。运行仍在继续；请检查源、存储和代理日志，如果它不再继续，请停止该运行。",
   "The current certificate stays in use until it expires. Check Settings → Certificate.": "当前证书在到期前仍会继续使用。请检查“设置 → 证书”。",
   "The daily backup of the BackupZit console failed:": "BackupZit 控制台的每日备份失败：",
   "The database is backed up first; if the new version does not start, the old one and its database are restored automatically. Running backups must finish first.": "首先会备份数据库；如果新版本无法启动，旧版本及其数据库会自动恢复。正在运行的备份必须先完成。",

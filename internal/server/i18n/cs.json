@@ -1744,6 +1744,8 @@
   "The console restarts to use the new zone (a few seconds); running backups continue on the agents.": "Konzole se restartuje, aby použila nové pásmo (několik sekund); probíhající zálohy na agentech pokračují.",
   "The console shows all times, runs the schedules and reads restore points in this time zone.": "Konzole v tomto časovém pásmu zobrazuje všechny časy, spouští plány a čte body obnovy.",
   "The copy run %d of %s has moved no data since %s, although its agent still answers. It keeps running; check the source and destination storage and the agent log.": "Běh kopie %d úlohy %s od %s nepřenesl žádná data, přestože jeho agent stále odpovídá. Běží dál; zkontrolujte zdrojové a cílové úložiště a protokol agenta.",
+  "Backup makes no progress: %s": "Záloha nepostupuje: %s",
+  "The backup run %d of %s has made no progress since %s, although its agent still answers. It keeps running; check the source, the storage and the agent log, and stop the run if it does not go on.": "Běh zálohy %d úlohy %s od %s nepostoupil, přestože jeho agent stále odpovídá. Běží dál; zkontrolujte zdroj, úložiště a protokol agenta a zastavte běh, pokud nepokračuje.",
   "The current certificate stays in use until it expires. Check Settings → Certificate.": "Současný certifikát se používá až do vypršení platnosti. Zkontrolujte Nastavení → Certifikát.",
   "The daily backup of the BackupZit console failed:": "Denní záloha konzole BackupZit selhala:",
   "The database is backed up first; if the new version does not start, the old one and its database are restored automatically. Running backups must finish first.": "Nejprve se zálohuje databáze; pokud nová verze nenaběhne, stará verze a její databáze se automaticky obnoví. Běžící zálohy musí nejprve skončit.",
