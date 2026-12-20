@@ -11,14 +11,15 @@
 <p>すべての応答は JSON です。ベース URL: <code>https://&lt;コンソール&gt;:8443</code>。<i>ポート 8443 はエージェント専用</i>（<a href="/docs/security#web-access">Web コンソールへのアクセス</a>を参照）がオンの場合、API（<code>/api/v1/metrics</code> と <code>openapi.json</code> を含む）は Web ポート（通常 443）でのみ応答します。<i>許可するアドレス</i>を設定している場合はそのアドレスにのみ応答するため、監視ホストもそこに追加してください。</p>
 <table>
   <tr><th>メソッドとパス</th><th>ロール</th><th>返す内容</th></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>不要。トークンがあればより多く</td><td>製品、バージョン、API バージョン、<code>features</code> (このコンソールのオプションの API 機能)。トークンがあれば <code>instance_id</code> (コンソールごとに一度作成され、コンソールのバックアップと復元でも保持されます) と、トークン自身の <code>name</code>、<code>role</code>、<code>scopes</code>、<code>expires_at</code> も含みます。シークレットは決して含みません</td></tr>
   <tr><td><code>GET /api/v1/status</code></td><td>閲覧者</td><td>全体の状態: オンラインのエージェント、24 時間以内の失敗と警告、実行中の処理、未確認の不審なバックアップ、<code>"ok": true|false</code></td></tr>
   <tr><td><code>GET /api/v1/agents</code></td><td>閲覧者</td><td>OS、バージョン、オンライン状態、最終接続時刻を含むエージェント</td></tr>
-  <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>閲覧者</td><td>スケジュール、次回実行、最終結果を含むジョブ</td></tr>
+  <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>閲覧者</td><td>スケジュール、次回実行、最終結果を含むジョブ。さらに <code>last_test</code>: 完了した最新の復元テスト (<code>run_id</code>、<code>status</code>、<code>finished_at</code>、<code>detail</code>)、ジョブが一度もテストされていない場合は <code>null</code></td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>復元オペレーター</td><td>ジョブを今すぐ開始: <code>{"run_id": 123}</code>（202）、すでに実行中なら 409</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>復元オペレーター</td><td>ジョブの最新バックアップの復元テストを開始</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>復元オペレーター</td><td>ジョブのバックアップがあるストレージのデータ確認を開始します。保存されたすべてのデータを読み取って検証します。<code>{"run_id": 123}</code> (202)。ジョブにまだバックアップがない場合や、そのストレージの確認がすでに待機中または実行中の場合は 409</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>閲覧者</td><td>最近の実行、新しい順: ジョブまたはエージェントの実行を最大 <code>limit</code> 件（既定 100、最大 1000）。<code>status</code> を指定するとその状態の実行だけを返すため、<code>status=failed&amp;limit=20</code> は失敗した実行の新しい 20 件を返します。不明な状態や 1 未満の limit は 400 で拒否されます</td></tr>
-  <tr><td><code>GET /api/v1/runs/{id}</code></td><td>閲覧者</td><td>メッセージ、エラー、統計を含む 1 件の実行</td></tr>
+  <tr><td><code>GET /api/v1/runs/{id}</code></td><td>閲覧者</td><td>メッセージ、エラー、統計を含む 1 件の実行。<code>category</code> はその <code>kind</code> を <code>backup</code>、<code>restore_test</code>、<code>check</code>、<code>restore</code>、<code>other</code> のいずれかにまとめます</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>閲覧者</td><td>期間の<a href="/docs/monitoring">レポート</a>: 合計、成功率、ジョブごとの詳細</td></tr>
   <tr><td><code>GET /api/v1/targets</code></td><td>閲覧者</td><td>ストレージ先（資格情報を除く）。<code>agents_only</code> はエージェントのみ到達可能なストレージを示します。<code>uploads</code> は同時アップロード数です</td></tr>
   <tr><td><code>GET /api/v1/agents/{id}</code></td><td>閲覧者</td><td>1 つのエージェント</td></tr>
