@@ -216,6 +216,15 @@
           "last_status": {
             "type": "string"
           },
+          "last_test": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastTest"
+              }
+            ],
+            "description": "The newest finished restore test of the job; null: never tested (0.79).",
+            "nullable": true
+          },
           "name": {
             "type": "string"
           },
@@ -255,6 +264,27 @@
           "target_id": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "LastTest": {
+        "properties": {
+          "detail": {
+            "description": "The run message",
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "run_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "success, warning or failed",
+            "type": "string"
           }
         },
         "type": "object"
@@ -406,6 +436,17 @@
           "agent_id": {
             "format": "int64",
             "type": "integer"
+          },
+          "category": {
+            "description": "The kind grouped for API clients (0.79): backup (also copies and database log backups), restore_test (kind verify), check (kind repo-check), restore, other.",
+            "enum": [
+              "backup",
+              "restore_test",
+              "check",
+              "restore",
+              "other"
+            ],
+            "type": "string"
           },
           "commands": {
             "description": "Commands before and after the backup with their output",
@@ -712,6 +753,55 @@
           "uploads": {
             "description": "Uploads at once (0.65): how many packs agents upload to this storage at the same time. Set on S3 and Azure (2 to 16, default 4); hardened repositories use 4, SFTP, SMB, local and USB disks 2.",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ZitInfo": {
+        "properties": {
+          "api_version": {
+            "type": "integer"
+          },
+          "features": {
+            "description": "Optional API features this console has, e.g. runs.read, tests.read.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "instance_id": {
+            "description": "With a valid token only: a UUID made once per console, kept by console backup and restore.",
+            "type": "string"
+          },
+          "product": {
+            "example": "backupzit",
+            "type": "string"
+          },
+          "token": {
+            "description": "With a valid token only: the token itself (no secret).",
+            "properties": {
+              "expires_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "scopes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "version": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -1485,6 +1575,40 @@
         "summary": "Storage targets (without credentials)",
         "tags": [
           "storage"
+        ]
+      }
+    },
+    "/api/v1/zit/info": {
+      "get": {
+        "description": "No token needed for product, version, api_version and features. With a token (checked like every API call; a wrong one counts as a failed sign-in) also instance_id and the token's own name, role, scopes and expiry. Shared \"Zit API\" convention of MaxZit products (0.79).",
+        "operationId": "getZitInfo",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZitInfo"
+                }
+              }
+            },
+            "description": "Instance"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/Blocked"
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          }
+        ],
+        "summary": "Instance identity and API features",
+        "tags": [
+          "status"
         ]
       }
     }

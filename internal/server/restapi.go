@@ -256,11 +256,17 @@ type apiJob struct {
 	RPOHours       int        `json:"rpo_hours,omitempty"`
 	RPOMet         *bool      `json:"rpo_met,omitempty"`
 	LastGoodBackup *time.Time `json:"last_good_backup,omitempty"`
+	// LastTest is the newest finished restore test of the job (null: never
+	// tested), for "restore tested within N days" in FullZit (0.79).
+	LastTest *apiLastTest `json:"last_test"`
 }
 
 type apiRun struct {
-	ID         int64           `json:"id"`
-	Kind       string          `json:"kind"`
+	ID   int64  `json:"id"`
+	Kind string `json:"kind"`
+	// Category groups the kinds: backup, restore_test, check, restore or
+	// other (0.79).
+	Category   string          `json:"category"`
 	Status     string          `json:"status"`
 	Trigger    string          `json:"trigger"`
 	AgentID    int64           `json:"agent_id"`
@@ -370,7 +376,7 @@ func toAPIRunJSON(r Run, withCommands bool) apiRun {
 	if !withCommands {
 		r = r.withoutCommandOutput()
 	}
-	return apiRun{ID: r.ID, Kind: r.Kind, Status: r.Status, Trigger: r.Trigger, AgentID: r.AgentID, Agent: r.Hostname,
+	return apiRun{ID: r.ID, Kind: r.Kind, Category: runCategory(r.Kind), Status: r.Status, Trigger: r.Trigger, AgentID: r.AgentID, Agent: r.Hostname,
 		JobID: r.JobID, Job: deref(r.JobName), QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 		DurationS: int(r.Duration().Seconds()), Snapshot: r.SnapshotID, Message: r.Message, Errors: r.Errors,
 		Stats: r.Stats, Suspicious: r.Anomaly, Expired: r.Expired, Commands: r.Commands}
@@ -385,6 +391,7 @@ func pathInt(r *http.Request, name string) (int64, error) {
 }
 
 func (s *Server) registerAPI(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/zit/info", s.handleZitInfo)
 	mux.HandleFunc("GET /api/v1/status", s.api(PermView, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		sum, err := s.store.Summary(r.Context())
 		if err != nil {
@@ -410,6 +417,10 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/jobs", s.api(PermView, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		list, err := s.store.ListJobs(r.Context())
 		cov := s.coverageMap(r.Context())
+		tests, terr := s.store.lastRestoreTests(r.Context(), 0)
+		if terr != nil {
+			return nil, terr
+		}
 		held := map[int64]bool{}
 		for _, j := range list {
 			held[j.ID] = j.RetentionHold
@@ -418,6 +429,7 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 		for _, j := range list {
 			x := toAPIJob(j)
 			x.RetentionPaused = x.RetentionPaused || j.Kind == JobCopy && j.SourceJobID != nil && held[*j.SourceJobID]
+			x.LastTest = tests[j.ID]
 			out = append(out, withRPO(x, j, cov[j.ID]))
 		}
 		return out, err
@@ -437,6 +449,11 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 				x.RetentionPaused = true
 			}
 		}
+		tests, err := s.store.lastRestoreTests(r.Context(), j.ID)
+		if err != nil {
+			return nil, err
+		}
+		x.LastTest = tests[j.ID]
 		return withRPO(x, j, s.coverageMap(r.Context())[j.ID]), nil
 	}))
 	mux.HandleFunc("POST /api/v1/jobs/{id}/run", s.api(PermRun, func(w http.ResponseWriter, r *http.Request) (any, error) {
