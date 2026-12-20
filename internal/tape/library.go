@@ -410,6 +410,12 @@ func (l *Library) blankFromChanger(ctx context.Context) (string, bool, error) {
 			return "", false, err
 		}
 		if err := l.load(ctx, inv, s.Addr, s.Barcode); err != nil {
+			if IncompatibleMedium(err) {
+				// A generation the drive cannot use (an LTO-7 tape in an LTO-5
+				// drive): the library refused it, try the next one.
+				l.logf("tape: skipped, the drive cannot use it", "barcode", s.Barcode, "err", err)
+				continue
+			}
 			return "", false, err
 		}
 		if st, serr := l.Drive.Status(); serr == nil && st.WriteProtect {

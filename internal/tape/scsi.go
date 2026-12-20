@@ -183,6 +183,8 @@ func (e senseError) Error() string {
 
 func senseHint(e senseError) string {
 	switch {
+	case e.asc == 0x30:
+		return " (incompatible medium: the drive cannot use this tape, e.g. a newer LTO generation)"
 	case e.key == 0x05:
 		return " (illegal request)"
 	case e.key == 0x02:
@@ -234,4 +236,12 @@ func inventoryFrom(ea elementAssignment, elems []Element) *Inventory {
 		}
 	}
 	return inv
+}
+
+// IncompatibleMedium tells whether err is a library refusing to load a
+// tape the drive cannot use (ASC 0x30, e.g. an LTO-7 tape in an LTO-5
+// drive): the tape stays in its slot and another one may be tried.
+func IncompatibleMedium(err error) bool {
+	var se senseError
+	return errors.As(err, &se) && se.asc == 0x30
 }

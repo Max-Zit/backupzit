@@ -29,6 +29,8 @@ type spool struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
+	start, max int64 // burst start and limit for this computer
+
 	mu      sync.Mutex
 	cond    *sync.Cond
 	items   []spoolItem
@@ -40,6 +42,7 @@ type spool struct {
 
 func newSpool(ctx context.Context, w *Writer) *spool {
 	s := &spool{w: w, exited: make(chan struct{})}
+	s.start, s.max = spoolSizes(totalMemory())
 	// Not ended with the call that started it (a pack upload may carry
 	// its own deadline): drain or stop ends it, as the session ends.
 	s.ctx, s.cancel = context.WithCancel(context.WithoutCancel(ctx))
@@ -72,7 +75,7 @@ func (s *spool) add(ctx context.Context, name string, data []byte) error {
 	defer stopWake()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for s.err == nil && ctx.Err() == nil && s.bytes > 0 && s.bytes+int64(len(data)) > spoolMax {
+	for s.err == nil && ctx.Err() == nil && s.bytes > 0 && s.bytes+int64(len(data)) > s.max {
 		s.cond.Wait()
 	}
 	if s.err != nil {
@@ -120,7 +123,7 @@ func (s *spool) run() {
 	defer s.mu.Unlock()
 	for {
 		// Wait for a burst: enough data, or the end of the session.
-		for s.err == nil && !s.closing && s.bytes < spoolStart {
+		for s.err == nil && !s.closing && s.bytes < s.start {
 			s.cond.Wait()
 		}
 		if s.err != nil || len(s.items) == 0 {
@@ -141,4 +144,25 @@ func (s *spool) run() {
 			s.cond.Broadcast()
 		}
 	}
+}
+
+// spoolSizes are the burst start and the limit of the spool for a computer
+// with mem bytes of memory (0: unknown): at most an eighth of the memory,
+// so a small tape host (2 GiB) is not pushed into swapping, and at least
+// 32 MiB.
+func spoolSizes(mem int64) (start, max int64) {
+	max = spoolMax
+	if mem > 0 && mem/8 < max {
+		max = mem / 8
+	}
+	max = maxInt64(max, min(32<<20, spoolMax))
+	start = min(spoolStart, max/2)
+	return start, max
+}
+
+func maxInt64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
 }
