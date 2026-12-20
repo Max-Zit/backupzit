@@ -163,7 +163,8 @@ func (a *Agent) vmRestore(ctx context.Context, run api.Run) api.RunResult {
 	}
 	res, err := pve.Restore(ctx, r, sn, pve.RestoreOptions{
 		VMID: o.VMID, NewVMID: o.NewVMID, Name: o.Name, Storage: o.Storage, Overwrite: o.Overwrite, RemoveFirst: o.RemoveFirst, Start: o.Start, KeepHostKeys: o.KeepHostKeys,
-		Log: func(msg string, kv ...any) { a.log.Info(msg, append([]any{"run", run.ID}, kv...)...) },
+		Progress: func(done, total uint64) { a.progress(ctx, done, total, 0) }, // #191
+		Log:      func(msg string, kv ...any) { a.log.Info(msg, append([]any{"run", run.ID}, kv...)...) },
 	})
 	if err != nil {
 		return failed(err)
@@ -198,7 +199,8 @@ func (a *Agent) hypervRestore(ctx context.Context, run api.Run, r *repo.Reposito
 	o := run.VMRestore
 	res, err := hyperv.Restore(ctx, r, sn, hyperv.RestoreOptions{
 		VMID: o.VMID, AsNew: o.NewVMID != 0, Name: o.Name, Folder: o.Storage, Overwrite: o.Overwrite, Start: o.Start, Cluster: o.HVCluster,
-		Log: func(msg string, kv ...any) { a.log.Info(msg, append([]any{"run", run.ID}, kv...)...) },
+		Progress: func(done, total uint64) { a.progress(ctx, done, total, 0) }, // #191
+		Log:      func(msg string, kv ...any) { a.log.Info(msg, append([]any{"run", run.ID}, kv...)...) },
 	})
 	if err != nil {
 		return failed(err)
