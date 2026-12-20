@@ -122,6 +122,12 @@ func Connect(ctx context.Context, conn Conn) (*Client, error) {
 		if len(cs.PeerCertificates) == 0 {
 			return errors.New("no certificate")
 		}
+		// Imports through vCenter upload to the ESXi host itself (#192):
+		// its thumbprint comes from vCenter over this verified connection
+		// (the import lease), and only that certificate is accepted.
+		if cert := cs.PeerCertificates[0]; sc.KnownThumbprint(soap.ThumbprintSHA1(cert)) || sc.KnownThumbprint(soap.ThumbprintSHA256(cert)) {
+			return nil
+		}
 		fp := Fingerprint(cs.PeerCertificates[0].Raw)
 		c.Thumbprint = fp
 		if conn.Thumbprint != "" && fp != conn.Thumbprint {
