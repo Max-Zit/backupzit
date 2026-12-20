@@ -43,8 +43,11 @@ func Concurrency(be Backend) int {
 // that takes uploads one after another (SMB, SFTP, local and USB disks). Those
 // answer several reads at once well; with one read at a time, a disk image
 // restore from an SMB share used about 40 % of a 1 Gbit/s link while the
-// network and the target disk waited for each other (#65).
-const shareReadConcurrency = 3
+// network and the target disk waited for each other (#65). 6 since 0.79
+// (#191): from a fast share (local virtual network, ~250 MB/s) 6 and 8
+// reads were up to 10 % faster than 3, from a slow one (11 MB/s) all the
+// same, so slower storage loses nothing.
+const shareReadConcurrency = 6
 
 // shareUploadConcurrency is how many packs a backup uploads at once to
 // storage that takes other work one after another (SMB, SFTP, local and USB
@@ -60,10 +63,34 @@ func UploadConcurrency(be Backend) int {
 	return max(Concurrency(be), shareUploadConcurrency)
 }
 
+// objectStoreMinReads is the fewest reads at once on object stores (their
+// upload setting, #155, decides above it).
+const objectStoreMinReads = 3
+
 // ReadConcurrency tells how many blocks a restore may read at once: as many
-// as uploads on object stores, shareReadConcurrency elsewhere.
+// as uploads on object stores (at least objectStoreMinReads),
+// shareReadConcurrency elsewhere.
 func ReadConcurrency(be Backend) int {
+	if isObjectStore(be) {
+		return max(Concurrency(be), objectStoreMinReads)
+	}
 	return max(Concurrency(be), shareReadConcurrency)
+}
+
+// isObjectStore tells whether be (perhaps throttled) is an object store.
+func isObjectStore(be Backend) bool {
+	for {
+		t, ok := be.(*throttled)
+		if !ok {
+			break
+		}
+		be = t.Backend
+	}
+	switch be.(type) {
+	case *S3, *Azure, *Hardened:
+		return true
+	}
+	return false
 }
 
 func (s *S3) Concurrency() int       { return objectStoreUploads(s.uploads) }

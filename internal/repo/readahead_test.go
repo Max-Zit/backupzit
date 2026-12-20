@@ -85,11 +85,11 @@ func blocksOnShare(t *testing.T, failAt int32) (*repo.Repository, *shareLike, []
 }
 
 // From storage that takes one upload at a time, a restore still reads up to
-// three blocks at once and gets them in disk order (#65).
+// six blocks at once (#65; 6 since 0.79, #191) and gets them in disk order.
 func TestReadAheadFromShare(t *testing.T) {
 	r, sh, ids, data := blocksOnShare(t, 0)
-	if r.Concurrency() != 1 || r.ReadConcurrency() != 3 {
-		t.Fatalf("concurrency %d, read concurrency %d; want 1 and 3", r.Concurrency(), r.ReadConcurrency())
+	if r.Concurrency() != 1 || r.ReadConcurrency() != 6 {
+		t.Fatalf("concurrency %d, read concurrency %d; want 1 and 6", r.Concurrency(), r.ReadConcurrency())
 	}
 	ra := r.ReadAhead(context.Background(), ids, func(i int) bool { return !ids[i].IsNull() })
 	defer ra.Close()
@@ -102,8 +102,8 @@ func TestReadAheadFromShare(t *testing.T) {
 			t.Fatalf("block %d: %v (right data %v)", i, err, bytes.Equal(b, data[i]))
 		}
 	}
-	if m := sh.most.Load(); m < 2 || m > 3 {
-		t.Errorf("%d reads at once, want 2 or 3", m)
+	if m := sh.most.Load(); m < 2 || m > 6 {
+		t.Errorf("%d reads at once, want 2 to 6", m)
 	}
 }
 

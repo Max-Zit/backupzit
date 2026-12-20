@@ -102,8 +102,8 @@ func TestWriteReadsAhead(t *testing.T) {
 	if !bytes.Equal(out.b, disk.b) {
 		t.Fatal("restored disk differs")
 	}
-	if got := slow.maxSeen.Load(); got < 2 || got > 4 {
-		t.Errorf("%d reads at once, want 2–4", got)
+	if got := slow.maxSeen.Load(); got < 2 || got > 7 {
+		t.Errorf("%d reads at once, want 2–7", got)
 	}
 	// WriteChanges against the same image writes nothing; against no
 	// earlier image it writes every block.
