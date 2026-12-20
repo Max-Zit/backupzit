@@ -180,3 +180,53 @@ func TestSignInReturnsToPage(t *testing.T) {
 		t.Errorf("after two-factor sign-in: %q", loc)
 	}
 }
+
+// 0.78 F1: the automatic reload of a page with active runs (marked with a
+// cookie by app.js) does not count as activity, so the idle timeout still
+// ends the session; the page still carries the right session end.
+func TestAutoRefreshIsNotActivity(t *testing.T) {
+	e := setup(t)
+	admin := newClient(t, e)
+	if !admin.login("admin", "admin-pass-123") {
+		t.Fatal("login")
+	}
+	if _, err := e.pool.Exec(e.ctx, `UPDATE sessions SET last_seen_at = now() - interval '30 minutes'`); err != nil {
+		t.Fatal(err)
+	}
+	idle := func() float64 {
+		var s float64
+		if err := e.pool.QueryRow(e.ctx, `SELECT EXTRACT(EPOCH FROM now()-last_seen_at)::float8 FROM sessions`).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	u, _ := url.Parse(admin.url)
+	admin.c.Jar.SetCookies(u, []*http.Cookie{{Name: "bz_autorefresh", Value: "1", Path: "/"}})
+	left, _ := sessionLeft(t, admin, "/runs")
+	if left < 29*time.Minute || left > 30*time.Minute {
+		t.Errorf("session end on an automatically reloaded page: %v", left)
+	}
+	if s := idle(); s < 29*60 {
+		t.Errorf("the automatic reload extended the session: idle %vs", s)
+	}
+	// The console clears the mark: the next request is the user's again.
+	for _, c := range admin.c.Jar.Cookies(u) {
+		if c.Name == "bz_autorefresh" {
+			t.Fatal("the reload mark was not cleared")
+		}
+	}
+	if left, _ := sessionLeft(t, admin, "/runs"); left < 59*time.Minute {
+		t.Errorf("session end after a click: %v", left)
+	}
+	if s := idle(); s > 60 {
+		t.Errorf("a request of the user did not count: idle %vs", s)
+	}
+	// Once the idle time is over, an automatic reload ends at the sign-in.
+	if _, err := e.pool.Exec(e.ctx, `UPDATE sessions SET last_seen_at = now() - interval '61 minutes'`); err != nil {
+		t.Fatal(err)
+	}
+	admin.c.Jar.SetCookies(u, []*http.Cookie{{Name: "bz_autorefresh", Value: "1", Path: "/"}})
+	if code, loc, _ := admin.do("GET", "/runs", nil); code != http.StatusSeeOther || !strings.HasPrefix(loc, "/login") {
+		t.Errorf("reload after the idle timeout: %d %q", code, loc)
+	}
+}

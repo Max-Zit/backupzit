@@ -32,6 +32,44 @@ systemctl enable --now backupzit-agent</pre>
 <pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre>
 <p>在安装 <code>.pkg</code> 后运行，或将注册码粘贴到 BackupZit 菜单栏 App 中，该 App 会在安装后要求输入注册码（以后：在其菜单中选择 <b>Enroll this Mac…</b>）。使用 MDM 时，则改为在安装安装包之前将注册码写入 <code>/Library/Application Support/BackupZit/enroll-code</code>。之后必须由 Mac 的用户授予完全磁盘访问权限；参见 <a href="/docs/macos">macOS 代理</a>。</p>
 
+<h2 id="usermode">没有 root 权限的 Linux 代理</h2>
+<p>在无法使用 root 的地方，例如共享服务器上，Linux 代理也可以作为普通用户运行，作为 systemd 用户服务（代理 0.76 及更高版本）。这时它在<b>用户模式</b>下工作：“代理”页面和代理自己的页面显示 <i>Linux — 用户模式</i>。代理把工作文件保存在 <code>~/.local/state/backupzit</code>，把状态套接字放在 <code>$XDG_RUNTIME_DIR</code>（否则放在该文件夹中），因此同一用户可以使用 <code>backupzit-agent status</code>。已经以用户身份运行的代理，在其程序被替换为更新版本后会切换到用户模式；配置、注册、作业和历史记录都保留。</p>
+<p><b>可用的功能：</b>用户可读取的所有内容的文件作业、Microsoft 365 作业、备份副本（也可作为执行复制的代理）、文件和文件夹的恢复（恢复后归该用户所有；不设置所有者）、恢复测试、从磁盘映像和 VM 备份中取出文件到文件夹、数据检查以及在存储上查找备份。备份前后的命令照常以该用户身份运行，带有相同的 <code>BACKUPZIT_*</code> 变量；备份前的命令失败时仍会跳过备份。<b>不可用的功能：</b>需要 root 的磁盘映像、Linux 系统、虚拟机、数据库和 NAS 共享。控制台不会为这样的代理提供这些功能，通过多代理作业和 REST API 也会拒绝，代理自身也会拒绝。控制台不会更新该代理，也无法卸载它。恢复测试只针对代理在用户模式下能运行的作业，且从不进行启动测试：对于需要 root 的旧作业（切换到用户模式的代理），按计划会跳过，手动启动会被拒绝并说明原因。这样的代理也不能作为 VMware 备份代理。</p>
+<ol>
+  <li>从与控制台版本对应的 GitHub 发布中下载 <code>backupzit-agent_<i>版本</i>_amd64.deb</code>、<code>manifest.json</code> 和 <code>manifest.json.sig</code>。用发布密钥检查列表的签名（按<a href="/docs/install">安装</a>中的说明创建 <code>backupzit-release.pem</code>），然后将软件包的校验和与列表中的 <code>sha256</code> 比较：
+<pre>base64 -d manifest.json.sig &gt; manifest.json.sig.bin
+openssl pkeyutl -verify -pubin -inkey backupzit-release.pem -rawin -in manifest.json -sigfile manifest.json.sig.bin
+sha256sum backupzit-agent_*_amd64.deb
+grep -A5 '"backupzit-agent_.*_amd64.deb"' manifest.json</pre></li>
+  <li>不安装软件包，直接从中取出程序：
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+mkdir -p ~/bin &amp;&amp; cp ~/bza/usr/bin/backupzit-agent ~/bin/ &amp;&amp; rm -r ~/bza</pre>
+  没有 <code>dpkg-deb</code> 时：先 <code>ar x backupzit-agent_*_amd64.deb</code>，再 <code>tar -xf data.tar.* ./usr/bin/backupzit-agent</code>。</li>
+  <li>用“代理”页面上的代码注册它。<code>--code -</code> 从输入读取代码，因此代码不会出现在进程列表中：
+<pre>echo 'BZ1-...' | ~/bin/backupzit-agent enroll --config ~/.config/backupzit/agent.json --code -</pre></li>
+  <li>将其作为用户服务运行，写入 <code>~/.config/systemd/user/backupzit-agent.service</code>：
+<pre>[Unit]
+Description=BackupZit Agent (user mode)
+
+[Service]
+ExecStart=%h/bin/backupzit-agent service run --config %h/.config/backupzit/agent.json
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target</pre>
+<pre>systemctl --user daemon-reload
+systemctl --user enable --now backupzit-agent
+loginctl enable-linger "$USER"</pre>
+  <code>loginctl enable-linger</code> 让服务在您未登录时继续运行；在某些服务器上只有管理员才能执行它。有些主机（例如许多 seedbox 服务商）已为每个用户启用了 lingering；可用 <code>loginctl show-user $USER -p Linger</code> 检查——显示 <code>Linger=yes</code> 则无需任何操作。日志为 <code>~/.config/backupzit/agent.log</code>（也可用 <code>journalctl --user -u backupzit-agent</code> 查看）。</li>
+</ol>
+<p id="usermode-update"><b>更新：</b>当控制台有更新的版本时，“代理”页面会在该代理旁显示 <i>手动更新到 x.y.z</i>。按第 1 步下载并检查新软件包，并且只在没有作业运行时替换程序：重启服务会中止正在运行的备份或恢复，也会中止正在运行的备份前后命令。</p>
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+systemctl --user stop backupzit-agent
+cp ~/bza/usr/bin/backupzit-agent ~/bin/backupzit-agent &amp;&amp; rm -r ~/bza
+systemctl --user start backupzit-agent</pre>
+<p>要移除代理：执行 <code>systemctl --user disable --now backupzit-agent</code>，删除 <code>~/bin/backupzit-agent</code>、<code>~/.config/backupzit</code> 和 <code>~/.local/state/backupzit</code>，并在控制台中移除该代理（其备份可以保留）。</p>
+
 <h2>从控制台安装代理</h2>
 <p>无需把安装程序复制到每台机器，可以让控制台安装代理：在 <a href="/agents">Agent</a> 页面打开<b>从此处安装到机器</b>，选择 Linux 或 Windows，输入机器地址和管理员帐户。</p>
 <ul>
@@ -54,6 +92,7 @@ systemctl enable --now backupzit-agent</pre>
   <li><b>缺少完全磁盘访问权限</b> — 此 Mac 的代理没有完全磁盘访问权限：在 Mac 用户重新授予之前，其备份会跳过 macOS 保护的文件夹；权限丢失时管理员会收到电子邮件（参见 <a href="/docs/macos#permissions">macOS 代理</a>）。</li>
 </ul>
 <p><b>IP 地址</b>列显示代理最近一次报告的机器自身地址。<i>来源地址</i>是其连接到达的地址：在局域网中是同一地址，对于 NAT 后面的机器（例如家里的笔记本电脑）是路由器的公网地址。控制台不会为此查询任何外部服务。</p>
+<p id="resources">0.76 及更新版本的代理每 5 分钟报告一次<b>磁盘和内存</b>：每个磁盘的盘符（Windows）或挂载点（Linux、macOS）、大小和可用空间，最多 32 个磁盘。网络共享、内存文件系统（tmpfs）、容器层和 snap 映像不包括在内。代理表格在代理所在行显示内存和前三个磁盘（可用空间不足百分之十的磁盘以粗体显示），代理页面在<b>磁盘和内存</b>下列出全部磁盘，还原表单在每个代理旁显示可用空间。macOS 代理只报告内存大小。0.76 之前的代理在更新之前不显示任何内容。在还原写入任何内容之前，代理会自行检查可用空间（参见<a href="/docs/restore#space">还原</a>）。在 Proxmox VE 主机上，代理（0.77 及更高版本，以 root 身份安装）还会按 <code>pvesm status</code> 的列表报告主机的活动存储，包括类型、大小和可用空间：LVM-thin、ZFS 和 Ceph 存储没有自己的挂载点，因此不在磁盘之中。代理表格在磁盘下方显示前三个，代理页面在 <b>Proxmox 存储</b> 下列出全部，Proxmox 恢复表单在每个存储旁显示可用空间。容器的 ZFS 数据集（<code>subvol-…</code>）、<code>/var/lib/lxc</code> 下的容器文件系统以及集群文件系统 <code>/etc/pve</code> 不会作为磁盘列出。</p>
 
 <h2 id="names">名称和标签</h2>
 <p>不同客户或站点的服务器经常使用相同的主机名。在<a href="/agents">代理</a>页面点击某个代理,可为其设置<b>控制台中显示的名称</b>和<b>标签</b>——自由填写的标记,如客户或站点,用逗号分隔。名称会用于作业表单、恢复、活动、报告和邮件;计算机报告的主机名仍显示在旁边,当其他代理报告相同主机名时,代理页面会给出提示。点击某个标签可只显示带有该标签的代理。</p>
@@ -120,7 +159,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS：<code>/Library/Application Support/BackupZit/agent.json</code>（仅 root）。</li>
 </ul>
 <p>该文件包含代理的机密。任何能读取它的人都可以冒充该代理，因此请保持这些权限。</p>
-<p id="config-not-in-backups">0.71 及更新版本的代理不会将这些文件（<code>agent.json</code>、放在其旁边的已搁置注册以及待处理的注册）放入文件备份。系统、磁盘映像和虚拟机备份会保留它们，因此整机恢复后会作为同一个已注册的代理回来。控制台绝不会以单个文件的形式交出它们：文件浏览器以及磁盘映像和虚拟机备份的文件浏览器都会拒绝下载或还原它们（包括旧备份中的，以及通过链接）；文件夹的 ZIP 存档会排除它们，文件夹恢复会将其排除并列为已跳过。只把恢复角色授予您愿意托付机器本身的人。</p>
+<p id="config-not-in-backups">0.71 及更新版本的代理不会将这些文件（<code>agent.json</code>、放在其旁边的已搁置注册以及待处理的注册）放入文件备份。系统、磁盘映像和虚拟机备份会保留它们，因此整机恢复后会作为同一个已注册的代理回来。控制台绝不会以单个文件的形式交出它们：文件浏览器以及磁盘映像和虚拟机备份的文件浏览器都会拒绝下载或还原它们（包括旧备份中的，以及通过链接）；文件夹的 ZIP 存档会排除它们，文件夹恢复会将其排除并列为已跳过。只把恢复角色授予您愿意托付机器本身的人。用户模式代理的配置（<code>~/.config/backupzit</code>，控制台 0.78 及更新版本）同样如此。</p>
 
 <h2>代理日志</h2>
 <ul>

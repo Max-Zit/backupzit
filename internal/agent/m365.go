@@ -28,7 +28,7 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 		return failed(err)
 	}
 	defer lock.Unlock()
-	parent, err := lastJobSnapshot(ctx, r, run.JobID)
+	parent, err := lastJobSnapshot(ctx, r, run)
 	if err != nil {
 		return failed(err)
 	}
@@ -42,6 +42,7 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 		Sites:        src.Sites,
 		ExcludeUsers: src.ExcludeUsers,
 		ExcludeSites: src.ExcludeSites,
+		Ignore:       src.Ignore,
 		Parent:       parent,
 		Hostname:     "m365-" + src.Tenant,
 		Version:      a.version,
@@ -68,6 +69,13 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 	if n, wait := c.Throttled(); n > 0 {
 		out.Message += fmt.Sprintf(". Microsoft 365 asked %d times to slow down (waited %s)", n, wait.Round(time.Second))
 	}
+	if res.Ignored > 0 {
+		// Said once, not per item: nothing is left out silently (#182).
+		out.Message += fmt.Sprintf(". %s skipped as ignored (see the job's ignored items)", count(res.Ignored, "item", "items"))
+	}
+	if len(res.ItemErrors) > 0 || res.Ignored > 0 {
+		out.Details, _ = json.Marshal(api.M365Details{ItemErrors: res.ItemErrors, Ignored: res.Ignored})
+	}
 	if len(sn.Stats.Errors) > 0 {
 		out.Status = api.StatusWarning
 		out.Message = fmt.Sprintf("%d messages, files or folders could not be read. %s", len(sn.Stats.Errors), out.Message)
@@ -76,9 +84,10 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 	return a.withRetention(ctx, r, run, out)
 }
 
-// lastJobSnapshot is the newest snapshot of a job, or nil.
-func lastJobSnapshot(ctx context.Context, r *repo.Repository, jobID int64) (*repo.Snapshot, error) {
-	if jobID == 0 {
+// lastJobSnapshot is the newest snapshot of the run's job, or nil; never
+// one the console recorded as imported (G3).
+func lastJobSnapshot(ctx context.Context, r *repo.Repository, run api.Run) (*repo.Snapshot, error) {
+	if run.JobID == 0 {
 		return nil, nil
 	}
 	sns, err := r.ListSnapshots(ctx)
@@ -86,8 +95,9 @@ func lastJobSnapshot(ctx context.Context, r *repo.Repository, jobID int64) (*rep
 		return nil, err
 	}
 	var last *repo.Snapshot
+	foreign := foreignFilter(run)
 	for _, sn := range sns {
-		if hasTag(sn, jobTag(jobID)) && (last == nil || sn.Time.After(last.Time)) {
+		if hasTag(sn, jobTag(run.JobID)) && !foreign(sn) && (last == nil || sn.Time.After(last.Time)) {
 			last = sn
 		}
 	}

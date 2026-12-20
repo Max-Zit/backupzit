@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -172,5 +173,37 @@ func TestStorageSpace(t *testing.T) {
 	}
 	if _, _, err := storageSpace(context.Background(), "other"); err == nil {
 		t.Fatal("a storage not in the output")
+	}
+}
+
+// #163: all storages of the node as a user's Proxmox VE host listed them,
+// with an inactive and a disabled one.
+func TestStorages(t *testing.T) {
+	oldCmd := command
+	defer func() { command = oldCmd }()
+	var called string
+	command = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		called = name + " " + strings.Join(args, " ")
+		return []byte("Name Type Status Total(KiB) Used(KiB) Available(KiB) %\n" +
+			"local dir active 71017632 8979920 58384492 12.64%\n" +
+			"local-lvm lvmthin active 148086784 0 148086784 0.00%\n" +
+			"vol_sata_ssd lvmthin active 947331072 0 947331072 0.00%\n" +
+			"nas nfs inactive 0 0 0 0.00%\n" +
+			"old dir disabled 0 0 0 N/A\n" +
+			"broken dir active x 1 2 3\n"), nil
+	}
+	sts, err := Storages(context.Background())
+	if err != nil || called != "pvesm status" {
+		t.Fatalf("%v, called %q", err, called)
+	}
+	want := []StorageStatus{
+		{"local", "dir", "active", 71017632 * 1024, 58384492 * 1024},
+		{"local-lvm", "lvmthin", "active", 148086784 * 1024, 148086784 * 1024},
+		{"vol_sata_ssd", "lvmthin", "active", 947331072 * 1024, 947331072 * 1024},
+		{"nas", "nfs", "inactive", 0, 0},
+		{"old", "dir", "disabled", 0, 0},
+	}
+	if !slices.Equal(sts, want) {
+		t.Errorf("Storages = %+v", sts)
 	}
 }

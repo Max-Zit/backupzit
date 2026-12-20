@@ -77,7 +77,11 @@ func TestFileBrowseRefusesAgentConfig(t *testing.T) {
 	link := repo.Node{Name: "cfg-link", Type: repo.NodeSymlink, Mode: 0o777 | uint32(os.ModeSymlink), LinkTarget: "/etc/backupzit/agent.json"}
 	etc := dir("etc", file("hosts", "127.0.0.1 localhost"), link, dir("backupzit",
 		file("agent.json", `{"secret":"s3cr3t"}`), file("pending-enrollment.json", `{"Token":"t0k"}`), file("server.env", "BACKUPZIT_PUBLIC_URL=x")))
-	root, err := r.SaveTree(ctx, &repo.Tree{Nodes: []repo.Node{etc}})
+	// The agent in user mode keeps it in ~/.config/backupzit (0.78 S1).
+	home := dir("home", dir("u", dir(".config",
+		dir("backupzit", file("agent.json", `{"secret":"us3rs3cr3t"}`), file("agent.log", "log")),
+		dir("other", file("agent.json", `{"other":"fine"}`)))))
+	root, err := r.SaveTree(ctx, &repo.Tree{Nodes: []repo.Node{etc, home}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +134,36 @@ func TestFileBrowseRefusesAgentConfig(t *testing.T) {
 		t.Errorf("zip of etc: %s", got)
 	}
 
-	_, loc, _ := admin.do("POST", fmt.Sprintf("/runs/%d/files-pick-restore", runID), url.Values{"path": {"etc/backupzit"},
+	for _, sel := range [][]string{{"home/u/.config/backupzit/agent.json"}, {"home/u/.config/other/agent.json", "home/u/.config/backupzit/agent.json"}} {
+		resp, body := download(sel...)
+		if bytes.Contains(body, []byte("us3rs3cr3t")) || resp.StatusCode != http.StatusSeeOther ||
+			!strings.Contains(unflash(resp.Header.Get("Location")), "configuration of a BackupZit agent") {
+			t.Errorf("download %q: %d %s", sel, resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+	if resp, body := download("home/u/.config/other/agent.json"); resp.StatusCode != http.StatusOK || !bytes.Contains(body, []byte(`"other":"fine"`)) {
+		t.Errorf("download of .config/other/agent.json: %d %s", resp.StatusCode, body)
+	}
+	_, body = download("home")
+	zr, err = zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	if err != nil {
+		t.Fatalf("zip of home: %v", err)
+	}
+	names = names[:0]
+	for _, f := range zr.File {
+		names = append(names, f.Name)
+	}
+	if got := strings.Join(names, ","); !strings.Contains(got, "home/u/.config/other/agent.json") || !strings.Contains(got, "home/u/.config/backupzit/agent.log") ||
+		strings.Contains(got, "home/u/.config/backupzit/agent.json") || bytes.Contains(body, []byte("us3rs3cr3t")) {
+		t.Errorf("zip of home: %s", got)
+	}
+	_, loc, _ := admin.do("POST", fmt.Sprintf("/runs/%d/files-pick-restore", runID), url.Values{"path": {"home/u/.config/backupzit"},
+		"sel": {"home/u/.config/backupzit/agent.json"}, "agent_id": {fmt.Sprint(a.ID)}, "mode": {"folder"}, "target": {"/tmp/r"}})
+	if !strings.Contains(unflash(loc), "configuration of a BackupZit agent") {
+		t.Errorf("pick restore of user-mode agent.json: %s", loc)
+	}
+
+	_, loc, _ = admin.do("POST", fmt.Sprintf("/runs/%d/files-pick-restore", runID), url.Values{"path": {"etc/backupzit"},
 		"sel": {"etc/backupzit/agent.json"}, "agent_id": {fmt.Sprint(a.ID)}, "mode": {"folder"}, "target": {"/tmp/r"}})
 	if !strings.Contains(unflash(loc), "configuration of a BackupZit agent") {
 		t.Errorf("pick restore of agent.json: %s", loc)

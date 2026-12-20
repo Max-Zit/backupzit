@@ -12,11 +12,12 @@
     </label>{{else}}<input type="hidden" name="disk" value="{{.Data.Disk}}">{{end}}
     <label>{{T "Partition or volume)"}}
       <select name="vol" data-autosubmit>
-        {{range .Data.Volumes}}<option value="{{.ID}}" {{if eq .ID $.Data.Volume.ID}}selected{{end}} {{if not .Browsable}}disabled{{end}}>{{.Name}} — {{bytes64 .Size}}{{if .FS}}, {{.FS}}{{end}}{{if .Label}} “{{.Label}}”{{end}}</option>{{end}}
+        {{range .Data.Volumes}}<option value="{{.ID}}" {{if eq .ID $.Data.Volume.ID}}selected{{end}} {{if not .Browsable}}disabled{{end}}>{{.Name}} — {{bytes64 .Size}}{{if eq .FS "bitlocker"}}, {{T "BitLocker-encrypted"}}{{else if .FS}}, {{.FS}}{{end}}{{if .Label}} “{{.Label}}”{{end}}</option>{{end}}
       </select>
     </label>
     <div><button class="secondary">{{T "Open"}}</button></div>
   </form>
+  {{if and .Data.BitLocker (not .Error)}}<p class="muted small">{{T "BitLocker-encrypted: files cannot be browsed — restore the whole VM or disk, or back up the files with an agent inside the machine"}}</p>{{end}}
 </div>
 {{end}}
 
@@ -50,7 +51,7 @@
   <div class="stack">
     <div class="row">
       <label>{{T "Agent"}}
-        <select name="agent_id">{{range .Data.Agents}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
+        <select name="agent_id">{{range .Data.Agents}}<option value="{{.ID}}">{{.Label}}{{with .FreeSpace}} — {{T "free: %s" .}}{{end}}</option>{{end}}</select>
       </label>
       <label>{{T "Folder"}} <small>{{T "the path inside the volume is recreated below it"}}</small><input name="target" autocomplete="off" placeholder="{{T "/srv/restore or D:\\Restore"}}"></label>
     </div>

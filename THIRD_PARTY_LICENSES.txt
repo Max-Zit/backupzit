@@ -7563,7 +7563,7 @@ Apache License
    limitations under the License.
 
 ==============================================================================
-github.com/willscott/go-nfs v0.0.4 — Apache License 2.0
+github.com/willscott/go-nfs v0.1.0 — Apache License 2.0
 ==============================================================================
 
 Apache License
@@ -7769,7 +7769,7 @@ Apache License
    limitations under the License.
 
 ==============================================================================
-github.com/willscott/go-nfs-client v0.0.0-20240104095149-b44639837b00 — BSD License
+github.com/willscott/go-nfs-client v0.0.0-20261119163802-435f28074572 — BSD License
 ==============================================================================
 
 Go-nfs-client version 0.1

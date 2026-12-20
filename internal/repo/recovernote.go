@@ -344,10 +344,10 @@ func (n *RecoverNoter) Finish(ctx context.Context, saved bool) int {
 // recoverHold is what prune keeps for the notes of interrupted backups:
 // the folders they name and everything below them that is stored (also in
 // packs no index names yet: prune verifies and indexes those it keeps).
-// used are the blobs the snapshots use (not walked again). It returns the
-// held blobs, the expired notes (to remove), how many notes are live and
-// when the first of them expires.
-func (r *Repository) recoverHold(ctx context.Context, used map[BlobHandle]bool, now time.Time) (held map[BlobHandle]bool, expired []string, live int, until time.Time, err error) {
+// used are the blobs the snapshots use (not walked again); say logs the
+// packs it skips. It returns the held blobs, the expired notes (to
+// remove), how many notes are live and when the first of them expires.
+func (r *Repository) recoverHold(ctx context.Context, used map[BlobHandle]bool, now time.Time, say func(string, ...any)) (held map[BlobHandle]bool, expired []string, live int, until time.Time, err error) {
 	notes, _, err := r.RecoverNotes(ctx)
 	if err != nil {
 		return nil, nil, 0, time.Time{}, fmt.Errorf("read the recover notes: %w", err)
@@ -400,6 +400,20 @@ func (r *Repository) recoverHold(ctx context.Context, used map[BlobHandle]bool, 
 		if err != nil {
 			if errors.Is(err, errPackHeader) || errors.Is(err, backend.ErrNotFound) {
 				continue // damaged, or removed since the listing
+			}
+			if ctx.Err() == nil {
+				// A pack too short to hold a header is damaged, not a
+				// storage problem: reading it again does not help, and
+				// stopping prune for it would stop it for good (as the
+				// index rebuild treats it).
+				size, serr := r.be.Size(ctx, packName(p))
+				switch {
+				case errors.Is(serr, backend.ErrNotFound):
+					continue
+				case serr == nil && size < packTrailerLen:
+					say("pack %s: only %d bytes, too short to hold a header: skipped", p.Short(), size)
+					continue
+				}
 			}
 			return fail(err)
 		}

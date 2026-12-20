@@ -252,9 +252,14 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request, user
 	}
 	ctx := context.WithoutCancel(r.Context())
 	consoleConfigOK, mounts := mayGetConsoleConfig(r), snapshotMounts(sn)
+	// The system PostgreSQL only in a backup of the console's host (F1, M2).
+	set := consoleOnlySecrets
+	if !consoleConfigOK {
+		set = snapshotConsoleSecrets(ctx, repoR, sn, s.runOnConsoleHost(ctx, run, sn.Hostname) || consoleConfigInSnapshot(ctx, repoR, sn.Tree, mounts, consoleOnlySecrets))
+	}
 	// secret tells whether a path is one of the console's secrets the user
 	// may not get, also inside a container volume by its mount point.
-	secret := func(c []string) bool { return !consoleConfigOK && mounts.isSecret(c) }
+	secret := func(c []string) bool { return !consoleConfigOK && mounts.isSecret(set, c) }
 	s.audit(r, "restore.download", "%d paths from backup #%d: %s", len(sel), run.ID, auditPaths(sel))
 	writeFile := func(dst io.Writer, n *repo.Node) error {
 		for _, id := range n.Content {

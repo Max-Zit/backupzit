@@ -179,13 +179,16 @@ func (s *Server) executeUserApproval(ctx context.Context, a Approval) (ok bool, 
 		_, err := s.store.createUserHashed(ctx, p.User, p.Hash)
 		return true, err
 	case "user.role":
-		var u User
+		var u userRoleRequest
 		if err := json.Unmarshal(a.Payload, &u); err != nil {
 			return true, err
 		}
 		cur, err := s.store.GetUser(ctx, a.ObjectID)
 		if err != nil {
 			return true, err
+		}
+		if u.changedMeanwhile(cur) {
+			return true, errUserChangedMeanwhile
 		}
 		cur.DisplayName, cur.Email, cur.Role, cur.Disabled = u.DisplayName, u.Email, u.Role, u.Disabled
 		return true, s.store.UpdateUser(ctx, cur)
@@ -247,4 +250,28 @@ func raisesRights(old, u User) bool {
 		}
 	}
 	return false
+}
+
+// userRoleRequest is the payload of a user.role request: the user's new
+// name, e-mail, role and state, and the role and state when it was
+// requested (0.78 F1; nil in requests from before 0.78).
+type userRoleRequest struct {
+	User
+	BeforeRole     *string `json:",omitempty"`
+	BeforeDisabled *bool   `json:",omitempty"`
+}
+
+// errUserChangedMeanwhile: an approved change of a user would overwrite a
+// newer change, e.g. re-enable a user who was disabled after the request.
+var errUserChangedMeanwhile = errors.New("the user was changed after the request; request the change again")
+
+// changedMeanwhile tells whether the role or state of the user is no
+// longer the one the request started from. A request from before 0.78
+// does not know it: it is refused for a disabled user, whom it could
+// re-enable.
+func (u userRoleRequest) changedMeanwhile(cur User) bool {
+	if u.BeforeRole == nil || u.BeforeDisabled == nil {
+		return cur.Disabled
+	}
+	return cur.Role != *u.BeforeRole || cur.Disabled != *u.BeforeDisabled
 }

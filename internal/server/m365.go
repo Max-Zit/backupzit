@@ -157,6 +157,11 @@ func (s *Server) addM365(ctx context.Context, run *Run, ar *api.Run) error {
 	o := j.Options
 	ar.M365 = &api.M365Source{Tenant: o.M365Tenant, Client: o.M365Client, Secret: secret, Mail: !o.M365NoMail, OneDrive: !o.M365NoOneDrive,
 		Calendar: o.M365Calendar, SharePoint: o.M365SharePoint, Sites: o.M365Sites, ExcludeUsers: o.M365ExcludeUsers, ExcludeSites: o.M365ExcludeSites}
+	// Single items the job skips (#182): agents before 0.77 ignore the list
+	// and keep warning about them.
+	if ar.M365.Ignore, err = s.store.m365IgnoreKeys(ctx, j.ID); err != nil {
+		return err
+	}
 	return nil
 }
 

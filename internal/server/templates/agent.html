@@ -1,7 +1,13 @@
 {{define "content"}}
 {{$a := .Data.Agent}}
 <h1>{{$a.Name}}</h1>
-<p class="muted">{{T "Host name reported by the computer:"}} <b class="mono">{{$a.Hostname}}</b> · {{$a.OS}}/{{$a.Arch}} · {{T "agent"}} <span class="mono">{{$a.Version}}</span> · <a href="/agents">{{T "all agents"}}</a></p>
+<p class="muted">{{T "Host name reported by the computer:"}} <b class="mono">{{$a.Hostname}}</b> · {{$a.OS}}/{{$a.Arch}}{{if $a.UserMode}} · <b>{{T "Linux — user mode"}}</b>{{end}} · {{T "agent"}} <span class="mono">{{$a.Version}}</span> · <a href="/agents">{{T "all agents"}}</a></p>
+
+{{if $a.UserMode}}
+<div class="callout tip" id="usermode">
+  <p>{{T "This agent runs without root (user mode). It runs files, Microsoft 365 and copy jobs and restores files as its user; disk images, Linux systems, virtual machines, databases and NAS shares need the agent installed as root. The console does not update it: update it by hand."}} <a href="/docs/agents#usermode">{{T "help"}}</a></p>
+</div>
+{{end}}
 
 {{if eq $a.FullDiskAccess "denied"}}
 <div class="callout warn">
@@ -14,6 +20,24 @@
   <p>{{T "Other agents report the same host name:"}} {{range $i, $o := .}}{{if $i}}, {{end}}<a href="/agents/{{$o.ID}}">{{$o.Label}}</a>{{end}}. {{T "Give each one a name of its own, so the right computer is chosen for jobs and restores."}}</p>
 </div>
 {{end}}
+
+<div class="panel" id="resources">
+  <h2>{{T "Disks and memory"}}</h2>
+  {{with $a.Resources}}
+  {{if .MemTotal}}<p>{{T "Memory"}}: <b>{{bytes .MemTotal}}</b>{{if .MemAvailable}} · {{T "%s available" (bytes .MemAvailable)}}{{end}}</p>{{end}}
+  {{if .Disks}}<div class="table-wrap"><table>
+    <tr><th>{{T "Disk"}}</th><th>{{T "Size"}}</th><th>{{T "Free"}}</th><th>{{T "Used"}}</th></tr>
+    {{range .Disks}}<tr><td data-label="{{T "Disk"}}" class="mono">{{.Mount}}</td><td data-label="{{T "Size"}}">{{bytes .Total}}</td><td data-label="{{T "Free"}}">{{bytes .Free}}{{if .Low}} <span class="badge warning" title="{{T "less than 10 percent free"}}"><i></i>{{T "low"}}</span>{{end}}</td><td data-label="{{T "Used"}}">{{.UsedPercent}} %</td></tr>{{end}}
+  </table></div>{{end}}
+  {{if .Storages}}<h3 class="mt" id="pve-storages">{{T "Proxmox storages"}}</h3>
+  <div class="table-wrap"><table>
+    <tr><th>{{T "Storage"}}</th><th>{{T "Type"}}</th><th>{{T "Size"}}</th><th>{{T "Free"}}</th><th>{{T "Used"}}</th></tr>
+    {{range .Storages}}<tr><td data-label="{{T "Storage"}}" class="mono">{{.Name}}</td><td data-label="{{T "Type"}}">{{.Type}}</td><td data-label="{{T "Size"}}">{{bytes .Total}}</td><td data-label="{{T "Free"}}">{{bytes .Free}}{{if .Low}} <span class="badge warning" title="{{T "less than 10 percent free"}}"><i></i>{{T "low"}}</span>{{end}}</td><td data-label="{{T "Used"}}">{{.UsedPercent}} %</td></tr>{{end}}
+  </table></div>
+  <p class="muted small">{{T "The active storages of this Proxmox VE host as pvesm status reports them; storages without a mount point of their own (LVM-thin, ZFS, Ceph) are not among the disks."}}</p>{{end}}
+  <p class="muted small mt">{{T "Reported by the agent %s; it sends them every 5 minutes. Network shares, memory and container file systems are not listed." (ago $a.ResourcesAt)}}</p>
+  {{else}}<p class="muted">{{T "Not reported yet: agents 0.76 and newer report their disks and memory every 5 minutes."}}</p>{{end}}
+</div>
 
 <div class="panel">
   <h2>{{T "Name and tags"}}</h2>

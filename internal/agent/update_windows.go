@@ -38,3 +38,6 @@ func privateDir(dir string) error { return protectDir(dir) }
 
 // rootOwnedDir: the folders it checks are Linux paths (/var/lib/...).
 func rootOwnedDir(string) bool { return false }
+
+// ownPrivateDir: user mode is for Linux only.
+func ownPrivateDir(string) bool { return false }

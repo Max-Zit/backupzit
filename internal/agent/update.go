@@ -22,8 +22,14 @@ import (
 // object lock dates, leftovers, job commands), which only the service
 // account can change. Windows and macOS keep them next to the configuration
 // (macOS has no /var/lib; "/Library/Application Support/BackupZit" is
-// root's own, see protectDir), Linux in /var/lib/backupzit-agent.
+// root's own, see protectDir), Linux in /var/lib/backupzit-agent, or in
+// user mode in the user's own folder (userStateDir, #161).
 func stateDir() string {
+	if userMode {
+		if d := userStateDir(); d != "" {
+			return d
+		}
+	}
 	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
 		return filepath.Dir(DefaultConfigPath())
 	}

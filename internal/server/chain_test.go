@@ -121,6 +121,34 @@ func TestJobChainsAndWindow(t *testing.T) {
 	if r, _ := e.store.GetRun(ctx, rid); r.Status != "cancelled" || !strings.Contains(r.Message, "backup window") {
 		t.Errorf("missed window: %s %q", r.Status, r.Message)
 	}
+	// 0.78 F1: so does the repeat of a cut-off backup; it is not cancelled
+	// (no notice of a missed window) but starts once the window is open (X3).
+	misses := func() int {
+		var m map[string]struct {
+			Count int `json:"count"`
+		}
+		_ = e.store.GetSetting(ctx, "schedule_misses", &m)
+		return m[fmt.Sprint(night)].Count
+	}
+	missesBefore := misses()
+	rid, _ = e.store.QueueBackup(ctx, night, "catch-up")
+	runAgent(t, ag)
+	if r, _ := e.store.GetRun(ctx, rid); r.Status != "queued" {
+		t.Fatalf("repeated backup outside the window started: %s", r.Status)
+	}
+	sched.Tick(ctx, time.Now().Add(2*time.Minute))
+	if r, _ := e.store.GetRun(ctx, rid); r.Status != "queued" {
+		t.Fatalf("the window cancelled a repeated backup: %s %q", r.Status, r.Message)
+	}
+	if n := misses(); n != missesBefore || n == 0 {
+		t.Errorf("missed windows noted for the job: %d -> %d (want the scheduled run's only)", missesBefore, n)
+	}
+	admin.do("POST", fmt.Sprintf("/jobs/%d/edit", night), url.Values{"name": {"night"}, "paths": {good}, "keep_last": {"5"}, "sched_kind": {"manual"},
+		"window": {"on"}, "window_from": {fmt.Sprint(h)}, "window_to": {fmt.Sprint((h + 1) % 24)}})
+	runAgent(t, ag)
+	if r, _ := e.store.GetRun(ctx, rid); r.Status != "success" {
+		t.Fatalf("repeated backup inside the window: %s %q", r.Status, r.Message)
+	}
 	rid, _ = e.store.QueueBackup(ctx, night, "manual")
 	runAgent(t, ag)
 	if r, _ := e.store.GetRun(ctx, rid); r.Status != "success" {

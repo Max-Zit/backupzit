@@ -608,7 +608,7 @@ func (j *restoreJob) mount() error {
 }
 
 func (j *restoreJob) files() error {
-	st, err := restorer.Run(j.ctx, j.r, j.sn, restorer.Options{Target: j.mnt, Progress: j.opts.Progress})
+	st, err := restorer.Run(j.ctx, j.r, j.sn, restorer.Options{Target: j.mnt, Progress: j.opts.Progress, CheckSpace: true})
 	if st != nil {
 		j.res.Files, j.res.Bytes = st.Files, st.Bytes
 		if len(st.Errors) > 20 {

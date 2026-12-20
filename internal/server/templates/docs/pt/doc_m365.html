@@ -44,6 +44,10 @@
 </ul>
 <p>A restauração direta em uma caixa de correio ou OneDrive está planejada; ela só gravará em uma pasta nova e nunca vai sobrescrever nem excluir.</p>
 
+<h2 id="ignore">Itens que falham em toda execução</h2>
+<p>De vez em quando uma mensagem ou um arquivo isolado não pode ser lido em nenhuma execução — uma mensagem danificada, um arquivo que a Microsoft não entrega. A execução termina então sempre com um aviso que o cita. Depois de verificar o item, clique em <b>Ignorar nas próximas execuções</b> ao lado da linha dele nos erros da execução (usuários que podem alterar tarefas). As próximas execuções da tarefa pulam o item: não o baixam nem avisam sobre ele, e a mensagem da execução informa uma vez quantos itens foram pulados por estarem ignorados, para que nada fique de fora sem aviso. Com a aprovação de quatro olhos ligada, um segundo usuário aprova antes. Se um backup anterior da tarefa contém o item, essa versão permanece nos backups seguintes. O mesmo vale enquanto o item falha e ainda não é ignorado: cada execução que não consegue lê-lo mantém a versão do backup anterior (agente 0.78.0 ou mais recente).</p>
+<p>A página de edição da tarefa lista os itens ignorados com quem os adicionou e quando; ao <b>Remover</b> um, as próximas execuções voltam a copiá-lo (ou voltam a avisar se ele continuar falhando). Uma entrada permanece quando o item é excluído no Microsoft 365 — não faz mal. Uma tarefa ignora no máximo 1000 itens. Só é possível ignorar mensagens, arquivos, eventos e contatos isolados, não pastas ou contas inteiras — exclua essas nas configurações da tarefa. É preciso o agente 0.77.0 ou mais recente; agentes mais antigos continuam avisando.</p>
+
 <h2 id="troubleshooting">Solução de problemas</h2>
 <ul>
   <li><b>AADSTS7000215 / invalid client secret</b>: não foi copiado o <i>Value</i> do segredo (e sim o ID), ou ele expirou — crie um novo e informe-o na tarefa.</li>

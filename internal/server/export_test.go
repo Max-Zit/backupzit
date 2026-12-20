@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -224,4 +225,41 @@ func (s *Store) LastGoodForTest(ctx context.Context, jobID int64) (sched, covera
 	metric = good[jobID]
 	hist, err := s.recentStats(ctx, jobID, 0, "backup", "")
 	return sched, coverage, metric, len(hist), err
+}
+
+// UseConsoleHost sets the host name and addresses of the console's computer
+// (runOnConsoleHost) for a test.
+func UseConsoleHost(host string, ips ...string) func() {
+	saved := consoleHostIdentity
+	consoleHostIdentity = func() (string, []string) { return host, ips }
+	return func() { consoleHostIdentity = saved }
+}
+
+// RunOnConsoleHost is runOnConsoleHost for tests.
+func (s *Server) RunOnConsoleHost(ctx context.Context, run Run, snapHost string) bool {
+	return s.runOnConsoleHost(ctx, run, snapHost)
+}
+
+// UseTelegramAPI points Telegram channels at u (#178); it returns a
+// function that restores the Bot API address.
+func UseTelegramAPI(u string) func() {
+	old := telegramAPI
+	telegramAPI = u
+	return func() { telegramAPI = old }
+}
+
+// FailRunReportPDF makes the PDF of a run's report fail (#107 follow-up);
+// it returns a function that restores it.
+func FailRunReportPDF() func() {
+	old := runReportPDF
+	runReportPDF = func(*Report, *language, string) ([]byte, error) { return nil, errors.New("PDF broken for the test") }
+	return func() { runReportPDF = old }
+}
+
+// SetMaxForeignSnapshots changes how many imported backups a run names
+// (X7) and returns the function that restores it.
+func SetMaxForeignSnapshots(n int) func() {
+	old := maxForeignSnapshots
+	maxForeignSnapshots = n
+	return func() { maxForeignSnapshots = old }
 }

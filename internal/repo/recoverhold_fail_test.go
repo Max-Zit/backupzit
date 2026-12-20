@@ -130,3 +130,24 @@ func TestPruneFailsClosedOnRecoverNoteReadErrors(t *testing.T) {
 		})
 	}
 }
+
+// 0.76 F4: a pack too short to hold a header (a cut-short upload) is
+// damaged, not a storage problem: prune skips it while notes are live,
+// says so, and goes on, instead of failing every night until the note
+// expires. A storage error stays fail closed (above).
+func TestPruneSkipsShortPackWhileNotesLive(t *testing.T) {
+	ctx := context.Background()
+	ir := buildInterrupted(t)
+	r := openTest(t, ir.be)
+	writeNote(t, r, 42, time.Time{}, NotedFolder{Comps: []string{"C", "Data", "Projects"}, Tree: ir.t1})
+	short := Hash([]byte("cu"))
+	ir.be.objs[packName(short)] = []byte("cu") // shorter than the 4-byte trailer
+	fr := openTest(t, ir.be)
+	var log []string
+	if _, err := fr.Prune(ctx, PruneOptions{Progress: func(m string) { log = append(log, m) }}); err != nil {
+		t.Fatalf("prune stopped on a pack too short to hold a header: %v", err)
+	}
+	if !strings.Contains(strings.Join(log, "\n"), "pack "+short.Short()+": only 2 bytes") {
+		t.Errorf("the skipped pack is not logged: %q", log)
+	}
+}

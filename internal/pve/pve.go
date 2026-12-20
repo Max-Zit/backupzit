@@ -40,6 +40,9 @@ var command = func(ctx context.Context, name string, args ...string) ([]byte, er
 	cmd := exec.CommandContext(ctx, name, args...) // #nosec G204 -- fixed program; arguments are separate values, no shell
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	// A child that keeps stdout or stderr open after the program was killed
+	// at the deadline must not hold the call up (0.77 T2).
+	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.Output()
 	if err != nil {
 		msg := strings.TrimSpace(stderr.String())

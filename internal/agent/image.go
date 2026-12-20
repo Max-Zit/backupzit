@@ -192,6 +192,14 @@ func (a *Agent) imageFileRestore(ctx context.Context, run api.Run) api.RunResult
 	if err != nil {
 		return failed(err)
 	}
+	// Stops at once when a target file system is too small (#163).
+	note, err := v.CheckSpace(ctx, run.Includes, dest)
+	if note != "" {
+		a.log.Info(note, "run", run.ID)
+	}
+	if err != nil {
+		return failed(err)
+	}
 	st, err := v.ExtractBelow(ctx, run.Includes, run.RestoreTarget, dest, nil)
 	if err != nil {
 		return failed(err)

@@ -59,6 +59,14 @@ backupzit-agent restore   --repo &lt;dépôt&gt; --as-of 2026-10-01T14:30 --targ
 <pre>backupzit-repo status
 backupzit-repo undelete --since 2026-10-01T14:00</pre>
 
+<div class="callout" id="deleted-by-mistake"><p><b>Sauvegarde supprimée par erreur sur un stockage immuable ?</b> Sur un dépôt renforcé ou sur S3 avec Object Lock, supprimer un point de restauration dans la console ne fait que le masquer : ses données restent sur le stockage jusqu'à la fin de son verrou. La confirmation de suppression indique jusqu'à quand (avec Object Lock : la sauvegarde la plus récente de sa tâche plus les jours de verrouillage ; sur un dépôt renforcé seul son serveur connaît la durée, elle indique donc « jusqu'à la fin de son verrou »), puis la page de l'exécution et le journal d'audit indiquent <i>masqué sur le stockage immuable jusqu'au</i> cette date. D'ici là, il peut être récupéré en trois étapes :</p>
+<ol>
+  <li>Rendez-le de nouveau visible sur le stockage : sur le serveur du dépôt renforcé <code>backupzit-repo undelete --since HEURE</code> avec une heure peu avant la suppression ; sur S3 retirez les marqueurs de suppression de ses fichiers, afin que les versions verrouillées redeviennent actuelles.</li>
+  <li>Ouvrez <a href="/docs/storage#find-reactivate">Rechercher des sauvegardes</a> pour cette cible dans la liste des stockages.</li>
+  <li>Sous <i>De retour sur le stockage — réactiver</i>, cliquez sur <b>Réactiver</b> : les mêmes points de restauration peuvent de nouveau être restaurés, et le journal d'audit l'enregistre.</li>
+</ol>
+<p>Un point de restauration plus ancien que ce que garde la rétention de sa tâche y est signalé : la prochaine sauvegarde de la tâche le supprime de nouveau, restaurez donc d'abord ce dont vous avez besoin.</p></div>
+
 <h2>Recommandations</h2>
 <ul>
   <li>Utilisez pour le stockage un compte distinct qui ne fait pas partie de votre domaine Windows.</li>

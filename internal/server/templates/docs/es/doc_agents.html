@@ -32,6 +32,44 @@ systemctl enable --now backupzit-agent</pre>
 <pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre>
 <p>Ejecútelo después de instalar el <code>.pkg</code>, o pegue el código en la app de BackupZit de la barra de menús, que lo pide después de la instalación (más tarde: <b>Enroll this Mac…</b> en su menú). En su lugar, un MDM escribe el código en <code>/Library/Application Support/BackupZit/enroll-code</code> antes de instalar el paquete. Después, el usuario del Mac debe conceder el acceso total al disco; vea <a href="/docs/macos">Agentes macOS</a>.</p>
 
+<h2 id="usermode">Agente de Linux sin root</h2>
+<p>Donde no puede ser root, por ejemplo en un servidor compartido, el agente de Linux también se ejecuta como usuario normal, como servicio de usuario de systemd (agentes 0.76 y posteriores). Entonces trabaja en <b>modo de usuario</b>: la página Agentes y la página del agente muestran <i>Linux — modo de usuario</i>. El agente guarda sus archivos de trabajo en <code>~/.local/state/backupzit</code> y su socket de estado en <code>$XDG_RUNTIME_DIR</code> (si no, en esa carpeta), así que <code>backupzit-agent status</code> funciona para el mismo usuario. Un agente que ya se ejecutaba como usuario pasa al modo de usuario cuando su programa se sustituye por uno más reciente; su configuración, registro, trabajos e historial se mantienen.</p>
+<p><b>Qué funciona:</b> trabajos de archivos de todo lo que el usuario puede leer, trabajos de Microsoft 365, copias secundarias (también como agente que copia), restauraciones de archivos y carpetas (después pertenecen al usuario; no se establecen propietarios), pruebas de restauración, archivos de copias de imágenes de disco y de VM a una carpeta, verificaciones de datos y búsqueda de copias en el almacenamiento. Los comandos antes y después de la copia se ejecutan como hasta ahora, como ese usuario, con las mismas variables <code>BACKUPZIT_*</code>, y un comando previo fallido sigue omitiendo la copia. <b>Qué no funciona:</b> imágenes de disco, sistemas Linux, máquinas virtuales, bases de datos y recursos compartidos NAS, que necesitan root. La consola no los ofrece para un agente así, los rechaza también mediante trabajos para varios agentes y la API REST, y el propio agente los rechaza. La consola no actualiza el agente ni puede desinstalarlo.  Las pruebas de restauración se ejecutan solo para trabajos que el agente puede ejecutar en modo usuario, y nunca con prueba de arranque: para trabajos anteriores que necesitan root (de un agente cambiado a modo usuario) se omiten en la programación y se rechazan a mano indicando el motivo. Un agente así tampoco puede ser proxy de VMware.</p>
+<ol>
+  <li>Desde la versión de GitHub correspondiente a su consola descargue <code>backupzit-agent_<i>versión</i>_amd64.deb</code>, <code>manifest.json</code> y <code>manifest.json.sig</code>. Compruebe la firma de la lista con la clave de publicación (cree <code>backupzit-release.pem</code> como se muestra en <a href="/docs/install">Instalación</a>) y después compare la suma de comprobación del paquete con su <code>sha256</code> en la lista:
+<pre>base64 -d manifest.json.sig &gt; manifest.json.sig.bin
+openssl pkeyutl -verify -pubin -inkey backupzit-release.pem -rawin -in manifest.json -sigfile manifest.json.sig.bin
+sha256sum backupzit-agent_*_amd64.deb
+grep -A5 '"backupzit-agent_.*_amd64.deb"' manifest.json</pre></li>
+  <li>Extraiga el programa del paquete sin instalarlo:
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+mkdir -p ~/bin &amp;&amp; cp ~/bza/usr/bin/backupzit-agent ~/bin/ &amp;&amp; rm -r ~/bza</pre>
+  Sin <code>dpkg-deb</code>: <code>ar x backupzit-agent_*_amd64.deb</code> y luego <code>tar -xf data.tar.* ./usr/bin/backupzit-agent</code>.</li>
+  <li>Regístrelo con un código de la página Agentes. <code>--code -</code> lee el código de la entrada, así no aparece en la lista de procesos:
+<pre>echo 'BZ1-...' | ~/bin/backupzit-agent enroll --config ~/.config/backupzit/agent.json --code -</pre></li>
+  <li>Ejecútelo como servicio de usuario, en <code>~/.config/systemd/user/backupzit-agent.service</code>:
+<pre>[Unit]
+Description=BackupZit Agent (user mode)
+
+[Service]
+ExecStart=%h/bin/backupzit-agent service run --config %h/.config/backupzit/agent.json
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target</pre>
+<pre>systemctl --user daemon-reload
+systemctl --user enable --now backupzit-agent
+loginctl enable-linger "$USER"</pre>
+  <code>loginctl enable-linger</code> mantiene el servicio en marcha mientras usted no tiene la sesión iniciada; en algunos servidores solo el administrador puede ejecutarlo. Algunos hosts, por ejemplo los de muchos proveedores de seedbox, ya tienen lingering activado para todos los usuarios; compruébelo con <code>loginctl show-user $USER -p Linger</code>: <code>Linger=yes</code> significa que no hay nada que hacer. El registro es <code>~/.config/backupzit/agent.log</code> (también <code>journalctl --user -u backupzit-agent</code>).</li>
+</ol>
+<p id="usermode-update"><b>Actualización:</b> cuando la consola tiene una versión más reciente, la página Agentes muestra <i>Actualizar a mano a x.y.z</i> junto al agente. Descargue y compruebe el paquete nuevo como en el paso 1 y sustituya el programa solo mientras no se ejecute ningún trabajo: reiniciar el servicio detiene una copia o restauración en curso, también un comando en curso antes o después de la copia.</p>
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+systemctl --user stop backupzit-agent
+cp ~/bza/usr/bin/backupzit-agent ~/bin/backupzit-agent &amp;&amp; rm -r ~/bza
+systemctl --user start backupzit-agent</pre>
+<p>Para quitar el agente: <code>systemctl --user disable --now backupzit-agent</code>, borre <code>~/bin/backupzit-agent</code>, <code>~/.config/backupzit</code> y <code>~/.local/state/backupzit</code> y quite el agente en la consola (sus copias pueden quedarse).</p>
+
 <h2>Instalar agentes desde la consola</h2>
 <p>En lugar de copiar instaladores a cada equipo, deje que la consola instale el agente: en <a href="/agents">Agentes</a> abra <b>Instalar en un equipo desde aquí</b>, elija Linux o Windows e introduzca la dirección del equipo y una cuenta de administrador.</p>
 <ul>
@@ -54,6 +92,7 @@ systemctl enable --now backupzit-agent</pre>
   <li><b>falta el acceso total al disco</b> — el agente de este Mac no tiene acceso total al disco: sus copias omiten las carpetas que macOS protege hasta que el usuario del Mac lo conceda de nuevo; cuando se pierde, los administradores reciben un correo (consulte <a href="/docs/macos#permissions">Agentes macOS</a>).</li>
 </ul>
 <p>La columna <b>Direcciones IP</b> muestra las direcciones propias del equipo tal como el agente las informó por última vez. <i>visto desde</i> es la dirección desde la que llegan sus conexiones: en una red local la misma dirección, para un equipo detrás de NAT (p. ej. un portátil en casa) la dirección pública del router. La consola no consulta ningún servicio externo para ello.</p>
+<p id="resources">Los agentes 0.76 y posteriores informan cada 5 minutos de sus <b>discos y memoria</b>: de cada disco, la letra de unidad (Windows) o el punto de montaje (Linux, macOS), el tamaño y el espacio libre, como máximo 32 discos. Se omiten los recursos compartidos de red, los sistemas de archivos en memoria (tmpfs), las capas de contenedores y las imágenes snap. La tabla de agentes muestra en la fila del agente la memoria y los tres primeros discos (un disco con menos del 10 por ciento libre, en negrita), la página del agente los lista todos en <b>Discos y memoria</b> y los formularios de restauración muestran el espacio libre junto a cada agente. Los agentes de macOS solo informan del tamaño de la memoria. Los agentes anteriores a 0.76 no muestran nada hasta que se actualizan. Antes de que una restauración escriba nada, el propio agente comprueba el espacio libre (consulte <a href="/docs/restore#space">Restauración</a>). En un host de Proxmox VE, el agente (0.77 y posteriores, instalado como root) informa además de los almacenamientos activos del host tal como los lista <code>pvesm status</code>, con tipo, tamaño y espacio libre: los almacenamientos LVM-thin, ZFS y Ceph no tienen punto de montaje propio y por eso no figuran entre los discos. La tabla de agentes muestra los tres primeros bajo los discos, la página del agente los lista todos en <b>Almacenamientos de Proxmox</b> y los formularios de restauración de Proxmox muestran el espacio libre junto a cada almacenamiento. Los conjuntos de datos ZFS de los contenedores (<code>subvol-…</code>), los sistemas de archivos de contenedores bajo <code>/var/lib/lxc</code> y el sistema de archivos del clúster <code>/etc/pve</code> no se listan como discos.</p>
 
 <h2 id="names">Nombres y etiquetas</h2>
 <p>Los servidores de distintos clientes o sedes suelen tener el mismo nombre de host. Haga clic en un agente en la página <a href="/agents">Agentes</a> para darle un <b>nombre mostrado en la consola</b> y <b>etiquetas</b>: rótulos libres como un cliente o una sede, separados por comas. El nombre se usa en los formularios de trabajos, la restauración, la actividad, los informes y los correos; el nombre de host que informa el equipo sigue visible a su lado, y la página del agente avisa cuando otros agentes informan el mismo nombre de host. Haga clic en una etiqueta para mostrar solo los agentes que la tienen.</p>
@@ -120,7 +159,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (solo root).</li>
 </ul>
 <p>El archivo contiene el secreto del agente. Quien pueda leerlo puede actuar como ese agente, así que mantenga estos permisos.</p>
-<p id="config-not-in-backups">Los agentes 0.71 y posteriores omiten estos archivos (<code>agent.json</code>, los registros apartados junto a él y un registro pendiente) de sus copias de archivos. Las copias del sistema, de imagen de disco y de VM los conservan, para que una restauración del equipo completo vuelva como el mismo agente registrado. La consola nunca los entrega archivo por archivo: el explorador de archivos y los exploradores de archivos de las copias de imagen de disco y de VM se niegan a descargarlos o restaurarlos, también desde copias antiguas y a través de un enlace; los archivos ZIP de una carpeta los omiten, y las restauraciones de carpetas los omiten y los indican como omitidos. Conceda el rol de restauración solo a personas a las que confiaría los propios equipos.</p>
+<p id="config-not-in-backups">Los agentes 0.71 y posteriores omiten estos archivos (<code>agent.json</code>, los registros apartados junto a él y un registro pendiente) de sus copias de archivos. Las copias del sistema, de imagen de disco y de VM los conservan, para que una restauración del equipo completo vuelva como el mismo agente registrado. La consola nunca los entrega archivo por archivo: el explorador de archivos y los exploradores de archivos de las copias de imagen de disco y de VM se niegan a descargarlos o restaurarlos, también desde copias antiguas y a través de un enlace; los archivos ZIP de una carpeta los omiten, y las restauraciones de carpetas los omiten y los indican como omitidos. Conceda el rol de restauración solo a personas a las que confiaría los propios equipos. Lo mismo se aplica a la configuración de un agente en modo de usuario (<code>~/.config/backupzit</code>, consolas 0.78 y posteriores).</p>
 
 <h2>Registro del agente</h2>
 <ul>

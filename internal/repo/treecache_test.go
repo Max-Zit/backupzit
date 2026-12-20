@@ -356,3 +356,29 @@ func TestTreeRunFailureFallsBackToSingleBlobs(t *testing.T) {
 		})
 	}
 }
+
+// A tree dropped from the cache (damaged when read) and cached again keeps
+// its new place in the eviction order: its old slot is gone (0.76 F6).
+func TestTreeCacheDropLeavesNoSlot(t *testing.T) {
+	old := treeCacheMax
+	treeCacheMax = 30
+	t.Cleanup(func() { treeCacheMax = old })
+	var c treeCache
+	a, b, x, y := ID{1}, ID{2}, ID{3}, ID{4}
+	ten := make([]byte, 10)
+	c.put(a, ten, 0)
+	c.put(b, ten, 0)
+	c.drop(a)
+	c.put(a, ten, 0) // now newer than b
+	c.put(x, ten, 0)
+	c.put(y, ten, 0) // evicts the oldest: b
+	if _, ok := c.get(a); !ok {
+		t.Error("the tree cached again was evicted by its stale slot")
+	}
+	if _, ok := c.get(b); ok {
+		t.Error("the oldest tree was kept")
+	}
+	if len(c.order) != len(c.entries) || c.bytes != 30 {
+		t.Errorf("order %d slots for %d entries, %d bytes", len(c.order), len(c.entries), c.bytes)
+	}
+}

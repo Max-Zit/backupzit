@@ -284,7 +284,7 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	// The data of interrupted backups that their notes name is kept for a
 	// few days (#151): counted as used below, except for the check of data
 	// lost on the storage, which is about what the snapshots need.
-	held, expiredNotes, liveNotes, heldUntil, err := r.recoverHold(ctx, used, time.Now())
+	held, expiredNotes, liveNotes, heldUntil, err := r.recoverHold(ctx, used, time.Now(), say)
 	if err != nil {
 		return nil, err
 	}

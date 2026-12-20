@@ -109,7 +109,7 @@ func (f *subvolFixture) backup(t *testing.T, snap string) (*repo.Snapshot, uint6
 	ctx := context.Background()
 	var read, done uint64
 	run := guestRun{
-		prevVolumes: previousVolumes(ctx, f.r, "pve"), volumes: map[string]repo.Node{},
+		prevVolumes: previousVolumes(ctx, f.r, readable(t, f.r), "pve"), volumes: map[string]repo.Node{},
 		progress: func(n uint64) { done += n }, read: &read, log: func(string, ...any) {},
 	}
 	g := Guest{VMID: 201, Type: "lxc", Name: "storage02"}
@@ -158,7 +158,13 @@ func TestVolumeFilesBackupRestore(t *testing.T) {
 	}
 
 	// The next backup reads only the new file.
-	f.container(t, "backupzit_2", big)
+	// A ZFS snapshot keeps the files' change times: the second snapshot is
+	// the first one's folder, renamed (a copy would get new change times,
+	// and Linux and macOS read a file again when its change time differs).
+	snaps := filepath.Join(f.mp, ".zfs", "snapshot")
+	if err := os.Rename(filepath.Join(snaps, "backupzit_1"), filepath.Join(snaps, "backupzit_2")); err != nil {
+		t.Fatal(err)
+	}
 	f.write(t, "backupzit_2", "etc/motd", "hello\n")
 	sn2, read2, _ := f.backup(t, "backupzit_2")
 	if read2 != uint64(len("hello\n")) {

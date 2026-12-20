@@ -30,6 +30,12 @@ func (s *Store) catchUpInterrupted(ctx context.Context, runID int64, now time.Ti
 	if err != nil || r.JobID == nil || r.Trigger == triggerCatchUp || r.Batch != nil {
 		return 0, err
 	}
+	// A run that was stopped (by a user, or by its time limit) was not cut
+	// off: the agent reports even such a run as stopped when its service
+	// ends before it confirmed the stop (0.78 F1).
+	if r.Status != api.StatusFailed || r.CancelReason != nil {
+		return 0, nil
+	}
 	switch r.Kind {
 	case api.KindBackup, api.KindImageBackup, api.KindVMBackup, api.KindSystemBackup, api.KindSQLBackup, api.KindCopy:
 	default:
@@ -55,8 +61,10 @@ func (s *Store) catchUpInterrupted(ctx context.Context, runID int64, now time.Ti
 			return 0, nil
 		}
 	}
-	if s.runNoChain(ctx, r.ID) {
-		ctx = withoutChain(ctx) // the repeat of "Run this job only" (#165)
+	// The repeat of "Run this job only" (#165); when that cannot be read,
+	// the chained jobs do not follow either (F7).
+	if noChain, err := s.runNoChain(ctx, r.ID); err != nil || noChain {
+		ctx = withoutChain(ctx)
 	}
 	id, err := s.QueueBackup(ctx, j.ID, triggerCatchUp)
 	if errors.Is(err, ErrRunActive) {

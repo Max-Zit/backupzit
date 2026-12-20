@@ -162,7 +162,7 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>backupzit-repo keys</code> / <code>remove-key NAME</code></td><td>列出 / 吊销访问密钥。</td></tr>
   <tr><td><code>backupzit-repo fingerprint</code></td><td>供控制台使用的证书指纹。</td></tr>
   <tr><td><code>backupzit-repo status</code></td><td>已存储和隐藏（已删除、仍保留）的数据。</td></tr>
-  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>使自 TIME 以来删除的文件重新可见。</td></tr>
+  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>使自 TIME 以来删除的文件重新可见。 在控制台中删除的恢复点随后可通过<i>查找备份</i> → <i>重新激活</i>找回（<a href="/docs/ransomware#deleted-by-mistake">详情</a>）。</td></tr>
 </table>
 <p>配置：<code>/etc/backupzit-repo/repo.env</code>，或以 <code>serve</code> 的选项形式设置相同内容：<code>BACKUPZIT_REPO_DATA</code> / <code>--data</code>（存储目录，默认 <code>/srv/backupzit</code>）、<code>BACKUPZIT_REPO_CONFIG</code> / <code>--config-dir</code>（密钥和证书，默认 <code>/etc/backupzit-repo</code>）、<code>BACKUPZIT_REPO_LISTEN</code> / <code>--listen</code>（默认 <code>:8500</code>）、<code>BACKUPZIT_REPO_LOCK_DAYS</code> / <code>--lock-days</code>（不可变天数，默认 30）和 <code>BACKUPZIT_REPO_TLS_HOSTS</code> / <code>--tls-hosts</code>（自签名证书的名称和地址）。密钥命令同样接受 <code>--data</code> 和 <code>--config-dir</code>。</p>
 <p id="cli-repo-metrics"><code>BACKUPZIT_REPO_METRICS_TOKEN</code> 会在 <code>/metrics</code> 上按访问密钥启用 Prometheus 指标（请求头 <code>Authorization: Bearer &lt;token&gt;</code>）。</p>

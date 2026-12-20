@@ -139,9 +139,11 @@ func TestJobEditAndCommands(t *testing.T) {
 	}
 
 	// Editing: name, paths, schedule, retention; the speed limit is gone.
+	// keep_last 5 -> keep_daily 14 drops the last-5 rule: a shorter retention
+	// asks for the password (0.78 S3).
 	other := filepath.Join(t.TempDir(), "other")
 	edit := url.Values{"name": {"docs nightly"}, "paths": {src + "\n" + other}, "excludes": {"*.tmp"}, "keep_daily": {"14"},
-		"sched_kind": {"daily"}, "sched_time": {"21:30", "", ""}, "sched_days": {"1", "2", "3", "4", "5"}}
+		"sched_kind": {"daily"}, "sched_time": {"21:30", "", ""}, "sched_days": {"1", "2", "3", "4", "5"}, "reauth_password": {"admin-pass-123"}}
 	if _, loc, _ := admin.do("POST", fmt.Sprintf("/jobs/%d/edit", j.ID), edit); !strings.Contains(loc, "msg=") {
 		t.Fatalf("edit: %s", loc)
 	}

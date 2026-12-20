@@ -46,6 +46,14 @@ func (a *Agent) vmFileRestore(ctx context.Context, run api.Run) api.RunResult {
 	if err != nil {
 		return failed(err)
 	}
+	// Stops at once when the target file system is too small (#163).
+	note, err := vmfs.CheckSpace(ctx, fsys, o.Paths, o.Target)
+	if note != "" {
+		a.log.Info(note, "run", run.ID)
+	}
+	if err != nil {
+		return failed(err)
+	}
 	st, err := vmfs.Extract(ctx, fsys, o.Paths, o.Target)
 	if err != nil {
 		return failed(err)

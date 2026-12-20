@@ -31,6 +31,9 @@ type scheduleMiss struct {
 	Since    time.Time `json:"since"`
 	Count    int       `json:"count"`
 	Notified bool      `json:"notified,omitempty"`
+	// MailPending: the chat notice went out but the email failed; it is
+	// tried again on the next pass (0.78 F1).
+	MailPending bool `json:"mail_pending,omitempty"`
 }
 
 // noteScheduleMiss records a missed schedule of a job, in one transaction
@@ -70,7 +73,8 @@ func (n *Notifier) scheduleMissAlerts(ctx context.Context, l *language, e EmailS
 	if err := n.store.GetSetting(ctx, settingScheduleMisses, &m); err != nil || len(m) == 0 {
 		return
 	}
-	var drop, notified []string
+	var drop, notified, mailPending []string
+	mailBroken := false // the mail server failed in this pass: no further tries
 	for key, x := range m {
 		id, err := strconv.ParseInt(key, 10, 64)
 		if err != nil {
@@ -85,7 +89,7 @@ func (n *Notifier) scheduleMissAlerts(ctx context.Context, l *language, e EmailS
 			drop = append(drop, key) // deleted, or it backed up since
 			continue
 		}
-		if x.Notified {
+		if x.Notified && !x.MailPending {
 			continue
 		}
 		var subject, text, event string
@@ -110,14 +114,19 @@ func (n *Notifier) scheduleMissAlerts(ctx context.Context, l *language, e EmailS
 		if u := n.publicURL(); u != "" {
 			fmt.Fprintf(&b, "\n%s %s/jobs/%d\n", l.T("Details:"), u, j.ID)
 		}
+		// Email and chat go apart: a failing mail server does not hold back
+		// the chat notice, and is tried once per pass (0.78 F1).
+		pending := false
 		if e.Enabled && e.OnFailure && e.Host != "" && len(e.To) > 0 {
-			if err := n.send(ctx, e, subject, b.String()); err != nil {
+			if mailBroken {
+				pending = true
+			} else if err := n.send(ctx, e, subject, b.String()); err != nil {
 				n.log.Warn("send missed schedule notification", "job", j.ID, "err", err)
-				continue // again on the next pass
+				mailBroken, pending = true, true
 			}
 		}
 		for _, c := range chat.Channels {
-			if !c.OnFailure {
+			if !c.OnFailure || x.Notified {
 				continue
 			}
 			if err := n.sendChatText(ctx, l, c, strings.TrimPrefix(subject, "[BackupZit] "), text, fmt.Sprintf("/jobs/%d", j.ID), map[string]any{
@@ -125,11 +134,19 @@ func (n *Notifier) scheduleMissAlerts(ctx context.Context, l *language, e EmailS
 				n.log.Warn("send missed schedule chat notification", "job", j.ID, "channel", c.Name, "err", err)
 			}
 		}
-		notified = append(notified, key)
+		if pending {
+			mailPending = append(mailPending, key)
+		} else {
+			notified = append(notified, key)
+		}
 	}
 	// Only what this pass did is written: misses noted meanwhile stay.
 	if err := settleNotices(ctx, n.store, settingScheduleMisses, m, drop, notified,
-		func(x scheduleMiss) time.Time { return x.Since }, func(x scheduleMiss) scheduleMiss { x.Notified = true; return x }); err != nil {
+		func(x scheduleMiss) time.Time { return x.Since }, func(x scheduleMiss) scheduleMiss { x.Notified, x.MailPending = true, false; return x }); err != nil {
+		n.log.Error("save missed schedules", "err", err)
+	}
+	if err := settleNotices(ctx, n.store, settingScheduleMisses, m, nil, mailPending,
+		func(x scheduleMiss) time.Time { return x.Since }, func(x scheduleMiss) scheduleMiss { x.Notified, x.MailPending = true, true; return x }); err != nil {
 		n.log.Error("save missed schedules", "err", err)
 	}
 }

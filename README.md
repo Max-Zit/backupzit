@@ -7,6 +7,7 @@
 [![CI](https://github.com/Max-Zit/backupzit/actions/workflows/ci.yml/badge.svg)](https://github.com/Max-Zit/backupzit/actions/workflows/ci.yml)
 [![Security scan](https://github.com/Max-Zit/backupzit/actions/workflows/security.yml/badge.svg)](https://github.com/Max-Zit/backupzit/actions/workflows/security.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Max-Zit/backupzit/badge)](https://scorecard.dev/viewer/?uri=github.com/Max-Zit/backupzit)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18230/badge)](https://www.bestpractices.dev/projects/18230)
 [![Go Report Card](https://goreportcard.com/badge/github.com/max-zit/backupzit)](https://goreportcard.com/report/github.com/max-zit/backupzit)
 
 **Self-hosted backup for servers, workstations, virtual machines, databases and Microsoft 365, managed from one web console.** A free, open-source alternative to commercial backup products such as Veeam Backup & Replication or NAKIVO for Windows, Linux, macOS, Proxmox VE, VMware ESXi and Hyper-V.
@@ -93,7 +94,7 @@ Single files and folders are restored straight from the disks of VM backups of a
 
 **Management:**
 - Schedules, job chains (run B after A; a job can also be started alone, without the jobs chained after it), backup windows, RPO and retention per job.
-- Email, Slack, Teams and webhook notifications.
+- Email, Slack, Teams, Discord, ntfy, Gotify, Telegram and webhook notifications.
 - Reports (PDF and CSV, emailed on a schedule) and a calendar of runs; each run shows its compression ratio and how much data was already stored.
 - The dashboard warns about computers without a backup job, agents whose clock is off, and two machines using one agent (for example a cloned VM).
 - A Windows tray icon (can be hidden per agent, or with `HIDETRAY=1` at installation) and a macOS menu bar app with the backup status and *Back up now*.
@@ -320,6 +321,8 @@ apt install ./backupzit-agent_*.deb        # or: dnf install ./backupzit-agent-*
 backupzit-agent enroll --code "BZ1-..."
 systemctl enable --now backupzit-agent
 ```
+
+Without root (for example on a shared server) the Linux agent also runs as an ordinary user, as a systemd user service ("user mode": files, Microsoft 365 and copy jobs, file restores; updated by hand). The steps are in the console's guide under *Agents → Linux agent without root*.
 
 **macOS** (Macs with Apple silicon or Intel, macOS 13 and newer):
 - Download `backupzit-agent_<version>_darwin_universal.pkg` from the *Agents* page, open it and follow the installer. It installs the agent service (a LaunchDaemon, running as root from boot) and the BackupZit menu bar app, which then asks for the enrollment code.

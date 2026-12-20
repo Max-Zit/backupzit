@@ -580,3 +580,108 @@ func TestBackupExcludes(t *testing.T) {
 		t.Fatalf("accounts %v sites %v", res.Accounts, res.Sites)
 	}
 }
+
+// A message that cannot be read is reported with its path; once the job
+// ignores that path, later backups neither download it nor warn, and
+// count it as ignored (#182).
+func TestBackupIgnore(t *testing.T) {
+	srv := newFakeGraph(t)
+	g := fakes[srv.URL]
+	g.mu.Lock()
+	delete(g.mime, "m3") // the download fails
+	g.mu.Unlock()
+	ctx := context.Background()
+	r := newRepo(t)
+	c := NewClient(Credentials{Tenant: "contoso.test", Client: "app", Secret: "s3cret"})
+	res, err := Backup(ctx, r, c, Options{Mail: true, OneDrive: true, Hostname: "proxy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "Ana@contoso.test/Mail/Inbox/Projects_ 2026/2026-09-30 0715 Plan [" + idHash("m3") + "].eml"
+	if strings.Join(res.ItemErrors, "|") != path || len(res.Snapshot.Stats.Errors) != 1 || !strings.HasPrefix(res.Snapshot.Stats.Errors[0], path+": ") {
+		t.Fatalf("item errors %q, errors %q", res.ItemErrors, res.Snapshot.Stats.Errors)
+	}
+	if res.Ignored != 0 {
+		t.Fatalf("ignored %d", res.Ignored)
+	}
+	g.downloads.Store(0)
+	res2, err := Backup(ctx, r, c, Options{Mail: true, OneDrive: true, Hostname: "proxy", Parent: res.Snapshot, Ignore: []string{strings.ToLower(path)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res2.Snapshot.Stats.Errors) != 0 || len(res2.ItemErrors) != 0 || res2.Ignored != 1 {
+		t.Fatalf("second backup: errors %q, item errors %q, ignored %d", res2.Snapshot.Stats.Errors, res2.ItemErrors, res2.Ignored)
+	}
+	if got := g.downloads.Load(); got != 0 {
+		t.Fatalf("second backup downloaded %d items", got)
+	}
+	readFile(t, r, res2.Snapshot, "ana@contoso.test/Mail/Inbox/2026-09-30 0715 Hello ["+idHash("m1")+"].eml")
+}
+
+// 0.77 T2: an ignored item that changed is not downloaded, but the version
+// the previous backup holds stays in the new snapshot instead of dropping
+// out of it.
+func TestBackupIgnoreKeepsPrevious(t *testing.T) {
+	srv := newFakeGraph(t)
+	g := fakes[srv.URL]
+	ctx := context.Background()
+	r := newRepo(t)
+	c := NewClient(Credentials{Tenant: "contoso.test", Client: "app", Secret: "s3cret"})
+	res, err := Backup(ctx, r, c, Options{Mail: true, OneDrive: true, Hostname: "proxy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "Ana@contoso.test/Mail/Inbox/Projects_ 2026/2026-09-30 0715 Plan [" + idHash("m3") + "].eml"
+	g.mu.Lock()
+	g.modified["m3"] = g.modified["m3"].Add(time.Hour)
+	g.mime["m3"] = "Subject: Plan\r\n\r\nchanged plan\r\n"
+	g.mu.Unlock()
+	g.downloads.Store(0)
+	res2, err := Backup(ctx, r, c, Options{Mail: true, OneDrive: true, Hostname: "proxy", Parent: res.Snapshot, Ignore: []string{strings.ToLower(path)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res2.Ignored != 1 || g.downloads.Load() != 0 {
+		t.Fatalf("ignored %d, downloads %d", res2.Ignored, g.downloads.Load())
+	}
+	if got, _ := readFile(t, r, res2.Snapshot, "a"+path[1:]); !strings.Contains(got, "project plan") {
+		t.Fatalf("previous version not kept: %q", got)
+	}
+}
+
+// A changed item whose download fails keeps the version the previous
+// backup holds (and is still reported), so ignoring it afterwards (#182)
+// still has a copy to keep.
+func TestBackupFailedItemKeepsPrevious(t *testing.T) {
+	srv := newFakeGraph(t)
+	g := fakes[srv.URL]
+	ctx := context.Background()
+	r := newRepo(t)
+	c := NewClient(Credentials{Tenant: "contoso.test", Client: "app", Secret: "s3cret"})
+	res, err := Backup(ctx, r, c, Options{Mail: true, OneDrive: true, Hostname: "proxy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "Ana@contoso.test/Mail/Inbox/Projects_ 2026/2026-09-30 0715 Plan [" + idHash("m3") + "].eml"
+	g.mu.Lock()
+	g.modified["m3"] = g.modified["m3"].Add(time.Hour)
+	delete(g.mime, "m3") // the download of the changed item fails
+	g.mu.Unlock()
+	res2, err := Backup(ctx, r, c, Options{Mail: true, OneDrive: true, Hostname: "proxy", Parent: res.Snapshot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(res2.ItemErrors, "|") != path {
+		t.Fatalf("item errors %q", res2.ItemErrors)
+	}
+	if got, _ := readFile(t, r, res2.Snapshot, "a"+path[1:]); !strings.Contains(got, "project plan") {
+		t.Fatalf("previous version not kept after a failed download: %q", got)
+	}
+	res3, err := Backup(ctx, r, c, Options{Mail: true, OneDrive: true, Hostname: "proxy", Parent: res2.Snapshot, Ignore: []string{strings.ToLower(path)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := readFile(t, r, res3.Snapshot, "a"+path[1:]); !strings.Contains(got, "project plan") {
+		t.Fatalf("ignored item lost its last good version: %q", got)
+	}
+}

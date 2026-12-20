@@ -25,6 +25,13 @@ done
 if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true
     systemctl enable backupzit-repo.service >/dev/null 2>&1 || true
+    # An upgrade (deb: configure with the old version, rpm: 2) starts the new
+    # version, also when an older package stopped the service on its way out
+    # (up to 0.77 the repository stayed offline after an upgrade). A first
+    # install waits for the configuration to be reviewed (below).
+    if { [ "$1" = "configure" ] && [ -n "${2:-}" ]; } || [ "$1" = "2" ]; then
+        systemctl restart backupzit-repo.service >/dev/null 2>&1 || true
+    fi
 fi
 echo "BackupZit hardened repository installed."
 echo "1. Review /etc/backupzit-repo/repo.env (immutability period, storage directory)"

@@ -154,7 +154,7 @@ func TestImageJobDiskByKey(t *testing.T) {
 		}
 	}
 	_, loc, _ = admin.do("POST", fmt.Sprintf("/jobs/%d/edit", legacyID), url.Values{"name": {"legacy"}, "sched_kind": {"manual"}, "keep_last": {"3"},
-		"image_disk_choice": {"0"}, "image_parts_0": {"1", "3"}})
+		"image_disk_choice": {"0"}, "image_parts_0": {"1", "3"}, "reauth_password": {"admin-pass-123"}}) // shorter retention than stored (0.78 S3)
 	if strings.Contains(loc, "err=") {
 		t.Fatalf("choose disk: %s", unflash(loc))
 	}

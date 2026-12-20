@@ -63,6 +63,7 @@ var approvalActions = map[string]approvalAction{
 	"tape.recycle":          {"Recycle a tape (its tape set's restore points expire)", PermStorage},
 	"tape.keep_sets":        {"Keep fewer tape sets", PermStorage},
 	"tape.overwrite":        {"Overwrite a tape that holds data of another program", PermStorage},
+	"job.m365_ignore":       {"Ignore a Microsoft 365 item on later runs", PermJobs},
 }
 
 // Approval is a change waiting for (or decided by) a second user.
@@ -332,6 +333,8 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 		return s.executeFreeHidden(ctx, a)
 	case "storage.repo_delete":
 		return s.executeEmptyRepoDelete(ctx, a)
+	case "job.m365_ignore":
+		return s.executeM365Ignore(ctx, a)
 	case "missing.forget":
 		return s.executeForgetMissing(ctx, a)
 	case "user.delete":
@@ -418,6 +421,10 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 			redirectErr(w, r, "/approvals", errors.New("a different user with the right role, whose account existed before the request, must decide"))
 			return
 		}
+		if !s.store.requesterActive(ctx, a.RequestedBy) {
+			redirectErr(w, r, "/approvals", errRequesterGone)
+			return
+		}
 		if a.DeletesBackups() {
 			if err := s.confirmIdentity(r); err != nil {
 				redirectErr(w, r, "/approvals", err)
@@ -432,6 +439,11 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		if err := s.executeApproval(ctx, a); err != nil {
 			_, _ = s.store.db.Exec(ctx, `UPDATE approvals SET status='failed', note=$2 WHERE id=$1`, id, err.Error())
 			s.audit(r, "approval.failed", "%s: %s: %v", a.Title(), a.ObjectName, err)
+			if errors.Is(err, errUserChangedMeanwhile) {
+				// A fixed text: translated (X9); it says what to do.
+				redirectErr(w, r, "/approvals", err)
+				return
+			}
 			redirectErr(w, r, "/approvals", fmt.Errorf("approved, but the change failed: %w", err))
 			return
 		}
@@ -485,4 +497,16 @@ func shorterRetention(old, cur repo.RetentionPolicy) bool {
 		return true
 	}
 	return cur.KeepLast < old.KeepLast || cur.KeepDaily < old.KeepDaily || cur.KeepWeekly < old.KeepWeekly || cur.KeepMonthly < old.KeepMonthly || cur.KeepYearly < old.KeepYearly
+}
+
+// errRequesterGone refuses to approve a request of a user who was disabled
+// or deleted after making it (0.78 F1).
+var errRequesterGone = errors.New("the requester was disabled or deleted; the request can no longer be approved")
+
+// requesterActive tells whether the user who made a request still exists
+// and is enabled.
+func (s *Store) requesterActive(ctx context.Context, username string) bool {
+	var ok bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE lower(username)=lower($1) AND NOT disabled)`, username).Scan(&ok)
+	return err == nil && ok
 }

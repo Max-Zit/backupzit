@@ -26,6 +26,7 @@
 <h3 id="mail-filters">每个作业一封邮件,以及邮件过滤</h3>
 <p>同时打开<b>成功</b>,即可为每个作业的每次完成运行收到一封邮件(主题中包含作业和计算机),而不仅仅是每日摘要。如需每个作业一份摘要,请为该作业创建<a href="/docs/monitoring">计划报告</a>。主题使用邮件语言书写,因此为便于邮件规则,每封运行邮件还带有不随语言变化的标头:<code>X-BackupZit-Status</code>(<code>success</code>、<code>warning</code> 或 <code>failed</code>)、<code>X-BackupZit-Job</code>、<code>X-BackupZit-Agent</code>(控制台中显示的名称)、<code>X-BackupZit-Host</code>(计算机报告的主机名)、<code>X-BackupZit-Kind</code> 和 <code>X-BackupZit-Run</code>。看起来像勒索软件的备份还会带有 <code>X-BackupZit-Suspicious: yes</code>——不要让归档成功运行的规则把它隐藏。</p>
 <p>虚拟机备份或虚拟机复制的电子邮件会列出其虚拟机和容器，每个都附有大小、新存储的数据，以及备份是应用一致还是崩溃一致（附原因）：最多列出前 50 个，运行页面会列出全部。</p>
+<p id="run-report">要以文件形式获取每次运行的报告，请在作业表单中勾选<b>将运行报告附加到其邮件</b>。此后该作业每次备份或复制运行的邮件都会附带该次运行的报告（PDF 和 CSV，运行占一行），虚拟机备份和虚拟机复制还会附带虚拟机的 CSV（每台虚拟机一行）：与该作业针对这一次运行的<a href="/docs/monitoring">计划报告</a>文件相同。作业的还原、还原测试和数据检查的邮件不附带这些文件。此选项默认关闭，只会给本来就会发送的邮件添加文件（见上面的选项）。如果某个文件无法生成或大于 5 MB，邮件将不带该文件发送，控制台日志会说明原因。</p>
 <p>无论这些选项如何，以下情况通知收件人也会收到邮件：</p>
 <ul>
   <li>某项更改等待第二位用户批准（四眼审批）；</li>
@@ -40,13 +41,18 @@
 <p>如需每周或每月摘要，请使用<a href="/docs/monitoring">计划报告</a>；它们使用相同的邮件设置发送，并有自己的收件人。主题以 <code>[BackupZit]</code> 开头，便于邮件规则分类。SMTP 密码加密存储。邮件、聊天消息和报告中的链接指向您在浏览器中打开控制台所用的地址（或通过 <code>--public-url</code> 设置的地址）。</p>
 <p>启用了带受信任证书的 HTTPS Web 端口时(设置 → 证书),邮件、聊天消息和报告中的链接使用该端口的地址,即使 8443 端口只服务代理。 否则使用 <code>--public-url</code>；如果也没有，则使用有权更改设置的用户最后一次打开控制台时的地址。</p>
 
-<h2>Slack、Microsoft Teams 和 Webhook</h2>
+<h2>Slack、Microsoft Teams、Discord、ntfy、Gotify、Telegram 和 Webhook</h2>
 <p>在 <a href="/settings/chat">设置 → 聊天和 Webhook</a> 中可添加任意数量的通道；每个通道选择是否接收失败、警告和成功。异常备份（可能是勒索软件）计为失败。<b>发送测试</b> 会立即检查通道。</p>
 <ul>
   <li><b>Slack</b>：为频道创建 <i>incoming webhook</i>（Slack 应用设置 → Incoming Webhooks），并粘贴其 URL（<code>https://hooks.slack.com/services/…</code>）。</li>
   <li><b>Microsoft Teams</b>：在频道中添加工作流 <i>Post to a channel when a webhook request is received</i>，并粘贴其 URL。消息以卡片形式到达，卡片上有一个按钮可在控制台中打开该运行。 名称和消息以纯文本显示（从 0.62 开始），因此带有 Markdown 链接的作业名称不会在频道中变成链接。</li>
+  <li><b>Discord</b>：在频道设置的“整合 → Webhook”中创建一个 Webhook，并粘贴其 URL（<code>https://discord.com/api/webhooks/…</code>）。消息以按结果着色（绿色、琥珀色、红色）的嵌入内容送达，并附有指向运行的链接。名称和消息以文本显示：Markdown 会被转义，任何提及（<code>@everyone</code>、<code>@here</code>、用户、角色）都不会通知任何人。</li>
+  <li><b>ntfy</b>：服务器（留空则为 <code>https://ntfy.sh</code>；自建服务器在局域网内也可使用 http://）、主题，以及受保护主题的访问令牌（<code>tk_…</code>）。失败以高优先级和标签 <code>x</code> 发送，警告以默认优先级和 <code>warning</code> 发送，成功以低优先级和 <code>white_check_mark</code> 发送，异常备份以最高优先级发送；点击通知会打开该运行。</li>
+  <li><b>Gotify</b>：您的 Gotify 服务器地址和一个应用的令牌（Apps → Create application）。失败优先级为 8，警告为 5，成功为 2，异常备份为 10；消息为纯文本，附带指向运行的链接。</li>
+  <li><b>Telegram</b>：用 <code>@BotFather</code> 创建机器人，将其加入群组或频道，然后填写其令牌和聊天 ID（例如 <code>-1001234567890</code>，公开频道可用 <code>@channelname</code>）。消息通过 <code>api.telegram.org</code> 发送；名称和消息会被转义，因此无法添加格式或链接。</li>
   <li><b>Webhook</b>：任何接受 JSON POST 的 URL —— 工单系统、监控或自动化工具。配置签名密钥后，每个请求都带有 <code>X-BackupZit-Signature: sha256=&lt;hex&gt;</code>，即请求体的 HMAC-SHA256，接收方可据此验证请求来自您的控制台。 不会跟随重定向（3xx 响应算作错误），并拒绝链路本地地址（169.254.x.x，例如云元数据服务，以及 fe80::）；内部地址可以使用。</li>
 </ul>
+<p>Webhook URL 和令牌与其他设置一起加密存储，且不会再次显示；要更改，请删除该通道后重新添加。控制台日志中以及<b>发送测试</b>后的错误消息不会包含它们。所有通道类型都遵循 Webhook 的规则：不跟随重定向、不连接链路本地地址、超时 20 秒。</p>
 <p>Webhook 的 JSON：</p>
 <pre>{"event": "run.finished", "run_id": 412, "kind": "vm-backup", "kind_title": "VM backup",
  "status": "failed", "suspicious": "", "job": "Proxmox VMs", "job_id": 7, "agent": "pve1", "agent_id": 3,

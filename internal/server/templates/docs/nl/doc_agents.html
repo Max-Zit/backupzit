@@ -32,6 +32,44 @@ systemctl enable --now backupzit-agent</pre>
 <pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre>
 <p>Voer dit uit na het installeren van het <code>.pkg</code>, of plak de code in de BackupZit-menubalk-app, die er na de installatie om vraagt (later: <b>Enroll this Mac…</b> in het menu van de app). Een MDM schrijft de code in plaats daarvan naar <code>/Library/Application Support/BackupZit/enroll-code</code> voordat het pakket wordt geïnstalleerd. Volledige schijftoegang moet daarna worden gegeven door de gebruiker van de Mac; zie <a href="/docs/macos">macOS-agents</a>.</p>
 
+<h2 id="usermode">Linux-agent zonder root</h2>
+<p>Waar u geen root kunt zijn, bijvoorbeeld op een gedeelde server, draait de Linux-agent ook als gewone gebruiker, als systemd-gebruikersservice (agents 0.76 en nieuwer). Hij werkt dan in <b>gebruikersmodus</b>: de pagina Agents en de pagina van de agent tonen <i>Linux — gebruikersmodus</i>. De agent bewaart zijn werkbestanden in <code>~/.local/state/backupzit</code> en zijn statussocket in <code>$XDG_RUNTIME_DIR</code> (anders in die map), zodat <code>backupzit-agent status</code> werkt voor dezelfde gebruiker. Een agent die al als gebruiker draaide, gaat naar gebruikersmodus wanneer zijn programma door een nieuwer wordt vervangen; configuratie, registratie, taken en geschiedenis blijven.</p>
+<p><b>Wat werkt:</b> bestandstaken van alles wat de gebruiker mag lezen, Microsoft 365-taken, back-upkopieën (ook als de agent die kopieert), herstel van bestanden en mappen (ze zijn daarna van de gebruiker; eigenaren worden niet ingesteld), hersteltests, bestanden uit back-ups van schijfimages en VM's naar een map, gegevenscontroles en back-ups zoeken op opslag. Opdrachten voor en na de back-up draaien zoals voorheen, als die gebruiker, met dezelfde <code>BACKUPZIT_*</code>-variabelen, en een mislukte opdracht voor de back-up slaat de back-up nog steeds over. <b>Wat niet werkt:</b> schijfimages, Linux-systemen, virtuele machines, databases en NAS-shares, die root nodig hebben. De console biedt ze voor zo'n agent niet aan, weigert ze ook via taken voor meerdere agents en de REST API, en de agent weigert ze zelf. De console werkt de agent niet bij en kan hem niet verwijderen.  Hersteltests draaien alleen voor taken die de agent in gebruikersmodus kan uitvoeren, en nooit met een opstarttest: voor oudere taken die root nodig hebben (van een agent die naar gebruikersmodus is overgeschakeld) worden ze volgens schema overgeslagen en met de hand met de reden geweigerd. Zo'n agent kan ook geen VMware-proxy zijn.</p>
+<ol>
+  <li>Download uit de GitHub-release van de versie van uw console <code>backupzit-agent_<i>versie</i>_amd64.deb</code>, <code>manifest.json</code> en <code>manifest.json.sig</code>. Controleer de handtekening van de lijst met de releasesleutel (maak <code>backupzit-release.pem</code> zoals getoond in <a href="/docs/install">Installatie</a>) en vergelijk daarna de controlesom van het pakket met zijn <code>sha256</code> in de lijst:
+<pre>base64 -d manifest.json.sig &gt; manifest.json.sig.bin
+openssl pkeyutl -verify -pubin -inkey backupzit-release.pem -rawin -in manifest.json -sigfile manifest.json.sig.bin
+sha256sum backupzit-agent_*_amd64.deb
+grep -A5 '"backupzit-agent_.*_amd64.deb"' manifest.json</pre></li>
+  <li>Haal het programma uit het pakket zonder het te installeren:
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+mkdir -p ~/bin &amp;&amp; cp ~/bza/usr/bin/backupzit-agent ~/bin/ &amp;&amp; rm -r ~/bza</pre>
+  Zonder <code>dpkg-deb</code>: <code>ar x backupzit-agent_*_amd64.deb</code>, daarna <code>tar -xf data.tar.* ./usr/bin/backupzit-agent</code>.</li>
+  <li>Registreer hem met een code van de pagina Agents. <code>--code -</code> leest de code uit de invoer, zodat hij niet in de proceslijst verschijnt:
+<pre>echo 'BZ1-...' | ~/bin/backupzit-agent enroll --config ~/.config/backupzit/agent.json --code -</pre></li>
+  <li>Draai hem als gebruikersservice, in <code>~/.config/systemd/user/backupzit-agent.service</code>:
+<pre>[Unit]
+Description=BackupZit Agent (user mode)
+
+[Service]
+ExecStart=%h/bin/backupzit-agent service run --config %h/.config/backupzit/agent.json
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target</pre>
+<pre>systemctl --user daemon-reload
+systemctl --user enable --now backupzit-agent
+loginctl enable-linger "$USER"</pre>
+  <code>loginctl enable-linger</code> houdt de service draaiende terwijl u niet bent aangemeld; op sommige servers mag alleen de beheerder dit uitvoeren. Sommige hosts, bijvoorbeeld bij veel seedbox-aanbieders, hebben lingering al voor elke gebruiker aan staan; controleer dat met <code>loginctl show-user $USER -p Linger</code> — bij <code>Linger=yes</code> hoeft u niets te doen. Het logboek is <code>~/.config/backupzit/agent.log</code> (ook <code>journalctl --user -u backupzit-agent</code>).</li>
+</ol>
+<p id="usermode-update"><b>Bijwerken:</b> als de console een nieuwere versie heeft, toont de pagina Agents naast de agent <i>Met de hand bijwerken naar x.y.z</i>. Download en controleer het nieuwe pakket zoals in stap 1 en vervang het programma alleen terwijl er geen taak draait: de service herstarten stopt een lopende back-up of herstel, ook een lopende opdracht voor of na de back-up.</p>
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+systemctl --user stop backupzit-agent
+cp ~/bza/usr/bin/backupzit-agent ~/bin/backupzit-agent &amp;&amp; rm -r ~/bza
+systemctl --user start backupzit-agent</pre>
+<p>De agent verwijderen: <code>systemctl --user disable --now backupzit-agent</code>, verwijder <code>~/bin/backupzit-agent</code>, <code>~/.config/backupzit</code> en <code>~/.local/state/backupzit</code>, en verwijder de agent in de console (zijn back-ups kunnen blijven).</p>
+
 <h2>Agents installeren vanuit de console</h2>
 <p>In plaats van installatieprogramma's naar elke machine te kopiëren, laat u de console de agent installeren: open op <a href="/agents">Agents</a> <b>Vanaf hier op een machine installeren</b>, kies Linux of Windows en voer het adres van de machine en een beheerdersaccount in.</p>
 <ul>
@@ -54,6 +92,7 @@ systemctl enable --now backupzit-agent</pre>
   <li><b>volledige schijftoegang ontbreekt</b> — de agent van deze Mac heeft geen volledige schijftoegang: zijn back-ups slaan de mappen over die macOS beschermt, totdat de gebruiker van de Mac die toegang weer verleent; gaat ze verloren, dan krijgen de beheerders een e-mail (zie <a href="/docs/macos#permissions">macOS-agents</a>).</li>
 </ul>
 <p>De kolom <b>IP-adressen</b> toont de eigen adressen van de machine zoals de agent ze het laatst meldde. <i>gezien vanaf</i> is het adres waarvandaan zijn verbindingen binnenkomen: op een lokaal netwerk hetzelfde adres, voor een machine achter NAT (bijv. een laptop thuis) het openbare adres van de router. De console vraagt daarvoor geen externe dienst.</p>
+<p id="resources">Agents 0.76 en nieuwer melden elke 5 minuten hun <b>schijven en geheugen</b>: per schijf de stationsletter (Windows) of het koppelpunt (Linux, macOS), de grootte en de vrije ruimte, hoogstens 32 schijven. Netwerkshares, bestandssystemen in het geheugen (tmpfs), containerlagen en snap-images worden weggelaten. De tabel met agents toont in de rij van de agent het geheugen en de eerste drie schijven (een schijf met minder dan 10 procent vrij vetgedrukt), de pagina van de agent toont ze allemaal onder <b>Schijven en geheugen</b>, en de herstelformulieren tonen de vrije ruimte naast elke agent. macOS-agents melden alleen de grootte van het geheugen. Agents vóór 0.76 tonen niets tot ze bijgewerkt zijn. Voordat een herstel iets schrijft, controleert de agent zelf de vrije ruimte (zie <a href="/docs/restore#space">Herstellen</a>). Op een Proxmox VE-host meldt de agent (0.77 en nieuwer, als root geïnstalleerd) ook de actieve opslag van de host zoals <code>pvesm status</code> die toont, met type, grootte en vrije ruimte: LVM-thin-, ZFS- en Ceph-opslag heeft geen eigen koppelpunt en staat daarom niet bij de schijven. De agententabel toont de eerste drie onder de schijven, de pagina van de agent toont ze allemaal onder <b>Proxmox-opslag</b>, en de Proxmox-herstelformulieren tonen de vrije ruimte naast elke opslag. De ZFS-datasets van containers (<code>subvol-…</code>), containerbestandssystemen onder <code>/var/lib/lxc</code> en het clusterbestandssysteem <code>/etc/pve</code> worden niet als schijven getoond.</p>
 
 <h2 id="names">Namen en tags</h2>
 <p>Servers van verschillende klanten of locaties hebben vaak dezelfde hostnaam. Klik op de pagina <a href="/agents">Agents</a> op een agent om hem een <b>naam in de console</b> en <b>tags</b> te geven — vrije labels zoals een klant of locatie, gescheiden door komma's. De naam wordt gebruikt in taakformulieren, bij herstel, in Activiteit, in rapporten en e-mails; de hostnaam die de computer meldt blijft ernaast zichtbaar, en de agentpagina waarschuwt als andere agents dezelfde hostnaam melden. Klik op een tag om alleen de agents met die tag te tonen.</p>
@@ -120,7 +159,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (alleen root).</li>
 </ul>
 <p>Het bestand bevat het geheim van de agent. Wie het kan lezen, kan zich als die agent voordoen, dus behoud deze rechten.</p>
-<p id="config-not-in-backups">Agents 0.71 en nieuwer laten deze bestanden (<code>agent.json</code>, de ernaast opzijgezette registraties en een openstaande registratie) weg uit hun bestandsback-ups. Systeem-, schijfimage- en VM-back-ups behouden ze, zodat een herstel van de hele machine terugkomt als dezelfde geregistreerde agent. De console geeft ze nooit als losse bestanden uit: de bestandsbrowser en de bestandsbrowsers van schijfimage- en VM-back-ups weigeren ze te downloaden of te herstellen, ook uit oudere back-ups en via een koppeling; ZIP-archieven van een map laten ze weg, en herstel van mappen laat ze weg en vermeldt ze als overgeslagen. Geef de herstelrol alleen aan mensen aan wie u ook de machines zelf zou toevertrouwen.</p>
+<p id="config-not-in-backups">Agents 0.71 en nieuwer laten deze bestanden (<code>agent.json</code>, de ernaast opzijgezette registraties en een openstaande registratie) weg uit hun bestandsback-ups. Systeem-, schijfimage- en VM-back-ups behouden ze, zodat een herstel van de hele machine terugkomt als dezelfde geregistreerde agent. De console geeft ze nooit als losse bestanden uit: de bestandsbrowser en de bestandsbrowsers van schijfimage- en VM-back-ups weigeren ze te downloaden of te herstellen, ook uit oudere back-ups en via een koppeling; ZIP-archieven van een map laten ze weg, en herstel van mappen laat ze weg en vermeldt ze als overgeslagen. Geef de herstelrol alleen aan mensen aan wie u ook de machines zelf zou toevertrouwen. Hetzelfde geldt voor de configuratie van een agent in gebruikersmodus (<code>~/.config/backupzit</code>, consoles 0.78 en nieuwer).</p>
 
 <h2>Agentlogboek</h2>
 <ul>

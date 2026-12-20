@@ -457,6 +457,10 @@ func (s *Server) deleteInBackground(t Target, repos map[string][]string, what, b
 			}
 			if len(removed) > 0 {
 				s.store.expireTargetSnapshots(cctx, t.ID, url, removed)
+				if t.Immutable() {
+					// Hidden, not gone (B2): until when, on the run pages too.
+					detail += "; " + s.store.markHidden(cctx, t.ID, url, removed, s.lockDays(cctx, t, url))
+				}
 			}
 			_, _ = s.store.AppendAudit(cctx, by, action, fmt.Sprintf("%s, %s on %s: %s", what, url, t.Name, detail), remote)
 			if len(removed) == 0 {
@@ -576,4 +580,57 @@ func (s *Server) executeVMDelete(ctx context.Context, ap Approval, approver stri
 		by += ", approved by " + approver
 	}
 	return s.startVMDelete(ctx, t, d, by, "")
+}
+
+// lockDays is how long immutable storage keeps what is written: the S3
+// Object Lock days of t, or the period the hardened repository server
+// reports (0: not known).
+func (s *Server) lockDays(ctx context.Context, t Target, url string) int {
+	if t.S3LockDays > 0 {
+		return t.S3LockDays
+	}
+	be, done, err := openTargetBackend(ctx, t, url)
+	if err != nil {
+		return 0
+	}
+	defer done()
+	if ret, ok := be.(backend.Retainer); ok {
+		return ret.LockDays()
+	}
+	return 0
+}
+
+// markHidden records until when the restore points of the snapshots ids
+// deleted in the repository at url on immutable storage stay there, hidden
+// (B2): their data stays locked at least lockDays after the newest backup
+// of their job there (each backup extends the locks of the backups its job
+// keeps), or after their own time without a job. It returns the words for
+// the audit log.
+func (s *Store) markHidden(ctx context.Context, targetID int64, url string, ids []string, lockDays int) string {
+	if lockDays <= 0 {
+		return "hidden on immutable storage until its lock ends"
+	}
+	var until *time.Time
+	err := s.db.QueryRow(ctx, `WITH h AS (
+			UPDATE runs r SET hidden_until = GREATEST(COALESCE(r.finished_at, r.queued_at),
+				COALESCE((SELECT max(o.finished_at) FROM runs o WHERE r.job_id IS NOT NULL AND o.job_id=r.job_id
+					AND o.target_id=r.target_id AND o.repo_url=r.repo_url AND o.status IN ('success','warning') AND o.snapshot_id<>''),
+					COALESCE(r.finished_at, r.queued_at))) + make_interval(days => $4)
+			WHERE r.target_id=$1 AND r.repo_url=$2 AND r.snapshot_id = ANY($3) AND r.expired
+			RETURNING hidden_until)
+		SELECT max(hidden_until) FROM h`, targetID, url, ids, lockDays).Scan(&until)
+	if err != nil || until == nil {
+		return "hidden on immutable storage until its lock ends"
+	}
+	return "hidden on immutable storage until " + until.Local().Format("2006-01-02")
+}
+
+// hiddenUntil is until when a restore point deleted on immutable storage
+// stays there, hidden (zero: not such a point).
+func (s *Store) hiddenUntil(ctx context.Context, runID int64) time.Time {
+	var until *time.Time
+	if err := s.db.QueryRow(ctx, `SELECT hidden_until FROM runs WHERE id=$1 AND expired`, runID).Scan(&until); err != nil || until == nil {
+		return time.Time{}
+	}
+	return *until
 }

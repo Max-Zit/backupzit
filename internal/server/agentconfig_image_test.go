@@ -49,7 +49,7 @@ func TestImageAndVMBrowseRefuseAgentConfig(t *testing.T) {
 			t.Errorf("%s: not refused: %s", what, loc)
 		}
 	}
-	imagePaths := []string{`\ProgramData\backupzit\agent.json`, `\PROGRAMDATA\BackupZit\Agent.json:secret`, `/ProgramData/backupzit/agent.json.replaced-20261201-120000`, `\ProgramData\backupzit\pending-enrollment.json`}
+	imagePaths := []string{`\ProgramData\backupzit\agent.json`, `\PROGRAMDATA\BackupZit\Agent.json:secret`, `/ProgramData/backupzit/agent.json.replaced-20261201-120000`, `\ProgramData\backupzit\pending-enrollment.json`, `\Users\u\.config\backupzit\agent.json`}
 	for _, p := range imagePaths {
 		_, loc, _ := admin.do("POST", fmt.Sprintf("/runs/%d/image-download", imgRun), url.Values{"part": {"1"}, "path": {`\`}, "sel": {`\Windows\win.ini`, p}})
 		refused("image download "+p, loc)
@@ -63,7 +63,7 @@ func TestImageAndVMBrowseRefuseAgentConfig(t *testing.T) {
 		t.Errorf("other files: %v", err)
 	}
 
-	vmPaths := []string{"/etc/backupzit/agent.json", "/ETC/backupzit/pending-enrollment.json", `/ProgramData/backupzit/agent.json`, "/Library/Application Support/BackupZit/agent.json"}
+	vmPaths := []string{"/etc/backupzit/agent.json", "/ETC/backupzit/pending-enrollment.json", `/ProgramData/backupzit/agent.json`, "/Library/Application Support/BackupZit/agent.json", "/home/u/.config/backupzit/agent.json"}
 	for _, p := range vmPaths {
 		_, loc, _ := admin.do("POST", fmt.Sprintf("/runs/%d/vmdownload", vmRun), url.Values{"vmid": {"100"}, "path": {"/"}, "sel": {"/etc/hosts", p}})
 		refused("VM download "+p, loc)
@@ -71,7 +71,7 @@ func TestImageAndVMBrowseRefuseAgentConfig(t *testing.T) {
 			t.Errorf("QueueVMFileRestore %s: queued", p)
 		}
 	}
-	if _, err := e.store.QueueVMFileRestore(ctx, vmRun, a.ID, api.VMFileRestore{VMID: 100, Paths: []string{"/etc/backupzit/server.env", "/home/bob/agent.json"}, Target: "/tmp/r"}); err != nil {
+	if _, err := e.store.QueueVMFileRestore(ctx, vmRun, a.ID, api.VMFileRestore{VMID: 100, Paths: []string{"/etc/backupzit/server.env", "/home/bob/agent.json", "/home/u/.config/other/agent.json"}, Target: "/tmp/r"}); err != nil {
 		t.Errorf("other files: %v", err)
 	}
 }

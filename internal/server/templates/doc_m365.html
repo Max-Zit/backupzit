@@ -44,6 +44,10 @@
 </ul>
 <p>Restoring directly into a mailbox or OneDrive is planned; it will write only into a new folder and never overwrite or delete.</p>
 
+<h2 id="ignore">Items that fail on every run</h2>
+<p>Now and then a single message or file cannot be read on any run — a damaged message, a file Microsoft does not hand out. The run then ends with a warning that names it, every time. Once you have checked the item, click <b>Ignore on later runs</b> next to its line in the run's errors (users who may change jobs). Later runs of the job skip the item: they do not download it and do not warn about it, and the run's message says once how many items were skipped as ignored, so nothing is left out silently. With four-eyes approval on, a second user approves it first. If an earlier backup of the job holds the item, that version stays in the later backups. The same holds while the item fails and is not ignored yet: each run that cannot read it keeps the version of the earlier backup (agent 0.78.0 or newer).</p>
+<p>The job's edit page lists the ignored items with who added them and when; <b>Remove</b> one, and later runs back it up again (or warn again if it still fails). An entry stays when the item is deleted in Microsoft 365 — it does no harm. A job ignores at most 1000 items. Only single messages, files, events and contacts can be ignored, not whole folders or accounts — leave those out with the job's settings. This needs agent 0.77.0 or newer; older agents keep warning.</p>
+
 <h2 id="troubleshooting">Troubleshooting</h2>
 <ul>
   <li><b>AADSTS7000215 / invalid client secret</b>: the secret's <i>Value</i> was not copied (but its ID), or it expired — create a new one and enter it in the job.</li>

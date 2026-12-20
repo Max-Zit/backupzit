@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 )
 
@@ -69,6 +70,11 @@ func (c *treeCache) drop(id ID) {
 	if e, ok := c.entries[id]; ok {
 		c.bytes -= len(e.stored)
 		delete(c.entries, id)
+		// Its slot in order too: left there, it would evict the entry
+		// when the tree is cached again, ahead of its turn.
+		if i := slices.Index(c.order, id); i >= 0 {
+			c.order = slices.Delete(c.order, i, i+1)
+		}
 	}
 }
 

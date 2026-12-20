@@ -3,6 +3,7 @@ package fsutil
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -197,5 +198,35 @@ func TestExpandWildcardsShortNameAndBrackets(t *testing.T) {
 	got, _ := ExpandSources([]string{filepath.Join(root, "PROGRA~3", "Projects [2024]", "*", "docs")})
 	if r := rel(t, root, got); !slices.Equal(r, []string{"PROGRA~3/Projects [2024]/a/Docs"}) {
 		t.Fatalf("paths = %v", r)
+	}
+}
+
+// X1: which sources of a job a backed-up path holds.
+func TestCovers(t *testing.T) {
+	defer func(g string) { goos = g }(goos)
+	goos = runtime.GOOS
+	sep := string(filepath.Separator)
+	root := filepath.Join(t.TempDir(), "data")
+	for _, c := range []struct {
+		src, p string
+		want   bool
+	}{
+		{root, root, true},
+		{root, filepath.Join(root, "sub"), true},
+		{filepath.Join(root, "sub"), root, false}, // only below, never above
+		{root, root + "2", false},
+		{filepath.Join(root, "*"), filepath.Join(root, "app"), true},
+		{filepath.Join(root, "*"), filepath.Join(root, "app", "deep"), true},
+		{filepath.Join(root, "a*"), filepath.Join(root, "b"), false},
+		{filepath.Join(root, "[x]*"), filepath.Join(root, "[x]1"), true}, // brackets are literal
+		{root + sep, root, true},
+	} {
+		if got := Covers(c.src, c.p); got != c.want {
+			t.Errorf("Covers(%q, %q) = %v, want %v", c.src, c.p, got, c.want)
+		}
+	}
+	goos = "windows"
+	if runtime.GOOS == "windows" && !Covers(`C:\Data\*`, `c:\data\App`) {
+		t.Error("case must not matter on Windows")
 	}
 }

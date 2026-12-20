@@ -59,6 +59,14 @@ backupzit-agent restore   --repo &lt;repository&gt; --as-of 2026-10-01T14:30 --t
 <pre>backupzit-repo status
 backupzit-repo undelete --since 2026-10-01T14:00</pre>
 
+<div class="callout" id="deleted-by-mistake"><p><b>Per ongeluk een back-up op onveranderbare opslag verwijderd?</b> Op een geharde repository of S3 met Object Lock verbergt het verwijderen van een herstelpunt in de console het alleen: de gegevens blijven op de opslag tot de vergrendeling afloopt. De verwijderbevestiging zegt tot wanneer (met Object Lock: de nieuwste back-up van de taak plus de vergrendelingsdagen; bij een geharde repository kent alleen de server de periode, dus staat er „tot de vergrendeling afloopt”), en daarna tonen de pagina van de uitvoering en het auditlogboek <i>verborgen op onveranderbare opslag tot</i> die datum. Tot dan kan het in drie stappen worden teruggehaald:</p>
+<ol>
+  <li>Maak het weer zichtbaar op de opslag: op de server van de geharde repository <code>backupzit-repo undelete --since TIJD</code> met een tijd kort vóór het verwijderen; op S3 verwijdert u de verwijdermarkeringen van de bestanden, zodat de vergrendelde versies weer actueel zijn.</li>
+  <li>Open in de opslaglijst <a href="/docs/storage#find-reactivate">Back-ups zoeken</a> voor dat opslagdoel.</li>
+  <li>Klik onder <i>Weer op de opslag — opnieuw activeren</i> op <b>Opnieuw activeren</b>: dezelfde herstelpunten kunnen weer worden hersteld, en het auditlogboek legt het vast.</li>
+</ol>
+<p>Een herstelpunt dat ouder is dan de bewaartermijn van de taak bewaart, is daar gemarkeerd: de volgende back-up van de taak verwijdert het weer, dus herstel eerst wat u nodig hebt.</p></div>
+
 <h2>Aanbevelingen</h2>
 <ul>
   <li>Gebruik voor de opslag een apart account dat geen deel uitmaakt van uw Windows-domein.</li>

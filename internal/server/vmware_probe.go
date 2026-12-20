@@ -49,11 +49,10 @@ func (s *Store) queueVMwareProbe(ctx context.Context, h VMwareHost, trigger stri
 	if err != nil {
 		return 0, err
 	}
-	var id int64
-	err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, kind, trigger, repo_url, notified, chat_notified, vmware_host_id, paths)
+	id, err := s.insertRunOnce(ctx, fmt.Sprintf("vmware-probe:%d", h.ID), `INSERT INTO runs(agent_id, kind, trigger, repo_url, notified, chat_notified, vmware_host_id, paths)
 		SELECT $1,'vmware-probe',$3,'',true,true,$2,'{}'
 		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE vmware_host_id=$2 AND kind='vmware-probe' AND status IN ('queued','running'))
-		RETURNING id`, a.ID, h.ID, trigger).Scan(&id)
+		RETURNING id`, a.ID, h.ID, trigger)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, errProbeQueued
 	}

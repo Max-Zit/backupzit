@@ -6,7 +6,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
 <form method="post" action="/runs/{{.Data.Run.ID}}/restore" class="stack">
   {{template "restore_back" .}}
   <label>{{T "Restore on agent"}}
-    <select name="agent_id">{{range .Data.Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.RestoreAgent}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+    <select name="agent_id">{{range .Data.Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.RestoreAgent}}selected{{end}}>{{.Label}}{{with .FreeSpace}} — {{T "free: %s" .}}{{end}}</option>{{end}}</select>
   </label>
   <label class="check"><input type="radio" name="mode" value="folder" checked> {{T "Restore into a folder"}}</label>
   <label>{{T "Folder"}} <small>{{T "the original path structure is recreated below it, e.g. D:\\Restore\\C\\Users\\..."}}</small><input name="target" autocomplete="off" placeholder="{{T "C:\\Restore"}}"></label>
@@ -29,7 +29,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
       <select name="pve_agent_id">{{range .Data.PVEAgents}}<option value="{{.ID}}">{{.Inv.Node}}</option>{{end}}</select>
     </label>
     <label>{{T "Storage"}}
-      <select name="storage">{{range .Data.PVEAgents}}<optgroup label="{{.Inv.Node}}">{{range .Inv.Storage}}<option value="{{.}}">{{.}}</option>{{end}}</optgroup>{{end}}</select>
+      <select name="storage">{{range .Data.PVEAgents}}{{$ag := .}}<optgroup label="{{.Inv.Node}}">{{range .Inv.Storage}}<option value="{{.}}">{{.}}{{with $ag.StorageFree .}} — {{T "free: %s" .}}{{end}}</option>{{end}}</optgroup>{{end}}</select>
     </label>
   </div>
   <div class="row">
@@ -141,7 +141,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
   <div class="row">
     <label>{{T "Name"}} <small>{{T "optional, default: original name"}}</small><input name="name" autocomplete="off" maxlength="63"></label>
     <label>{{T "Storage for the disks"}}
-      <select name="storage"><option value="">{{T "Original storage of each disk"}}</option>{{range .Data.VMAgents}}<optgroup label="{{.Inv.Node}}">{{if .Inv.StorageInfo}}{{range .Inv.StorageInfo}}<option value="{{.ID}}" data-st="{{.Type}}" {{if .VMs}}data-vms{{end}} {{if .Containers}}data-cts{{end}}>{{.ID}} ({{.Type}})</option>{{end}}{{else}}{{range .Inv.Storage}}<option value="{{.}}">{{.}}</option>{{end}}{{end}}</optgroup>{{end}}</select>
+      <select name="storage"><option value="">{{T "Original storage of each disk"}}</option>{{range .Data.VMAgents}}{{$ag := .}}<optgroup label="{{.Inv.Node}}">{{if .Inv.StorageInfo}}{{range .Inv.StorageInfo}}<option value="{{.ID}}" data-st="{{.Type}}" {{if .VMs}}data-vms{{end}} {{if .Containers}}data-cts{{end}}>{{.ID}} ({{.Type}}){{with $ag.StorageFree .ID}} — {{T "free: %s" .}}{{end}}</option>{{end}}{{else}}{{range .Inv.Storage}}<option value="{{.}}">{{.}}{{with $ag.StorageFree .}} — {{T "free: %s" .}}{{end}}</option>{{end}}{{end}}</optgroup>{{end}}</select>
     </label>
   </div>
   <p class="muted small" data-lxc-files-hint hidden>{{T "This container was backed up file by file from ZFS subvolumes: it is restored onto a ZFS storage, as new subvolumes with the files, owners, permissions and extended attributes of the backup."}}</p>
@@ -172,7 +172,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
   <div class="row">
     <label>{{T "Name"}} <small>{{T "optional, default: original name"}}</small><input name="name" autocomplete="off" maxlength="100"></label>
     <label>{{T "Storage, folder or datastore"}}
-      <select name="storage"><option value="">{{T "The target's default"}}</option>{{range .Targets}}{{if .Storage}}<optgroup label="{{.Label}}" data-cross-for="{{.Value}}">{{range .Storage}}<option value="{{.}}">{{.}}</option>{{end}}</optgroup>{{end}}{{end}}</select>
+      <select name="storage"><option value="">{{T "The target's default"}}</option>{{range .Targets}}{{$t := .}}{{if .Storage}}<optgroup label="{{.Label}}" data-cross-for="{{.Value}}">{{range .Storage}}<option value="{{.}}">{{.}}{{with index $t.Free .}} — {{T "free: %s" (bytes .)}}{{end}}</option>{{end}}</optgroup>{{end}}{{end}}</select>
     </label>
   </div>
   <div class="row">
@@ -259,7 +259,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
     <legend>{{T "State to restore"}}</legend>
     <label class="check"><input type="radio" name="point" value="full" checked> {{T "As of the full backup"}}</label>
     <label class="check"><input type="radio" name="point" value="latest"> {{T "Latest: the full backup and every log backup after it"}}</label>
-    <label class="check"><input type="radio" name="point" value="time"> {{T "At a point in time"}} <input type="datetime-local" name="stop_at" step="1"> <small class="muted">{{zone}}</small></label>
+    <label class="check"><input type="radio" name="point" value="time"> {{T "At a point in time"}} <input type="datetime-local" name="stop_at" step="1"> <small class="muted inline">{{zone}}</small></label>
     <div class="table-wrap"><table>
       <tr><th>{{T "Database"}}</th><th>{{T "Full backup"}}</th><th>{{T "Log backups reach until"}}</th></tr>
       {{range $d.SQLPoints}}<tr><td>{{if eq .Name "(cluster)"}}{{T "whole cluster"}}{{else}}{{.Name}}{{end}}{{with .NoData}}<br><small class="muted">{{T "restored without data:"}} <span class="mono">{{join . ", "}}</span></small>{{end}}</td><td>{{ts .Full}}</td><td>{{if .LogUntil.IsZero}}<span class="muted">{{T "no log backups"}}</span>{{else}}{{ts .LogUntil}}{{end}}</td></tr>{{end}}

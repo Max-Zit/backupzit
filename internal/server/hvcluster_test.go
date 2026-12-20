@@ -29,6 +29,10 @@ func TestHyperVClusterJob(t *testing.T) {
 		agents, _ := e.store.ListAgents(ctx)
 		for _, a := range agents {
 			if a.UUID == cfg.AgentUUID {
+				// The host name the agent enrolled with (0.78 F1).
+				if _, err := e.pool.Exec(ctx, `UPDATE agents SET enroll_hostname=$2 WHERE id=$1`, a.ID, host); err != nil {
+					t.Fatal(err)
+				}
 				if err := e.store.TouchAgent(ctx, a.ID, api.PollRequest{Hostname: host, OS: "Windows Server 2022", Hypervisor: json.RawMessage(inv)}, ""); err != nil {
 					t.Fatal(err)
 				}
@@ -49,7 +53,7 @@ func TestHyperVClusterJob(t *testing.T) {
 	// Agents that only claim to be nodes (0.71 X1): one no node lists, one
 	// with the name of a node that has its agent already.
 	evil := enroll("EVIL", `{"platform":"hyperv","node":"EVIL","cluster_name":"HVC","guests":[],"storage":[]}`)
-	twin := enroll("HV2-COPY", `{"platform":"hyperv","node":"HV2","cluster_name":"hvc","guests":[],"storage":[]}`)
+	twin := enroll("HV1-COPY", `{"platform":"hyperv","node":"HV1","cluster_name":"hvc","guests":[],"storage":[]}`)
 	if n1.HVCluster() != "HVC" || n2.HVCluster() != "HVC" || other.HVCluster() != "" {
 		t.Fatalf("cluster names %q %q %q", n1.HVCluster(), n2.HVCluster(), other.HVCluster())
 	}

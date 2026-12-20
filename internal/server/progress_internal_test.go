@@ -95,7 +95,7 @@ func TestCopyProgressSpeedAndStall(t *testing.T) {
 	now = now.Add(time.Minute)
 	report(600 << 20)
 	got := show()
-	for _, want := range []string{"Copying backup 1 of 3 (" + backup.Local().Format("2006-01-02 15:04") + ")", "first copy to this storage", "MiB/s", "about 9 min left"} {
+	for _, want := range []string{"Copying backup 1 of 3 (" + dateTimeText(languages[0], backup) + ")", "first copy to this storage", "MiB/s", "about 9 min left"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q not in %s", want, got)
 		}

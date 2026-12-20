@@ -130,6 +130,7 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.noteOtherOS(r.Context(), a, ch, remoteIP(r))
+	a.UserMode = req.UserMode // as stored by touchAgent (#161)
 	// A new host name is audited: the offer to connect the backups of a
 	// removed agent goes by the name (S25).
 	if ch.OldHostname != "" && ch.Hostname != ch.OldHostname {
@@ -187,7 +188,16 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		// A check of a VMware host or a storage connection test takes
 		// seconds: it does not wait behind the agent's backups (#51, #63).
 		if run, err := s.store.claimProbe(r.Context(), a.ID); err == nil && run != nil {
-			if ar, err := s.toAPIRun(r.Context(), run); err == nil {
+			// What needs root is refused before the run is prepared (#161).
+			var ar *api.Run
+			err := userModeRunErr(a, run.Kind)
+			if err == nil {
+				ar, err = s.toAPIRun(r.Context(), run)
+			}
+			if err == nil {
+				err = userModeDispatchErr(a, run, ar)
+			}
+			if err == nil {
 				resp.Run = ar
 			} else if s.store.FinishRun(r.Context(), a.ID, run.ID, api.RunResult{Status: api.StatusFailed, Message: err.Error()}) == nil && run.Kind == api.KindVMwareProbe {
 				_ = s.store.applyVMwareProbe(r.Context(), *run, api.RunResult{Status: api.StatusFailed, Message: err.Error()})
@@ -206,9 +216,18 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if run != nil {
-			ar, err := s.toAPIRun(r.Context(), run)
+			// What needs root is refused before the run is prepared (#161).
+			var ar *api.Run
+			err := userModeRunErr(a, run.Kind)
+			if err == nil {
+				ar, err = s.toAPIRun(r.Context(), run)
+			}
 			if err == nil && ar.Repository.NeedsVMBlocks && !req.ConfigurableVMBlocks {
 				err = errors.New("update the agent to use configurable VM block sizes")
+			}
+			if err == nil {
+				// What needs root does not go to an agent without it (#161).
+				err = userModeDispatchErr(a, run, ar)
 			}
 			if err != nil {
 				if s.store.FinishRun(r.Context(), a.ID, run.ID, api.RunResult{Status: api.StatusFailed, Message: err.Error()}) == nil {
@@ -317,6 +336,7 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 		ar.RestoreTarget = run.RestoreTarget
 		ar.Includes = run.Paths
 		ar.Verify = run.RestoreVerify
+		ar.RestoreOtherAgent = s.store.restoreOnOtherAgent(ctx, run)
 		if run.RestoreTarget == "" {
 			if err := s.addNAS(ctx, run, ar); err != nil {
 				return nil, err
@@ -560,8 +580,12 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 		if res.Status != api.StatusFailed && run.Batch == nil {
 			// "Run this job only" (#165): the copies still follow, but the
 			// jobs chained after the copy jobs do not.
+			// Not readable: the copies follow without their chains (F7).
 			cctx := ctx
-			if s.store.runNoChain(ctx, id) {
+			if noChain, err := s.store.runNoChain(ctx, id); err != nil || noChain {
+				if err != nil {
+					s.log.Error("queue copy jobs without their chains", "run", id, "err", err)
+				}
 				cctx = withoutChain(ctx)
 			}
 			ids, err := s.store.QueueCopiesAfter(cctx, *run.JobID)
@@ -601,6 +625,8 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 	}
 	ar.JobID = j.ID
 	j.Options.apply(ar, run.Kind)
+	// Backups found on storage that may carry this job's tag (G3).
+	s.addForeign(ctx, run, ar)
 	if j.RetentionHold {
 		return // paused after a suspicious backup
 	}

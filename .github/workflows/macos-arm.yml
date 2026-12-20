@@ -1,12 +1,11 @@
-name: macOS Intel
-
+name: macOS Apple silicon
 # The macOS agent is one universal package for Apple silicon and Intel Macs.
-# The CI workflow builds and tests it on Apple silicon; this one does the
-# same natively on an Intel Mac runner, so the x86_64 half is tested on
-# Intel hardware and not only under Rosetta. It is a separate workflow and
-# not a required check: when GitHub has no Intel runner free (or retires the
-# label), develop and main are not held up.
-
+# The CI workflow builds and tests it on an Intel Mac runner (a required
+# check); this one does the same natively on Apple silicon, so the arm64 half
+# is tested on its own hardware too. It is a separate workflow and not a
+# required check: GitHub often assigns no Apple silicon runner for a while
+# (jobs were cancelled after 15 minutes in the queue, December 2026), and
+# develop and main must not be held up by that.
 on:
   push:
     branches: [develop]
@@ -17,23 +16,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: macos-intel-${{ github.ref }}
+  group: macos-arm-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  intel:
-    name: Build and test (macOS, Intel)
-    runs-on: macos-15-intel
+  arm:
+    name: Build and test (macOS, Apple silicon)
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Intel runner
+      - name: Apple silicon runner
         run: |
           uname -m
-          test "$(uname -m)" = x86_64
+          test "$(uname -m)" = arm64
       - name: go build and go vet
         run: |
           go build ./...
@@ -44,7 +43,7 @@ jobs:
           ./internal/agent ./internal/archiver ./internal/restorer ./internal/fsutil ./internal/repo
           ./internal/e2e ./internal/macperm ./internal/localipc ./internal/apfssnap ./internal/launchd
           ./cmd/backupzit-agent ./cmd/backupzit-tray
-      - name: Installer package, run natively on Intel
+      - name: Installer package, run natively on Apple silicon
         run: |
           ./packaging/macos/test-scripts.sh
           OUT_DIR="$RUNNER_TEMP/pkg" WORK_DIR="$RUNNER_TEMP/pkgwork" ./packaging/macos/build-pkg.sh 0.0.0-ci

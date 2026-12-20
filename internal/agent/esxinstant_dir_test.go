@@ -96,3 +96,25 @@ func TestValidInstantDir(t *testing.T) {
 		}
 	}
 }
+
+// Two ESXi instant starts of the same name never share an export folder:
+// each gets a folder it created itself.
+func TestNewExportDirExclusive(t *testing.T) {
+	parent := filepath.Join(t.TempDir(), "export")
+	var got []string
+	for i := 0; i < 3; i++ {
+		d, err := newExportDir(parent, "web-instant")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, d)
+	}
+	if got[0] != "web-instant" || got[1] != "web-instant_2" || got[2] != "web-instant_3" {
+		t.Fatalf("folders %v", got)
+	}
+	for _, d := range got {
+		if fi, err := os.Stat(filepath.Join(parent, d)); err != nil || !fi.IsDir() {
+			t.Fatalf("%s not created: %v", d, err)
+		}
+	}
+}

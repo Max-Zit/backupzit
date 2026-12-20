@@ -498,11 +498,26 @@ func (s *S3) probeVersions(ctx context.Context) (versioned, lockOn bool, err err
 		return true, true, nil
 	case err != nil && noAnswer(ctx, err):
 		return false, false, err // no answer from the storage (network)
+	case err != nil && !noLockConfig(err):
+		// Refused (a key without s3:GetBucketObjectLockConfiguration) or
+		// an answer it does not understand: a default retention may be
+		// there. Treated as lock enabled: a version the storage refuses to
+		// delete is then hidden behind a delete marker instead of failing
+		// every prune.
+		return true, true, nil
 	}
-	// No Object Lock, or the storage answered with something else (no lock
-	// configuration, not implemented, a reply it does not understand): a
-	// lock would refuse the deletes anyway.
+	// No Object Lock (no lock configuration, or not implemented).
 	return true, false, nil
+}
+
+// noLockConfig reports the storage's definite answer that the bucket has
+// no Object Lock (no configuration, or no Object Lock support at all).
+func noLockConfig(err error) bool {
+	switch minio.ToErrorResponse(err).Code {
+	case "ObjectLockConfigurationNotFoundError", "NoSuchObjectLockConfiguration", "NotImplemented":
+		return true
+	}
+	return false
 }
 
 // noAnswer reports an error that came without an answer of the storage:

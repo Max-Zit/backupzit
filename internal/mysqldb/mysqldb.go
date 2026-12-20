@@ -47,7 +47,13 @@ type Server struct {
 	BinBase string // log_bin_basename
 	// BinlogFormat is @@binlog_format (ROW, MIXED, STATEMENT; "" when unknown).
 	BinlogFormat string
-	tool         map[string]string
+	// GTIDMode is @@GLOBAL.gtid_mode of MySQL (OFF, OFF_PERMISSIVE,
+	// ON_PERMISSIVE, ON; "" for MariaDB or when unknown).
+	GTIDMode string
+	tool     map[string]string
+	// noGTIDOption: the dump tool does not know --set-gtid-purged (the
+	// MariaDB tool against a MySQL server).
+	noGTIDOption bool
 }
 
 func pick(names ...string) string {
@@ -101,7 +107,24 @@ func Open(ctx context.Context) (*Server, error) {
 	if f, err := s.Query(ctx, "SELECT @@binlog_format"); err == nil {
 		s.BinlogFormat = strings.ToUpper(strings.TrimSpace(f))
 	}
+	// MySQL only: MariaDB has GTIDs of its own and no such variable, and
+	// its dumps and replays stay as they are.
+	if !s.MariaDB {
+		if g, err := s.Query(ctx, "SELECT @@GLOBAL.gtid_mode"); err == nil {
+			s.GTIDMode = strings.ToUpper(strings.TrimSpace(g))
+		}
+	}
 	return s, nil
+}
+
+// gtidOn tells whether the server is MySQL with GTIDs (any gtid_mode but
+// OFF, as mysqldump decides it). Its dumps then leave out
+// SET @@GLOBAL.GTID_PURGED, which fails to load into a server that has
+// already executed those transactions (the original server always has),
+// and replays drop the GTIDs of the binary logs, which the server would
+// otherwise skip as already executed without any error.
+func (s *Server) gtidOn() bool {
+	return !s.MariaDB && s.GTIDMode != "" && s.GTIDMode != "OFF"
 }
 
 // Query runs SQL and returns the rows (tab-separated columns).
@@ -137,13 +160,33 @@ func (s *Server) Databases(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseDatabases(out), nil
+}
+
+// parseDatabases reads the answer to SHOW DATABASES: one name per line,
+// with the escapes of the batch output undone (a name with a backslash,
+// tab or newline comes escaped, and mysqldump needs the real name).
+func parseDatabases(out string) []string {
 	var dbs []string
 	for _, d := range strings.Split(out, "\n") {
+		d = unescapeBatch(strings.TrimSuffix(d, "\r"))
 		if d != "" && !systemDBs[strings.ToLower(d)] {
 			dbs = append(dbs, d)
 		}
 	}
-	return dbs, nil
+	return dbs
+}
+
+// dumpFile returns a file name in stage for the dump of db that no other
+// database of this run uses: safeName maps several characters to "_".
+func dumpFile(stage, db string, used map[string]bool) string {
+	base := safeName(db)
+	name := base + ".sql"
+	for i := 2; used[name]; i++ {
+		name = fmt.Sprintf("%s-%d.sql", base, i)
+	}
+	used[name] = true
+	return filepath.Join(stage, name)
 }
 
 var posRe = regexp.MustCompile(`(?:MASTER_LOG_FILE|SOURCE_LOG_FILE)='([^']+)',\s*(?:MASTER_LOG_POS|SOURCE_LOG_POS)=(\d+)`)
@@ -192,6 +235,35 @@ func (s *Server) dump(ctx context.Context, db, file string, noData []string) (st
 // dumpAt runs mysqldump with args into file from offset off on (what was
 // there from off on is replaced).
 func (s *Server) dumpAt(ctx context.Context, file string, off int64, args []string) error {
+	if !s.gtidOn() || s.noGTIDOption {
+		return s.dumpTo(ctx, file, off, args)
+	}
+	err := s.dumpTo(ctx, file, off, withGTIDPurgedOff(args))
+	if err != nil && strings.Contains(err.Error(), "set-gtid-purged") {
+		// The MariaDB dump tool against a MySQL server: it writes no
+		// MySQL GTIDs anyway.
+		s.noGTIDOption = true
+		err = s.dumpTo(ctx, file, off, args)
+	}
+	return err
+}
+
+// withGTIDPurgedOff adds --set-gtid-purged=OFF to mysqldump arguments,
+// before the "--" that ends the options.
+func withGTIDPurgedOff(args []string) []string {
+	out := make([]string, 0, len(args)+1)
+	for i, a := range args {
+		if a == "--" {
+			out = append(out, "--set-gtid-purged=OFF")
+			return append(out, args[i:]...)
+		}
+		out = append(out, a)
+	}
+	return append(out, "--set-gtid-purged=OFF")
+}
+
+// dumpTo is dumpAt with the arguments as they are.
+func (s *Server) dumpTo(ctx context.Context, file string, off int64, args []string) error {
 	f, err := os.OpenFile(file, os.O_CREATE|os.O_WRONLY, 0o600) // #nosec G304 -- database files and dumps in the agent's working folder
 	if err != nil {
 		return err
@@ -318,11 +390,12 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 				problems = append(problems, fmt.Sprintf("database %s does not exist", want))
 			}
 		}
+		files := map[string]bool{}
 		for _, db := range dbs {
 			if len(o.Databases) > 0 && !containsFold(o.Databases, db) {
 				continue
 			}
-			f := filepath.Join(stage, safeName(db)+".sql")
+			f := dumpFile(stage, db, files)
 			t0 := time.Now()
 			var noData []string
 			if mentionsDB(o.NoData, db) {
@@ -449,10 +522,12 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 				return 0, err
 			}
 			entries, _ := os.ReadDir(dir)
+			var names []string
 			for _, e := range entries {
-				if e.Name() >= want {
-					binlogs = append(binlogs, filepath.Join(dir, e.Name()))
-				}
+				names = append(names, e.Name())
+			}
+			for _, n := range binlogsFrom(names, want) {
+				binlogs = append(binlogs, filepath.Join(dir, n))
 			}
 			want = nextBinlog(b.LastLSN)
 			if !o.StopAt.IsZero() && !b.Finish.Before(o.StopAt) {
@@ -491,7 +566,12 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 	if err != nil {
 		return 0, err
 	}
-	err = run(ctx, f, io.Discard, s.tool["client"], "--default-character-set=utf8mb4", "--", target)
+	var in io.Reader = f
+	if s.gtidOn() {
+		// Dumps made before 0.78 on a GTID server carry the GTID set.
+		in = newGTIDPurgedFilter(f)
+	}
+	err = run(ctx, in, io.Discard, s.tool["client"], "--default-character-set=utf8mb4", "--", target)
 	_ = f.Close()
 	if err != nil {
 		return 0, fmt.Errorf("load the dump into %s: %w", target, err)
@@ -508,6 +588,9 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 		filter = o.Database
 	}
 	args := []string{"--start-position=" + startPos, "--database=" + filter}
+	if s.gtidOn() && !strings.HasPrefix(filepath.Base(s.tool["binlog"]), "mariadb") {
+		args = append(args, "--skip-gtids")
+	}
 	if target != o.Database {
 		args = append(args, "--rewrite-db="+o.Database+"->"+target)
 	}
@@ -618,5 +701,67 @@ func binlogLess(a, b string) bool {
 	return a < b
 }
 
+// binlogsFrom returns the names that are want or a later binary log, by
+// number: mysql-bin.1000000 comes after mysql-bin.999999 (a text compare
+// would leave it out of the replay).
+func binlogsFrom(names []string, want string) []string {
+	var out []string
+	for _, n := range names {
+		if !binlogLess(n, want) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // BinlogLess is binlogLess for the console.
 func BinlogLess(a, b string) bool { return binlogLess(a, b) }
+
+// gtidPurgedStmt starts the statement a MySQL dump of a GTID server holds
+// unless it was made with --set-gtid-purged=OFF.
+var gtidPurgedStmt = []byte("SET @@GLOBAL.GTID_PURGED=")
+
+// gtidPurgedFilter passes a dump through without its
+// SET @@GLOBAL.GTID_PURGED statements (one per mysqldump pass; the GTID set
+// can span several lines, the statement ends at a line ending in ";").
+// Loading one into a server that has already executed those transactions
+// fails before the first table.
+type gtidPurgedFilter struct {
+	r    *bufio.Reader
+	buf  []byte
+	bol  bool // the next chunk starts a line
+	skip bool
+	err  error
+}
+
+func newGTIDPurgedFilter(r io.Reader) *gtidPurgedFilter {
+	return &gtidPurgedFilter{r: bufio.NewReaderSize(r, 64<<10), bol: true}
+}
+
+func (g *gtidPurgedFilter) Read(p []byte) (int, error) {
+	for len(g.buf) == 0 {
+		if g.err != nil {
+			return 0, g.err
+		}
+		chunk, err := g.r.ReadSlice('\n')
+		start := g.bol
+		g.bol = err == nil
+		if err == bufio.ErrBufferFull {
+			err = nil
+		}
+		g.err = err
+		if start && !g.skip && bytes.HasPrefix(chunk, gtidPurgedStmt) {
+			g.skip = true
+		}
+		if g.skip {
+			if g.bol && bytes.HasSuffix(bytes.TrimRight(chunk, "\r\n"), []byte(";")) {
+				g.skip = false
+			}
+			continue
+		}
+		g.buf = append(g.buf[:0], chunk...)
+	}
+	n := copy(p, g.buf)
+	g.buf = g.buf[n:]
+	return n, nil
+}

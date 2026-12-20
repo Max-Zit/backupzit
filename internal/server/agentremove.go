@@ -366,11 +366,10 @@ func (s *Store) clearAgentRemoval(ctx context.Context, agentID int64) {
 }
 
 func (s *Store) queueAgentUninstall(ctx context.Context, agentID int64) (int64, error) {
-	var id int64
-	err := s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, kind, trigger, repo_url, notified)
+	id, err := s.insertRunOnce(ctx, fmt.Sprintf("agent-uninstall:%d", agentID), `INSERT INTO runs(agent_id, kind, trigger, repo_url, notified)
 		SELECT $1,'agent-uninstall','manual','',true
 		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE agent_id=$1 AND kind='agent-uninstall' AND status IN ('queued','running'))
-		RETURNING id`, agentID).Scan(&id)
+		RETURNING id`, agentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, errors.New("the agent is already uninstalling")
 	}
@@ -381,7 +380,8 @@ func (s *Store) queueAgentUninstall(ctx context.Context, agentID int64) (int64, 
 // recovery system, and a version that knows the command.
 func canUninstall(a Agent) bool {
 	v, ok := parseVersion(a.Version)
-	return ok && a.RemovedAt == nil && a.Online() && !a.Recovery && !versionLess(v, [3]int{0, 42, 7})
+	// An agent without root (user mode, #161) cannot remove its package.
+	return ok && a.RemovedAt == nil && a.Online() && !a.Recovery && !a.UserMode && !versionLess(v, [3]int{0, 42, 7})
 }
 
 // handleAgentAdopt serves POST /agents/{id}/adopt: the agent of a

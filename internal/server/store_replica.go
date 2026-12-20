@@ -38,6 +38,10 @@ func (s *Store) checkReplica(ctx context.Context, j *Job, agent Agent) error {
 	if inv == nil || ra.Platform() != "proxmox" {
 		return fmt.Errorf("%s is not a Proxmox VE node", ra.Hostname)
 	}
+	// Not on an agent without root (user mode, #161).
+	if err := userModeRunErr(ra, api.KindVMReplica); err != nil {
+		return err
+	}
 	if o.ReplicaStorage != "" {
 		ok := false
 		for _, st := range inv.Storage {
@@ -145,6 +149,10 @@ func (s *Store) QueueReplica(ctx context.Context, backup Run) (int64, error) {
 		slog.Info("replication not started: the job's retention is paused after a suspicious backup", "job", j.ID)
 		return 0, nil
 	}
+	// Not on an agent without root (user mode, #161).
+	if err := s.refuseUserMode(ctx, j.Options.ReplicaAgentID, api.KindVMReplica); err != nil {
+		return 0, err
+	}
 	var id int64
 	err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, snapshot_id)
 		SELECT $1,$2,'vm-replica','after-backup',$3,$4,$5
@@ -185,6 +193,10 @@ func (s *Store) QueueReplicaStart(ctx context.Context, jobID int64, vmid int) (i
 		if err := s.db.QueryRow(ctx, `SELECT agent_id FROM runs WHERE job_id=$1 AND kind='vm-replica' ORDER BY id DESC LIMIT 1`, jobID).Scan(&agentID); err != nil {
 			return 0, err
 		}
+	}
+	// Not on an agent without root (user mode, #161).
+	if err := s.refuseUserMode(ctx, agentID, api.KindVMReplicaStart); err != nil {
+		return 0, err
 	}
 	opts, _ := json.Marshal(api.ReplicaRun{Guests: []api.ReplicaState{{VMID: vmid, ReplicaVMID: rep.ReplicaVMID}}})
 	var id int64

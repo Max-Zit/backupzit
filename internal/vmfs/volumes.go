@@ -19,7 +19,7 @@ type Volume struct {
 	Name   string `json:"name"` // human readable
 	Offset int64  `json:"-"`
 	Size   int64  `json:"size"`
-	FS     string `json:"fs"` // ntfs, ext4, xfs, swap, lvm, vfat, ""
+	FS     string `json:"fs"` // ntfs, ext4, xfs, swap, lvm, vfat, bitlocker, ""
 	Label  string `json:"label,omitempty"`
 	r      io.ReaderAt
 }
@@ -71,7 +71,7 @@ func Volumes(disk io.ReaderAt, size int64) (vols []Volume, err error) {
 
 // looksLikeFS reports a file system boot sector (NTFS/FAT also end in 55AA).
 func looksLikeFS(head []byte) bool {
-	return string(head[3:11]) == "NTFS    " || string(head[54:59]) == "FAT12" || string(head[54:59]) == "FAT16" || string(head[82:87]) == "FAT32"
+	return isBitLocker(head) || string(head[3:11]) == "NTFS    " || string(head[54:59]) == "FAT12" || string(head[54:59]) == "FAT16" || string(head[82:87]) == "FAT32"
 }
 
 func gptPartitions(disk io.ReaderAt, head []byte) ([]Volume, error) {
@@ -163,6 +163,12 @@ func detect(v *Volume) {
 	b := make([]byte, 8192)
 	n, _ := v.r.ReadAt(b, 0)
 	b = b[:n]
+	// BitLocker first: its boot sector looks like FAT (#181: a Windows 11
+	// system partition showed as vfat).
+	if isBitLocker(b) {
+		v.FS = "bitlocker"
+		return
+	}
 	switch {
 	case len(b) >= 11 && string(b[3:11]) == "NTFS    ":
 		v.FS = "ntfs"
@@ -184,4 +190,19 @@ func detect(v *Volume) {
 			v.FS, v.Label = "btrfs", label
 		}
 	}
+}
+
+// bdeGUID is BitLocker's volume identifier as it is stored on disk:
+// 4967d63b-2e29-4ad8-8399-f6a339e3d001.
+var bdeGUID = []byte{0x3b, 0xd6, 0x67, 0x49, 0x29, 0x2e, 0xd8, 0x4a, 0x83, 0x99, 0xf6, 0xa3, 0x39, 0xe3, 0xd0, 0x01}
+
+// isBitLocker reports a BitLocker volume from its first sector: the OEM ID
+// "-FVE-FS-", or for BitLocker To Go on a FAT drive (OEM ID "MSWIN4.1", a
+// FAT32 boot sector for its reader program) BitLocker's identifier at
+// offset 424.
+func isBitLocker(b []byte) bool {
+	if len(b) >= 11 && string(b[3:11]) == "-FVE-FS-" {
+		return true
+	}
+	return len(b) >= 440 && string(b[3:11]) == "MSWIN4.1" && bytes.Equal(b[424:440], bdeGUID)
 }

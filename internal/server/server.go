@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/repo"
@@ -159,53 +160,15 @@ var funcs = template.FuncMap{
 	"sourceurl": sourceURL,
 	// zone names the console server's time zone, e.g. "CEST, UTC+02:00".
 	"zone": func() string { return time.Now().Format("MST, UTC-07:00") },
-	// clock is the console server's current time for the sidebar clock;
-	// app.js keeps it ticking (data-ms: Unix ms, data-off: zone offset in s).
-	"clock": func() map[string]any {
-		now := time.Now()
-		_, off := now.Zone()
-		return map[string]any{"Text": now.Format("2006-01-02 15:04:05"), "MS": now.UnixMilli(), "Off": off}
-	},
-	"ago": func(t any) string {
-		var tm time.Time
-		switch v := t.(type) {
-		case time.Time:
-			tm = v
-		case *time.Time:
-			if v == nil {
-				return "never"
-			}
-			tm = *v
-		default:
-			return ""
-		}
-		d := time.Since(tm)
-		switch {
-		case d < time.Minute:
-			return "just now"
-		case d < time.Hour:
-			return fmt.Sprintf("%d min ago", int(d.Minutes()))
-		case d < 48*time.Hour:
-			return fmt.Sprintf("%d h ago", int(d.Hours()))
-		}
-		return fmt.Sprintf("%d days ago", int(d.Hours()/24))
-	},
+	// clock, ago, ts, nextrun: English here; langFuncs replaces them with
+	// the page language's (datetime.go).
+	"clock":     func() map[string]any { return clockData(languages[0]) },
+	"ago":       func(t any) string { return agoText(languages[0], t) },
 	"canDecide": canDecide,
-	"ts": func(t any) string {
-		switch v := t.(type) {
-		case time.Time:
-			return v.Local().Format("2006-01-02 15:04:05")
-		case *time.Time:
-			if v == nil {
-				return "—"
-			}
-			return v.Local().Format("2006-01-02 15:04:05")
-		}
-		return ""
-	},
-	"bytes": humanBytes,
-	"ratio": compressionRatio,
-	"saved": dedupSaved,
+	"ts":        func(t any) string { return tsText(languages[0], t) },
+	"bytes":     humanBytes,
+	"ratio":     compressionRatio,
+	"saved":     dedupSaved,
 	"signedbytes": func(f float64) string {
 		if f < 0 {
 			return "−" + humanBytes(uint64(-f))
@@ -213,6 +176,15 @@ var funcs = template.FuncMap{
 		return "+" + humanBytes(uint64(f))
 	},
 	"join": strings.Join,
+	// lockeduntil is when restore points of t whose job last backed up at
+	// newest stay locked at least (S3 Object Lock days; zero: not known, as
+	// on a hardened repository, whose period only its server knows; B2).
+	"lockeduntil": func(t Target, newest time.Time) time.Time {
+		if t.S3LockDays <= 0 {
+			return time.Time{}
+		}
+		return newest.AddDate(0, 0, t.S3LockDays)
+	},
 	"days": days,
 	"sub":  func(a, b int) int { return a - b },
 	"pct":  func(f float64) string { return fmt.Sprintf("%.1f", f) },
@@ -242,13 +214,7 @@ var funcs = template.FuncMap{
 		}
 		return s
 	},
-	"nextrun": func(stored string) string {
-		t := NextRun(stored, time.Now())
-		if t.IsZero() {
-			return "—"
-		}
-		return t.Local().Format("Mon 2006-01-02 15:04")
-	},
+	"nextrun":  func(stored string) string { return nextRunText(languages[0], stored) },
 	"schedule": DescribeSchedule,
 	"imagesel": DescribeImageSelection,
 	"vmsel": func(paths []string, exclude ...[]string) string {
@@ -555,6 +521,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("GET /targets/{id}/scan", s.ui(PermStorage, s.handleTargetScan))
 	mux.HandleFunc("POST /targets/{id}/scan", s.ui(PermStorage, s.handleTargetScanStart))
 	mux.HandleFunc("POST /targets/{id}/import", s.ui(PermStorage, s.handleTargetImport))
+	mux.HandleFunc("POST /targets/{id}/reactivate", s.ui(PermStorage, s.handleTargetReactivate))
 	mux.HandleFunc("POST /targets/{id}/recovery-key", s.ui(PermStorage, s.handleRecoveryKey))
 	mux.HandleFunc("POST /targets/{id}/recovery-sheet", s.ui(PermStorage, s.handleRecoverySheet))
 	mux.HandleFunc("GET /targets/{id}/tape", s.ui(PermView, s.handleTapePage))
@@ -581,6 +548,8 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /runs/{id}/recover-dismiss", s.ui(PermJobs, s.handleRecover(true)))
 	mux.HandleFunc("POST /runs/{id}/forget-missing", s.ui(PermJobs, s.handleForgetMissing))
 	mux.HandleFunc("POST /runs/{id}/missing-ack", s.ui(PermJobs, s.handleMissingAck))
+	mux.HandleFunc("POST /runs/{id}/m365-ignore", s.ui(PermJobs, s.handleM365Ignore))
+	mux.HandleFunc("POST /jobs/{id}/m365-ignore-remove", s.ui(PermJobs, s.handleM365IgnoreRemove))
 	mux.HandleFunc("POST /jobs/{id}/release-hold", s.ui(PermJobs, s.handleJobReleaseHold))
 	mux.HandleFunc("POST /jobs/{id}/enable", s.ui(PermJobs, s.handleJobEnable(true)))
 	mux.HandleFunc("POST /jobs/{id}/disable", s.ui(PermJobs, s.handleJobEnable(false)))
@@ -770,6 +739,9 @@ type pageData struct {
 	DownloadOK bool
 }
 
+// autoRefreshCookie marks the automatic reload of a page with active runs.
+const autoRefreshCookie = "bz_autorefresh"
+
 // ui requires a signed-in user whose role has perm, and rejects
 // cross-site form posts.
 func (s *Server) ui(perm Perm, h func(w http.ResponseWriter, r *http.Request, user string)) http.HandlerFunc {
@@ -779,7 +751,14 @@ func (s *Server) ui(perm Perm, h func(w http.ResponseWriter, r *http.Request, us
 			http.Redirect(w, r, loginURL(r), http.StatusSeeOther)
 			return
 		}
-		u, left, err := s.store.sessionUserLeft(r.Context(), c.Value, s.sessionSettings(r.Context()).Idle())
+		// The automatic reload of a page with active runs (app.js) marks
+		// itself with a cookie: it is not the user's activity (0.78 F1).
+		auto := false
+		if _, err := r.Cookie(autoRefreshCookie); err == nil {
+			auto = r.Method == http.MethodGet
+			http.SetCookie(w, &http.Cookie{Name: autoRefreshCookie, Value: "", Path: "/", MaxAge: -1, Secure: s.guard.Secure(r), SameSite: http.SameSiteStrictMode}) // #nosec G124 -- clears the marker app.js sets (not HttpOnly by design: the page script sets it); holds no secret
+		}
+		u, left, err := s.store.sessionUserLeft(r.Context(), c.Value, s.sessionSettings(r.Context()).Idle(), !auto)
 		if err != nil {
 			http.Redirect(w, r, loginURL(r), http.StatusSeeOther)
 			return
@@ -930,11 +909,14 @@ func formID(r *http.Request, name string) int64 {
 	return id
 }
 
-// lines splits a textarea into trimmed, non-empty lines.
+// lines splits a textarea into trimmed, non-empty lines, without the
+// invisible characters a line copied from a web page or a code block may
+// carry at its start or end (a BOM, zero-width characters, no-break
+// spaces: #188); inside a name they stay (X6).
 func lines(s string) []string {
 	var out []string
 	for _, l := range strings.Split(s, "\n") {
-		if l = strings.TrimSpace(l); l != "" {
+		if l = fsutil.CleanSource(l); l != "" {
 			out = append(out, l)
 		}
 	}
@@ -1046,7 +1028,8 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user st
 		}()
 	}
 	spawn(func() { sum, sumErr = s.store.Summary(ctx) })
-	spawn(func() { runs, runErr = s.store.ListRuns(ctx, RunFilter{Limit: 15}) })
+	runType, showUpdates, runFilter := dashboardRunFilter(r.URL.Query())
+	spawn(func() { runs, runErr = s.store.ListRuns(ctx, runFilter) })
 	spawn(func() { instant, _ = s.store.RunningInstantVMs(ctx) })
 	spawn(func() { tapeWaits, _ = s.store.tapeWaits(ctx) })
 	spawn(func() { att = s.attention(ctx, now, lang) })
@@ -1067,7 +1050,8 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user st
 	}
 	prog := s.withProgress(ctx, runs)
 	s.render(w, r, "dashboard", pageData{Title: "Dashboard", Nav: "dashboard", User: user,
-		Data: map[string]any{"Summary": sum, "Runs": prog, "Instant": instant, "Attention": att, "Protection": prot, "RPO": rpo, "TapeWaits": tapeWaits}})
+		Data: map[string]any{"Summary": sum, "Runs": prog, "Instant": instant, "Attention": att, "Protection": prot, "RPO": rpo,
+			"RunType": runType, "ShowUpdates": showUpdates, "RunTypes": runTypes, "AttentionFailed": attentionFailed(att), "TapeWaits": tapeWaits}})
 }
 
 // ---- agents
@@ -1124,7 +1108,7 @@ func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request, user string,
 		}
 	}
 	s.render(w, r, "agents", pageData{Title: "Agents", Nav: "agents", User: user, Data: map[string]any{
-		"Agents": agents, "Enroll": enroll, "Downloads": s.downloads(), "Updates": s.availableUpdates(allAgents), "VMwareHosts": hosts, "Duplicates": s.dups.current(s.clock()), "ClockSkew": s.clocks.skewed(s.clock()), "Removed": removed, "EnrolledBefore": enrolledBefore,
+		"Agents": agents, "Enroll": enroll, "Downloads": s.downloads(), "Updates": s.availableUpdates(allAgents), "ManualUpdates": s.manualUpdates(allAgents), "VMwareHosts": hosts, "Duplicates": s.dups.current(s.clock()), "ClockSkew": s.clocks.skewed(s.clock()), "Removed": removed, "EnrolledBefore": enrolledBefore,
 		"Unprotected": unprotected, "AllTags": allTags, "Tag": tag, "ProxyChoices": s.store.proxyChoices(r.Context(), hosts, allAgents),
 		"NewAgentsHideTray": s.store.newAgentsHideTray(r.Context()),
 	}})
@@ -1535,14 +1519,18 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request, user string) 
 		s.serverError(w, err)
 		return
 	}
-	runs, err := s.store.ListRuns(r.Context(), RunFilter{JobID: id, Limit: 50})
+	runs, err := s.store.ListRuns(r.Context(), RunFilter{JobID: id, Limit: 51})
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
+	moreRuns := len(runs) > 50 // the older ones: on the Activity page (#171)
+	if moreRuns {
+		runs = runs[:50]
+	}
 	data := map[string]any{"Job": j, "Runs": s.withProgress(r.Context(), runs), "Coverage": s.coverageMap(r.Context())[j.ID], "Protected": nil, "ProtectedSQL": nil, "ProtectedRun": nil,
 		"Replicas": s.jobReplicas(r.Context(), j), "Active": activeRuns(runs), "RPO": rpoState(j, s.coverageMap(r.Context())[j.ID], time.Now()), "AfterJob": s.afterJob(r.Context(), j),
-		"AfterJobGone": s.afterJobGone(r.Context(), j), "ChainedJobs": s.store.chainedAfterEnabled(r.Context(), j.ID)}
+		"AfterJobGone": s.afterJobGone(r.Context(), j), "ChainedJobs": s.store.chainedAfterEnabled(r.Context(), j.ID), "MoreRuns": moreRuns}
 	if v := s.jobDiskOf(r.Context(), j); v != nil {
 		data["JobDisk"] = v // #113
 	}
@@ -1599,6 +1587,9 @@ func (s *Server) handleJobEditPage(w http.ResponseWriter, r *http.Request, user 
 		return
 	}
 	data := map[string]any{"Job": j, "Form": s.jobForm(r, j, true, nil), "Guests": s.jobGuests(r.Context(), j)}
+	if j.Kind == JobM365 {
+		data["M365Ignored"], _ = s.store.M365Ignored(r.Context(), j.ID) // #182
+	}
 	if j.Kind == JobImage && j.ImageDisk != nil && *j.ImageDisk == imaging.AllDisks {
 		a, _ := s.store.GetAgent(r.Context(), j.AgentID)
 		data["ExcludeChoices"] = imageExcludeChoices(a, j.Options.ImageExclude) // #83
@@ -1679,12 +1670,32 @@ func (s *Server) handleJobDelete(w http.ResponseWriter, r *http.Request, _ strin
 // ---- runs
 
 func (s *Server) handleRuns(w http.ResponseWriter, r *http.Request, user string) {
-	runs, err := s.store.ListRuns(r.Context(), RunFilter{AgentID: formID(r, "agent"), Limit: 200})
+	q, f := parseRunsQuery(r.URL.Query(), time.Local)
+	f.Limit = runsPageSize + 1 // one more: is there an older page?
+	runs, err := s.store.ListRuns(r.Context(), f)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	s.render(w, r, "runs", pageData{Title: "Activity", Nav: "runs", User: user, Data: map[string]any{"Runs": s.withProgress(r.Context(), runs), "Cancellable": cancellableRuns(runs)}})
+	older, newer := "", ""
+	if len(runs) > runsPageSize {
+		runs, older = runs[:runsPageSize], q.URL(q.Page+1)
+	}
+	if q.Page > 1 {
+		newer = q.URL(q.Page - 1)
+	}
+	jobs, err := s.store.ListJobs(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	agents, err := s.store.ListAgents(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.render(w, r, "runs", pageData{Title: "Activity", Nav: "runs", User: user, Data: map[string]any{"Runs": s.withProgress(r.Context(), runs), "Cancellable": cancellableRuns(runs),
+		"Filter": q, "Jobs": jobs, "Agents": agents, "RunTypes": runTypes, "Statuses": runStatuses, "Older": older, "Newer": newer}})
 }
 
 func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) {
@@ -1733,8 +1744,15 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) 
 		"CopyOfFiles": s.store.copyOfFiles(r.Context(), run), "CopyOfSystem": s.store.copyOfSystem(r.Context(), run), "Image": imageDetails(run),
 		"VMRestore": vmRestoreOptions(run), "CrossSource": s.store.crossSource(r.Context(), run), "SystemRestore": systemRestoreOptions(run),
 		"Instant": runInstant(run), "InstantStorage": s.instantStorage(r.Context(), run), "BootTests": bootTests(run),
-		"Recover": s.recoverOffer(r.Context(), run), "RecoverRun": s.recoverRunData(r.Context(), run), "TapeWait": s.store.tapeWaitOf(r.Context(), run.ID), "TapeSession": s.store.tapeSessionOf(r.Context(), run)} {
+		"Recover": s.recoverOffer(r.Context(), run), "RecoverRun": s.recoverRunData(r.Context(), run), "M365Errors": s.m365ErrorLines(r.Context(), run),
+		"TapeWait": s.store.tapeWaitOf(r.Context(), run.ID), "TapeSession": s.store.tapeSessionOf(r.Context(), run)} {
 		data[k] = v
+	}
+	// Deleted on immutable storage: hidden there until its lock ends (B2).
+	if run.Expired {
+		if until := s.store.hiddenUntil(r.Context(), run.ID); !until.IsZero() {
+			data["HiddenUntil"] = until
+		}
 	}
 	// A VM backup that a boot test showed booting (0.61): marked "verified".
 	if run.Kind == api.KindVMBackup {

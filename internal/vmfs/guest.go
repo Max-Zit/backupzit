@@ -58,6 +58,12 @@ func FindVolume(vols []Volume, id string) (Volume, error) {
 		}
 	}
 	if id == "" {
+		// A Windows guest with BitLocker: say why nothing can be browsed.
+		for _, v := range vols {
+			if v.FS == "bitlocker" {
+				return Volume{}, imaging.ErrBitLockerBrowse
+			}
+		}
 		return Volume{}, ErrNotBrowsable
 	}
 	return Volume{}, fmt.Errorf("no volume %s", id)

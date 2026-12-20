@@ -126,6 +126,10 @@ type JobOptions struct {
 	// or the agent stopped during it) once more, to start when the agent is
 	// back, unless the next scheduled backup is within an hour (#91).
 	CatchUp bool `json:"catch_up,omitempty"`
+	// AttachReport attaches the report of each backup or copy run (PDF,
+	// CSV and for VMs the CSV of the guests) to the run's email (#107).
+	// Off by default.
+	AttachReport bool `json:"attach_report,omitempty"`
 	// BootChecks run inside the VMs of a Proxmox job's boot test (pve.Check,
 	// one per line); BootOldest also boot-tests the oldest backup the job keeps
 	// (0.61). Both only act when the boot test is on (Settings → Restore tests).
@@ -361,13 +365,16 @@ type jobForm struct {
 	S           Schedule
 	Edit        bool
 	CanCommands bool
-	Times       [3]string
-	Days        map[int]bool
-	Window      bool
-	From, To    int
-	MonthTime   string
-	LimitFrom   int
-	LimitTo     int
+	// StepUpRetention: an edit that shortens the retention asks for the
+	// password or two-factor code (four-eyes approval is off, 0.78 S3).
+	StepUpRetention bool
+	Times           [3]string
+	Days            map[int]bool
+	Window          bool
+	From, To        int
+	MonthTime       string
+	LimitFrom       int
+	LimitTo         int
 	// ReplicaAgents are the Proxmox nodes replicas can go to.
 	ReplicaAgents []pveAgent
 	// ChainJobs are the jobs this one can run after.
@@ -478,6 +485,7 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 	}
 	o.BootOldest = r.FormValue("boot_oldest") == "on"
 	o.CatchUp = r.FormValue("catch_up") == "on"
+	o.AttachReport = r.FormValue("attach_report") == "on"
 	o.SQLEngine = r.FormValue("sql_engine")
 	o.SQLInstance = strings.TrimSpace(r.FormValue("sql_instance"))
 	o.SQLSystem = r.FormValue("sql_system") == "on"
@@ -626,6 +634,19 @@ func (s *Server) confirmCommands(r *http.Request, old, cur JobOptions) error {
 	return s.confirmAdmin(r)
 }
 
+// confirmJobEdit is confirmCommands for an edit of a job or of a job for
+// several agents that also asks for the password or two-factor code when
+// the edit shortens the retention while four-eyes approval is off: a
+// stolen session would otherwise have the next run delete backups (0.78
+// S3). With four-eyes approval such an edit waits for a second user
+// instead. One confirmation covers both (a two-factor code is used once).
+func (s *Server) confirmJobEdit(r *http.Request, old, cur JobOptions, oldRet, curRet repo.RetentionPolicy) error {
+	if commandsChanged(old, cur) || shorterRetention(oldRet, curRet) && !s.store.fourEyes(r.Context()) {
+		return s.confirmAdmin(r)
+	}
+	return nil
+}
+
 // handleJobEdit serves POST /jobs/{id}/edit.
 func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string) {
 	_ = r.ParseForm()
@@ -647,7 +668,7 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 	j := old
 	j.Name, j.Schedule, j.Retention = r.FormValue("name"), sched, retentionFromForm(r)
 	j.Options = optionsFromForm(r, old.Options, canCommands(r))
-	if err := s.confirmCommands(r, old.Options, j.Options); err != nil {
+	if err := s.confirmJobEdit(r, old.Options, j.Options, old.Retention, j.Retention); err != nil {
 		redirectErr(w, r, back+"/edit", err)
 		return
 	}
@@ -739,6 +760,7 @@ func minutesTextIn(l *language, m int) string {
 // jobForm prepares the shared job form fields for request r.
 func (s *Server) jobForm(r *http.Request, j Job, edit bool, agents []Agent) jobForm {
 	f := newJobForm(j, edit, canCommands(r))
+	f.StepUpRetention = edit && !s.store.fourEyes(r.Context())
 	if agents == nil {
 		agents, _ = s.store.ListAgents(r.Context())
 	}

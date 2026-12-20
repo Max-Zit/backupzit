@@ -31,6 +31,9 @@ type EnrollRequest struct {
 	Version  string `json:"version"`
 	// Recovery marks a temporary agent running from recovery media.
 	Recovery bool `json:"recovery,omitempty"`
+	// UserMode: a Linux agent run by an ordinary user, without root (0.76,
+	// #161); see UserModeKind.
+	UserMode bool `json:"user_mode,omitempty"`
 }
 
 // EnrollResponse carries the agent's permanent credentials.
@@ -128,7 +131,71 @@ type PollRequest struct {
 	// TrayHidden is whether the tray icon is hidden on this computer
 	// (Windows agents 0.72 and newer, #146; nil elsewhere).
 	TrayHidden *bool `json:"tray_hidden,omitempty"`
+	// UserMode: the agent runs without root (Linux, 0.76 and newer, #161)
+	// and runs only the kinds UserModeKind allows. Sent with every poll, so
+	// an agent installed as a system service later reports false again.
+	UserMode bool `json:"user_mode,omitempty"`
+	// Resources are the agent's disks (mounted file systems or drives) and
+	// memory (0.76, #163), sent every few minutes; nil: not in this poll.
+	Resources *AgentResources `json:"resources,omitempty"`
 }
+
+// MaxAgentDisks bounds the disks an agent reports with its resources.
+const MaxAgentDisks = 32
+
+// MaxAgentStorages bounds the Proxmox VE storages an agent reports with its
+// resources.
+const MaxAgentStorages = 32
+
+// AgentResources are the free space and memory of an agent's computer.
+type AgentResources struct {
+	Disks []DiskSpace `json:"disks,omitempty"`
+	// Storages are the active storages of a Proxmox VE host (agents 0.77
+	// and newer running as root): LVM-thin, ZFS pools, Ceph and the like
+	// have no mount point of their own, so the disks do not show them.
+	Storages []StorageSpace `json:"storages,omitempty"`
+	// MemTotal and MemAvailable are the computer's memory in bytes (0:
+	// unknown; macOS agents send no available memory).
+	MemTotal     uint64 `json:"mem_total,omitempty"`
+	MemAvailable uint64 `json:"mem_available,omitempty"`
+}
+
+// DiskSpace is a file system of an agent: its mount point (Linux, macOS)
+// or drive ("D:\"), its size and the space free for the agent, in bytes.
+type DiskSpace struct {
+	Mount string `json:"mount"`
+	Total uint64 `json:"total"`
+	Free  uint64 `json:"free"`
+}
+
+// Low reports whether less than a tenth of the disk is free.
+func (d DiskSpace) Low() bool { return d.Total > 0 && d.Free < d.Total/10 }
+
+// UsedPercent is the used share of the disk in percent.
+func (d DiskSpace) UsedPercent() int {
+	if d.Total == 0 || d.Free >= d.Total {
+		return 0
+	}
+	return int(float64(d.Total-d.Free) * 100 / float64(d.Total))
+}
+
+// StorageSpace is a Proxmox VE storage of an agent's host: its ID, its
+// type ("lvmthin", "zfspool", "dir", ...), its size and free space in
+// bytes.
+type StorageSpace struct {
+	Name  string `json:"name"`
+	Type  string `json:"type"`
+	Total uint64 `json:"total"`
+	Free  uint64 `json:"free"`
+}
+
+// Low reports whether less than a tenth of the storage is free.
+func (s StorageSpace) Low() bool { return s.space().Low() }
+
+// UsedPercent is the used share of the storage in percent.
+func (s StorageSpace) UsedPercent() int { return s.space().UsedPercent() }
+
+func (s StorageSpace) space() DiskSpace { return DiskSpace{Total: s.Total, Free: s.Free} }
 
 // PollResponse returns work for the agent.
 type PollResponse struct {
@@ -231,6 +298,24 @@ const (
 	KindRecover = "recover"
 )
 
+// UserModeKind reports whether an agent in user mode (Linux, run by an
+// ordinary user without root, #161) can run a run of this kind: files
+// backups and their restores (as that user, without setting owners),
+// copies, restore tests, files out of image and VM backups into a folder,
+// and the storage work (data checks and repairs, finding backups,
+// connection tests, recovering an interrupted backup), plus sending its
+// log. What needs root (disk images, Linux systems, VMs, databases,
+// connecting network shares, installing updates, removing the package) is
+// refused by the console and by the agent itself.
+func UserModeKind(kind string) bool {
+	switch kind {
+	case KindBackup, KindRestore, KindCopy, KindVerify, KindImageFileRestore, KindVMFileRestore,
+		KindAgentLog, KindRepoCheck, KindRepoRepair, KindRepoScan, KindRecover, KindTargetTest:
+		return true
+	}
+	return false
+}
+
 // RecoverableDetails are the Details of a files backup that ended without
 // a snapshot (agents 0.73+): how many finished folders its recover note on
 // the storage names (0: nothing to recover by name).
@@ -308,6 +393,18 @@ type Run struct {
 	// KeepSnapshots are never removed by retention or by a repair: VMs run from them
 	// (instant recovery).
 	KeepSnapshots []string `json:"keep_snapshots,omitempty"`
+	// ForeignSnapshots are the backups in the run's repositories (for a
+	// copy also in its source) that the console recorded as imported, found
+	// on storage (0.78, G3): made by another console, they may carry its
+	// tag job:N of a job with the same ID here. The agent never counts them
+	// as the job's own: no retention, no parent, no copy. Older agents
+	// ignore it.
+	ForeignSnapshots []string `json:"foreign_snapshots,omitempty"`
+	// ForeignCapped tells that the repositories hold more imported backups
+	// than ForeignSnapshots names (the newest are named): the older ones
+	// may count as the job's own if their tag matches (0.78 X7). The agent
+	// logs it.
+	ForeignCapped bool `json:"foreign_capped,omitempty"`
 	// RecentStats are the statistics of the job's last clean backups (newest
 	// first, 0.62): the agent compares the new backup with them before it
 	// applies Retention and skips retention when the backup looks like
@@ -357,6 +454,10 @@ type Run struct {
 	RestoreTarget string   `json:"restore_target,omitempty"` // "" = original location
 	Includes      []string `json:"includes,omitempty"`
 	Verify        bool     `json:"verify,omitempty"`
+	// RestoreOtherAgent: the restoring agent is not the one the backup was
+	// made on (0.78 review S4): set-user-ID programs and device nodes do
+	// not come back, also at the original location. Older agents ignore it.
+	RestoreOtherAgent bool `json:"restore_other_agent,omitempty"`
 
 	// Repair (KindRepoRepair): also remove the backups that need the data
 	// of the damaged packs, so that later checks pass again.
@@ -593,6 +694,17 @@ type M365Source struct {
 	// is backed up.
 	ExcludeUsers []string `json:"exclude_users,omitempty"`
 	ExcludeSites []string `json:"exclude_sites,omitempty"`
+	// Ignore are paths of single items the job skips because they fail on
+	// every run (#182; agents 0.77 and newer).
+	Ignore []string `json:"ignore,omitempty"`
+}
+
+// M365Details are the details of a Microsoft 365 backup run: the paths of
+// the single items that could not be read (each error line starts with
+// one) and how many items were skipped as ignored.
+type M365Details struct {
+	ItemErrors []string `json:"m365_item_errors,omitempty"`
+	Ignored    int      `json:"m365_ignored,omitempty"`
 }
 
 // RunResult is reported by the agent when a run finishes.

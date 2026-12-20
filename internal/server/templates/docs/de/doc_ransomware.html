@@ -59,6 +59,14 @@ backupzit-agent restore   --repo &lt;repository&gt; --as-of 2026-10-01T14:30 --t
 <pre>backupzit-repo status
 backupzit-repo undelete --since 2026-10-01T14:00</pre>
 
+<div class="callout" id="deleted-by-mistake"><p><b>Versehentlich eine Sicherung auf unveränderlichem Speicher gelöscht?</b> Auf einem gehärteten Repository oder S3 mit Object Lock verbirgt das Löschen eines Wiederherstellungspunkts in der Konsole ihn nur: seine Daten bleiben auf dem Speicher, bis seine Sperre endet. Die Löschbestätigung sagt, bis wann (mit Object Lock: die neueste Sicherung seines Auftrags plus die Sperrtage; bei einem gehärteten Repository kennt nur dessen Server die Dauer, daher heißt es „bis seine Sperre endet“), und danach zeigen die Laufseite und das Audit-Protokoll <i>im unveränderlichen Speicher verborgen bis</i> zu diesem Datum. Bis dahin lässt er sich in drei Schritten zurückholen:</p>
+<ol>
+  <li>Machen Sie ihn auf dem Speicher wieder sichtbar: auf dem Server des gehärteten Repositorys <code>backupzit-repo undelete --since ZEIT</code> mit einer Zeit kurz vor dem Löschen; bei S3 entfernen Sie die Löschmarkierungen seiner Dateien, damit die gesperrten Versionen wieder aktuell sind.</li>
+  <li>Öffnen Sie in der Speicherliste <a href="/docs/storage#find-reactivate">Sicherungen suchen</a> für dieses Speicherziel.</li>
+  <li>Klicken Sie unter <i>Wieder auf dem Speicher — reaktivieren</i> auf <b>Reaktivieren</b>: dieselben Wiederherstellungspunkte lassen sich wieder wiederherstellen, und das Audit-Protokoll hält es fest.</li>
+</ol>
+<p>Ein Wiederherstellungspunkt, der älter ist, als die Aufbewahrung seines Auftrags behält, ist dort markiert: die nächste Sicherung des Auftrags entfernt ihn wieder, stellen Sie also zuerst wieder her, was Sie brauchen.</p></div>
+
 <h2>Empfehlungen</h2>
 <ul>
   <li>Verwenden Sie für den Speicher ein eigenes Konto, das nicht Teil Ihrer Windows-Domäne ist.</li>

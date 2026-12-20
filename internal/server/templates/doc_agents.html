@@ -32,6 +32,44 @@ systemctl enable --now backupzit-agent</pre>
 <pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre>
 <p>Run it after installing the <code>.pkg</code>, or paste the code into the BackupZit menu bar app, which asks for it after the installation (later: <b>Enroll this Mac…</b> in its menu). An MDM writes the code to <code>/Library/Application Support/BackupZit/enroll-code</code> before installing the package instead. Full Disk Access must then be granted by the user of the Mac; see <a href="/docs/macos">macOS agents</a>.</p>
 
+<h2 id="usermode">Linux agent without root</h2>
+<p>Where you cannot be root, for example on a shared server, the Linux agent also runs as an ordinary user, as a systemd user service (agents 0.76 and newer). It then works in <b>user mode</b>: the Agents page and the agent's page show <i>Linux — user mode</i>. The agent keeps its working files in <code>~/.local/state/backupzit</code> and its status socket in <code>$XDG_RUNTIME_DIR</code> (else in that folder), so <code>backupzit-agent status</code> works for the same user. An agent that already ran as a user switches to user mode when its program is replaced by a newer one; its configuration, enrollment, jobs and history stay.</p>
+<p><b>What works:</b> files jobs of everything the user may read, Microsoft 365 jobs, backup copies (also as the agent that copies), restores of files and folders (they belong to the user afterwards; owners are not set), restore tests, files out of disk image and VM backups into a folder, data checks and finding backups on storage. Commands before and after the backup run as before, as that user, with the same <code>BACKUPZIT_*</code> variables, and a failed command before the backup still skips the backup. <b>What does not:</b> disk images, Linux systems, virtual machines, databases and NAS shares, which need root. The console does not offer them for such an agent, refuses them also through jobs for several agents and the REST API, and the agent refuses them itself. The console does not update the agent and cannot uninstall it.  Restore tests run only for jobs the agent can run in user mode, and never with a boot test: for older jobs that need root (of an agent switched to user mode) they are skipped on schedule and refused by hand with the reason. Such an agent cannot be a VMware proxy either.</p>
+<ol>
+  <li>From the GitHub release of your console's version download <code>backupzit-agent_<i>version</i>_amd64.deb</code>, <code>manifest.json</code> and <code>manifest.json.sig</code>. Check the signature of the list with the release key (create <code>backupzit-release.pem</code> as shown in <a href="/docs/install">Installation</a>), then compare the package's checksum with its <code>sha256</code> in the list:
+<pre>base64 -d manifest.json.sig &gt; manifest.json.sig.bin
+openssl pkeyutl -verify -pubin -inkey backupzit-release.pem -rawin -in manifest.json -sigfile manifest.json.sig.bin
+sha256sum backupzit-agent_*_amd64.deb
+grep -A5 '"backupzit-agent_.*_amd64.deb"' manifest.json</pre></li>
+  <li>Take the program out of the package without installing it:
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+mkdir -p ~/bin &amp;&amp; cp ~/bza/usr/bin/backupzit-agent ~/bin/ &amp;&amp; rm -r ~/bza</pre>
+  Without <code>dpkg-deb</code>: <code>ar x backupzit-agent_*_amd64.deb</code>, then <code>tar -xf data.tar.* ./usr/bin/backupzit-agent</code>.</li>
+  <li>Enroll it with a code from the Agents page. <code>--code -</code> reads the code from the input, so it does not show in the list of processes:
+<pre>echo 'BZ1-...' | ~/bin/backupzit-agent enroll --config ~/.config/backupzit/agent.json --code -</pre></li>
+  <li>Run it as a user service, in <code>~/.config/systemd/user/backupzit-agent.service</code>:
+<pre>[Unit]
+Description=BackupZit Agent (user mode)
+
+[Service]
+ExecStart=%h/bin/backupzit-agent service run --config %h/.config/backupzit/agent.json
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target</pre>
+<pre>systemctl --user daemon-reload
+systemctl --user enable --now backupzit-agent
+loginctl enable-linger "$USER"</pre>
+  <code>loginctl enable-linger</code> keeps the service running while you are not signed in; on some servers only the administrator may run it. Some hosts, for example many seedbox providers, already have lingering on for every user; check with <code>loginctl show-user $USER -p Linger</code> — <code>Linger=yes</code> means there is nothing to do. The log is <code>~/.config/backupzit/agent.log</code> (also <code>journalctl --user -u backupzit-agent</code>).</li>
+</ol>
+<p id="usermode-update"><b>Updating:</b> when the console has a newer version, the Agents page shows <i>Update by hand to x.y.z</i> next to the agent. Download and check the new package as in step 1, then replace the program only while no job runs: restarting the service stops a running backup or restore, also a running command before or after the backup.</p>
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+systemctl --user stop backupzit-agent
+cp ~/bza/usr/bin/backupzit-agent ~/bin/backupzit-agent &amp;&amp; rm -r ~/bza
+systemctl --user start backupzit-agent</pre>
+<p>To remove the agent: <code>systemctl --user disable --now backupzit-agent</code>, delete <code>~/bin/backupzit-agent</code>, <code>~/.config/backupzit</code> and <code>~/.local/state/backupzit</code>, and remove the agent in the console (its backups can stay).</p>
+
 <h2>Installing agents from the console</h2>
 <p>Instead of copying installers to each machine, let the console install the agent: on <a href="/agents">Agents</a> open <b>Install on a machine from here</b>, choose Linux or Windows and enter the machine's address and an administrator account.</p>
 <ul>
@@ -54,6 +92,7 @@ systemctl enable --now backupzit-agent</pre>
   <li><b>Full Disk Access missing</b> — the agent of this Mac does not have Full Disk Access: its backups skip the folders macOS protects until the user of the Mac grants it again; the administrators get an email when it is lost (see <a href="/docs/macos#permissions">macOS agents</a>).</li>
 </ul>
 <p>The <b>IP addresses</b> column lists the machine's own addresses as the agent last reported them. <i>Seen from</i> is the address its connections arrive from: on a local network the same address, for a machine behind NAT (e.g. a laptop at home) the router's public address. The console does not ask any external service for it.</p>
+<p id="resources">Agents 0.76 and newer report their <b>disks and memory</b> every 5 minutes: for each disk its drive letter (Windows) or mount point (Linux, macOS), size and free space, at most 32 disks. Network shares, file systems in memory (tmpfs), container layers and snap images are left out. The Agents table shows the memory and the first three disks in the agent's row (a disk with less than 10 percent free in bold), the agent's page lists all of them under <b>Disks and memory</b>, and the restore forms show the free space next to each agent. macOS agents report the size of the memory only. Agents before 0.76 show nothing until they are updated. Before a restore writes anything, the agent checks the free space itself (see <a href="/docs/restore#space">Restore</a>). On a Proxmox VE host the agent (0.77 and newer, installed as root) also reports the host's active storages as <code>pvesm status</code> lists them, with type, size and free space: LVM-thin, ZFS and Ceph storages have no mount point of their own and so are not among the disks. The Agents table shows the first three of them under the disks, the agent's page lists all under <b>Proxmox storages</b>, and the Proxmox restore forms show the free space next to each storage. The containers' ZFS datasets (<code>subvol-…</code>), container file systems below <code>/var/lib/lxc</code> and the cluster file system <code>/etc/pve</code> are not listed as disks.</p>
 
 <h2 id="names">Names and tags</h2>
 <p>Servers of different customers or sites often have the same host name. Click an agent on the <a href="/agents">Agents</a> page to give it a <b>name shown in the console</b> and <b>tags</b> — free labels such as a customer or site, comma separated. The name is used in job forms, restore, Activity, reports and emails; the host name the computer reports stays visible next to it, and the agent page warns when other agents report the same host name. Click a tag to show only the agents that have it.</p>
@@ -120,7 +159,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (root only).</li>
 </ul>
 <p>The file contains the agent's secret. Anyone who can read it can act as that agent, so keep these permissions.</p>
-<p id="config-not-in-backups">Agents 0.71 and newer leave these files (<code>agent.json</code>, the enrollments set aside next to it and a pending enrollment) out of their file backups. System, disk image and VM backups keep them, so a whole-machine restore comes back as the same enrolled agent. The console never hands them out file by file: the file browser and the file browsers of disk image and VM backups refuse to download or restore them, also from older backups and through a link; ZIP archives of a folder leave them out, and folder restores leave them out and list them as skipped. Give the restore role only to people you would trust with the machines themselves.</p>
+<p id="config-not-in-backups">Agents 0.71 and newer leave these files (<code>agent.json</code>, the enrollments set aside next to it and a pending enrollment) out of their file backups. System, disk image and VM backups keep them, so a whole-machine restore comes back as the same enrolled agent. The console never hands them out file by file: the file browser and the file browsers of disk image and VM backups refuse to download or restore them, also from older backups and through a link; ZIP archives of a folder leave them out, and folder restores leave them out and list them as skipped. Give the restore role only to people you would trust with the machines themselves. The same applies to the configuration of an agent in user mode (<code>~/.config/backupzit</code>, consoles 0.78 and newer).</p>
 
 <h2>Agent log</h2>
 <ul>

@@ -146,6 +146,9 @@ func (rep *Report) PDFFileName() string {
 // titleIn is the period of the report as a heading, e.g. "Last 30 days
 // (2026-09-13 – 2026-10-12)".
 func (rep *Report) titleIn(l *language) string {
+	if rep.RunID != 0 {
+		return l.T("Run #%d", rep.RunID) + " (" + rep.periodText() + ")"
+	}
 	for _, p := range periodPresets {
 		if p.Key == rep.Period.Key && p.Key != "custom" {
 			return l.T(p.Name) + " (" + rep.periodText() + ")"

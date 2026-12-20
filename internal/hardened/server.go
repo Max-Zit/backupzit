@@ -268,6 +268,9 @@ func (s *Server) handleKeep(w http.ResponseWriter, r *http.Request, k Key) {
 		// Files a backup needs that are not here: worth a line in the log of
 		// the repository server too.
 		s.Log.Warn("keep: files asked for are not on the repository", "key", k.Name, "missing", len(missing), "first", missing[0])
+		if h := s.Store.HiddenCount(missing); h > 0 {
+			s.Log.Warn("keep: files asked for are deleted but can still be undeleted until their retention ends (backupzit-repo undelete)", "key", k.Name, "deleted", h)
+		}
 		resp.MissingNames = missing[:min(len(missing), maxMissingNames)]
 	}
 	writeJSON(w, resp)

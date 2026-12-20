@@ -32,6 +32,44 @@ systemctl enable --now backupzit-agent</pre>
 <pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre>
 <p><code>.pkg</code> をインストールした後に実行するか、インストール後にコードを求める BackupZit のメニュー バー アプリにコードを貼り付けます（後からはメニューの <b>Enroll this Mac…</b>）。MDM の場合は、代わりにパッケージをインストールする前にコードを <code>/Library/Application Support/BackupZit/enroll-code</code> に書き込みます。その後、フルディスクアクセスを Mac のユーザーが許可する必要があります。<a href="/docs/macos">macOS エージェント</a>を参照してください。</p>
 
+<h2 id="usermode">root なしの Linux エージェント</h2>
+<p>共有サーバーなど root になれない環境では、Linux エージェントは一般ユーザーとして、systemd のユーザーサービスとしても動作します (エージェント 0.76 以降)。このときエージェントは<b>ユーザーモード</b>で動作し、エージェントのページと各エージェントのページに <i>Linux — ユーザーモード</i> と表示されます。エージェントは作業ファイルを <code>~/.local/state/backupzit</code> に、ステータスソケットを <code>$XDG_RUNTIME_DIR</code> (ない場合はそのフォルダー) に置くため、同じユーザーで <code>backupzit-agent status</code> が使えます。すでにユーザーとして動作していたエージェントは、プログラムを新しいものに置き換えるとユーザーモードに切り替わります。構成、登録、ジョブ、履歴はそのまま残ります。</p>
+<p><b>使えるもの:</b> ユーザーが読めるすべてのファイルのジョブ、Microsoft 365 ジョブ、バックアップ コピー (コピーするエージェントとしても)、ファイルとフォルダーの復元 (復元後はそのユーザーの所有になり、所有者は設定されません)、復元テスト、ディスクイメージと VM のバックアップからフォルダーへのファイルの取り出し、データ確認、ストレージ上のバックアップの検索。バックアップ前後のコマンドはこれまでどおり、そのユーザーとして同じ <code>BACKUPZIT_*</code> 変数付きで実行され、バックアップ前のコマンドが失敗した場合は引き続きバックアップがスキップされます。<b>使えないもの:</b> root が必要なディスクイメージ、Linux システム、仮想マシン、データベース、NAS 共有。コンソールはこのようなエージェントにはこれらを提示せず、複数エージェント用のジョブや REST API 経由でも拒否し、エージェント自身も拒否します。コンソールはこのエージェントを更新せず、アンインストールもできません。復元テストはユーザーモードのエージェントが実行できるジョブにだけ行われ、起動テストは行われません。ユーザーモードに切り替えたエージェントの root が必要な古いジョブでは、スケジュールではスキップされ、手動では理由付きで拒否されます。このようなエージェントは VMware プロキシにもなれません。</p>
+<ol>
+  <li>コンソールのバージョンの GitHub リリースから <code>backupzit-agent_<i>バージョン</i>_amd64.deb</code>、<code>manifest.json</code>、<code>manifest.json.sig</code> をダウンロードします。リリースキーで一覧の署名を確認し (<code>backupzit-release.pem</code> は<a href="/docs/install">インストール</a>の説明どおりに作成)、パッケージのチェックサムを一覧の <code>sha256</code> と比べます。
+<pre>base64 -d manifest.json.sig &gt; manifest.json.sig.bin
+openssl pkeyutl -verify -pubin -inkey backupzit-release.pem -rawin -in manifest.json -sigfile manifest.json.sig.bin
+sha256sum backupzit-agent_*_amd64.deb
+grep -A5 '"backupzit-agent_.*_amd64.deb"' manifest.json</pre></li>
+  <li>パッケージをインストールせずにプログラムを取り出します。
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+mkdir -p ~/bin &amp;&amp; cp ~/bza/usr/bin/backupzit-agent ~/bin/ &amp;&amp; rm -r ~/bza</pre>
+  <code>dpkg-deb</code> がない場合: <code>ar x backupzit-agent_*_amd64.deb</code> の後、<code>tar -xf data.tar.* ./usr/bin/backupzit-agent</code>。</li>
+  <li>エージェントのページのコードで登録します。<code>--code -</code> はコードを入力から読み取るため、プロセス一覧に表示されません。
+<pre>echo 'BZ1-...' | ~/bin/backupzit-agent enroll --config ~/.config/backupzit/agent.json --code -</pre></li>
+  <li>ユーザーサービスとして <code>~/.config/systemd/user/backupzit-agent.service</code> で実行します。
+<pre>[Unit]
+Description=BackupZit Agent (user mode)
+
+[Service]
+ExecStart=%h/bin/backupzit-agent service run --config %h/.config/backupzit/agent.json
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target</pre>
+<pre>systemctl --user daemon-reload
+systemctl --user enable --now backupzit-agent
+loginctl enable-linger "$USER"</pre>
+  <code>loginctl enable-linger</code> により、サインインしていない間もサービスが動作し続けます。サーバーによっては管理者しか実行できません。一部のホスト (多くのシードボックス事業者など) では、すべてのユーザーに対して lingering がすでに有効です。<code>loginctl show-user $USER -p Linger</code> で確認できます。<code>Linger=yes</code> なら何もする必要はありません。ログは <code>~/.config/backupzit/agent.log</code> です (<code>journalctl --user -u backupzit-agent</code> でも確認できます)。</li>
+</ol>
+<p id="usermode-update"><b>更新:</b> コンソールに新しいバージョンがあると、エージェントのページでそのエージェントの横に <i>手動で x.y.z に更新</i> と表示されます。手順 1 のとおり新しいパッケージをダウンロードして確認し、ジョブが実行されていないときにだけプログラムを置き換えてください。サービスを再起動すると、実行中のバックアップや復元、実行中のバックアップ前後のコマンドも停止します。</p>
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+systemctl --user stop backupzit-agent
+cp ~/bza/usr/bin/backupzit-agent ~/bin/backupzit-agent &amp;&amp; rm -r ~/bza
+systemctl --user start backupzit-agent</pre>
+<p>エージェントを削除するには: <code>systemctl --user disable --now backupzit-agent</code> を実行し、<code>~/bin/backupzit-agent</code>、<code>~/.config/backupzit</code>、<code>~/.local/state/backupzit</code> を削除して、コンソールでエージェントを削除します (バックアップは残せます)。</p>
+
 <h2>コンソールからのエージェントのインストール</h2>
 <p>インストーラーを各マシンにコピーする代わりに、コンソールにエージェントをインストールさせることができます。<a href="/agents">エージェント</a>で<b>ここからマシンにインストール</b>を開き、Linux または Windows を選んで、マシンのアドレスと管理者アカウントを入力します。</p>
 <ul>
@@ -54,6 +92,7 @@ systemctl enable --now backupzit-agent</pre>
   <li><b>フルディスクアクセスなし</b> — この Mac のエージェントにはフルディスクアクセスがありません。Mac のユーザーが再び許可するまで、バックアップは macOS が保護するフォルダーを飛ばします。失われたときは管理者にメールが届きます（<a href="/docs/macos#permissions">macOS エージェント</a> を参照）。</li>
 </ul>
 <p><b>IP アドレス</b>列には、エージェントが最後に報告したマシン自身のアドレスが表示されます。<i>接続元</i>は接続が届くアドレスです。ローカル ネットワークでは同じアドレス、NAT の内側のマシン（自宅のノート PC など）ではルーターのパブリック アドレスになります。コンソールはそのために外部サービスに問い合わせることはありません。</p>
+<p id="resources">エージェント 0.76 以降は 5 分ごとに<b>ディスクとメモリ</b>を報告します。各ディスクについてドライブ文字 (Windows) またはマウントポイント (Linux、macOS)、サイズ、空き容量を報告し、最大 32 台です。ネットワーク共有、メモリ上のファイルシステム (tmpfs)、コンテナーのレイヤー、snap イメージは含まれません。エージェントの表ではエージェントの行にメモリと最初の 3 台のディスクを表示し (空きが 10 パーセント未満のディスクは太字)、エージェントのページでは<b>ディスクとメモリ</b>にすべてを表示し、復元フォームでは各エージェントの横に空き容量を表示します。macOS のエージェントはメモリのサイズのみを報告します。0.76 より前のエージェントは、更新されるまで何も表示しません。復元が何かを書き込む前に、エージェント自身が空き容量を確認します (<a href="/docs/restore#space">復元</a>を参照)。Proxmox VE ホストでは、エージェント (0.77 以降、root としてインストールしたもの) が、<code>pvesm status</code> の一覧どおりにホストの有効なストレージも種類・サイズ・空き容量とともに報告します。LVM-thin、ZFS、Ceph のストレージには独自のマウントポイントがないため、ディスクには含まれません。エージェント一覧では最初の 3 つがディスクの下に表示され、エージェントのページでは <b>Proxmox のストレージ</b> にすべてが表示され、Proxmox の復元フォームでは各ストレージの横に空き容量が表示されます。コンテナーの ZFS データセット (<code>subvol-…</code>)、<code>/var/lib/lxc</code> 配下のコンテナーのファイルシステム、クラスターファイルシステム <code>/etc/pve</code> はディスクとして表示されません。</p>
 
 <h2 id="names">名前とタグ</h2>
 <p>異なる顧客や拠点のサーバーが同じホスト名を持つことはよくあります。<a href="/agents">エージェント</a>ページでエージェントをクリックすると、<b>コンソールに表示する名前</b>と<b>タグ</b>(顧客や拠点などの自由なラベル、カンマ区切り)を設定できます。名前はジョブのフォーム、復元、アクティビティ、レポート、メールで使われます。コンピューターが報告するホスト名は横に表示されたままで、他のエージェントが同じホスト名を報告しているとエージェントのページに警告が出ます。タグをクリックすると、そのタグを持つエージェントだけを表示します。</p>
@@ -120,7 +159,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code>（root のみ）。</li>
 </ul>
 <p>このファイルにはエージェントのシークレットが含まれます。読み取れる人は誰でもそのエージェントになりすませるため、これらのアクセス許可を維持してください。</p>
-<p id="config-not-in-backups">エージェント 0.71 以降は、これらのファイル (<code>agent.json</code>、その隣に退避された登録、保留中の登録) をファイルバックアップから除外します。システム、ディスクイメージ、VM のバックアップはこれらを保持するため、マシン全体の復元では同じ登録済みエージェントとして戻ります。コンソールはこれらをファイル単位では決して渡しません。ファイルブラウザーと、ディスクイメージや VM のバックアップのファイルブラウザーは、古いバックアップからでもリンク経由でも、ダウンロードや復元を拒否します。フォルダーの ZIP アーカイブからは除外され、フォルダーの復元では除外されてスキップとして表示されます。復元のロールは、マシンそのものを任せられる人にだけ与えてください。</p>
+<p id="config-not-in-backups">エージェント 0.71 以降は、これらのファイル (<code>agent.json</code>、その隣に退避された登録、保留中の登録) をファイルバックアップから除外します。システム、ディスクイメージ、VM のバックアップはこれらを保持するため、マシン全体の復元では同じ登録済みエージェントとして戻ります。コンソールはこれらをファイル単位では決して渡しません。ファイルブラウザーと、ディスクイメージや VM のバックアップのファイルブラウザーは、古いバックアップからでもリンク経由でも、ダウンロードや復元を拒否します。フォルダーの ZIP アーカイブからは除外され、フォルダーの復元では除外されてスキップとして表示されます。復元のロールは、マシンそのものを任せられる人にだけ与えてください。ユーザーモードのエージェントの構成 (<code>~/.config/backupzit</code>、コンソール 0.78 以降) も同様に扱われます。</p>
 
 <h2>エージェントのログ</h2>
 <ul>

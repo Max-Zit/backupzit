@@ -51,7 +51,7 @@
   <form method="post" action="/recovery/access-package" class="mt">
     <div class="table-wrap"><table>
       <tr><th></th><th>{{T "Computer"}}</th><th>{{T "Storage"}}</th><th>{{T "Last backup"}}</th></tr>
-      {{range .Data.Repos}}<tr><td><input type="checkbox" name="repo" value="{{.Key}}" checked></td><td>{{.Hostname}}</td><td>{{.TargetName}}<br><span class="mono small muted">{{.URL}}</span></td><td>{{ts .Last}}</td></tr>{{end}}
+      {{range .Data.Repos}}<tr><td><input type="checkbox" name="repo" value="{{.Key}}" checked></td><td>{{.Hostname}}</td><td>{{.TargetName}}<br><span class="mono small muted">{{.URL}}</span></td><td>{{when .Last}}</td></tr>{{end}}
     </table></div>
     {{with .Data.SuggestedPassphrase}}<div class="callout tip">
       <p>{{T "Suggested passphrase, newly generated and not stored: copy it into both fields and keep it safe, for example in a password manager. Its letters sit on the same keys on QWERTY, QWERTZ and AZERTY keyboards, so it can be typed in the recovery environment whatever the keyboard layout."}}</p>
@@ -66,7 +66,7 @@
   </form>
   {{else}}<p class="muted">{{T "No disk image or virtual machine backups yet."}}</p>{{end}}
   {{if .Data.AccessPackages}}
-  <p class="muted small mt">{{T "Access packages created so far:"}} {{range $i, $p := .Data.AccessPackages}}{{if $i}}, {{end}}{{ts $p.Created}} ({{$p.User}}){{end}}</p>
+  <p class="muted small mt">{{T "Access packages created so far:"}} {{range $i, $p := .Data.AccessPackages}}{{if $i}}, {{end}}{{when $p.Created}} ({{$p.User}}){{end}}</p>
   <form method="post" action="/recovery/access-packages/forget" class="inline" data-confirm="{{T "Forget the list of access packages? Do this after destroying the old packages."}}"><button class="link">{{T "Forget the list"}}</button></form>
   {{end}}
   {{end}}
@@ -82,7 +82,7 @@
       <td>{{.Hostname}}</td>
       <td>{{if .Online}}{{template "status" "online"}}{{else}}{{template "status" "offline"}}{{end}}</td>
       <td>{{range .Disks}}{{T "Disk"}} {{.Number}}: {{bytes .Size}}{{if .Partitions}}, {{len .Partitions}} {{T "partitions"}}{{else}}{{T ", empty"}}{{end}}<br>{{end}}</td>
-      <td>{{ts .EnrolledAt}}</td>
+      <td>{{when .EnrolledAt}}</td>
       <td>{{if $.Me.Can "agents"}}<form method="post" action="/agents/{{.ID}}/delete" class="inline" data-confirm="{{T "Remove recovery agent %v?" .Hostname}}"><button class="link">{{T "Remove"}}</button></form>{{end}}</td>
     </tr>
     {{end}}

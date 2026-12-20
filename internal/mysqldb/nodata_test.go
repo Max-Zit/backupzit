@@ -1,6 +1,7 @@
 package mysqldb
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -105,5 +106,29 @@ func TestUnescapeBatch(t *testing.T) {
 	}
 	if got := sqlString(`it's \ ok`); got != `'it''s \\ ok'` {
 		t.Errorf("sqlString: %s", got)
+	}
+}
+
+// D5: database names that the batch output escapes (backslash, tab,
+// newline) come back as their real names, and their dumps get file names
+// of their own.
+func TestParseDatabasesUnescapes(t *testing.T) {
+	got := parseDatabases("shop\na\\\\b\ntab\\there\nline\\nbreak\nmysql\nsys\r\n")
+	want := []string{"shop", `a\b`, "tab\there", "line\nbreak"}
+	if len(got) != len(want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+	used := map[string]bool{}
+	a, b, c := dumpFile("/s", "a/b", used), dumpFile("/s", `a\b`, used), dumpFile("/s", "a_b", used)
+	if a == b || b == c || a == c {
+		t.Fatalf("dump files collide: %s %s %s", a, b, c)
+	}
+	if filepath.Base(a) != "a_b.sql" {
+		t.Errorf("first file %s, want a_b.sql", a)
 	}
 }

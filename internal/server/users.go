@@ -188,7 +188,8 @@ func (s *Store) CreateUser(ctx context.Context, u User, password string) (int64,
 	return id, err
 }
 
-// UpdateUser changes profile, role and status. Disabling signs the user out.
+// UpdateUser changes profile, role and status. Disabling signs the user out
+// and revokes their API tokens: enabled again, the account has none.
 func (s *Store) UpdateUser(ctx context.Context, u User) error {
 	if _, ok := roleByKey(u.Role); !ok {
 		return errors.New("choose a role")
@@ -202,6 +203,12 @@ func (s *Store) UpdateUser(ctx context.Context, u User) error {
 		u.ID, strings.TrimSpace(u.DisplayName), u.Email, u.Role, u.Disabled)
 	if err == nil && u.Disabled {
 		_, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, u.ID)
+	}
+	if err == nil && u.Disabled {
+		_, err = s.revokeTokens(ctx, u.ID)
+	}
+	if err == nil && u.Disabled {
+		err = s.cancelRequestsOf(ctx, u.ID)
 	}
 	return err
 }
@@ -227,7 +234,23 @@ func (s *Store) SetUserPassword(ctx context.Context, id int64, password string) 
 }
 
 func (s *Store) DeleteUser(ctx context.Context, id int64) error {
+	if err := s.cancelRequestsOf(ctx, id); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(ctx, `DELETE FROM users WHERE id=$1`, id)
+	return err
+}
+
+// noteRequesterGone is the note of the requests cancelled with their
+// requester's account.
+const noteRequesterGone = "The requester was disabled or deleted."
+
+// cancelRequestsOf cancels the pending requests of a user who is disabled
+// or deleted: disabling or deleting is the answer to a stolen account, whose
+// requests must not be approved afterwards (0.78 F1).
+func (s *Store) cancelRequestsOf(ctx context.Context, id int64) error {
+	_, err := s.db.Exec(ctx, `UPDATE approvals SET status='cancelled', decided_at=now(), note=$2
+		WHERE status='pending' AND lower(requested_by)=(SELECT lower(username) FROM users WHERE id=$1)`, id, noteRequesterGone)
 	return err
 }
 
@@ -280,7 +303,7 @@ func (s *Store) newSession(ctx context.Context, userID int64, ttl time.Duration)
 // SessionUser returns the user of a valid session and records the
 // activity. idle > 0 ends sessions unused for that long.
 func (s *Store) SessionUser(ctx context.Context, token string, idle time.Duration) (User, error) {
-	u, _, err := s.sessionUserLeft(ctx, token, idle)
+	u, _, err := s.sessionUserLeft(ctx, token, idle, true)
 	return u, err
 }
 
@@ -288,8 +311,21 @@ func (s *Store) SessionUser(ctx context.Context, token string, idle time.Duratio
 // from now without further activity: until the idle timeout or the
 // absolute end, whichever comes first (#153: the page signs out by itself
 // then).
-func (s *Store) sessionUserLeft(ctx context.Context, token string, idle time.Duration) (User, time.Duration, error) {
+// With touch false the request does not count as activity: an automatic
+// reload of a page with active runs must not keep the session alive
+// (0.78 F1).
+func (s *Store) sessionUserLeft(ctx context.Context, token string, idle time.Duration, touch bool) (User, time.Duration, error) {
 	var secs float64
+	if !touch {
+		u, err := scanUserWith(s.db.QueryRow(ctx, `SELECT u.id, u.username, u.display_name, u.email, u.role, u.source, u.disabled, u.last_login_at, u.created_at, u.totp_enabled,
+			EXTRACT(EPOCH FROM (CASE WHEN $2::bigint = 0 THEN s.expires_at
+				ELSE LEAST(s.expires_at, s.last_seen_at + make_interval(secs => $2::bigint)) END) - now())::float8
+			FROM sessions s JOIN users u ON u.id=s.user_id
+			WHERE s.token_hash=$1 AND s.expires_at > now() AND NOT u.disabled
+			AND ($2::bigint = 0 OR s.last_seen_at > now() - make_interval(secs => $2::bigint))`,
+			hashToken(token), int64(idle.Seconds())), &secs)
+		return u, time.Duration(secs * float64(time.Second)), err
+	}
 	u, err := scanUserWith(s.db.QueryRow(ctx, `UPDATE sessions s SET last_seen_at=now() FROM users u
 		WHERE u.id=s.user_id AND s.token_hash=$1 AND s.expires_at > now() AND NOT u.disabled
 		AND ($2::bigint = 0 OR s.last_seen_at > now() - make_interval(secs => $2::bigint))
@@ -520,7 +556,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, _ stri
 		}
 	}
 	if s.store.fourEyes(r.Context()) && gainsApproval(old.Role, old.Disabled, u.Role, u.Disabled) {
-		p := User{DisplayName: u.DisplayName, Email: u.Email, Role: u.Role, Disabled: u.Disabled}
+		p := userRoleRequest{User: User{DisplayName: u.DisplayName, Email: u.Email, Role: u.Role, Disabled: u.Disabled}, BeforeRole: &old.Role, BeforeDisabled: &old.Disabled}
 		if s.needsApproval(w, r, back, "user.role", u.ID, u.Username+" → "+u.RoleName(), p) {
 			return
 		}

@@ -114,7 +114,9 @@ func sampleFiles(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o S
 		return st, err
 	}
 	defer os.RemoveAll(dir)
-	rs, err := Run(ctx, r, sn, Options{Target: dir, IncludeComps: include, Verify: true})
+	// Names the system cannot hold (a Linux name with ':' tested on Windows,
+	// #180) are written under a safe name: the content is what is tested.
+	rs, err := Run(ctx, r, sn, Options{Target: dir, IncludeComps: include, Verify: true, SafeNames: true, CheckSpace: true})
 	if err != nil {
 		return st, err
 	}

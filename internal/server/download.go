@@ -43,8 +43,11 @@ func setAttachment(w http.ResponseWriter, name, contentType string, size int64) 
 }
 
 // zipEntryName turns a path below the browsed folder into a safe ZIP entry
-// name: forward slashes, no leading slash, no "." or ".." parts and no
-// control characters.
+// name: forward slashes, no leading slash, no "." or ".." parts, no
+// control characters, and no ':' in any part: a Linux folder named "C:"
+// would make "C:/Windows/…" an absolute path when the ZIP is unpacked on
+// Windows (T1 pentest), and "a.txt:x" would write an NTFS alternate data
+// stream of a.txt (0.78 S5). Each ':' becomes '_'.
 func zipEntryName(rel string) string {
 	rel = strings.ReplaceAll(rel, `\`, "/")
 	var parts []string
@@ -52,6 +55,9 @@ func zipEntryName(rel string) string {
 		s = strings.Map(func(r rune) rune {
 			if r < 0x20 || r == 0x7f {
 				return -1
+			}
+			if r == ':' {
+				return '_'
 			}
 			return r
 		}, s)
@@ -196,7 +202,11 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 	entries := make([]imaging.Entry, 0, len(sel))
 	// The console's secrets: administrators only, like the file browser
 	// (0.75 review S2); a ZIP of a folder leaves them out.
-	consoleConfigOK := mayGetConsoleConfig(r)
+	// The system PostgreSQL only in a volume of the console's host (F1).
+	consoleConfigOK, consoleSet := mayGetConsoleConfig(r), consoleOnlySecrets
+	if !consoleConfigOK {
+		consoleSet = volumeConsoleSecrets(v)
+	}
 	for _, sp := range sel {
 		rp, err := v.RealPath(sp)
 		if err != nil {
@@ -207,7 +217,7 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 			redirectErr(w, r, back, errAgentConfig)
 			return
 		}
-		if !consoleConfigOK && isConsoleConfigVolumePath(rp) {
+		if !consoleConfigOK && consoleSet.isVolumePath(rp) {
 			redirectErr(w, r, back, errConsoleConfig)
 			return
 		}
@@ -266,7 +276,7 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 		if fsutil.IsAgentConfigVolumePath(e.Path) {
 			return nil // left out of a folder (X2)
 		}
-		if !consoleConfigOK && isConsoleConfigVolumePath(e.Path) {
+		if !consoleConfigOK && consoleSet.isVolumePath(e.Path) {
 			return nil // administrators only
 		}
 		rd, _, err := v.ReadFile(e.Path)

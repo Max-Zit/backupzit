@@ -31,8 +31,11 @@ type Options struct {
 	// is used (unless NoParent is set).
 	Parent   *repo.Snapshot
 	NoParent bool
-	Hostname string
-	Version  string
+	// SkipParent, if set, rules snapshots out as the parent found here:
+	// backups the console recorded as imported from another console (G3).
+	SkipParent func(*repo.Snapshot) bool
+	Hostname   string
+	Version    string
 	// Excludes are glob patterns matched against the base name (*.tmp,
 	// node_modules); a pattern with a path separator is matched against the
 	// full path (/srv/data/cache, C:\Data\Temp\*).
@@ -77,6 +80,15 @@ type Options struct {
 	// FolderDone, if set, is called with each folder (its source path) once
 	// its tree is saved: the recover notes of the run (#151).
 	FolderDone func(path string, tree repo.ID)
+	// SourceUnreadable, if set, is called from the walk when a path of
+	// Paths itself could not be read: not found when the walk came to it,
+	// its folder not listed, or the file not read. Errors of files and
+	// folders below a source are not reported here (they are in the stats).
+	SourceUnreadable func(path string, err error)
+	// ChangedWhileRead, if set, is called when the size of a file changed
+	// while it was read (no snapshot of its volume): the stored content is
+	// what was read. Calls do not overlap.
+	ChangedWhileRead func(path string)
 }
 
 // Archiver performs one backup run.
@@ -97,6 +109,9 @@ type Archiver struct {
 	// volumes; systemSkips), except roots, the paths the job names.
 	skips *skipSet
 	roots []string
+	// sources are the paths of the sources as the walk sees them, for
+	// Options.SourceUnreadable.
+	sources map[string]bool
 	// links maps hard link keys to the first stored node (used by the walk
 	// only: hard-linked files are read in the walk, not by the readers).
 	links map[string]*repo.Node
@@ -285,7 +300,7 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 	opts.Paths = abs
 
 	if opts.Parent == nil && !opts.NoParent {
-		p, err := findParent(ctx, r, opts.Hostname, abs, opts.Tags)
+		p, err := findParent(ctx, r, opts.Hostname, abs, opts.Tags, opts.SkipParent)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, err
@@ -351,6 +366,10 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 		if opts.Parent != nil {
 			pt := opts.Parent.Tree
 			pnode = &repo.Node{Type: repo.NodeDir, Subtree: &pt}
+		}
+		a.sources = map[string]bool{}
+		for _, p := range abs {
+			a.sources[p] = true
 		}
 		n, ok, err := a.archivePath(ctx, "/", "", pnode, nil)
 		if err != nil {
@@ -469,11 +488,21 @@ func Dir(ctx context.Context, r *repo.Repository, dir, name string, parent *repo
 // The parent is the newest snapshot of the host with the same paths; else
 // the newest of the same job (tag job:N), whose paths changed because a
 // {users} or wildcard source now finds other folders. Unchanged files are
-// found by their path in either.
-func findParent(ctx context.Context, r *repo.Repository, host string, paths, tags []string) (*repo.Snapshot, error) {
-	sns, err := r.ListSnapshots(ctx)
+// found by their path in either. A snapshot skip rules out is never the
+// parent.
+func findParent(ctx context.Context, r *repo.Repository, host string, paths, tags []string, skip func(*repo.Snapshot) bool) (*repo.Snapshot, error) {
+	all, err := r.ListSnapshots(ctx)
 	if err != nil {
 		return nil, err
+	}
+	sns := all
+	if skip != nil {
+		sns = nil
+		for _, sn := range all {
+			if !skip(sn) {
+				sns = append(sns, sn)
+			}
+		}
 	}
 	for i := len(sns) - 1; i >= 0; i-- {
 		sn := sns[i]
@@ -552,6 +581,7 @@ func (a *Archiver) saveVDir(ctx context.Context, d *vdir, parent *repo.Tree) (re
 			pnode = parent.Find(name)
 		}
 		if child.source {
+			a.markSource(child.realPath)
 			n, ok, err := a.archivePath(ctx, child.realPath, name, pnode, nil)
 			if err != nil {
 				return repo.ID{}, err
@@ -579,6 +609,22 @@ func (a *Archiver) saveVDir(ctx context.Context, d *vdir, parent *repo.Tree) (re
 	}
 	t.Sort()
 	return a.bw.SaveTree(ctx, t)
+}
+
+// markSource records p as the path of a source (Options.SourceUnreadable).
+func (a *Archiver) markSource(p string) {
+	if a.sources == nil {
+		a.sources = map[string]bool{}
+	}
+	a.sources[p] = true
+}
+
+// sourceFailed reports p to Options.SourceUnreadable when it is a source.
+// It runs in the walk (a file source is read in the walk too).
+func (a *Archiver) sourceFailed(p string, err error) {
+	if a.opts.SourceUnreadable != nil && a.sources[p] {
+		a.opts.SourceUnreadable(p, err)
+	}
 }
 
 func (a *Archiver) addError(path string, err error) {
@@ -623,6 +669,7 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 	fi, err := os.Lstat(a.src(p))
 	if err != nil {
 		a.addError(p, err)
+		a.sourceFailed(p, err)
 		return repo.Node{}, false, nil
 	}
 	n := repo.Node{
@@ -692,6 +739,7 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 		entries, err := os.ReadDir(a.src(p))
 		if err != nil {
 			a.addError(p, err)
+			a.sourceFailed(p, err)
 			// Keep the directory itself so the structure is restorable.
 		}
 		t := &repo.Tree{}
@@ -835,6 +883,7 @@ func (a *Archiver) fileFailed(ctx context.Context, p string, n repo.Node, err er
 		return n, false, repoErr.err
 	}
 	a.addError(p, err)
+	a.sourceFailed(p, err)
 	return n, false, nil
 }
 
@@ -874,6 +923,7 @@ func (a *Archiver) rememberLink(n *repo.Node) {
 func (a *Archiver) prepareFile(p string, fi fs.FileInfo, n *repo.Node, parent *repo.Node) (*curFile, bool, error) {
 	size := uint64(fi.Size()) // #nosec G115 -- file sizes and counts are not negative
 	n.Size = size
+	n.CTime = changeTime(fi)
 	// The file is counted in one step with what it turns out to be (shared,
 	// unchanged, cloud-only or to be read), so that a reader's progress
 	// report in between never sees it counted twice or taken back.
@@ -884,8 +934,11 @@ func (a *Archiver) prepareFile(p string, fi fs.FileInfo, n *repo.Node, parent *r
 			n.Content, reuse = l.Content, true
 		}
 	}
+	// Unchanged: same size and modification time and, where both backups
+	// recorded it (Linux, macOS: G2), the same change time, which a write
+	// that sets the modification time back changes too.
 	if !reuse && parent != nil && parent.Type == repo.NodeFile && parent.Size == size &&
-		parent.ModTime.Equal(n.ModTime) && a.allBlobsKnown(parent.Content) {
+		parent.ModTime.Equal(n.ModTime) && sameChangeTime(parent.CTime, n.CTime) && a.allBlobsKnown(parent.Content) {
 		n.Content, reuse = parent.Content, true
 	}
 	// Content only in the cloud and not in the previous backup: never
@@ -1025,9 +1078,19 @@ func (a *Archiver) readFile(ctx context.Context, rd *fileReader, cur *curFile, p
 		a.mu.Lock()
 		a.stats.Bytes = a.stats.Bytes - size + read
 		delete(a.inflight, cur)
+		a.stats.FilesChangedWhileRead++
+		if a.opts.ChangedWhileRead != nil {
+			a.opts.ChangedWhileRead(p)
+		}
 		a.mu.Unlock()
 	}
 	return nil
+}
+
+// sameChangeTime compares the change times of a file in two backups; one
+// that was not recorded (older snapshots, Windows) does not count.
+func sameChangeTime(prev, cur int64) bool {
+	return prev == 0 || cur == 0 || prev == cur
 }
 
 func (a *Archiver) allBlobsKnown(ids []repo.ID) bool {

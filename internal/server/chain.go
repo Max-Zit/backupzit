@@ -125,11 +125,25 @@ func markNoChain(ctx context.Context, tx pgx.Tx, runID int64) error {
 }
 
 // runNoChain reports a run started with "Run this job only" (for a split
-// start: its first run, the batch).
-func (s *Store) runNoChain(ctx context.Context, runID int64) bool {
+// start: its first run, the batch). An error means it could not be told:
+// the chained jobs are not started then (F7).
+func (s *Store) runNoChain(ctx context.Context, runID int64) (bool, error) {
 	var v bool
-	_ = s.db.QueryRow(ctx, `SELECT no_chain FROM runs WHERE id=$1`, runID).Scan(&v)
-	return v
+	if err := s.db.QueryRow(ctx, `SELECT no_chain FROM runs WHERE id=$1`, runID).Scan(&v); err != nil {
+		return false, fmt.Errorf("read whether run %d was started with \"Run this job only\": %w", runID, err)
+	}
+	return v, nil
+}
+
+// chainUndecidedNote is added to a run whose chained jobs were not started
+// because runNoChain failed.
+const chainUndecidedNote = `The jobs chained after this job were not started: whether this backup was started with "Run this job only" could not be read`
+
+// noteChainUndecided adds chainUndecidedNote to the run's message (best
+// effort: the database just failed) and returns err for the log.
+func (s *Store) noteChainUndecided(ctx context.Context, runID int64, err error) error {
+	_, _ = s.db.Exec(ctx, `UPDATE runs SET message=CASE WHEN message='' THEN $2 ELSE message || ' — ' || $2 END WHERE id=$1`, runID, chainUndecidedNote)
+	return err
 }
 
 // chainedAfterEnabled counts the enabled jobs chained after jobID: the ones
@@ -201,22 +215,31 @@ func (s *Store) chainAfterRun(ctx context.Context, runID int64) ([]int64, error)
 		// backup to copy (also when the console ended the last part). A copy
 		// that cannot be queued does not stop the chain (decided now, once).
 		if anyOK && isBackupKind(run.Kind) {
-			noChain := s.runNoChain(ctx, *run.Batch)
+			// Not readable: the copies follow without their chains, as
+			// after a backup in one run (0.77 F4).
+			noChain, err := s.runNoChain(ctx, *run.Batch)
 			cctx := ctx
-			if noChain {
+			if err != nil || noChain {
 				cctx = withoutChain(ctx) // the copies do not start their chains either
 			}
 			_, cerr := s.QueueCopiesAfter(cctx, *run.JobID)
+			if err != nil {
+				return nil, errors.Join(s.noteChainUndecided(ctx, *run.Batch, err), cerr)
+			}
 			if noChain {
 				return nil, cerr
 			}
 			queued, err := s.QueueChainAfter(ctx, *run.JobID, ok)
 			return queued, errors.Join(cerr, err)
 		}
-		if s.runNoChain(ctx, *run.Batch) {
+		if noChain, err := s.runNoChain(ctx, *run.Batch); err != nil {
+			return nil, s.noteChainUndecided(ctx, *run.Batch, err)
+		} else if noChain {
 			return nil, nil
 		}
-	} else if s.runNoChain(ctx, run.ID) {
+	} else if noChain, err := s.runNoChain(ctx, run.ID); err != nil {
+		return nil, s.noteChainUndecided(ctx, run.ID, err)
+	} else if noChain {
 		return nil, nil // "Run this job only" (#165)
 	}
 	return s.QueueChainAfter(ctx, *run.JobID, ok)
@@ -231,7 +254,12 @@ func (s *Store) chainAfterRun(ctx context.Context, runID int64) ([]int64, error)
 func (s *Store) chainAfterLateSuccess(ctx context.Context, runID int64) ([]int64, error) {
 	run, err := s.GetRun(ctx, runID)
 	if err != nil || run.JobID == nil || !chainKinds[run.Kind] || run.Batch != nil ||
-		(run.Status != api.StatusSuccess && run.Status != api.StatusWarning) || s.runNoChain(ctx, run.ID) {
+		(run.Status != api.StatusSuccess && run.Status != api.StatusWarning) {
+		return nil, nil
+	}
+	if noChain, err := s.runNoChain(ctx, run.ID); err != nil {
+		return nil, s.noteChainUndecided(ctx, run.ID, err)
+	} else if noChain {
 		return nil, nil
 	}
 	return s.queueChain(ctx, *run.JobID, func(sc Schedule) bool { return !sc.AfterAny })
@@ -256,22 +284,27 @@ const jobWindowClosedTmpl = `(COALESCE((j.options->>'window')::boolean, false)
 		ELSE $H >= COALESCE((j.options->>'window_from')::int,0) OR $H < COALESCE((j.options->>'window_to')::int,0) END))`
 
 // windowClosedTmpl is an SQL condition on runs r joined with jobs j: the
-// run waits for its job's backup window (scheduled and chained runs only;
-// $H stands for the parameter with the console's current hour). The window
+// run waits for its job's backup window (scheduled and chained runs and the
+// repeats of cut-off backups (0.78 F1) only; $H stands for the parameter
+// with the console's current hour). The window
 // is for the job's backups and copies (MED 9): SQL log backups keep
 // point-in-time restore going all day, a replica follows its backup, and
 // restore tests and data checks are queued while the window is open
 // instead; none of them waits for the window or is cancelled by it.
-const windowClosedTmpl = `(r.trigger IN ('schedule','after-job','after-backup')
+const windowClosedTmpl = `(r.trigger IN ('schedule','after-job','after-backup','catch-up')
 	AND r.kind IN ('backup','image-backup','vm-backup','system-backup','sql-backup','copy') AND ` + jobWindowClosedTmpl + `)`
 
 // expireWindowRuns cancels scheduled and chained backups and copies that
 // could not start within their job's backup window (queued over a minute
-// ago, window closed now), so they do not start during working hours.
+// ago, window closed now), so they do not start during working hours. The
+// repeat of a cut-off backup (catch-up) is not cancelled: it is queued
+// whenever the backup was cut off, also outside the window, and waits for
+// the window to open instead (X3); cancelling it would send a notice of a
+// missed window for a job that missed nothing.
 func (s *Store) expireWindowRuns(ctx context.Context, now time.Time) ([]int64, error) {
 	rows, err := s.db.Query(ctx, `UPDATE runs r SET status='cancelled', finished_at=now(), notified=true,
 		message=format('Not started: the backup window %s:00–%s:00 closed', lpad(COALESCE(j.options->>'window_from','0'),2,'0'), lpad(COALESCE(j.options->>'window_to','0'),2,'0'))
-		FROM jobs j WHERE j.id=r.job_id AND r.status='queued' AND r.queued_at < $2 AND `+windowClosed(1)+`
+		FROM jobs j WHERE j.id=r.job_id AND r.status='queued' AND r.queued_at < $2 AND r.trigger<>'catch-up' AND `+windowClosed(1)+`
 		RETURNING r.job_id`,
 		now.Hour(), now.Add(-time.Minute))
 	if err != nil {

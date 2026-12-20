@@ -59,6 +59,12 @@ func (g JobGroup) Matches(a Agent) bool {
 	if a.Recovery || a.RemovedAt != nil {
 		return false
 	}
+	// An agent without root runs only some kinds of jobs (#161): it gets
+	// no new member of the others (one it had stays: userModeKeeps), and
+	// the group page lists it with the reason (groupRows).
+	if a.UserMode && !userModeJob(g.Kind) {
+		return false
+	}
 	if g.Scope == GroupHVCluster || g.Kind == JobVM {
 		return g.Scope == GroupHVCluster && g.Kind == JobVM && g.Options.HVCluster != "" && a.HVClusterTrusted() &&
 			strings.EqualFold(a.HVCluster(), g.Options.HVCluster) && !slices.Contains(g.ExcludeIDs, a.ID)
@@ -328,7 +334,11 @@ func (s *Store) reconcileGroups(ctx context.Context) ([]groupChange, error) {
 			}
 		}
 		for _, m := range members {
-			if i := slices.IndexFunc(agents, func(a Agent) bool { return a.ID == m.AgentID }); i < 0 || !g.Matches(agents[i]) {
+			i := slices.IndexFunc(agents, func(a Agent) bool { return a.ID == m.AgentID })
+			if i >= 0 && g.userModeKeeps(agents[i]) {
+				continue
+			}
+			if i < 0 || !g.Matches(agents[i]) {
 				if err := s.DeleteJob(ctx, m.ID); err != nil {
 					return changes, err
 				}
@@ -386,6 +396,16 @@ func (s *Store) groupRows(ctx context.Context, g JobGroup) ([]groupMemberRow, er
 		if g.Scope == GroupHVCluster && a.HVClusterWaits() && strings.EqualFold(a.HVCluster(), g.Options.HVCluster) && !slices.Contains(g.ExcludeIDs, a.ID) {
 			rows = append(rows, groupMemberRow{Agent: a, WaitsOK: true,
 				Issue: "waits for your OK: no trusted node of the cluster lists it as a node"})
+			continue
+		}
+		if a.UserMode && !userModeJob(g.Kind) {
+			if g.userModeKeeps(a) {
+				row := groupMemberRow{Agent: a, Issue: userModeGroupIssue}
+				if i := slices.IndexFunc(members, func(j Job) bool { return j.AgentID == a.ID }); i >= 0 {
+					row.Job = &members[i]
+				}
+				rows = append(rows, row)
+			}
 			continue
 		}
 		if !g.Matches(a) {
@@ -570,7 +590,7 @@ func (s *Server) handleGroupEdit(w http.ResponseWriter, r *http.Request, _ strin
 	g := groupFromForm(r, old)
 	g.Schedule, g.Retention = sched, retentionFromForm(r)
 	g.Options = optionsFromForm(r, old.Options, canCommands(r))
-	if err := s.confirmCommands(r, old.Options, g.Options); err != nil {
+	if err := s.confirmJobEdit(r, old.Options, g.Options, old.Retention, g.Retention); err != nil {
 		redirectErr(w, r, back+"/edit", err)
 		return
 	}
@@ -723,4 +743,18 @@ func groupCounts(jobs []Job) map[int64]int {
 // Scopes lists the choices of agents, for the edit form.
 func (JobGroup) Scopes() []string {
 	return []string{GroupAll, GroupWindows, GroupLinux, GroupMacOS, GroupAgents}
+}
+
+// userModeKeeps reports whether agent a is in user mode (#161) and would
+// be a member of the group with root: it gets no new member job, but one
+// it has stays (0.76 L5), so that an agent that reports user mode once (a
+// start by hand without sudo) and then root again keeps its job, its ID
+// and its history. Its runs are refused while it lacks root.
+func (g JobGroup) userModeKeeps(a Agent) bool {
+	if !a.UserMode || userModeJob(g.Kind) {
+		return false
+	}
+	asRoot := a
+	asRoot.UserMode = false
+	return g.Matches(asRoot)
 }

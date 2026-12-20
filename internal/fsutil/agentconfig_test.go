@@ -44,6 +44,17 @@ func TestIsAgentConfigPath(t *testing.T) {
 		{[]string{"lxc", "105", "rootfs", "etc", "backupzit", "server.env"}, false},
 		{[]string{"lxc", "105", "etc", "backupzit", "agent.json"}, false},
 		{[]string{"srv", "105", "rootfs", "etc", "backupzit", "agent.json"}, false},
+		// The agent in user mode: ~/.config/backupzit (0.78 review S1).
+		{[]string{"home", "u", ".config", "backupzit", "agent.json"}, true},
+		{[]string{"home", "u", ".config", "backupzit", "pending-enrollment.json"}, true},
+		{[]string{"home", "u", ".config", "backupzit", "agent.json.replaced-20261201-120000"}, true},
+		{[]string{"root", ".Config", "BackupZit", "AGENT.JSON"}, true},
+		{[]string{".config", "backupzit", "agent.json"}, true},
+		{[]string{"lxc", "105", "rootfs", "home", "u", ".config", "backupzit", "agent.json"}, true},
+		{[]string{"home", "u", ".config", "backupzit", "agent.log"}, false},
+		{[]string{"home", "u", ".config", "other", "agent.json"}, false},
+		{[]string{"home", "u", ".config", "backupzit", "sub", "agent.json"}, false},
+		{[]string{"home", "u", "config", "backupzit", "agent.json"}, false},
 	} {
 		if got := IsAgentConfigPath(c.comps); got != c.want {
 			t.Errorf("%q: %v, want %v", c.comps, got, c.want)
@@ -73,6 +84,9 @@ func TestIsAgentConfigVolumePath(t *testing.T) {
 		{`\PROGRA~3\BACKUP~1\AGENT~1.JSO:secret`, true},
 		{`\Users\bob\agent.json`, false},
 		{"/home/bob/etc/backupzit/agent.json", false},
+		{"/home/u/.config/backupzit/agent.json", true},
+		{`\Users\u\.config\backupzit\agent.json`, true},
+		{"/home/u/.config/other/agent.json", false},
 		{"/", false},
 		{"", false},
 	} {

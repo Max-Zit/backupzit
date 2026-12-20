@@ -19,11 +19,14 @@ import (
 // QueueAgentUpdate queues the installation of an agent package. The run
 // keeps the installer name and version in its paths.
 func (s *Store) QueueAgentUpdate(ctx context.Context, agentID int64, u agentUpdate) (int64, error) {
-	var id int64
-	err := s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, kind, trigger, repo_url, paths)
+	// Not on an agent without root (user mode, #161).
+	if err := s.refuseUserMode(ctx, agentID, api.KindAgentUpdate); err != nil {
+		return 0, err
+	}
+	id, err := s.insertRunOnce(ctx, fmt.Sprintf("agent-update:%d", agentID), `INSERT INTO runs(agent_id, kind, trigger, repo_url, paths)
 		SELECT $1,'agent-update','manual','',$2
 		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE agent_id=$1 AND kind='agent-update' AND status IN ('queued','running'))
-		RETURNING id`, agentID, []string{u.File, u.Version}).Scan(&id)
+		RETURNING id`, agentID, []string{u.File, u.Version})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, errors.New("an update of this agent is already pending")
 	}
@@ -86,6 +89,10 @@ func (s *Server) handleAgentUpdate(w http.ResponseWriter, r *http.Request, _ str
 	a, err := s.store.GetAgent(r.Context(), id)
 	if err != nil {
 		redirectErr(w, r, "/agents", errors.New("unknown agent"))
+		return
+	}
+	if err := userModeRunErr(a, api.KindAgentUpdate); err != nil {
+		redirectErr(w, r, "/agents", err)
 		return
 	}
 	u, ok := s.availableUpdates([]Agent{a})[a.ID]

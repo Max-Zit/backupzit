@@ -32,6 +32,44 @@ systemctl enable --now backupzit-agent</pre>
 <pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre>
 <p>Bunu <code>.pkg</code>'yi kurduktan sonra çalıştırın ya da kodu, kurulumdan sonra isteyen BackupZit menü çubuğu uygulamasına yapıştırın (daha sonra: menüsündeki <b>Enroll this Mac…</b>). Bir MDM bunun yerine paketi kurmadan önce kodu <code>/Library/Application Support/BackupZit/enroll-code</code> dosyasına yazar. Ardından Tam Disk Erişimi'ni Mac'in kullanıcısı vermelidir; bkz. <a href="/docs/macos">macOS aracıları</a>.</p>
 
+<h2 id="usermode">Root olmadan Linux aracısı</h2>
+<p>Root olamadığınız yerlerde, örneğin paylaşılan bir sunucuda, Linux aracısı sıradan bir kullanıcı olarak da, systemd kullanıcı hizmeti olarak çalışır (0.76 ve sonraki aracılar). Bu durumda <b>kullanıcı modunda</b> çalışır: Aracılar sayfası ve aracının sayfası <i>Linux — kullanıcı modu</i> gösterir. Aracı çalışma dosyalarını <code>~/.local/state/backupzit</code> içinde, durum soketini <code>$XDG_RUNTIME_DIR</code> içinde (yoksa o klasörde) tutar; böylece <code>backupzit-agent status</code> aynı kullanıcı için çalışır. Zaten kullanıcı olarak çalışan bir aracı, programı daha yenisiyle değiştirildiğinde kullanıcı moduna geçer; yapılandırması, kaydı, işleri ve geçmişi kalır.</p>
+<p><b>Çalışanlar:</b> kullanıcının okuyabildiği her şeyin dosya işleri, Microsoft 365 işleri, yedek kopyaları (kopyalayan aracı olarak da), dosya ve klasör geri yüklemeleri (sonrasında kullanıcıya aittir; sahipler ayarlanmaz), geri yükleme testleri, disk imajı ve VM yedeklerinden bir klasöre dosyalar, veri denetimleri ve depolamada yedek bulma. Yedeklemeden önceki ve sonraki komutlar eskisi gibi, o kullanıcı olarak, aynı <code>BACKUPZIT_*</code> değişkenleriyle çalışır ve yedeklemeden önceki komut başarısız olursa yedekleme yine atlanır. <b>Çalışmayanlar:</b> root gerektiren disk imajları, Linux sistemleri, sanal makineler, veritabanları ve NAS paylaşımları. Konsol bunları böyle bir aracı için sunmaz, birden fazla aracı için işler ve REST API üzerinden de reddeder; aracı da kendisi reddeder. Konsol aracıyı güncellemez ve kaldıramaz.  Geri yükleme testleri yalnızca aracının kullanıcı modunda çalıştırabildiği işler için ve hiçbir zaman açılış testiyle çalışmaz: root gerektiren eski işlerde (kullanıcı moduna geçirilmiş bir aracının) zamanlamada atlanır, elle başlatıldığında gerekçesiyle reddedilir. Böyle bir aracı VMware proxy aracısı da olamaz.</p>
+<ol>
+  <li>Konsolunuzun sürümüne ait GitHub sürümünden <code>backupzit-agent_<i>sürüm</i>_amd64.deb</code>, <code>manifest.json</code> ve <code>manifest.json.sig</code> dosyalarını indirin. Listenin imzasını sürüm anahtarıyla doğrulayın (<code>backupzit-release.pem</code> dosyasını <a href="/docs/install">Kurulum</a> bölümünde gösterildiği gibi oluşturun), ardından paketin sağlama toplamını listedeki <code>sha256</code> değeriyle karşılaştırın:
+<pre>base64 -d manifest.json.sig &gt; manifest.json.sig.bin
+openssl pkeyutl -verify -pubin -inkey backupzit-release.pem -rawin -in manifest.json -sigfile manifest.json.sig.bin
+sha256sum backupzit-agent_*_amd64.deb
+grep -A5 '"backupzit-agent_.*_amd64.deb"' manifest.json</pre></li>
+  <li>Programı paketi kurmadan paketten çıkarın:
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+mkdir -p ~/bin &amp;&amp; cp ~/bza/usr/bin/backupzit-agent ~/bin/ &amp;&amp; rm -r ~/bza</pre>
+  <code>dpkg-deb</code> yoksa: <code>ar x backupzit-agent_*_amd64.deb</code>, ardından <code>tar -xf data.tar.* ./usr/bin/backupzit-agent</code>.</li>
+  <li>Aracılar sayfasındaki bir kodla kaydedin. <code>--code -</code> kodu girdiden okur, böylece kod işlem listesinde görünmez:
+<pre>echo 'BZ1-...' | ~/bin/backupzit-agent enroll --config ~/.config/backupzit/agent.json --code -</pre></li>
+  <li>Kullanıcı hizmeti olarak çalıştırın, <code>~/.config/systemd/user/backupzit-agent.service</code> içinde:
+<pre>[Unit]
+Description=BackupZit Agent (user mode)
+
+[Service]
+ExecStart=%h/bin/backupzit-agent service run --config %h/.config/backupzit/agent.json
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target</pre>
+<pre>systemctl --user daemon-reload
+systemctl --user enable --now backupzit-agent
+loginctl enable-linger "$USER"</pre>
+  <code>loginctl enable-linger</code> siz oturum açmamışken hizmetin çalışmasını sürdürür; bazı sunucularda bunu yalnızca yönetici çalıştırabilir. Bazı sunucularda, örneğin birçok seedbox sağlayıcısında, lingering her kullanıcı için zaten açıktır; bunu <code>loginctl show-user $USER -p Linger</code> ile kontrol edin — <code>Linger=yes</code> ise yapacak bir şey yoktur. Günlük <code>~/.config/backupzit/agent.log</code> dosyasıdır (ayrıca <code>journalctl --user -u backupzit-agent</code>).</li>
+</ol>
+<p id="usermode-update"><b>Güncelleme:</b> konsolda daha yeni bir sürüm olduğunda Aracılar sayfası aracının yanında <i>Elle x.y.z sürümüne güncelle</i> gösterir. Yeni paketi 1. adımdaki gibi indirip doğrulayın ve programı yalnızca hiçbir iş çalışmıyorken değiştirin: hizmeti yeniden başlatmak süren bir yedeklemeyi veya geri yüklemeyi, yedeklemeden önce ya da sonra süren bir komutu da durdurur.</p>
+<pre>dpkg-deb -x backupzit-agent_*_amd64.deb ~/bza
+systemctl --user stop backupzit-agent
+cp ~/bza/usr/bin/backupzit-agent ~/bin/backupzit-agent &amp;&amp; rm -r ~/bza
+systemctl --user start backupzit-agent</pre>
+<p>Aracıyı kaldırmak için: <code>systemctl --user disable --now backupzit-agent</code>, <code>~/bin/backupzit-agent</code>, <code>~/.config/backupzit</code> ve <code>~/.local/state/backupzit</code> öğelerini silin ve aracıyı konsolda kaldırın (yedekleri kalabilir).</p>
+
 <h2>Aracıları konsoldan kurma</h2>
 <p>Yükleyicileri her makineye kopyalamak yerine aracıyı konsola kurdurun: <a href="/agents">Aracılar</a> sayfasında <b>Buradan bir makineye kur</b>'u açın, Linux veya Windows'u seçin ve makinenin adresini ve bir yönetici hesabını girin.</p>
 <ul>
@@ -54,6 +92,7 @@ systemctl enable --now backupzit-agent</pre>
   <li><b>Tam Disk Erişimi yok</b> — bu Mac'in aracısının Tam Disk Erişimi yok: Mac'in kullanıcısı bunu yeniden verene kadar yedekleri macOS'un koruduğu klasörleri atlar; erişim kaybolduğunda yöneticiler bir e-posta alır (bkz. <a href="/docs/macos#permissions">macOS aracıları</a>).</li>
 </ul>
 <p><b>IP adresleri</b> sütunu, makinenin kendi adreslerini aracının en son bildirdiği şekilde listeler. <i>görülen adres:</i> bağlantılarının geldiği adrestir: yerel ağda aynı adres, NAT arkasındaki bir makinede (ör. evdeki bir dizüstü) yönlendiricinin genel adresi. Konsol bunun için hiçbir dış hizmete sormaz.</p>
+<p id="resources">0.76 ve daha yeni aracılar 5 dakikada bir <b>disklerini ve belleklerini</b> bildirir: her disk için sürücü harfi (Windows) veya bağlama noktası (Linux, macOS), boyutu ve boş alanı, en fazla 32 disk. Ağ paylaşımları, bellek içi dosya sistemleri (tmpfs), konteyner katmanları ve snap görüntüleri dahil edilmez. Aracılar tablosu, aracının satırında belleği ve ilk üç diski gösterir (boş alanı yüzde 10'dan az olan disk kalın yazılır), aracının sayfası hepsini <b>Diskler ve bellek</b> altında listeler ve geri yükleme formları her aracının yanında boş alanı gösterir. macOS aracıları yalnızca bellek boyutunu bildirir. 0.76'dan eski aracılar güncellenene kadar hiçbir şey göstermez. Bir geri yükleme herhangi bir şey yazmadan önce aracı boş alanı kendisi denetler (bkz. <a href="/docs/restore#space">Geri yükleme</a>). Bir Proxmox VE ana bilgisayarında aracı (0.77 ve sonrası, root olarak kurulmuş) ana bilgisayarın etkin depolamalarını da <code>pvesm status</code> komutunun listelediği şekilde tür, boyut ve boş alanla bildirir: LVM-thin, ZFS ve Ceph depolamalarının kendi bağlama noktası yoktur, bu yüzden diskler arasında yer almazlar. Aracılar tablosu ilk üçünü disklerin altında gösterir, aracının sayfası hepsini <b>Proxmox depolamaları</b> altında listeler ve Proxmox geri yükleme formları her depolamanın yanında boş alanı gösterir. Kapsayıcıların ZFS veri kümeleri (<code>subvol-…</code>), <code>/var/lib/lxc</code> altındaki kapsayıcı dosya sistemleri ve küme dosya sistemi <code>/etc/pve</code> disk olarak listelenmez.</p>
 
 <h2 id="names">Adlar ve etiketler</h2>
 <p>Farklı müşterilerin veya konumların sunucuları çoğu zaman aynı ana bilgisayar adına sahiptir. <a href="/agents">Ajanlar</a> sayfasında bir ajana tıklayarak ona <b>konsolda gösterilen bir ad</b> ve <b>etiketler</b> verin — müşteri veya konum gibi serbest, virgülle ayrılmış etiketler. Ad iş formlarında, geri yüklemede, Etkinlik'te, raporlarda ve e-postalarda kullanılır; bilgisayarın bildirdiği ana bilgisayar adı yanında görünür kalır ve başka ajanlar aynı adı bildirdiğinde ajan sayfası uyarır. Yalnızca o etikete sahip ajanları göstermek için bir etikete tıklayın.</p>
@@ -120,7 +159,7 @@ systemctl enable --now backupzit-agent</pre>
   <li>macOS: <code>/Library/Application Support/BackupZit/agent.json</code> (yalnızca root).</li>
 </ul>
 <p>Dosya aracının gizli bilgisini içerir. Onu okuyabilen herkes o aracı gibi davranabilir; bu nedenle bu izinleri koruyun.</p>
-<p id="config-not-in-backups">0.71 ve daha yeni ajanlar bu dosyaları (<code>agent.json</code>, yanına kenara konmuş kayıtlar ve bekleyen bir kayıt) dosya yedeklerine almaz. Sistem, disk görüntüsü ve VM yedekleri bunları tutar; böylece makinenin tamamı geri yüklendiğinde aynı kayıtlı ajan olarak geri gelir. Konsol bunları hiçbir zaman dosya dosya vermez: dosya tarayıcısı ile disk görüntüsü ve VM yedeklerinin dosya tarayıcıları, eski yedeklerden ve bir bağlantı üzerinden bile, bunları indirmeyi veya geri yüklemeyi reddeder; bir klasörün ZIP arşivleri bunları dışarıda bırakır, klasör geri yüklemeleri de dışarıda bırakır ve atlandı olarak listeler. Geri yükleme rolünü yalnızca makinelerin kendisini emanet edeceğiniz kişilere verin.</p>
+<p id="config-not-in-backups">0.71 ve daha yeni ajanlar bu dosyaları (<code>agent.json</code>, yanına kenara konmuş kayıtlar ve bekleyen bir kayıt) dosya yedeklerine almaz. Sistem, disk görüntüsü ve VM yedekleri bunları tutar; böylece makinenin tamamı geri yüklendiğinde aynı kayıtlı ajan olarak geri gelir. Konsol bunları hiçbir zaman dosya dosya vermez: dosya tarayıcısı ile disk görüntüsü ve VM yedeklerinin dosya tarayıcıları, eski yedeklerden ve bir bağlantı üzerinden bile, bunları indirmeyi veya geri yüklemeyi reddeder; bir klasörün ZIP arşivleri bunları dışarıda bırakır, klasör geri yüklemeleri de dışarıda bırakır ve atlandı olarak listeler. Geri yükleme rolünü yalnızca makinelerin kendisini emanet edeceğiniz kişilere verin. Aynısı kullanıcı modundaki bir aracının yapılandırması için de geçerlidir (<code>~/.config/backupzit</code>, konsol 0.78 ve sonrası).</p>
 
 <h2>Aracı günlüğü</h2>
 <ul>

@@ -378,7 +378,11 @@ func (s *Server) handleFilesRestore(w http.ResponseWriter, r *http.Request, _ st
 	}
 	// The console's secrets: administrators only, like the file browser
 	// (0.75 review S2). A volume the console cannot read may hold them.
-	if err := imageConsoleConfigRestore(r, paths, func() bool { return vol == nil || volumeHoldsConsoleConfig(vol) }); err != nil {
+	var st volumeStatter
+	if vol != nil {
+		st = vol
+	}
+	if err := imageConsoleConfigRestore(r, paths, st); err != nil {
 		redirectErr(w, r, back, err)
 		return
 	}
