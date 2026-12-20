@@ -1,5 +1,7 @@
 package ext4
 
+import "math"
+
 // Superblock is ref https://ext4.wiki.kernel.org/index.php/Ext4_Disk_Layout
 
 type Superblock struct {
@@ -210,8 +212,11 @@ func (sb *Superblock) GetBlockCount() int64 {
 }
 
 func (sb *Superblock) GetGroupDescriptorTableCount() uint32 {
+	if sb.BlockPerGroup == 0 {
+		return 0 // refused by NewFileSystem; never divide by zero
+	}
 	blockCount := sb.GetBlockCount() - int64(sb.FirstDataBlock)
-	return uint32((blockCount + int64(sb.BlockPerGroup) - 1) / int64(sb.BlockPerGroup))
+	return clampUint32((blockCount + int64(sb.BlockPerGroup) - 1) / int64(sb.BlockPerGroup))
 }
 
 func (sb *Superblock) GetGroupDescriptorCount() uint32 {
@@ -221,7 +226,7 @@ func (sb *Superblock) GetGroupDescriptorCount() uint32 {
 		descSize = 64
 	}
 	blockSize := sb.GetBlockSize()
-	return uint32((ngroups*descSize + blockSize - 1) / blockSize)
+	return clampUint32((ngroups*descSize + blockSize - 1) / blockSize)
 }
 
 func (sb *Superblock) GetBlockSize() int64 {
@@ -230,4 +235,17 @@ func (sb *Superblock) GetBlockSize() int64 {
 
 func (sb *Superblock) GetGroupsPerFlex() int64 {
 	return 1 << sb.LogGroupPerFlex
+}
+
+// clampUint32 limits n to the uint32 range: a damaged or crafted superblock
+// may give counts beyond it, which NewFileSystem then refuses as larger
+// than the image instead of wrapping around to a small value.
+func clampUint32(n int64) uint32 {
+	switch {
+	case n < 0:
+		return 0
+	case n > math.MaxUint32:
+		return math.MaxUint32
+	}
+	return uint32(n) // #nosec G115 -- in range, checked above
 }
