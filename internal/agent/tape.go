@@ -9,9 +9,11 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -248,6 +250,11 @@ func (a *Agent) copyToTape(ctx context.Context, run api.Run) api.RunResult {
 	a.pruneTapeFolder(run, rs, root)
 	// The tape is made ready first (a user may have to insert one), then
 	// the source is opened and locked.
+	unlockDrive, err := a.lockTapeDrive(ctx, run, rs)
+	if err != nil {
+		return failed(err)
+	}
+	defer unlockDrive()
 	media := tape.LoadMediaState(root)
 	defer func() {
 		if err := media.Save(root); err != nil {
@@ -409,6 +416,11 @@ func (a *Agent) restoreFromTape(ctx context.Context, run api.Run) api.RunResult 
 		if err != nil {
 			return failed(err)
 		}
+		unlockDrive, err := a.lockTapeDrive(ctx, run, rs)
+		if err != nil {
+			return failed(err)
+		}
+		defer unlockDrive()
 		media := tape.LoadMediaState(root)
 		defer func() { _ = media.Save(root) }()
 		lib, closeDevices, err := a.tapeLibrary(run, rs, media)
@@ -561,6 +573,11 @@ func (a *Agent) tapeInventory(ctx context.Context, run api.Run) api.RunResult {
 		return failed(err)
 	}
 	a.pruneTapeFolder(run, rs, root)
+	unlockDrive, err := a.lockTapeDrive(ctx, run, rs)
+	if err != nil {
+		return failed(err)
+	}
+	defer unlockDrive()
 	media := tape.LoadMediaState(root)
 	defer func() { _ = media.Save(root) }()
 	inv := api.TapeInventory{Media: []api.TapeMedia{}}
@@ -620,6 +637,11 @@ func (a *Agent) tapeLabel(ctx context.Context, run api.Run) api.RunResult {
 	if !tape.ValidPool(pool) || !tape.ValidBarcode(run.TapeBarcode) {
 		return failed(errors.New("bad pool name or barcode"))
 	}
+	unlockDrive, err := a.lockTapeDrive(ctx, run, rs)
+	if err != nil {
+		return failed(err)
+	}
+	defer unlockDrive()
 	media := tape.LoadMediaState(root)
 	defer func() { _ = media.Save(root) }()
 	lib, closeDevices, err := a.tapeLibrary(run, rs, media)
@@ -636,12 +658,27 @@ func (a *Agent) tapeLabel(ctx context.Context, run api.Run) api.RunResult {
 	if st, err := lib.Drive.Status(); err != nil || !st.Online {
 		return failed(errors.New("no tape in the drive: insert the tape to label"))
 	}
-	if run.TapeForce {
+	force := run.TapeForce
+	if force {
 		if err := checkTapeToOverwrite(lib, run); err != nil {
 			return failed(err)
 		}
+	} else if run.TapeForeign {
+		// The user confirmed overwriting data of another program: only a
+		// tape without a BackupZit label (a BackupZit tape is recycled in
+		// the console, so its restore points expire first).
+		lb, _, err := tape.ReadLabel(lib.Drive)
+		switch {
+		case lb != nil:
+			return failed(errors.New("the tape has a BackupZit label: it is not overwritten as a tape of another program; mark it recyclable on the Tapes page to reuse it"))
+		case errors.Is(err, tape.ErrNotLabel):
+			force = true
+		case errors.Is(err, tape.ErrBlank):
+		case err != nil:
+			return failed(err)
+		}
 	}
-	l, err := tape.LabelBlank(lib.Drive, pool, barcode, rs.TapeBlockSize, run.TapeForce)
+	l, err := tape.LabelBlank(lib.Drive, pool, barcode, rs.TapeBlockSize, force)
 	if err != nil {
 		return failed(err)
 	}
@@ -688,4 +725,35 @@ func firstNonEmpty(s ...string) string {
 		}
 	}
 	return ""
+}
+
+// tapeLocks serializes the runs that use one tape drive or library: two
+// storage targets may use the same drive (one encrypted, one not; #124),
+// and the drive serves one run at a time. The key is the changer when the
+// drive is in a library (its runs move tapes), else the drive.
+var tapeLocks sync.Map // string → chan struct{}
+
+// lockTapeDrive waits until no other run uses the drive or library of rs.
+func (a *Agent) lockTapeDrive(ctx context.Context, run api.Run, rs api.Repository) (func(), error) {
+	key := rs.TapeChanger
+	if key == "" {
+		key = rs.TapeDrive
+	}
+	if real, err := filepath.EvalSymlinks(key); err == nil {
+		key = real
+	}
+	v, _ := tapeLocks.LoadOrStore(key, make(chan struct{}, 1))
+	ch := v.(chan struct{})
+	select {
+	case ch <- struct{}{}:
+		return func() { <-ch }, nil
+	default:
+	}
+	a.log.Info("tape: waiting for another run on the same drive", "run", run.ID, "device", key)
+	select {
+	case ch <- struct{}{}:
+		return func() { <-ch }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }

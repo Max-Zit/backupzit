@@ -165,7 +165,26 @@ func (s *Server) handleTapeLabel(w http.ResponseWriter, r *http.Request, _ strin
 			}
 		}
 	}
-	rid, a, err := s.store.queueTapeRun(r.Context(), t, api.RunTapeLabel, []string{barcode, pool, force})
+	foreign := ""
+	if r.FormValue("overwrite") == "on" {
+		// A tape with data of another program (#124): the user confirms
+		// with password or code, and with four-eyes approval a second
+		// user approves. The agent overwrites it only when it has no
+		// BackupZit label.
+		if err := s.confirmIdentity(r); err != nil {
+			redirectErr(w, r, back, errors.New(requestLanguage(r).T(err.Error())))
+			return
+		}
+		what := barcode
+		if what == "" {
+			what = "the tape in the drive"
+		}
+		if s.needsApproval(w, r, back, "tape.overwrite", t.ID, fmt.Sprintf("%s: %s", t.Name, what), tapeOverwritePayload{Target: t.ID, Barcode: barcode, Pool: pool}) {
+			return
+		}
+		foreign = "foreign"
+	}
+	rid, a, err := s.store.queueTapeRun(r.Context(), t, api.RunTapeLabel, []string{barcode, pool, force, foreign})
 	if err != nil {
 		redirectErr(w, r, back, err)
 		return
@@ -174,7 +193,11 @@ func (s *Server) handleTapeLabel(w http.ResponseWriter, r *http.Request, _ strin
 	if what == "" {
 		what = "the tape in the drive"
 	}
-	s.audit(r, "tape.label", "label %s for pool %s of %s by the agent on %s, run %d%s", what, pool, t.Name, a.Name(), rid, map[bool]string{true: " (overwrites the recyclable tape)"}[force != ""])
+	note := map[bool]string{true: " (overwrites the recyclable tape)"}[force != ""]
+	if foreign != "" {
+		note += " (overwrites data of another program)"
+	}
+	s.audit(r, "tape.label", "label %s for pool %s of %s by the agent on %s, run %d%s", what, pool, t.Name, a.Name(), rid, note)
 	redirectMsg(w, r, back, "Labeling queued.")
 }
 
@@ -321,6 +344,17 @@ func (s *Server) executeTapeApproval(ctx context.Context, a Approval) (bool, err
 			return true, fmt.Errorf("tape %s is in another tape set now than when recycling it was requested: nothing recycled, request it again", m.Name())
 		}
 		_, err = s.store.recycleTape(ctx, t, p.Media)
+		return true, err
+	case "tape.overwrite":
+		var p tapeOverwritePayload
+		if err := json.Unmarshal(a.Payload, &p); err != nil {
+			return true, err
+		}
+		t, err := s.store.GetTarget(ctx, p.Target)
+		if err != nil || !t.IsTape() {
+			return true, errors.New("the tape target was removed")
+		}
+		_, _, err = s.store.queueTapeRun(ctx, t, api.RunTapeLabel, []string{p.Barcode, p.Pool, "", "foreign"})
 		return true, err
 	case "tape.keep_sets":
 		var p tapeKeepPayload

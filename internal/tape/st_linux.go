@@ -32,6 +32,7 @@ const (
 	mtERASE   = 13
 	mtSETBLK  = 20
 	mtSEEK    = 22
+	mtLOAD    = 30
 	gmtEOF    = 0x80000000
 	gmtBOT    = 0x40000000
 	gmtEOT    = 0x20000000
@@ -189,8 +190,12 @@ func (d *stDrive) Status() (Status, error) {
 	}, nil
 }
 
-func (d *stDrive) Rewind() error  { return d.op(mtREW, 1) }
-func (d *stDrive) Unload() error  { return d.op(mtOFFL, 1) }
+func (d *stDrive) Rewind() error { return d.op(mtREW, 1) }
+func (d *stDrive) Unload() error { return d.op(mtOFFL, 1) }
+
+// Load loads a tape that sits in the drive (ejected, or just inserted) on
+// drives that can do that themselves, without a changer.
+func (d *stDrive) Load() error    { return d.op(mtLOAD, 1) }
 func (d *stDrive) SeekEOD() error { return d.op(mtEOM, 1) }
 func (d *stDrive) Erase() error   { return d.op(mtERASE, 0) } // 0: short erase
 

@@ -1,6 +1,7 @@
 package tape
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -284,6 +285,7 @@ type WriteBackend struct {
 	onTape  map[string]int64 // data packs on tape: name -> size
 	queued  []string         // mirror objects for the tape at the end
 	queuedM map[string]bool
+	sp      *spool   // writes the packs to tape in bursts (started by the first pack)
 	written []string // mirror objects saved this session
 	err     error
 	done    bool
@@ -321,7 +323,11 @@ func (b *WriteBackend) SavePack(ctx context.Context, name string, data []byte, h
 		return errors.New("tape set: session finished")
 	}
 	if _, ok := b.onTape[name]; !ok {
-		if err := b.w.WriteObject(ctx, name, data); err != nil {
+		if b.sp == nil {
+			b.sp = newSpool(ctx, b.w)
+		}
+		// The caller may reuse data once this returns.
+		if err := b.sp.add(ctx, name, bytes.Clone(data)); err != nil {
 			b.err = fmt.Errorf("tape: %w", err)
 			return b.err
 		}
@@ -433,6 +439,16 @@ func (b *WriteBackend) Finish(ctx context.Context) (*Catalog, []TapeInfo, error)
 	if b.err != nil {
 		return nil, nil, b.err
 	}
+	if b.sp != nil {
+		// The packs that wait in the spool go to tape before the mirror
+		// objects that name them.
+		err := b.sp.drain()
+		b.sp = nil
+		if err != nil {
+			b.err = fmt.Errorf("tape: %w", err)
+			return nil, nil, b.err
+		}
+	}
 	// The config and keys first: a rebuild from tape reads them first.
 	names := slices.Clone(b.queued)
 	rank := func(n string) int {
@@ -476,6 +492,10 @@ func (b *WriteBackend) Abort(ctx context.Context) []TapeInfo {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if !b.done {
+		if b.sp != nil {
+			b.sp.stop()
+			b.sp = nil
+		}
 		b.w.Abort()
 		b.done = true
 		for _, n := range b.written {

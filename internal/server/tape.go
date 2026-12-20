@@ -222,20 +222,6 @@ func (s *Store) checkTapeTarget(ctx context.Context, t *Target) error {
 	if t.TapeChanger == "" {
 		t.TapeDriveIndex = 0
 	}
-	// One library (or drive) is one tape target: two targets would run on
-	// it at once (the busy check is per target) and recycle each other's
-	// tapes (review M1).
-	var other string
-	err = s.db.QueryRow(ctx, `SELECT name FROM storage_targets WHERE kind='tape' AND id<>$1 AND tape_agent_id=$2
-		AND (tape_drive=$3 OR ($4<>'' AND tape_changer=$4)) LIMIT 1`, t.ID, t.TapeAgentID, t.TapeDrive, t.TapeChanger).Scan(&other)
-	switch {
-	case err == nil && t.TapeChanger != "":
-		return fmt.Errorf("the storage target %s already uses this tape library or drive of %s: use that target (pools keep tapes apart)", other, a.Name())
-	case err == nil:
-		return fmt.Errorf("the storage target %s already uses the tape drive %s of %s", other, t.TapeDrive, a.Name())
-	case !errors.Is(err, pgx.ErrNoRows):
-		return err
-	}
 	if t.TapeBlockSize == 0 {
 		t.TapeBlockSize = defaultTapeBlockSize
 	}
@@ -243,6 +229,9 @@ func (s *Store) checkTapeTarget(ctx context.Context, t *Target) error {
 		return errors.New("the block size is 64, 128, 256, 512 or 1024 KiB")
 	}
 	if t.TapePools, err = checkTapePools(t.TapePools); err != nil {
+		return err
+	}
+	if err := s.checkSharedTapeDrive(ctx, *t, a); err != nil {
 		return err
 	}
 	t.TapeMirrorDir = strings.TrimSpace(t.TapeMirrorDir)
@@ -351,6 +340,9 @@ type tapeRunParams struct {
 	Barcode    string
 	Force      bool
 	ExpectUUID string
+	// Foreign: the user confirmed overwriting a tape that holds data of
+	// another program (no BackupZit label).
+	Foreign bool
 	// LiveSets (Prune): the sets of the target the console keeps; the agent
 	// removes its mirrors of the others (copies and inventories).
 	Prune    bool
@@ -370,6 +362,7 @@ func (p *tapeRunParams) apply(ar *api.Run) {
 	ar.TapePruneMirrors, ar.TapeLiveSets = p.Prune, p.LiveSets
 	if ar.Kind == api.RunTapeLabel {
 		ar.TapeBarcode, ar.TapePool, ar.TapeForce, ar.TapeExpectUUID = p.Barcode, o.TapePool, p.Force, p.ExpectUUID
+		ar.TapeForeign = p.Foreign
 	}
 }
 
@@ -469,6 +462,7 @@ func (s *Server) tapeParams(ctx context.Context, run Run) (*tapeRunParams, error
 		}
 		p := newTapeRunParams(t, pool)
 		p.Barcode = barcode
+		p.Foreign = len(run.Paths) > 3 && run.Paths[3] == "foreign"
 		// Overwriting is decided now, not when the run was queued: the tape
 		// must still be recyclable, and the agent overwrites only the tape
 		// whose label is the one recycled (review H3).
@@ -852,11 +846,15 @@ func (s *Store) recordTapeInventory(ctx context.Context, t Target, inv api.TapeI
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	others := s.otherTargetPools(ctx, t)
 	var seen []int64
 	for _, m := range inv.Media {
 		if err := checkTapeMedia(m); err != nil {
 			slog.Warn("tape in the inventory skipped", "target", t.ID, "err", err)
 			continue
+		}
+		if m.Labeled && m.Pool != "" && others[m.Pool] {
+			continue // a tape of another target on the same drive
 		}
 		// Only what the agent read changes a tape's state: a tape in a slot
 		// it never read, or whose label it could not read, keeps its state;
@@ -1506,6 +1504,14 @@ func (s *Store) recycleTape(ctx context.Context, t Target, mediaID int64) (strin
 }
 
 // tapeRecyclePayload names the tape of a tape.recycle request.
+// tapeOverwritePayload is a request to label a tape that holds data of
+// another program, waiting for four-eyes approval.
+type tapeOverwritePayload struct {
+	Target  int64  `json:"target"`
+	Barcode string `json:"barcode"`
+	Pool    string `json:"pool"`
+}
+
 type tapeRecyclePayload struct {
 	Target int64  `json:"target"`
 	Media  int64  `json:"media"`
@@ -1563,4 +1569,72 @@ func (s *Store) setTapeSettings(ctx context.Context, t Target, keep int, pools [
 		}
 	}
 	return nil
+}
+
+// tapePoolsOf are the pools of t, its default pool when none is set.
+func tapePoolsOf(t Target) []string {
+	if len(t.TapePools) > 0 {
+		return t.TapePools
+	}
+	return []string{defaultTapePool}
+}
+
+// sharedTapeTargets are the other tape targets on the same drive (or
+// library) of the same agent as t.
+func (s *Store) sharedTapeTargets(ctx context.Context, t Target) ([]Target, error) {
+	all, err := s.ListTargets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []Target
+	for _, o := range all {
+		if !o.IsTape() || o.ID == t.ID || o.TapeAgentID != t.TapeAgentID {
+			continue
+		}
+		if o.TapeDrive == t.TapeDrive || (t.TapeChanger != "" && o.TapeChanger == t.TapeChanger) {
+			out = append(out, o)
+		}
+	}
+	return out, nil
+}
+
+// checkSharedTapeDrive allows several tape targets on one drive (one
+// encrypted, one not; #124) when they are the same drive and keep their
+// tapes apart by pool: the agent gives the drive to one run at a time, and
+// a target never takes, lists or recycles the tapes of another target's
+// pools. Different drives of one library stay one target (review M1: two
+// targets would move tapes in the library at once).
+func (s *Store) checkSharedTapeDrive(ctx context.Context, t Target, a Agent) error {
+	others, err := s.sharedTapeTargets(ctx, t)
+	if err != nil {
+		return err
+	}
+	mine := tapePoolsOf(t)
+	for _, o := range others {
+		if o.TapeDrive != t.TapeDrive || o.TapeChanger != t.TapeChanger || o.TapeDriveIndex != t.TapeDriveIndex {
+			return fmt.Errorf("the storage target %s already uses this tape library of %s with another drive: use that target (pools keep tapes apart)", o.Name, a.Name())
+		}
+		for _, p := range tapePoolsOf(o) {
+			if slices.Contains(mine, p) {
+				return fmt.Errorf("the storage target %s uses the same tape drive with the pool %q: give this target other pool names, so the two never take each other's tapes", o.Name, p)
+			}
+		}
+	}
+	return nil
+}
+
+// otherTargetPools are the pools of the other tape targets on t's drive:
+// their tapes are not this target's.
+func (s *Store) otherTargetPools(ctx context.Context, t Target) map[string]bool {
+	out := map[string]bool{}
+	others, err := s.sharedTapeTargets(ctx, t)
+	if err != nil {
+		return out
+	}
+	for _, o := range others {
+		for _, p := range tapePoolsOf(o) {
+			out[p] = true
+		}
+	}
+	return out
 }

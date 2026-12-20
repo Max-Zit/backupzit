@@ -103,6 +103,12 @@ type Drive interface {
 	Close() error
 }
 
+// Loader is a drive that can load a tape sitting in it (ejected, or just
+// inserted) without a changer: many stand-alone drives can.
+type Loader interface {
+	Load() error
+}
+
 // ElementType is the SCSI element type code of a changer element.
 type ElementType int
 

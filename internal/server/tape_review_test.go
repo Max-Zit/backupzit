@@ -295,15 +295,16 @@ func TestTapeWaitNotifiedOnce(t *testing.T) {
 	}
 }
 
-// Review M1: one library (or standalone drive) of an agent is one tape
-// target.
+// Review M1: one library of an agent is one tape target; one drive may
+// have several targets (one encrypted, one not; #124) when their pools
+// differ.
 func TestTapeTargetOnePerLibrary(t *testing.T) {
 	e := setup(t)
 	ctx := e.ctx
 	lin := enrollTapeAgent(t, e, "tapehost", "Debian GNU/Linux 13 (trixie)", "amd64")
 	lin2 := enrollTapeAgent(t, e, "tapehost2", "Debian GNU/Linux 13 (trixie)", "amd64")
-	mk := func(name string, agent int64, drive, changer string, idx int) error {
-		_, err := e.store.CreateTarget(ctx, server.Target{Name: name, Kind: "tape", TapeTarget: server.TapeTarget{TapeAgentID: agent, TapeDrive: drive, TapeChanger: changer, TapeDriveIndex: idx}})
+	mk := func(name string, agent int64, drive, changer string, idx int, pools ...string) error {
+		_, err := e.store.CreateTarget(ctx, server.Target{Name: name, Kind: "tape", TapeTarget: server.TapeTarget{TapeAgentID: agent, TapeDrive: drive, TapeChanger: changer, TapeDriveIndex: idx, TapePools: pools}})
 		return err
 	}
 	if err := mk("lib", lin.id, "/dev/nst0", "/dev/sg3", 0); err != nil {
@@ -312,16 +313,52 @@ func TestTapeTargetOnePerLibrary(t *testing.T) {
 	if err := mk("standalone", lin.id, "/dev/nst2", "", 0); err != nil {
 		t.Fatal(err)
 	}
-	for name, err := range map[string]error{
-		"same changer, other drive": mk("lib2", lin.id, "/dev/nst1", "/dev/sg3", 1),
-		"same drive, no changer":    mk("lib3", lin.id, "/dev/nst0", "", 0),
-		"same standalone drive":     mk("standalone2", lin.id, "/dev/nst2", "", 0),
+	for name, c := range map[string]struct {
+		err  error
+		want string
+	}{
+		"same changer, other drive": {mk("lib2", lin.id, "/dev/nst1", "/dev/sg3", 1, "other"), "already uses"},
+		"same drive, no changer":    {mk("lib3", lin.id, "/dev/nst0", "", 0, "other"), "already uses"},
+		"same drive, same pool":     {mk("standalone2", lin.id, "/dev/nst2", "", 0), "other pool names"},
 	} {
-		if err == nil || !strings.Contains(err.Error(), "already uses") {
-			t.Errorf("%s: %v", name, err)
+		if c.err == nil || !strings.Contains(c.err.Error(), c.want) {
+			t.Errorf("%s: %v", name, c.err)
 		}
+	}
+	if err := mk("standalone encrypted", lin.id, "/dev/nst2", "", 0, "enc-weekly"); err != nil {
+		t.Errorf("the same drive with other pools: %v", err)
+	}
+	if err := mk("lib encrypted", lin.id, "/dev/nst0", "/dev/sg3", 0, "enc"); err != nil {
+		t.Errorf("the same library drive with other pools: %v", err)
 	}
 	if err := mk("other agent", lin2.id, "/dev/nst0", "/dev/sg3", 0); err != nil {
 		t.Errorf("the same devices on another agent: %v", err)
+	}
+}
+
+// Two targets on one drive (#124): the inventory of one never lists the
+// tapes of the other target's pools, so it cannot recycle or take them.
+func TestTapeInventorySkipsOtherTargetsTapes(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	lin := enrollTapeAgent(t, e, "tapehost", "Debian GNU/Linux 13 (trixie)", "amd64")
+	plain, err := e.store.CreateTarget(ctx, server.Target{Name: "plain", Kind: "tape", TapeTarget: server.TapeTarget{TapeAgentID: lin.id, TapeDrive: "/dev/nst0", TapePools: []string{"weekly"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.CreateTarget(ctx, server.Target{Name: "encrypted", Kind: "tape", Encrypted: true, TapeTarget: server.TapeTarget{TapeAgentID: lin.id, TapeDrive: "/dev/nst0", TapePools: []string{"enc"}}}); err != nil {
+		t.Fatal(err)
+	}
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	admin.do("POST", fmt.Sprintf("/targets/%d/tape/inventory", plain), url.Values{})
+	id := runID(t, lin.poll(t, e))
+	lin.finish(t, e, id, api.RunResult{Status: api.StatusSuccess, Details: tapeDetails("tape_inventory", api.TapeInventory{DriveLoaded: true, Media: []api.TapeMedia{
+		{Barcode: "E00001L5", InDrive: true, Labeled: true, UUID: "9999-eeee", Pool: "enc", SetID: "set-enc", Seq: 1},
+	}})})
+	var n int
+	e.pool.QueryRow(ctx, `SELECT count(*) FROM tape_media WHERE target_id=$1`, plain).Scan(&n)
+	if n != 0 {
+		t.Errorf("the other target's tape is in this target's catalog (%d rows)", n)
 	}
 }

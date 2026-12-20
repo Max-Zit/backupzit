@@ -62,6 +62,7 @@ var approvalActions = map[string]approvalAction{
 	"missing.forget":        {"Remove backups missing from immutable storage from the console", PermJobs},
 	"tape.recycle":          {"Recycle a tape (its tape set's restore points expire)", PermStorage},
 	"tape.keep_sets":        {"Keep fewer tape sets", PermStorage},
+	"tape.overwrite":        {"Overwrite a tape that holds data of another program", PermStorage},
 }
 
 // Approval is a change waiting for (or decided by) a second user.
@@ -69,7 +70,7 @@ var approvalActions = map[string]approvalAction{
 // (the approver then confirms their identity, like the requester).
 func (a Approval) DeletesBackups() bool {
 	if a.Action == "repair.forget" || a.Action == "storage.vm_delete" || a.Action == "storage.backup_delete" || a.Action == "missing.forget" ||
-		a.Action == "storage.free_versions" || a.Action == "storage.repo_delete" || a.Action == "tape.recycle" || a.Action == "tape.keep_sets" {
+		a.Action == "storage.free_versions" || a.Action == "storage.repo_delete" || a.Action == "tape.recycle" || a.Action == "tape.keep_sets" || a.Action == "tape.overwrite" {
 		return true
 	}
 	if a.Action != "agent.delete" {

@@ -493,6 +493,10 @@ type Run struct {
 	TapePool       string   `json:"tape_pool,omitempty"`
 	TapeForce      bool     `json:"tape_force,omitempty"`
 	TapeExpectUUID string   `json:"tape_expect_uuid,omitempty"`
+	// TapeForeign (tape_label): overwrite the tape when it holds data of
+	// another program (no BackupZit label); a tape with a BackupZit label
+	// is never overwritten this way (it is recycled in the console).
+	TapeForeign bool `json:"tape_foreign,omitempty"`
 	// TapePruneMirrors: TapeLiveSets are the sets of the target the console
 	// keeps; the agent removes its mirrors of the target's other sets
 	// (recycled or expired).

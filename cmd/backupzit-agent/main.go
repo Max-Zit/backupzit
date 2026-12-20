@@ -56,7 +56,7 @@ Tape (LTO, Linux; manual checks for the lab and testers):
   tape status     Show the drive's status and serial number (--drive /dev/nst0)
   tape inventory  List the library's slots, drives and barcodes and the loaded tape's label
                   (--drive /dev/nst0 [--changer /dev/sg3] [--json])
-  tape load       Load a tape from the library (--changer --drive, --slot N or --barcode B)
+  tape load       Load a tape: from the library (--changer --drive, --slot N or --barcode B), or the tape in a stand-alone drive
   tape unload     Eject the drive's tape (back to its slot with --changer)
   tape label      Label the loaded tape for a pool (--pool P [--barcode B] [--force])
   tape scan       List the sessions and records on the loaded tape

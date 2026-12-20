@@ -45,6 +45,11 @@
         <label>{{T "Pool"}} <select name="pool">{{range $t.TapePools}}<option>{{.}}</option>{{end}}</select></label>
       </div>
       <p class="muted small">{{T "Labeling writes a BackupZit label at the start of a blank tape. A tape with data is labeled again only when it is marked recyclable here first."}}</p>
+      <details><summary>{{T "Overwrite a tape that holds data of another program"}}</summary>
+        <label class="check"><input type="checkbox" name="overwrite"> {{T "Overwrite it: the data of the other program on this tape is lost"}}</label>
+        <p class="muted small">{{T "Only for tapes without a BackupZit label (another backup program, or an old tar archive). A BackupZit tape is never overwritten this way: mark it recyclable below."}}</p>
+        {{template "reauth" $.Me}}
+      </details>
       <div class="actions"><button class="secondary">{{T "Label the tape"}}</button></div>
     </form></details>{{end}}
 </div>

@@ -448,11 +448,23 @@ func (l *Library) LoadTape(ctx context.Context, w Want, key []byte) (*Label, err
 		ok := v.SetID == w.SetID && v.Seq == w.Seq && (w.UUID == "" || v.UUID == w.UUID)
 		return v, ok, nil
 	}
+	loadTried := false
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		if l.Changer == nil {
+			if !loadTried && !l.online() {
+				// A stand-alone drive with an ejected tape in it: load it
+				// once (never again after this run ejected a wrong tape).
+				loadTried = true
+				if ld, ok := l.Drive.(Loader); ok {
+					if err := ld.Load(); err == nil {
+						l.logf("tape: loaded the tape in the drive")
+					}
+				}
+			}
+			loadTried = true
 			if l.online() {
 				lb, ok, err := check("")
 				if err != nil || ok {

@@ -75,7 +75,16 @@ func cmdTape(ctx context.Context, args []string) error {
 		return tapeInventoryCmd(lib, serial, *asJSON)
 	case "load":
 		if c == nil {
-			return errors.New("load needs --changer")
+			// No changer: a stand-alone drive loads the tape that sits in it.
+			ld, ok := d.(tape.Loader)
+			if !ok {
+				return errors.New("this drive cannot load a tape by itself: insert the tape, or use --changer")
+			}
+			if err := ld.Load(); err != nil {
+				return fmt.Errorf("load the tape in the drive: %w", err)
+			}
+			fmt.Println("Loaded the tape in the drive.")
+			return nil
 		}
 		if *barcode != "" {
 			return lib.LoadBarcode(ctx, *barcode)

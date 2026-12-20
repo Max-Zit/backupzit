@@ -38,7 +38,13 @@ func ReadLabel(d Drive) (*Label, []byte, error) {
 	case errors.Is(err, ErrBlank):
 		return nil, nil, ErrBlank
 	case errors.Is(err, io.EOF):
-		return nil, nil, ErrNotLabel // a filemark first: not ours
+		// A filemark first: an erased tape ("mt rewind && mt weof") holds
+		// only filemarks before the end of the recorded data and counts as
+		// blank; anything else after them is not ours.
+		if onlyFilemarks(d, buf) {
+			return nil, nil, ErrBlank
+		}
+		return nil, nil, ErrNotLabel
 	case errors.Is(err, ErrBlockTooLarge):
 		return nil, nil, ErrNotLabel
 	case err != nil:
@@ -260,3 +266,26 @@ func (r *Reader) ScanFile(ctx context.Context, file int, keep func(*RecordHeader
 // retrySmaller reports whether a read failed only because the buffer was
 // larger than the driver can use.
 func retrySmaller(err error) bool { return errors.Is(err, ErrBufferTooLarge) }
+
+// maxEraseFilemarks is how many filemarks an erased tape may hold before
+// the end of the recorded data and still count as blank.
+const maxEraseFilemarks = 4
+
+// onlyFilemarks tells whether the tape, positioned after its first
+// filemark, holds nothing but up to maxEraseFilemarks filemarks before the
+// end of the recorded data. It rewinds again before it returns.
+func onlyFilemarks(d Drive, buf []byte) bool {
+	defer func() { _ = d.Rewind() }()
+	for i := 1; i < maxEraseFilemarks; i++ {
+		_, err := d.ReadBlock(buf)
+		switch {
+		case errors.Is(err, ErrBlank):
+			return true
+		case errors.Is(err, io.EOF):
+			continue
+		default:
+			return false // data (or an error): not an erased tape
+		}
+	}
+	return false
+}
