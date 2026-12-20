@@ -106,3 +106,74 @@ func TestCopyStallNotice(t *testing.T) {
 		t.Errorf("copy_stalls after the run ended: %v %v", m, err)
 	}
 }
+
+// #190: a backup that makes no progress for two hours while its agent still
+// polls shows a warning and sends one notice ("run.stalled"); one that is
+// quiet for an hour does not.
+func TestBackupStallNotice(t *testing.T) {
+	x := newRemoveEnv(t, "0.62.0")
+	ctx := x.e.ctx
+	var mu sync.Mutex
+	var events []string
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		events = append(events, string(b))
+		mu.Unlock()
+	}))
+	defer hook.Close()
+	if _, loc, _ := x.admin.do("POST", "/settings/chat", url.Values{"action": {"add"}, "name": {"tickets"}, "kind": {"webhook"}, "url": {hook.URL + "/hook"},
+		"on_failure": {"on"}}); !strings.Contains(loc, "msg=") {
+		t.Fatalf("add webhook: %s", loc)
+	}
+	jobs, _ := x.e.store.ListJobs(ctx)
+	runID, _ := x.e.store.QueueBackup(ctx, jobs[0].ID, "manual")
+	if run, err := x.e.store.ClaimRun(ctx, x.agentID); err != nil || run == nil || run.ID != runID {
+		t.Fatalf("claim: %+v %v", run, err)
+	}
+	now := time.Now()
+	server.SetClock(x.e.srv, func() time.Time { return now })
+	poll := func(done uint64) {
+		p := api.RunProgress{RunID: runID, Done: done, Files: 135955}
+		x.call("POST", api.PathPoll, api.PollRequest{Hostname: "PC-17", OS: "Linux", Arch: "amd64", Version: "0.62.0", Running: 1, Progress: []api.RunProgress{p}}, nil)
+	}
+	n := server.NewNotifier(x.e.store, slog.New(slog.NewTextHandler(io.Discard, nil)), func() string { return "https://backup.example" })
+	stalls := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		c := 0
+		for _, ev := range events {
+			if strings.Contains(ev, `"event":"run.stalled"`) {
+				c++
+			}
+		}
+		return c
+	}
+	page := func() string {
+		_, _, b := x.admin.do("GET", fmt.Sprint("/runs/", runID), nil)
+		return b
+	}
+	poll(4 << 30)
+	for i := 0; i < 6; i++ { // an hour without progress: not yet
+		now = now.Add(10 * time.Minute)
+		poll(4 << 30)
+		n.Pass(ctx, now)
+	}
+	if c := stalls(); c != 0 || strings.Contains(page(), "no data moved") {
+		t.Fatalf("a backup quiet for an hour: %d notices", c)
+	}
+	for i := 0; i < 7; i++ { // past two hours
+		now = now.Add(10 * time.Minute)
+		poll(4 << 30)
+		n.Pass(ctx, now)
+	}
+	if c := stalls(); c != 1 {
+		t.Fatalf("%d notices for a stalled backup, want 1 (%v)", c, events)
+	}
+	if b := page(); !strings.Contains(b, "no data moved for 130 min") {
+		t.Error("the run page shows no stall warning")
+	}
+	if run, _ := x.e.store.GetRun(ctx, runID); run.Status != "running" {
+		t.Errorf("a stalled backup was ended: %s", run.Status)
+	}
+}

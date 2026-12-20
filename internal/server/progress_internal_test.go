@@ -108,10 +108,11 @@ func TestCopyProgressSpeedAndStall(t *testing.T) {
 	if got := show(); !strings.Contains(got, "no data moved for 31 min") {
 		t.Errorf("no stall warning: %s", got)
 	}
-	if st := s.live.stalledCopies(now); len(st) != 1 || !st[1].Equal(t0.Add(time.Minute)) {
+	if st := s.live.stallCandidates(now); len(st) != 1 || !st[1].movedAt.Equal(t0.Add(time.Minute)) || st[1].stage != "copy" {
 		t.Errorf("stalled copies %v", st)
 	}
-	if st := s.live.stalledCopies(now); len(st) != 0 {
+	s.live.noteStall(1)
+	if st := s.live.stallCandidates(now); len(st) != 0 {
 		t.Errorf("a stalled run handed twice: %v", st)
 	}
 	now = now.Add(time.Minute)
