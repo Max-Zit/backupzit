@@ -107,7 +107,7 @@ func (s *Store) QueueVMInstant(ctx context.Context, backupRunID, agentID int64, 
 		return 0, errors.New("run has no VM backup")
 	}
 	if b.Expired {
-		return 0, errors.New("this backup was removed by the retention policy")
+		return 0, errExpiredBackup
 	}
 	d := vmDetails(b)
 	if d == nil || d.Platform() != "proxmox" {
@@ -167,7 +167,7 @@ func (s *Store) QueueVMwareInstant(ctx context.Context, backupRunID, hostID int6
 		return 0, errors.New("run has no VMware backup")
 	}
 	if b.Expired {
-		return 0, errors.New("this backup was removed by the retention policy")
+		return 0, errExpiredBackup
 	}
 	found := false
 	for _, g := range d.Guests {

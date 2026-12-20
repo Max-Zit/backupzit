@@ -261,7 +261,7 @@ func (s *Server) queueVMCrossRestore(ctx context.Context, l *language, backupRun
 		return 0, errors.New("run has no VM backup to restore")
 	}
 	if b.Expired {
-		return 0, errors.New("this backup was removed by the retention policy")
+		return 0, errExpiredBackup
 	}
 	var g *vmGuestSummary
 	for i := range d.Guests {

@@ -409,7 +409,7 @@ func (s *Store) QueueVMwareRestore(ctx context.Context, backupRunID, hostID int6
 		return 0, errors.New("run has no VM backup to restore")
 	}
 	if b.Expired {
-		return 0, errors.New("this backup was removed by the retention policy")
+		return 0, errExpiredBackup
 	}
 	d := vmDetails(b)
 	if d.Platform() != "vmware" {

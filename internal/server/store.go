@@ -1093,7 +1093,7 @@ func (s *Store) QueueRestore(ctx context.Context, backupRunID, agentID int64, ta
 	// Like the API: the snapshot is gone (retention, a repair). The pages
 	// hide the form, so only a crafted request gets here (L-7).
 	if b.Expired {
-		return 0, errors.New("this backup was removed by the retention policy")
+		return 0, errExpiredBackup
 	}
 	if b.Kind == api.KindCopy && !s.copyOfFiles(ctx, b) && !s.copyOfSystem(ctx, b) && !containerFiles(b) {
 		return 0, errors.New("copies of disk images are restored with the command line agent (see Documentation)")
@@ -1664,3 +1664,10 @@ func (s *Store) afterFinish(ctx context.Context, what string, f func(context.Con
 	}
 	return fmt.Errorf("%s: %w", what, err)
 }
+
+// expiredBackupReason says why a restore point can no longer be restored:
+// its run is marked expired, which retention, deleting the restore point
+// and deleting its storage target (#189) all do.
+const expiredBackupReason = "no longer exists: it was removed by the retention policy, deleted, or its storage target was removed"
+
+var errExpiredBackup = errors.New("this restore point " + expiredBackupReason)

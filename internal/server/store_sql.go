@@ -228,7 +228,7 @@ func (s *Store) QueueSQLRestore(ctx context.Context, fullRunID, agentID int64, i
 		return 0, errors.New("run has no full SQL Server backup")
 	}
 	if b.Expired {
-		return 0, errors.New("this backup was removed by the retention policy")
+		return 0, errExpiredBackup
 	}
 	var point *SQLRestorePoint
 	for _, p := range s.sqlRestorePoints(ctx, b) {
