@@ -124,9 +124,18 @@ type apiLastTest struct {
 
 // lastRestoreTests are the newest finished restore tests by job.
 func (s *Store) lastRestoreTests(ctx context.Context, jobID int64) (map[int64]*apiLastTest, error) {
-	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (job_id) job_id, id, status, finished_at, message FROM runs
-		WHERE kind=$1 AND job_id IS NOT NULL AND ($2=0 OR job_id=$2) AND status IN ('success','warning','failed') AND finished_at IS NOT NULL
-		ORDER BY job_id, finished_at DESC`, api.KindVerify, jobID)
+	// kind and finished_at as literals and no "$2=0 OR": the planner then
+	// uses the partial index runs_last_test (migration 091).
+	const q = `SELECT DISTINCT ON (job_id) job_id, id, status, finished_at, message FROM runs
+		WHERE kind='` + api.KindVerify + `' AND finished_at IS NOT NULL AND job_id IS NOT NULL AND status IN ('success','warning','failed')`
+	const order = ` ORDER BY job_id, finished_at DESC`
+	var rows pgx.Rows
+	var err error
+	if jobID == 0 {
+		rows, err = s.db.Query(ctx, q+order)
+	} else {
+		rows, err = s.db.Query(ctx, q+` AND job_id=$1::bigint`+order, jobID)
+	}
 	if err != nil {
 		return nil, err
 	}

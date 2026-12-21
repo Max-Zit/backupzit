@@ -2957,5 +2957,6 @@
   "The token can no longer create jobs.": "Het token kan geen taken meer maken.",
   "Create backup job from template (API)": "Back-uptaak maken uit sjabloon (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Een sjabloon bewaart de instellingen van deze taak zonder de agent: opslag, mappen, planning, bewaartermijn en opties, nooit opdrachten. Een API-token dat taken mag maken, maakt alleen taken uit sjablonen.",
-  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "een taak met opdrachten voor of na de back-up kan geen sjabloon zijn: taken die er via de API uit worden gemaakt, zouden de opdrachten op elke willekeurige agent uitvoeren; verwijder eerst de opdrachten"
+  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "een taak met opdrachten voor of na de back-up kan geen sjabloon zijn: taken die er via de API uit worden gemaakt, zouden de opdrachten op elke willekeurige agent uitvoeren; verwijder eerst de opdrachten",
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "dit herstelpunt bestaat niet meer: het is door het bewaarbeleid verwijderd, gewist, of het opslagdoel is verwijderd"
 }

@@ -2957,5 +2957,6 @@
   "The token can no longer create jobs.": "该令牌已不能再创建作业。",
   "Create backup job from template (API)": "从模板创建备份作业 (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "模板保存此作业除代理以外的设置：存储、文件夹、计划、保留和选项，但从不包括命令。允许创建作业的 API 令牌只能从模板创建作业。",
-  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "在备份前后运行命令的作业不能作为模板：通过 API 由它创建的作业会在任意代理上运行这些命令；请先删除命令"
+  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "在备份前后运行命令的作业不能作为模板：通过 API 由它创建的作业会在任意代理上运行这些命令；请先删除命令",
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "此恢复点已不存在：它已被保留策略移除、被删除，或其存储目标已被移除"
 }

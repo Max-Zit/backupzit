@@ -2957,5 +2957,6 @@
   "The token can no longer create jobs.": "Token nie może już tworzyć zadań.",
   "Create backup job from template (API)": "Utwórz zadanie kopii z szablonu (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Szablon zachowuje ustawienia tego zadania bez jego agenta: magazyn, foldery, harmonogram, retencję i opcje, nigdy polecenia. Token API, który może tworzyć zadania, tworzy je tylko z szablonów.",
-  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "zadanie z poleceniami przed kopią lub po niej nie może być szablonem: zadania utworzone z niego przez API uruchamiałyby polecenia na dowolnym agencie; najpierw usuń polecenia"
+  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "zadanie z poleceniami przed kopią lub po niej nie może być szablonem: zadania utworzone z niego przez API uruchamiałyby polecenia na dowolnym agencie; najpierw usuń polecenia",
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "ten punkt przywracania już nie istnieje: usunęła go polityka przechowywania, został skasowany albo usunięto jego magazyn docelowy"
 }

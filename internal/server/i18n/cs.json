@@ -2957,5 +2957,6 @@
   "The token can no longer create jobs.": "Token už nemůže vytvářet úlohy.",
   "Create backup job from template (API)": "Vytvořit úlohu zálohování ze šablony (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Šablona uchová nastavení této úlohy bez jejího agenta: úložiště, složky, plán, uchovávání a volby, nikdy příkazy. Token API, který smí vytvářet úlohy, je vytváří jen ze šablon.",
-  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "úloha s příkazy před zálohou nebo po ní nemůže být šablonou: úlohy z ní vytvořené přes API by spouštěly příkazy na libovolném agentovi; nejprve příkazy odstraňte"
+  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "úloha s příkazy před zálohou nebo po ní nemůže být šablonou: úlohy z ní vytvořené přes API by spouštěly příkazy na libovolném agentovi; nejprve příkazy odstraňte",
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "tento bod obnovy již neexistuje: byl odstraněn pravidly uchovávání, smazán, nebo bylo odebráno jeho cílové úložiště"
 }

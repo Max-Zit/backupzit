@@ -121,10 +121,11 @@ func templateFromJob(j Job, name, description string) (JobTemplate, error) {
 	return t, t.check()
 }
 
-// noControlChars reports text without control characters (names shown in the
-// console and the audit log).
+// noControlChars reports text without control or format characters (names
+// shown in the console, the audit log and approval mails): format characters
+// such as U+202E or U+200B can make a name read as something else.
 func noControlChars(s string) bool {
-	return !strings.ContainsFunc(s, unicode.IsControl)
+	return !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) })
 }
 
 func (t *JobTemplate) check() error {
@@ -245,13 +246,34 @@ func (s *Store) createJobFromTemplate(ctx context.Context, t JobTemplate, agentI
 }
 
 // tokenMayCreateJobs tells whether an API token still exists, has not
-// expired, may create jobs from templates and both it and its owner's
-// account still manage jobs.
-func (s *Store) tokenMayCreateJobs(ctx context.Context, tokenID int64) bool {
-	var tokenRole, userRole string
-	err := s.db.QueryRow(ctx, `SELECT t.role, u.role FROM api_tokens t JOIN users u ON u.id=t.user_id
-		WHERE t.id=$1 AND t.may_create_jobs AND NOT u.disabled AND (t.expires_at IS NULL OR t.expires_at > now())`, tokenID).Scan(&tokenRole, &userRole)
-	return err == nil && roleCan(tokenRole, PermJobs) && roleCan(userRole, PermJobs)
+// expired, may create jobs from templates, manages jobs and its owner is
+// still an administrator (only they can give the right); it returns the
+// owner for the checks of the API's sign-in (directory, 2FA).
+func (s *Store) tokenMayCreateJobs(ctx context.Context, tokenID int64) (User, bool) {
+	var tokenRole string
+	u, err := scanUserWith(s.db.QueryRow(ctx, `SELECT `+prefixed("u.", userCols)+`, t.role FROM api_tokens t JOIN users u ON u.id=t.user_id
+		WHERE t.id=$1 AND t.may_create_jobs AND NOT u.disabled AND (t.expires_at IS NULL OR t.expires_at > now())`, tokenID), &tokenRole)
+	return u, err == nil && roleCan(tokenRole, PermJobs) && roleCan(u.Role, PermJobs) && roleCan(u.Role, PermUsers)
+}
+
+// templateJobID is the job an agent already has from a template, or 0.
+func (s *Store) templateJobID(ctx context.Context, agentID, templateID int64) (int64, error) {
+	var id int64
+	err := s.db.QueryRow(ctx, `SELECT id FROM jobs WHERE agent_id=$1 AND template_id=$2 ORDER BY id LIMIT 1`, agentID, templateID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
+}
+
+// errTemplateJobExistsAPI is the 409 for a job that already exists, with
+// its id so a client without an Idempotency-Key can carry on with it.
+func errTemplateJobExistsAPI(jobID int64) error {
+	e := apiError{code: http.StatusConflict, msg: errTemplateJobExists.Error()}
+	if jobID != 0 {
+		e.extra = map[string]any{"job_id": jobID}
+	}
+	return e
 }
 
 // roleCan reports whether a role has permission p.
@@ -345,7 +367,7 @@ type apiJobCreateBody struct {
 
 func (s *Server) handleAPIJobCreate(w http.ResponseWriter, r *http.Request) (any, error) {
 	var in apiJobCreateBody
-	out, err := s.apiJobCreate(r, &in)
+	out, mail, err := s.apiJobCreate(r, &in)
 	result := ""
 	switch {
 	case err != nil:
@@ -364,33 +386,43 @@ func (s *Server) handleAPIJobCreate(w http.ResponseWriter, r *http.Request) (any
 		name = name[:100] + "…"
 	}
 	s.audit(r, "api.job_create", "template %d, agent %d, name %q: %s", in.TemplateID, in.AgentID, name, result)
+	if mail != nil {
+		// After apiJobsMu is released: a slow mail server must not hold up
+		// every token's requests.
+		s.audit(r, "approval.request", "%s: %s", mail.Title(), mail.ObjectName)
+		s.mailApproval(r.Context(), *mail)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (s *Server) apiJobCreate(r *http.Request, in *apiJobCreateBody) (map[string]any, error) {
+// apiJobCreate checks and carries out one request; with four-eyes approval
+// it returns the approval to announce.
+func (s *Server) apiJobCreate(r *http.Request, in *apiJobCreateBody) (map[string]any, *Approval, error) {
 	ctx := r.Context()
-	c, ok := ctx.Value(apiCallerKey).(apiCaller)
-	if !ok || !c.CreateJobs {
-		return nil, apiErr(http.StatusForbidden, "this API token may not create jobs: an administrator creates a token with \"May create jobs from job templates\" in the console")
-	}
+	// Read first, so a refused call is audited with what it asked for.
 	dec := json.NewDecoder(io.LimitReader(r.Body, 64<<10))
 	dec.DisallowUnknownFields() // the template decides everything else
-	if err := dec.Decode(in); err != nil {
-		return nil, apiErr(http.StatusBadRequest, "send {\"template_id\": N, \"agent_id\": N, \"name\": \"...\"} and nothing else")
+	decodeErr := dec.Decode(in)
+	c, ok := ctx.Value(apiCallerKey).(apiCaller)
+	if !ok || !c.CreateJobs {
+		return nil, nil, apiErr(http.StatusForbidden, "this API token may not create jobs: an administrator creates a token with \"May create jobs from job templates\" in the console")
+	}
+	if decodeErr != nil {
+		return nil, nil, apiErr(http.StatusBadRequest, "send {\"template_id\": N, \"agent_id\": N, \"name\": \"...\"} and nothing else")
 	}
 	in.Name = strings.TrimSpace(in.Name)
 	if in.TemplateID <= 0 || in.AgentID <= 0 {
-		return nil, apiErr(http.StatusBadRequest, "template_id and agent_id are required")
+		return nil, nil, apiErr(http.StatusBadRequest, "template_id and agent_id are required")
 	}
 	if in.Name == "" || len(in.Name) > 100 || !noControlChars(in.Name) {
-		return nil, apiErr(http.StatusBadRequest, "name is required: at most 100 characters, no control characters")
+		return nil, nil, apiErr(http.StatusBadRequest, "name is required: at most 100 characters, no control or invisible formatting characters")
 	}
 	key := r.Header.Get("Idempotency-Key")
 	if len(key) > 200 || strings.ContainsFunc(key, func(r rune) bool { return r < 0x21 || r > 0x7e }) {
-		return nil, apiErr(http.StatusBadRequest, "the Idempotency-Key has at most 200 visible ASCII characters")
+		return nil, nil, apiErr(http.StatusBadRequest, "the Idempotency-Key has at most 200 visible ASCII characters")
 	}
 	// One request at a time: the daily limit, the key and the one job per
 	// agent and template are checked and recorded together.
@@ -399,11 +431,11 @@ func (s *Server) apiJobCreate(r *http.Request, in *apiJobCreateBody) (map[string
 	if key != "" {
 		q, err := s.store.apiJobRequestByKey(ctx, c.TokenID, key)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if q != nil {
 			if q.TemplateID != in.TemplateID || q.AgentID != in.AgentID || q.Name != in.Name {
-				return nil, apiErr(http.StatusConflict, "this Idempotency-Key was used for a different request in the last 24 hours")
+				return nil, nil, apiErr(http.StatusConflict, "this Idempotency-Key was used for a different request in the last 24 hours")
 			}
 			out := map[string]any{"repeated": true}
 			if q.JobID != nil {
@@ -412,43 +444,43 @@ func (s *Server) apiJobCreate(r *http.Request, in *apiJobCreateBody) (map[string
 			if q.ApprovalID != nil {
 				out["approval_id"] = *q.ApprovalID
 			}
-			return out, nil
+			return out, nil, nil
 		}
 	}
 	n, err := s.store.apiJobRequestsToday(ctx, c.TokenID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if n >= maxAPIJobsPerDay {
-		return nil, apiErr(http.StatusTooManyRequests, "this token created %d jobs in the last 24 hours, the most it may", maxAPIJobsPerDay)
+		return nil, nil, apiErr(http.StatusTooManyRequests, "this token created %d jobs in the last 24 hours, the most it may", maxAPIJobsPerDay)
 	}
 	t, err := s.store.GetJobTemplate(ctx, in.TemplateID)
 	if errors.Is(err, ErrNotFound) {
-		return nil, apiErr(http.StatusNotFound, "job template %d not found", in.TemplateID)
+		return nil, nil, apiErr(http.StatusNotFound, "job template %d not found", in.TemplateID)
 	} else if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	agent, err := s.store.GetAgent(ctx, in.AgentID)
 	if errors.Is(err, ErrNotFound) {
-		return nil, apiErr(http.StatusNotFound, "agent %d not found", in.AgentID)
+		return nil, nil, apiErr(http.StatusNotFound, "agent %d not found", in.AgentID)
 	} else if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if agent.Recovery {
-		return nil, apiErr(http.StatusConflict, "%s is a recovery agent: it restores, it gets no backup jobs", agent.Name())
+		return nil, nil, apiErr(http.StatusConflict, "%s is a recovery agent: it restores, it gets no backup jobs", agent.Name())
 	}
 	// The same checks as a job from the console's form, before anything
 	// waits for approval.
 	j := t.job(agent.ID, in.Name)
 	if err := s.store.checkJob(ctx, &j); err != nil {
-		return nil, apiErr(http.StatusBadRequest, "%s", err.Error())
+		return nil, nil, apiErr(http.StatusBadRequest, "%s", err.Error())
 	}
-	var exists bool
-	if err := s.store.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs WHERE agent_id=$1 AND template_id=$2)`, agent.ID, t.ID).Scan(&exists); err != nil {
-		return nil, err
+	existing, err := s.store.templateJobID(ctx, agent.ID, t.ID)
+	if err != nil {
+		return nil, nil, err
 	}
-	if exists {
-		return nil, apiErr(http.StatusConflict, "%s", errTemplateJobExists.Error())
+	if existing != 0 {
+		return nil, nil, errTemplateJobExistsAPI(existing)
 	}
 	q := apiJobRequest{TemplateID: t.ID, AgentID: agent.ID, Name: in.Name}
 	if s.store.fourEyes(ctx) {
@@ -459,29 +491,30 @@ func (s *Server) apiJobCreate(r *http.Request, in *apiJobCreateBody) (map[string
 			ObjectName: fmt.Sprintf("%s for %s from template %s (%s)", in.Name, agent.Name(), t.Name, currentUser(r).Username)}
 		id, err := s.store.requestApproval(ctx, a)
 		if errors.Is(err, errAlreadyRequested) {
-			return nil, apiErr(http.StatusConflict, "a job from this template for this agent already waits for approval")
+			return nil, nil, apiErr(http.StatusConflict, "a job from this template for this agent already waits for approval")
 		} else if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		q.ApprovalID = &id
 		if err := s.store.addAPIJobRequest(ctx, c.TokenID, key, q); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		s.audit(r, "approval.request", "%s: %s", a.Title(), a.ObjectName)
-		s.mailApproval(ctx, a)
-		return map[string]any{"approval_id": id}, nil
+		return map[string]any{"approval_id": id}, &a, nil
 	}
 	id, err := s.store.createJobFromTemplate(ctx, t, agent.ID, in.Name)
 	if errors.Is(err, errTemplateJobExists) {
-		return nil, apiErr(http.StatusConflict, "%s", err.Error())
+		existing, _ := s.store.templateJobID(ctx, agent.ID, t.ID)
+		return nil, nil, errTemplateJobExistsAPI(existing)
 	} else if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	q.JobID = &id
 	if err := s.store.addAPIJobRequest(ctx, c.TokenID, key, q); err != nil {
-		return nil, err
+		// The job exists: answer with it. A retry finds it through the
+		// job_id of the 409.
+		s.log.Error("api: record of a job from a template", "job", id, "err", err)
 	}
-	return map[string]any{"job_id": id}, nil
+	return map[string]any{"job_id": id}, nil, nil
 }
 
 // executeJobFromTemplate creates the job of an approved job.from_template
@@ -493,8 +526,23 @@ func (s *Server) executeJobFromTemplate(ctx context.Context, a Approval) error {
 	}
 	// A token revoked (or no longer allowed) while its request waited
 	// creates nothing.
-	if !s.store.tokenMayCreateJobs(ctx, p.TokenID) {
+	owner, ok := s.store.tokenMayCreateJobs(ctx, p.TokenID)
+	if !ok {
 		return errors.New("the API token that asked for the job was revoked or may no longer create jobs")
+	}
+	// The same checks as the API's sign-in at request time (api()): the
+	// directory, not the last sign-in, decides an LDAP owner's role.
+	if owner.Source == "ldap" {
+		role, err := s.checkLDAPToken(ctx, owner.Username)
+		if err != nil {
+			return err
+		}
+		if !roleCan(role, PermJobs) || !roleCan(role, PermUsers) {
+			return errors.New("the API token's owner is no longer an administrator in the directory")
+		}
+	}
+	if s.tokenNeeds2FA(ctx, owner) {
+		return errors.New("the API token's owner must set up two-factor authentication first")
 	}
 	t, err := s.store.GetJobTemplate(ctx, a.ObjectID)
 	if errors.Is(err, ErrNotFound) {
@@ -509,8 +557,11 @@ func (s *Server) executeJobFromTemplate(ctx context.Context, a Approval) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.store.db.Exec(ctx, `UPDATE api_job_requests SET job_id=$1 WHERE approval_id=$2`, id, a.ID)
-	return err
+	// The job exists: a failed link must not mark the approval failed.
+	if _, err := s.store.db.Exec(ctx, `UPDATE api_job_requests SET job_id=$1 WHERE approval_id=$2`, id, a.ID); err != nil {
+		s.log.Error("approval: link the job from a template", "approval", a.ID, "job", id, "err", err)
+	}
+	return nil
 }
 
 // ---- console pages

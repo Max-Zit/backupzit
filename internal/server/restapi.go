@@ -125,6 +125,9 @@ func (s *Store) tokenUser(ctx context.Context, token string) (User, string, apiC
 		return User{}, "", apiCaller{}, err
 	}
 	c.Owner = u.Username
+	// Letting a token create jobs is an administrator's choice: it holds
+	// only while the owner still is one.
+	c.CreateJobs = c.CreateJobs && roleCan(u.Role, PermUsers)
 	// The token's role, but never more than the user currently has.
 	if roleRank[role] < roleRank[u.Role] {
 		u.Role = role
@@ -153,12 +156,15 @@ type apiHandler func(w http.ResponseWriter, r *http.Request) (any, error)
 type apiError struct {
 	code int
 	msg  string
+	// extra: more fields next to "error", for an answer the client can
+	// recover from (the job that already exists); nil for most errors.
+	extra map[string]any
 }
 
 func (e apiError) Error() string { return e.msg }
 
 func apiErr(code int, format string, a ...any) error {
-	return apiError{code, fmt.Sprintf(format, a...)}
+	return apiError{code: code, msg: fmt.Sprintf(format, a...)}
 }
 
 // api authenticates a token and checks perm; responses are JSON.
@@ -189,6 +195,9 @@ func (s *Server) api(perm Perm, h apiHandler) http.HandlerFunc {
 			if roleRank[role] < roleRank[u.Role] {
 				u.Role = role
 			}
+			// The directory's role, not the last sign-in's, decides
+			// whether the owner still is an administrator.
+			caller.CreateJobs = caller.CreateJobs && roleCan(role, PermUsers)
 		}
 		if s.tokenNeeds2FA(r.Context(), u) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "two-factor authentication is required for this account: set it up in the console first"})
@@ -205,6 +214,12 @@ func (s *Server) api(perm Perm, h apiHandler) http.HandlerFunc {
 		if err != nil {
 			var ae apiError
 			switch {
+			case errors.As(err, &ae) && ae.extra != nil:
+				out := map[string]any{"error": ae.msg}
+				for k, v := range ae.extra {
+					out[k] = v
+				}
+				writeJSON(w, ae.code, out)
 			case errors.As(err, &ae):
 				writeJSON(w, ae.code, map[string]string{"error": ae.msg})
 			case errors.Is(err, ErrNotFound):

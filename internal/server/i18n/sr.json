@@ -2957,5 +2957,6 @@
   "The token can no longer create jobs.": "Token više ne može da pravi poslove.",
   "Create backup job from template (API)": "Napravi posao bekapa iz šablona (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Šablon čuva podešavanja ovog posla bez njegovog agenta: skladište, foldere, raspored, čuvanje i opcije, nikad komande. API token koji sme da pravi poslove pravi ih samo iz šablona.",
-  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "posao sa komandama pre ili posle bekapa ne može biti šablon: poslovi napravljeni iz njega preko API-ja pokretali bi komande na bilo kom agentu; prvo uklonite komande"
+  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "posao sa komandama pre ili posle bekapa ne može biti šablon: poslovi napravljeni iz njega preko API-ja pokretali bi komande na bilo kom agentu; prvo uklonite komande",
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "ova tačka vraćanja više ne postoji: uklonilo ju je pravilo čuvanja, obrisana je, ili je uklonjeno njeno skladište"
 }

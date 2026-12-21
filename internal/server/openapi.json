@@ -1031,7 +1031,7 @@
         ]
       },
       "post": {
-        "description": "Role: operator, and a token that may create jobs from templates (off by default; an administrator sets it when creating the token). Creates a job from a job template for one agent: the caller chooses the template, the agent and the name, nothing else. The template's kind must suit the agent, checked as in the console. An agent gets at most one job from a template (409), a token at most 20 jobs in 24 hours (429). With four-eyes approval on, the answer is approval_id and the job is created when a second user approves it in the console. The same Idempotency-Key from the same token within 24 hours returns the first answer and creates nothing. Every call is in the audit log.",
+        "description": "Role: operator, and a token that may create jobs from templates (off by default; an administrator sets it when creating the token). Creates a job from a job template for one agent: the caller chooses the template, the agent and the name, nothing else. The template's kind must suit the agent, checked as in the console. An agent gets at most one job from a template (409, with the existing job's job_id in the answer), a token at most 20 jobs in 24 hours (429). With four-eyes approval on, the answer is approval_id and the job is created when a second user approves it in the console. The right holds only while the token's owner is an administrator. The same Idempotency-Key from the same token within 24 hours returns the first answer and creates nothing. Every call is in the audit log.",
         "operationId": "createJob",
         "parameters": [
           {

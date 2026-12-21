@@ -367,3 +367,116 @@ func TestJobTemplatesAPI(t *testing.T) {
 		t.Errorf("template audit entries: %d", audits)
 	}
 }
+
+// 0.79 review: names without invisible format characters, the existing
+// job's id on 409, refused calls audited with what they asked for, and the
+// right to create jobs only while the token's owner is an administrator.
+func TestJobTemplatesAPIReview(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	if _, loc, _ := admin.do("POST", "/users", url.Values{"reauth_password": {"admin-pass-123"}, "username": {"boss"}, "role": {"admin"},
+		"password": {"correct-horse-9"}, "password2": {"correct-horse-9"}}); !strings.Contains(loc, "msg=") {
+		t.Fatalf("create boss: %s", loc)
+	}
+	boss := newClient(t, e)
+	boss.login("boss", "correct-horse-9")
+	target, _ := e.store.CreateTarget(ctx, server.Target{Name: "t", Kind: "local", URL: t.TempDir()})
+	src := enrollAs(t, e, "web1", "Debian GNU/Linux 12")
+	lin2 := enrollAs(t, e, "web2", "Debian GNU/Linux 12")
+	jobID, err := e.store.CreateJob(ctx, server.Job{Kind: server.JobFiles, AgentID: src.ID, TargetID: target, Name: "data", Paths: []string{"/srv"},
+		Schedule: "0 22 * * *", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, loc, _ := admin.do("POST", "/jobs/"+itoa(jobID)+"/template", url.Values{"name": {"Linux data"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=") {
+		t.Fatalf("save template: %s", loc)
+	}
+	tpls, _ := e.store.ListJobTemplates(ctx)
+	tpl := tpls[0].ID
+	tok := jobsToken(t, boss, "operator")
+	plain := apiToken(t, admin, "operator")
+	req := func(name string) string {
+		b, _ := json.Marshal(map[string]any{"template_id": tpl, "agent_id": lin2.ID, "name": name})
+		return string(b)
+	}
+
+	// U+202E (right-to-left override) would make the approver read another
+	// name.
+	if code, body := apiPost(t, e, tok, "/api/v1/jobs", req("web2 "+string(rune(0x202e))+"atad")); code != 400 {
+		t.Errorf("name with U+202E: %d %s", code, body)
+	}
+	if code, body := apiPost(t, e, tok, "/api/v1/jobs", req("web2"+string(rune(0x200b))+"data")); code != 400 {
+		t.Errorf("name with U+200B: %d %s", code, body)
+	}
+
+	// A refused call is audited with its template and agent.
+	if code, _ := apiPost(t, e, plain, "/api/v1/jobs", req("web2 data")); code != 403 {
+		t.Errorf("token without the right: %d", code)
+	}
+	var n int
+	e.pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action='api.job_create' AND detail LIKE $1`,
+		"template "+itoa(tpl)+", agent "+itoa(lin2.ID)+", name \"web2 data\": refused%").Scan(&n)
+	if n != 1 {
+		t.Errorf("refused call audited without what it asked for: %d", n)
+	}
+
+	// 409 carries the job that already exists.
+	code, body := apiPost(t, e, tok, "/api/v1/jobs", req("web2 data"))
+	var got struct {
+		JobID int64 `json:"job_id"`
+	}
+	if code != 202 || json.Unmarshal([]byte(body), &got) != nil || got.JobID == 0 {
+		t.Fatalf("create: %d %s", code, body)
+	}
+	if code, body := apiPost(t, e, tok, "/api/v1/jobs", req("web2 again")); code != 409 || !strings.Contains(body, `"job_id":`+itoa(got.JobID)) {
+		t.Errorf("409 without the existing job: %d %s", code, body)
+	}
+
+	// Approved after the owner must use 2FA but has not set it up: the
+	// approval fails and creates nothing, as the API refuses the token now.
+	if _, loc, _ := admin.do("POST", "/users", url.Values{"reauth_password": {"admin-pass-123"}, "username": {"op1"}, "role": {"operator"},
+		"password": {"correct-horse-9"}, "password2": {"correct-horse-9"}}); !strings.Contains(loc, "msg=") {
+		t.Fatalf("create op1: %s", loc)
+	}
+	lin3 := enrollAs(t, e, "web3", "Debian GNU/Linux 12")
+	if err := e.store.SetSetting(ctx, "four_eyes", true); err != nil {
+		t.Fatal(err)
+	}
+	b3, _ := json.Marshal(map[string]any{"template_id": tpl, "agent_id": lin3.ID, "name": "web3 data"})
+	var wait struct {
+		ApprovalID int64 `json:"approval_id"`
+	}
+	if code, body := apiPost(t, e, tok, "/api/v1/jobs", string(b3)); code != 202 || json.Unmarshal([]byte(body), &wait) != nil || wait.ApprovalID == 0 {
+		t.Fatalf("request with four-eyes: %d %s", code, body)
+	}
+	if _, loc, _ := admin.do("POST", "/settings/sessions", url.Values{"lifetime_hours": {"12"}, "idle_minutes": {"0"}, "require_2fa": {"admins"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=") {
+		t.Fatalf("2FA policy: %s", loc)
+	}
+	op := newClient(t, e)
+	op.login("op1", "correct-horse-9")
+	if _, loc, _ := op.do("POST", "/approvals/"+itoa(wait.ApprovalID)+"/approve", url.Values{}); !strings.Contains(loc, "err=") {
+		t.Errorf("approved for an owner without the required 2FA: %s", loc)
+	}
+	if _, ok := jobsFrom(t, e, tpl)[lin3.ID]; ok {
+		t.Error("job created for an owner without the required 2FA")
+	}
+	var status string
+	e.pool.QueryRow(ctx, `SELECT status FROM approvals WHERE id=$1`, wait.ApprovalID).Scan(&status)
+	if status != "failed" {
+		t.Errorf("approval status: %q", status)
+	}
+
+	// The owner is demoted to operator: the token's right ends with it.
+	if _, err := e.pool.Exec(ctx, `UPDATE users SET role='operator' WHERE username='boss'`); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := apiPost(t, e, tok, "/api/v1/jobs", req("web2 data")); code != 403 || !strings.Contains(body, "may not create jobs") {
+		t.Errorf("token of a demoted owner: %d %s", code, body)
+	}
+	code, body = apiCall(t, e, tok, "GET", "/api/v1/zit/info")
+	if code != 200 || strings.Contains(body, "jobs.create") {
+		t.Errorf("zit/info of a demoted owner's token: %d %s", code, body)
+	}
+}
