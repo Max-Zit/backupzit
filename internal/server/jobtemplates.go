@@ -363,7 +363,7 @@ func (s *Server) apiJobCreate(r *http.Request, in *apiJobCreateBody) (map[string
 	ctx := r.Context()
 	c, ok := ctx.Value(apiCallerKey).(apiCaller)
 	if !ok || !c.CreateJobs {
-		return nil, apiErr(http.StatusForbidden, "this API token may not create jobs: an administrator creates a token with \"may create jobs from templates\" in the console")
+		return nil, apiErr(http.StatusForbidden, "this API token may not create jobs: an administrator creates a token with \"May create jobs from job templates\" in the console")
 	}
 	dec := json.NewDecoder(io.LimitReader(r.Body, 64<<10))
 	dec.DisallowUnknownFields() // the template decides everything else

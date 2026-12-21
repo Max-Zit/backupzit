@@ -15,6 +15,8 @@
   <tr><td><code>GET /api/v1/status</code></td><td>Görüntüleyici</td><td>Genel durum: çevrimiçi aracılar, 24 saatteki hatalar ve uyarılar, etkin çalıştırmalar, incelenmemiş şüpheli yedekler, <code>"ok": true|false</code></td></tr>
   <tr><td><code>GET /api/v1/agents</code></td><td>Görüntüleyici</td><td>İşletim sistemi, sürüm, çevrimiçi durum ve son temasla birlikte aracılar</td></tr>
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Görüntüleyici</td><td>Zamanlama, sonraki çalıştırma ve son sonuçla birlikte işler, ayrıca <code>last_test</code>: tamamlanmış en yeni geri yükleme testi (<code>run_id</code>, <code>status</code>, <code>finished_at</code>, <code>detail</code>), iş hiç test edilmediyse <code>null</code></td></tr>
+  <tr><td><code>GET /api/v1/job-templates</code></td><td>Görüntüleyici</td><td><a href="/docs/jobs#templates">İş şablonları</a>: yalnızca <code>id</code>, <code>name</code>, <code>description</code> ve <code>kind</code>; depolama, yol veya komut yok</td></tr>
+  <tr><td><code>POST /api/v1/jobs</code></td><td>Yedekleme operatörü, iş oluşturabilen bir belirteçle</td><td>Bir aracı için şablondan iş oluşturur (aşağıdaki <i>Şablonlardan iş oluşturma</i> bölümüne bakın): <code>{"job_id": 130}</code> veya dört göz onayıyla <code>{"approval_id": 12}</code> (202)</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Geri yükleme operatörü</td><td>İşi hemen başlatır: <code>{"run_id": 123}</code> (202) veya zaten bir çalıştırma etkinse 409</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Geri yükleme operatörü</td><td>İşin en yeni yedeğinin geri yükleme testini başlatır</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Geri yükleme operatörü</td><td>İşin yedeklerinin bulunduğu depolamanın veri denetimini başlatır: depolanan tüm veriler okunur ve doğrulanır. <code>{"run_id": 123}</code> (202); işin henüz yedeği yoksa veya o depolamanın denetimi zaten kuyruktaysa veya çalışıyorsa 409</td></tr>
@@ -34,6 +36,17 @@
 </table>
 <p>Dönemler: <code>today</code>, <code>yesterday</code>, <code>last7</code>, <code>last30</code>, <code>last90</code>, <code>thisweek</code>, <code>lastweek</code>, <code>thismonth</code>, <code>lastmonth</code> veya <code>from=2026-09-01&amp;to=2026-09-30</code> ile <code>custom</code>. Dönem verilmezse rapor dünü kapsar.</p>
 <p>Hatalar <code>{"error": "..."}</code> döndürür: 400 (hatalı istek), 401 (belirteç eksik, geçersiz veya süresi dolmuş), 403 (rol yetersiz), 404 (bulunamadı), 409 (şu anda mümkün değil: iş zaten çalışıyor, ajan bu istek için fazla eski veya dört göz onayı açık), 429 (adresten çok fazla başarısız belirteç denemesi; engel bitene kadar bekleyin) veya 500 (iç hata; konsolun günlüğüne bakın).</p>
+
+<h2 id="templates">Şablonlardan iş oluşturma</h2>
+<p>FullZit gibi merkezi bir konsol API üzerinden yedekleme işleri oluşturabilir, ancak yalnızca bir yöneticinin konsolda kaydettiği <a href="/docs/jobs#templates">iş şablonlarından</a>. Çağıran şablonu, aracıyı ve işin adını seçer, başka hiçbir şeyi değil: depolama, kaynaklar, zamanlama, saklama, şifreleme ve seçenekler şablondan gelir. Bu yüzden çalınan bir belirteç bir işin daha az yedeklemesini, yedekleri daha kısa saklamasını veya başka bir yere göndermesini sağlayamaz.</p>
+<ul>
+<li><b>Belirteç.</b> Bunu yalnızca <i>iş şablonlarından iş oluşturabilen</i> bir belirteç yapabilir. Varsayılan olarak kapalıdır. Bir yönetici bunu <a href="/account#tokens">Hesabım → API belirteçleri</a> altında belirteci oluştururken açar (parola veya iki aşamalı kodla onaylanır), Yedekleme operatörü veya Yönetici rolündeki bir belirteç için. Belirteç listeleri bunu gösterir ve oradaki <i>Durdur</i> hakkı kaldırır; hakkı yeniden yalnızca yeni bir belirteç alır. <code>/api/v1/zit/info</code>, <code>jobs.create</code> özelliğini yalnızca böyle bir belirteç için listeler. Hak yoksa yanıt 403'tür.</li>
+<li><b>İstek.</b> <code>{"template_id": 3, "agent_id": 17, "name": "PC-17 belgeler"}</code> ile <code>POST /api/v1/jobs</code>; diğer her alan reddedilir (400). İş, konsolda oluşturulmuş bir iş gibi denetlenir: aracı mevcut olmalı ve şablonun türü ona uymalıdır, ör. Linux sistemi işi yalnızca Linux aracısında. İsteğe bağlı <code>Idempotency-Key</code> başlığı yeniden denemeyi güvenli kılar: aynı belirteçten 24 saat içinde gelen aynı anahtar ilk yanıtı döndürür ve hiçbir şey oluşturmaz; farklı bir gövdeyle reddedilir (409).</li>
+<li><b>Sınırlar.</b> Bir aracı her şablondan en fazla bir iş alır (409). Bir belirteç 24 saatte en fazla 20 iş oluşturur (429).</li>
+<li><b>Dört göz onayı.</b> Açıkken yanıt <code>{"approval_id": 12}</code> olur ve iş ancak başka bir kullanıcı isteği <a href="/approvals">Onaylar</a> altında onayladığında oluşturulur. Belirtecin sahibi onaylayamaz ve bu arada iptal edilen veya durdurulan bir belirteç hiçbir şey oluşturmaz. Onaydan sonra aynı anahtarla tekrarlanan istek <code>job_id</code> değerini de döndürür.</li>
+<li><b>Denetim günlüğü.</b> Reddedilenler dahil her çağrı belirteç, şablon, aracı ve sonuçla birlikte denetim günlüğündedir.</li>
+</ul>
+<p>API ile işler veya yedekler silinemez, saklama kısaltılamaz, bir işin depolama hedefi veya şifreleme anahtarı değiştirilemez ve bir işin klasörleri seçilemez.</p>
 
 <h2>Örnekler</h2>
 <h3>curl</h3>

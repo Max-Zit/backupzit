@@ -15,6 +15,8 @@
   <tr><td><code>GET /api/v1/status</code></td><td>Viewer</td><td>Overall health: agents online, failures and warnings in 24 h, active runs, unreviewed suspicious backups, <code>"ok": true|false</code></td></tr>
   <tr><td><code>GET /api/v1/agents</code></td><td>Viewer</td><td>Agents with OS, version, online state and last contact</td></tr>
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Viewer</td><td>Jobs with schedule, next run and last result, and <code>last_test</code>: the newest finished restore test (<code>run_id</code>, <code>status</code>, <code>finished_at</code>, <code>detail</code>), <code>null</code> if the job was never tested</td></tr>
+  <tr><td><code>GET /api/v1/job-templates</code></td><td>Viewer</td><td>The <a href="/docs/jobs#templates">job templates</a>: <code>id</code>, <code>name</code>, <code>description</code> and <code>kind</code> only, no storage, paths or commands</td></tr>
+  <tr><td><code>POST /api/v1/jobs</code></td><td>Backup operator, with a token that may create jobs</td><td>Creates a job from a template for one agent (see <i>Creating jobs from templates</i> below): <code>{"job_id": 130}</code>, or with four-eyes approval <code>{"approval_id": 12}</code> (202)</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Restore operator</td><td>Starts the job now: <code>{"run_id": 123}</code> (202), or 409 if a run is already active</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Restore operator</td><td>Starts a restore test of the job's newest backup</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Restore operator</td><td>Starts a data check of the storage that holds the job's backups: all stored data is read and verified. <code>{"run_id": 123}</code> (202), or 409 if the job has no backup yet or a check of that storage is already queued or running</td></tr>
@@ -34,6 +36,17 @@
 </table>
 <p>Periods: <code>today</code>, <code>yesterday</code>, <code>last7</code>, <code>last30</code>, <code>last90</code>, <code>thisweek</code>, <code>lastweek</code>, <code>thismonth</code>, <code>lastmonth</code>, or <code>custom</code> with <code>from=2026-09-01&amp;to=2026-09-30</code>. Without a period the report covers yesterday.</p>
 <p>Errors return <code>{"error": "..."}</code> with 400 (bad request), 401 (missing, invalid or expired token), 403 (role too low), 404 (not found), 409 (not possible now: the job is already running, the agent is too old for the request, or four-eyes approval is on), 429 (too many failed token attempts from the address; wait until the block ends) or 500 (internal error; see the console's log).</p>
+
+<h2 id="templates">Creating jobs from templates</h2>
+<p>A central console such as FullZit can create backup jobs through the API, but only from <a href="/docs/jobs#templates">job templates</a> that an administrator saved in the console. The caller chooses the template, the agent and the job's name, nothing else: storage, sources, schedule, retention, encryption and options are the template's. A stolen token therefore cannot make a job back up less, keep backups for a shorter time or send them elsewhere.</p>
+<ul>
+<li><b>The token.</b> Only a token that <i>may create jobs from job templates</i> can do it. This is off by default. An administrator turns it on when creating the token under <a href="/account#tokens">My account → API tokens</a> (confirmed with the password or two-factor code), for a token with the Backup operator or Administrator role. The token lists show it, and <i>Stop</i> there takes the right away; only a new token gets it again. <code>/api/v1/zit/info</code> lists the feature <code>jobs.create</code> only for such a token. Without the right the answer is 403.</li>
+<li><b>The request.</b> <code>POST /api/v1/jobs</code> with <code>{"template_id": 3, "agent_id": 17, "name": "PC-17 documents"}</code>; any other field is refused (400). The job is checked like one made in the console: the agent must exist and the template's kind must suit it, e.g. a Linux system job only on a Linux agent. The optional header <code>Idempotency-Key</code> makes a retry safe: the same key from the same token within 24 hours returns the first answer and creates nothing; with another body it is refused (409).</li>
+<li><b>Limits.</b> An agent gets at most one job from each template (409). A token creates at most 20 jobs in 24 hours (429).</li>
+<li><b>Four-eyes approval.</b> When it is on, the answer is <code>{"approval_id": 12}</code> and the job is created only when another user approves the request under <a href="/approvals">Approvals</a>. The token's owner cannot approve it, and a token revoked or stopped meanwhile creates nothing. After the approval, a repeated request with the same key also returns the <code>job_id</code>.</li>
+<li><b>Audit log.</b> Every call, refused ones too, is in the audit log with the token, the template, the agent and the result.</li>
+</ul>
+<p>The API cannot delete jobs or backups, shorten a retention, change a job's storage target or encryption key, or choose a job's folders.</p>
 
 <h2>Examples</h2>
 <h3>curl</h3>

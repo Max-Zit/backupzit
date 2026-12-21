@@ -15,6 +15,8 @@
   <tr><td><code>GET /api/v1/status</code></td><td>Posmatrač</td><td>Ukupno stanje: agenti na mreži, neuspesi i upozorenja u 24 h, aktivna pokretanja, nepregledani sumnjivi bekapi, <code>"ok": true|false</code></td></tr>
   <tr><td><code>GET /api/v1/agents</code></td><td>Posmatrač</td><td>Agente sa OS-om, verzijom, stanjem na mreži i poslednjim kontaktom</td></tr>
   <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>Posmatrač</td><td>Poslove sa rasporedom, sledećim pokretanjem i poslednjim rezultatom, i <code>last_test</code>: najnoviji završeni test vraćanja (<code>run_id</code>, <code>status</code>, <code>finished_at</code>, <code>detail</code>), <code>null</code> ako posao nikada nije testiran</td></tr>
+  <tr><td><code>GET /api/v1/job-templates</code></td><td>Posmatrač</td><td><a href="/docs/jobs#templates">Šabloni poslova</a>: samo <code>id</code>, <code>name</code>, <code>description</code> i <code>kind</code>, bez skladišta, putanja i komandi</td></tr>
+  <tr><td><code>POST /api/v1/jobs</code></td><td>Operater bekapa, sa tokenom koji sme da pravi poslove</td><td>Pravi posao iz šablona za jednog agenta (vidi <i>Pravljenje poslova iz šablona</i> niže): <code>{"job_id": 130}</code>, ili uz odobrenje četiri oka <code>{"approval_id": 12}</code> (202)</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>Operater vraćanja</td><td>Pokreće posao odmah: <code>{"run_id": 123}</code> (202), ili 409 ako je pokretanje već aktivno</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>Operater vraćanja</td><td>Pokreće test vraćanja najnovijeg bekapa posla</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>Operater vraćanja</td><td>Pokreće proveru podataka skladišta sa bekapima posla: svi sačuvani podaci se čitaju i proveravaju. <code>{"run_id": 123}</code> (202), ili 409 ako posao još nema bekap ili provera tog skladišta već čeka u redu ili je u toku</td></tr>
@@ -34,6 +36,17 @@
 </table>
 <p>Periodi: <code>today</code>, <code>yesterday</code>, <code>last7</code>, <code>last30</code>, <code>last90</code>, <code>thisweek</code>, <code>lastweek</code>, <code>thismonth</code>, <code>lastmonth</code>, ili <code>custom</code> sa <code>from=2026-09-01&amp;to=2026-09-30</code>. Bez perioda izveštaj obuhvata jučerašnji dan.</p>
 <p>Greške vraćaju <code>{"error": "..."}</code> sa 400 (loš zahtev), 401 (token nedostaje, neispravan je ili je istekao), 403 (preniska uloga), 404 (ne postoji), 409 (trenutno nije moguće: posao se već izvršava, agent je prestar za zahtev ili su uključena četiri oka), 429 (previše neuspelih pokušaja sa tokenom sa te adrese; sačekajte da blokada istekne) ili 500 (interna greška; vidi log konzole).</p>
+
+<h2 id="templates">Pravljenje poslova iz šablona</h2>
+<p>Centralna konzola kao što je FullZit može preko API-ja da pravi poslove bekapa, ali samo iz <a href="/docs/jobs#templates">šablona poslova</a> koje je administrator sačuvao u konzoli. Pozivalac bira šablon, agenta i ime posla, ništa drugo: skladište, izvori, raspored, čuvanje, šifrovanje i opcije su iz šablona. Zato ukradeni token ne može da natera posao da bekapuje manje, da čuva bekape kraće ili da ih šalje negde drugde.</p>
+<ul>
+<li><b>Token.</b> To može samo token koji <i>sme da pravi poslove iz šablona poslova</i>. Podrazumevano je isključeno. Administrator ga uključuje pri pravljenju tokena u <a href="/account#tokens">Moj nalog → API tokeni</a> (uz potvrdu lozinkom ili kodom za dvofaktorsku prijavu), za token sa ulogom Operater bekapa ili Administrator. Liste tokena to prikazuju, a <i>Zaustavi</i> tamo oduzima pravo; ponovo ga dobija samo novi token. <code>/api/v1/zit/info</code> navodi mogućnost <code>jobs.create</code> samo za takav token. Bez tog prava odgovor je 403.</li>
+<li><b>Zahtev.</b> <code>POST /api/v1/jobs</code> sa <code>{"template_id": 3, "agent_id": 17, "name": "PC-17 dokumenti"}</code>; svako drugo polje se odbija (400). Posao se proverava kao posao napravljen u konzoli: agent mora da postoji i vrsta šablona mora da mu odgovara, npr. posao Linux sistema samo na Linux agentu. Neobavezno zaglavlje <code>Idempotency-Key</code> čini ponovni pokušaj bezbednim: isti ključ od istog tokena u roku od 24 sata vraća prvi odgovor i ništa ne pravi; sa drugim sadržajem se odbija (409).</li>
+<li><b>Ograničenja.</b> Agent dobija najviše jedan posao iz svakog šablona (409). Token pravi najviše 20 poslova za 24 sata (429).</li>
+<li><b>Odobrenje četiri oka.</b> Kada je uključeno, odgovor je <code>{"approval_id": 12}</code>, a posao se pravi tek kada drugi korisnik odobri zahtev u <a href="/approvals">Odobrenjima</a>. Vlasnik tokena ne može da ga odobri, a token koji je u međuvremenu opozvan ili zaustavljen ništa ne pravi. Posle odobrenja ponovljeni zahtev sa istim ključem vraća i <code>job_id</code>.</li>
+<li><b>Dnevnik revizije.</b> Svaki poziv, i odbijeni, je u dnevniku revizije sa tokenom, šablonom, agentom i rezultatom.</li>
+</ul>
+<p>Preko API-ja ne mogu da se brišu poslovi ni bekapi, da se skraćuje čuvanje, da se menja skladište ili ključ za šifrovanje posla ni da se biraju folderi posla.</p>
 
 <h2>Primeri</h2>
 <h3>curl</h3>
