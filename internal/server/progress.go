@@ -204,7 +204,9 @@ func stallAfter(kind, stage string) (time.Duration, bool) {
 	case api.KindCopy:
 		return copyStallAfter, stage == "copy"
 	case api.KindBackup, api.KindImageBackup, api.KindVMBackup, api.KindSystemBackup, api.KindSQLBackup:
-		return backupStallAfter, true
+		// Only while the data is read (no step reported): a step after the
+		// data (extending object locks, a long prune) moves no bytes.
+		return backupStallAfter, stage == ""
 	}
 	return 0, false
 }
