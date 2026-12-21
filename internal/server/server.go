@@ -55,6 +55,9 @@ type Server struct {
 	// consoleBackupMu: one console backup at a time (the daily one and
 	// Backup now share the staging folder, S13).
 	consoleBackupMu sync.Mutex
+	// apiJobsMu: one job from a template at a time through the API, so the
+	// daily limit and the Idempotency-Key hold (jobtemplates.go).
+	apiJobsMu sync.Mutex
 	// ldapTokens caches the directory checks of API tokens (B8).
 	ldapTokens ldapTokenCache
 	seen       seenURL // the address users open the console with (ConsoleURL)
@@ -517,6 +520,11 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /targets/{id}/recovery-sheet", s.ui(PermStorage, s.handleRecoverySheet))
 	mux.HandleFunc("GET /jobs", s.ui(PermView, s.handleJobs))
 	mux.HandleFunc("POST /jobs", s.ui(PermJobs, s.handleJobCreate))
+	// Job templates are administrators': jobs made from them through the
+	// API get their commands and storage.
+	mux.HandleFunc("GET /job-templates", s.ui(PermSettings, s.handleJobTemplates))
+	mux.HandleFunc("POST /job-templates/{id}/delete", s.ui(PermSettings, s.handleJobTemplateDelete))
+	mux.HandleFunc("POST /jobs/{id}/template", s.ui(PermSettings, s.handleJobTemplateCreate))
 	mux.HandleFunc("GET /job-groups/{id}", s.ui(PermView, s.handleGroup))
 	mux.HandleFunc("GET /job-groups/{id}/edit", s.ui(PermJobs, s.handleGroupEditPage))
 	mux.HandleFunc("POST /job-groups/{id}/edit", s.ui(PermJobs, s.handleGroupEdit))
@@ -584,6 +592,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /account/password", s.ui("", s.handleAccountPassword))
 	mux.HandleFunc("POST /account/tokens", s.ui(PermView, s.handleTokenCreate))
 	mux.HandleFunc("POST /account/tokens/{id}/delete", s.ui(PermView, s.handleTokenDelete))
+	mux.HandleFunc("POST /account/tokens/{id}/create-jobs-off", s.ui(PermView, s.handleTokenCreateJobsOff))
 	mux.HandleFunc("GET /account/2fa", s.ui("", s.handleAccount2FA))
 	mux.HandleFunc("POST /account/2fa/enable", s.ui("", s.handleAccount2FAEnable))
 	mux.HandleFunc("POST /account/2fa/codes", s.ui("", s.handleAccount2FACodes))

@@ -699,7 +699,10 @@ type Job struct {
 	// Group jobs: the group this job is the member of for its agent.
 	GroupID   *int64
 	GroupName *string
-	CreatedAt time.Time
+	// TemplateID: the template the job was made from through the API
+	// (written when the job is created, not read back).
+	TemplateID *int64
+	CreatedAt  time.Time
 	// Last run summary
 	LastStatus   *string
 	LastFinished *time.Time
@@ -908,9 +911,9 @@ func (s *Store) CreateJob(ctx context.Context, j Job) (int64, error) {
 		return 0, err
 	}
 	var id int64
-	err := s.db.QueryRow(ctx, `INSERT INTO jobs(agent_id, target_id, name, paths, excludes, schedule, enabled, last_scheduled_at, kind, image_disk, image_partitions, retention, source_job_id, vmware_host_id, options, group_id)
-		VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
-		j.AgentID, j.TargetID, j.Name, j.Paths, j.Excludes, j.Schedule, j.Enabled, j.Kind, j.ImageDisk, j.ImagePartitions, j.Retention, j.SourceJobID, j.VMwareHostID, j.Options, j.GroupID).Scan(&id)
+	err := s.db.QueryRow(ctx, `INSERT INTO jobs(agent_id, target_id, name, paths, excludes, schedule, enabled, last_scheduled_at, kind, image_disk, image_partitions, retention, source_job_id, vmware_host_id, options, group_id, template_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+		j.AgentID, j.TargetID, j.Name, j.Paths, j.Excludes, j.Schedule, j.Enabled, j.Kind, j.ImageDisk, j.ImagePartitions, j.Retention, j.SourceJobID, j.VMwareHostID, j.Options, j.GroupID, j.TemplateID).Scan(&id)
 	return id, err
 }
 

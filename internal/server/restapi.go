@@ -30,6 +30,9 @@ type APIToken struct {
 	CreatedAt time.Time
 	LastUsed  *time.Time
 	ExpiresAt *time.Time
+	// CreateJobs: the token may create jobs from job templates (0.79); off
+	// by default, set by an administrator.
+	CreateJobs bool
 }
 
 func (t APIToken) RoleName() string { return roleTitle(t.Role) }
@@ -43,6 +46,12 @@ var roleRank = map[string]int{"viewer": 1, "restore": 2, "operator": 3, "admin":
 const maxDirectoryTokenDays = 365
 
 func (s *Store) CreateAPIToken(ctx context.Context, owner User, name, role string, days int) (string, error) {
+	return s.createAPIToken(ctx, owner, name, role, days, false)
+}
+
+// createAPIToken makes a token; createJobs lets it create jobs from job
+// templates (the caller checks that an administrator asked for it).
+func (s *Store) createAPIToken(ctx context.Context, owner User, name, role string, days int, createJobs bool) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 100 {
 		return "", errors.New("give the token a name (e.g. the tool that uses it)")
@@ -67,20 +76,20 @@ func (s *Store) CreateAPIToken(ctx context.Context, owner User, name, role strin
 		exp = &t
 	}
 	tok := "bzt_" + randomToken(30)
-	_, err := s.db.Exec(ctx, `INSERT INTO api_tokens(user_id, name, token_hash, role, expires_at) VALUES($1,$2,$3,$4,$5)`,
-		owner.ID, name, hashToken(tok), role, exp)
+	_, err := s.db.Exec(ctx, `INSERT INTO api_tokens(user_id, name, token_hash, role, expires_at, may_create_jobs) VALUES($1,$2,$3,$4,$5,$6)`,
+		owner.ID, name, hashToken(tok), role, exp, createJobs)
 	return tok, err
 }
 
 func (s *Store) ListAPITokens(ctx context.Context, userID int64) ([]APIToken, error) {
-	rows, err := s.db.Query(ctx, `SELECT t.id, t.user_id, u.username, t.name, t.role, t.created_at, t.last_used_at, t.expires_at
+	rows, err := s.db.Query(ctx, `SELECT t.id, t.user_id, u.username, t.name, t.role, t.created_at, t.last_used_at, t.expires_at, t.may_create_jobs
 		FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE ($1::bigint=0 OR t.user_id=$1) ORDER BY t.created_at DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (APIToken, error) {
 		var t APIToken
-		err := r.Scan(&t.ID, &t.UserID, &t.Username, &t.Name, &t.Role, &t.CreatedAt, &t.LastUsed, &t.ExpiresAt)
+		err := r.Scan(&t.ID, &t.UserID, &t.Username, &t.Name, &t.Role, &t.CreatedAt, &t.LastUsed, &t.ExpiresAt, &t.CreateJobs)
 		return t, err
 	})
 }
@@ -93,25 +102,34 @@ func (s *Store) DeleteAPIToken(ctx context.Context, id, userID int64) error {
 	return err
 }
 
+// apiCaller is the token of an API request: its ID, the owner's own user
+// name and whether it may create jobs from templates.
+type apiCaller struct {
+	TokenID    int64
+	Owner      string
+	CreateJobs bool
+}
+
 // tokenUser authenticates an API token; the returned user carries the
 // token's role.
-func (s *Store) tokenUser(ctx context.Context, token string) (User, string, error) {
+func (s *Store) tokenUser(ctx context.Context, token string) (User, string, apiCaller, error) {
 	if !strings.HasPrefix(token, "bzt_") {
-		return User{}, "", ErrNotFound
+		return User{}, "", apiCaller{}, ErrNotFound
 	}
 	var role, name string
-	var id int64
+	var c apiCaller
 	u, err := scanUserWith(s.db.QueryRow(ctx, `UPDATE api_tokens t SET last_used_at=now() FROM users u
 		WHERE u.id=t.user_id AND t.token_hash=$1 AND NOT u.disabled AND (t.expires_at IS NULL OR t.expires_at > now())
-		RETURNING `+prefixed("u.", userCols)+`, t.role, t.name, t.id`, hashToken(token)), &role, &name, &id)
+		RETURNING `+prefixed("u.", userCols)+`, t.role, t.name, t.id, t.may_create_jobs`, hashToken(token)), &role, &name, &c.TokenID, &c.CreateJobs)
 	if err != nil {
-		return User{}, "", err
+		return User{}, "", apiCaller{}, err
 	}
+	c.Owner = u.Username
 	// The token's role, but never more than the user currently has.
 	if roleRank[role] < roleRank[u.Role] {
 		u.Role = role
 	}
-	return u, fmt.Sprintf("%s (token %q)", u.Username, name), nil
+	return u, fmt.Sprintf("%s (token %q)", u.Username, name), c, nil
 }
 
 func prefixed(p, cols string) string {
@@ -153,7 +171,7 @@ func (s *Server) api(perm Perm, h apiHandler) http.HandlerFunc {
 			return
 		}
 		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		u, who, err := s.store.tokenUser(r.Context(), strings.TrimSpace(token))
+		u, who, caller, err := s.store.tokenUser(r.Context(), strings.TrimSpace(token))
 		if err != nil {
 			s.guard.Fail(r, "", "API token sign-ins")
 			time.Sleep(300 * time.Millisecond)
@@ -181,7 +199,8 @@ func (s *Server) api(perm Perm, h apiHandler) http.HandlerFunc {
 			return
 		}
 		u.Username = who
-		r = r.WithContext(context.WithValue(r.Context(), userCtxKey, &u))
+		ctx := context.WithValue(r.Context(), userCtxKey, &u)
+		r = r.WithContext(context.WithValue(ctx, apiCallerKey, caller))
 		v, err := h(w, r)
 		if err != nil {
 			var ae apiError
@@ -598,6 +617,7 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 		return out, err
 	}))
 	s.registerAPIMore(mux)
+	s.registerAPIJobTemplates(mux)
 }
 
 // ---- token management pages (My account)
@@ -616,13 +636,28 @@ func (s *Server) handleTokenCreate(w http.ResponseWriter, r *http.Request, user 
 		redirectErr(w, r, "/account/2fa", errors.New("set up two-factor authentication first: it is required for your account"))
 		return
 	}
+	// Creating jobs from templates (0.79) is an administrator's choice, for
+	// a token whose role manages jobs; confirmed above with the token.
+	createJobs := r.FormValue("create_jobs") == "on"
+	if createJobs && !me.Can(string(PermUsers)) {
+		redirectErr(w, r, "/account#tokens", errors.New("only an administrator can let a token create jobs"))
+		return
+	}
+	if createJobs && !roleCan(r.FormValue("role"), PermJobs) {
+		redirectErr(w, r, "/account#tokens", errors.New("a token that creates jobs needs the operator or administrator role"))
+		return
+	}
 	days, _ := strconv.Atoi(r.FormValue("days"))
-	tok, err := s.store.CreateAPIToken(r.Context(), *me, r.FormValue("name"), r.FormValue("role"), days)
+	tok, err := s.store.createAPIToken(r.Context(), *me, r.FormValue("name"), r.FormValue("role"), days, createJobs)
 	if err != nil {
 		redirectErr(w, r, "/account#tokens", err)
 		return
 	}
-	s.audit(r, "api_token.create", "%q, role %s", r.FormValue("name"), r.FormValue("role"))
+	note := ""
+	if createJobs {
+		note = ", may create jobs from templates"
+	}
+	s.audit(r, "api_token.create", "%q, role %s%s", r.FormValue("name"), r.FormValue("role"), note)
 	s.renderAccount(w, r, user, tok)
 }
 

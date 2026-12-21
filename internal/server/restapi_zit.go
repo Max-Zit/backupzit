@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,7 +20,8 @@ import (
 // runs. All read only; nothing here returns a secret.
 
 // zitFeatures are the optional API features this console has; FullZit uses
-// only what is listed.
+// only what is listed. "jobs.create" is added for a token that may create
+// jobs from templates (jobtemplates.go).
 var zitFeatures = []string{"runs.read", "tests.read"}
 
 const settingInstanceID = "instance_id"
@@ -100,6 +102,12 @@ func (s *Server) handleZitInfo(w http.ResponseWriter, r *http.Request) {
 			t.Role = me.Role // never more than the owner has now
 		}
 		t.Scopes = tokenScopes(t.Role)
+		// jobs.create only for a token that may create jobs from templates
+		// and whose role may manage jobs: never in the answer without a
+		// token.
+		if c, ok := r.Context().Value(apiCallerKey).(apiCaller); ok && c.CreateJobs && currentUser(r).Can(string(PermJobs)) {
+			base["features"] = append(slices.Clone(zitFeatures), "jobs.create")
+		}
 		base["instance_id"] = id
 		base["token"] = t
 		return base, nil
