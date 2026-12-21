@@ -47,10 +47,11 @@ const DefaultMirrorDir = "/var/lib/backupzit-agent/tape"
 const LegacyMirrorDir = "/var/lib/backupzit/tape"
 
 // DefaultRoot is the tape folder used when the target sets none: the
-// legacy folder when it holds the tape catalog (media.json), else
-// DefaultMirrorDir.
+// legacy folder when it holds the tape catalog (media.json) and only root
+// can change it, else DefaultMirrorDir. A catalog that another user put
+// there does not make the agent use (and then refuse) that folder.
 func DefaultRoot() string {
-	if fi, err := os.Lstat(filepath.Join(LegacyMirrorDir, "media.json")); err == nil && fi.Mode().IsRegular() {
+	if fi, err := os.Lstat(filepath.Join(LegacyMirrorDir, "media.json")); err == nil && fi.Mode().IsRegular() && CheckMirrorRoot(LegacyMirrorDir) == nil {
 		return LegacyMirrorDir
 	}
 	return DefaultMirrorDir
