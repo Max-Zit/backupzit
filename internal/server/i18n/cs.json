@@ -2915,7 +2915,7 @@
   "Drive number in the changer": "Drive number in the changer",
   "0 for the first drive": "0 for the first drive",
   "Mirror folder on the agent (optional)": "Mirror folder on the agent (optional)",
-  "keeps the metadata of the tape sets for fast restores; default /var/lib/backupzit/tape": "keeps the metadata of the tape sets for fast restores; default /var/lib/backupzit/tape",
+  "keeps the metadata of the tape sets for fast restores; default /var/lib/backupzit-agent/tape": "keeps the metadata of the tape sets for fast restores; default /var/lib/backupzit-agent/tape",
   "Tapes take backup copies: create a copy job with this target and the agent of the drive as the agent that copies. The agent writes its own tape format (no LTFS yet). After adding, the agent reads the drive and the library.": "Tapes take backup copies: create a copy job with this target and the agent of the drive as the agent that copies. The agent writes its own tape format (no LTFS yet). After adding, the agent reads the drive and the library.",
   "in a set": "in a set",
   "recyclable": "recyclable",
@@ -3080,5 +3080,12 @@
   "Create backup job from template (API)": "Vytvořit úlohu zálohování ze šablony (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Šablona uchová nastavení této úlohy bez jejího agenta: úložiště, složky, plán, uchovávání a volby, nikdy příkazy. Token API, který smí vytvářet úlohy, je vytváří jen ze šablon.",
   "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "úloha s příkazy před zálohou nebo po ní nemůže být šablonou: úlohy z ní vytvořené přes API by spouštěly příkazy na libovolném agentovi; nejprve příkazy odstraňte",
-  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "tento bod obnovy již neexistuje: byl odstraněn pravidly uchovávání, smazán, nebo bylo odebráno jeho cílové úložiště"
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "tento bod obnovy již neexistuje: byl odstraněn pravidly uchovávání, smazán, nebo bylo odebráno jeho cílové úložiště",
+  "Change the drive and changer devices": "Change the drive and changer devices",
+  "Device names can change, e.g. /dev/nst0 after a reboot. The names under /dev/tape/by-id stay the same. The agent and the block size cannot change: make a new target for another agent or block size.": "Device names can change, e.g. /dev/nst0 after a reboot. The names under /dev/tape/by-id stay the same. The agent and the block size cannot change: make a new target for another agent or block size.",
+  "The tape folder holds the catalogs of the tape sets: it can change only while the target has no tape sets.": "The tape folder holds the catalogs of the tape sets: it can change only while the target has no tape sets.",
+  "e.g. /dev/sg3, /dev/sch0 or /dev/tape/by-id/...-changer; empty for a standalone drive": "e.g. /dev/sg3, /dev/sch0 or /dev/tape/by-id/...-changer; empty for a standalone drive",
+  "non-rewinding device, e.g. /dev/nst0 or /dev/tape/by-id/...-nst": "non-rewinding device, e.g. /dev/nst0 or /dev/tape/by-id/...-nst",
+  "the agent's default folder": "the agent's default folder",
+  "Devices saved. An inventory checks them now.": "Devices saved. An inventory checks them now."
 }

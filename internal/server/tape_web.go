@@ -90,6 +90,12 @@ func (s *Server) handleTapePage(w http.ResponseWriter, r *http.Request, user str
 		s.serverError(w, err)
 		return
 	}
+	openSets := false
+	for _, x := range sets {
+		if x.State != "expired" {
+			openSets = true
+		}
+	}
 	inv, invAt, pending := s.store.lastTapeInventory(ctx, t)
 	agent := ""
 	if a, err := s.store.GetAgent(ctx, t.TapeAgentID); err == nil {
@@ -105,7 +111,7 @@ func (s *Server) handleTapePage(w http.ResponseWriter, r *http.Request, user str
 	}
 	s.render(w, r, "target_tape", pageData{Title: t.Name, Nav: "targets", User: user, Data: map[string]any{
 		"Target": t, "Agent": agent, "Media": media, "Sets": sets, "Inventory": inv, "InventoryAt": invAt, "InventoryRun": pending,
-		"Waits": waits, "PoolText": strings.Join(t.TapePools, ", "),
+		"Waits": waits, "PoolText": strings.Join(t.TapePools, ", "), "OpenSets": openSets,
 	}})
 }
 
@@ -506,4 +512,36 @@ func (s *Server) handleTapeContinue(w http.ResponseWriter, r *http.Request, _ st
 	}
 	s.audit(r, "run.tape_continue", "run %d: tape inserted, continue", id)
 	redirectMsg(w, r, back, "The agent continues with the tape within a few seconds.")
+}
+
+// handleTapeDevices serves POST /targets/{id}/tape/devices: new names of
+// the drive and the changer, or another tape folder while the target has
+// no tape sets (#124).
+func (s *Server) handleTapeDevices(w http.ResponseWriter, r *http.Request, _ string) {
+	t, ok := s.tapeTarget(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	back := tapePagePath(t)
+	idx := 0
+	if v := strings.TrimSpace(r.FormValue("drive_index")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			redirectErr(w, r, back, errors.New("the drive number in the changer is 0 to 255"))
+			return
+		}
+		idx = n
+	}
+	d := TapeDevices{Drive: r.FormValue("drive"), Changer: r.FormValue("changer"), DriveIndex: idx, MirrorDir: r.FormValue("mirror")}
+	if err := s.store.setTapeDevices(r.Context(), t, d); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
+	s.audit(r, "tape.devices", "tape target %s: drive %s (was %s), changer %s (was %s), drive number %d (was %d), tape folder %q (was %q)",
+		t.Name, strings.TrimSpace(d.Drive), t.TapeDrive, strings.TrimSpace(d.Changer), t.TapeChanger, d.DriveIndex, t.TapeDriveIndex, strings.TrimSpace(d.MirrorDir), t.TapeMirrorDir)
+	if rid, _, err := s.store.queueTapeRun(r.Context(), t, api.RunTapeInventory, nil); err == nil {
+		s.audit(r, "tape.inventory", "inventory of the tapes of %s after the device change, run %d", t.Name, rid)
+	}
+	redirectMsg(w, r, back, "Devices saved. An inventory checks them now.")
 }

@@ -11,7 +11,7 @@ import (
 
 // SessionOptions start a copy session on a tape set.
 type SessionOptions struct {
-	// Root is the tape folder of the agent (DefaultMirrorDir when empty).
+	// Root is the tape folder of the agent (DefaultRoot() when empty).
 	Root string
 	// SetID is the open set to append to; "" starts a new set (a full).
 	// FullEvery > 0 starts a new set once the open one has that many
@@ -52,7 +52,7 @@ type Session struct {
 // copy into. Run repo.Init (new set) or repo.Open on Session.Backend.
 func StartSession(ctx context.Context, o SessionOptions) (*Session, error) {
 	if o.Root == "" {
-		o.Root = DefaultMirrorDir
+		o.Root = DefaultRoot()
 	}
 	if o.BlockSize == 0 {
 		o.BlockSize = DefaultBlockSize
@@ -204,7 +204,7 @@ func (s *Session) Key() []byte { return s.key }
 // and the mirror folder.
 func OpenSet(root, setID string) (*SetState, []*Catalog, string, error) {
 	if root == "" {
-		root = DefaultMirrorDir
+		root = DefaultRoot()
 	}
 	st, err := LoadSetState(root, setID)
 	if errors.Is(err, os.ErrNotExist) {
@@ -224,7 +224,7 @@ func OpenSet(root, setID string) (*SetState, []*Catalog, string, error) {
 // StagingDir returns the staging folder of a restore run.
 func StagingDir(root, setID string, runID int64) (string, error) {
 	if root == "" {
-		root = DefaultMirrorDir
+		root = DefaultRoot()
 	}
 	dir, err := setDir(root, setID)
 	if err != nil {

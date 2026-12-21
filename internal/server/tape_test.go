@@ -156,7 +156,7 @@ func TestTapeTargetAndInventory(t *testing.T) {
 	id := runID(t, run)
 	repo, _ := run["repository"].(map[string]any)
 	if run["kind"] != api.RunTapeInventory || repo["tape_drive"] != "/dev/nst0" || repo["tape_changer"] != "/dev/sg3" || repo["tape_block_size"] != float64(262144) ||
-		repo["tape_pool"] != "weekly" || repo["tape_mirror_dir"] != "/var/lib/backupzit/tape" || repo["tape_drive_index"] != nil || repo["url"] != "tape:///dev/nst0" {
+		repo["tape_pool"] != "weekly" || repo["tape_mirror_dir"] != nil || repo["tape_drive_index"] != nil || repo["url"] != "tape:///dev/nst0" {
 		t.Fatalf("inventory run: %v", run)
 	}
 	inv := api.TapeInventory{Changer: true, Slots: 8, DriveLoaded: true, Media: []api.TapeMedia{

@@ -28,7 +28,7 @@ func CheckMirrorRoot(root string) error {
 
 func checkMirrorPath(root string, owner uint32) error {
 	if root == "" {
-		root = DefaultMirrorDir
+		root = DefaultRoot()
 	}
 	if !filepath.IsAbs(root) || filepath.Clean(root) != root {
 		return fmt.Errorf("the tape folder %s is not an absolute, clean path", root)

@@ -55,13 +55,14 @@ type TapeTarget struct {
 
 const (
 	defaultTapeBlockSize = 262144
-	defaultTapeMirrorDir = "/var/lib/backupzit/tape"
 	defaultTapePool      = "default"
 	defaultTapeKeepSets  = 2
 	defaultTapeFullEvery = 7
-	maxTapeFullEvery     = 365
-	maxTapeKeepSets      = 1000
-	maxTapePools         = 16
+	// maxQueuedTapeLabels caps the tape runs of one kind queued at once.
+	maxQueuedTapeLabels = 50
+	maxTapeFullEvery    = 365
+	maxTapeKeepSets     = 1000
+	maxTapePools        = 16
 	// maxTapeWaitBody limits the body of a tape-wait report.
 	maxTapeWaitBody = 16 << 10
 )
@@ -70,8 +71,10 @@ const (
 var tapeBlockSizes = []int{65536, 131072, 262144, 524288, 1048576}
 
 var (
-	tapeDriveRe   = regexp.MustCompile(`^/dev/nst[0-9]{1,3}$`)
-	tapeChangerRe = regexp.MustCompile(`^/dev/sg[0-9]{1,3}$`)
+	// The agent resolves a /dev/tape/by-id or by-path link and opens it only
+	// when it leads to a tape or SCSI generic device (#124).
+	tapeDriveRe   = regexp.MustCompile(`^(/dev/nst[0-9]{1,4}|/dev/tape/by-(id|path)/[A-Za-z0-9._:+-]{1,200}-nst)$`)
+	tapeChangerRe = regexp.MustCompile(`^(/dev/(sg|sch)[0-9]{1,4}|/dev/tape/by-(id|path)/[A-Za-z0-9._:+-]{1,200})$`)
 	tapePoolRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$`)
 	tapeBarcodeRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,32}$`)
 	// tapeIDRe matches the set and tape UUIDs the agent reports.
@@ -126,14 +129,6 @@ func (t Target) TapeKeep() int {
 		return defaultTapeKeepSets
 	}
 	return t.TapeKeepSets
-}
-
-// TapeMirror is the mirror folder on the agent.
-func (t Target) TapeMirror() string {
-	if t.TapeMirrorDir == "" {
-		return defaultTapeMirrorDir
-	}
-	return t.TapeMirrorDir
 }
 
 func tapePoolsOrEmpty(p []string) []string {
@@ -211,10 +206,10 @@ func (s *Store) checkTapeTarget(ctx context.Context, t *Target) error {
 	}
 	t.TapeDrive, t.TapeChanger = strings.TrimSpace(t.TapeDrive), strings.TrimSpace(t.TapeChanger)
 	if !tapeDriveRe.MatchString(t.TapeDrive) {
-		return errors.New("the tape drive must be a non-rewinding device such as /dev/nst0")
+		return errors.New("the tape drive must be a non-rewinding device such as /dev/nst0 or a /dev/tape/by-id/...-nst name")
 	}
 	if t.TapeChanger != "" && !tapeChangerRe.MatchString(t.TapeChanger) {
-		return errors.New("the changer must be a SCSI generic device such as /dev/sg3 (empty for a standalone drive)")
+		return errors.New("the changer must be a device such as /dev/sg3, /dev/sch0 or a /dev/tape/by-id/...-changer name (empty for a standalone drive)")
 	}
 	if t.TapeDriveIndex < 0 || t.TapeDriveIndex > 255 {
 		return errors.New("the drive number in the changer is 0 to 255")
@@ -321,7 +316,7 @@ func tapeBackendOptions(t Target, pool string) backend.Options {
 	}
 	return backend.Options{
 		TapeDrive: t.TapeDrive, TapeChanger: t.TapeChanger, TapeBlockSize: bs, TapePool: pool,
-		TapeMirrorDir: t.TapeMirror(), TapeDriveIndex: t.TapeDriveIndex,
+		TapeMirrorDir: t.TapeMirrorDir, // empty: the agent's default TapeDriveIndex: t.TapeDriveIndex,
 	}
 }
 
@@ -1446,13 +1441,31 @@ func (s *Store) queueTapeRun(ctx context.Context, t Target, kind string, paths [
 	if paths == nil {
 		paths = []string{}
 	}
+	// Labelings of different tapes of a library queue one after another
+	// (#124): the agent gives the drive to one run at a time. One run per
+	// barcode; a stand-alone drive (no barcode) labels one tape at a time.
+	barcode := ""
+	if kind == api.RunTapeLabel && len(paths) > 0 {
+		barcode = paths[0]
+	}
+	var queued int
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM runs WHERE target_id=$1 AND kind=$2 AND status IN ('queued','running')`, t.ID, kind).Scan(&queued); err != nil {
+		return 0, a, err
+	}
+	if queued >= maxQueuedTapeLabels {
+		return 0, a, fmt.Errorf("%d tape runs are already queued: wait until some have finished", queued)
+	}
 	var id int64
 	// notified: the user waits for the result on the tape page; no alert.
 	err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, kind, trigger, repo_url, target_id, paths, notified)
 		SELECT $1,$2,'manual',$3,$4,$5,true
-		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE target_id=$4 AND kind=$2 AND status IN ('queued','running'))
-		RETURNING id`, a.ID, kind, t.URL, t.ID, paths).Scan(&id)
+		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE target_id=$4 AND kind=$2 AND status IN ('queued','running')
+			AND ($6 = '' OR coalesce(paths[1], '') = $6))
+		RETURNING id`, a.ID, kind, t.URL, t.ID, paths, barcode).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
+		if barcode != "" {
+			return 0, a, fmt.Errorf("the tape %s is already queued for labelling", barcode)
+		}
 		return 0, a, errors.New("this tape run is already queued")
 	}
 	return id, a, err
@@ -1637,4 +1650,59 @@ func (s *Store) otherTargetPools(ctx context.Context, t Target) map[string]bool 
 		}
 	}
 	return out
+}
+
+// TapeDevices are the settings of a tape target that may change after it
+// is made (#124): the names of the drive and the changer change when the
+// computer is rebuilt or the devices are renamed (/dev/nstN after a
+// reboot, /dev/tape/by-id instead), and the tape folder while the target
+// has no tape sets. The agent and the block size stay: the agent keeps the
+// sets' catalogs, and the tapes are written with the block size.
+type TapeDevices struct {
+	Drive, Changer string
+	DriveIndex     int
+	MirrorDir      string
+}
+
+// setTapeDevices changes the devices of tape target t while none of its
+// runs is queued or running.
+func (s *Store) setTapeDevices(ctx context.Context, t Target, d TapeDevices) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// The claim of a tape run takes the same lock (tapeClaimLockSQL).
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7316542, ($1 % 2147483647)::int)`, t.ID); err != nil {
+		return err
+	}
+	var busy bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE target_id=$1 AND status IN ('queued','running'))`, t.ID).Scan(&busy); err != nil {
+		return err
+	}
+	if busy {
+		return errors.New("a run of this tape target is queued or running: change the devices when it has ended")
+	}
+	n := t
+	n.TapeDrive, n.TapeChanger, n.TapeDriveIndex = strings.TrimSpace(d.Drive), strings.TrimSpace(d.Changer), d.DriveIndex
+	n.TapeMirrorDir = strings.TrimSpace(d.MirrorDir)
+	if n.TapeMirrorDir != t.TapeMirrorDir {
+		var sets bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tape_sets WHERE target_id=$1 AND state<>'expired')`, t.ID).Scan(&sets); err != nil {
+			return err
+		}
+		if sets {
+			return errors.New("the tape folder holds the catalogs of this target's tape sets: it can change only while the target has no tape sets")
+		}
+	}
+	url := t.URL // the target's identity in its runs stays
+	if err := s.checkTapeTarget(ctx, &n); err != nil {
+		return err
+	}
+	n.URL = url
+	if _, err := tx.Exec(ctx, `UPDATE storage_targets SET tape_drive=$2, tape_changer=$3, tape_drive_index=$4, tape_mirror_dir=$5 WHERE id=$1 AND kind='tape'`,
+		t.ID, n.TapeDrive, n.TapeChanger, n.TapeDriveIndex, n.TapeMirrorDir); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

@@ -531,6 +531,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /targets/{id}/tape/inventory", s.ui(PermStorage, s.handleTapeInventory))
 	mux.HandleFunc("POST /targets/{id}/tape/label", s.ui(PermStorage, s.handleTapeLabel))
 	mux.HandleFunc("POST /targets/{id}/tape/settings", s.ui(PermStorage, s.handleTapeSettings))
+	mux.HandleFunc("POST /targets/{id}/tape/devices", s.ui(PermStorage, s.handleTapeDevices))
 	mux.HandleFunc("POST /targets/{id}/tape/media/{mid}/recycle", s.ui(PermStorage, s.handleTapeRecycle))
 	mux.HandleFunc("POST /targets/{id}/tape/media/{mid}/mark", s.ui(PermStorage, s.handleTapeMark))
 	mux.HandleFunc("GET /jobs", s.ui(PermView, s.handleJobs))

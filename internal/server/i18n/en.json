@@ -38,5 +38,12 @@
   "this kind of job needs root, and the agent runs without it (user mode)": "this kind of job needs root, and the agent runs without it (user mode)",
   "in %d days": "in %d day|in %d days",
   "Reactivate %d restore points": "Reactivate %d restore point|Reactivate %d restore points",
-  "%d restore points reactivated: they can be restored again.": "%d restore point reactivated: it can be restored again.|%d restore points reactivated: they can be restored again."
+  "%d restore points reactivated: they can be restored again.": "%d restore point reactivated: it can be restored again.|%d restore points reactivated: they can be restored again.",
+  "Change the drive and changer devices": "Change the drive and changer devices",
+  "Device names can change, e.g. /dev/nst0 after a reboot. The names under /dev/tape/by-id stay the same. The agent and the block size cannot change: make a new target for another agent or block size.": "Device names can change, e.g. /dev/nst0 after a reboot. The names under /dev/tape/by-id stay the same. The agent and the block size cannot change: make a new target for another agent or block size.",
+  "The tape folder holds the catalogs of the tape sets: it can change only while the target has no tape sets.": "The tape folder holds the catalogs of the tape sets: it can change only while the target has no tape sets.",
+  "e.g. /dev/sg3, /dev/sch0 or /dev/tape/by-id/...-changer; empty for a standalone drive": "e.g. /dev/sg3, /dev/sch0 or /dev/tape/by-id/...-changer; empty for a standalone drive",
+  "non-rewinding device, e.g. /dev/nst0 or /dev/tape/by-id/...-nst": "non-rewinding device, e.g. /dev/nst0 or /dev/tape/by-id/...-nst",
+  "the agent's default folder": "the agent's default folder",
+  "Devices saved. An inventory checks them now.": "Devices saved. An inventory checks them now."
 }

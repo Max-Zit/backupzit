@@ -81,7 +81,7 @@
         <label>{{T "Pools"}} <small>{{T "names separated by commas, e.g. weekly, monthly; copy jobs choose one"}}</small><input name="tape_pools" placeholder="default"></label>
         <label>{{T "Tape sets kept per copy job"}} <small>{{T "older sets are recycled: their restore points expire and their tapes are overwritten"}}</small><input name="tape_keep_sets" type="number" min="1" max="1000" value="2" class="narrow"></label>
       </div>
-      <label>{{T "Mirror folder on the agent (optional)"}} <small>{{T "keeps the metadata of the tape sets for fast restores; default /var/lib/backupzit/tape"}}</small><input name="tape_mirror" placeholder="/var/lib/backupzit/tape"></label>
+      <label>{{T "Mirror folder on the agent (optional)"}} <small>{{T "keeps the metadata of the tape sets for fast restores; default /var/lib/backupzit-agent/tape"}}</small><input name="tape_mirror" placeholder="/var/lib/backupzit-agent/tape"></label>
       <small class="muted">{{T "Tapes take backup copies: create a copy job with this target and the agent of the drive as the agent that copies. The agent writes its own tape format (no LTFS yet). After adding, the agent reads the drive and the library."}}</small>
     </div>
     <div data-kind="hardened" hidden class="stack">

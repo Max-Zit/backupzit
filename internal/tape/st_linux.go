@@ -66,6 +66,8 @@ var (
 	nstPath    = regexp.MustCompile(`^/dev/nst[0-9]{1,4}$`)
 	nstLink    = regexp.MustCompile(`^/dev/tape/by-(id|path)/[A-Za-z0-9._:+-]{1,200}-nst$`)
 	sgPath     = regexp.MustCompile(`^/dev/sg[0-9]{1,4}$`)
+	schPath    = regexp.MustCompile(`^/dev/sch[0-9]{1,4}$`)
+	changerDev = regexp.MustCompile(`^/dev/(sg|sch)[0-9]{1,4}$`)
 	changerRef = regexp.MustCompile(`^/dev/tape/by-(id|path)/[A-Za-z0-9._:+-]{1,200}$`)
 )
 

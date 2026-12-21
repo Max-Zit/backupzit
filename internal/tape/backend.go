@@ -36,8 +36,25 @@ import (
 //
 // A restore stages the data packs it needs in <set id>/staging-<run>/.
 
-// DefaultMirrorDir is where tape set mirrors live by default.
-const DefaultMirrorDir = "/var/lib/backupzit/tape"
+// DefaultMirrorDir is where tape set mirrors live by default. It is the
+// agent's own folder: /var/lib/backupzit belongs to the console's service
+// user when the console runs on the same computer (#124), and the agent
+// refuses a tape folder below a folder that another user owns.
+const DefaultMirrorDir = "/var/lib/backupzit-agent/tape"
+
+// LegacyMirrorDir is the default of the first LTO builds. A computer whose
+// tape sets are there keeps using it.
+const LegacyMirrorDir = "/var/lib/backupzit/tape"
+
+// DefaultRoot is the tape folder used when the target sets none: the
+// legacy folder when it holds the tape catalog (media.json), else
+// DefaultMirrorDir.
+func DefaultRoot() string {
+	if fi, err := os.Lstat(filepath.Join(LegacyMirrorDir, "media.json")); err == nil && fi.Mode().IsRegular() {
+		return LegacyMirrorDir
+	}
+	return DefaultMirrorDir
+}
 
 // DefaultTapePackSize is the pack size of new tape sets: larger packs keep
 // a drive streaming and the catalog short.
@@ -64,7 +81,7 @@ func setDir(root, setID string) (string, error) {
 		return "", fmt.Errorf("bad tape set ID %q", setID)
 	}
 	if root == "" {
-		root = DefaultMirrorDir
+		root = DefaultRoot()
 	}
 	return filepath.Join(root, setID), nil
 }
@@ -233,7 +250,7 @@ type MediaState struct {
 // LoadMediaState reads media.json (empty when there is none).
 func LoadMediaState(root string) *MediaState {
 	if root == "" {
-		root = DefaultMirrorDir
+		root = DefaultRoot()
 	}
 	m := &MediaState{Known: map[string]KnownTape{}}
 	b, err := readSmall(filepath.Join(root, "media.json"), 16<<20)
@@ -255,7 +272,7 @@ func LoadMediaState(root string) *MediaState {
 // Save writes media.json.
 func (m *MediaState) Save(root string) error {
 	if root == "" {
-		root = DefaultMirrorDir
+		root = DefaultRoot()
 	}
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {

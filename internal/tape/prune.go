@@ -19,7 +19,7 @@ import (
 // removed.
 func PruneMirrors(root, drive string, live []string) ([]string, error) {
 	if root == "" {
-		root = DefaultMirrorDir
+		root = DefaultRoot()
 	}
 	if drive == "" {
 		return nil, nil
@@ -60,7 +60,7 @@ func PruneMirrors(root, drive string, live []string) ([]string, error) {
 // stopped in the middle of a restore (review L1).
 func PruneStaging(root string, age time.Duration, now time.Time) []string {
 	if root == "" {
-		root = DefaultMirrorDir
+		root = DefaultRoot()
 	}
 	sets, err := os.ReadDir(root)
 	if err != nil {

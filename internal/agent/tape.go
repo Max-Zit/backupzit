@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -38,7 +37,7 @@ func tapeRoot(rs api.Repository) string {
 	if rs.TapeMirrorDir != "" {
 		return rs.TapeMirrorDir
 	}
-	return tape.DefaultMirrorDir
+	return tape.DefaultRoot()
 }
 
 // tapeRootChecked is tapeRoot, refused when users other than root could
@@ -739,9 +738,7 @@ func (a *Agent) lockTapeDrive(ctx context.Context, run api.Run, rs api.Repositor
 	if key == "" {
 		key = rs.TapeDrive
 	}
-	if real, err := filepath.EvalSymlinks(key); err == nil {
-		key = real
-	}
+	key = tape.DeviceKey(key)
 	v, _ := tapeLocks.LoadOrStore(key, make(chan struct{}, 1))
 	ch := v.(chan struct{})
 	select {

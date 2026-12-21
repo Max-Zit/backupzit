@@ -8,7 +8,7 @@
     <dt>{{T "Tape drive"}}</dt><dd class="mono">{{$t.TapeDrive}}</dd>
     <dt>{{T "Changer"}}</dt><dd>{{if $t.TapeChanger}}<span class="mono">{{$t.TapeChanger}}</span> · {{T "drive number"}} {{$t.TapeDriveIndex}}{{else}}{{T "none (standalone drive: tapes are changed by hand)"}}{{end}}</dd>
     <dt>{{T "Block size"}}</dt><dd>{{$t.TapeBlockKiB}} KiB</dd>
-    <dt>{{T "Mirror folder on the agent"}}</dt><dd class="mono">{{$t.TapeMirror}}</dd>
+    <dt>{{T "Mirror folder on the agent"}}</dt><dd>{{if $t.TapeMirrorDir}}<span class="mono">{{$t.TapeMirrorDir}}</span>{{else}}{{T "the agent's default folder"}}{{end}}</dd>
     <dt>{{T "Pools"}}</dt><dd>{{.Data.PoolText}}</dd>
     <dt>{{T "Tape sets kept per copy job"}}</dt><dd>{{$t.TapeKeep}}</dd>
   </dl>
@@ -18,6 +18,16 @@
       <label>{{T "Tape sets kept per copy job"}} <small>{{T "older sets are recycled: their restore points expire and their tapes are overwritten"}}</small><input name="keep_sets" type="number" min="1" max="1000" value="{{$t.TapeKeep}}" class="narrow"></label>
       <p class="muted small">{{T "Keeping fewer sets recycles the older ones at once: confirm with your password or two-factor code (with four-eyes approval a second user approves)."}}</p>
       {{template "reauth" $.Me}}
+      <div class="actions"><button>{{T "Save"}}</button></div>
+    </form></details>{{end}}
+  {{if $.Me.Can "storage"}}<details class="mt"><summary>{{T "Change the drive and changer devices"}}</summary>
+    <form method="post" action="/targets/{{$t.ID}}/tape/devices" class="stack">
+      <p class="muted small">{{T "Device names can change, e.g. /dev/nst0 after a reboot. The names under /dev/tape/by-id stay the same. The agent and the block size cannot change: make a new target for another agent or block size."}}</p>
+      <label>{{T "Tape drive"}} <small>{{T "non-rewinding device, e.g. /dev/nst0 or /dev/tape/by-id/...-nst"}}</small><input name="drive" value="{{$t.TapeDrive}}" required class="mono"></label>
+      <label>{{T "Changer"}} <small>{{T "e.g. /dev/sg3, /dev/sch0 or /dev/tape/by-id/...-changer; empty for a standalone drive"}}</small><input name="changer" value="{{$t.TapeChanger}}" class="mono"></label>
+      <label>{{T "Drive number in the changer"}} <small>{{T "0 for the first drive"}}</small><input name="drive_index" type="number" min="0" max="255" value="{{$t.TapeDriveIndex}}" class="narrow"></label>
+      {{if .Data.OpenSets}}<input type="hidden" name="mirror" value="{{$t.TapeMirrorDir}}"><p class="muted small">{{T "The tape folder holds the catalogs of the tape sets: it can change only while the target has no tape sets."}}</p>
+      {{else}}<label>{{T "Mirror folder on the agent (optional)"}} <small>{{T "keeps the metadata of the tape sets for fast restores; default /var/lib/backupzit-agent/tape"}}</small><input name="mirror" value="{{$t.TapeMirrorDir}}" placeholder="/var/lib/backupzit-agent/tape" class="mono"></label>{{end}}
       <div class="actions"><button>{{T "Save"}}</button></div>
     </form></details>{{end}}
   <p class="mt"><a href="/targets">{{T "Back to storage"}}</a> · <a href="/docs/storage">{{T "help"}}</a></p>

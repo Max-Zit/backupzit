@@ -5,6 +5,8 @@ package tape
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 	"time"
 	"unsafe"
@@ -58,9 +60,9 @@ type sgChanger struct {
 // (/dev/sgN or a /dev/tape/by-id link to one) and reads its element
 // address assignment.
 func OpenChanger(path string) (Changer, error) {
-	real, err := charDevice(path, changerRef, sgPath)
+	real, err := changerSG(path)
 	if err != nil {
-		return nil, fmt.Errorf("tape changer: %w (use the SCSI generic device, e.g. /dev/sg3)", err)
+		return nil, err
 	}
 	fd, err := unix.Open(real, unix.O_RDWR|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -188,3 +190,39 @@ func (c *sgChanger) Move(src, dst int) error {
 }
 
 func (c *sgChanger) Close() error { return unix.Close(c.fd) }
+
+// changerSG resolves a changer path to its SCSI generic device: /dev/sgN,
+// a /dev/tape/by-id or by-path link, or the changer driver's /dev/schN
+// (#124), whose SCSI generic device the kernel lists in sysfs. The agent
+// talks to every changer through the SCSI generic device.
+func changerSG(path string) (string, error) {
+	real, err := charDevice(path, changerRef, changerDev)
+	if err != nil {
+		return "", fmt.Errorf("tape changer: %w (use the SCSI generic device, e.g. /dev/sg3, or /dev/sch0)", err)
+	}
+	if !schPath.MatchString(real) {
+		return real, nil
+	}
+	ents, err := os.ReadDir(filepath.Join("/sys/class/scsi_changer", filepath.Base(real), "device", "scsi_generic"))
+	if err != nil || len(ents) != 1 || !sgPath.MatchString("/dev/"+ents[0].Name()) {
+		return "", fmt.Errorf("tape changer: no SCSI generic device for %s (load the sg module, or use the /dev/sgN of the changer)", real)
+	}
+	sg, err := charDevice("/dev/"+ents[0].Name(), nil, sgPath)
+	if err != nil {
+		return "", fmt.Errorf("tape changer: %w", err)
+	}
+	return sg, nil
+}
+
+// DeviceKey names the device behind a drive or changer path, so two
+// names of one device (a /dev/tape/by-id link, /dev/sch0 and its /dev/sgN)
+// are the same drive for the agent's lock.
+func DeviceKey(path string) string {
+	if sg, err := changerSG(path); err == nil {
+		return sg
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return path
+}
