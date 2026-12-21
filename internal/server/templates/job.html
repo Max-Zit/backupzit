@@ -103,6 +103,18 @@
   </table></div>
 </div>
 {{end}}
+{{if and ($.Me.Can "settings") .TemplateOK}}<div class="panel">
+  <details>
+    <summary>{{T "Save as template"}}</summary>
+    <p class="muted">{{T "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only."}} <a href="/docs/jobs#templates">{{T "help"}}</a></p>
+    <form method="post" action="/jobs/{{.ID}}/template" class="stack">
+      <label>{{T "Name"}} <input name="name" required maxlength="100" value="{{.Name}}"></label>
+      <label>{{T "Description"}} <small>{{T "optional; API clients see it"}}</small><input name="description" maxlength="500"></label>
+      {{template "reauth_admin" $.Me}}
+      <div><button class="secondary">{{T "Save as template"}}</button></div>
+    </form>
+  </details>
+</div>{{end}}
 {{end}}
 <div class="panel">
   <h2>{{T "History"}}</h2>

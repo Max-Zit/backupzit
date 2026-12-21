@@ -136,6 +136,10 @@ func adapterFor(key string) string {
 // writeDisk creates a thin disk of the image's size at p and writes the
 // image's data into it.
 func (c *Client) writeDisk(ctx context.Context, r *repo.Repository, img *repo.DiskImage, p dsPath, key string, progress func(uint64)) error {
+	if c.useAPI && c.VCenter {
+		// vCenter makes a converted sparse upload thick (#192).
+		return c.importDisk(ctx, r, img, p, adapterFor(key), progress)
+	}
 	if c.useAPI {
 		return c.uploadDisk(ctx, func(tmp dsPath) error {
 			return c.uploadSparse(ctx, r, img, tmp, adapterFor(key), progress)

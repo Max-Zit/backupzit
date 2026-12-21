@@ -604,12 +604,17 @@ func (e *repoError) Error() string { return e.err.Error() }
 
 // store downloads one item into the repository.
 func (b *backup) store(ctx context.Context, it item, buf []byte) ([]repo.ID, uint64, error) {
-	rc, err := it.open(ctx)
+	// The download has its own context: a stalled one is cancelled alone
+	// (#190), the run goes on with the next item.
+	dctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	rc, err := it.open(dctx)
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rc.Close()
-	chk := chunker.New(rc, b.r.ChunkerPolynomial())
+	g := guardDownload(dctx, cancel, rc)
+	defer g.Close()
+	chk := chunker.New(g, b.r.ChunkerPolynomial())
 	var ids []repo.ID
 	var size uint64
 	for {

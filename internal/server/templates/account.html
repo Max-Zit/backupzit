@@ -42,7 +42,7 @@
   {{end}}
   {{if .Data.Tokens}}
   <div class="table-wrap"><table>
-    <thead><tr><th>{{T "Name"}}</th><th>{{T "Role"}}</th><th>{{T "Created"}}</th><th>{{T "Last used"}}</th><th>{{T "Expires"}}</th><th></th></tr></thead>
+    <thead><tr><th>{{T "Name"}}</th><th>{{T "Role"}}</th><th>{{T "Created"}}</th><th>{{T "Last used"}}</th><th>{{T "Expires"}}</th><th>{{T "Jobs"}}</th><th></th></tr></thead>
     <tbody>
     {{range .Data.Tokens}}
     <tr>
@@ -51,6 +51,7 @@
       <td class="nowrap">{{when .CreatedAt}}</td>
       <td class="nowrap">{{if .LastUsed}}{{when .LastUsed}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}</td>
       <td class="nowrap">{{if .ExpiresAt}}{{if .Expired}}<span class="badge failed"><i></i>{{T "expired"}}</span>{{else}}{{when .ExpiresAt}}{{end}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}</td>
+      <td>{{if .CreateJobs}}<span class="badge info-badge" title="{{T "may create jobs from job templates"}}">{{T "creates jobs"}}</span> <form method="post" action="/account/tokens/{{.ID}}/create-jobs-off" class="inline" data-confirm="{{T "Stop token %v from creating jobs? Only a new token can do it again." .Name}}"><button class="link">{{T "Stop"}}</button></form>{{else}}<span class="muted">—</span>{{end}}</td>
       <td><form method="post" action="/account/tokens/{{.ID}}/delete" class="inline" data-confirm="{{T "Revoke token %v? Tools using it stop working." .Name}}"><button class="link">{{T "Revoke"}}</button></form></td>
     </tr>
     {{end}}
@@ -68,6 +69,7 @@
       </div>
       {{if or (eq $.Me.Source "ldap") (eq $.Me.Source "sso")}}<label>{{T "Expires after"}} <small>{{T "days; at most 365 for directory and single sign-on accounts"}}</small><input type="number" name="days" min="1" max="365" value="365" required></label>
       {{else}}<label>{{T "Expires after"}} <small>{{T "days; 0 = never"}}</small><input type="number" name="days" min="0" max="3650" value="365"></label>{{end}}
+      {{if $.Me.Can "users"}}<label class="check"><input type="checkbox" name="create_jobs"> {{T "May create jobs from job templates"}} <small class="muted inline">{{T "for FullZit: operator or administrator role; jobs only from"}} <a href="/job-templates">{{T "Job templates"}}</a></small></label>{{end}}
       {{template "reauth_admin" $.Me}}
       <div><button>{{T "Create token"}}</button></div>
     </form>

@@ -7,7 +7,7 @@
   <li>直接连接的 <b>ESXi 6.7、7 或 8</b>，或带有其 ESXi 主机的 <b>vCenter Server 7 或 8</b>（参见<a href="#vcenter">vCenter Server</a>）。</li>
   <li><b>在主机上拥有管理员权限的用户</b>，通常为 <code>root</code>。</li>
   <li><b>使用免费许可证的主机需启用 SSH：</b> Host → Actions → Services → Enable Secure Shell。免费 ESXi 许可证使 API 只读，因此快照和还原通过 SSH 进行。有许可证的主机通过 vSphere API 更改，无需 SSH。</li>
-  <li><b>代理（proxy）代理程序：</b> 任何能通过 443 端口（使用 SSH 时还需 22 端口）访问主机的 Windows 或 Linux 代理。备份数据会经过它，因此请将其放在靠近主机和存储的快速网络中。</li>
+  <li><b>代理（proxy）代理程序：</b> 任何能通过 443 端口（使用 SSH 时还需 22 端口）访问主机的 Windows 或 Linux 代理。使用 vCenter 时，为了还原，还需能通过 443 端口访问其 ESXi 主机。备份数据会经过它，因此请将其放在靠近主机和存储的快速网络中。</li>
   <li>备份运行中的虚拟机时，<b>虚拟机数据存储上需有可用空间</b>。BackupZit 会在那里短暂复制磁盘（见下文）。副本为精简（thin）格式，因此所需空间与磁盘实际使用量相同。使用<a href="#hot-add">热添加</a>时不会创建副本。</li>
 </ul>
 
@@ -116,7 +116,7 @@
   <li><b>ESXi 主机和数据存储：</b> 另一台主机，或同一主机的另一个数据存储。</li>
   <li><b>还原后启动虚拟机。</b></li>
 </ul>
-<p>磁盘以精简方式还原，只写入有数据的块。数据存储需要有足够的可用空间来存放还原的磁盘（通过 API 上传期间临时需要约为其数据量两倍的空间）；由于数据存储写满会使其上的所有虚拟机暂停，BackupZit 会在还原开始前进行检查，并拒绝会写满数据存储的还原。连接到 CD/DVD 驱动器的 ISO 映像不属于备份，因此这些驱动器保持为空。 不在备份中的磁盘（<a href="#exclude-disks">被作业排除</a> 或 <a href="#independent">独立磁盘</a>）不属于作为新虚拟机还原的虚拟机；原位还原会让它们保持连接且不变，运行的消息会列出它们。</p>
+<p>磁盘以精简方式还原，只写入有数据的块。通过 vCenter 时，每个磁盘以导入方式写入（与 OVF 导入相同）：代理程序通过 HTTPS（443 端口）将其直接上传到拥有该数据存储的 ESXi 主机，并且只接受 vCenter 为该主机指定的证书。上传期间由一个名为 <code>bzrestore-…</code> 的临时虚拟机承载该磁盘，之后将其删除。数据存储需要有足够的可用空间来存放还原的磁盘（通过 ESXi 主机的 API 上传期间临时需要约为其数据量两倍的空间）；由于数据存储写满会使其上的所有虚拟机暂停，BackupZit 会在还原开始前进行检查，并拒绝会写满数据存储的还原。连接到 CD/DVD 驱动器的 ISO 映像不属于备份，因此这些驱动器保持为空。 不在备份中的磁盘（<a href="#exclude-disks">被作业排除</a> 或 <a href="#independent">独立磁盘</a>）不属于作为新虚拟机还原的虚拟机；原位还原会让它们保持连接且不变，运行的消息会列出它们。</p>
 
 <p id="cross-hypervisor"><b>从其他或到其他虚拟化平台：</b>在 Proxmox VE 或 Hyper-V 上备份的虚拟机可以作为新虚拟机还原到 ESXi 主机或 vCenter（选择<b>自动</b>时 Linux 使用 PVSCSI 和 VMXNET3，Windows 及其他系统使用 LSI Logic SAS 和 E1000E；也可分别选择），VMware 虚拟机也可还原到 Proxmox VE 或 Hyper-V（还原表单下方的<b>还原到其他虚拟化平台</b>；代理 Agent 需要 0.74 或更高版本）。参见<a href="/docs/restore#cross-hypervisor">将虚拟机还原到其他虚拟化平台</a>。</p>
 

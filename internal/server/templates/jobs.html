@@ -1,5 +1,6 @@
 {{define "content"}}
 <h1>{{T "Backup jobs"}}</h1>
+{{if .Me.Can "settings"}}<div class="actions"><a class="btn secondary-link" href="/job-templates">{{T "Job templates"}}</a></div>{{end}}
 {{if .Data.Groups}}<div class="panel">
   <h2>{{T "Jobs for several agents"}}</h2>
   <div class="table-wrap"><table>

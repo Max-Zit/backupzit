@@ -61,13 +61,14 @@
 <div class="panel">
   <h2>{{template "icon" "lock"}} {{T "API tokens of all users"}}</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th>{{T "Owner"}}</th><th>{{T "Name"}}</th><th>{{T "Role"}}</th><th>{{T "Last used"}}</th><th>{{T "Expires"}}</th><th></th></tr></thead>
+    <thead><tr><th>{{T "Owner"}}</th><th>{{T "Name"}}</th><th>{{T "Role"}}</th><th>{{T "Last used"}}</th><th>{{T "Expires"}}</th><th>{{T "Jobs"}}</th><th></th></tr></thead>
     <tbody>
     {{range .Data.Tokens}}
     <tr>
       <td>{{.Username}}</td><td class="strong">{{.Name}}</td><td><span class="badge role-{{.Role}}">{{T .RoleName}}</span></td>
       <td class="nowrap">{{if .LastUsed}}{{when .LastUsed}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}</td>
       <td class="nowrap">{{if .ExpiresAt}}{{if .Expired}}<span class="badge failed"><i></i>{{T "expired"}}</span>{{else}}{{when .ExpiresAt}}{{end}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}</td>
+      <td>{{if .CreateJobs}}<span class="badge info-badge" title="{{T "may create jobs from job templates"}}">{{T "creates jobs"}}</span> <form method="post" action="/account/tokens/{{.ID}}/create-jobs-off" class="inline" data-confirm="{{T "Stop token %v from creating jobs? Only a new token can do it again." .Name}}"><input type="hidden" name="back" value="/users"><button class="link">{{T "Stop"}}</button></form>{{else}}<span class="muted">—</span>{{end}}</td>
       <td><form method="post" action="/account/tokens/{{.ID}}/delete" class="inline" data-confirm="{{T "Revoke token %v of %v?" .Name .Username}}"><input type="hidden" name="back" value="/users"><button class="link">{{T "Revoke"}}</button></form></td>
     </tr>
     {{end}}

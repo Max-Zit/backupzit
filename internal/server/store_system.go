@@ -77,7 +77,7 @@ func (s *Store) QueueSystemRestore(ctx context.Context, backupRunID, agentID int
 		return 0, errors.New("run has no system backup to restore")
 	}
 	if b.Expired {
-		return 0, errors.New("this backup was removed by the retention policy")
+		return 0, errExpiredBackup
 	}
 	a, err := s.GetAgent(ctx, agentID)
 	if err != nil {

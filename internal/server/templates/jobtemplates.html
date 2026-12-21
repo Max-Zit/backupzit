@@ -1,0 +1,25 @@
+{{define "content"}}
+<p class="muted"><a href="/jobs">← {{T "Backup jobs"}}</a></p>
+<h1>{{T "Job templates"}}</h1>
+<div class="panel">
+  <p class="muted">{{T "A template is the settings of a job without its agent. An API token that may create jobs (for example the one of FullZit) makes jobs only from these templates, one per agent: it chooses the template, the agent and the job's name, nothing else. Save a job as a template on its page."}} <a href="/docs/jobs#templates">{{T "help"}}</a></p>
+  {{if .Data.Templates}}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{T "Template"}}</th><th>{{T "Backs up"}}</th><th>{{T "Storage"}}</th><th>{{T "Schedule"}}</th><th>{{T "Retention"}}</th><th>{{T "Jobs"}}</th><th></th></tr></thead>
+    <tbody>
+    {{range .Data.Templates}}
+    <tr>
+      <td><span class="strong">{{.Name}}</span> <span class="muted small">#{{.ID}}</span>{{with .Description}}<br><span class="muted small">{{.}}</span>{{end}}<br><span class="muted small">{{T "saved by %s" .CreatedBy}}, {{when .CreatedAt}}</span></td>
+      <td><span class="badge kind-badge kind-{{.Kind}}">{{jobkind .Kind}}</span><br>{{if eq .Kind "image"}}<span class="muted small">{{T "all internal disks"}}</span>{{else if eq .Kind "system"}}<span class="muted small">{{T "Whole Linux system"}}</span>{{else}}<span class="mono small">{{join .Paths ", "}}</span>{{end}}{{if .Excludes}}<br><span class="muted small">{{T "Exclude"}}: <span class="mono">{{join .Excludes ", "}}</span></span>{{end}}</td>
+      <td>{{.TargetName}}</td>
+      <td>{{schedule .Schedule}}</td>
+      <td>{{retention .Retention}}</td>
+      <td>{{.Jobs}}</td>
+      <td><form method="post" action="/job-templates/{{.ID}}/delete" class="inline" data-confirm="{{T "Delete template %v? The jobs made from it stay." .Name}}"><button class="link">{{T "Delete"}}</button></form></td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">{{T "No templates yet. Open a files, Linux system or all-disks image job and save it as a template."}}</p>{{end}}
+</div>
+{{end}}

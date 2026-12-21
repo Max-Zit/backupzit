@@ -28,6 +28,11 @@ func TestS3UploadCount(t *testing.T) {
 		if got := backend.ReadConcurrency(be); got != max(c.want, 3) {
 			t.Errorf("uploads %d: %d reads at once, want %d", c.set, got, max(c.want, 3))
 		}
+		// Agents wrap the storage with Throttle (S3 as a retainer): the
+		// count stays the object store's.
+		if got := backend.ReadConcurrency(backend.Throttle(be)); got != max(c.want, 3) {
+			t.Errorf("uploads %d, throttled: %d reads at once, want %d", c.set, got, max(c.want, 3))
+		}
 		_ = be.Close()
 	}
 }

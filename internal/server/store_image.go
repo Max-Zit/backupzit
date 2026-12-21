@@ -226,7 +226,7 @@ func (s *Store) QueueImageRestore(ctx context.Context, backupRunID, agentID int6
 		return 0, errors.New("run has no disk image to restore")
 	}
 	if b.Expired { // L-7: like the other restores
-		return 0, errors.New("this backup was removed by the retention policy")
+		return 0, errExpiredBackup
 	}
 	if n := len(imageDetails(b)); o.Image < 0 || (n > 0 && o.Image >= n) {
 		return 0, errors.New("choose a disk of the backup to restore")

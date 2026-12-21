@@ -108,10 +108,11 @@ func TestCopyProgressSpeedAndStall(t *testing.T) {
 	if got := show(); !strings.Contains(got, "no data moved for 31 min") {
 		t.Errorf("no stall warning: %s", got)
 	}
-	if st := s.live.stalledCopies(now); len(st) != 1 || !st[1].Equal(t0.Add(time.Minute)) {
+	if st := s.live.stallCandidates(now); len(st) != 1 || !st[1].movedAt.Equal(t0.Add(time.Minute)) || st[1].stage != "copy" {
 		t.Errorf("stalled copies %v", st)
 	}
-	if st := s.live.stalledCopies(now); len(st) != 0 {
+	s.live.noteStall(1)
+	if st := s.live.stallCandidates(now); len(st) != 0 {
 		t.Errorf("a stalled run handed twice: %v", st)
 	}
 	now = now.Add(time.Minute)
@@ -164,5 +165,19 @@ func TestFileBackupProgressShowsTheSpeed(t *testing.T) {
 	s.live.set(7, []api.RunProgress{{RunID: 1, Done: 7 << 30, Files: 3, Scanned: 50 << 30, Stage: "locks", StageDone: 1, StageTotal: 9}}, t0.Add(2*time.Minute))
 	if got := show(api.KindBackup); strings.Contains(got, "B/s") {
 		t.Errorf("a speed in the step after the data: %s", got)
+	}
+}
+
+// Backups are watched for stalls only while the data is read: a step
+// after the data (object locks, a long prune) moves no bytes.
+func TestBackupStallOnlyWhileReading(t *testing.T) {
+	if _, ok := stallAfter(api.KindBackup, ""); !ok {
+		t.Error("a backup reading data is not watched")
+	}
+	if _, ok := stallAfter(api.KindVMBackup, "locks"); ok {
+		t.Error("a backup extending object locks is watched")
+	}
+	if d, ok := stallAfter(api.KindCopy, "copy"); !ok || d != copyStallAfter {
+		t.Error("a copy is not watched")
 	}
 }

@@ -410,6 +410,9 @@ const userCtxKey ctxKey = 2
 // further activity (a time.Duration), for the page's sign-out timer.
 const sessionLeftKey ctxKey = 3
 
+// apiCallerKey holds the apiCaller of a REST API request.
+const apiCallerKey ctxKey = 4
+
 func currentUser(r *http.Request) *User {
 	u, _ := r.Context().Value(userCtxKey).(*User)
 	return u

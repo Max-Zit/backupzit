@@ -11,14 +11,17 @@
 <p>所有响应均为 JSON。基础 URL：<code>https://&lt;控制台&gt;:8443</code>。启用<i>端口 8443 仅供代理使用</i>（参见 <a href="/docs/security#web-access">Web 控制台访问</a>）时，API（包括 <code>/api/v1/metrics</code> 和 <code>openapi.json</code>）只在 Web 端口（通常为 443）上应答；设置了<i>允许的地址</i>时只应答这些地址，因此也请把监控主机加进去。</p>
 <table>
   <tr><th>方法和路径</th><th>角色</th><th>返回</th></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>无需；有令牌时更多</td><td>产品、版本、API 版本和 <code>features</code>（此控制台的可选 API 功能）。有令牌时还返回 <code>instance_id</code>（每个控制台创建一次，控制台备份和还原后保持不变）以及令牌自身的 <code>name</code>、<code>role</code>、<code>scopes</code> 和 <code>expires_at</code>；绝不返回机密</td></tr>
   <tr><td><code>GET /api/v1/status</code></td><td>查看者</td><td>总体状态：在线代理、24 小时内的失败和警告、正在进行的运行、未检查的可疑备份，<code>"ok": true|false</code></td></tr>
   <tr><td><code>GET /api/v1/agents</code></td><td>查看者</td><td>代理及其操作系统、版本、在线状态和最后联系时间</td></tr>
-  <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>查看者</td><td>作业及其计划、下次运行和上次结果</td></tr>
+  <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>查看者</td><td>作业及其计划、下次运行和上次结果，以及 <code>last_test</code>：最新完成的还原测试（<code>run_id</code>、<code>status</code>、<code>finished_at</code>、<code>detail</code>），作业从未测试过时为 <code>null</code></td></tr>
+  <tr><td><code>GET /api/v1/job-templates</code></td><td>查看者</td><td><a href="/docs/jobs#templates">作业模板</a>：仅 <code>id</code>、<code>name</code>、<code>description</code> 和 <code>kind</code>，不含存储、路径或命令</td></tr>
+  <tr><td><code>POST /api/v1/jobs</code></td><td>备份操作员，且令牌允许创建作业</td><td>从模板为一个代理创建作业（见下文 <i>从模板创建作业</i>）：<code>{"job_id": 130}</code>，启用四眼审批时为 <code>{"approval_id": 12}</code>（202）</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>还原操作员</td><td>立即启动作业：<code>{"run_id": 123}</code>（202），如已有运行在进行则返回 409</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>还原操作员</td><td>对作业的最新备份启动还原测试</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>还原操作员</td><td>对存放作业备份的存储启动数据检查：读取并校验所有已存储的数据。<code>{"run_id": 123}</code> (202)；如果作业还没有备份，或该存储的检查已在队列中或正在运行，则返回 409</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>查看者</td><td>最近的运行，最新的在前：作业或代理最多 <code>limit</code> 次运行（默认 100，最多 1000）；指定 <code>status</code> 时只返回该状态的运行，因此 <code>status=failed&amp;limit=20</code> 返回最新的 20 次失败运行。未知的状态或小于 1 的 limit 会以 400 拒绝</td></tr>
-  <tr><td><code>GET /api/v1/runs/{id}</code></td><td>查看者</td><td>单次运行及其消息、错误和统计信息</td></tr>
+  <tr><td><code>GET /api/v1/runs/{id}</code></td><td>查看者</td><td>单次运行及其消息、错误和统计信息；<code>category</code> 将其 <code>kind</code> 归类为 <code>backup</code>、<code>restore_test</code>、<code>check</code>、<code>restore</code> 或 <code>other</code></td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>查看者</td><td>某个时段的<a href="/docs/monitoring">报告</a>：合计、成功率和每个作业的详情</td></tr>
   <tr><td><code>GET /api/v1/targets</code></td><td>查看者</td><td>存储目标（不含凭据）；<code>agents_only</code> 表示仅代理可访问的存储，<code>uploads</code> 为同时上传数</td></tr>
   <tr><td><code>GET /api/v1/agents/{id}</code></td><td>查看者</td><td>单个代理</td></tr>
@@ -33,6 +36,17 @@
 </table>
 <p>时段：<code>today</code>、<code>yesterday</code>、<code>last7</code>、<code>last30</code>、<code>last90</code>、<code>thisweek</code>、<code>lastweek</code>、<code>thismonth</code>、<code>lastmonth</code>，或 <code>custom</code> 加 <code>from=2026-09-01&amp;to=2026-09-30</code>。不指定时段时，报告涵盖昨天。</p>
 <p>错误返回 <code>{"error": "..."}</code>，状态码为 400（请求有误）、401（令牌缺失、无效或已过期）、403（角色权限不足）、404（未找到）、409（当前无法执行：作业已在运行、代理版本过旧无法处理该请求，或已启用四眼审批）、429（该地址的失败令牌尝试过多；请等待封锁结束）或 500（内部错误；请查看控制台的日志）。</p>
+
+<h2 id="templates">从模板创建作业</h2>
+<p>FullZit 等中央控制台可以通过 API 创建备份作业，但只能从管理员在控制台中保存的 <a href="/docs/jobs#templates">作业模板</a> 创建。调用方只选择模板、代理和作业名称，其他一概不能选：存储、来源、计划、保留、加密和选项都来自模板。因此，被盗的令牌无法让作业少备份、缩短备份的保留时间或把备份发往别处。模板从不包含备份前后的命令，因此被盗的令牌无法在它选择的代理上以 root 或 SYSTEM 身份运行命令。</p>
+<ul>
+<li><b>令牌。</b>只有 <i>可以从作业模板创建作业</i> 的令牌才能这样做。默认关闭。管理员在 <a href="/account#tokens">我的帐户 → API 令牌</a> 中创建令牌时开启它（需用密码或双因素验证码确认），仅适用于备份操作员或管理员角色的令牌。令牌列表会显示这一点，在那里点击 <i>停止</i> 即可收回该权限；只有新令牌才能再次获得。该权限仅在令牌的所有者是管理员期间有效（LDAP 用户：当前在目录中是管理员）：所有者已不再是管理员的令牌会收到 403，也没有 <code>jobs.create</code>。<code>/api/v1/zit/info</code> 只对这样的令牌列出功能 <code>jobs.create</code>。没有该权限时返回 403。</li>
+<li><b>请求。</b><code>POST /api/v1/jobs</code>，正文为 <code>{"template_id": 3, "agent_id": 17, "name": "PC-17 文档"}</code>；任何其他字段都会被拒绝（400）。名称最多 100 个字符，不能包含控制字符或不可见的格式字符。作业的检查与在控制台中创建的作业相同：代理必须存在，模板的类型必须适合该代理，例如 Linux 系统作业只能用于 Linux 代理。可选的请求头 <code>Idempotency-Key</code> 让重试变得安全：同一令牌在 24 小时内使用相同的键会返回第一次的结果，不会再创建任何东西；正文不同则被拒绝（409）。</li>
+<li><b>限制。</b>每个代理从每个模板最多获得一个作业（409；响应中包含现有作业的 <code>job_id</code>）。每个令牌在 24 小时内最多创建 20 个作业（429）。</li>
+<li><b>四眼审批。</b>开启时返回 <code>{"approval_id": 12}</code>，只有另一位用户在 <a href="/approvals">审批</a> 中批准请求后才会创建作业。令牌的所有者不能批准它。期间被吊销或停止的令牌不会创建任何东西，API 现在会拒绝的令牌也不会：其所有者已不再是管理员、被目录（LDAP）拒绝，或必须先设置双因素身份验证；此时审批显示为失败。批准后，使用相同键的重复请求也会返回 <code>job_id</code>。</li>
+<li><b>审计日志。</b>每次调用（包括被拒绝的）都会连同令牌、模板、代理和结果记录在审计日志中。</li>
+</ul>
+<p>通过 API 无法删除作业或备份、缩短保留、更改作业的存储目标或加密密钥，也无法选择作业的文件夹。</p>
 
 <h2>示例</h2>
 <h3>curl</h3>

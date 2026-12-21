@@ -711,7 +711,10 @@ type Job struct {
 	// Group jobs: the group this job is the member of for its agent.
 	GroupID   *int64
 	GroupName *string
-	CreatedAt time.Time
+	// TemplateID: the template the job was made from through the API
+	// (written when the job is created, not read back).
+	TemplateID *int64
+	CreatedAt  time.Time
 	// Last run summary
 	LastStatus   *string
 	LastFinished *time.Time
@@ -923,9 +926,9 @@ func (s *Store) CreateJob(ctx context.Context, j Job) (int64, error) {
 		return 0, err
 	}
 	var id int64
-	err := s.db.QueryRow(ctx, `INSERT INTO jobs(agent_id, target_id, name, paths, excludes, schedule, enabled, last_scheduled_at, kind, image_disk, image_partitions, retention, source_job_id, vmware_host_id, options, group_id)
-		VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
-		j.AgentID, j.TargetID, j.Name, j.Paths, j.Excludes, j.Schedule, j.Enabled, j.Kind, j.ImageDisk, j.ImagePartitions, j.Retention, j.SourceJobID, j.VMwareHostID, j.Options, j.GroupID).Scan(&id)
+	err := s.db.QueryRow(ctx, `INSERT INTO jobs(agent_id, target_id, name, paths, excludes, schedule, enabled, last_scheduled_at, kind, image_disk, image_partitions, retention, source_job_id, vmware_host_id, options, group_id, template_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+		j.AgentID, j.TargetID, j.Name, j.Paths, j.Excludes, j.Schedule, j.Enabled, j.Kind, j.ImageDisk, j.ImagePartitions, j.Retention, j.SourceJobID, j.VMwareHostID, j.Options, j.GroupID, j.TemplateID).Scan(&id)
 	return id, err
 }
 
@@ -1108,7 +1111,7 @@ func (s *Store) QueueRestore(ctx context.Context, backupRunID, agentID int64, ta
 	// Like the API: the snapshot is gone (retention, a repair). The pages
 	// hide the form, so only a crafted request gets here (L-7).
 	if b.Expired {
-		return 0, errors.New("this backup was removed by the retention policy")
+		return 0, errExpiredBackup
 	}
 	if b.Kind == api.KindCopy && !s.copyOfFiles(ctx, b) && !s.copyOfSystem(ctx, b) && !containerFiles(b) {
 		return 0, errors.New("copies of disk images are restored with the command line agent (see Documentation)")
@@ -1685,3 +1688,10 @@ func (s *Store) afterFinish(ctx context.Context, what string, f func(context.Con
 	}
 	return fmt.Errorf("%s: %w", what, err)
 }
+
+// expiredBackupReason says why a restore point can no longer be restored:
+// its run is marked expired, which retention, deleting the restore point
+// and deleting its storage target (#189) all do.
+const expiredBackupReason = "no longer exists: it was removed by the retention policy, deleted, or its storage target was removed"
+
+var errExpiredBackup = errors.New("this restore point " + expiredBackupReason)

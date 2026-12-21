@@ -11,14 +11,17 @@
 <p>すべての応答は JSON です。ベース URL: <code>https://&lt;コンソール&gt;:8443</code>。<i>ポート 8443 はエージェント専用</i>（<a href="/docs/security#web-access">Web コンソールへのアクセス</a>を参照）がオンの場合、API（<code>/api/v1/metrics</code> と <code>openapi.json</code> を含む）は Web ポート（通常 443）でのみ応答します。<i>許可するアドレス</i>を設定している場合はそのアドレスにのみ応答するため、監視ホストもそこに追加してください。</p>
 <table>
   <tr><th>メソッドとパス</th><th>ロール</th><th>返す内容</th></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>不要。トークンがあればより多く</td><td>製品、バージョン、API バージョン、<code>features</code> (このコンソールのオプションの API 機能)。トークンがあれば <code>instance_id</code> (コンソールごとに一度作成され、コンソールのバックアップと復元でも保持されます) と、トークン自身の <code>name</code>、<code>role</code>、<code>scopes</code>、<code>expires_at</code> も含みます。シークレットは決して含みません</td></tr>
   <tr><td><code>GET /api/v1/status</code></td><td>閲覧者</td><td>全体の状態: オンラインのエージェント、24 時間以内の失敗と警告、実行中の処理、未確認の不審なバックアップ、<code>"ok": true|false</code></td></tr>
   <tr><td><code>GET /api/v1/agents</code></td><td>閲覧者</td><td>OS、バージョン、オンライン状態、最終接続時刻を含むエージェント</td></tr>
-  <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>閲覧者</td><td>スケジュール、次回実行、最終結果を含むジョブ</td></tr>
+  <tr><td><code>GET /api/v1/jobs</code>, <code>GET /api/v1/jobs/{id}</code></td><td>閲覧者</td><td>スケジュール、次回実行、最終結果を含むジョブ。さらに <code>last_test</code>: 完了した最新の復元テスト (<code>run_id</code>、<code>status</code>、<code>finished_at</code>、<code>detail</code>)、ジョブが一度もテストされていない場合は <code>null</code></td></tr>
+  <tr><td><code>GET /api/v1/job-templates</code></td><td>閲覧者</td><td><a href="/docs/jobs#templates">ジョブ テンプレート</a>：<code>id</code>、<code>name</code>、<code>description</code>、<code>kind</code> のみ。ストレージ、パス、コマンドは含みません</td></tr>
+  <tr><td><code>POST /api/v1/jobs</code></td><td>バックアップ オペレーター（ジョブの作成を許可されたトークン）</td><td>1 つのエージェント用にテンプレートからジョブを作成します（下の <i>テンプレートからのジョブ作成</i> を参照）：<code>{"job_id": 130}</code>、4 つの目の承認がオンのときは <code>{"approval_id": 12}</code>（202）</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/run</code></td><td>復元オペレーター</td><td>ジョブを今すぐ開始: <code>{"run_id": 123}</code>（202）、すでに実行中なら 409</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/test</code></td><td>復元オペレーター</td><td>ジョブの最新バックアップの復元テストを開始</td></tr>
   <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>復元オペレーター</td><td>ジョブのバックアップがあるストレージのデータ確認を開始します。保存されたすべてのデータを読み取って検証します。<code>{"run_id": 123}</code> (202)。ジョブにまだバックアップがない場合や、そのストレージの確認がすでに待機中または実行中の場合は 409</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>閲覧者</td><td>最近の実行、新しい順: ジョブまたはエージェントの実行を最大 <code>limit</code> 件（既定 100、最大 1000）。<code>status</code> を指定するとその状態の実行だけを返すため、<code>status=failed&amp;limit=20</code> は失敗した実行の新しい 20 件を返します。不明な状態や 1 未満の limit は 400 で拒否されます</td></tr>
-  <tr><td><code>GET /api/v1/runs/{id}</code></td><td>閲覧者</td><td>メッセージ、エラー、統計を含む 1 件の実行</td></tr>
+  <tr><td><code>GET /api/v1/runs/{id}</code></td><td>閲覧者</td><td>メッセージ、エラー、統計を含む 1 件の実行。<code>category</code> はその <code>kind</code> を <code>backup</code>、<code>restore_test</code>、<code>check</code>、<code>restore</code>、<code>other</code> のいずれかにまとめます</td></tr>
   <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>閲覧者</td><td>期間の<a href="/docs/monitoring">レポート</a>: 合計、成功率、ジョブごとの詳細</td></tr>
   <tr><td><code>GET /api/v1/targets</code></td><td>閲覧者</td><td>ストレージ先（資格情報を除く）。<code>agents_only</code> はエージェントのみ到達可能なストレージを示します。<code>uploads</code> は同時アップロード数です</td></tr>
   <tr><td><code>GET /api/v1/agents/{id}</code></td><td>閲覧者</td><td>1 つのエージェント</td></tr>
@@ -33,6 +36,17 @@
 </table>
 <p>期間: <code>today</code>、<code>yesterday</code>、<code>last7</code>、<code>last30</code>、<code>last90</code>、<code>thisweek</code>、<code>lastweek</code>、<code>thismonth</code>、<code>lastmonth</code>、または <code>custom</code> と <code>from=2026-09-01&amp;to=2026-09-30</code>。期間を指定しない場合、レポートは前日が対象です。</p>
 <p>エラーは <code>{"error": "..."}</code> を返し、ステータスは 400（不正なリクエスト）、401（トークンがない、無効、または期限切れ）、403（ロールの権限不足）、404（見つからない）、409（現在は実行できない: ジョブがすでに実行中、エージェントがこの要求には古すぎる、または 4 つの目の承認がオン）、429（そのアドレスからのトークンの失敗が多すぎる。ブロックが終わるまで待つ）、500（内部エラー。コンソールのログを参照）です。</p>
+
+<h2 id="templates">テンプレートからのジョブ作成</h2>
+<p>FullZit のような中央コンソールは API でバックアップ ジョブを作成できますが、管理者がコンソールで保存した <a href="/docs/jobs#templates">ジョブ テンプレート</a> からだけです。呼び出し側が選べるのはテンプレート、エージェント、ジョブ名だけで、ストレージ、ソース、スケジュール、保持、暗号化、オプションはテンプレートのものになります。そのため、盗まれたトークンでも、ジョブのバックアップ対象を減らしたり、保持期間を短くしたり、バックアップを別の場所に送ったりすることはできません。テンプレートにはバックアップ前後のコマンドが決して含まれないため、盗まれたトークンが選んだエージェントで root または SYSTEM としてコマンドを実行することはできません。</p>
+<ul>
+<li><b>トークン。</b>これができるのは <i>ジョブ テンプレートからジョブを作成できる</i> トークンだけです。既定ではオフです。管理者が <a href="/account#tokens">マイ アカウント → API トークン</a> でトークンを作成するときにオンにします（パスワードまたは 2 要素コードで確認）。対象はバックアップ オペレーターまたは管理者のロールのトークンです。トークンの一覧にこれが表示され、そこで <i>停止</i> を押すと権限が外れます。再び権限を持てるのは新しいトークンだけです。この権限が有効なのは、トークンの所有者が管理者である間だけです（LDAP ユーザーの場合は現在ディレクトリで管理者であること）。所有者が管理者でなくなったトークンは 403 を受け取り、<code>jobs.create</code> もなくなります。<code>/api/v1/zit/info</code> は、このようなトークンに対してだけ機能 <code>jobs.create</code> を示します。権限がない場合の応答は 403 です。</li>
+<li><b>リクエスト。</b><code>POST /api/v1/jobs</code> に <code>{"template_id": 3, "agent_id": 17, "name": "PC-17 ドキュメント"}</code> を送ります。ほかのフィールドは拒否されます（400）。名前は最大 100 文字で、制御文字や目に見えない書式文字は使えません。ジョブはコンソールで作成したジョブと同じように確認されます。エージェントが存在し、テンプレートの種類がそのエージェントに合っている必要があります（例：Linux システムのジョブは Linux エージェントだけ）。任意のヘッダー <code>Idempotency-Key</code> で再試行が安全になります。同じトークンから 24 時間以内に同じキーを送ると最初の応答が返り、何も作成されません。本文が異なる場合は拒否されます（409）。</li>
+<li><b>制限。</b>エージェントが各テンプレートから受け取るジョブは最大 1 つです（409。応答には既存のジョブの <code>job_id</code> が含まれます）。トークンが 24 時間に作成できるジョブは最大 20 個です（429）。</li>
+<li><b>4 つの目の承認。</b>オンのときの応答は <code>{"approval_id": 12}</code> で、別のユーザーが <a href="/approvals">承認</a> でリクエストを承認したときにだけジョブが作成されます。トークンの所有者は承認できません。その間に失効または停止したトークンは何も作成せず、API が今なら拒否するトークンも同様です。つまり、所有者がもう管理者でない場合、ディレクトリ（LDAP）で拒否される場合、または先に 2 要素認証を設定する必要がある場合です。このとき承認は失敗として表示されます。承認後、同じキーでの再リクエストは <code>job_id</code> も返します。</li>
+<li><b>監査ログ。</b>拒否されたものも含め、すべての呼び出しがトークン、テンプレート、エージェント、結果とともに監査ログに記録されます。</li>
+</ul>
+<p>API では、ジョブやバックアップの削除、保持の短縮、ジョブのストレージ先や暗号化キーの変更、ジョブのフォルダーの選択はできません。</p>
 
 <h2>例</h2>
 <h3>curl</h3>

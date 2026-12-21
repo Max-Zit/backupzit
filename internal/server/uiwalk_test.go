@@ -80,6 +80,11 @@ func TestUIWalk(t *testing.T) {
 	if _, err := e.store.CreateJob(ctx, server.Job{Kind: server.JobCopy, SourceJobID: &first, TargetID: offsite, Name: "docs offsite", Enabled: true}); err != nil {
 		t.Fatalf("copy job: %v", err)
 	}
+	// A job template (0.79): the Templates page and its delete form.
+	if _, err := e.store.CreateJobTemplate(ctx, server.JobTemplate{Name: "docs standard", Description: "for new office PCs", Kind: server.JobFiles, TargetID: target,
+		Paths: []string{`{users}\Documents`}, Schedule: "0 22 * * 1-5"}); err != nil {
+		t.Fatalf("job template: %v", err)
+	}
 	if _, err := e.store.CreateJobGroup(ctx, server.JobGroup{Kind: server.JobVM, Name: "cluster VMs", Scope: server.GroupHVCluster, TargetID: target,
 		Paths: []string{"1000000012"}, Schedule: "0 23 * * *", Options: server.JobOptions{HVCluster: "HVC"}}); err != nil {
 		t.Fatalf("cluster job: %v", err)

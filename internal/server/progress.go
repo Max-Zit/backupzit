@@ -29,6 +29,8 @@ type progressEntry struct {
 	samples []progressSample
 	// stallNoted: the run was handed to noteCopyStalls once.
 	stallNoted bool
+	// kind is the run's kind, looked up once by noteCopyStalls ("" until then).
+	kind string
 }
 
 type progressSample struct {
@@ -60,6 +62,7 @@ func (p *liveProgress) set(agentID int64, list []api.RunProgress, now time.Time)
 				n.movedAt = e.movedAt
 			}
 			n.stallNoted = e.stallNoted
+			n.kind = e.kind
 			if x.Done >= e.Done && x.Total == e.Total {
 				n.samples = e.samples
 			}
@@ -188,6 +191,26 @@ type runProgress struct {
 // pause and recover).
 const copyStallAfter = 30 * time.Minute
 
+// backupStallAfter is the same for backups (#190: a Microsoft 365 backup
+// looked healthy for 62 hours while it made no progress). Longer than for
+// copies: one large file or database may take a while before the numbers
+// move.
+const backupStallAfter = 2 * time.Hour
+
+// stallAfter is how long a run of kind in stage may make no progress before
+// it is pointed out; false for runs that are not watched.
+func stallAfter(kind, stage string) (time.Duration, bool) {
+	switch kind {
+	case api.KindCopy:
+		return copyStallAfter, stage == "copy"
+	case api.KindBackup, api.KindImageBackup, api.KindVMBackup, api.KindSystemBackup, api.KindSQLBackup:
+		// Only while the data is read (no step reported): a step after the
+		// data (extending object locks, a long prune) moves no bytes.
+		return backupStallAfter, stage == ""
+	}
+	return 0, false
+}
+
 // Progress units and stages, as the REST API names them (0.72).
 const (
 	progressUnitBytes = "bytes" // done and total are bytes
@@ -266,8 +289,8 @@ func (s *Server) progressFigures(ctx context.Context, run Run) (progressFigures,
 	if run.Kind == api.KindBackup && run.JobID != nil && s.store.jobKind(ctx, *run.JobID) == JobM365 {
 		f.CountUnit = progressCountItems
 	}
-	if run.Kind == api.KindCopy && x.Stage == "copy" {
-		if d := now.Sub(x.movedAt); d >= copyStallAfter {
+	if after, ok := stallAfter(run.Kind, x.Stage); ok {
+		if d := now.Sub(x.movedAt); d >= after {
 			f.Stalled = d
 		}
 	}
