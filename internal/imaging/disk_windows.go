@@ -125,6 +125,12 @@ func ListDisks() ([]Disk, error) {
 		}
 		d, err := readDisk(h, n)
 		_ = windows.CloseHandle(h)
+		if errors.Is(err, errNoMedia) {
+			// A drive without a medium (a card reader, the storage of a USB
+			// printer) is no disk to back up and must not hide the others
+			// (#193).
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("disk %d: %w", n, err)
 		}
@@ -208,14 +214,30 @@ func windowsDir() string {
 	return dir
 }
 
+// errNoMedia: the drive has no medium, or reports a size of 0.
+var errNoMedia = errors.New("no medium in the drive")
+
+// noMedia tells whether the error of a disk call means that the drive has
+// no medium.
+func noMedia(err error) bool {
+	return errors.Is(err, windows.ERROR_NOT_READY) || errors.Is(err, windows.ERROR_NO_MEDIA_IN_DRIVE) ||
+		errors.Is(err, windows.ERROR_DEV_NOT_EXIST) || errors.Is(err, windows.ERROR_INVALID_FUNCTION)
+}
+
 func readDisk(h windows.Handle, n int) (Disk, error) {
 	d := Disk{Number: n}
 	geo, err := ioctl(h, ioctlDiskGetDriveGeometryEx, nil, 256)
 	if err != nil {
+		if noMedia(err) {
+			return d, fmt.Errorf("geometry: %w (%w)", errNoMedia, err)
+		}
 		return d, fmt.Errorf("geometry: %w", err)
 	}
 	d.SectorSize = binary.LittleEndian.Uint32(geo[20:24])
 	d.Size = binary.LittleEndian.Uint64(geo[24:32])
+	if d.Size == 0 {
+		return d, errNoMedia
+	}
 	d.Model, d.Bus, d.Serial = storageInfo(h)
 
 	lay, err := ioctl(h, ioctlDiskGetDriveLayoutEx, nil, 48+144*16)
