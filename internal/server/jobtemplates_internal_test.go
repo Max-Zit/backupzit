@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -36,11 +37,12 @@ func TestTemplateKinds(t *testing.T) {
 		ImageExclude: []imaging.DiskKey{{Serial: "S1"}}, ImageDiskKey: &imaging.JobDisk{}, ReplicaAgentID: 4, ReplicaStorage: "local",
 		CopyAgentID: 5, HVCluster: "HVC", NASURL: "smb://nas/x", NASPassword: "sealed", M365Tenant: "t", M365Secret: "s", SQLInstance: "i",
 		BootChecks: []string{"tcp:22"}, ExcludeDisks: []string{"*.vhdx"}}
-	want := JobOptions{LimitMBps: 10, PreCommand: "echo a", MaxHours: 3, VSSMode: "required", Window: true, WindowFrom: 20, WindowTo: 6}
+	o.PostCommand, o.CommandMinutes = "echo b", 20
+	want := JobOptions{LimitMBps: 10, MaxHours: 3, VSSMode: "required", Window: true, WindowFrom: 20, WindowTo: 6}
 	if got := templateOptions(o); !reflect.DeepEqual(got, want) {
 		t.Errorf("templateOptions:\n%+v\nwant\n%+v", got, want)
 	}
-	tpl, err := templateFromJob(Job{Kind: JobImage, ImageDisk: &all, Schedule: "0 1 * * *", Options: o}, " PCs ", "")
+	tpl, err := templateFromJob(Job{Kind: JobImage, ImageDisk: &all, Schedule: "0 1 * * *", Options: templateOptions(o)}, " PCs ", "")
 	if err != nil || tpl.Name != "PCs" || tpl.Options.ImageExclude != nil || tpl.Options.ReplicaAgentID != 0 {
 		t.Errorf("template of an all-disks job: %+v %v", tpl, err)
 	}
@@ -49,5 +51,17 @@ func TestTemplateKinds(t *testing.T) {
 	}
 	if _, err := templateFromJob(Job{Kind: JobFiles, Paths: []string{"/srv"}, Schedule: "0 1 * * *"}, "", ""); err == nil {
 		t.Error("template without a name")
+	}
+	// Commands before or after the backup never get into a template: a
+	// stolen token would run them on any agent it picks.
+	for _, c := range []JobOptions{{PreCommand: "echo a"}, {PostCommand: "echo b"}} {
+		j := Job{Kind: JobFiles, Paths: []string{"/srv"}, Schedule: "0 1 * * *", Options: c}
+		if _, err := templateFromJob(j, "x", ""); !errors.Is(err, errTemplateCommands) || j.TemplateOK() {
+			t.Errorf("job with commands %+v as a template: %v", c, err)
+		}
+		tpl := JobTemplate{Name: "x", Kind: JobFiles, Paths: []string{"/srv"}, Options: c}
+		if err := tpl.check(); !errors.Is(err, errTemplateCommands) {
+			t.Errorf("template with commands %+v: %v", c, err)
+		}
 	}
 }

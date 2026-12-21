@@ -2929,7 +2929,6 @@
   "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "adresa konzole u ovom zahtevu ne može da se koristi za instalaciju; otvorite konzolu preko imena hosta ili IP adrese, ili podesite njen javni URL",
   "the user was changed after the request; request the change again": "korisnik je izmenjen posle zahteva; zatražite izmenu ponovo",
   "A template is the settings of a job without its agent. An API token that may create jobs (for example the one of FullZit) makes jobs only from these templates, one per agent: it chooses the template, the agent and the job's name, nothing else. Save a job as a template on its page.": "Šablon sadrži podešavanja posla bez njegovog agenta. API token koji sme da pravi poslove (na primer onaj za FullZit) pravi poslove samo iz ovih šablona, jedan po agentu: bira šablon, agenta i ime posla, ništa drugo. Posao sačuvajte kao šablon na njegovoj stranici.",
-  "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, also the commands. An API token that may create jobs makes jobs from templates only.": "Šablon čuva podešavanja ovog posla bez njegovog agenta: skladište, foldere, raspored, čuvanje i opcije, i komande. API token koji sme da pravi poslove pravi ih samo iz šablona.",
   "Delete template %v? The jobs made from it stay.": "Obrisati šablon %v? Poslovi napravljeni iz njega ostaju.",
   "Description": "Opis",
   "Job templates": "Šabloni poslova",
@@ -2956,5 +2955,7 @@
   "Template saved.": "Šablon je sačuvan.",
   "Template deleted.": "Šablon je obrisan.",
   "The token can no longer create jobs.": "Token više ne može da pravi poslove.",
-  "Create backup job from template (API)": "Napravi posao bekapa iz šablona (API)"
+  "Create backup job from template (API)": "Napravi posao bekapa iz šablona (API)",
+  "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Šablon čuva podešavanja ovog posla bez njegovog agenta: skladište, foldere, raspored, čuvanje i opcije, nikad komande. API token koji sme da pravi poslove pravi ih samo iz šablona.",
+  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "posao sa komandama pre ili posle bekapa ne može biti šablon: poslovi napravljeni iz njega preko API-ja pokretali bi komande na bilo kom agentu; prvo uklonite komande"
 }

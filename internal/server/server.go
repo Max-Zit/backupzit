@@ -521,7 +521,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("GET /jobs", s.ui(PermView, s.handleJobs))
 	mux.HandleFunc("POST /jobs", s.ui(PermJobs, s.handleJobCreate))
 	// Job templates are administrators': jobs made from them through the
-	// API get their commands and storage.
+	// API get their storage and retention.
 	mux.HandleFunc("GET /job-templates", s.ui(PermSettings, s.handleJobTemplates))
 	mux.HandleFunc("POST /job-templates/{id}/delete", s.ui(PermSettings, s.handleJobTemplateDelete))
 	mux.HandleFunc("POST /jobs/{id}/template", s.ui(PermSettings, s.handleJobTemplateCreate))

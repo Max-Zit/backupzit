@@ -10,7 +10,7 @@
     {{range .Data.Templates}}
     <tr>
       <td><span class="strong">{{.Name}}</span> <span class="muted small">#{{.ID}}</span>{{with .Description}}<br><span class="muted small">{{.}}</span>{{end}}<br><span class="muted small">{{T "saved by %s" .CreatedBy}}, {{when .CreatedAt}}</span></td>
-      <td><span class="badge kind-badge kind-{{.Kind}}">{{jobkind .Kind}}</span><br>{{if eq .Kind "image"}}<span class="muted small">{{T "all internal disks"}}</span>{{else if eq .Kind "system"}}<span class="muted small">{{T "Whole Linux system"}}</span>{{else}}<span class="mono small">{{join .Paths ", "}}</span>{{end}}{{if .Excludes}}<br><span class="muted small">{{T "Exclude"}}: <span class="mono">{{join .Excludes ", "}}</span></span>{{end}}{{if .Options.HasCommands}}<br><span class="badge warning">{{T "runs commands before or after the backup"}}</span>{{end}}</td>
+      <td><span class="badge kind-badge kind-{{.Kind}}">{{jobkind .Kind}}</span><br>{{if eq .Kind "image"}}<span class="muted small">{{T "all internal disks"}}</span>{{else if eq .Kind "system"}}<span class="muted small">{{T "Whole Linux system"}}</span>{{else}}<span class="mono small">{{join .Paths ", "}}</span>{{end}}{{if .Excludes}}<br><span class="muted small">{{T "Exclude"}}: <span class="mono">{{join .Excludes ", "}}</span></span>{{end}}</td>
       <td>{{.TargetName}}</td>
       <td>{{schedule .Schedule}}</td>
       <td>{{retention .Retention}}</td>

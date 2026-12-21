@@ -2929,7 +2929,6 @@
   "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "adresu konzole v tomto požadavku nelze pro instalaci použít; otevřete konzoli podle názvu hostitele nebo IP adresy, nebo nastavte její veřejnou URL",
   "the user was changed after the request; request the change again": "uživatel byl po žádosti změněn; požádejte o změnu znovu",
   "A template is the settings of a job without its agent. An API token that may create jobs (for example the one of FullZit) makes jobs only from these templates, one per agent: it chooses the template, the agent and the job's name, nothing else. Save a job as a template on its page.": "Šablona obsahuje nastavení úlohy bez jejího agenta. Token API, který smí vytvářet úlohy (například token FullZit), vytváří úlohy jen z těchto šablon, jednu na agenta: volí šablonu, agenta a název úlohy, nic jiného. Úlohu uložíte jako šablonu na její stránce.",
-  "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, also the commands. An API token that may create jobs makes jobs from templates only.": "Šablona uchová nastavení této úlohy bez jejího agenta: úložiště, složky, plán, uchovávání a volby, i příkazy. Token API, který smí vytvářet úlohy, je vytváří jen ze šablon.",
   "Delete template %v? The jobs made from it stay.": "Smazat šablonu %v? Úlohy z ní vytvořené zůstanou.",
   "Description": "Popis",
   "Job templates": "Šablony úloh",
@@ -2956,5 +2955,7 @@
   "Template saved.": "Šablona uložena.",
   "Template deleted.": "Šablona smazána.",
   "The token can no longer create jobs.": "Token už nemůže vytvářet úlohy.",
-  "Create backup job from template (API)": "Vytvořit úlohu zálohování ze šablony (API)"
+  "Create backup job from template (API)": "Vytvořit úlohu zálohování ze šablony (API)",
+  "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Šablona uchová nastavení této úlohy bez jejího agenta: úložiště, složky, plán, uchovávání a volby, nikdy příkazy. Token API, který smí vytvářet úlohy, je vytváří jen ze šablon.",
+  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "úloha s příkazy před zálohou nebo po ní nemůže být šablonou: úlohy z ní vytvořené přes API by spouštěly příkazy na libovolném agentovi; nejprve příkazy odstraňte"
 }

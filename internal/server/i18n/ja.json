@@ -2929,7 +2929,6 @@
   "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "このリクエストのコンソールのアドレスはインストールに使用できません。ホスト名または IP アドレスでコンソールを開くか、公開 URL を設定してください",
   "the user was changed after the request; request the change again": "リクエストの後にユーザーが変更されました。変更をもう一度リクエストしてください",
   "A template is the settings of a job without its agent. An API token that may create jobs (for example the one of FullZit) makes jobs only from these templates, one per agent: it chooses the template, the agent and the job's name, nothing else. Save a job as a template on its page.": "テンプレートは、エージェントを除いたジョブの設定です。ジョブの作成を許可された API トークン（たとえば FullZit のもの）は、これらのテンプレートからのみ、エージェントごとに 1 つのジョブを作成します。選べるのはテンプレート、エージェント、ジョブ名だけです。ジョブはそのページでテンプレートとして保存します。",
-  "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, also the commands. An API token that may create jobs makes jobs from templates only.": "テンプレートは、エージェントを除いたこのジョブの設定（ストレージ、フォルダー、スケジュール、保持、オプション、コマンドも）を保持します。ジョブの作成を許可された API トークンは、テンプレートからのみジョブを作成します。",
   "Delete template %v? The jobs made from it stay.": "テンプレート %v を削除しますか？ これから作成されたジョブは残ります。",
   "Description": "説明",
   "Job templates": "ジョブ テンプレート",
@@ -2956,5 +2955,7 @@
   "Template saved.": "テンプレートを保存しました。",
   "Template deleted.": "テンプレートを削除しました。",
   "The token can no longer create jobs.": "このトークンはもうジョブを作成できません。",
-  "Create backup job from template (API)": "テンプレートからバックアップ ジョブを作成 (API)"
+  "Create backup job from template (API)": "テンプレートからバックアップ ジョブを作成 (API)",
+  "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "テンプレートは、エージェントを除いたこのジョブの設定（ストレージ、フォルダー、スケジュール、保持、オプション）を保持します。コマンドは決して含みません。ジョブの作成を許可された API トークンは、テンプレートからのみジョブを作成します。",
+  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "バックアップの前後にコマンドを実行するジョブはテンプレートにできません。API でそこから作成したジョブが、任意のエージェントでコマンドを実行してしまうためです。先にコマンドを削除してください"
 }

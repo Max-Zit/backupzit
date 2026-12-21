@@ -111,7 +111,7 @@ func TestJobTemplatesAPI(t *testing.T) {
 	win := enrollAs(t, e, "pc1", "Windows 11 Pro")
 	job := server.Job{Kind: server.JobFiles, AgentID: src.ID, TargetID: target, Name: "data", Paths: []string{"/srv/data", "/etc"},
 		Excludes: []string{"*.tmp"}, Schedule: "0 22 * * 1-5", Enabled: true,
-		Options: server.JobOptions{PreCommand: "echo secret-before", LimitMBps: 50, MaxHours: 6}}
+		Options: server.JobOptions{LimitMBps: 50, CatchUp: true, MaxHours: 6}}
 	job.Retention.KeepLast, job.Retention.KeepDaily, job.Retention.KeepMonthly = 5, 14, 12
 	jobID, err := e.store.CreateJob(ctx, job)
 	if err != nil {
@@ -122,6 +122,19 @@ func TestJobTemplatesAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A job with commands before or after the backup is never a template
+	// (a stolen token would run them on any agent it picks).
+	cmdID, err := e.store.CreateJob(ctx, server.Job{Kind: server.JobFiles, AgentID: src.ID, TargetID: target, Name: "with commands", Paths: []string{"/srv"},
+		Schedule: "0 2 * * *", Enabled: true, Options: server.JobOptions{PostCommand: "echo secret-after"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, loc, _ := admin.do("POST", "/jobs/"+itoa(cmdID)+"/template", url.Values{"name": {"cmd"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "err=") {
+		t.Errorf("job with commands saved as a template: %s", loc)
+	}
+	if _, _, body := admin.do("GET", "/jobs/"+itoa(cmdID), nil); strings.Contains(body, "/template\"") {
+		t.Error("Save as template offered for a job with commands")
+	}
 	// Save as template: administrators only, confirmed with the password.
 	op := newClient(t, e)
 	op.login("op1", "correct-horse-9")
@@ -181,7 +194,7 @@ func TestJobTemplatesAPI(t *testing.T) {
 			t.Errorf("template fields: %v", x)
 		}
 	}
-	for _, secret := range []string{"secret-before", "/srv/data", "nas-secret-target", "keep", "*.tmp", "target"} {
+	for _, secret := range []string{"secret-after", "/srv/data", "nas-secret-target", "keep", "*.tmp", "target"} {
 		if strings.Contains(body, secret) {
 			t.Errorf("job-templates shows %q: %s", secret, body)
 		}

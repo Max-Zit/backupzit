@@ -2929,7 +2929,6 @@
   "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "l'indirizzo della console in questa richiesta non può essere usato per l'installazione; apri la console con il suo nome host o indirizzo IP, oppure imposta il suo URL pubblico",
   "the user was changed after the request; request the change again": "l'utente è stato modificato dopo la richiesta; richiedi di nuovo la modifica",
   "A template is the settings of a job without its agent. An API token that may create jobs (for example the one of FullZit) makes jobs only from these templates, one per agent: it chooses the template, the agent and the job's name, nothing else. Save a job as a template on its page.": "Un modello contiene le impostazioni di un job senza il suo agente. Un token API che può creare job (ad esempio quello di FullZit) crea job solo da questi modelli, uno per agente: sceglie il modello, l'agente e il nome del job, nient'altro. Salva un job come modello nella sua pagina.",
-  "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, also the commands. An API token that may create jobs makes jobs from templates only.": "Un modello conserva le impostazioni di questo job senza il suo agente: archiviazione, cartelle, pianificazione, conservazione e opzioni, anche i comandi. Un token API che può creare job li crea solo da modelli.",
   "Delete template %v? The jobs made from it stay.": "Eliminare il modello %v? I job creati da esso restano.",
   "Description": "Descrizione",
   "Job templates": "Modelli di job",
@@ -2956,5 +2955,7 @@
   "Template saved.": "Modello salvato.",
   "Template deleted.": "Modello eliminato.",
   "The token can no longer create jobs.": "Il token non può più creare job.",
-  "Create backup job from template (API)": "Creare un job di backup da un modello (API)"
+  "Create backup job from template (API)": "Creare un job di backup da un modello (API)",
+  "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Un modello conserva le impostazioni di questo job senza il suo agente: archiviazione, cartelle, pianificazione, conservazione e opzioni, mai comandi. Un token API che può creare job li crea solo da modelli.",
+  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "un job con comandi prima o dopo il backup non può essere un modello: i job creati da esso tramite l'API eseguirebbero i comandi su qualsiasi agente; rimuovi prima i comandi"
 }

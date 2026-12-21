@@ -2929,7 +2929,6 @@
   "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "het adres van de console in dit verzoek kan niet voor de installatie worden gebruikt; open de console via de hostnaam of het IP-adres, of stel de openbare URL in",
   "the user was changed after the request; request the change again": "de gebruiker is na het verzoek gewijzigd; vraag de wijziging opnieuw aan",
   "A template is the settings of a job without its agent. An API token that may create jobs (for example the one of FullZit) makes jobs only from these templates, one per agent: it chooses the template, the agent and the job's name, nothing else. Save a job as a template on its page.": "Een sjabloon bevat de instellingen van een taak zonder de agent. Een API-token dat taken mag maken (bijvoorbeeld dat van FullZit) maakt alleen taken uit deze sjablonen, één per agent: het kiest het sjabloon, de agent en de naam van de taak, niets anders. Sla een taak op de pagina ervan op als sjabloon.",
-  "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, also the commands. An API token that may create jobs makes jobs from templates only.": "Een sjabloon bewaart de instellingen van deze taak zonder de agent: opslag, mappen, planning, bewaartermijn en opties, ook de opdrachten. Een API-token dat taken mag maken, maakt alleen taken uit sjablonen.",
   "Delete template %v? The jobs made from it stay.": "Sjabloon %v verwijderen? De taken die ermee zijn gemaakt, blijven.",
   "Description": "Beschrijving",
   "Job templates": "Taaksjablonen",
@@ -2956,5 +2955,7 @@
   "Template saved.": "Sjabloon opgeslagen.",
   "Template deleted.": "Sjabloon verwijderd.",
   "The token can no longer create jobs.": "Het token kan geen taken meer maken.",
-  "Create backup job from template (API)": "Back-uptaak maken uit sjabloon (API)"
+  "Create backup job from template (API)": "Back-uptaak maken uit sjabloon (API)",
+  "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Een sjabloon bewaart de instellingen van deze taak zonder de agent: opslag, mappen, planning, bewaartermijn en opties, nooit opdrachten. Een API-token dat taken mag maken, maakt alleen taken uit sjablonen.",
+  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "een taak met opdrachten voor of na de back-up kan geen sjabloon zijn: taken die er via de API uit worden gemaakt, zouden de opdrachten op elke willekeurige agent uitvoeren; verwijder eerst de opdrachten"
 }

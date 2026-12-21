@@ -72,8 +72,16 @@ func templateKindErr(j Job) error {
 	default:
 		return errors.New("only files, Linux system and all-disks image jobs can be templates: the sources of other jobs belong to one machine")
 	}
+	if j.Options.HasCommands() {
+		return errTemplateCommands
+	}
 	return templateScheduleErr(j.Schedule)
 }
+
+// errTemplateCommands: a template never carries commands before or after
+// the backup, so a stolen token cannot run an administrator's command as
+// root / SYSTEM on any agent it picks.
+var errTemplateCommands = errors.New("a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first")
 
 // templateScheduleErr refuses schedules that name another job.
 func templateScheduleErr(schedule string) error {
@@ -92,11 +100,11 @@ func (j Job) TemplateOK() bool { return templateKindErr(j) == nil }
 
 // templateOptions keeps the options that mean the same on every machine.
 // A list of what is kept, not of what is dropped: an option added later
-// stays out of templates until it is added here.
+// stays out of templates until it is added here. Commands before and after
+// the backup are never kept (errTemplateCommands).
 func templateOptions(o JobOptions) JobOptions {
 	return JobOptions{
 		LimitMBps: o.LimitMBps, FileReaders: o.FileReaders, LimitFrom: o.LimitFrom, LimitTo: o.LimitTo,
-		PreCommand: o.PreCommand, PostCommand: o.PostCommand, CommandMinutes: o.CommandMinutes,
 		Compression: o.Compression, MaxHours: o.MaxHours, RPOHours: o.RPOHours,
 		Window: o.Window, WindowFrom: o.WindowFrom, WindowTo: o.WindowTo,
 		CatchUp: o.CatchUp, AttachReport: o.AttachReport, VSSMode: o.VSSMode,
@@ -144,6 +152,9 @@ func (t *JobTemplate) check() error {
 	}
 	if err := templateScheduleErr(t.Schedule); err != nil {
 		return err
+	}
+	if t.Options.HasCommands() {
+		return errTemplateCommands
 	}
 	t.Options = templateOptions(t.Options)
 	return t.Options.Validate()
@@ -516,7 +527,7 @@ func (s *Server) handleJobTemplates(w http.ResponseWriter, r *http.Request, user
 
 // handleJobTemplateCreate serves POST /jobs/{id}/template: "Save as
 // template" on the job page. Jobs made from the template through the API
-// get its commands and storage, so it is confirmed like creating a user.
+// get its storage and retention, so it is confirmed like creating a user.
 func (s *Server) handleJobTemplateCreate(w http.ResponseWriter, r *http.Request, _ string) {
 	id, _ := pathID(r)
 	back := fmt.Sprintf("/jobs/%d", id)
@@ -540,11 +551,7 @@ func (s *Server) handleJobTemplateCreate(w http.ResponseWriter, r *http.Request,
 		redirectErr(w, r, back, err)
 		return
 	}
-	cmds := ""
-	if t.Options.HasCommands() {
-		cmds = fmt.Sprintf("; commands: before=%q after=%q", t.Options.PreCommand, t.Options.PostCommand)
-	}
-	s.audit(r, "job_template.create", "#%d %q from job #%d %s%s", tid, t.Name, j.ID, j.Name, cmds)
+	s.audit(r, "job_template.create", "#%d %q from job #%d %s", tid, t.Name, j.ID, j.Name)
 	redirectMsg(w, r, "/job-templates", "Template saved.")
 }
 

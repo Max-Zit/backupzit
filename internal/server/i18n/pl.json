@@ -2929,7 +2929,6 @@
   "the console's address in this request cannot be used for the installation; open the console by its host name or IP address, or set its public URL": "adresu konsoli w tym żądaniu nie można użyć do instalacji; otwórz konsolę przez nazwę hosta lub adres IP albo ustaw jej publiczny adres URL",
   "the user was changed after the request; request the change again": "użytkownik został zmieniony po wysłaniu prośby; poproś o zmianę ponownie",
   "A template is the settings of a job without its agent. An API token that may create jobs (for example the one of FullZit) makes jobs only from these templates, one per agent: it chooses the template, the agent and the job's name, nothing else. Save a job as a template on its page.": "Szablon zawiera ustawienia zadania bez jego agenta. Token API, który może tworzyć zadania (na przykład token FullZit), tworzy zadania tylko z tych szablonów, jedno na agenta: wybiera szablon, agenta i nazwę zadania, nic więcej. Zapisz zadanie jako szablon na jego stronie.",
-  "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, also the commands. An API token that may create jobs makes jobs from templates only.": "Szablon zachowuje ustawienia tego zadania bez jego agenta: magazyn, foldery, harmonogram, retencję i opcje, także polecenia. Token API, który może tworzyć zadania, tworzy je tylko z szablonów.",
   "Delete template %v? The jobs made from it stay.": "Usunąć szablon %v? Zadania utworzone z niego pozostaną.",
   "Description": "Opis",
   "Job templates": "Szablony zadań",
@@ -2956,5 +2955,7 @@
   "Template saved.": "Szablon zapisany.",
   "Template deleted.": "Szablon usunięty.",
   "The token can no longer create jobs.": "Token nie może już tworzyć zadań.",
-  "Create backup job from template (API)": "Utwórz zadanie kopii z szablonu (API)"
+  "Create backup job from template (API)": "Utwórz zadanie kopii z szablonu (API)",
+  "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Szablon zachowuje ustawienia tego zadania bez jego agenta: magazyn, foldery, harmonogram, retencję i opcje, nigdy polecenia. Token API, który może tworzyć zadania, tworzy je tylko z szablonów.",
+  "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "zadanie z poleceniami przed kopią lub po niej nie może być szablonem: zadania utworzone z niego przez API uruchamiałyby polecenia na dowolnym agencie; najpierw usuń polecenia"
 }
