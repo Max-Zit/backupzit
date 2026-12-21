@@ -106,11 +106,18 @@ func (c *Client) hostForDatastore(ctx context.Context, ds *object.Datastore) (*o
 		return nil, nil, err
 	}
 	for _, x := range hs {
-		if x.Connected && mounted[x.Ref.Value] {
-			h := object.NewHostSystem(c.vim, x.Ref)
-			p, err := h.ResourcePool(ctx)
-			return h, p, err
+		if !x.Connected || !mounted[x.Ref.Value] {
+			continue
 		}
+		h := object.NewHostSystem(c.vim, x.Ref)
+		// A host in maintenance mode takes no new VM, not even the
+		// temporary one.
+		var hm mo.HostSystem
+		if err := h.Properties(ctx, x.Ref, []string{"runtime.inMaintenanceMode"}, &hm); err == nil && hm.Runtime.InMaintenanceMode {
+			continue
+		}
+		p, err := h.ResourcePool(ctx)
+		return h, p, err
 	}
 	return nil, nil, fmt.Errorf("no connected ESXi host has datastore %s", ds.Name())
 }
@@ -171,7 +178,13 @@ func (c *Client) importDisk(ctx context.Context, r *repo.Repository, img *repo.D
 		return fmt.Errorf("import: %w", err)
 	}
 	info, err := lease.Wait(ctx, spec.FileItem)
+	if err == nil && len(info.Items) != 1 {
+		err = fmt.Errorf("the import lease has %d files instead of one disk", len(info.Items))
+	}
 	if err != nil {
+		bg, cancel := context.WithTimeout(context.Background(), time.Minute)
+		_ = lease.Abort(bg, nil)
+		cancel()
 		return fmt.Errorf("import: %w", err)
 	}
 	vm := object.NewVirtualMachine(c.vim, info.Entity)

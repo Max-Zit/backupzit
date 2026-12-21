@@ -77,14 +77,15 @@ func ReadConcurrency(be Backend) int {
 	return max(Concurrency(be), shareReadConcurrency)
 }
 
-// isObjectStore tells whether be (perhaps throttled) is an object store.
+// isObjectStore tells whether be (perhaps throttled: agents wrap S3 and the
+// hardened repository as throttledRetainer) is an object store.
 func isObjectStore(be Backend) bool {
 	for {
-		t, ok := be.(*throttled)
+		u, ok := be.(interface{ Unwrap() Backend })
 		if !ok {
 			break
 		}
-		be = t.Backend
+		be = u.Unwrap()
 	}
 	switch be.(type) {
 	case *S3, *Azure, *Hardened:

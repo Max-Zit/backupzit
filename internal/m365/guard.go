@@ -23,10 +23,12 @@ var (
 
 var errNoProgress = errors.New("the download from Microsoft 365 stopped making progress")
 
-// guardedReader ends a download that stalls: after itemIdle without a byte
-// it cancels the download (which unblocks a read waiting for data), and
-// after maxEmptyReads empty reads in a row it fails. Every read first
-// checks the run's context, so cancelling the run takes effect at once.
+// guardedReader ends a download that stalls: a read that waits itemIdle
+// without a byte cancels the download (which unblocks it), and after
+// maxEmptyReads empty reads in a row it fails. Every read first checks the
+// run's context, so cancelling the run takes effect at once. The timer
+// runs only while a read waits: time spent storing the data (a slow or
+// stalled storage, a speed limit) is not the download's.
 type guardedReader struct {
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -48,6 +50,7 @@ func guardDownload(ctx context.Context, cancel context.CancelFunc, r io.ReadClos
 		g.mu.Unlock()
 		cancel()
 	})
+	g.timer.Stop() // armed by each read
 	return g
 }
 
@@ -64,11 +67,12 @@ func (g *guardedReader) Read(p []byte) (int, error) {
 	if err := g.ctx.Err(); err != nil {
 		return 0, err
 	}
+	g.timer.Reset(itemIdle)
 	n, err := g.r.Read(p)
+	g.timer.Stop()
 	switch {
 	case n > 0:
 		g.empty = 0
-		g.timer.Reset(itemIdle)
 	case err == nil:
 		g.empty++
 		if g.empty >= maxEmptyReads {

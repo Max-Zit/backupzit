@@ -122,12 +122,6 @@ func Connect(ctx context.Context, conn Conn) (*Client, error) {
 		if len(cs.PeerCertificates) == 0 {
 			return errors.New("no certificate")
 		}
-		// Imports through vCenter upload to the ESXi host itself (#192):
-		// its thumbprint comes from vCenter over this verified connection
-		// (the import lease), and only that certificate is accepted.
-		if cert := cs.PeerCertificates[0]; sc.KnownThumbprint(soap.ThumbprintSHA1(cert)) || sc.KnownThumbprint(soap.ThumbprintSHA256(cert)) {
-			return nil
-		}
 		fp := Fingerprint(cs.PeerCertificates[0].Raw)
 		c.Thumbprint = fp
 		if conn.Thumbprint != "" && fp != conn.Thumbprint {
@@ -136,6 +130,31 @@ func Connect(ctx context.Context, conn Conn) (*Client, error) {
 		return nil
 	}
 	tr.TLSClientConfig.MinVersion = tls.VersionTLS12
+	// Imports through vCenter upload to the ESXi host itself (#192). Such a
+	// host is accepted only with the certificate vCenter named for that
+	// very address in the import lease (over the pinned connection); every
+	// other address is refused, and the connection's own address keeps
+	// its pinned certificate.
+	main := hostPort(conn.Host, 443)
+	tr.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		cfg := tr.TLSClientConfig.Clone()
+		if !strings.EqualFold(addr, main) {
+			want := sc.Thumbprint(addr)
+			if want == "" {
+				return nil, fmt.Errorf("%s is not the connection's host and vCenter named no certificate for it", addr)
+			}
+			cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+				if len(cs.PeerCertificates) == 0 {
+					return errors.New("no certificate")
+				}
+				if cert := cs.PeerCertificates[0]; want == soap.ThumbprintSHA1(cert) || want == soap.ThumbprintSHA256(cert) {
+					return nil
+				}
+				return fmt.Errorf("the certificate of %s is not the one vCenter named for it", addr)
+			}
+		}
+		return (&tls.Dialer{Config: cfg}).DialContext(ctx, network, addr)
+	}
 	vc, err := vim25.NewClient(ctx, sc)
 	if err != nil {
 		return nil, fmt.Errorf("connect to %s: %w", conn.Host, err)

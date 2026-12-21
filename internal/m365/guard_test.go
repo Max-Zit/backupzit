@@ -67,3 +67,24 @@ func TestGuardedReaderPassesData(t *testing.T) {
 		t.Fatalf("ReadAll: %d bytes, %v", len(got), err)
 	}
 }
+
+// Time between reads (the data being stored on a slow storage) does not
+// count as an idle download.
+func TestGuardedReaderPauseBetweenReads(t *testing.T) {
+	old := itemIdle
+	itemIdle = 50 * time.Millisecond
+	defer func() { itemIdle = old }()
+	ctx, cancel := context.WithCancel(context.Background())
+	g := guardDownload(ctx, cancel, io.NopCloser(bytes.NewReader([]byte("abcdef"))))
+	defer g.Close()
+	buf := make([]byte, 2)
+	for i := 0; i < 3; i++ {
+		if _, err := g.Read(buf); err != nil {
+			t.Fatalf("read %d: %v", i, err)
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("the download was cancelled while no read waited")
+	}
+}
