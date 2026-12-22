@@ -1822,7 +1822,7 @@
   "This storage is reachable by agents only, so the console does not connect to it. Choose an agent that reaches it (agent 0.60.0 or newer). It writes a small file, reads it back and removes it; on immutable storage it only signs in and lists.": "このストレージにはエージェントからのみ到達できるため、コンソールは接続しません。到達できるエージェントを選択してください（エージェント 0.60.0 以降）。小さなファイルを書き込み、読み戻して削除します。不変ストレージではサインインと一覧表示のみを行います。",
   "This storage is reachable by agents only. Choose an agent that reaches it (agent 0.60.0 or newer): it signs in with the credentials of the target, searches the storage and reads the backups on it.": "このストレージにはエージェントからのみ到達できます。到達できるエージェントを選択してください（エージェント 0.60.0 以降）。エージェントはストレージ先の資格情報でサインインし、ストレージを検索して、そこにあるバックアップを読み取ります。",
   "This user signs in with the directory password; change it in Active Directory / LDAP.": "このユーザーはディレクトリのパスワードでサインインします。Active Directory / LDAP で変更してください。",
-  "This usually happens after the agent updated itself: macOS asks again because the package is not signed with an Apple Developer ID yet.": "通常、エージェントが自動更新された後に起こります。パッケージがまだ Apple Developer ID で署名されていないため、macOS が再び許可を求めます。",
+  "This usually happens once, with the update to version 0.79.1 or newer: from then on the package is signed with an Apple Developer ID, and later updates keep the access.": "通常、バージョン 0.79.1 以降への更新時に一度だけ起こります。それ以降のパッケージは Apple Developer ID で署名されており、以後の更新ではアクセス権が維持されます。",
   "This week": "今週",
   "Thu": "木",
   "Tick the restore points to delete.": "削除する復元ポイントをチェックしてください。",

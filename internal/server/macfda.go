@@ -46,7 +46,7 @@ func (s *Server) agentFullDiskAccess(ctx context.Context, a Agent, state, ip str
 	go s.mailAdmins(context.WithoutCancel(ctx), func(l *language) (string, string) {
 		return "[BackupZit] " + l.T("Full Disk Access missing on %s", name),
 			l.T("The BackupZit agent on the Mac %s no longer has Full Disk Access. Until it has it again, backups skip the folders macOS protects (Mail, Messages, Safari, Desktop, Documents, other apps' data).", name) + "\n\n" +
-				l.T("This usually happens after the agent updated itself: macOS asks again because the package is not signed with an Apple Developer ID yet.") + " " +
+				l.T("This usually happens once, with the update to version 0.79.1 or newer: from then on the package is signed with an Apple Developer ID, and later updates keep the access.") + " " +
 				l.T("The user of the Mac turns BackupZit Agent on again in System Settings → Privacy & Security → Full Disk Access; the menu bar app shows the steps.") + "\n"
 	})
 }

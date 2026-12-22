@@ -14,11 +14,11 @@ REPO=${REPO:-Max-Zit/backupzit}
 PKG=backupzit-agent_${VERSION}_darwin_universal.pkg
 
 # The newest run of the workflow for the tag, or RUN=<id> for a run started
-# by hand (gh workflow run macos-pkg.yml -f version=VERSION): its package
+# by hand (gh workflow run macos-pkg.yml --ref vVERSION -f version=VERSION): its package
 # name carries the version, checked below.
 id=${RUN:-}
 [ -n "$id" ] || id=$(gh run list -R "$REPO" --workflow macos-pkg.yml --branch "v$VERSION" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-[ -n "$id" ] || { echo "no macOS package build for v$VERSION: push the tag, or start it with: gh workflow run macos-pkg.yml -R $REPO -f version=$VERSION" >&2; exit 1; }
+[ -n "$id" ] || { echo "no macOS package build for v$VERSION: push the tag, or start it with: gh workflow run macos-pkg.yml -R $REPO --ref v$VERSION -f version=$VERSION" >&2; exit 1; }
 gh run watch "$id" -R "$REPO" --exit-status >/dev/null || { echo "the macOS package build $id failed: gh run view $id -R $REPO --log-failed" >&2; exit 1; }
 
 tmp=$(mktemp -d)

@@ -556,7 +556,7 @@ The complete reference is the guide built into the console (*Documentation*).
 BackupZit is a young project: the first public release was 4 October 2026, and new versions come out often. Every release is tested in a lab with Proxmox VE, VMware ESXi, Hyper-V, Windows and Linux machines (the macOS agent by its contributor on Macs and in our build pipeline on macOS) before it is published; release candidates are offered on a separate *testing* update channel first. Please [report](https://github.com/Max-Zit/backupzit/issues/new/choose) anything that does not work for you.
 
 Not supported yet (see *Not yet included* in each chapter of the built-in guide):
-- macOS: the agent is new. NAS share jobs are not available on a Mac yet (use a Windows or Linux agent), PostgreSQL and MySQL jobs have not been validated on macOS, and packages signed with an Apple Developer ID (which keep Full Disk Access across updates) have not been tested in the field yet; unsigned builds lose Full Disk Access with each update.
+- macOS: the agent is new. NAS share jobs are not available on a Mac yet (use a Windows or Linux agent), and PostgreSQL and MySQL jobs have not been validated on macOS. Packages are signed with an Apple Developer ID and notarized since 0.79.1; after the update from an older version, Full Disk Access must be granted once more.
 - Proxmox VE: container volumes that are directories on non-ZFS storage, and replicas of containers on ZFS; raw disks on directory/NFS/CIFS storage and thick LVM only while the guest is stopped.
 - VMware: a vCenter with several datacenters (add the hosts of the others directly), raw device mappings and independent disks, VMs with snapshots of their own, instant recovery through a Windows proxy agent.
 - Hyper-V: shared VHDX, VHD Set and pass-through disks.
@@ -616,9 +616,10 @@ go run ./tools/release sign -key release.key -version X.Y.Z -dir <release folder
 programs are signed ad hoc, and macOS drops their Full Disk Access after each update. To sign
 with an Apple Developer ID, set `BACKUPZIT_MAC_APP_IDENTITY` ("Developer ID Application: ...")
 and `BACKUPZIT_MAC_INSTALLER_IDENTITY` ("Developer ID Installer: ..."), and to notarize,
-`BACKUPZIT_MAC_NOTARY_PROFILE` (a keychain profile of `xcrun notarytool`), as
+`BACKUPZIT_MAC_NOTARY_PROFILE` (a keychain profile of `xcrun notarytool`; `BACKUPZIT_MAC_NOTARY_KEYCHAIN` names its keychain), as
 `BACKUPZIT_SIGN_THUMBPRINT` does for the MSI. `tools/release` puts the package in the signed
-lists, and CI builds and tests on macOS too. `BACKUPZIT_REPORT_OS` overrides the system a macOS agent
+lists, and CI builds and tests on macOS too. The release packages are signed and notarized by
+the workflow `macos-pkg.yml`, whose secrets only release tags can use. `BACKUPZIT_REPORT_OS` overrides the system a macOS agent
 reports to the console (a development aid, ignored on Windows and Linux).
 
 Releases for the console's self-update are signed with the Ed25519 release key; its public

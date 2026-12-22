@@ -15,6 +15,7 @@
 #   BACKUPZIT_MAC_NOTARY_PROFILE      keychain profile of "xcrun notarytool
 #                                     store-credentials": the package is
 #                                     notarized and the ticket stapled to it
+#   BACKUPZIT_MAC_NOTARY_KEYCHAIN     keychain with that profile (default: login)
 # Without them the programs are signed ad hoc and the package is unsigned:
 # it installs (right-click > Open, or an MDM), but macOS ties Full Disk
 # Access to the signature, so an ad hoc signed agent loses it at every
@@ -179,10 +180,16 @@ fi
 if [ -n "${BACKUPZIT_MAC_NOTARY_PROFILE:-}" ]; then
     # "submit --wait" also ends without an error when Apple rejects the
     # package: only the status "Accepted" counts.
-    xcrun notarytool submit "$PKG" --keychain-profile "$BACKUPZIT_MAC_NOTARY_PROFILE" --wait \
-        --output-format plist > "$WORK/notary.plist"
+    set -- --keychain-profile "$BACKUPZIT_MAC_NOTARY_PROFILE"
+    [ -z "${BACKUPZIT_MAC_NOTARY_KEYCHAIN:-}" ] || set -- "$@" --keychain "$BACKUPZIT_MAC_NOTARY_KEYCHAIN"
+    xcrun notarytool submit "$PKG" "$@" --wait --timeout 40m \
+        --output-format plist > "$WORK/notary.plist" || { cat "$WORK/notary.plist" >&2; die "notarytool failed"; }
     status=$(plutil -extract status raw "$WORK/notary.plist" 2>/dev/null || echo unknown)
-    [ "$status" = Accepted ] || die "notarization status: $status (xcrun notarytool log <id> --keychain-profile ... tells why)"
+    if [ "$status" != Accepted ]; then
+        id=$(plutil -extract id raw "$WORK/notary.plist" 2>/dev/null || true)
+        [ -z "$id" ] || xcrun notarytool log "$id" "$@" >&2 || true
+        die "notarization status: $status"
+    fi
     xcrun stapler staple "$PKG"
     xcrun stapler validate "$PKG"
 fi

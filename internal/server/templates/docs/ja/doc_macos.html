@@ -67,7 +67,7 @@
 <pre>/Library/BackupZit/bin/backupzit-agent status</pre>
 <p>通常のユーザーでも動作し、コンソール、ジョブ、<code>full disk access: granted</code> または <code>denied</code>（オンにすべきプログラムとともに）を表示します。</p>
 <h3 id="unsigned">更新後のフルディスクアクセス</h3>
-<p>macOS はフルディスクアクセスをプログラムの署名に結び付けます。Apple Developer ID で署名されたパッケージは更新後もそれを保持します。Developer ID なしでビルドされた（<i>アドホック</i>署名の）パッケージは、自己更新のたびにそれを失います: バックアップが再び警告し、メニュー バー アプリは更新以降フルディスクアクセスがなくなったことを伝えます。もう一度許可してください: フルディスクアクセスの一覧で <b>backupzit-agent</b> を選び、<b>−</b> をクリックして削除し（オフにしてオンに戻すだけでは不十分です）、上記のとおり <b>+</b> で再度追加します。</p>
+<p>macOS はフルディスクアクセスをプログラムの署名に結び付けます。Apple Developer ID で署名されたパッケージは更新後もそれを保持します。Developer ID なしでビルドされた（<i>アドホック</i>署名の）パッケージは、自己更新のたびにそれを失います: バックアップが再び警告し、メニュー バー アプリは更新以降フルディスクアクセスがなくなったことを伝えます。もう一度許可してください: フルディスクアクセスの一覧で <b>backupzit-agent</b> を選び、<b>−</b> をクリックして削除し（オフにしてオンに戻すだけでは不十分です）、上記のとおり <b>+</b> で再度追加します。BackupZit のパッケージは、バージョン 0.79.1 から Apple Developer ID で署名され、Apple の公証を受けています。それより古いバージョンからの更新では署名が変わるため、更新後に一度だけフルディスクアクセスを再度許可してください。</p>
 
 <h2 id="backup">バックアップされるもの</h2>
 <p>Mac エージェントは、他のエージェントと同様に<b>ファイルとフォルダー</b>のジョブを実行します: <code>/Users</code>、<code>/Applications</code>、<code>/</code> などのパス、<a href="/docs/jobs#users"><code>{users}</code> パス</a>（<code>/Users/&lt;name&gt;/Documents</code>）とワイルドカード。<i>すべての macOS エージェント</i> を使った<a href="/docs/jobs#groups">複数エージェント用のジョブ</a>でも同様です。</p>
@@ -114,7 +114,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><th>状況</th><th>対処</th></tr>
   <tr><td>Mac が表示されない、またはオフラインと表示される</td><td>登録されていること（<code>backupzit-agent status</code>、<a href="#enroll">登録</a>）と、<i>ログイン項目と機能拡張 → バックグラウンドでの実行を許可</i>で <b>backupzit-agent</b> がオンであることを確認してください。<code>sudo launchctl print system/com.backupzit.agent</code> でサービスを表示し、<code>sudo /Library/BackupZit/bin/backupzit-agent service start</code> で開始します。その後、他のエージェントと同様にコンソールへのネットワーク経路を確認してください（<a href="/docs/troubleshooting">トラブルシューティング</a>）。</td></tr>
   <tr><td>「Full Disk Access is not granted to the BackupZit agent」、<code>full disk access: denied</code></td><td><a href="#full-disk-access">フルディスクアクセス</a>のとおりに許可してください。</td></tr>
-  <tr><td>更新後にフルディスクアクセスがなくなった</td><td>パッケージが Apple Developer ID で署名されていません: 一覧から <b>−</b> で backupzit-agent を削除し、再度追加してください（<a href="#unsigned">更新後のフルディスクアクセス</a>）。</td></tr>
+  <tr><td>更新後にフルディスクアクセスがなくなった</td><td>更新によってプログラムの署名が変わりました（0.79.1 以降への更新時に一度、または Apple Developer ID で署名されていないパッケージの場合）: 一覧から <b>−</b> で backupzit-agent を削除し、再度追加してください（<a href="#unsigned">更新後のフルディスクアクセス</a>）。</td></tr>
   <tr><td>実行でファイルが「without a snapshot」で読み取られたと表示される</td><td>「No APFS local snapshot … was taken」: フルディスクアクセスを許可してください。「Not on the startup disk's data volume」: パスが外部ディスクまたは共有上にあり、APFS ローカル スナップショットの対象外です。それでもバックアップはされます。その他の理由はメッセージに表示されます。</td></tr>
   <tr><td>更新の実行が失敗した</td><td>実行に理由が表示されます（例: launchd によるインストーラー ジョブの拒否）。インストーラーの出力は <code>/Library/Application Support/BackupZit/updates</code> にあります（エージェント ページの<b>ログを取得</b>にも含まれます）。新しい <code>.pkg</code> を手動でインストールしても構いません。登録は保持されます。</td></tr>
   <tr><td>Mac のシステム ジョブが拒否される</td><td>想定どおりです: <a href="#limits">Mac エージェントにできないこと</a>を参照してください。</td></tr>

@@ -1822,7 +1822,7 @@
   "This storage is reachable by agents only, so the console does not connect to it. Choose an agent that reaches it (agent 0.60.0 or newer). It writes a small file, reads it back and removes it; on immutable storage it only signs in and lists.": "此存储仅代理可访问，因此控制台不会连接它。请选择一个能访问它的代理（代理 0.60.0 或更新版本）。代理会写入一个小文件、读回并删除；在不可变存储上只登录并列出内容。",
   "This storage is reachable by agents only. Choose an agent that reaches it (agent 0.60.0 or newer): it signs in with the credentials of the target, searches the storage and reads the backups on it.": "此存储仅代理可访问。请选择一个能访问它的代理（代理 0.60.0 或更新版本）：代理使用目标的凭据登录，搜索存储并读取其中的备份。",
   "This user signs in with the directory password; change it in Active Directory / LDAP.": "此用户使用目录密码登录；请在 Active Directory / LDAP 中更改。",
-  "This usually happens after the agent updated itself: macOS asks again because the package is not signed with an Apple Developer ID yet.": "这通常发生在代理自动更新之后：由于软件包尚未使用 Apple Developer ID 签名，macOS 会再次请求授权。",
+  "This usually happens once, with the update to version 0.79.1 or newer: from then on the package is signed with an Apple Developer ID, and later updates keep the access.": "这通常只发生一次，即更新到 0.79.1 或更高版本时：从该版本起，安装包使用 Apple Developer ID 签名，之后的更新会保留该权限。",
   "This week": "本周",
   "Thu": "周四",
   "Tick the restore points to delete.": "请勾选要删除的恢复点。",

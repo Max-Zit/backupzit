@@ -142,8 +142,8 @@ func (p perms) header() string {
 type guideMemory struct {
 	// FDAGrantedVersion is the agent version that last had Full Disk
 	// Access: if a later check finds it denied, the permission was lost
-	// (typically by an update of an agent not signed by Apple, whose new
-	// program macOS no longer recognizes).
+	// (typically by an update that changed the program's signature: from or to
+	// an ad hoc signed package, whose program macOS no longer recognizes).
 	FDAGrantedVersion string `json:"fda_granted_version,omitempty"`
 	// LossShownVersion is the agent version the loss was explained for, so
 	// it is explained once per version and not at every check.
@@ -287,7 +287,7 @@ func fdaLostText(p perms, grantedVersion string) string {
 	if grantedVersion != p.agentVersion && p.agentVersion != "" {
 		why += " since its update to version " + p.agentVersion
 	}
-	return why + ", so protected folders are left out of backups. This happens when an update is not signed by Apple.\n\n" + fdaSteps(p, true)
+	return why + ", so protected folders are left out of backups. This happens when an update changes the signature of the program, as the first package signed by Apple does (0.79.1); later updates keep the access.\n\n" + fdaSteps(p, true)
 }
 
 // loginItemState tells the state of the menu bar app's login item from the
