@@ -602,8 +602,18 @@ type repoError struct{ err error }
 
 func (e *repoError) Error() string { return e.err.Error() }
 
-// store downloads one item into the repository.
+// store downloads one item into the repository, once more if the download
+// stopped making progress (#190). What the first try stored is found again
+// by its content, so nothing is kept twice.
 func (b *backup) store(ctx context.Context, it item, buf []byte) ([]repo.ID, uint64, error) {
+	ids, size, err := b.storeOnce(ctx, it, buf)
+	if errors.Is(err, errNoProgress) && ctx.Err() == nil {
+		ids, size, err = b.storeOnce(ctx, it, buf)
+	}
+	return ids, size, err
+}
+
+func (b *backup) storeOnce(ctx context.Context, it item, buf []byte) ([]repo.ID, uint64, error) {
 	// The download has its own context: a stalled one is cancelled alone
 	// (#190), the run goes on with the next item.
 	dctx, cancel := context.WithCancel(ctx)

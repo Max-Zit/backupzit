@@ -5,6 +5,7 @@
 package m365
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -188,6 +189,9 @@ func (c *Client) do(ctx context.Context, path string) (*http.Response, error) {
 		if p, ok := ctx.Value(preferKey{}).(string); ok {
 			req.Header.Set("Prefer", p)
 		}
+		if ctx.Value(identityKey{}) != nil {
+			req.Header.Set("Accept-Encoding", "identity")
+		}
 		resp, err := c.http.Do(req)
 		if err != nil {
 			if ctx.Err() != nil || try >= maxTries {
@@ -253,6 +257,46 @@ func readError(resp *http.Response) error {
 	return e
 }
 
+// download opens an item's content (#190). It asks for the bytes as they are:
+// the backups that spun all read from the transparent gzip reader of Go's
+// HTTP client, which is used only when the client asks for gzip itself. A
+// server that compresses all the same is still understood.
+func (c *Client) download(ctx context.Context, path string) (io.ReadCloser, error) {
+	resp, err := c.do(context.WithValue(ctx, identityKey{}, true), path)
+	if err != nil {
+		return nil, err
+	}
+	switch enc := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding"))); enc {
+	case "", "identity":
+		return resp.Body, nil
+	case "gzip":
+		zr, err := gzip.NewReader(resp.Body)
+		if err != nil {
+			_ = resp.Body.Close()
+			return nil, fmt.Errorf("read the compressed answer of Microsoft 365: %w", err)
+		}
+		return &gzipBody{Reader: zr, body: resp.Body}, nil
+	default:
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("the content Microsoft 365 sent has the unknown encoding %.40q", enc)
+	}
+}
+
+// gzipBody closes the answer below its gzip reader.
+type gzipBody struct {
+	*gzip.Reader
+	body io.Closer
+}
+
+func (g *gzipBody) Close() error {
+	_ = g.Reader.Close()
+	return g.body.Close()
+}
+
+// identityKey marks the requests of a context that ask for an uncompressed
+// answer.
+type identityKey struct{}
+
 // preferKey carries a Prefer header for the requests of a context.
 type preferKey struct{}
 
@@ -261,14 +305,40 @@ func withPrefer(ctx context.Context) context.Context {
 	return context.WithValue(ctx, preferKey{}, `outlook.timezone="UTC", outlook.body-content-type="text"`)
 }
 
-// getJSON decodes one answer.
+// getJSON decodes one answer. An answer that stops making progress is asked
+// for once more: a list that spins or hangs would stop the backup as an
+// item does (#190).
 func (c *Client) getJSON(ctx context.Context, path string, v any) error {
-	resp, err := c.do(ctx, path)
+	b, err := c.getBody(ctx, path)
+	if errors.Is(err, errNoProgress) && ctx.Err() == nil {
+		b, err = c.getBody(ctx, path)
+	}
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
-	return json.NewDecoder(resp.Body).Decode(v)
+	return json.Unmarshal(b, v)
+}
+
+// maxJSON bounds one answer (a page has at most 999 entries).
+const maxJSON = 256 << 20
+
+func (c *Client) getBody(ctx context.Context, path string) ([]byte, error) {
+	dctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	resp, err := c.do(dctx, path)
+	if err != nil {
+		return nil, err
+	}
+	g := guardDownload(dctx, cancel, resp.Body)
+	defer g.Close()
+	b, err := io.ReadAll(io.LimitReader(g, maxJSON+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxJSON {
+		return nil, errors.New("an answer of Microsoft Graph is larger than 256 MiB; stopped")
+	}
+	return b, nil
 }
 
 // maxPages bounds the pages of one list (S8): a tenant's answers, or one
@@ -378,11 +448,7 @@ func (c *Client) messages(ctx context.Context, user, folder string, fn func([]Me
 
 // MIME returns a message in MIME format (.eml).
 func (c *Client) MIME(ctx context.Context, user, id string) (io.ReadCloser, error) {
-	resp, err := c.do(ctx, "/users/"+url.PathEscape(user)+"/messages/"+url.PathEscape(id)+"/$value")
-	if err != nil {
-		return nil, err
-	}
-	return resp.Body, nil
+	return c.download(ctx, "/users/"+url.PathEscape(user)+"/messages/"+url.PathEscape(id)+"/$value")
 }
 
 // DriveItem is a file or folder of a OneDrive.
@@ -416,9 +482,5 @@ func (c *Client) children(ctx context.Context, drive, item string) ([]DriveItem,
 
 // Content returns the content of a drive file.
 func (c *Client) Content(ctx context.Context, drive, item string) (io.ReadCloser, error) {
-	resp, err := c.do(ctx, "/drives/"+url.PathEscape(drive)+"/items/"+url.PathEscape(item)+"/content")
-	if err != nil {
-		return nil, err
-	}
-	return resp.Body, nil
+	return c.download(ctx, "/drives/"+url.PathEscape(drive)+"/items/"+url.PathEscape(item)+"/content")
 }
