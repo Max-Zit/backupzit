@@ -495,7 +495,7 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	s.retentionSkipNote(id, &res)
 	failChained, err := s.store.finishRun(ctx, a.ID, id, res)
-	if err == nil || errors.Is(err, ErrNotFound) {
+	if err == nil {
 		s.retentionSkips.Delete(id)
 	}
 	if err != nil {
@@ -603,6 +603,7 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 	if err != nil {
 		return
 	}
+	s.retentionSkips.Delete(run.ID) // of an earlier hand-out of this run
 	ar.JobID = j.ID
 	j.Options.apply(ar, run.Kind)
 	// Backups found on storage that may carry this job's tag (G3).
@@ -627,6 +628,10 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 	if !j.Retention.Empty() {
 		p := j.Retention
 		if clockErr != nil {
+			if !errors.As(clockErr, new(textError)) {
+				s.log.Warn("check the agents' clocks", "run", run.ID, "err", clockErr)
+				clockErr = errRetentionUnsure
+			}
 			s.skipRetention(run, ar, p, clockErr)
 			return
 		}
