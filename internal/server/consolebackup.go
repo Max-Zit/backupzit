@@ -604,7 +604,48 @@ func importConsoleDB(ctx context.Context, dbURL, root string, meta consoleMeta, 
 		}
 	}
 	logf("database restored (%d tables); applying the database steps of this version", len(meta.Tables))
-	return migrate(ctx, pool)
+	if err := migrate(ctx, pool); err != nil {
+		return err
+	}
+	n, err := dropPendingWork(ctx, pool)
+	if err != nil {
+		return fmt.Errorf("cancel the work that was pending when the backup was made: %w", err)
+	}
+	if n > 0 {
+		logf("%d runs and requests that were pending when the backup was made were cancelled", n)
+	}
+	return nil
+}
+
+// The texts of what dropPendingWork ended.
+const (
+	noteRestoredQueued  = "The console was restored from a backup in which this run was still waiting; it was not started. Start it again if it is still needed."
+	noteRestoredRunning = "The console was restored from a backup in which this run was still in progress; how it ended is not known."
+	noteRestoredRequest = "The console was restored from a backup; request the change again if it is still needed."
+)
+
+// dropPendingWork ends what was pending in a restored database (L5): it is
+// as old as the backup, and a restore over a machine or an uninstall from
+// then must not be handed to an agent again, nor an old request be
+// approved. Runs that were in progress count as given up: an agent that
+// really still works on one can report its result (stale_failed). Nothing
+// is mailed about them.
+func dropPendingWork(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
+	var n int64
+	for _, q := range []struct{ sql, note string }{
+		{`UPDATE runs SET status='cancelled', finished_at=now(), message=$1, notified=true, chat_notified=true WHERE status='queued'`, noteRestoredQueued},
+		{`UPDATE runs SET status='failed', stale_failed=true, finished_at=now(), message=$1, notified=true, chat_notified=true WHERE status='running'`, noteRestoredRunning},
+		{`UPDATE approvals SET status='cancelled', decided_at=now(), note=$1 WHERE status='pending'`, noteRestoredRequest},
+	} {
+		ct, err := pool.Exec(ctx, q.sql, q.note)
+		if err != nil {
+			return n, err
+		}
+		n += ct.RowsAffected()
+	}
+	// The uninstalls these removals waited for will not run.
+	_, err := pool.Exec(ctx, `DELETE FROM agent_removals`)
+	return n, err
 }
 
 func quoteLiteral(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
