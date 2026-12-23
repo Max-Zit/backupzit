@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 )
 
 // The rules a job's retention follows, shared by the agent (retention
@@ -51,8 +52,10 @@ func JobRetentionRemove(sns []*Snapshot, p RetentionPolicy) []*Snapshot {
 		}
 	}
 	out := retentionRemoveComplete(complete, p)
+	now := time.Now()
 	for _, rec := range recovered {
-		if slices.ContainsFunc(complete, func(sn *Snapshot) bool { return sn.Time.After(rec.Time) }) {
+		// One dated in the future is not known to be newer (L7).
+		if slices.ContainsFunc(complete, func(sn *Snapshot) bool { return sn.Time.After(rec.Time) && !sn.inFuture(now) }) {
 			out = append(out, rec)
 		}
 	}

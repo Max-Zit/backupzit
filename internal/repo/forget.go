@@ -55,10 +55,40 @@ func (p RetentionPolicy) String() string {
 
 // ApplyPolicy splits snapshots into those to keep and those to remove.
 // Times are bucketed in loc (the agent's local time).
+//
+// Snapshots dated in the future (written while a clock was wrong) get slots
+// of their own until their date has come (L7): among the others they were
+// the newest for ever and pushed every real backup out. This way nothing is
+// removed that would have been kept with them in one list.
 func ApplyPolicy(sns []*Snapshot, p RetentionPolicy, loc *time.Location) (keep, remove []*Snapshot) {
 	if p.Empty() {
 		return sns, nil
 	}
+	now := time.Now()
+	var past, future []*Snapshot
+	for _, sn := range sns {
+		if sn.inFuture(now) {
+			future = append(future, sn)
+		} else {
+			past = append(past, sn)
+		}
+	}
+	if len(future) == 0 || len(past) == 0 {
+		return applyPolicy(sns, p, loc)
+	}
+	keep, remove = applyPolicy(future, p, loc)
+	k, rm := applyPolicy(past, p, loc)
+	return append(keep, k...), append(remove, rm...)
+}
+
+// futureMargin: a snapshot dated less than this ahead only comes from
+// clocks or time zones that differ a little.
+const futureMargin = 24 * time.Hour
+
+func (sn *Snapshot) inFuture(now time.Time) bool { return sn.Time.After(now.Add(futureMargin)) }
+
+// applyPolicy is ApplyPolicy for snapshots taken as they are dated.
+func applyPolicy(sns []*Snapshot, p RetentionPolicy, loc *time.Location) (keep, remove []*Snapshot) {
 	sorted := append([]*Snapshot(nil), sns...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Time.After(sorted[j].Time) }) // newest first
 
