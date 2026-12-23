@@ -33,9 +33,16 @@ type APIToken struct {
 	// CreateJobs: the token may create jobs from job templates (0.79); off
 	// by default, set by an administrator.
 	CreateJobs bool
+	// Scope narrows the role: "" or scopeActions (tokenscope.go).
+	Scope string
 }
 
-func (t APIToken) RoleName() string { return roleTitle(t.Role) }
+func (t APIToken) RoleName() string {
+	if t.Scope == scopeActions {
+		return "Actions for FullZit"
+	}
+	return roleTitle(t.Role)
+}
 
 func (t APIToken) Expired() bool { return t.ExpiresAt != nil && time.Now().After(*t.ExpiresAt) }
 
@@ -46,12 +53,12 @@ var roleRank = map[string]int{"viewer": 1, "restore": 2, "operator": 3, "admin":
 const maxDirectoryTokenDays = 365
 
 func (s *Store) CreateAPIToken(ctx context.Context, owner User, name, role string, days int) (string, error) {
-	return s.createAPIToken(ctx, owner, name, role, days, false)
+	return s.createAPIToken(ctx, owner, name, role, days, "", false)
 }
 
 // createAPIToken makes a token; createJobs lets it create jobs from job
 // templates (the caller checks that an administrator asked for it).
-func (s *Store) createAPIToken(ctx context.Context, owner User, name, role string, days int, createJobs bool) (string, error) {
+func (s *Store) createAPIToken(ctx context.Context, owner User, name, role string, days int, scope string, createJobs bool) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 100 {
 		return "", errors.New("give the token a name (e.g. the tool that uses it)")
@@ -76,30 +83,41 @@ func (s *Store) createAPIToken(ctx context.Context, owner User, name, role strin
 		exp = &t
 	}
 	tok := "bzt_" + randomToken(30)
-	_, err := s.db.Exec(ctx, `INSERT INTO api_tokens(user_id, name, token_hash, role, expires_at, may_create_jobs) VALUES($1,$2,$3,$4,$5,$6)`,
-		owner.ID, name, hashToken(tok), role, exp, createJobs)
+	_, err := s.db.Exec(ctx, `INSERT INTO api_tokens(user_id, name, token_hash, role, expires_at, may_create_jobs, scope) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+		owner.ID, name, hashToken(tok), role, exp, createJobs, scope)
 	return tok, err
 }
 
 func (s *Store) ListAPITokens(ctx context.Context, userID int64) ([]APIToken, error) {
-	rows, err := s.db.Query(ctx, `SELECT t.id, t.user_id, u.username, t.name, t.role, t.created_at, t.last_used_at, t.expires_at, t.may_create_jobs
+	rows, err := s.db.Query(ctx, `SELECT t.id, t.user_id, u.username, t.name, t.role, t.created_at, t.last_used_at, t.expires_at, t.may_create_jobs, t.scope
 		FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE ($1::bigint=0 OR t.user_id=$1) ORDER BY t.created_at DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (APIToken, error) {
 		var t APIToken
-		err := r.Scan(&t.ID, &t.UserID, &t.Username, &t.Name, &t.Role, &t.CreatedAt, &t.LastUsed, &t.ExpiresAt, &t.CreateJobs)
+		err := r.Scan(&t.ID, &t.UserID, &t.Username, &t.Name, &t.Role, &t.CreatedAt, &t.LastUsed, &t.ExpiresAt, &t.CreateJobs, &t.Scope)
 		return t, err
 	})
 }
 
 func (s *Store) DeleteAPIToken(ctx context.Context, id, userID int64) error {
-	ct, err := s.db.Exec(ctx, `DELETE FROM api_tokens WHERE id=$1 AND ($2::bigint=0 OR user_id=$2)`, id, userID)
-	if err == nil && ct.RowsAffected() == 0 {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := lockConnections(ctx, tx); err != nil {
+		return err
+	}
+	ct, err := tx.Exec(ctx, `DELETE FROM api_tokens WHERE id=$1 AND ($2::bigint=0 OR user_id=$2)`, id, userID)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	return err
+	return tx.Commit(ctx)
 }
 
 // apiCaller is the token of an API request: its ID, the owner's own user
@@ -108,6 +126,12 @@ type apiCaller struct {
 	TokenID    int64
 	Owner      string
 	CreateJobs bool
+	// Scope narrows the token (tokenscope.go).
+	Scope string
+	// Actions: the scope is scopeActions and the owner may use it.
+	Actions bool
+	// ConnectionID: the token belongs to a FullZit connection (connect.go).
+	ConnectionID *int64
 }
 
 // tokenUser authenticates an API token; the returned user carries the
@@ -120,7 +144,8 @@ func (s *Store) tokenUser(ctx context.Context, token string) (User, string, apiC
 	var c apiCaller
 	u, err := scanUserWith(s.db.QueryRow(ctx, `UPDATE api_tokens t SET last_used_at=now() FROM users u
 		WHERE u.id=t.user_id AND t.token_hash=$1 AND NOT u.disabled AND (t.expires_at IS NULL OR t.expires_at > now())
-		RETURNING `+prefixed("u.", userCols)+`, t.role, t.name, t.id, t.may_create_jobs`, hashToken(token)), &role, &name, &c.TokenID, &c.CreateJobs)
+		AND (t.connection_id IS NULL OR u.role='admin')
+		RETURNING `+prefixed("u.", userCols)+`, t.role, t.name, t.id, t.may_create_jobs, t.scope, t.connection_id`, hashToken(token)), &role, &name, &c.TokenID, &c.CreateJobs, &c.Scope, &c.ConnectionID)
 	if err != nil {
 		return User{}, "", apiCaller{}, err
 	}
@@ -192,6 +217,11 @@ func (s *Server) api(perm Perm, h apiHandler) http.HandlerFunc {
 				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 				return
 			}
+			if caller.ConnectionID != nil && !roleCan(role, PermUsers) {
+				// A FullZit connection ends with its approver's role.
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "the administrator who allowed this connection no longer is one"})
+				return
+			}
 			if roleRank[role] < roleRank[u.Role] {
 				u.Role = role
 			}
@@ -201,6 +231,12 @@ func (s *Server) api(perm Perm, h apiHandler) http.HandlerFunc {
 		}
 		if s.tokenNeeds2FA(r.Context(), u) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "two-factor authentication is required for this account: set it up in the console first"})
+			return
+		}
+		caller.Actions = caller.Scope == scopeActions && roleCan(u.Role, PermJobs)
+		u, ok := scopedUser(u, caller.Scope, perm, r)
+		if !ok {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "this token may only read, and run, test, check, enable and disable jobs"})
 			return
 		}
 		if !u.Can(string(perm)) {
@@ -658,21 +694,28 @@ func (s *Server) handleTokenCreate(w http.ResponseWriter, r *http.Request, user 
 		redirectErr(w, r, "/account#tokens", errors.New("only an administrator can let a token create jobs"))
 		return
 	}
-	if createJobs && !roleCan(r.FormValue("role"), PermJobs) {
+	role, scope := r.FormValue("role"), ""
+	if role == roleChoiceActions {
+		role, scope = "operator", scopeActions
+	}
+	if createJobs && !roleCan(role, PermJobs) {
 		redirectErr(w, r, "/account#tokens", errors.New("a token that creates jobs needs the operator or administrator role"))
 		return
 	}
 	days, _ := strconv.Atoi(r.FormValue("days"))
-	tok, err := s.store.createAPIToken(r.Context(), *me, r.FormValue("name"), r.FormValue("role"), days, createJobs)
+	tok, err := s.store.createAPIToken(r.Context(), *me, r.FormValue("name"), role, days, scope, createJobs)
 	if err != nil {
 		redirectErr(w, r, "/account#tokens", err)
 		return
 	}
 	note := ""
-	if createJobs {
-		note = ", may create jobs from templates"
+	if scope != "" {
+		note = ", only " + scope
 	}
-	s.audit(r, "api_token.create", "%q, role %s%s", r.FormValue("name"), r.FormValue("role"), note)
+	if createJobs {
+		note += ", may create jobs from templates"
+	}
+	s.audit(r, "api_token.create", "%q, role %s%s", r.FormValue("name"), role, note)
 	s.renderAccount(w, r, user, tok)
 }
 

@@ -64,9 +64,10 @@
       <div class="row">
         <label>{{T "Name"}} <small>{{T "what uses it"}}</small><input name="name" required placeholder="{{T "RMM monitoring"}}"></label>
         <label>{{T "Role"}}
-          <select name="role">{{range .Data.TokenRoles}}<option value="{{.Key}}" {{if eq .Key "viewer"}}selected{{end}}>{{T .Name}}</option>{{end}}</select>
+          <select name="role">{{range .Data.TokenRoles}}<option value="{{.Key}}" {{if eq .Key "viewer"}}selected{{end}}>{{T .Name}}</option>{{end}}{{if $.Me.Can "jobs"}}<option value="actions">{{T "Actions for FullZit"}}</option>{{end}}</select>
         </label>
       </div>
+      {{if $.Me.Can "jobs"}}<p class="muted small">{{T "“Actions for FullZit” reads like a viewer and may only start backups, restore tests and data checks, and enable or disable jobs."}}</p>{{end}}
       {{if or (eq $.Me.Source "ldap") (eq $.Me.Source "sso")}}<label>{{T "Expires after"}} <small>{{T "days; at most 365 for directory and single sign-on accounts"}}</small><input type="number" name="days" min="1" max="365" value="365" required></label>
       {{else}}<label>{{T "Expires after"}} <small>{{T "days; 0 = never"}}</small><input type="number" name="days" min="0" max="3650" value="365"></label>{{end}}
       {{if $.Me.Can "users"}}<label class="check"><input type="checkbox" name="create_jobs"> {{T "May create jobs from job templates"}} <small class="muted inline">{{T "for FullZit: operator or administrator role; jobs only from"}} <a href="/job-templates">{{T "Job templates"}}</a></small></label>{{end}}
