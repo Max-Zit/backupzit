@@ -327,6 +327,11 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 		skips:  systemSkips(abs),
 		roots:  abs,
 	}
+	if opts.System != nil {
+		for _, p := range opts.System.Problems {
+			a.addError("machine", errors.New(p))
+		}
+	}
 	// Chunks and trees are compressed and encrypted on several goroutines
 	// and reach the packs in the order they were saved.
 	bw, err := repo.NewBlobWriter(ctx, r, writeWorkers(opts.FileReaders))
