@@ -94,6 +94,11 @@ func (s *Scheduler) notify(ctx context.Context, now time.Time) {
 	go func() {
 		defer s.notices.Done()
 		defer s.notifying.Store(false)
+		defer func() {
+			if x := recover(); x != nil {
+				s.log.Error("send notices", "panic", x)
+			}
+		}()
 		s.Notifier.Pass(ctx, now)
 	}()
 }
