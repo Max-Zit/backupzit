@@ -91,7 +91,7 @@ func (x *restore) drive(ctx context.Context, part *restorePart) error {
 		}
 		return id, nil
 	}
-	return x.plan.walk(ctx, x.r, part, func(comps []string, files []repo.Node) error {
+	return x.plan.walk(ctx, x.r, part, func(comps []string, files []*repo.Node) error {
 		parent, err := folder(append(sub[:len(sub):len(sub)], comps[skip:]...))
 		if err != nil {
 			var ge *Error

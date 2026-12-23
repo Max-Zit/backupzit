@@ -86,6 +86,8 @@ type RestorePlan struct {
 	parts []*restorePart
 	items uint64
 	bytes uint64
+	// unread gets the folders the backup cannot read; the others go on.
+	unread func(comps []string, err error)
 }
 
 // stopPart ends one part (a full mailbox, no access); the others go on.
@@ -120,6 +122,8 @@ func PlanRestore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o R
 			return nil, err
 		}
 	}
+	var lost error
+	p.unread = func(comps []string, err error) { lost = fmt.Errorf("%s: %w", strings.Join(comps, "/"), err) }
 	owners := map[string]bool{}
 	for i := range root.Nodes {
 		top := &root.Nodes[i]
@@ -173,7 +177,7 @@ func PlanRestore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o R
 			return nil, fmt.Errorf("%.200q is not an account address (user@contoso.com)", x.to)
 		}
 		cals := map[string]bool{}
-		err := p.walk(ctx, r, x, func(comps []string, files []repo.Node) error {
+		err := p.walk(ctx, r, x, func(comps []string, files []*repo.Node) error {
 			for i := range files {
 				x.items++
 				p.bytes += files[i].Size
@@ -191,6 +195,9 @@ func PlanRestore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o R
 	}
 	if len(p.parts) == 0 {
 		return nil, errors.New("there is nothing to restore in the chosen folders")
+	}
+	if p.items == 0 && lost != nil {
+		return nil, fmt.Errorf("the backup cannot be read: %w", lost)
 	}
 	return p, nil
 }
@@ -228,7 +235,7 @@ func (p *RestorePlan) touches(comps []string) bool {
 // walk calls fn for every folder of a part that is chosen or holds chosen
 // files, the folder above first. One folder's list is in memory at a time
 // (and those above it).
-func (p *RestorePlan) walk(ctx context.Context, r *repo.Repository, x *restorePart, fn func(comps []string, files []repo.Node) error) error {
+func (p *RestorePlan) walk(ctx context.Context, r *repo.Repository, x *restorePart, fn func(comps []string, files []*repo.Node) error) error {
 	var dir func(comps []string, n *repo.Node) error
 	dir = func(comps []string, n *repo.Node) error {
 		if err := ctx.Err(); err != nil {
@@ -236,11 +243,16 @@ func (p *RestorePlan) walk(ctx context.Context, r *repo.Repository, x *restorePa
 		}
 		t, err := r.LoadTree(ctx, *n.Subtree)
 		if err != nil {
-			return fmt.Errorf("%s: %w", strings.Join(comps, "/"), err)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			p.unread(comps, err)
+			return nil
 		}
 		all := p.chosen(comps)
-		var files []repo.Node
-		for _, c := range t.Nodes {
+		var files []*repo.Node
+		for i := range t.Nodes {
+			c := &t.Nodes[i]
 			if c.Type == repo.NodeFile && (all || p.chosen(append(slices.Clip(comps), c.Name))) {
 				files = append(files, c)
 			}
@@ -350,6 +362,9 @@ func (rs *RestoreSession) Run(ctx context.Context, r *repo.Repository) (*Restore
 	x := rs.x
 	x.r = r
 	x.name = RestorePrefix + " " + time.Now().Format("2006-01-02 1504")
+	x.plan.unread = func(comps []string, err error) {
+		x.fail(strings.Join(comps, "/"), fmt.Errorf("the folder cannot be read from the backup: %w", err))
+	}
 	x.progress()
 	var fatal error
 	for _, part := range x.plan.parts {
@@ -431,7 +446,7 @@ const maxBadReads = 20
 // each runs fn for the files of a folder on up to n goroutines. An error of
 // one item is recorded and the others go on; one that ends the part or the
 // run stops them. fn counts the bytes.
-func (x *restore) each(run context.Context, n int, comps []string, files []repo.Node, fn func(ctx context.Context, worker int, f *repo.Node) error) error {
+func (x *restore) each(run context.Context, n int, comps []string, files []*repo.Node, fn func(ctx context.Context, worker int, f *repo.Node) error) error {
 	ctx, cancel := context.WithCancel(run)
 	defer cancel()
 	at := strings.Join(comps, "/")
@@ -448,7 +463,7 @@ func (x *restore) each(run context.Context, n int, comps []string, files []repo.
 				if i >= len(files) || ctx.Err() != nil {
 					return
 				}
-				err := fn(ctx, w, &files[i])
+				err := fn(ctx, w, files[i])
 				var se *sourceError
 				bad := errors.As(err, &se)
 				if !bad {
@@ -532,13 +547,15 @@ const maxMessage = 150 << 20
 const mailWorkers = 4
 
 type mailer struct {
-	x     *restore
+	x *restore
+	// ctx is the run's: a connection outlives the folder it was made for.
+	ctx   context.Context
 	user  string
 	conns [mailWorkers]*imapConn
 }
 
 func (x *restore) mail(ctx context.Context, part *restorePart) error {
-	m := &mailer{x: x, user: part.to}
+	m := &mailer{x: x, ctx: ctx, user: part.to}
 	defer func() {
 		for _, c := range m.conns {
 			if c != nil {
@@ -588,7 +605,7 @@ func (x *restore) mail(ctx context.Context, part *restorePart) error {
 			name += delim + strings.ReplaceAll(comps[i], delim, "_")
 		}
 	}
-	return x.plan.walk(ctx, x.r, part, func(comps []string, files []repo.Node) error {
+	return x.plan.walk(ctx, x.r, part, func(comps []string, files []*repo.Node) error {
 		name, err := folder(comps[2:])
 		if err != nil {
 			var ie *imapError
@@ -637,7 +654,7 @@ func (m *mailer) with(ctx context.Context, w int, fn func(*imapConn) (broken boo
 				if err != nil {
 					return err
 				}
-				c, err := dialIMAP(ctx, m.user, tok)
+				c, err := dialIMAP(m.ctx, m.user, tok)
 				if err != nil {
 					var ie *imapError
 					if errors.As(err, &ie) && !ie.busy() {

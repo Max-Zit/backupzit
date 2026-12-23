@@ -118,7 +118,7 @@ func cardFields(s string, sep byte) []string {
 
 func (x *restore) calendars(ctx context.Context, part *restorePart) error {
 	scope := x.plan.graphScopes()
-	return x.plan.walk(ctx, x.r, part, func(comps []string, files []repo.Node) error {
+	return x.plan.walk(ctx, x.r, part, func(comps []string, files []*repo.Node) error {
 		if len(files) == 0 || len(comps) < 3 {
 			return nil
 		}
@@ -402,7 +402,7 @@ func (x *restore) contacts(ctx context.Context, part *restorePart) error {
 	}
 	x.place("contact folder %q of %s", name, part.to)
 	ids := map[string]string{"": root}
-	return x.plan.walk(ctx, x.r, part, func(comps []string, files []repo.Node) error {
+	return x.plan.walk(ctx, x.r, part, func(comps []string, files []*repo.Node) error {
 		at, id := "", root
 		for _, c := range comps[2:] {
 			at += "/" + c

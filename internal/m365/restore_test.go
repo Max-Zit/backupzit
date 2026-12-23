@@ -818,6 +818,37 @@ func TestRestoreMailTroubles(t *testing.T) {
 	}
 }
 
+// A worker's connection serves the next folder too, though each folder has
+// a context of its own.
+func TestRestoreKeepsConnections(t *testing.T) {
+	l := newLiveTenant(t)
+	r, sn := liveBackup(t)
+	p, err := PlanRestore(context.Background(), r, sn, RestoreOptions{Tenant: restoreTenant, Client: restoreApp, Paths: []string{"ana@contoso.test/Mail"}, SignIn: func(SignIn) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs, err := p.SignInRestore(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rs.Close()
+	m := &mailer{x: rs.x, ctx: context.Background(), user: "ana@contoso.test"}
+	for range 3 {
+		ctx, cancel := context.WithCancel(context.Background())
+		if err := m.with(ctx, 1, func(c *imapConn) (bool, error) { _, err := c.exists("x"); return err != nil, err }); err != nil {
+			t.Fatal(err)
+		}
+		cancel()
+		time.Sleep(20 * time.Millisecond) // what the end of ctx would do
+	}
+	m.conns[1].logout()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if n := len(slices.DeleteFunc(slices.Clone(l.commands), func(c string) bool { return c != "AUTHENTICATE" })); n != 1 {
+		t.Errorf("%d IMAP sign-ins, want 1", n)
+	}
+}
+
 func TestPlanRestore(t *testing.T) {
 	newLiveTenant(t)
 	r, sn := liveBackup(t)
