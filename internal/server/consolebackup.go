@@ -779,19 +779,23 @@ func (s *Server) consoleBackupKey(ctx context.Context) (string, error) {
 }
 
 // settingConsoleRepo holds the ID of the console backup repository this
-// console made itself with the console backup key (0.70 and newer).
+// console used last, made with the console backup key (0.70 and newer).
 const settingConsoleRepo = "console_backup_repo"
 
 // prepareConsoleRepo makes sure the console backup goes into a repository
 // that only the console backup key ever opened. Any other one is deleted
 // and the backup starts a new one, with a new master key (0.70 review R3):
 //   - one that opens with the storage's recovery key (before 0.69);
-//   - one that opens with the console backup key but was not made by this
-//     console as a new repository: 0.69 only gave the old repository a new
-//     key file, and the master key below it, which every agent holding the
-//     recovery key could read, stayed the same;
+//   - one that opens with the console backup key only because 0.69 gave the
+//     old repository a new key file: the master key below it, which every
+//     agent holding the recovery key could read, stayed the same;
 //   - one without encryption (an unencrypted storage before 0.69, with the
 //     console's secrets in plain form).
+//
+// One made with the console backup key is this console's own and stays, also
+// when the console backup went to other storage meanwhile and comes back
+// (S3: only the last repository is remembered, and coming back deleted
+// every console backup there).
 //
 // On immutable storage (hardened repository, S3 Object Lock) the deleted
 // files stay readable through the storage's history until their retention
@@ -813,8 +817,8 @@ func (s *Server) prepareConsoleRepo(ctx context.Context, ar api.Repository, key 
 }
 
 // prepareConsoleRepoOn is prepareConsoleRepo on the open storage be;
-// isOwn tells whether a repository ID is the console's own. When isOwn
-// cannot tell (a database error), the console backup stops: deleting the
+// isOwn tells whether a repository ID is the one the console used last.
+// When isOwn cannot tell (a database error), the console backup stops: deleting the
 // existing console backups on a passing error would be wrong (0.75
 // review S5).
 func prepareConsoleRepoOn(ctx context.Context, be backend.Backend, recoveryKey, key string, isOwn func(id string) (bool, error)) error {
@@ -831,13 +835,20 @@ func prepareConsoleRepoOn(ctx context.Context, be backend.Backend, recoveryKey, 
 	r, err := repo.Open(ctx, keepOpen{be}, repo.Password(key))
 	switch {
 	case err == nil:
-		id := r.Config().ID
+		cfg := r.Config()
 		_ = r.Close()
-		own, err := isOwn(id)
+		own, err := isOwn(cfg.ID)
 		if err != nil {
 			return fmt.Errorf("read which console backup repository is the console's own: %w", err)
 		}
 		if own {
+			return nil
+		}
+		replaced, err := repo.KeyReplaced(ctx, be, key, cfg.Created)
+		if err != nil {
+			return fmt.Errorf("read when the key of the console backup repository was made: %w", err)
+		}
+		if !replaced {
 			return nil
 		}
 		return startOver("made before 0.70 with a master key the recovery key could open")

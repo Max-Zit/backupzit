@@ -98,6 +98,7 @@ func TestConsoleBackupLeaves069Repository(t *testing.T) {
 	if err := repo.ReplaceKey(ctx, be, tgt.RecoveryKey, key); err != nil {
 		t.Fatal(err)
 	}
+	server.AgeRepository(t, be)
 	data := t.TempDir()
 	mustWriteFile(t, filepath.Join(data, server.SecretKeyFile), "secret key bytes", 0o600)
 	mustWriteFile(t, filepath.Join(data, "cert.pem"), "pinned certificate", 0o644)

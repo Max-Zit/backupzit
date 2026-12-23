@@ -212,6 +212,25 @@ func ReplaceKey(ctx context.Context, be backend.Backend, oldPassword, newPasswor
 	return nil
 }
 
+// KeyReplaced tells whether the key file that password opens came later than
+// the repository, made at created: ReplaceKey added it to a master key that
+// another key opened before. Init writes both within moments.
+func KeyReplaced(ctx context.Context, be backend.Backend, password string, created time.Time) (bool, error) {
+	_, name, err := unlockFile(ctx, be, password)
+	if err != nil {
+		return false, err
+	}
+	b, err := backend.LoadMax(ctx, be, name, maxKeyFileSize)
+	if err != nil {
+		return false, fmt.Errorf("read key file: %w", err)
+	}
+	var kf keyFile
+	if err := json.Unmarshal(b, &kf); err != nil {
+		return false, fmt.Errorf("read key file: %w", err)
+	}
+	return kf.Created.Sub(created) > time.Hour, nil
+}
+
 // ErrOldKeyKept: ReplaceKey added the new key but could not remove the old
 // key file (immutable storage); both open the repository.
 var ErrOldKeyKept = errors.New("the new key works, but the old key file could not be removed")
