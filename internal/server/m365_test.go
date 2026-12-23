@@ -304,6 +304,8 @@ func TestM365Job(t *testing.T) {
 	// accounts are included.
 	edit.Set("m365_users_mode", "all")
 	edit.Set("m365_users_exclude", "Bob@contoso.test\nbob@contoso.test")
+	edit.Set("m365_onedrive", "on")
+	edit.Set("m365_onedrive_exclude", "Ana@contoso.test\nana@contoso.test")
 	if _, loc, _ := admin.do("POST", fmt.Sprintf("/jobs/%d/edit", id), edit); !strings.Contains(loc, "msg=") {
 		msg, _ := url.QueryUnescape(loc)
 		t.Fatalf("edit all: %s", msg)
@@ -311,6 +313,9 @@ func TestM365Job(t *testing.T) {
 	j, _ := e.store.GetJob(ctx, id)
 	if len(j.Paths) != 0 || strings.Join(j.Options.M365ExcludeUsers, ",") != "bob@contoso.test" {
 		t.Errorf("all accounts: %v except %v", j.Paths, j.Options.M365ExcludeUsers)
+	}
+	if strings.Join(j.Options.M365ExcludeOneDrive, ",") != "ana@contoso.test" {
+		t.Errorf("without OneDrive: %v", j.Options.M365ExcludeOneDrive)
 	}
 	if _, _, body := admin.do("GET", fmt.Sprintf("/jobs/%d/edit", id), nil); !strings.Contains(body, `name="m365_users_mode" value="all" checked`) || !strings.Contains(body, "bob@contoso.test</textarea>") {
 		t.Error("edit page does not show all accounts with the exclusion")

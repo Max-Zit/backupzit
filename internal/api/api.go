@@ -663,6 +663,9 @@ type M365Source struct {
 	// is backed up.
 	ExcludeUsers []string `json:"exclude_users,omitempty"`
 	ExcludeSites []string `json:"exclude_sites,omitempty"`
+	// ExcludeOneDrive are accounts whose OneDrive is left out while their
+	// other data is backed up (#195; agents 0.80 and newer).
+	ExcludeOneDrive []string `json:"exclude_onedrive,omitempty"`
 	// Ignore are paths of single items the job skips because they fail on
 	// every run (#182; agents 0.77 and newer).
 	Ignore []string `json:"ignore,omitempty"`

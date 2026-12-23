@@ -97,6 +97,9 @@ type JobOptions struct {
 	// or site is backed up (Paths or M365Sites empty).
 	M365ExcludeUsers []string `json:"m365_exclude_users,omitempty"`
 	M365ExcludeSites []string `json:"m365_exclude_sites,omitempty"`
+	// M365ExcludeOneDrive are accounts whose OneDrive is left out while their
+	// mail, calendars and contacts are backed up (#195; every account mode).
+	M365ExcludeOneDrive []string `json:"m365_exclude_onedrive,omitempty"`
 	// m365PickNone notes a form that chose "only these" without ticking any
 	// account or site (not stored).
 	m365PickNone struct{ users, sites bool }
@@ -556,6 +559,7 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 		}
 		if r.FormValue("m365_users_mode") == "all" {
 			o.M365ExcludeUsers = lines(r.FormValue("m365_users_exclude"))
+			o.M365ExcludeOneDrive = lines(r.FormValue("m365_onedrive_exclude"))
 		} else {
 			o.m365PickNone.users = r.FormValue("m365_users_mode") == "list" && len(lines(r.FormValue("m365_users"))) == 0
 		}
@@ -566,7 +570,7 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 	} else {
 		o.M365Tenant, o.M365Client, o.M365Secret, o.M365NoMail, o.M365NoOneDrive = old.M365Tenant, old.M365Client, old.M365Secret, old.M365NoMail, old.M365NoOneDrive
 		o.M365Calendar, o.M365SharePoint, o.M365Sites = old.M365Calendar, old.M365SharePoint, old.M365Sites
-		o.M365ExcludeUsers, o.M365ExcludeSites = old.M365ExcludeUsers, old.M365ExcludeSites
+		o.M365ExcludeUsers, o.M365ExcludeSites, o.M365ExcludeOneDrive = old.M365ExcludeUsers, old.M365ExcludeSites, old.M365ExcludeOneDrive
 	}
 	o.HVCluster = old.HVCluster
 	return o

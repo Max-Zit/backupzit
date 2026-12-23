@@ -69,6 +69,7 @@ func TestWeakens(t *testing.T) {
 		{"window removed", JobFiles, protectSet{Window: &startWindow{From: 22, To: 2}}, protectSet{}, ""},
 		// 0.72 review R2-1: Microsoft 365, NAS and SQL Server.
 		{"M365 account excluded", JobM365, protectSet{M365: &m365Scope{}}, protectSet{M365: &m365Scope{ExcludeUsers: []string{"ceo@x"}}}, "m365"},
+		{"M365 OneDrive of an account left out", JobM365, protectSet{M365: &m365Scope{}}, protectSet{M365: &m365Scope{ExcludeOneDrive: []string{"ceo@x"}}}, "m365"},
 		{"M365 exclusion taken back", JobM365, protectSet{M365: &m365Scope{ExcludeUsers: []string{"ceo@x"}}}, protectSet{M365: &m365Scope{}}, ""},
 		{"M365 mail off", JobM365, protectSet{M365: &m365Scope{}}, protectSet{M365: &m365Scope{NoMail: true}}, "m365"},
 		{"M365 OneDrive off", JobM365, protectSet{M365: &m365Scope{}}, protectSet{M365: &m365Scope{NoOneDrive: true}}, "m365"},

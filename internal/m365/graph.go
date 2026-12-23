@@ -78,6 +78,14 @@ func IsNotFound(err error) bool {
 		e.Code == "MailboxNotEnabledForRESTAPI" || e.Code == "MailboxNotHostedInExchangeOnline" || e.Code == "ResourceNotFound")
 }
 
+// IsLocked reports a OneDrive or SharePoint site that exists but is locked in
+// Microsoft 365 (an account without a license for a while, or an
+// administrator's lock): nothing can be read from it (#195).
+func IsLocked(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Status == http.StatusLocked
+}
+
 // Throttled reports how often Microsoft asked to slow down and how long
 // the client waited.
 func (c *Client) Throttled() (int, time.Duration) {

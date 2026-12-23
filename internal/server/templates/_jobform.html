@@ -224,6 +224,7 @@
   <legend>{{T "Accounts"}}</legend>
   <label class="check"><input type="radio" name="m365_users_mode" value="all" {{if not $users}}checked{{end}}> {{T "All accounts with a mailbox or OneDrive"}} <small>{{T "accounts added later are included automatically"}}</small></label>
   <label data-m365-mode="all">{{T "Except"}} <small>{{T "one address per line; these accounts are not backed up"}}</small><textarea name="m365_users_exclude">{{join $o.M365ExcludeUsers "\n"}}</textarea></label>
+  <label data-m365-mode="all">{{T "Without OneDrive"}} <small>{{T "one address per line; the OneDrive of these accounts is not backed up, their mail, calendars and contacts are (agents 0.80 and newer)"}}</small><textarea name="m365_onedrive_exclude">{{join $o.M365ExcludeOneDrive "\n"}}</textarea></label>
   <label class="check"><input type="radio" name="m365_users_mode" value="list" {{if $users}}checked{{end}}> {{T "Only these accounts"}}</label>
   <label data-m365-mode="list">{{T "Accounts"}} <small>{{T "one address per line, e.g. ana@contoso.com"}}</small><textarea name="m365_users">{{$users}}</textarea></label>
 </fieldset>

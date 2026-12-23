@@ -120,11 +120,13 @@ type m365Scope struct {
 	Sites        []string `json:"sites,omitempty"`
 	ExcludeUsers []string `json:"exclude_users,omitempty"`
 	ExcludeSites []string `json:"exclude_sites,omitempty"`
+	// ExcludeOneDrive: accounts whose OneDrive is left out (0.80).
+	ExcludeOneDrive []string `json:"exclude_onedrive,omitempty"`
 }
 
 func m365ScopeOf(o JobOptions) *m365Scope {
 	return &m365Scope{NoMail: o.M365NoMail, NoOneDrive: o.M365NoOneDrive, Calendar: o.M365Calendar, SharePoint: o.M365SharePoint,
-		Sites: o.M365Sites, ExcludeUsers: o.M365ExcludeUsers, ExcludeSites: o.M365ExcludeSites}
+		Sites: o.M365Sites, ExcludeUsers: o.M365ExcludeUsers, ExcludeSites: o.M365ExcludeSites, ExcludeOneDrive: o.M365ExcludeOneDrive}
 }
 
 func sameM365Scope(a, b *m365Scope) bool {
@@ -132,7 +134,8 @@ func sameM365Scope(a, b *m365Scope) bool {
 		return a == nil && b == nil
 	}
 	return a.NoMail == b.NoMail && a.NoOneDrive == b.NoOneDrive && a.Calendar == b.Calendar && a.SharePoint == b.SharePoint &&
-		slices.Equal(a.Sites, b.Sites) && slices.Equal(a.ExcludeUsers, b.ExcludeUsers) && slices.Equal(a.ExcludeSites, b.ExcludeSites)
+		slices.Equal(a.Sites, b.Sites) && slices.Equal(a.ExcludeUsers, b.ExcludeUsers) && slices.Equal(a.ExcludeSites, b.ExcludeSites) &&
+		slices.Equal(a.ExcludeOneDrive, b.ExcludeOneDrive)
 }
 
 // weakens lists how cur backs up less Microsoft 365 data than old.
@@ -167,6 +170,9 @@ func (cur *m365Scope) weakens(old *m365Scope) []weakenReason {
 		if added := missing(cur.ExcludeSites, old.ExcludeSites); len(cur.Sites) == 0 && len(added) > 0 {
 			out = append(out, weakenReason{Format: "Excluded from now on: %s", Value: listValue(added)})
 		}
+	}
+	if added := missing(cur.ExcludeOneDrive, old.ExcludeOneDrive); len(added) > 0 && !cur.NoOneDrive && !old.NoOneDrive {
+		out = append(out, weakenReason{Format: "OneDrive no longer backed up for: %s", Value: listValue(added)})
 	}
 	if added := missing(cur.ExcludeUsers, old.ExcludeUsers); len(added) > 0 {
 		out = append(out, weakenReason{Format: "Excluded from now on: %s", Value: listValue(added)})
@@ -629,7 +635,7 @@ func applyHeld(j *Job, c jobChange) error {
 
 func setM365Scope(o *JobOptions, m *m365Scope) {
 	o.M365NoMail, o.M365NoOneDrive, o.M365Calendar, o.M365SharePoint = m.NoMail, m.NoOneDrive, m.Calendar, m.SharePoint
-	o.M365Sites, o.M365ExcludeUsers, o.M365ExcludeSites = m.Sites, m.ExcludeUsers, m.ExcludeSites
+	o.M365Sites, o.M365ExcludeUsers, o.M365ExcludeSites, o.M365ExcludeOneDrive = m.Sites, m.ExcludeUsers, m.ExcludeSites, m.ExcludeOneDrive
 }
 
 func sameLimit(a, b *speedLimit) bool {
