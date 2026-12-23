@@ -194,6 +194,11 @@ func TestM365RestoreIntoTenant(t *testing.T) {
 		t.Errorf("the API tells the code: %s", p)
 	}
 
+	// The REST API cannot sign anybody in: it says so.
+	if code, out := apiPost(t, e, apiToken(t, admin, "restore"), fmt.Sprintf("/api/v1/runs/%d/restore", rid), `{"original":true}`); code != 409 || !strings.Contains(string(out), "in the console only") {
+		t.Errorf("API restore into the tenant: %d %s", code, out)
+	}
+
 	// Cancelled while it waits: at once, and nothing is restored.
 	admin.do("POST", fmt.Sprintf("/runs/%d/cancel", restore), url.Values{})
 	poll()
