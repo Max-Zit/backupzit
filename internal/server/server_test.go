@@ -1680,7 +1680,17 @@ func TestRansomwareDetection(t *testing.T) {
 	if _, _, body := admin.do("GET", "/", nil); !strings.Contains(body, "suspicious backups to review") {
 		t.Error("dashboard lacks suspicious count")
 	}
-	if _, loc, _ := admin.do("POST", fmt.Sprintf("/jobs/%d/release-hold", jobID), url.Values{}); !strings.Contains(loc, "msg=") {
+	// L2: like shortening the retention, only with the password.
+	if _, _, body := admin.do("GET", fmt.Sprintf("/jobs/%d", jobID), nil); !strings.Contains(body, "Reviewed — resume retention") || !strings.Contains(body, `name="reauth_password"`) {
+		t.Error("job page: no form with the password to resume retention")
+	}
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/jobs/%d/release-hold", jobID), url.Values{}); !strings.Contains(loc, "err=") {
+		t.Errorf("released without the password: %s", loc)
+	}
+	if j, _ := e.store.GetJob(ctx, jobID); !j.RetentionHold {
+		t.Error("retention resumed without the password")
+	}
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/jobs/%d/release-hold", jobID), url.Values{"reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("release: %s", loc)
 	}
 	if j, _ := e.store.GetJob(ctx, jobID); j.RetentionHold {

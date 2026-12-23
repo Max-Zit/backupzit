@@ -185,6 +185,12 @@ func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ 
 	if s.needsApproval(w, r, fmt.Sprintf("/jobs/%d", id), "job.release_hold", id, j.Name, nil) {
 		return
 	}
+	// The next run may then delete backups, as after shortening the
+	// retention: the same confirmation (L2).
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, fmt.Sprintf("/jobs/%d", id), err)
+		return
+	}
 	if err := s.store.releaseRetentionHold(r.Context(), id); err != nil {
 		s.serverError(w, err)
 		return
