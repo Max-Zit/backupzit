@@ -23,6 +23,7 @@ func TestMSIEnrollOnlyOutsideRepair(t *testing.T) {
 		Actions []struct {
 			ID  string `xml:"Id,attr"`
 			Cmd string `xml:"ExeCommand,attr"`
+			Imp string `xml:"Impersonate,attr"`
 		} `xml:"Package>CustomAction"`
 		Seq []struct {
 			Action    string `xml:"Action,attr"`
@@ -53,6 +54,11 @@ func TestMSIEnrollOnlyOutsideRepair(t *testing.T) {
 		switch {
 		case strings.Contains(a.Cmd, "--keep-enrolled"):
 			repairs++
+			// A standard user can start a repair: the action has only the
+			// rights of whoever started it (0.80 S8).
+			if a.Imp != "yes" {
+				t.Errorf("repair action %s runs as SYSTEM", a.ID)
+			}
 			if strings.Contains(a.Cmd, "--force") || strings.Contains(c, "NOT Installed") || !strings.Contains(c, "Installed") || !strings.Contains(c, "NOT ALREADYENROLLED") {
 				t.Errorf("repair action %s: %q when %s", a.ID, a.Cmd, c)
 			}

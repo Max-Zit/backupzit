@@ -18,7 +18,9 @@
   the enrollment aside (agent.json.removed-*), so a new installation asks for
   a code; on a computer enrolled before, the dialog keeps the old enrollment
   unless a new code is pasted. A repair or a reinstall of the installed
-  version enrolls only a computer that is not enrolled yet (X4); moving to
+  version enrolls only a computer that is not enrolled yet (X4), and only when
+  it was started from an elevated prompt, by a policy or by the console
+  (S8); moving to
   another console is done by a new installation, an upgrade or set-server.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
@@ -142,17 +144,23 @@
                   ExeCommand="enroll --force --server &quot;[SERVER]&quot; --token &quot;[TOKEN]&quot; --fingerprint &quot;[FINGERPRINT]&quot;"
                   Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
     <!-- Repair or reinstall of the installed version (X4): a standard user
-         may start one, and its actions run as SYSTEM with the properties of
-         the command line, so it enrolls only an agent that is neither
-         enrolled nor waiting to enroll (enroll keeps both). -->
+         may start one with any properties on the command line, so it
+         enrolls only an agent that is neither enrolled nor waiting to enroll
+         (enroll keeps both). And it runs with the rights of the user who
+         started it (Impersonate), not as SYSTEM: only administrators can
+         write the agent's folder, so a standard user's repair cannot enroll
+         an agent that is not enrolled yet with a console of their own, nor
+         gain anything from a quote in a value (0.80 S8). Needed by the
+         console's push installation and by policies that install the same
+         version again with a code; those run elevated or as SYSTEM. -->
     <CustomAction Id="EnrollCodeRepair"
                   FileRef="AgentExeFile"
                   ExeCommand="enroll --keep-enrolled --pending-ok --code &quot;[ENROLLCODE]&quot;"
-                  Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
+                  Execute="deferred" Impersonate="yes" Return="check" HideTarget="yes" />
     <CustomAction Id="EnrollRepair"
                   FileRef="AgentExeFile"
                   ExeCommand="enroll --keep-enrolled --pending-ok --server &quot;[SERVER]&quot; --token &quot;[TOKEN]&quot; --fingerprint &quot;[FINGERPRINT]&quot;"
-                  Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
+                  Execute="deferred" Impersonate="yes" Return="check" HideTarget="yes" />
     <!-- Tray icon (#146): the value in HKLM\SOFTWARE\BackupZit\Agent (HideTray)
          is written by the agent, not owned by a component, so an upgrade or
          repair without HIDETRAY leaves it as it is. Before StartServices: the
