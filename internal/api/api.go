@@ -69,6 +69,18 @@ type RunProgress struct {
 	// (0.62, #75).
 	Backup *time.Time `json:"backup,omitempty"`
 	First  bool       `json:"first,omitempty"`
+	// M365SignIn is the sign-in of a restore into Microsoft 365 (0.80).
+	M365SignIn *M365SignIn `json:"m365_sign_in,omitempty"`
+}
+
+// M365SignIn is what a restore into Microsoft 365 waits for: somebody enters
+// Code at URL before Until. Once done only Account is set, who signed in.
+// The tokens never leave the agent.
+type M365SignIn struct {
+	Code    string     `json:"code,omitempty"`
+	URL     string     `json:"url,omitempty"`
+	Until   *time.Time `json:"until,omitempty"`
+	Account string     `json:"account,omitempty"`
 }
 
 // VMFinished is a VM a running VM backup has finished.
@@ -303,6 +315,10 @@ const (
 	// finished as one restore point (SnapshotID, Details: RecoverDetails),
 	// or removes its recover notes (Run.RecoverDismiss); agents 0.73+, #151.
 	KindRecover = "recover"
+	// KindM365Restore puts parts of a Microsoft 365 backup back into the
+	// tenant (Run.M365Restore), always into new places, after somebody
+	// signed in for it (RunProgress.M365SignIn); agents 0.80+.
+	KindM365Restore = "m365-restore"
 )
 
 // UserModeKind reports whether an agent in user mode (Linux, run by an
@@ -316,7 +332,7 @@ const (
 // refused by the console and by the agent itself.
 func UserModeKind(kind string) bool {
 	switch kind {
-	case KindBackup, KindRestore, KindCopy, KindVerify, KindImageFileRestore, KindVMFileRestore,
+	case KindBackup, KindRestore, KindM365Restore, KindCopy, KindVerify, KindImageFileRestore, KindVMFileRestore,
 		KindAgentLog, KindRepoCheck, KindRepoRepair, KindRepoScan, KindRecover, KindTargetTest:
 		return true
 	}
@@ -459,6 +475,8 @@ type Run struct {
 	// M365: the agent reads these Microsoft 365 accounts through Microsoft
 	// Graph instead of local files (Paths are the accounts; none = all).
 	M365 *M365Source `json:"m365,omitempty"`
+	// M365Restore: what a KindM365Restore run puts where.
+	M365Restore *M365Restore `json:"m365_restore,omitempty"`
 
 	// Restore
 	SnapshotID    string   `json:"snapshot_id,omitempty"`
@@ -681,6 +699,30 @@ type M365Source struct {
 type M365Details struct {
 	ItemErrors []string `json:"m365_item_errors,omitempty"`
 	Ignored    int      `json:"m365_ignored,omitempty"`
+}
+
+// M365Restore are the options of a restore into Microsoft 365.
+type M365Restore struct {
+	Tenant string `json:"tenant"`
+	// Client is the application ID of the restore app registration: public,
+	// it has no secret.
+	Client string `json:"client"`
+	// Paths are the chosen folders and files of the backup, components
+	// joined with "/".
+	Paths []string `json:"paths"`
+	// Destination is another account or SharePoint site ("": the original).
+	Destination string `json:"destination,omitempty"`
+}
+
+// M365RestoreDetails are the Details of a KindM365Restore run.
+type M365RestoreDetails struct {
+	// Account is who signed in for the restore, TenantID in which tenant.
+	Account  string `json:"m365_account,omitempty"`
+	TenantID string `json:"m365_tenant_id,omitempty"`
+	// Places are the folders and calendars the restore made.
+	Places []string `json:"m365_places,omitempty"`
+	// Total is how many items were chosen.
+	Total uint64 `json:"m365_total,omitempty"`
 }
 
 // RunResult is reported by the agent when a run finishes.

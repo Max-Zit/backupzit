@@ -144,6 +144,7 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 			s.log.Error("read the agent's running runs", "agent", a.ID, "err", err)
 		} else if len(own) > 0 {
 			s.live.set(a.ID, own, s.clock())
+			s.noteM365SignIns(r.Context(), own, remoteIP(r))
 			s.noteCopyStalls(r.Context())
 		}
 	}
@@ -337,6 +338,10 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 				return nil, err
 			}
 		}
+	case api.KindM365Restore:
+		if err := s.addM365Restore(ctx, run, ar); err != nil {
+			return nil, err
+		}
 	case api.KindImageBackup:
 		s.addRetention(ctx, run, ar)
 		if run.ImageDisk != nil {
@@ -507,6 +512,7 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.Info("run finished", "run", id, "status", res.Status, "agent", a.Hostname)
+	s.finishM365Restore(ctx, id, res, remoteIP(r))
 	if res.Status == api.StatusFailed && res.Message == api.AgentStoppedMessage {
 		// The agent stopped in the middle of the run (shutdown, reboot,
 		// service stop) and said so: the most common cut-off backup of a

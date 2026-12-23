@@ -15,6 +15,10 @@ page data; .Data holds the keys built by restoreFormData. */}}
   <label class="check"><input type="checkbox" name="verify" checked> {{T "Verify restored files"}}</label>
   <div><button>{{T "Start restore"}}</button></div>
 </form>
+{{if and .Data.M365 .Data.Browsable}}
+<h3 class="mt">{{T "Back into Microsoft 365"}}</h3>
+<p>{{T "Mail, files, events and contacts can also go back into the tenant, into new folders and calendars."}} <a href="/runs/{{.Data.Run.ID}}/files">{{T "Browse the backup and tick what to put back"}}</a></p>
+{{end}}
 {{end}}
 
 {{define "restore_system"}}

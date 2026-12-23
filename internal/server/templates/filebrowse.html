@@ -40,6 +40,30 @@
     <div><button class="secondary" formaction="/runs/{{.Data.Run.ID}}/files-pick-restore">{{T "Start restore"}}</button></div>
   </div>
 </div>
+{{if .Data.M365}}
+<div class="panel" id="m365-restore">
+  <h2>{{T "Back into Microsoft 365"}}</h2>
+  <p>{{T "Puts the ticked folders and files back into the tenant, always into new places named \"Restored by BackupZit\" with the date: a mail folder, a folder in the OneDrive or library, a calendar, a contact folder. Nothing that is there is changed, replaced or deleted, and nobody gets an invitation."}}</p>
+  <ul class="muted small">
+    <li>{{T "After the start this console shows a code. Somebody signs in at Microsoft with it, within 15 minutes. The sign-in stays in the memory of the agent and ends with the restore."}}</li>
+    <li>{{T "Sign in with a restore account: without an administrator role, and with access only to the mailboxes, OneDrives and sites being restored. Remove that access after the restore."}}</li>
+    <li>{{T "It needs a second app registration with delegated permissions and no secret; the app of the backup only reads."}} <a href="/docs/m365#restore">{{T "How to set it up"}}</a></li>
+  </ul>
+  {{if .Data.M365Agents}}
+  <div class="stack">
+    <label>{{T "Agent that restores"}}
+      <select name="m365_agent_id">{{range .Data.M365Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.RestoreAgent}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+    </label>
+    <label class="check"><input type="radio" name="m365_to" value="own" checked> {{T "To the original accounts and sites"}}</label>
+    <label class="check"><input type="radio" name="m365_to" value="other"> {{T "To another account or site"}}</label>
+    <label>{{T "Other account or site"}} <small>{{T "for items of one account or one site: user@contoso.com, or https://contoso.sharepoint.com/sites/sales. Backups made before 0.80 do not hold the address of a site: enter it here"}}</small><input name="m365_destination" autocomplete="off"></label>
+    <label>{{T "Application (client) ID of the restore app"}} <small>{{T "in tenant %s; remembered for the next restore" .Data.M365Tenant}}</small><input name="m365_restore_client" value="{{.Data.M365RestoreClient}}" autocomplete="off" spellcheck="false" placeholder="00000000-0000-0000-0000-000000000000"></label>
+    {{template "reauth_m365" $}}
+    <div><button formaction="/runs/{{.Data.Run.ID}}/files-m365-restore">{{T "Restore into Microsoft 365"}}</button></div>
+  </div>
+  {{else}}<p class="callout warn">{{T "No agent can do this yet: it needs version 0.80.0 or newer. Update an agent on the Agents page."}}</p>{{end}}
+</div>
+{{end}}
 {{end}}
 </form>
 {{end}}

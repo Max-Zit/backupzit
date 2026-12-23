@@ -17,6 +17,24 @@ import (
 type liveProgress struct {
 	mu sync.Mutex
 	m  map[int64]progressEntry
+	// signIns are the restores into Microsoft 365 whose sign-in is in the
+	// audit log already.
+	signIns map[int64]bool
+}
+
+// firstSignIn reports, once per run, that the sign-in of a restore into
+// Microsoft 365 is not in the audit log yet.
+func (p *liveProgress) firstSignIn(runID int64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.signIns[runID] {
+		return false
+	}
+	if p.signIns == nil || len(p.signIns) > 10000 {
+		p.signIns = map[int64]bool{}
+	}
+	p.signIns[runID] = true
+	return true
 }
 
 type progressEntry struct {
@@ -289,6 +307,9 @@ func (s *Server) progressFigures(ctx context.Context, run Run) (progressFigures,
 	if run.Kind == api.KindBackup && run.JobID != nil && s.store.jobKind(ctx, *run.JobID) == JobM365 {
 		f.CountUnit = progressCountItems
 	}
+	if run.Kind == api.KindM365Restore {
+		f.CountUnit = progressCountItems
+	}
 	if after, ok := stallAfter(run.Kind, x.Stage); ok {
 		if d := now.Sub(x.movedAt); d >= after {
 			f.Stalled = d
@@ -337,6 +358,8 @@ func progressStage(kind string, x api.RunProgress) string {
 		return stageCopying
 	case x.Stage == "locks" || x.Stage == "locks-read":
 		return stageFinishing
+	case x.Stage == "m365-sign-in":
+		return stageRunning
 	}
 	switch kind {
 	case api.KindBackup, api.KindSystemBackup, api.KindImageBackup, api.KindVMBackup, api.KindSQLBackup, api.KindSQLLog, api.KindVMReplica:
@@ -347,7 +370,7 @@ func progressStage(kind string, x api.RunProgress) string {
 			return stageScanning
 		}
 		return stageReading
-	case api.KindRestore, api.KindImageRestore, api.KindImageFileRestore, api.KindVMRestore, api.KindSystemRestore, api.KindVMFileRestore, api.KindSQLRestore:
+	case api.KindRestore, api.KindImageRestore, api.KindImageFileRestore, api.KindVMRestore, api.KindSystemRestore, api.KindVMFileRestore, api.KindSQLRestore, api.KindM365Restore:
 		if x.Total > 0 && x.Done >= x.Total {
 			return stageFinishing
 		}

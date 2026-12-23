@@ -1121,7 +1121,7 @@ func (s *Store) QueueRestore(ctx context.Context, backupRunID, agentID int64, ta
 		return 0, errors.New("files of a container are restored into a folder, not to the original location; to put the whole container back, restore the guest")
 	}
 	if target == "" && s.isM365Run(ctx, b) {
-		return 0, errors.New("Microsoft 365 backups are restored into a folder (as .eml messages and files) or downloaded; enter a folder")
+		return 0, errors.New("Microsoft 365 backups are restored into a folder (as .eml messages and files) or downloaded; enter a folder. Putting them back into Microsoft 365 is started from the backup's files")
 	}
 	for _, p := range includes {
 		if comps, err := fsutil.ParseSnapshotPath(p); err == nil && fsutil.IsAgentConfigPath(comps) {

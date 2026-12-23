@@ -3,6 +3,9 @@
 <h1>{{kindtitle .Kind}} #{{.ID}} {{template "status" .Status}}{{if eq .Trigger "recovered"}} <span class="badge warning" title="{{T "Recovered from an interrupted backup: only the folders it had finished."}}"><i></i>{{T "recovered"}}</span>{{end}}</h1>
 {{if and (or (eq .Status "queued") (eq .Status "running")) (ne .Kind "agent-update")}}{{if .CancelReason}}<div class="callout warn"><p><b>{{T "Stopping:"}}</b> {{deref .CancelReason}}. {{T "The agent stops the run within a few seconds."}}</p></div>{{else if $.Me.Can "run"}}<div class="actions"><form method="post" action="/runs/{{.ID}}/cancel" class="inline" data-confirm="{{T "Stop this run? A backup stopped halfway is not used for restores."}}"><button class="danger">{{template "icon" "stop"}}{{if eq .Status "queued"}}{{T "Cancel"}}{{else}}{{T "Stop run"}}{{end}}</button></form></div>{{end}}{{end}}
 {{if .Anomaly}}<div class="callout warn"><p><b>{{T "Suspicious backup — possible ransomware or mass deletion:"}}</b> {{.Anomaly}}.</p><p>{{T "Check the machine. Retention of the job is paused so older backups are kept; resume it on the"}} <a href="/jobs/{{.JobID}}">{{T "job page"}}</a> {{T "after review."}}</p></div>{{end}}
+{{with $.Data.M365SignIn}}{{if .Code}}<div class="callout warn" id="m365-sign-in"><p><b>{{T "Sign in at Microsoft for this restore"}}</b></p>
+<p>{{T "Open"}} <a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.URL}}</a> {{T "and enter the code"}} <b class="mono">{{.Code}}</b> {{T "until"}} {{ts .Until}}.</p>
+<p>{{T "Sign in as the restore account: without an administrator role, and with access only to what is being restored."}}</p></div>{{else}}<div class="callout"><p>{{T "Signed in at Microsoft as"}} <b>{{.Account}}</b></p></div>{{end}}{{end}}
 <div class="panel" {{if or (eq .Status "queued") (eq .Status "running")}}data-autorefresh{{end}}>
   <dl class="kv">
     <dt>{{T "Agent"}}</dt><dd>{{.Hostname}}{{if .AgentRemoved}} <span class="badge">{{T "removed"}}</span>{{end}}</dd>
@@ -54,6 +57,11 @@
       <dt>{{T "From"}}</dt><dd>{{T "partition"}} {{index .ImagePartitions 0}} {{T "of image"}} {{short .SnapshotID}}</dd>
       <dt>{{T "Paths"}}</dt><dd class="mono">{{join .Paths "\n"}}</dd>
       <dt>{{T "Restore to"}}</dt><dd class="mono">{{if .RestoreTarget}}{{.RestoreTarget}}{{else}}{{T "original location"}}{{end}}</dd>
+    {{else if eq .Kind "m365-restore"}}
+      {{with $.Data.M365Restore}}<dt>{{T "Restore to"}}</dt><dd>{{if .Destination}}{{.Destination}}{{else}}{{T "the original accounts and sites"}}{{end}} <span class="muted small">{{T "tenant"}} {{.Tenant}}, {{T "app"}} {{.Client}}</span></dd>{{end}}
+      <dt>{{T "Only"}}</dt><dd class="mono">{{join .Paths "\n"}}</dd>
+      {{with $.Data.M365Restored}}<dt>{{T "Signed in as"}}</dt><dd>{{.Account}}</dd>
+      {{if .Places}}<dt>{{T "New places"}}</dt><dd>{{join .Places "\n"}}</dd>{{end}}{{end}}
     {{else if or (eq .Kind "agent-log") (eq .Kind "agent-update") (eq .Kind "repo-check") (eq .Kind "repo-repair") (eq .Kind "recover")}}
     {{else if eq .Kind "image-restore"}}
       <dt>{{T "Target disk"}}</dt><dd>{{if .TargetDisk}}{{T "Disk"}} {{deref2 .TargetDisk}}{{end}}{{if .KeepOffline}} {{T "(left offline)"}}{{end}}</dd>
@@ -227,10 +235,10 @@
 {{end}}
 {{with .Data.RestoreStats}}
 <div class="grid">
-  <div class="stat"><b>{{.Files}}</b><span>{{T "files restored"}}</span></div>
+  <div class="stat"><b>{{.Files}}</b><span>{{if eq $.Data.Run.Kind "m365-restore"}}{{T "items restored"}}{{else}}{{T "files restored"}}{{end}}</span></div>
   <div class="stat"><b>{{.Dirs}}</b><span>{{T "folders"}}</span></div>
   <div class="stat"><b>{{bytes .Bytes}}</b><span>{{T "restored"}}</span></div>
-  <div class="stat"><b>{{.FilesVerified}}</b><span>{{T "files verified"}}</span></div>
+  {{if ne $.Data.Run.Kind "m365-restore"}}<div class="stat"><b>{{.FilesVerified}}</b><span>{{T "files verified"}}</span></div>{{end}}
 </div>
 {{end}}
 
