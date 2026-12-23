@@ -423,6 +423,10 @@ type Run struct {
 	// does not count the new data and new files (anomaly.Options).
 	ScopeGrew   bool     `json:"scope_grew,omitempty"`
 	KnownGuests []string `json:"known_guests,omitempty"`
+	// CopyRetention is the job's retention when the console withholds it
+	// from a copy run (0.80): it only chooses what is copied, nothing is
+	// removed. Older agents ignore it and copy every backup.
+	CopyRetention *repo.RetentionPolicy `json:"copy_retention,omitempty"`
 	// AutoPrune lets the agent free, after this backup, what an earlier
 	// backup to the same repository left when it failed or was cut off,
 	// and sweep old temporary files (0.72, idea from gtawelt #143). The

@@ -57,4 +57,25 @@ func TestLockStaleNeedsStorageTimeToo(t *testing.T) {
 		t.Fatalf("a lock old by both times still blocks: %v", err)
 	}
 	_ = l.Unlock()
+
+	// Written by a clock 45 minutes ahead, saved just now: alive (S6). When
+	// nobody refreshes it any more it blocks no longer, whatever its date.
+	plant("ahead", now.Add(45*time.Minute), now)
+	if _, err := r.Lock(ctx, true, 0); !errors.Is(err, ErrLocked) {
+		t.Fatalf("a fresh lock with a clock 45 minutes ahead was ignored: %v", err)
+	}
+	plant("ahead", now.Add(45*time.Minute), now.Add(-time.Hour))
+	if l, err = r.Lock(ctx, true, 0); err != nil {
+		t.Fatalf("a lock from the future that nobody refreshes blocks: %v", err)
+	}
+	_ = l.Unlock()
+
+	// Our own clock is the wrong one, 45 minutes behind: a live lock is
+	// dated ahead by both its times. Ours, once written, tells the storage's
+	// time.
+	plant("ahead", now.Add(45*time.Minute), now.Add(45*time.Minute))
+	plant("own", now, now.Add(46*time.Minute))
+	if c, err := r.conflicting(ctx, true, "locks/own"); err != nil || c == "" {
+		t.Fatalf("a live lock was ignored because our clock is behind: %q, %v", c, err)
+	}
 }

@@ -263,3 +263,6 @@ func SetMaxForeignSnapshots(n int) func() {
 	maxForeignSnapshots = n
 	return func() { maxForeignSnapshots = old }
 }
+
+// RetentionSkipNote is retentionSkipNote for tests.
+func (s *Server) RetentionSkipNote(runID int64, res *api.RunResult) { s.retentionSkipNote(runID, res) }

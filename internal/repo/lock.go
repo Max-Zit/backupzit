@@ -170,13 +170,13 @@ func (r *Repository) conflicting(ctx context.Context, exclusive bool, ignore str
 		if json.Unmarshal(b, &lf) != nil {
 			continue
 		}
-		if time.Since(lf.Time) > staleLockAge && !r.lockSeenRecently(ctx, n) {
-			continue
-		}
-		// A lock dated more than staleLockAge ahead never came from a
-		// working client (clocks are not that far apart): a planted one
-		// would otherwise block the repository until that date (B7).
-		if time.Until(lf.Time) > staleLockAge {
+		// A lock dated more than staleLockAge back is stale, one dated that
+		// far ahead must not block the repository until that date (B7). But
+		// the date is the holder's clock, and ours may be the wrong one:
+		// either way a lock the storage saw written lately is alive (S6).
+		// Its holder refreshes it every few minutes; a planted one counts
+		// for staleLockAge at most.
+		if age := time.Since(lf.Time); (age > staleLockAge || age < -staleLockAge) && !r.lockSeenRecently(ctx, n, ignore) {
 			continue
 		}
 		if exclusive || lf.Exclusive {
@@ -196,12 +196,22 @@ func (r *Repository) conflicting(ctx context.Context, exclusive bool, ignore str
 // and let a prune run over a backup. Only storage that can tell (see
 // backend.ModTimer) is asked, and only for a lock that looks stale. A file
 // dated further ahead than staleLockAge does not count (like B7).
-func (r *Repository) lockSeenRecently(ctx context.Context, name string) bool {
+//
+// own is our own lock when it is written already: its time on the storage is
+// the storage's "now", so that our clock does not matter either (S6: with
+// ours 40 minutes behind, every live lock looked planted).
+func (r *Repository) lockSeenRecently(ctx context.Context, name, own string) bool {
 	mt, ok := backend.ModTime(ctx, r.be, name)
 	if !ok {
 		return false
 	}
-	return time.Since(mt) <= staleLockAge && time.Until(mt) <= staleLockAge
+	now := time.Now()
+	if own != "" {
+		if t, ok := backend.ModTime(ctx, r.be, own); ok {
+			now = t
+		}
+	}
+	return now.Sub(mt).Abs() <= staleLockAge
 }
 
 func (r *Repository) tryLock(ctx context.Context, exclusive bool, host string) (*Lock, error) {

@@ -119,6 +119,9 @@ type Server struct {
 	live liveProgress
 	// relay holds the storage reads waiting for agents (relay.go, #63).
 	relay relayHub
+	// retentionSkips says why a run was handed out without its retention
+	// (run ID → text, see skipRetention).
+	retentionSkips sync.Map
 	// clocks is how far the agents' clocks are off.
 	clocks    clockTracker
 	sessCache sessionCache

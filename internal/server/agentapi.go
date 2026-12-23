@@ -17,6 +17,7 @@ import (
 	"github.com/max-zit/backupzit/internal/anomaly"
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/imaging"
+	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/update"
 )
 
@@ -492,7 +493,11 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 	// drops: its retry would only get "not running" (0.70 review L2).
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Minute)
 	defer cancel()
+	s.retentionSkipNote(id, &res)
 	failChained, err := s.store.finishRun(ctx, a.ID, id, res)
+	if err == nil || errors.Is(err, ErrNotFound) {
+		s.retentionSkips.Delete(id)
+	}
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			writeAPIError(w, http.StatusNotFound, "run not found or not running")
@@ -615,10 +620,16 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 	}
 	// The agent may free what an interrupted backup left (0.72, #143 idea):
 	// it deletes under its own exclusive lock and judges other agents'
-	// locks by its clock, so not while one of them is off (S29).
-	ar.AutoPrune = s.writerClockOff(ctx, ar.Repository.URL) == nil
+	// locks by its clock, so not while one of them is off (S29). Retention
+	// prunes the same way (S6).
+	clockErr := s.writerClockOff(ctx, ar.Repository.URL)
+	ar.AutoPrune = clockErr == nil
 	if !j.Retention.Empty() {
 		p := j.Retention
+		if clockErr != nil {
+			s.skipRetention(run, ar, p, clockErr)
+			return
+		}
 		if p.KeepYearly > 0 {
 			// An agent before 0.62 does not know the yearly rule and would
 			// apply the others alone, removing exactly the yearly backups
@@ -649,6 +660,32 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 			}
 		}
 	}
+}
+
+// skipRetention hands the run out without its job's retention p: nothing
+// is removed after it, and its message says why (retentionSkipNote).
+func (s *Server) skipRetention(run *Run, ar *api.Run, p repo.RetentionPolicy, why error) {
+	ar.Retention = nil
+	if run.Kind == api.KindCopy {
+		// It still chooses what is copied, or every old backup would be.
+		ar.CopyRetention = &p
+	}
+	s.log.Warn("run without retention", "run", run.ID, "why", why)
+	s.retentionSkips.Store(run.ID, why.Error())
+}
+
+// retentionSkipNote adds to the result of a run why the console gave it no
+// retention (skipRetention). After a console restart the reason is only in
+// the log.
+func (s *Server) retentionSkipNote(runID int64, res *api.RunResult) {
+	why, ok := s.retentionSkips.Load(runID)
+	if !ok || res.Status == api.StatusFailed {
+		return
+	}
+	if res.Message != "" {
+		res.Message += " — "
+	}
+	res.Message += "Retention skipped: " + why.(string)
 }
 
 // remoteIP is the address an agent's request comes from.
