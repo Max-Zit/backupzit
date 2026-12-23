@@ -551,6 +551,9 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 	if otherShare {
 		held = append(held, "nas_url")
 		reasons = append(reasons, weakenReason{Format: "Backs up another share from now on: %s", Value: cur.NASURL})
+		if !sameNASServer(old.NASURL, cur.NASURL) {
+			reasons = append(reasons, weakenReason{Format: "After the approval the sign-in of that server has to be entered in the job"})
+		}
 	}
 	if old.SQLSystem && !cur.SQLSystem {
 		held = append(held, "sql_system")
@@ -795,6 +798,12 @@ func applyHeld(j *Job, c jobChange) error {
 			}
 		case "nas_url":
 			same = cur.NASURL == c.Before.NASURL
+			if !sameNASServer(j.Options.NASURL, c.After.NASURL) {
+				// The request holds no secrets, and the account of the old
+				// server must not be sent to another one: it has to be entered
+				// again.
+				j.Options.NASUser, j.Options.NASDomain, j.Options.NASPassword = "", "", ""
+			}
 			j.Options.NASURL = c.After.NASURL
 		case "sql_system":
 			same = cur.SQLSystem == c.Before.SQLSystem

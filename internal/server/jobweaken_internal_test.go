@@ -277,6 +277,23 @@ func TestHoldWeakenedM365NAS(t *testing.T) {
 	if b, _ := json.Marshal(c); strings.Contains(string(b), "new") || strings.Contains(string(b), "enc-old") {
 		t.Errorf("request holds a password: %s", b)
 	}
+	// Approved: the old server's account never goes to the other one.
+	approved := cur
+	if err := applyHeld(&approved, c); err != nil {
+		t.Fatal(err)
+	}
+	if o := approved.Options; o.NASURL != "smb://other/x" || o.NASUser != "" || o.NASPassword != "" {
+		t.Errorf("NAS after the approval: %+v", o)
+	}
+	share := nas
+	share.Options.NASURL = "smb://NAS/other"
+	cur = share
+	if c, ok = holdWeakened(nas, &cur); !ok {
+		t.Fatal("another share of the same server not held")
+	}
+	if err := applyHeld(&cur, c); err != nil || cur.Options.NASPassword != "enc-old" {
+		t.Errorf("another share of the same server lost its account: %+v %v", cur.Options, err)
+	}
 }
 
 // 0.72 review R2-2: a chained job moved behind a job that never starts by
