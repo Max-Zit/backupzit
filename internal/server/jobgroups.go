@@ -607,7 +607,11 @@ func (s *Server) handleGroupEdit(w http.ResponseWriter, r *http.Request, _ strin
 		if drops {
 			reasons = append(reasons, weakenReason{Format: "Agents are no longer backed up"})
 		}
-		if len(held) > 0 || drops {
+		narrowed := scopeNarrowed(old, g)
+		if narrowed {
+			reasons = append(reasons, weakenReason{Format: "New agents are no longer backed up by themselves"})
+		}
+		if len(held) > 0 || drops || narrowed {
 			if s.needsApproval(w, r, back, "group.update", old.ID, old.Name, groupUpdate{Group: g, Before: groupFingerprint(old), Reasons: reasons}) {
 				return
 			}

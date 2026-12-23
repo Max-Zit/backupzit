@@ -90,11 +90,102 @@ func TestWeakens(t *testing.T) {
 		// replica behind.
 		{"replica to another node", JobVM, protectSet{Replica: &replicaTarget{Agent: 4}}, protectSet{Replica: &replicaTarget{Agent: 5, Storage: "fast"}}, "replica"},
 		{"replica to another storage", JobVM, protectSet{Replica: &replicaTarget{Agent: 4, Storage: "local-zfs"}}, protectSet{Replica: &replicaTarget{Agent: 4, Storage: "fast"}}, "replica"},
+		// 0.80 S9: starts outside the window, another database server or
+		// tenant, log backups, open files.
+		{"interval outside a moved window", JobFiles, protectSet{Schedule: `{"kind":"interval","every_minutes":60,"from_hour":8,"to_hour":18}`, Window: &startWindow{From: 8, To: 18}},
+			protectSet{Schedule: `{"kind":"interval","every_minutes":60,"from_hour":8,"to_hour":18}`, Window: &startWindow{From: 19, To: 5}}, "window"},
+		{"interval moved outside the window", JobFiles, protectSet{Schedule: `{"kind":"interval","every_minutes":60,"from_hour":8,"to_hour":18}`, Window: &startWindow{From: 8, To: 18}},
+			protectSet{Schedule: `{"kind":"interval","every_minutes":60,"from_hour":0,"to_hour":7}` + " ", Window: &startWindow{From: 8, To: 18}}, "schedule"},
+		{"more runs, all outside the window", JobFiles, protectSet{Schedule: `{"kind":"interval","every_minutes":60,"from_hour":8,"to_hour":10}`, Window: &startWindow{From: 8, To: 18}},
+			protectSet{Schedule: `{"kind":"interval","every_minutes":15,"from_hour":0,"to_hour":7}`, Window: &startWindow{From: 8, To: 18}}, "schedule"},
+		{"interval and window moved together", JobFiles, protectSet{Schedule: `{"kind":"interval","every_minutes":60,"from_hour":8,"to_hour":18}`, Window: &startWindow{From: 8, To: 18}},
+			protectSet{Schedule: `{"kind":"interval","every_minutes":60,"from_hour":10,"to_hour":20}`, Window: &startWindow{From: 10, To: 20}}, ""},
+		{"window of a chained job moved", JobFiles, protectSet{Schedule: chain, Window: &startWindow{From: 22, To: 6}}, protectSet{Schedule: chain, Window: &startWindow{From: 8, To: 18}}, "window"},
+		{"daily and a narrower window moved together", JobFiles, protectSet{Schedule: daily, Window: &startWindow{From: 20, To: 6}},
+			protectSet{Schedule: `{"kind":"daily","times":["09:00"],"days":[1,2,3,4,5]}`, Window: &startWindow{From: 8, To: 12}}, "window,schedule"},
+		{"monthly on another day", JobFiles, protectSet{Schedule: `{"kind":"monthly","times":["21:00"],"day_of_month":1}`}, protectSet{Schedule: `{"kind":"monthly","times":["21:00"],"day_of_month":28}`}, ""},
+		{"SQL another instance", JobSQL, protectSet{SQL: &sqlSource{}}, protectSet{SQL: &sqlSource{Instance: "EMPTY"}}, "sql_server"},
+		{"SQL instance in other letters", JobSQL, protectSet{SQL: &sqlSource{Instance: "SQLEXPRESS"}}, protectSet{SQL: &sqlSource{Instance: "sqlexpress"}}, ""},
+		{"PostgreSQL default port written out", JobSQL, protectSet{SQL: &sqlSource{Engine: "postgres"}}, protectSet{SQL: &sqlSource{Engine: "postgres", Instance: "5432"}}, ""},
+		{"SQL another engine", JobSQL, protectSet{SQL: &sqlSource{}}, protectSet{SQL: &sqlSource{Engine: "mysql"}}, "sql_server"},
+		{"SQL another instance with its databases", JobSQL, protectSet{Paths: []string{"shop"}, SQL: &sqlSource{LogMinutes: 15}}, protectSet{Paths: []string{"shop", "x"}, SQL: &sqlSource{Instance: "B", LogMinutes: 5}}, "sql_server,sql_logs,paths"},
+		{"SQL log backups off", JobSQL, protectSet{SQL: &sqlSource{LogMinutes: 15}}, protectSet{SQL: &sqlSource{}}, "sql_logs"},
+		{"SQL log backups less often", JobSQL, protectSet{SQL: &sqlSource{LogMinutes: 15}}, protectSet{SQL: &sqlSource{LogMinutes: 60}}, "sql_logs"},
+		{"SQL log backups more often", JobSQL, protectSet{SQL: &sqlSource{LogMinutes: 60}}, protectSet{SQL: &sqlSource{LogMinutes: 15}}, ""},
+		{"SQL log backups on", JobSQL, protectSet{SQL: &sqlSource{}}, protectSet{SQL: &sqlSource{LogMinutes: 15}}, ""},
+		{"M365 another tenant", JobM365, protectSet{M365App: &m365App{Tenant: "a", Client: "c"}}, protectSet{M365App: &m365App{Tenant: "b", Client: "c"}}, "m365_app"},
+		{"M365 another tenant with its accounts", JobM365, protectSet{Paths: []string{}, M365: &m365Scope{}, M365App: &m365App{Tenant: "a"}},
+			protectSet{Paths: []string{"x@b"}, M365: &m365Scope{Calendar: true}, M365App: &m365App{Tenant: "b"}}, "m365,m365_app,paths"},
+		{"NAS another share with its folders", JobNAS, protectSet{Paths: []string{"a"}, NASURL: "smb://nas/docs"}, protectSet{Paths: []string{"a", "b"}, NASURL: "smb://nas/other"}, "nas_url,paths"},
+		{"M365 another app", JobM365, protectSet{M365App: &m365App{Tenant: "a", Client: "c"}}, protectSet{M365App: &m365App{Tenant: "A", Client: "d"}}, ""},
+		{"VSS disabled", JobFiles, protectSet{}, protectSet{Consistency: consistency{VSS: "disabled"}}, "consistency"},
+		{"VSS required", JobFiles, protectSet{}, protectSet{Consistency: consistency{VSS: "required"}}, ""},
+		{"no longer application-consistent", JobVM, protectSet{Consistency: consistency{AppConsistent: true}}, protectSet{}, "consistency"},
+		{"VMware without quiescing", JobVM, protectSet{}, protectSet{Consistency: consistency{NoQuiesce: true}}, "consistency"},
 		{"replica unchanged", JobVM, protectSet{Replica: &replicaTarget{Agent: 4, Storage: "fast"}}, protectSet{Replica: &replicaTarget{Agent: 4, Storage: "fast"}}, ""},
 	} {
 		held, _ := weakens(c.kind, c.old, c.cur)
 		if got := strings.Join(held, ","); got != c.want {
 			t.Errorf("%s: held %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// S9: the new settings stay as they were until the approval, which carries
+// them out; a job changed meanwhile is refused.
+func TestHoldWeakenedServerAndLogs(t *testing.T) {
+	old := Job{Kind: JobSQL, Name: "db", Paths: []string{}, Excludes: []string{}, Options: JobOptions{SQLInstance: "PROD", SQLLogMinutes: 15}}
+	cur := old
+	cur.Name, cur.Options.SQLInstance, cur.Options.SQLLogMinutes = "db2", "EMPTY", 0
+	c, ok := holdWeakened(old, &cur)
+	if !ok || cur.Options.SQLInstance != "PROD" || cur.Options.SQLLogMinutes != 15 || cur.Name != "db2" {
+		t.Fatalf("saved now: %+v (%v)", cur.Options, c.Held)
+	}
+	b, _ := json.Marshal(c)
+	var stored jobChange
+	if err := json.Unmarshal(b, &stored); err != nil {
+		t.Fatal(err)
+	}
+	j := cur
+	if err := applyHeld(&j, stored); err != nil || j.Options.SQLInstance != "EMPTY" || j.Options.SQLLogMinutes != 0 {
+		t.Errorf("approved: %+v %v", j.Options, err)
+	}
+	j = cur
+	j.Options.SQLLogMinutes = 5
+	if err := applyHeld(&j, stored); err == nil {
+		t.Error("overwrote a newer edit")
+	}
+
+	old = Job{Kind: JobM365, Name: "m", Options: JobOptions{M365Tenant: "a", M365Client: "c", M365Secret: "enc", VSSMode: "required"}}
+	cur = old
+	cur.Options.M365Tenant, cur.Options.M365Client, cur.Options.M365Secret, cur.Options.VSSMode = "b", "d", "topsecret", ""
+	c, _ = holdWeakened(old, &cur)
+	if cur.Options.M365Tenant != "a" || cur.Options.M365Client != "c" || cur.Options.M365Secret != "enc" || cur.Options.VSSMode != "required" {
+		t.Errorf("saved now: %+v", cur.Options)
+	}
+	if b, _ := json.Marshal(c); strings.Contains(string(b), "topsecret") {
+		t.Error("the request holds the secret")
+	}
+	if err := applyHeld(&cur, c); err != nil || cur.Options.M365Tenant != "b" || cur.Options.M365Client != "d" || cur.Options.VSSMode != "" {
+		t.Errorf("approved: %+v %v", cur.Options, err)
+	}
+}
+
+// S9: a job for several agents compares every setting a single job does.
+func TestGroupWeakened(t *testing.T) {
+	old := JobGroup{Kind: JobVM, Scope: GroupHVCluster, Paths: []string{"*"}, Options: JobOptions{AppConsistent: true}}
+	cur := old
+	cur.Options.AppConsistent, cur.Options.ExcludeDisks = false, []string{"*-data.vhdx"}
+	held, _ := weakens(old.Kind, groupProtect(old), groupProtect(cur))
+	if got := strings.Join(held, ","); got != "consistency,exclude_disks" {
+		t.Errorf("held %q", got)
+	}
+	for _, c := range []struct {
+		old, cur string
+		want     bool
+	}{{GroupAll, GroupAgents, true}, {GroupAll, GroupWindows, true}, {GroupWindows, GroupAll, false}, {GroupAgents, GroupWindows, false}, {GroupLinux, GroupLinux, false}} {
+		if got := scopeNarrowed(JobGroup{Scope: c.old}, JobGroup{Scope: c.cur}); got != c.want {
+			t.Errorf("%s to %s: narrowed %v", c.old, c.cur, got)
 		}
 	}
 }

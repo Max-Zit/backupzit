@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/repo"
 )
@@ -26,7 +27,10 @@ import (
 // by itself, Microsoft 365 data kinds, sites or accounts left out, another
 // NAS share, and SQL Server system databases left out. Since 0.73 also a
 // Proxmox replica switched off, since 0.74 also moved to another node or
-// storage. Only the weakened
+// storage. Since 0.80 (S9) also another database server or tenant, log
+// backups off or less often, an interval schedule whose starts fall outside
+// the backup window, and backups that read open files less reliably; jobs
+// for several agents compare the same settings. Only the weakened
 // settings wait; the rest of the edit is saved at once. The request names
 // what changes, holds no secrets (of the job options only the disks left
 // out), and is refused when the job was changed again meanwhile, so an
@@ -58,6 +62,12 @@ type protectSet struct {
 	M365      *m365Scope `json:"m365,omitempty"`
 	NASURL    string     `json:"nas_url,omitempty"`
 	SQLSystem bool       `json:"sql_system,omitempty"`
+	// SQL: the database server of a database job and how often its logs are
+	// backed up (0.80 S9). M365App: the tenant of a Microsoft 365 job.
+	SQL     *sqlSource `json:"sql,omitempty"`
+	M365App *m365App   `json:"m365_app,omitempty"`
+	// Consistency: how open files and running guests are read (0.80 S9).
+	Consistency consistency `json:"consistency,omitzero"`
 	// Replica: the node and storage a Proxmox VM job keeps replicas on (nil:
 	// none). Switched off, no replica is kept any more (0.73).
 	Replica *replicaTarget `json:"replica,omitempty"`
@@ -83,6 +93,63 @@ func sameReplica(a, b *replicaTarget) bool {
 	return *a == *b
 }
 
+// sqlSource is the database server of a database job.
+type sqlSource struct {
+	Engine     string `json:"engine,omitempty"`
+	Instance   string `json:"instance,omitempty"`
+	LogMinutes int    `json:"log_minutes,omitempty"`
+}
+
+// sameServer tells whether a and b are the same database server.
+func (a *sqlSource) sameServer(b *sqlSource) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	norm := func(s *sqlSource) string {
+		switch {
+		case s.Engine == "mysql":
+			return "" // always the local socket
+		case s.Engine == "postgres" && s.Instance == "":
+			return "5432"
+		}
+		return s.Instance
+	}
+	return a.Engine == b.Engine && strings.EqualFold(norm(a), norm(b))
+}
+
+func (a *sqlSource) String() string {
+	name := map[string]string{"": "SQL Server", "postgres": "PostgreSQL", "mysql": "MySQL/MariaDB"}[a.Engine]
+	if a.Instance != "" && a.Engine != "mysql" {
+		name += " " + a.Instance
+	}
+	return name
+}
+
+// m365App is the tenant a Microsoft 365 job backs up and the app it signs
+// in with (its secret stays out of the request).
+type m365App struct {
+	Tenant string `json:"tenant"`
+	Client string `json:"client"`
+}
+
+// consistency are the choices that let a backup read open files, or the
+// data of running programs in a VM, less reliably.
+type consistency struct {
+	VSS           string `json:"vss,omitempty"`
+	AppConsistent bool   `json:"app_consistent,omitempty"`
+	NoQuiesce     bool   `json:"no_quiesce,omitempty"`
+}
+
+func consistencyOf(o JobOptions) consistency {
+	return consistency{VSS: o.VSSMode, AppConsistent: o.AppConsistent, NoQuiesce: o.VMwareNoQuiesce}
+}
+
+// weaker tells whether c is less reliable than old in any of its choices.
+func (c consistency) weaker(old consistency) bool {
+	rank := map[string]int{api.VSSRequired: 2, "": 1, api.VSSDisabled: 0}
+	return rank[c.VSS] < rank[old.VSS] || old.AppConsistent && !c.AppConsistent || c.NoQuiesce && !old.NoQuiesce
+}
+
 // startWindow is the start window of a job, whole hours From to To.
 type startWindow struct {
 	From int `json:"from"`
@@ -102,6 +169,21 @@ func (w *startWindow) hours() int {
 		return 24
 	}
 	return (w.To - w.From + 24) % 24
+}
+
+// has reports whether runs may start in hour h.
+func (w *startWindow) has(h int) bool {
+	return w == nil || (JobOptions{Window: true, WindowFrom: w.From, WindowTo: w.To}).inWindow(h)
+}
+
+// covers reports whether runs may start in every hour old lets them.
+func (w *startWindow) covers(old *startWindow) bool {
+	for h := range 24 {
+		if old.has(h) && !w.has(h) {
+			return false
+		}
+	}
+	return true
 }
 
 func sameWindow(a, b *startWindow) bool {
@@ -180,23 +262,47 @@ func (cur *m365Scope) weakens(old *m365Scope) []weakenReason {
 	return out
 }
 
-// runsPerMonth counts the starts of an automatic schedule in the 28 days
-// from now (-1 when it does not run by itself or cannot be read).
-func runsPerMonth(s string) int {
+// runsPerMonth counts the starts of an automatic schedule in 28 days (-1
+// when it does not run by itself or cannot be read), only those the start
+// window w lets through (nil: all). The days are always the same ones, from
+// the first of a month and without a clock change, so that two schedules
+// are compared alike.
+func runsPerMonth(s string, w *startWindow) int {
 	sc, err := ParseSchedule(s)
 	if err != nil || scheduleRank(s) != 2 {
 		return -1
 	}
-	t := time.Now()
-	end := t.Add(28 * 24 * time.Hour)
+	end := time.Date(2026, 1, 29, 0, 0, 0, 0, time.UTC)
+	t := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).Add(-time.Second)
 	n := 0
-	for n < 10000 {
-		if t = sc.Next(t); t.IsZero() || t.After(end) {
+	for range 50000 { // every minute of 28 days (an old cron line)
+		if t = sc.Next(t); t.IsZero() || !t.Before(end) {
 			break
 		}
-		n++
+		if w.has(t.Hour()) {
+			n++
+		}
 	}
 	return n
+}
+
+// startsLess tells whether schedule cur within window cw starts fewer runs
+// than old within ow: an interval schedule may have all its starts outside
+// the window, and the starts of a chained job are not known, so its window
+// has to stay open whenever it was (0.80 S9).
+func startsLess(old string, ow *startWindow, cur string, cw *startWindow) bool {
+	or, cr := runsPerMonth(old, ow), runsPerMonth(cur, cw)
+	if sc, err := ParseSchedule(cur); err == nil && (sc.Kind == SchedChain || sc.Kind == SchedAfter) {
+		return !cw.covers(ow)
+	}
+	return cr >= 0 && cr < or
+}
+
+// startsOutside tells whether a start time of schedule s is outside window w:
+// such a job is refused (checkJob).
+func startsOutside(s string, w *startWindow) bool {
+	sc, err := ParseSchedule(s)
+	return err == nil && (sc.Kind == SchedDaily || sc.Kind == SchedMonthly) && runsPerMonth(s, w) < runsPerMonth(s, nil)
 }
 
 // speedLimit is the upload speed limit of a job: MB/s, only between the
@@ -265,14 +371,17 @@ func sameDiskChoice(a, b *jobDiskChoice) bool {
 func protectOf(j Job) protectSet {
 	p := protectSet{Schedule: j.Schedule, Paths: nonNilStrings(j.Paths), Excludes: nonNilStrings(j.Excludes), Retention: j.Retention,
 		ImageExclude: j.Options.ImageExclude, ExcludeDisks: j.Options.ExcludeDisks, ImageDisk: diskChoiceOf(j),
-		MaxHours: j.Options.MaxHours, Limit: speedLimitOf(j.Options), Window: windowOf(j.Options), Replica: replicaOf(j.Options)}
+		MaxHours: j.Options.MaxHours, Limit: speedLimitOf(j.Options), Window: windowOf(j.Options), Replica: replicaOf(j.Options),
+		Consistency: consistencyOf(j.Options)}
 	switch j.Kind {
 	case JobM365:
 		p.M365 = m365ScopeOf(j.Options)
+		p.M365App = &m365App{Tenant: j.Options.M365Tenant, Client: j.Options.M365Client}
 	case JobNAS:
 		p.NASURL = j.Options.NASURL
 	case JobSQL:
 		p.SQLSystem = j.Options.SQLSystem
+		p.SQL = &sqlSource{Engine: j.Options.SQLEngine, Instance: j.Options.SQLInstance, LogMinutes: j.Options.SQLLogMinutes}
 	}
 	return p
 }
@@ -294,7 +403,8 @@ type weakenReason struct {
 // jobChange is the payload of a job.update request. Held names the
 // settings that wait ("schedule", "paths", "excludes", "retention",
 // "image_exclude", "exclude_disks", "image_disk", "max_hours", "limit",
-// "window", "m365", "nas_url", "sql_system", "replica");
+// "window", "m365", "m365_app", "nas_url", "sql_server", "sql_logs",
+// "sql_system", "consistency", "replica");
 // Before has their values when it was requested, After the requested ones.
 type jobChange struct {
 	Held    []string       `json:"held"`
@@ -392,7 +502,7 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 		case nerr == nil && n.Kind == SchedAfter:
 		default:
 			// Daily to monthly, every 15 minutes to every 12 hours (R2-2).
-			if nr, or := runsPerMonth(cur.Schedule), runsPerMonth(old.Schedule); nr >= 0 && nr < or {
+			if nr, or := runsPerMonth(cur.Schedule, nil), runsPerMonth(old.Schedule, nil); nr >= 0 && nr < or {
 				held = append(held, "schedule")
 				reasons = append(reasons, weakenReason{Format: "Runs less often from now on"})
 			}
@@ -402,17 +512,70 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 		held = append(held, "window")
 		reasons = append(reasons, weakenReason{Format: "Starts only between %s from now on", Value: fmt.Sprintf("%02d:00–%02d:00", cur.Window.From, cur.Window.To)})
 	}
-	if r := cur.M365.weakens(old.M365); len(r) > 0 {
+	// The schedule and the window together (S9): also when each looks
+	// harmless, and also the mix that would be saved now, when only one of
+	// them waits (a start time outside the window that is kept).
+	saved := cur
+	if slices.Contains(held, "schedule") {
+		saved.Schedule = old.Schedule
+	}
+	if slices.Contains(held, "window") {
+		saved.Window = old.Window
+	}
+	less := len(held) == 0 && startsLess(old.Schedule, old.Window, cur.Schedule, cur.Window)
+	if less || len(held) > 0 && (startsLess(old.Schedule, old.Window, saved.Schedule, saved.Window) || startsOutside(saved.Schedule, saved.Window)) {
+		if cur.Window != nil && !sameWindow(old.Window, cur.Window) && !slices.Contains(held, "window") {
+			held = append(held, "window")
+			reasons = append(reasons, weakenReason{Format: "Starts only between %s from now on", Value: fmt.Sprintf("%02d:00–%02d:00", cur.Window.From, cur.Window.To)})
+		}
+		if cur.Schedule != old.Schedule && !slices.Contains(held, "schedule") {
+			held = append(held, "schedule")
+			f := "The schedule changes together with the backup window"
+			if less {
+				f = "Runs less often from now on"
+			}
+			reasons = append(reasons, weakenReason{Format: f})
+		}
+	}
+	a, b := old.M365App, cur.M365App
+	otherTenant := a != nil && b != nil && a.Tenant != "" && !strings.EqualFold(a.Tenant, b.Tenant)
+	if r := cur.M365.weakens(old.M365); len(r) > 0 || otherTenant && !sameM365Scope(old.M365, cur.M365) {
 		held = append(held, "m365")
 		reasons = append(reasons, r...)
 	}
-	if old.NASURL != "" && cur.NASURL != old.NASURL {
+	if otherTenant {
+		held = append(held, "m365_app")
+		reasons = append(reasons, weakenReason{Format: "Backs up another Microsoft 365 tenant from now on: %s", Value: b.Tenant})
+	}
+	otherShare := old.NASURL != "" && cur.NASURL != old.NASURL
+	if otherShare {
 		held = append(held, "nas_url")
 		reasons = append(reasons, weakenReason{Format: "Backs up another share from now on: %s", Value: cur.NASURL})
 	}
 	if old.SQLSystem && !cur.SQLSystem {
 		held = append(held, "sql_system")
 		reasons = append(reasons, weakenReason{Format: "System databases are no longer backed up"})
+	}
+	otherServer := old.SQL != nil && cur.SQL != nil && !old.SQL.sameServer(cur.SQL)
+	if otherServer {
+		held = append(held, "sql_server")
+		reasons = append(reasons, weakenReason{Format: "Backs up another database server or instance from now on: %s", Value: cur.SQL.String()})
+	}
+	if old.SQL != nil && cur.SQL != nil {
+		switch o, n := old.SQL.LogMinutes, cur.SQL.LogMinutes; {
+		case o > 0 && n <= 0:
+			held = append(held, "sql_logs")
+			reasons = append(reasons, weakenReason{Format: "The database logs are no longer backed up"})
+		case o > 0 && n > o:
+			held = append(held, "sql_logs")
+			reasons = append(reasons, weakenReason{Format: "The database logs are backed up only every %s minutes from now on", Value: strconv.Itoa(n)})
+		case otherServer && n != o:
+			held = append(held, "sql_logs") // goes with the server
+		}
+	}
+	if cur.Consistency.weaker(old.Consistency) {
+		held = append(held, "consistency")
+		reasons = append(reasons, weakenReason{Format: "Open files and running programs are backed up less reliably from now on"})
 	}
 	switch {
 	case old.Replica != nil && cur.Replica == nil:
@@ -438,6 +601,16 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 	if added := missing(cur.Excludes, old.Excludes); len(added) > 0 {
 		held = append(held, "excludes")
 		reasons = append(reasons, weakenReason{Format: "Excluded from now on: %s", Value: listValue(added)})
+	}
+	if otherServer || otherTenant || otherShare {
+		// The databases, accounts or folders chosen there wait with it: the
+		// job would look for them in the place it keeps until then.
+		if !slices.Contains(held, "paths") && !slices.Equal(old.Paths, cur.Paths) {
+			held = append(held, "paths")
+		}
+		if !slices.Contains(held, "excludes") && !slices.Equal(old.Excludes, cur.Excludes) {
+			held = append(held, "excludes")
+		}
 	}
 	var disks []string // newly left out of All disks
 	for _, k := range cur.ImageExclude {
@@ -538,6 +711,15 @@ func holdWeakenedIdle(old Job, cur *Job, idle func(jobID int64) bool) (jobChange
 			cur.Options.NASURL, cur.Options.NASUser, cur.Options.NASDomain, cur.Options.NASPassword = old.Options.NASURL, old.Options.NASUser, old.Options.NASDomain, old.Options.NASPassword
 		case "sql_system":
 			cur.Options.SQLSystem = old.Options.SQLSystem
+		case "m365_app":
+			// The app and its secret stay with the tenant until the approval.
+			cur.Options.M365Tenant, cur.Options.M365Client, cur.Options.M365Secret = old.Options.M365Tenant, old.Options.M365Client, old.Options.M365Secret
+		case "sql_server":
+			cur.Options.SQLEngine, cur.Options.SQLInstance = old.Options.SQLEngine, old.Options.SQLInstance
+		case "sql_logs":
+			cur.Options.SQLLogMinutes = old.Options.SQLLogMinutes
+		case "consistency":
+			cur.Options.VSSMode, cur.Options.AppConsistent, cur.Options.VMwareNoQuiesce = old.Options.VSSMode, old.Options.AppConsistent, old.Options.VMwareNoQuiesce
 		case "replica":
 			cur.Options.ReplicaAgentID, cur.Options.ReplicaStorage = old.Options.ReplicaAgentID, old.Options.ReplicaStorage
 		}
@@ -617,6 +799,27 @@ func applyHeld(j *Job, c jobChange) error {
 		case "sql_system":
 			same = cur.SQLSystem == c.Before.SQLSystem
 			j.Options.SQLSystem = c.After.SQLSystem
+		case "m365_app":
+			a, b := cur.M365App, c.Before.M365App
+			same = a != nil && b != nil && *a == *b
+			if n := c.After.M365App; n != nil {
+				j.Options.M365Tenant, j.Options.M365Client = n.Tenant, n.Client
+			}
+		case "sql_server":
+			same = cur.SQL.sameServer(c.Before.SQL)
+			if n := c.After.SQL; n != nil {
+				j.Options.SQLEngine, j.Options.SQLInstance = n.Engine, n.Instance
+			}
+		case "sql_logs":
+			a, b := cur.SQL, c.Before.SQL
+			same = a != nil && b != nil && a.LogMinutes == b.LogMinutes
+			if n := c.After.SQL; n != nil {
+				j.Options.SQLLogMinutes = n.LogMinutes
+			}
+		case "consistency":
+			same = cur.Consistency == c.Before.Consistency
+			n := c.After.Consistency
+			j.Options.VSSMode, j.Options.AppConsistent, j.Options.VMwareNoQuiesce = n.VSS, n.AppConsistent, n.NoQuiesce
 		case "replica":
 			same = sameReplica(cur.Replica, c.Before.Replica)
 			j.Options.ReplicaAgentID, j.Options.ReplicaStorage = 0, ""
@@ -645,10 +848,16 @@ func sameLimit(a, b *speedLimit) bool {
 	return *a == *b
 }
 
-// groupProtect are the protection settings of a job for several agents.
-func groupProtect(g JobGroup) protectSet {
-	return protectSet{Schedule: g.Schedule, Paths: nonNilStrings(g.Paths), Excludes: nonNilStrings(g.Excludes), Retention: g.Retention,
-		MaxHours: g.Options.MaxHours, Limit: speedLimitOf(g.Options), Window: windowOf(g.Options)}
+// groupProtect are the protection settings of a job for several agents:
+// those of the jobs it makes, so no setting is compared for single jobs
+// only (0.80 S9: the disks left out of a Hyper-V cluster's VMs were).
+func groupProtect(g JobGroup) protectSet { return protectOf(g.member(0)) }
+
+// scopeNarrowed tells whether a job that took in new agents by itself (all,
+// all Windows, ...) does so no longer for some of them. The agents there now
+// are compared one by one (groupDrops).
+func scopeNarrowed(old, cur JobGroup) bool {
+	return old.Scope != GroupAgents && cur.Scope != old.Scope && cur.Scope != GroupAll
 }
 
 // groupUpdate is the payload of a group.update request (0.62; before, the
