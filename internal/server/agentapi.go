@@ -17,7 +17,6 @@ import (
 	"github.com/max-zit/backupzit/internal/anomaly"
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/imaging"
-	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/update"
 )
 
@@ -452,6 +451,12 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 		s.addVerifyParams(ctx, *run, ar)
 	case api.KindCopy:
 		s.addRetention(ctx, run, ar)
+		if why, ok := s.retentionSkips.Load(run.ID); ok {
+			if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && agentOlder(a, minCopyRetentionVersion) {
+				s.retentionSkips.Delete(run.ID)
+				return nil, fmt.Errorf("not copied: %v. Without the retention rules the agent on %s (%s) would copy every old backup; update it to %s or newer, or solve this first", why, a.Hostname, a.Version, minCopyRetentionVersion)
+			}
+		}
 		if err := s.addCopySource(ctx, run, ar); err != nil {
 			return nil, err
 		}
@@ -614,6 +619,11 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 	j.Options.apply(ar, run.Kind)
 	// Backups found on storage that may carry this job's tag (G3).
 	foreignErr := s.addForeign(ctx, run, ar)
+	if p := j.Retention; run.Kind == api.KindCopy && !p.Empty() {
+		// While it removes nothing (below), it must not copy every old backup
+		// either; with ar.Retention this is not used.
+		ar.CopyRetention = &p
+	}
 	if j.RetentionHold {
 		return // paused after a suspicious backup
 	}
@@ -638,11 +648,11 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 				s.log.Warn("check the agents' clocks", "run", run.ID, "err", clockErr)
 				clockErr = errRetentionUnsure
 			}
-			s.skipRetention(run, ar, p, clockErr)
+			s.skipRetention(run, ar, clockErr)
 			return
 		}
 		if foreignErr != nil { // L4
-			s.skipRetention(run, ar, p, errRetentionUnsure)
+			s.skipRetention(run, ar, errRetentionUnsure)
 			return
 		}
 		if p.KeepYearly > 0 {
@@ -660,7 +670,7 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 		if keep, err := s.store.instantSnapshots(ctx); err == nil {
 			ar.KeepSnapshots = keep
 		} else {
-			s.skipRetention(run, ar, p, errRetentionUnsure)
+			s.skipRetention(run, ar, errRetentionUnsure)
 		}
 		// The agent compares the new backup with these before it applies
 		// the retention (B5): a suspicious backup removes nothing.
@@ -669,7 +679,7 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 			if err != nil {
 				// The agent could not tell a suspicious backup (L4).
 				s.log.Warn("list the earlier backups for the ransomware check", "run", run.ID, "err", err)
-				s.skipRetention(run, ar, p, errRetentionUnsure)
+				s.skipRetention(run, ar, errRetentionUnsure)
 			} else if len(hist) >= anomaly.MinHistory {
 				ar.RecentStats = hist
 				// A job that backs up more than before expects new data (#111).
@@ -682,18 +692,17 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 	}
 }
 
+// minCopyRetentionVersion is the first agent that knows CopyRetention.
+const minCopyRetentionVersion = "0.80.0"
+
 // errRetentionUnsure is why a run gets no retention when the console could
 // not read what the agent must know to remove the right backups.
 var errRetentionUnsure = errors.New("the console could not read which backups must stay (a database error); the next run tries again")
 
-// skipRetention hands the run out without its job's retention p: nothing
+// skipRetention hands the run out without its job's retention: nothing
 // is removed after it, and its message says why (retentionSkipNote).
-func (s *Server) skipRetention(run *Run, ar *api.Run, p repo.RetentionPolicy, why error) {
+func (s *Server) skipRetention(run *Run, ar *api.Run, why error) {
 	ar.Retention = nil
-	if run.Kind == api.KindCopy {
-		// It still chooses what is copied, or every old backup would be.
-		ar.CopyRetention = &p
-	}
 	s.log.Warn("run without retention", "run", run.ID, "why", why)
 	s.retentionSkips.Store(run.ID, why.Error())
 }

@@ -427,7 +427,38 @@ func (b *backup) lockedDrive(ctx context.Context, what, at, name string, ptree *
 	// Without this, retention would delete the last copy with the older
 	// backups just because the account lost its license.
 	n, err := b.dirNode(ctx, name, ptree)
-	return n, err == nil, err
+	if err != nil {
+		return n, false, err
+	}
+	// Counted as unchanged: the backup would else seem to have lost these
+	// files, as after a mass deletion.
+	return n, true, b.countKept(ctx, ptree)
+}
+
+// countKept counts the files of a tree that is taken over as it is.
+func (b *backup) countKept(ctx context.Context, t *repo.Tree) error {
+	var files, bytes uint64
+	for i := range t.Nodes {
+		n := &t.Nodes[i]
+		if n.Type == repo.NodeFile {
+			files++
+			bytes += n.Size
+		}
+		if n.Type == repo.NodeDir && n.Subtree != nil {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			// One that cannot be read is told by the data check, as for
+			// every backup that holds it.
+			if st, err := b.r.LoadTree(ctx, *n.Subtree); err == nil {
+				if err := b.countKept(ctx, st); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	b.count(func(s *repo.SnapshotStats) { s.Files += files; s.FilesSkipped += files; s.Bytes += bytes })
+	return nil
 }
 
 func (b *backup) drive(ctx context.Context, u User, ptree *repo.Tree, explicit bool) (repo.Node, bool, error) {

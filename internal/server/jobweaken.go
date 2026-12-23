@@ -546,6 +546,9 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 	if otherTenant {
 		held = append(held, "m365_app")
 		reasons = append(reasons, weakenReason{Format: "Backs up another Microsoft 365 tenant from now on: %s", Value: b.Tenant})
+		if !strings.EqualFold(a.Client, b.Client) {
+			reasons = append(reasons, weakenReason{Format: "After the approval the client secret of that app has to be entered in the job"})
+		}
 	}
 	otherShare := old.NASURL != "" && cur.NASURL != old.NASURL
 	if otherShare {
@@ -812,6 +815,10 @@ func applyHeld(j *Job, c jobChange) error {
 			a, b := cur.M365App, c.Before.M365App
 			same = a != nil && b != nil && *a == *b
 			if n := c.After.M365App; n != nil {
+				if !strings.EqualFold(n.Client, j.Options.M365Client) {
+					// The secret of another app; the request holds none.
+					j.Options.M365Secret = ""
+				}
 				j.Options.M365Tenant, j.Options.M365Client = n.Tenant, n.Client
 			}
 		case "sql_server":
