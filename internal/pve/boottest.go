@@ -111,35 +111,26 @@ func hasGuestAgent(conf string) bool {
 	return agentOn.MatchString(conf)
 }
 
-// isolatedDropRe are the settings an isolated VM leaves out: a hook script
-// runs on the host, raw QEMU arguments can add network devices, and passed
-// through PCI or USB devices, host shares (virtiofs) and serial or
-// parallel ports of the host reach outside the VM.
-var isolatedDropRe = regexp.MustCompile(`^(hookscript|args|hostpci\d+|usb\d+|virtiofs\d+)$`)
-
-var hostPortRe = regexp.MustCompile(`^(serial|parallel)\d+$`)
-
 // isolateConfig disconnects the network cards and drops autostart and the
-// settings that reach outside the VM (isolatedDropRe, serial and parallel
-// ports on host devices), for VMs that must not reach the network (boot
+// settings that reach outside the VM (actsOnHost: raw QEMU arguments can
+// add network devices), for VMs that must not reach the network (boot
 // tests). It returns the keys it left out (each once).
 func isolateConfig(conf string) (string, []string) {
 	var b strings.Builder
 	var dropped []string
 	seen := map[string]bool{}
 	for _, l := range strings.SplitAfter(conf, "\n") {
-		k, v, ok := strings.Cut(strings.TrimRight(l, "\n"), ":")
+		k, v, ok := configLine("qemu", l)
 		switch {
 		case ok && k == "onboot":
 			continue
-		case ok && (isolatedDropRe.MatchString(k) || hostPortRe.MatchString(k) && strings.HasPrefix(strings.TrimSpace(v), "/dev/")):
+		case ok && actsOnHost("qemu", k, v):
 			if !seen[k] {
 				seen[k] = true
 				dropped = append(dropped, k)
 			}
 			continue
 		case ok && qemuNetRe.MatchString(k):
-			v = strings.TrimSpace(v)
 			if !strings.Contains(","+v+",", ",link_down=1,") {
 				v += ",link_down=1"
 			}

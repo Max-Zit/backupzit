@@ -521,16 +521,21 @@ func restoreConfig(g *repo.Guest, newVol map[string]string, name string, clone, 
 		re = lxcDiskKey
 	}
 	var hostKeys []string
+	unread := 0
 	for _, line := range strings.Split(strings.TrimRight(g.Config, "\n"), "\n") {
 		// Snapshot and pending sections describe the original's own
 		// snapshots and volumes: not part of the restored guest.
 		if strings.HasPrefix(strings.TrimSpace(line), "[") {
 			break
 		}
-		k, v, found := strings.Cut(line, ":")
-		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
-		if !found {
-			b.WriteString(line + "\n")
+		if t := strings.TrimSpace(line); t == "" || strings.HasPrefix(t, "#") {
+			b.WriteString(line + "\n") // the guest's notes
+			continue
+		}
+		k, v, ok := configLine(g.Type, line)
+		if !ok {
+			// Proxmox VE skips it with a warning: nothing the guest had.
+			unread++
 			continue
 		}
 		// Unused disks and the snapshot parent belong to the original guest;
@@ -538,11 +543,13 @@ func restoreConfig(g *repo.Guest, newVol map[string]string, name string, clone, 
 		if unusedKey.MatchString(k) || k == "parent" {
 			continue
 		}
-		if actsOnHost(g.Type, k) && !slices.Contains(hostKeys, k) {
-			hostKeys = append(hostKeys, k)
-		}
-		if dropHost && actsOnHost(g.Type, k) {
-			continue
+		if actsOnHost(g.Type, k, v) {
+			if !slices.Contains(hostKeys, k) {
+				hostKeys = append(hostKeys, k)
+			}
+			if dropHost {
+				continue
+			}
 		}
 		switch {
 		case re.MatchString(k):
@@ -563,7 +570,14 @@ func restoreConfig(g *repo.Guest, newVol map[string]string, name string, clone, 
 				cloudInit[k] = sid
 				continue
 			} else if vol == "none" || strings.Contains(","+opts+",", ",media=cdrom,") {
-				// CD/DVD drives are kept as they are.
+				// CD/DVD drives are kept as they are; one that reads a file
+				// or device of the host by its path is the host's (S10).
+				if hostPath(v) {
+					hostKeys = append(hostKeys, k)
+					if dropHost {
+						continue
+					}
+				}
 			} else {
 				notes = append(notes, fmt.Sprintf("%s (%s) was not in the backup and was left out", k, vol))
 				continue
@@ -578,6 +592,9 @@ func restoreConfig(g *repo.Guest, newVol map[string]string, name string, clone, 
 		}
 		b.WriteString(line + "\n")
 	}
+	if unread > 0 {
+		notes = append(notes, fmt.Sprintf("left out %d lines of the configuration that Proxmox VE cannot read", unread))
+	}
 	switch {
 	case len(hostKeys) > 0 && dropHost:
 		notes = append(notes, fmt.Sprintf("left out settings from the backup that act on the host, because the guest was backed up on another node: %s (restore again with \"keep settings that act on the host\" ticked to keep them)", strings.Join(hostKeys, ", ")))
@@ -589,24 +606,62 @@ func restoreConfig(g *repo.Guest, newVol map[string]string, name string, clone, 
 	return b.String(), cloudInit, notes
 }
 
-// actsOnHost reports whether a configuration key runs code on, or gives
-// the guest access to, the Proxmox host: hook scripts, raw LXC keys (mounts,
-// devices, hooks), raw QEMU arguments and passed-through devices.
-func actsOnHost(typ, k string) bool {
+// configLine splits a line of a guest configuration into its key and value
+// the way Proxmox VE reads it: "key: value", and for the raw keys of a
+// container also "lxc.key = value" (0.80 S10). ok is false for a line it
+// does not read as a setting.
+func configLine(typ, line string) (k, v string, ok bool) {
+	line = strings.TrimSpace(line)
+	if typ == "lxc" {
+		if m := rawLXCLine.FindStringSubmatch(line); m != nil {
+			return m[1], m[2], true
+		}
+	}
+	k, v, ok = strings.Cut(line, ":")
+	k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+	return k, v, ok && configKey.MatchString(k)
+}
+
+var (
+	rawLXCLine = regexp.MustCompile(`^(lxc\.[^\s:=]+)\s*[:=]\s*(.*)$`)
+	configKey  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.\-]*$`)
+)
+
+// actsOnHost reports whether a setting runs code on, or gives the guest
+// access to, the Proxmox host: hook scripts, raw LXC keys (mounts, devices,
+// hooks), raw QEMU arguments, passed-through devices and ports, and shared
+// folders of the host (virtiofs). A restore on another node and an isolated
+// VM (boot test) leave the same ones out.
+func actsOnHost(typ, k, v string) bool {
 	switch {
 	case k == "hookscript":
 		return true
 	case typ == "lxc":
 		return strings.HasPrefix(k, "lxc.") || hostDevKey.MatchString(k)
+	case hostPortKey.MatchString(k):
+		return strings.HasPrefix(v, "/dev/") // else a socket
 	default:
-		return k == "args" || hostPCIKey.MatchString(k) || usbKey.MatchString(k)
+		return k == "args" || hostPCIKey.MatchString(k) || usbKey.MatchString(k) || virtiofsKey.MatchString(k)
 	}
 }
 
+// hostPath reports whether the value of a drive names a file or device of
+// the host by its path instead of a volume of a storage.
+func hostPath(v string) bool {
+	for _, o := range strings.Split(v, ",") {
+		if strings.HasPrefix(strings.TrimPrefix(strings.TrimSpace(o), "file="), "/") {
+			return true
+		}
+	}
+	return false
+}
+
 var (
-	hostDevKey = regexp.MustCompile(`^dev\d+$`)
-	hostPCIKey = regexp.MustCompile(`^hostpci\d+$`)
-	usbKey     = regexp.MustCompile(`^usb\d+$`)
+	hostDevKey  = regexp.MustCompile(`^dev\d+$`)
+	hostPCIKey  = regexp.MustCompile(`^hostpci\d+$`)
+	usbKey      = regexp.MustCompile(`^usb\d+$`)
+	virtiofsKey = regexp.MustCompile(`^virtiofs\d+$`)
+	hostPortKey = regexp.MustCompile(`^(serial|parallel)\d+$`)
 )
 
 var unusedKey = regexp.MustCompile(`^unused\d+$`)
