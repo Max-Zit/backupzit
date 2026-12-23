@@ -186,6 +186,7 @@ func (a *Agent) sqlRestore(ctx context.Context, run api.Run) api.RunResult {
 	}
 	logf := func(msg string, kv ...any) { a.log.Info(msg, append([]any{"run", run.ID}, kv...)...) }
 	var n int
+	note := ""
 	if run.SQL.Engine == "postgres" {
 		port, _ := strconv.Atoi(run.SQL.Instance)
 		pr, err := pgsql.RestoreFromRepo(ctx, r, full, logs, pgsql.RestoreOptions{Port: port, Database: o.Database, Target: o.Target, Replace: o.Replace,
@@ -204,7 +205,7 @@ func (a *Agent) sqlRestore(ctx context.Context, run api.Run) api.RunResult {
 		n = pr.WALFiles
 	} else if run.SQL.Engine == "mysql" {
 		n, err = mysqldb.RestoreFromRepo(ctx, r, full, logs, mysqldb.RestoreOptions{Database: o.Database, Target: o.Target, Replace: o.Replace,
-			PointInTime: o.LogSnapshots != nil || !o.StopAt.IsZero(), StopAt: o.StopAt, Log: logf})
+			PointInTime: o.LogSnapshots != nil || !o.StopAt.IsZero(), StopAt: o.StopAt, Log: logf, Note: func(s string) { note = "; " + s }})
 		if err != nil {
 			return failed(err)
 		}
@@ -231,6 +232,7 @@ func (a *Agent) sqlRestore(ctx context.Context, run api.Run) api.RunResult {
 			msg += fmt.Sprintf("; %s restored empty (backed up without data, as set in the job): %s", count(len(t), "table", "tables"), strings.Join(t, ", "))
 		}
 	}
+	msg += note
 	return api.RunResult{Status: api.StatusSuccess, Message: msg}
 }
 
