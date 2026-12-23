@@ -217,7 +217,7 @@ func (r *Repository) readTreeRun(ctx context.Context, id ID, loc Location, run [
 	n := int64(last.Offset) + int64(last.Length) - off
 	span, err := r.be.LoadRange(ctx, packName(loc.Pack), off, int(n))
 	if err != nil {
-		return nil, err
+		return nil, blobStorageError{err}
 	}
 	if int64(len(span)) != n {
 		return nil, fmt.Errorf("tree blob %s: read %d of %d bytes", id.Short(), len(span), n)
