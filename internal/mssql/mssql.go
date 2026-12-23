@@ -364,6 +364,20 @@ func safeFile(name string) string {
 	}, name)
 }
 
+// stageFile is a file name for the backup of db that no other database of
+// this run uses: safeFile maps several characters to "_", and SQL Server
+// would add the second backup to the first one's file, from which a restore
+// then takes the wrong database (0.80, L9). Windows ignores the case.
+func stageFile(db, ext string, used map[string]bool) string {
+	base := safeFile(db)
+	name := base + ext
+	for i := 2; used[strings.ToLower(name)]; i++ {
+		name = fmt.Sprintf("%s-%d%s", base, i, ext)
+	}
+	used[strings.ToLower(name)] = true
+	return name
+}
+
 // SafeFile is safeFile for callers naming backup files.
 func SafeFile(name string) string { return safeFile(name) }
 
