@@ -460,6 +460,7 @@
       <label>{{T "At"}} <select name="hour">{{$h := .Hour}}{{range $i, $x := (seq 24)}}<option value="{{$i}}" {{if eq $i $h}}selected{{end}}>{{printf "%02d:00" $i}}</option>{{end}}</select></label>
       <label>{{T "Keep"}} <small>{{T "backups"}}</small><input name="keep" type="number" min="1" max="365" value="{{.Keep}}" class="narrow"></label>
     </div>
+    {{if and (not $.FourEyes) (or .Enabled .LastSnapshot)}}{{template "reauth_console" $.Me}}{{end}}
     <div><button>{{T "Save"}}</button></div>
   </form>
   <form method="post" action="/settings/console/run" class="mt"><button class="secondary">{{T "Back up now"}}</button></form>

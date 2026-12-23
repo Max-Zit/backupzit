@@ -165,7 +165,7 @@ func TestConsoleBackupOneAtATimeKeepsSettings(t *testing.T) {
 
 	// An admin changes the settings while a (stale) backup run finishes:
 	// its result does not bring back the old hour, keep or target.
-	admin.do("POST", "/settings/console", url.Values{"target_id": {fmt.Sprint(targetID)}, "hour": {"5"}, "keep": {"9"}})
+	admin.do("POST", "/settings/console", url.Values{"target_id": {fmt.Sprint(targetID)}, "hour": {"5"}, "keep": {"9"}, "reauth_password": {"admin-pass-123"}})
 	stale := done // what the run read when it started
 	// Later than the good run in any case (the clock may tick coarsely).
 	stale.LastAt, stale.LastError = done.LastAt.Add(time.Second), "storage gone"

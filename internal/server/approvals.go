@@ -19,8 +19,9 @@ import (
 
 // Four-eyes approval (optional, off by default): with it on, deleting
 // jobs, agents, ESXi hosts, storage targets and users, shortening a job's
-// retention, resuming retention after a suspicious backup and turning the
-// approval off again only take effect when a second user approves them.
+// retention, resuming retention after a suspicious backup, turning off or
+// reducing the console backup and turning the approval off again only take
+// effect when a second user approves them.
 // Jobs an API token creates from a template (0.79) wait for one too.
 // A single stolen or misused account then cannot remove the backups'
 // configuration or let retention delete them.
@@ -52,6 +53,7 @@ var approvalActions = map[string]approvalAction{
 	"user.2fa_reset":        {"Reset the two-factor sign-in of a user who can approve", PermUsers},
 	"settings.ldap":         {"Change LDAP sign-in", PermSettings},
 	"settings.sso":          {"Change single sign-on", PermSettings},
+	"settings.console":      {"Turn off or reduce the backup of the console", PermSettings},
 	"job.disable":           {"Disable backup job", PermJobs},
 	"group.delete":          {"Delete backup job for several agents", PermJobs},
 	"group.disable":         {"Disable backup job for several agents", PermJobs},
@@ -362,6 +364,8 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 			}
 		}
 		return s.store.deleteUserChecked(ctx, u)
+	case "settings.console":
+		return s.executeConsoleBackupChange(ctx, a)
 	case "four_eyes.off":
 		return s.store.SetSetting(ctx, settingFourEyes, false)
 	}

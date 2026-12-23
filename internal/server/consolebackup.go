@@ -747,7 +747,14 @@ func (s *Server) consoleBackupPage(ctx context.Context) consoleBackupPage {
 
 func (s *Server) handleConsoleBackupSettings(w http.ResponseWriter, r *http.Request, _ string) {
 	const back = "/settings/console"
+	// A failed read would look like "never set up" and pass as harmless.
+	var stored ConsoleBackupSettings
+	if err := s.store.GetSetting(r.Context(), settingConsoleBackup, &stored); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	cfg := s.consoleBackupSettings(r.Context())
+	before := cfg
 	cfg.Enabled = r.FormValue("enabled") == "on"
 	cfg.TargetID = formID(r, "target_id")
 	hour, err1 := strconv.Atoi(r.FormValue("hour"))
@@ -757,14 +764,18 @@ func (s *Server) handleConsoleBackupSettings(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	cfg.Hour, cfg.Keep = hour, keep
-	if cfg.Enabled {
-		t, err := s.store.GetTarget(r.Context(), cfg.TargetID)
-		if err != nil || t.Kind == "local" || t.Kind == "usb" {
-			redirectErr(w, r, back, errors.New("choose a network storage target for the console backup"))
+	if err := s.checkConsoleBackupTarget(r.Context(), cfg); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
+	if what := consoleBackupWeaker(before, cfg); what != "" {
+		// Like turning a job off or shortening its retention: a second user
+		// with four-eyes approval, else the password (L1).
+		if s.needsApproval(w, r, back, "settings.console", 0, what, consoleBackupChange{Before: before.choice(), After: cfg.choice()}) {
 			return
 		}
-		if t.AgentsOnly {
-			redirectErr(w, r, back, errConsoleBackupAgentsOnly)
+		if err := s.confirmAdmin(r); err != nil {
+			redirectErr(w, r, back, err)
 			return
 		}
 	}
@@ -774,6 +785,72 @@ func (s *Server) handleConsoleBackupSettings(w http.ResponseWriter, r *http.Requ
 	}
 	s.audit(r, "settings.console_backup", "enabled %v, target %d, %02d:00, keep %d", cfg.Enabled, cfg.TargetID, cfg.Hour, cfg.Keep)
 	redirectMsg(w, r, back, "Console backup settings saved.")
+}
+
+// checkConsoleBackupTarget refuses to turn the console backup on without
+// network storage the console reaches.
+func (s *Server) checkConsoleBackupTarget(ctx context.Context, cfg ConsoleBackupSettings) error {
+	if !cfg.Enabled {
+		return nil
+	}
+	t, err := s.store.GetTarget(ctx, cfg.TargetID)
+	if err != nil || t.Kind == "local" || t.Kind == "usb" {
+		return errors.New("choose a network storage target for the console backup")
+	}
+	if t.AgentsOnly {
+		return errConsoleBackupAgentsOnly
+	}
+	return nil
+}
+
+// consoleBackupChoice are the console backup settings an administrator
+// chooses; consoleBackupChange is a change of them that waits for approval.
+type consoleBackupChoice struct {
+	Enabled  bool  `json:"enabled"`
+	TargetID int64 `json:"target_id"`
+	Hour     int   `json:"hour"`
+	Keep     int   `json:"keep"`
+}
+
+type consoleBackupChange struct {
+	Before consoleBackupChoice `json:"before"`
+	After  consoleBackupChoice `json:"after"`
+}
+
+func (c ConsoleBackupSettings) choice() consoleBackupChoice {
+	return consoleBackupChoice{Enabled: c.Enabled, TargetID: c.TargetID, Hour: c.Hour, Keep: c.Keep}
+}
+
+// consoleBackupWeaker names what a change takes from the console backup: it
+// is turned off, or fewer backups are kept (the next one deletes the
+// others). Empty for everything else, also for the first set-up.
+func consoleBackupWeaker(old, cur ConsoleBackupSettings) string {
+	switch {
+	case old.Enabled && !cur.Enabled:
+		return "console backup: off"
+	case cur.Keep < old.Keep && (old.Enabled || old.LastSnapshot != ""):
+		return fmt.Sprintf("console backup: keep %d → %d", old.Keep, cur.Keep)
+	}
+	return ""
+}
+
+var errConsoleBackupChanged = errors.New("the console backup settings were changed after this request; request the change again")
+
+// executeConsoleBackupChange carries out an approved change.
+func (s *Server) executeConsoleBackupChange(ctx context.Context, a Approval) error {
+	var c consoleBackupChange
+	if err := json.Unmarshal(a.Payload, &c); err != nil {
+		return err
+	}
+	cfg := s.consoleBackupSettings(ctx)
+	if cfg.choice() != c.Before {
+		return errConsoleBackupChanged
+	}
+	cfg.Enabled, cfg.TargetID, cfg.Hour, cfg.Keep = c.After.Enabled, c.After.TargetID, c.After.Hour, c.After.Keep
+	if err := s.checkConsoleBackupTarget(ctx, cfg); err != nil {
+		return err
+	}
+	return s.store.SetSetting(ctx, settingConsoleBackup, cfg)
 }
 
 func (s *Server) handleConsoleBackupRun(w http.ResponseWriter, r *http.Request, _ string) {
