@@ -1,6 +1,6 @@
 {{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
 <h1>Microsoft 365: Exchange Online, OneDrive i SharePoint</h1>
-<p class="lead">BackupZit pravi bekap sandučića (Exchange Online), kalendara, kontakata, OneDrive-a i SharePoint sajtova Microsoft 365 tenanta preko Microsoft Grapha. Samo čita: u tenantu se ništa ne menja niti briše. Podatke preuzima bilo koji agent sa pristupom internetu — na primer agent na mašini konzole — i čuva ih kao svaki bekap: deduplicirane, šifrovane, sa retencijom, poslovima kopiranja i testovima vraćanja.</p>
+<p class="lead">BackupZit pravi bekap sandučića (Exchange Online), kalendara, kontakata, OneDrive-a i SharePoint sajtova Microsoft 365 tenanta preko Microsoft Grapha. Bekapi samo čitaju: u tenantu se ništa ne menja niti briše. Podatke preuzima bilo koji agent sa pristupom internetu — na primer agent na mašini konzole — i čuva ih kao svaki bekap: deduplicirane, šifrovane, sa retencijom, poslovima kopiranja i testovima vraćanja.</p>
 
 <h2 id="app">1. Registracija aplikacije u Microsoft Entra ID</h2>
 <p>Jednom po tenantu, kao Global Administrator, u <a href="https://entra.microsoft.com" rel="noopener">Microsoft Entra admin centru</a>:</p>
@@ -19,7 +19,7 @@
   <li><b>Agent</b>: agent koji preuzima (Windows, Linux ili macOS, verzija 0.34.0 ili novija; 0.35.0 za kalendare, kontakte i SharePoint). Treba mu HTTPS pristup do <code>login.microsoftonline.com</code>, <code>graph.microsoft.com</code> i, za OneDrive i SharePoint fajlove, <code>*.sharepoint.com</code>.</li>
   <li><b>ID direktorijuma (tenanta)</b>, <b>ID aplikacije (klijenta)</b> i <b>Tajna klijenta</b> iz koraka 1. Tajna se čuva šifrovana.</li>
   <li>Šta se čuva: <b>Pošta</b>, <b>OneDrive</b>, <b>Kalendari i kontakti</b>, <b>SharePoint sajtovi</b> — u bilo kojoj kombinaciji.</li>
-  <li><b>Nalozi</b>: <b>Svi nalozi sa poštanskim sandučetom ili OneDrive-om</b> — nalozi dodati kasnije uključuju se automatski; nalozi koje treba izostaviti upisuju se pod <b>Osim</b>, jedna adresa po redu. Ili <b>Samo ovi nalozi</b>, jedna adresa po redu. Nalozi bez licence se preskaču.</li>
+  <li><b>Nalozi</b>: <b>Svi nalozi sa poštanskim sandučetom ili OneDrive-om</b> — nalozi dodati kasnije uključuju se automatski; nalozi koje treba izostaviti upisuju se pod <b>Osim</b>, jedna adresa po redu. Ili <b>Samo ovi nalozi</b>, jedna adresa po redu. Nalozi bez licence se preskaču. Pod <b>Bez OneDrive-a</b> navedite naloge čiji se OneDrive ne bekapuje, a pošta, kalendari i kontakti se bekapuju (agent 0.80.0 ili noviji).</li>
   <li><b>SharePoint sajtovi</b>: <b>Svi sajtovi tenanta</b> — sajtovi dodati kasnije uključuju se automatski; sajtovi koje treba izostaviti upisuju se pod <b>Osim</b>. Ili <b>Samo ovi sajtovi</b>, jedna adresa sajta po redu (npr. <code>https://contoso.sharepoint.com/sites/sales</code>). Lični sajtovi (OneDrive) se izostavljaju; oni se čuvaju uz naloge. Posao samo za SharePoint ne traži naloge.</li>
 </ul>
 <p>Umesto kucanja adresa kliknite <b>Izaberi sa liste</b>: konzola, preko gore unete aplikacije, čita naloge (i označava one bez licence, koji nemaju sanduče ni OneDrive) i SharePoint sajtove tenanta i prikazuje ih sa dugmićima <b>Izaberi sve</b> i <b>Poništi izbor</b>. Kod „svi“ je sve čekirano, a odčekirano postaje izuzetak; kod „samo ovi“ backup-uje se ono što je čekirano. Izuzeci traže agenta 0.38.0 ili noviji. Pri izmeni posla koristi se sačuvana tajna.</p>
@@ -29,7 +29,7 @@
 <ul>
   <li><b>Pošta</b>: svi folderi pošte sa podfolderima (Inbox, Sent Items, Deleted Items, Archive, vaši folderi…). Svaka poruka se čuva cela, sa prilozima, u MIME formatu kao fajl <code>.eml</code>, nazvan po vremenu prijema i naslovu, npr. <code>2026-10-07 0621 Ponuda za oktobar [3fa2c1d9e0].eml</code>. Outlook, Thunderbird i većina programa za poštu otvaraju .eml fajlove.</li>
   <li><b>OneDrive</b>: svi fajlovi i folderi OneDrive-a naloga, sa vremenom izmene.</li>
-  <li><b>Kalendari</b>: svaki kalendar naloga; svaki događaj kao iCalendar fajl (<code>.ics</code>) sa vremenom, mestom, opisom, organizatorom, učesnicima, podsetnikom i — za seriju — pravilom ponavljanja, nazvan po početku i naslovu, npr. <code>2026-10-08 1000 Sastanak uprave [8c1e…].ics</code>. Outlook, Google Calendar i Thunderbird uvoze .ics fajlove. Vremena se čuvaju u UTC-u.</li>
+  <li><b>Kalendari</b>: svaki kalendar naloga; svaki događaj kao iCalendar fajl (<code>.ics</code>) sa vremenom, mestom, opisom, organizatorom, učesnicima, podsetnikom i — za seriju — pravilom ponavljanja, nazvan po početku i naslovu, npr. <code>2026-10-08 1000 Sastanak uprave [8c1e…].ics</code>. Outlook, Google Calendar i Thunderbird uvoze .ics fajlove. Vremena se čuvaju u UTC-u; događaji serije zadržavaju svoje lokalno vreme i vremensku zonu (bekapi agenta 0.80.0 ili novijeg), pa ostaju tačni i posle pomeranja sata.</li>
   <li><b>Kontakti</b>: kontakti i folderi kontakata naloga, svaki kao vCard (<code>.vcf</code>) sa imenima, email adresama, brojevima telefona, adresama, firmom i beleškama.</li>
   <li><b>SharePoint</b>: svaka biblioteka dokumenata svakog sajta (Documents, Site Assets i biblioteke koje ste napravili), sa svim folderima i fajlovima.</li>
 </ul>
@@ -37,12 +37,34 @@
 <p>Bekap sadrži po jedan folder za svaki nalog — <code>ana@contoso.com/Mail/Inbox/…</code>, <code>…/OneDrive/…</code>, <code>…/Calendar/Calendar/…</code>, <code>…/Contacts/…</code> — i <code>SharePoint/&lt;sajt&gt;/&lt;biblioteka&gt;/…</code>. Prvi bekap preuzima sve; svaki kasniji bekap ponovo izlistava foldere, ali preuzima samo poruke i fajlove koji su novi ili izmenjeni od prethodnog bekapa (pročitane, označene, premeštene ili izmenjene poruke računaju se kao izmenjene) — nepromenjeni podaci se uzimaju iz prethodnog bekapa. Microsoft ograničava koliko brzo aplikacija sme da čita; BackupZit čeka kada Microsoft to zatraži i nastavlja, pa prvi bekap velikih sandučića može da traje satima.</p>
 <p>Bekapi jednog tenanta čuvaju se u sopstvenom repozitorijumu na skladištu (folder <code>m365-&lt;tenant ID&gt;</code>), pa agent koji preuzima može da se zameni bez počinjanja iznova.</p>
 
+<h3 id="locked">Zaključani OneDrive-ovi i sajtovi</h3>
+<p>Microsoft 365 zaključava OneDrive naloga koji neko vreme nema licencu, a administrator može da zaključa sajt. Tada se iz njega ništa ne može pročitati (<i>Access to this site has been blocked</i>, HTTP 423). Kada se bekapuju svi nalozi ili svi sajtovi, to nije greška: poruka pokretanja navodi zaključane, a stanje iz poslednjeg bekapa čuva se u novom, tako da retencija ne obriše poslednju kopiju. Nalog ili sajt koji posao izričito navodi prijavljuje se kao greška. Da biste ponovo dobili podatke, uklonite zaključavanje ili dodelite licencu u Microsoft 365. Za ovo je potreban agent 0.80.0 ili noviji.</p>
+
 <h2 id="restore">Vraćanje</h2>
 <ul>
   <li><b>Pregledaj fajlove</b> na pokretanju bekapa: otvorite foldere pošte, OneDrive, kalendare ili kontakte naloga, ili SharePoint sajt, označite poruke, događaje, fajlove ili foldere i <b>preuzmite</b> ih (jedan fajl kakav jeste, više kao ZIP) — otvorite .eml fajlove u Outlook-u ili ih prevucite u sanduče.</li>
   <li><b>Vrati u folder</b> na bilo kom agentu: poruke se upisuju kao .eml fajlovi, događaji kao .ics, kontakti kao .vcf, a OneDrive i SharePoint fajlovi kakvi su bili, ispod <code>&lt;folder&gt;/&lt;nalog&gt;/…</code> i <code>&lt;folder&gt;/SharePoint/…</code>.</li>
 </ul>
-<p>Vraćanje direktno u sanduče ili OneDrive je planirano; pisaće samo u nov folder i nikad neće prepisivati niti brisati.</p>
+
+<h2 id="restore-tenant">Vraćanje nazad u Microsoft 365</h2>
+<p>Pošta, kalendari, kontakti, OneDrive fajlovi i SharePoint biblioteke mogu da se vrate pravo u tenant (agent 0.80.0 ili noviji), uvek na <b>nova mesta</b> sa nazivom <i>Restored by BackupZit</i> sa datumom i vremenom: folder pošte, kalendar, folder kontakata, folder u OneDrive-u ili biblioteci. Ništa postojeće se ne menja, ne zamenjuje, ne premešta niti briše, i ne šalju se pozivnice.</p>
+<p>Aplikacija bekapa samo čita, i tako ostaje. Vraćanje koristi drugu registraciju aplikacije bez tajne, i za svako pojedinačno vraćanje neko se prijavljuje kod Microsofta. Prijava ostaje u memoriji agenta i prestaje sa završetkom vraćanja: ni konzola ni baza je nikada ne čuvaju, pa konzola koju je neko preuzeo ne može sama da piše u tenant.</p>
+<h3>Registracija aplikacije za vraćanje (jednom po tenantu)</h3>
+<ol>
+  <li><b>App registrations → New registration</b>: ime npr. <i>BackupZit restore</i>, <i>Accounts in this organizational directory only</i>, bez redirect URI-ja. Zapišite njen <b>Application (client) ID</b>.</li>
+  <li><b>Authentication → Settings</b>: uključite <b>Allow public client flows</b>. <b>Ne pravite</b> tajnu klijenta.</li>
+  <li><b>API permissions → Add a permission → Microsoft Graph → Delegated permissions</b> (ne <i>application</i>): <code>IMAP.AccessAsUser.All</code> za poštu, <code>Files.ReadWrite.All</code> za OneDrive i SharePoint, <code>Calendars.ReadWrite</code>, <code>Calendars.ReadWrite.Shared</code>, <code>Contacts.ReadWrite</code> i <code>Contacts.ReadWrite.Shared</code> za kalendare i kontakte, i <code>offline_access</code>. Zatim <b>Grant admin consent</b>.</li>
+  <li><b>Enterprise applications → BackupZit restore → Properties</b>: postavite <b>Assignment required</b> na <b>Yes</b>, a pod <b>Users and groups</b> dodelite samo nalog za vraćanje. Davanje saglasnosti dodeljuje i vaš administratorski nalog: uklonite ga tamo.</li>
+</ol>
+<h3>Nalog za vraćanje</h3>
+<p>Prijavite se nalogom napravljenim za ovo, <b>bez administratorske uloge</b>. Može da vraća samo tamo gde ima pristup: u sopstveno sanduče i OneDrive, u sandučad za koju mu je Exchange administrator dao <b>Read and manage (Full Access)</b>, i u OneDrive-ove i sajtove koje sme da uređuje. Potrebna mu je licenca sa Exchange Online (i OneDrive za fajlove). Dajte mu pristup za vraćanje i posle ga oduzmite: Microsoft nema dozvolu koja samo dodaje, pa dok vraćanje traje, njegova prijava tehnički bi mogla i da briše ono do čega ovaj nalog dolazi. BackupZit sam ne sadrži takav poziv.</p>
+<h3>Vraćanje</h3>
+<ol>
+  <li>Otvorite <b>Pregledaj fajlove</b> na bekapu, štiklirajte foldere ili stavke i izaberite <b>Vraćanje u Microsoft 365</b>: na originalne naloge i sajtove, ili na drugi nalog ili sajt. Unesite ID klijenta aplikacije za vraćanje (pamti se) i potvrdite lozinkom ili kodom.</li>
+  <li>Stranica pokretanja prikazuje kod i adresu Microsoftove stranice za prijavu. Otvorite je, unesite kod i prijavite se kao nalog za vraćanje u roku od 15 minuta. Dnevnik revizije beleži ko je pokrenuo vraćanje i koji se nalog prijavio.</li>
+  <li>Pokretanje navodi nova mesta i svaku stavku koja nije mogla da se vrati.</li>
+</ol>
+<p>Dobro je znati: poruke zadržavaju sadržaj i datum i stižu kao pročitane. Učesnici događaja upisuju se samo u njegov tekst, pa niko ne dobija novu pozivnicu; podsetnici su isključeni. Pojedinačno izmenjena ponavljanja serije nisu u bekapu. Ako veza pukne u nezgodnom trenutku, poruka ili kontakt mogu da se pojave dvaput. Za SharePoint bekape napravljene pre verzije 0.80 unesite adresu sajta. Agentu je za poštu potreban direktan pristup do <code>outlook.office365.com</code> na portu 993. Conditional Access polisa koja blokira device code flow blokira ovu prijavu; dozvolite je za nalog za vraćanje.</p>
 
 <h2 id="ignore">Stavke koje ne uspeju pri svakom pokretanju</h2>
 <p>Ponekad pojedinačna poruka ili datoteka ne može da se pročita ni pri jednom pokretanju — oštećena poruka, datoteka koju Microsoft ne izdaje. Preuzimanje koje 5 minuta ne isporuči nikakve podatke takođe se završava greškom za svoju stavku, a bekap nastavlja sa sledećom stavkom. Pokretanje se tada svaki put završava upozorenjem koje je navodi. Kada proverite stavku, kliknite na <b>Zanemari u kasnijim pokretanjima</b> pored njenog reda u greškama pokretanja (korisnici koji smeju da menjaju poslove). Kasnija pokretanja posla preskaču stavku: ne preuzimaju je i ne upozoravaju na nju, a poruka pokretanja jednom navodi koliko je stavki preskočeno kao zanemareno, tako da ništa ne izostaje neprimetno. Kada je uključeno odobrenje dvoje ljudi, drugi korisnik to prvo odobrava. Ako raniji bekap posla sadrži stavku, ta verzija ostaje i u kasnijim bekapima. Isto važi i dok stavka ne uspeva i još nije ignorisana: svako pokretanje koje ne može da je pročita zadržava verziju iz ranijeg bekapa (agent 0.78.0 ili noviji).</p>
@@ -53,6 +75,7 @@
   <li><b>AADSTS7000215 / invalid client secret</b>: nije kopiran <i>Value</i> tajne (nego njen ID), ili je istekla — napravite novu i unesite je u posao.</li>
   <li><b>missing the application permissions</b> ili <b>Authorization_RequestDenied</b>: dodajte dozvole kao <i>application</i> dozvole i kliknite <i>Grant admin consent</i>.</li>
   <li><b>the account has no Exchange Online mailbox</b>: nalog nema Exchange licencu (ili je kontakt); uklonite ga iz posla.</li>
+  <li><b>AADSTS50105</b> pri prijavi za vraćanje: dodelite nalog za vraćanje aplikaciji za vraćanje. <b>AADSTS7000218</b>: dozvolite u njoj public client flows. <b>AADSTS65001</b>: dajte administratorsku saglasnost.</li>
   <li>Pokretanje sa upozorenjima navodi poruke ili fajlove koji nisu mogli da se pročitaju (npr. OneNote beležnica); ostatak bekapa je potpun.</li>
 </ul>
 {{template "docpager" .}}

@@ -1,6 +1,6 @@
 {{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
 <h1>Microsoft 365: Exchange Online, OneDrive e SharePoint</h1>
-<p class="lead">O BackupZit faz backup das caixas de correio (Exchange Online), calendários, contatos, OneDrive e sites do SharePoint de um locatário Microsoft 365 pelo Microsoft Graph. Ele só lê: nada no locatário é alterado ou excluído. Qualquer agente com acesso à internet baixa os dados — por exemplo o agente na máquina do console — e os armazena como todo backup: deduplicados, criptografados, com retenção, tarefas de cópia e testes de restauração.</p>
+<p class="lead">O BackupZit faz backup das caixas de correio (Exchange Online), calendários, contatos, OneDrive e sites do SharePoint de um locatário Microsoft 365 pelo Microsoft Graph. Os backups só leem: nada no locatário é alterado ou excluído. Qualquer agente com acesso à internet baixa os dados — por exemplo o agente na máquina do console — e os armazena como todo backup: deduplicados, criptografados, com retenção, tarefas de cópia e testes de restauração.</p>
 
 <h2 id="app">1. Registrar um aplicativo no Microsoft Entra ID</h2>
 <p>Uma vez por locatário, como Administrador Global, no <a href="https://entra.microsoft.com" rel="noopener">centro de administração do Microsoft Entra</a>:</p>
@@ -10,7 +10,7 @@
   <li><b>API permissions → Add a permission → Microsoft Graph → Application permissions</b> (não <i>delegated</i>): <code>User.Read.All</code>, <code>Mail.Read</code> e <code>Files.Read.All</code>; para calendários e contatos também <code>Calendars.Read</code> e <code>Contacts.Read</code>, para o SharePoint <code>Sites.Read.All</code>.</li>
   <li>Clique em <b>Grant admin consent for …</b>. Até lá o status mostra <i>Not granted</i> e os backups são recusados.</li>
 </ol>
-<p>São apenas permissões de leitura. Restaurar em caixas de correio no futuro exige permissões de escrita, que o BackupZit não pede.</p>
+<p>São apenas permissões de leitura. A restauração de volta para o locatário usa um segundo aplicativo com um login em cada restauração, veja <a href="#restore-tenant">Restaurar de volta para o Microsoft 365</a>; não dê permissões de escrita a este.</p>
 <p class="muted">Para limitar o aplicativo a algumas caixas de correio, um administrador do Exchange pode adicionar uma <a href="https://learn.microsoft.com/graph/auth-limit-mailbox-access" rel="noopener">application access policy</a> ou um escopo de RBAC for Applications; contas fora dele são então informadas como não legíveis.</p>
 
 <h2 id="job">2. Criar a tarefa</h2>
@@ -19,7 +19,7 @@
   <li><b>Agente</b>: o agente que baixa (Windows, Linux ou macOS, versão 0.34.0 ou mais nova; 0.35.0 para calendários, contatos e SharePoint). Ele precisa de acesso HTTPS a <code>login.microsoftonline.com</code>, <code>graph.microsoft.com</code> e, para arquivos do OneDrive e do SharePoint, <code>*.sharepoint.com</code>.</li>
   <li><b>ID do diretório (locatário)</b>, <b>ID do aplicativo (cliente)</b> e <b>Segredo do cliente</b> do passo 1. O segredo é armazenado criptografado.</li>
   <li>O que copiar: <b>E-mail</b>, <b>OneDrive</b>, <b>Calendários e contatos</b>, <b>Sites do SharePoint</b> — em qualquer combinação.</li>
-  <li><b>Contas</b>: <b>Todas as contas com caixa de correio ou OneDrive</b> — contas adicionadas depois são incluídas automaticamente; contas a deixar de fora vão em <b>Exceto</b>, um endereço por linha. Ou <b>Somente estas contas</b>, um endereço por linha. Contas sem licença são ignoradas.</li>
+  <li><b>Contas</b>: <b>Todas as contas com caixa de correio ou OneDrive</b> — contas adicionadas depois são incluídas automaticamente; contas a deixar de fora vão em <b>Exceto</b>, um endereço por linha. Ou <b>Somente estas contas</b>, um endereço por linha. Contas sem licença são ignoradas. Em <b>Sem OneDrive</b>, liste as contas cujo OneDrive não entra no backup, enquanto e-mail, calendários e contatos entram (agente 0.80.0 ou mais recente).</li>
   <li><b>Sites do SharePoint</b>: <b>Todos os sites do locatário</b> — sites adicionados depois são incluídos automaticamente; sites a deixar de fora vão em <b>Exceto</b>. Ou <b>Somente estes sites</b>, um endereço de site por linha (por ex. <code>https://contoso.sharepoint.com/sites/sales</code>). Sites pessoais (OneDrive) ficam de fora; eles são copiados com as contas. Uma tarefa só de SharePoint não precisa de contas.</li>
 </ul>
 <p>Em vez de digitar endereços, clique em <b>Escolher da lista</b>: o console lê, com o aplicativo informado acima, as contas (marcando as sem licença, que não têm caixa de correio nem OneDrive) e os sites do SharePoint do locatário e os lista com <b>Selecionar tudo</b> e <b>Desmarcar todos</b>. Com "todos", tudo fica marcado e o que for desmarcado vira exceção; com "somente estes", os marcados são copiados. Exceções exigem o agente 0.38.0 ou mais novo. Ao editar uma tarefa, o segredo armazenado é usado.</p>
@@ -29,7 +29,7 @@
 <ul>
   <li><b>E-mail</b>: todas as pastas de e-mail com suas subpastas (Caixa de Entrada, Itens Enviados, Itens Excluídos, Arquivo Morto, suas próprias pastas…). Cada mensagem é armazenada completa, com anexos, em formato MIME como arquivo <code>.eml</code>, com nome pela hora de chegada e assunto, por ex. <code>2026-10-07 0621 Proposta para outubro [3fa2c1d9e0].eml</code>. Outlook, Thunderbird e a maioria dos programas de e-mail abrem arquivos .eml.</li>
   <li><b>OneDrive</b>: todos os arquivos e pastas do OneDrive da conta, com a hora de modificação.</li>
-  <li><b>Calendários</b>: todo calendário da conta; cada evento como arquivo iCalendar (<code>.ics</code>) com hora, local, descrição, organizador, participantes, lembrete e — para uma série — sua recorrência, com nome pelo início e assunto, por ex. <code>2026-10-08 1000 Reunião da diretoria [8c1e…].ics</code>. Outlook, Google Agenda e Thunderbird importam arquivos .ics. Os horários são armazenados em UTC.</li>
+  <li><b>Calendários</b>: todo calendário da conta; cada evento como arquivo iCalendar (<code>.ics</code>) com hora, local, descrição, organizador, participantes, lembrete e — para uma série — sua recorrência, com nome pelo início e assunto, por ex. <code>2026-10-08 1000 Reunião da diretoria [8c1e…].ics</code>. Outlook, Google Agenda e Thunderbird importam arquivos .ics. Os horários são armazenados em UTC; os eventos de uma série mantêm a hora local e o fuso horário (backups do agente 0.80.0 ou mais recente), por isso continuam corretos após uma mudança de horário.</li>
   <li><b>Contatos</b>: os contatos e pastas de contatos da conta, cada um como vCard (<code>.vcf</code>) com nomes, endereços de e-mail, telefones, endereços, empresa e anotações.</li>
   <li><b>SharePoint</b>: toda biblioteca de documentos de cada site (Documentos, Ativos do Site e bibliotecas criadas por você), com todas as pastas e arquivos.</li>
 </ul>
@@ -37,12 +37,34 @@
 <p>Um backup contém uma pasta por conta — <code>ana@contoso.com/Mail/Inbox/…</code>, <code>…/OneDrive/…</code>, <code>…/Calendar/Calendar/…</code>, <code>…/Contacts/…</code> — e <code>SharePoint/&lt;site&gt;/&lt;library&gt;/…</code>. O primeiro backup baixa tudo; cada backup seguinte lista as pastas de novo, mas só baixa mensagens e arquivos novos ou alterados desde o backup anterior (mensagens lidas, sinalizadas, movidas ou editadas contam como alteradas) — dados inalterados são reaproveitados do backup anterior. A Microsoft limita a velocidade de leitura de um aplicativo; o BackupZit espera quando a Microsoft pede e continua, por isso um primeiro backup de caixas grandes pode levar horas.</p>
 <p>Os backups de um locatário ficam em um repositório próprio no destino de armazenamento (pasta <code>m365-&lt;tenant ID&gt;</code>), então o agente que baixa pode ser trocado sem recomeçar do zero.</p>
 
+<h3 id="locked">OneDrives e sites bloqueados</h3>
+<p>O Microsoft 365 bloqueia o OneDrive de uma conta que está há algum tempo sem licença, e um administrador pode bloquear um site. Então nada pode ser lido dele (<i>Access to this site has been blocked</i>, HTTP 423). Quando o backup é de todas as contas ou de todos os sites, isso não é um erro: a mensagem da execução cita os bloqueados, e o estado do último backup é mantido no novo, para que a retenção não exclua a última cópia. Uma conta ou um site citado na tarefa é informado como erro. Para obter os dados de novo, remova o bloqueio ou atribua uma licença no Microsoft 365. Isso exige o agente 0.80.0 ou mais recente.</p>
+
 <h2 id="restore">Restauração</h2>
 <ul>
   <li><b>Navegar pelos arquivos</b> em uma execução de backup: abra as pastas de e-mail, o OneDrive, os calendários ou os contatos de uma conta, ou um site do SharePoint, marque mensagens, eventos, arquivos ou pastas e <b>baixe</b>-os (um arquivo como está, vários como ZIP) — abra os arquivos .eml no Outlook ou arraste-os para uma caixa de correio.</li>
   <li><b>Restaurar em uma pasta</b> em qualquer agente: as mensagens são gravadas como arquivos .eml, os eventos como .ics, os contatos como .vcf e os arquivos do OneDrive e do SharePoint como eram, em <code>&lt;folder&gt;/&lt;account&gt;/…</code> e <code>&lt;folder&gt;/SharePoint/…</code>.</li>
 </ul>
-<p>A restauração direta em uma caixa de correio ou OneDrive está planejada; ela só gravará em uma pasta nova e nunca vai sobrescrever nem excluir.</p>
+
+<h2 id="restore-tenant">Restaurar de volta para o Microsoft 365</h2>
+<p>E-mails, calendários, contatos, arquivos do OneDrive e bibliotecas do SharePoint podem voltar direto para o locatário (agente 0.80.0 ou mais recente), sempre em <b>locais novos</b> chamados <i>Restored by BackupZit</i> com a data e a hora: uma pasta de e-mail, um calendário, uma pasta de contatos, uma pasta no OneDrive ou na biblioteca. Nada do que existe é alterado, substituído, movido ou excluído, e nenhum convite é enviado.</p>
+<p>O aplicativo do backup só lê, e continua assim. Uma restauração usa um segundo registro de aplicativo sem segredo, e alguém entra na Microsoft a cada restauração. O login fica na memória do agente e termina com a restauração: nem o console nem o banco de dados o guardam, por isso um console tomado por alguém não consegue gravar no locatário sozinho.</p>
+<h3>Registrar o aplicativo de restauração (uma vez por locatário)</h3>
+<ol>
+  <li><b>App registrations → New registration</b>: nome por ex. <i>BackupZit restore</i>, <i>Accounts in this organizational directory only</i>, sem URI de redirecionamento. Anote o <b>Application (client) ID</b> dele.</li>
+  <li><b>Authentication → Settings</b>: ative <b>Allow public client flows</b>. <b>Não</b> crie segredo do cliente.</li>
+  <li><b>API permissions → Add a permission → Microsoft Graph → Delegated permissions</b> (não <i>application</i>): <code>IMAP.AccessAsUser.All</code> para e-mail, <code>Files.ReadWrite.All</code> para OneDrive e SharePoint, <code>Calendars.ReadWrite</code>, <code>Calendars.ReadWrite.Shared</code>, <code>Contacts.ReadWrite</code> e <code>Contacts.ReadWrite.Shared</code> para calendários e contatos, e <code>offline_access</code>. Depois <b>Grant admin consent</b>.</li>
+  <li><b>Enterprise applications → BackupZit restore → Properties</b>: defina <b>Assignment required</b> como <b>Yes</b> e, em <b>Users and groups</b>, atribua somente a conta de restauração. Conceder o consentimento também atribui a sua própria conta de administrador: remova-a ali.</li>
+</ol>
+<h3>A conta de restauração</h3>
+<p>Entre com uma conta criada para isso, <b>sem função de administrador</b>. Ela só consegue restaurar onde tem acesso: na própria caixa de correio e no próprio OneDrive, nas caixas de correio para as quais um administrador do Exchange deu a ela <b>Read and manage (Full Access)</b>, e nos OneDrives e sites que ela pode editar. Ela precisa de uma licença com Exchange Online (e OneDrive para arquivos). Dê o acesso para a restauração e retire-o depois: a Microsoft não tem uma permissão que só acrescenta, então, enquanto uma restauração está em execução, o login dela tecnicamente também poderia excluir o que essa conta alcança. O BackupZit não contém nenhuma chamada desse tipo.</p>
+<h3>Restaurar</h3>
+<ol>
+  <li>Abra <b>Navegar pelos arquivos</b> em um backup, marque pastas ou itens e escolha <b>Restaurar no Microsoft 365</b>: para as contas e os sites originais, ou para outra conta ou outro site. Informe o ID do cliente do aplicativo de restauração (ele é lembrado) e confirme com sua senha ou código.</li>
+  <li>A página da execução mostra um código e o endereço da página de login da Microsoft. Abra-a, digite o código e entre com a conta de restauração em até 15 minutos. O log de auditoria registra quem iniciou a restauração e qual conta entrou.</li>
+  <li>A execução lista os locais novos e cada item que não pôde ser restaurado.</li>
+</ol>
+<p>Bom saber: as mensagens mantêm o conteúdo e a data e chegam como lidas. Os participantes de um evento são escritos apenas no texto dele, por isso ninguém é convidado de novo; os lembretes ficam desligados. Ocorrências de uma série alteradas individualmente não estão no backup. Se a conexão cair no momento errado, uma mensagem ou um contato pode aparecer duas vezes. Para backups do SharePoint feitos antes da 0.80, informe o endereço do site. Para e-mail, o agente precisa de acesso direto a <code>outlook.office365.com</code> na porta 993. Uma política de Acesso Condicional que bloqueie o fluxo de código de dispositivo bloqueia este login; libere-o para a conta de restauração.</p>
 
 <h2 id="ignore">Itens que falham em toda execução</h2>
 <p>De vez em quando uma mensagem ou um arquivo isolado não pode ser lido em nenhuma execução — uma mensagem danificada, um arquivo que a Microsoft não entrega. Um download que não entrega dados por 5 minutos também termina com um erro para o item, e o backup segue com o próximo item. A execução termina então sempre com um aviso que o cita. Depois de verificar o item, clique em <b>Ignorar nas próximas execuções</b> ao lado da linha dele nos erros da execução (usuários que podem alterar tarefas). As próximas execuções da tarefa pulam o item: não o baixam nem avisam sobre ele, e a mensagem da execução informa uma vez quantos itens foram pulados por estarem ignorados, para que nada fique de fora sem aviso. Com a aprovação de quatro olhos ligada, um segundo usuário aprova antes. Se um backup anterior da tarefa contém o item, essa versão permanece nos backups seguintes. O mesmo vale enquanto o item falha e ainda não é ignorado: cada execução que não consegue lê-lo mantém a versão do backup anterior (agente 0.78.0 ou mais recente).</p>
@@ -53,6 +75,7 @@
   <li><b>AADSTS7000215 / invalid client secret</b>: não foi copiado o <i>Value</i> do segredo (e sim o ID), ou ele expirou — crie um novo e informe-o na tarefa.</li>
   <li><b>missing the application permissions</b> ou <b>Authorization_RequestDenied</b>: adicione as permissões como permissões de <i>aplicativo</i> e clique em <i>Grant admin consent</i>.</li>
   <li><b>the account has no Exchange Online mailbox</b>: a conta não tem licença do Exchange (ou é um contato); remova-a da tarefa.</li>
+  <li><b>AADSTS50105</b> ao entrar para uma restauração: atribua a conta de restauração ao aplicativo de restauração. <b>AADSTS7000218</b>: permita fluxos de cliente público nele. <b>AADSTS65001</b>: conceda o consentimento do administrador.</li>
   <li>Uma execução com avisos lista mensagens ou arquivos que não puderam ser lidos (por ex. um bloco de anotações do OneNote); o restante do backup está completo.</li>
 </ul>
 {{template "docpager" .}}

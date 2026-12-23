@@ -1,6 +1,6 @@
 {{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
 <h1>Microsoft 365：Exchange Online、OneDrive 和 SharePoint</h1>
-<p class="lead">BackupZit 通过 Microsoft Graph 备份 Microsoft 365 租户的邮箱（Exchange Online）、日历、联系人、OneDrive 和 SharePoint 网站。它只读取数据：不会更改或删除租户中的任何内容。任何能访问互联网的代理都可以下载数据 —— 例如控制台机器上的代理 —— 并像所有备份一样存储：重复数据删除、加密，并支持保留策略、复制作业和还原测试。</p>
+<p class="lead">BackupZit 通过 Microsoft Graph 备份 Microsoft 365 租户的邮箱（Exchange Online）、日历、联系人、OneDrive 和 SharePoint 网站。备份只读取数据：不会更改或删除租户中的任何内容。任何能访问互联网的代理都可以下载数据 —— 例如控制台机器上的代理 —— 并像所有备份一样存储：重复数据删除、加密，并支持保留策略、复制作业和还原测试。</p>
 
 <h2 id="app">1. 在 Microsoft Entra ID 中注册应用</h2>
 <p>每个租户一次，以全局管理员身份在 <a href="https://entra.microsoft.com" rel="noopener">Microsoft Entra 管理中心</a> 中操作：</p>
@@ -10,7 +10,7 @@
   <li><b>API permissions → Add a permission → Microsoft Graph → Application permissions</b>（不是 <i>delegated</i>）：<code>User.Read.All</code>、<code>Mail.Read</code> 和 <code>Files.Read.All</code>；日历和联系人还需 <code>Calendars.Read</code> 和 <code>Contacts.Read</code>，SharePoint 需 <code>Sites.Read.All</code>。</li>
   <li>点击 <b>Grant admin consent for …</b>。在此之前状态显示 <i>Not granted</i>，备份会被拒绝。</li>
 </ol>
-<p>这些只是读取权限。将来还原到邮箱需要写入权限，BackupZit 不会请求这些权限。</p>
+<p>这些仅是读取权限。还原回租户使用第二个应用，并且每次还原都要登录，参见<a href="#restore-tenant">还原回 Microsoft 365</a>；请不要给此应用写入权限。</p>
 <p class="muted">如需将应用限制为部分邮箱，Exchange 管理员可以添加 <a href="https://learn.microsoft.com/graph/auth-limit-mailbox-access" rel="noopener">application access policy</a> 或 RBAC for Applications 作用域；作用域之外的帐户会被报告为无法读取。</p>
 
 <h2 id="job">2. 创建作业</h2>
@@ -19,7 +19,7 @@
   <li><b>代理</b>：执行下载的代理（Windows、Linux 或 macOS，版本 0.34.0 或更高；日历、联系人和 SharePoint 需 0.35.0）。它需要通过 HTTPS 访问 <code>login.microsoftonline.com</code>、<code>graph.microsoft.com</code>，以及 OneDrive 和 SharePoint 文件所需的 <code>*.sharepoint.com</code>。</li>
   <li>第 1 步中的 <b>目录(租户) ID</b>、<b>应用程序(客户端) ID</b> 和 <b>客户端密钥</b>。密钥加密存储。</li>
   <li>要备份的内容：<b>邮件</b>、<b>OneDrive</b>、<b>日历和联系人</b>、<b>SharePoint 网站</b> —— 可任意组合。</li>
-  <li><b>帐户</b>：<b>所有拥有邮箱或 OneDrive 的帐户</b> —— 以后添加的帐户会自动包含；要排除的帐户填在 <b>除了</b> 中，每行一个地址。或选择 <b>仅这些帐户</b>，每行一个地址。没有许可证的帐户会被跳过。</li>
+  <li><b>帐户</b>：<b>所有拥有邮箱或 OneDrive 的帐户</b> —— 以后添加的帐户会自动包含；要排除的帐户填在 <b>除了</b> 中，每行一个地址。或选择 <b>仅这些帐户</b>，每行一个地址。没有许可证的帐户会被跳过。在<b>不含 OneDrive</b> 中列出不备份其 OneDrive、但备份其邮件、日历和联系人的帐户（代理 0.80.0 或更高版本）。</li>
   <li><b>SharePoint 网站</b>：<b>租户的所有网站</b> —— 以后添加的网站会自动包含；要排除的网站填在 <b>除了</b> 中。或选择 <b>仅这些网站</b>，每行一个网站地址（例如 <code>https://contoso.sharepoint.com/sites/sales</code>）。个人网站（OneDrive）不包括在内；它们随帐户一起备份。只备份 SharePoint 的作业不需要帐户。</li>
 </ul>
 <p>无需手动输入地址，点击 <b>从列表中选择</b>：控制台会使用上面输入的应用读取租户的帐户（并标记没有许可证、既无邮箱也无 OneDrive 的帐户）和 SharePoint 网站，并带有 <b>全选</b> 和 <b>全不选</b> 按钮列出。选择“所有”时全部勾选，取消勾选的项成为例外；选择“仅这些”时备份勾选的项。例外需要代理 0.38.0 或更高版本。编辑作业时会使用已保存的密钥。</p>
@@ -29,7 +29,7 @@
 <ul>
   <li><b>邮件</b>：所有邮件文件夹及其子文件夹（收件箱、已发送邮件、已删除邮件、存档、您自己的文件夹……）。每封邮件连同附件以 MIME 格式完整存储为 <code>.eml</code> 文件，按接收时间和主题命名，例如 <code>2026-10-07 0621 十月报价 [3fa2c1d9e0].eml</code>。Outlook、Thunderbird 和大多数邮件程序都能打开 .eml 文件。</li>
   <li><b>OneDrive</b>：帐户 OneDrive 中的所有文件和文件夹，以及其修改时间。</li>
-  <li><b>日历</b>：帐户的每个日历；每个事件存储为 iCalendar 文件（<code>.ics</code>），包含时间、地点、说明、组织者、参与者、提醒，以及系列事件的重复规则，按开始时间和主题命名，例如 <code>2026-10-08 1000 董事会会议 [8c1e…].ics</code>。Outlook、Google 日历和 Thunderbird 都能导入 .ics 文件。时间以 UTC 存储。</li>
+  <li><b>日历</b>：帐户的每个日历；每个事件存储为 iCalendar 文件（<code>.ics</code>），包含时间、地点、说明、组织者、参与者、提醒，以及系列事件的重复规则，按开始时间和主题命名，例如 <code>2026-10-08 1000 董事会会议 [8c1e…].ics</code>。Outlook、Google 日历和 Thunderbird 都能导入 .ics 文件。时间以 UTC 存储；系列事件保留其本地时间和时区（代理 0.80.0 或更高版本的备份），因此在时钟调整后仍然正确。</li>
   <li><b>联系人</b>：帐户的联系人和联系人文件夹，每个联系人存储为 vCard（<code>.vcf</code>），包含姓名、电子邮件地址、电话号码、地址、公司和备注。</li>
   <li><b>SharePoint</b>：每个网站的每个文档库（文档、网站资产以及您创建的库），包括所有文件夹和文件。</li>
 </ul>
@@ -37,12 +37,34 @@
 <p>一个备份中每个帐户一个文件夹 —— <code>ana@contoso.com/Mail/Inbox/…</code>、<code>…/OneDrive/…</code>、<code>…/Calendar/Calendar/…</code>、<code>…/Contacts/…</code> —— 以及 <code>SharePoint/&lt;site&gt;/&lt;library&gt;/…</code>。第一次备份下载所有内容；之后的每次备份会重新列出文件夹，但只下载自上次备份以来新增或更改的邮件和文件（已读、已标记、已移动或已编辑的邮件均视为已更改）—— 未更改的数据取自上一次备份。Microsoft 会限制应用的读取速度；当 Microsoft 要求时 BackupZit 会等待然后继续，因此大型邮箱的第一次备份可能需要数小时。</p>
 <p>一个租户的备份存储在存储目标上它自己的存储库中（文件夹 <code>m365-&lt;tenant ID&gt;</code>），因此可以更换执行下载的代理而无需从头开始。</p>
 
+<h3 id="locked">被锁定的 OneDrive 和网站</h3>
+<p>Microsoft 365 会锁定一段时间没有许可证的帐户的 OneDrive，管理员也可以锁定网站。此时无法从中读取任何内容（<i>Access to this site has been blocked</i>，HTTP 423）。备份所有帐户或所有网站时，这不算错误：运行消息会列出被锁定的项目，并将上次备份的状态保留在新备份中，因此保留策略不会删除最后一份副本。作业中指定名称的帐户或网站则报告为错误。要重新获取数据，请在 Microsoft 365 中解除锁定或分配许可证。需要代理 0.80.0 或更高版本。</p>
+
 <h2 id="restore">还原</h2>
 <ul>
   <li>在备份运行上 <b>浏览文件</b>：打开某个帐户的邮件文件夹、OneDrive、日历或联系人，或某个 SharePoint 网站，勾选邮件、事件、文件或文件夹并 <b>下载</b>（单个文件原样下载，多个则打包为 ZIP）—— 在 Outlook 中打开 .eml 文件或将其拖入邮箱。</li>
   <li>在任意代理上 <b>还原到文件夹</b>：邮件写为 .eml 文件，事件写为 .ics，联系人写为 .vcf，OneDrive 和 SharePoint 文件按原样写入 <code>&lt;folder&gt;/&lt;account&gt;/…</code> 和 <code>&lt;folder&gt;/SharePoint/…</code> 下。</li>
 </ul>
-<p>直接还原到邮箱或 OneDrive 已在计划中；它只会写入新文件夹，绝不会覆盖或删除任何内容。</p>
+
+<h2 id="restore-tenant">还原回 Microsoft 365</h2>
+<p>邮件、日历、联系人、OneDrive 文件和 SharePoint 库可以直接还原回租户（代理 0.80.0 或更高版本），始终写入名为 <i>Restored by BackupZit</i> 并带日期和时间的<b>新位置</b>：邮件文件夹、日历、联系人文件夹，或 OneDrive 或库中的文件夹。现有内容不会被更改、替换、移动或删除，也不会发送任何邀请。</p>
+<p>备份应用只读取数据，并且始终如此。还原使用不带密钥的第二个应用注册，每一次还原都需要有人登录 Microsoft。登录状态保存在代理的内存中，并随还原结束而失效：控制台和数据库都不会保存它，因此被他人接管的控制台无法自行写入租户。</p>
+<h3>注册还原应用（每个租户一次）</h3>
+<ol>
+  <li><b>App registrations → New registration</b>：名称例如 <i>BackupZit restore</i>，<i>Accounts in this organizational directory only</i>，不设重定向 URI。记下其 <b>Application (client) ID</b>。</li>
+  <li><b>Authentication → Settings</b>：开启 <b>Allow public client flows</b>。<b>不要</b>创建客户端密钥。</li>
+  <li><b>API permissions → Add a permission → Microsoft Graph → Delegated permissions</b>（不是 <i>application</i>）：邮件使用 <code>IMAP.AccessAsUser.All</code>，OneDrive 和 SharePoint 使用 <code>Files.ReadWrite.All</code>，日历和联系人使用 <code>Calendars.ReadWrite</code>、<code>Calendars.ReadWrite.Shared</code>、<code>Contacts.ReadWrite</code> 和 <code>Contacts.ReadWrite.Shared</code>，以及 <code>offline_access</code>。然后点击 <b>Grant admin consent</b>。</li>
+  <li><b>Enterprise applications → BackupZit restore → Properties</b>：将 <b>Assignment required</b> 设为 <b>Yes</b>，并在 <b>Users and groups</b> 中只分配还原帐户。授予同意时也会分配您自己的管理员帐户：请在此处将其移除。</li>
+</ol>
+<h3>还原帐户</h3>
+<p>使用专门为此创建、<b>不带管理员角色</b>的帐户登录。它只能还原到自己有访问权限的位置：自己的邮箱和 OneDrive、Exchange 管理员授予它 <b>Read and manage (Full Access)</b> 的邮箱，以及它可以编辑的 OneDrive 和网站。它需要包含 Exchange Online 的许可证（文件则需要 OneDrive）。为还原授予访问权限，事后收回：Microsoft 没有只能添加内容的权限，因此在还原运行期间，该登录在技术上也能删除此帐户可访问的内容。BackupZit 本身不包含任何此类调用。</p>
+<h3>执行还原</h3>
+<ol>
+  <li>在某个备份上打开<b>浏览文件</b>，勾选文件夹或项目，然后选择<b>还原到 Microsoft 365</b>：还原到原始帐户和网站，或其他帐户或网站。输入还原应用的客户端 ID（会被记住），并用密码或验证码确认。</li>
+  <li>运行页面会显示一个代码和 Microsoft 登录页面的地址。打开该页面，输入代码，并在 15 分钟内使用还原帐户登录。审计日志会记录谁启动了还原以及哪个帐户登录。</li>
+  <li>运行会列出新位置以及所有无法还原的项目。</li>
+</ol>
+<p>须知：邮件保留其内容和日期，并以已读状态到达。事件的参与者只写入事件正文，因此不会再次邀请任何人；提醒处于关闭状态。系列中单独修改过的个别事件不在备份中。如果连接在不巧的时刻中断，某封邮件或某个联系人可能出现两次。对于 0.80 之前的 SharePoint 备份，请输入网站地址。邮件还原要求代理能通过 993 端口直接访问 <code>outlook.office365.com</code>。阻止设备代码流的 Conditional Access 策略会阻止此登录；请为还原帐户放行。</p>
 
 <h2 id="ignore">每次运行都失败的项目</h2>
 <p>偶尔会有单个邮件或文件在任何一次运行中都无法读取——例如损坏的邮件，或 Microsoft 不提供的文件。5 分钟内没有传来任何数据的下载也会以该项目的错误结束，备份会继续处理下一个项目。这时每次运行都会以一条指出它的警告结束。检查过该项目后，在运行的错误列表中点击其所在行旁的 <b>在以后的运行中忽略</b>（可更改作业的用户）。此作业以后的运行会跳过该项目：既不下载，也不发出警告，并在运行消息中说明一次有多少个项目因被忽略而跳过，因此不会悄无声息地遗漏任何内容。启用四眼审批时，需先由另一位用户批准。 如果该作业较早的备份中有此项目，该版本会保留在之后的备份中。 在项目失败且尚未被忽略期间也是如此：每次无法读取它的运行都会保留较早备份中的版本（代理 0.78.0 或更高版本）。</p>
@@ -53,6 +75,7 @@
   <li><b>AADSTS7000215 / invalid client secret</b>：复制的不是密钥的 <i>Value</i>（而是其 ID），或者密钥已过期 —— 请创建新密钥并在作业中输入。</li>
   <li><b>missing the application permissions</b> 或 <b>Authorization_RequestDenied</b>：将权限添加为<i>应用程序</i>权限，并点击 <i>Grant admin consent</i>。</li>
   <li><b>the account has no Exchange Online mailbox</b>：该帐户没有 Exchange 许可证（或者是联系人）；请将其从作业中移除。</li>
+  <li>为还原登录时出现 <b>AADSTS50105</b>：将还原帐户分配给还原应用。<b>AADSTS7000218</b>：在该应用中允许公共客户端流。<b>AADSTS65001</b>：授予管理员同意。</li>
   <li>带有警告的运行会列出无法读取的邮件或文件（例如 OneNote 笔记本）；备份的其余部分是完整的。</li>
 </ul>
 {{template "docpager" .}}

@@ -5,7 +5,7 @@
 <h2>Nastavení</h2>
 <ol>
   <li>Nainstalujte MSI <b>Agent pro Windows</b> z <a href="/agents">Agenti</a> na hostitele Hyper-V a zaregistrujte ho. Podporovaní hostitelé: Windows Server 2016 nebo novější s rolí Hyper-V, nebo Windows 10/11 s Hyper-V. V clusteru nainstalujte agenta na každého hostitele.</li>
-  <li>Do minuty se hostitel objeví na stránce Agenti se štítkem <b>Hyper-V · N VMs</b>.</li>
+  <li>Do minuty se hostitel objeví na stránce Agenti se štítkem <b>Hyper-V · N VMs</b>. Na hostiteli s mnoha VM to může trvat několik minut. Pokud agent seznam nedokáže přečíst, stránka ukáže <b>Načtení seznamu VM selhalo</b> s důvodem (agent 0.80.0 nebo novější).</li>
   <li>V <a href="/jobs">Úlohy zálohování</a> vyberte tohoto agenta a zvolte <b>Virtuální počítače (Proxmox VE, Hyper-V, VMware)</b>. Pak zvolte:
     <ul>
       <li><b>Všechny VM (a kontejnery) na hostiteli</b>, což zahrnuje i později vytvořené VM;</li>

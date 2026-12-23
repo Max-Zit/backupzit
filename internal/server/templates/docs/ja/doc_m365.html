@@ -1,6 +1,6 @@
 {{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
 <h1>Microsoft 365: Exchange Online、OneDrive、SharePoint</h1>
-<p class="lead">BackupZit は Microsoft Graph を通じて、Microsoft 365 テナントのメールボックス（Exchange Online）、予定表、連絡先、OneDrive、SharePoint サイトをバックアップします。読み取りのみで、テナント内の何も変更・削除しません。インターネットにアクセスできる任意のエージェント（たとえばコンソール マシン上のエージェント）がデータをダウンロードし、ほかのバックアップと同様に保存します: 重複排除、暗号化、保持、コピー ジョブ、復元テスト付きです。</p>
+<p class="lead">BackupZit は Microsoft Graph を通じて、Microsoft 365 テナントのメールボックス（Exchange Online）、予定表、連絡先、OneDrive、SharePoint サイトをバックアップします。バックアップは読み取りのみで、テナント内の何も変更・削除しません。インターネットにアクセスできる任意のエージェント（たとえばコンソール マシン上のエージェント）がデータをダウンロードし、ほかのバックアップと同様に保存します: 重複排除、暗号化、保持、コピー ジョブ、復元テスト付きです。</p>
 
 <h2 id="app">1. Microsoft Entra ID にアプリを登録</h2>
 <p>テナントごとに 1 回、グローバル管理者として <a href="https://entra.microsoft.com" rel="noopener">Microsoft Entra 管理センター</a> で行います:</p>
@@ -10,7 +10,7 @@
   <li><b>API permissions → Add a permission → Microsoft Graph → Application permissions</b>（<i>delegated</i> ではない）: <code>User.Read.All</code>、<code>Mail.Read</code>、<code>Files.Read.All</code>。予定表と連絡先には <code>Calendars.Read</code> と <code>Contacts.Read</code>、SharePoint には <code>Sites.Read.All</code> も追加します。</li>
   <li><b>Grant admin consent for …</b> をクリックします。それまではステータスが <i>Not granted</i> と表示され、バックアップは拒否されます。</li>
 </ol>
-<p>これらは読み取り権限のみです。将来メールボックスへ復元するには書き込み権限が必要ですが、BackupZit はそれを要求しません。</p>
+<p>これらは読み取り権限のみです。テナントへの復元には、復元のたびにサインインする 2 つ目のアプリを使います。<a href="#restore-tenant">Microsoft 365 に戻す復元</a>を参照してください。こちらのアプリには書き込み権限を与えないでください。</p>
 <p class="muted">アプリを一部のメールボックスに限定するには、Exchange 管理者が <a href="https://learn.microsoft.com/graph/auth-limit-mailbox-access" rel="noopener">application access policy</a> または RBAC for Applications のスコープを追加できます。スコープ外のアカウントは読み取れないものとして報告されます。</p>
 
 <h2 id="job">2. ジョブの作成</h2>
@@ -19,7 +19,7 @@
   <li><b>エージェント</b>: ダウンロードを行うエージェント（Windows、Linux または macOS、バージョン 0.34.0 以降。予定表、連絡先、SharePoint には 0.35.0）。<code>login.microsoftonline.com</code>、<code>graph.microsoft.com</code>、OneDrive と SharePoint のファイルには <code>*.sharepoint.com</code> への HTTPS アクセスが必要です。</li>
   <li>手順 1 の <b>ディレクトリ (テナント) ID</b>、<b>アプリケーション (クライアント) ID</b>、<b>クライアントシークレット</b>。シークレットは暗号化して保存されます。</li>
   <li>バックアップ対象: <b>メール</b>、<b>OneDrive</b>、<b>予定表と連絡先</b>、<b>SharePoint サイト</b> — 任意の組み合わせ。</li>
-  <li><b>アカウント</b>: <b>メールボックスまたは OneDrive を持つすべてのアカウント</b> — 後から追加したアカウントも自動的に含まれます。除外するアカウントは <b>除外</b> に 1 行に 1 つのアドレスで入力します。または <b>これらのアカウントのみ</b> を選び、1 行に 1 つのアドレスを入力します。ライセンスのないアカウントはスキップされます。</li>
+  <li><b>アカウント</b>: <b>メールボックスまたは OneDrive を持つすべてのアカウント</b> — 後から追加したアカウントも自動的に含まれます。除外するアカウントは <b>除外</b> に 1 行に 1 つのアドレスで入力します。または <b>これらのアカウントのみ</b> を選び、1 行に 1 つのアドレスを入力します。ライセンスのないアカウントはスキップされます。<b>OneDrive を除く</b> には、メール、予定表、連絡先はバックアップし、OneDrive はバックアップしないアカウントを入力します（エージェント 0.80.0 以降）。</li>
   <li><b>SharePoint サイト</b>: <b>テナントのすべてのサイト</b> — 後から追加したサイトも自動的に含まれます。除外するサイトは <b>除外</b> に入力します。または <b>これらのサイトのみ</b> を選び、1 行に 1 つのサイト アドレスを入力します（例: <code>https://contoso.sharepoint.com/sites/sales</code>）。個人用サイト（OneDrive）は除外され、アカウントとともにバックアップされます。SharePoint のみのジョブにはアカウントは不要です。</li>
 </ul>
 <p>アドレスを入力する代わりに <b>一覧から選択</b> をクリックすると、コンソールが上で入力したアプリを使ってテナントのアカウント（メールボックスも OneDrive もないライセンスなしのアカウントには印を付けます）と SharePoint サイトを読み取り、<b>すべて選択</b> と <b>すべて解除</b> のボタン付きで一覧表示します。「すべて」ではすべてにチェックが入り、チェックを外したものが除外になります。「これらのみ」ではチェックしたものがバックアップされます。除外にはエージェント 0.38.0 以降が必要です。ジョブの編集時は保存済みのシークレットが使われます。</p>
@@ -29,7 +29,7 @@
 <ul>
   <li><b>メール</b>: すべてのメール フォルダーとそのサブフォルダー（受信トレイ、送信済みアイテム、削除済みアイテム、アーカイブ、独自のフォルダーなど）。各メッセージは添付ファイルを含めて MIME 形式の <code>.eml</code> ファイルとして完全に保存され、受信日時と件名で名前が付けられます（例: <code>2026-10-07 0621 10 月のお見積もり [3fa2c1d9e0].eml</code>）。Outlook、Thunderbird、ほとんどのメール ソフトで .eml ファイルを開けます。</li>
   <li><b>OneDrive</b>: アカウントの OneDrive のすべてのファイルとフォルダー（更新日時付き）。</li>
-  <li><b>予定表</b>: アカウントのすべての予定表。各予定は、日時、場所、説明、開催者、出席者、アラーム、定期的な予定の場合は繰り返しを含む iCalendar ファイル（<code>.ics</code>）として、開始日時と件名で名前が付けられます（例: <code>2026-10-08 1000 取締役会 [8c1e…].ics</code>）。Outlook、Google カレンダー、Thunderbird で .ics ファイルをインポートできます。時刻は UTC で保存されます。</li>
+  <li><b>予定表</b>: アカウントのすべての予定表。各予定は、日時、場所、説明、開催者、出席者、アラーム、定期的な予定の場合は繰り返しを含む iCalendar ファイル（<code>.ics</code>）として、開始日時と件名で名前が付けられます（例: <code>2026-10-08 1000 取締役会 [8c1e…].ics</code>）。Outlook、Google カレンダー、Thunderbird で .ics ファイルをインポートできます。時刻は UTC で保存されます。定期的な予定はローカル時刻とタイム ゾーンを保持するため（エージェント 0.80.0 以降のバックアップ）、時刻の切り替え後も正しいままです。</li>
   <li><b>連絡先</b>: アカウントの連絡先と連絡先フォルダー。それぞれ名前、メール アドレス、電話番号、住所、会社、メモを含む vCard（<code>.vcf</code>）として保存されます。</li>
   <li><b>SharePoint</b>: 各サイトのすべてのドキュメント ライブラリ（ドキュメント、サイトのアセット、作成したライブラリ）と、そのすべてのフォルダーとファイル。</li>
 </ul>
@@ -37,12 +37,34 @@
 <p>バックアップにはアカウントごとに 1 つのフォルダー — <code>ana@contoso.com/Mail/Inbox/…</code>、<code>…/OneDrive/…</code>、<code>…/Calendar/Calendar/…</code>、<code>…/Contacts/…</code> — と <code>SharePoint/&lt;site&gt;/&lt;library&gt;/…</code> が含まれます。最初のバックアップはすべてをダウンロードします。以降のバックアップはフォルダーを再度一覧しますが、前回のバックアップ以降に新しく追加または変更されたメッセージとファイルだけをダウンロードします（既読、フラグ付け、移動、編集されたメッセージは変更扱い）。変更のないデータは前回のバックアップから引き継がれます。Microsoft はアプリの読み取り速度を制限しています。BackupZit は Microsoft の要求に応じて待機してから続行するため、大きなメールボックスの初回バックアップには数時間かかることがあります。</p>
 <p>テナントのバックアップは、ストレージ先の専用リポジトリ（フォルダー <code>m365-&lt;tenant ID&gt;</code>）に保存されるため、ダウンロードするエージェントを交換しても最初からやり直す必要はありません。</p>
 
+<h3 id="locked">ロックされた OneDrive とサイト</h3>
+<p>Microsoft 365 は、しばらくライセンスのないアカウントの OneDrive をロックします。管理者がサイトをロックすることもできます。その場合は何も読み取れません（<i>Access to this site has been blocked</i>、HTTP 423）。すべてのアカウントまたはすべてのサイトをバックアップしている場合、これはエラーになりません。実行のメッセージにロックされたものが示され、前回のバックアップの状態が新しいバックアップに引き継がれるため、保持によって最後のコピーが削除されることはありません。ジョブで名前を指定したアカウントやサイトはエラーとして報告されます。データを再び取得するには、Microsoft 365 でロックを解除するか、ライセンスを割り当ててください。エージェント 0.80.0 以降が必要です。</p>
+
 <h2 id="restore">復元</h2>
 <ul>
   <li>バックアップの実行で <b>ファイルを参照</b>: アカウントのメール フォルダー、OneDrive、予定表、連絡先、または SharePoint サイトを開き、メッセージ、予定、ファイル、フォルダーにチェックを付けて <b>ダウンロード</b> します（1 つのファイルはそのまま、複数は ZIP）。.eml ファイルは Outlook で開くか、メールボックスにドラッグします。</li>
   <li>任意のエージェントで <b>フォルダーに復元</b>: メッセージは .eml ファイル、予定は .ics、連絡先は .vcf、OneDrive と SharePoint のファイルは元のまま、<code>&lt;folder&gt;/&lt;account&gt;/…</code> と <code>&lt;folder&gt;/SharePoint/…</code> の下に書き込まれます。</li>
 </ul>
-<p>メールボックスや OneDrive への直接の復元は予定されています。新しいフォルダーにのみ書き込み、上書きや削除は一切行いません。</p>
+
+<h2 id="restore-tenant">Microsoft 365 に戻す復元</h2>
+<p>メール、予定表、連絡先、OneDrive のファイル、SharePoint のライブラリは、テナントに直接戻せます（エージェント 0.80.0 以降）。常に日時の付いた <i>Restored by BackupZit</i> という名前の<b>新しい場所</b>（メール フォルダー、予定表、連絡先フォルダー、OneDrive またはライブラリ内のフォルダー）に書き込みます。既存のものは変更、置換、移動、削除されず、招待も送信されません。</p>
+<p>バックアップ用のアプリは読み取りのみで、今後も変わりません。復元にはシークレットを持たない 2 つ目のアプリ登録を使い、復元のたびに誰かが Microsoft にサインインします。サインイン情報はエージェントのメモリーにのみ保持され、復元の終了とともに失効します。コンソールもデータベースもそれを保持することはないため、乗っ取られたコンソールが単独でテナントに書き込むことはできません。</p>
+<h3>復元用アプリの登録（テナントごとに 1 回）</h3>
+<ol>
+  <li><b>App registrations → New registration</b>: 名前は例として <i>BackupZit restore</i>、<i>Accounts in this organizational directory only</i>、リダイレクト URI はなし。<b>Application (client) ID</b> を控えます。</li>
+  <li><b>Authentication → Settings</b>: <b>Allow public client flows</b> をオンにします。クライアント シークレットは作成<b>しないで</b>ください。</li>
+  <li><b>API permissions → Add a permission → Microsoft Graph → Delegated permissions</b>（<i>application</i> ではない）: メールには <code>IMAP.AccessAsUser.All</code>、OneDrive と SharePoint には <code>Files.ReadWrite.All</code>、予定表と連絡先には <code>Calendars.ReadWrite</code>、<code>Calendars.ReadWrite.Shared</code>、<code>Contacts.ReadWrite</code>、<code>Contacts.ReadWrite.Shared</code>、さらに <code>offline_access</code>。その後 <b>Grant admin consent</b> を実行します。</li>
+  <li><b>Enterprise applications → BackupZit restore → Properties</b>: <b>Assignment required</b> を <b>Yes</b> に設定し、<b>Users and groups</b> で復元用アカウントだけを割り当てます。同意を与えると自分の管理者アカウントも割り当てられるため、そこから削除してください。</li>
+</ol>
+<h3>復元用アカウント</h3>
+<p>このために作成した、<b>管理者ロールを持たない</b>アカウントでサインインします。アクセス権のある場所にのみ復元できます: 自身のメールボックスと OneDrive、Exchange 管理者が <b>Read and manage (Full Access)</b> を付与したメールボックス、編集できる OneDrive とサイトです。Exchange Online を含むライセンス（ファイルには OneDrive）が必要です。復元のためにアクセス権を付与し、終わったら取り消してください。Microsoft には追加だけを許可する権限がないため、復元の実行中は、そのサインインで技術的にはこのアカウントが届くものを削除することもできます。BackupZit 自体にはそのような呼び出しはありません。</p>
+<h3>復元する</h3>
+<ol>
+  <li>バックアップで <b>ファイルを参照</b> を開き、フォルダーや項目にチェックを付けて <b>Microsoft 365 に復元</b> を選びます。復元先は元のアカウントとサイト、または別のアカウントやサイトです。復元用アプリのクライアント ID を入力し（記憶されます）、パスワードまたはコードで確認します。</li>
+  <li>実行のページにコードと Microsoft のサインイン ページのアドレスが表示されます。ページを開き、コードを入力して、15 分以内に復元用アカウントでサインインします。監査ログには、復元を開始したユーザーとサインインしたアカウントが記録されます。</li>
+  <li>実行には、新しい場所と、復元できなかったすべての項目が一覧表示されます。</li>
+</ol>
+<p>知っておくと役立つこと: メッセージは内容と日付が保たれ、既読として届きます。予定の出席者は本文にのみ書き込まれるため、誰も再び招待されません。アラームはオフです。定期的な予定のうち個別に変更された回は、バックアップに含まれません。接続が不適切なタイミングで切れると、メッセージや連絡先が 2 回表示されることがあります。0.80 より前の SharePoint のバックアップでは、サイトのアドレスを入力してください。メールのために、エージェントはポート 993 で <code>outlook.office365.com</code> に直接アクセスできる必要があります。デバイス コード フローをブロックする Conditional Access ポリシーはこのサインインをブロックするため、復元用アカウントには許可してください。</p>
 
 <h2 id="ignore">毎回の実行で失敗する項目</h2>
 <p>まれに、個々のメッセージやファイルがどの実行でも読み取れないことがあります（破損したメッセージ、Microsoft が提供しないファイルなど）。5 分間データが届かないダウンロードも、その項目のエラーとして終了し、バックアップは次の項目に進みます。その場合、実行は毎回その項目を示す警告で終わります。項目を確認したら、実行のエラー一覧でその行の横にある <b>以降の実行で無視</b> をクリックします（ジョブを変更できるユーザー）。ジョブの以降の実行ではその項目をスキップします。ダウンロードも警告もせず、実行のメッセージで無視としてスキップした項目数を一度だけ表示するため、何も知らないうちに除外されることはありません。4 つの目による承認が有効な場合は、先に別のユーザーが承認します。 ジョブの以前のバックアップにその項目がある場合、そのバージョンは以降のバックアップにも残ります。 項目が失敗していてまだ無視されていない間も同じです。読み取れなかった各実行は、以前のバックアップのバージョンを保持します（エージェント 0.78.0 以降）。</p>
@@ -53,6 +75,7 @@
   <li><b>AADSTS7000215 / invalid client secret</b>: シークレットの <i>Value</i> ではなく ID をコピーしたか、期限切れです — 新しいシークレットを作成してジョブに入力してください。</li>
   <li><b>missing the application permissions</b> または <b>Authorization_RequestDenied</b>: 権限を <i>アプリケーション</i> の許可として追加し、<i>Grant admin consent</i> をクリックしてください。</li>
   <li><b>the account has no Exchange Online mailbox</b>: アカウントに Exchange のライセンスがない（または連絡先である）ため、ジョブから削除してください。</li>
+  <li>復元のためのサインインで <b>AADSTS50105</b>: 復元用アカウントを復元用アプリに割り当ててください。<b>AADSTS7000218</b>: アプリでパブリック クライアント フローを許可してください。<b>AADSTS65001</b>: 管理者の同意を付与してください。</li>
   <li>警告のある実行には、読み取れなかったメッセージやファイル（例: OneNote ノートブック）が表示されます。バックアップのそれ以外の部分は完全です。</li>
 </ul>
 {{template "docpager" .}}

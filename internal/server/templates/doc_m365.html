@@ -1,6 +1,6 @@
 {{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
 <h1>Microsoft 365: Exchange Online, OneDrive and SharePoint</h1>
-<p class="lead">BackupZit backs up the mailboxes (Exchange Online), calendars, contacts, OneDrive and SharePoint sites of a Microsoft 365 tenant through Microsoft Graph. It only reads: nothing in the tenant is changed or deleted. Any agent with internet access downloads the data — for example the agent on the console machine — and stores it like every backup: deduplicated, encrypted, with retention, copy jobs and restore tests.</p>
+<p class="lead">BackupZit backs up the mailboxes (Exchange Online), calendars, contacts, OneDrive and SharePoint sites of a Microsoft 365 tenant through Microsoft Graph. Backups only read: nothing in the tenant is changed or deleted. Any agent with internet access downloads the data — for example the agent on the console machine — and stores it like every backup: deduplicated, encrypted, with retention, copy jobs and restore tests.</p>
 
 <h2 id="app">1. Register an app in Microsoft Entra ID</h2>
 <p>Once per tenant, as a Global Administrator, in the <a href="https://entra.microsoft.com" rel="noopener">Microsoft Entra admin center</a>:</p>
@@ -10,7 +10,7 @@
   <li><b>API permissions → Add a permission → Microsoft Graph → Application permissions</b> (not <i>delegated</i>): <code>User.Read.All</code>, <code>Mail.Read</code> and <code>Files.Read.All</code>; for calendars and contacts also <code>Calendars.Read</code> and <code>Contacts.Read</code>, for SharePoint <code>Sites.Read.All</code>.</li>
   <li>Click <b>Grant admin consent for …</b>. Until then the status shows <i>Not granted</i> and backups are refused.</li>
 </ol>
-<p>These are read permissions only. Restoring into mailboxes later needs write permissions, which BackupZit does not ask for.</p>
+<p>These are read permissions only. Restoring back into the tenant uses a second app with a sign-in for each restore, see <a href="#restore-tenant">Restoring back into Microsoft 365</a>; do not give this one write permissions.</p>
 <p class="muted">To limit the app to some mailboxes, an Exchange administrator can add an <a href="https://learn.microsoft.com/graph/auth-limit-mailbox-access" rel="noopener">application access policy</a> or RBAC for Applications scope; accounts outside it are then reported as not readable.</p>
 
 <h2 id="job">2. Create the job</h2>
@@ -19,7 +19,7 @@
   <li><b>Agent</b>: the agent that downloads (Windows, Linux or macOS, version 0.34.0 or newer; 0.35.0 for calendars, contacts and SharePoint). It needs HTTPS access to <code>login.microsoftonline.com</code>, <code>graph.microsoft.com</code> and, for OneDrive and SharePoint files, <code>*.sharepoint.com</code>.</li>
   <li><b>Directory (tenant) ID</b>, <b>Application (client) ID</b> and <b>Client secret</b> from step 1. The secret is stored encrypted.</li>
   <li>What to back up: <b>Mail</b>, <b>OneDrive</b>, <b>Calendars and contacts</b>, <b>SharePoint sites</b> — any combination.</li>
-  <li><b>Accounts</b>: <b>All accounts with a mailbox or OneDrive</b> — accounts added later are included automatically; accounts to leave out go under <b>Except</b>, one address per line. Or <b>Only these accounts</b>, one address per line. Accounts without a license are skipped.</li>
+  <li><b>Accounts</b>: <b>All accounts with a mailbox or OneDrive</b> — accounts added later are included automatically; accounts to leave out go under <b>Except</b>, one address per line. Or <b>Only these accounts</b>, one address per line. Accounts without a license are skipped. Under <b>Without OneDrive</b> list accounts whose OneDrive is not backed up while their mail, calendars and contacts are (agent 0.80.0 or newer).</li>
   <li><b>SharePoint sites</b>: <b>All sites of the tenant</b> — sites added later are included automatically; sites to leave out go under <b>Except</b>. Or <b>Only these sites</b>, one site address per line (e.g. <code>https://contoso.sharepoint.com/sites/sales</code>). Personal sites (OneDrive) are left out; they are backed up with the accounts. A job with only SharePoint needs no accounts.</li>
 </ul>
 <p>Instead of typing addresses, click <b>Choose from the list</b>: the console reads the accounts (marking those without a license, which have no mailbox or OneDrive) and the SharePoint sites of the tenant with the app entered above and lists them with <b>Select all</b> and <b>Select none</b>. With "all", everything is ticked and unticked entries become exceptions; with "only these", the ticked ones are backed up. Exceptions need agent 0.38.0 or newer. When editing a job, the stored secret is used.</p>
@@ -29,7 +29,7 @@
 <ul>
   <li><b>Mail</b>: all mail folders with their subfolders (Inbox, Sent Items, Deleted Items, Archive, your own folders…). Each message is stored complete with attachments in MIME format as an <code>.eml</code> file, named by when it arrived and its subject, e.g. <code>2026-10-07 0621 Offer for October [3fa2c1d9e0].eml</code>. Outlook, Thunderbird and most mail programs open .eml files.</li>
   <li><b>OneDrive</b>: all files and folders of the account's OneDrive, with their modification time.</li>
-  <li><b>Calendars</b>: every calendar of the account; each event as an iCalendar file (<code>.ics</code>) with time, place, description, organizer, attendees, reminder and — for a series — its recurrence, named by its start and subject, e.g. <code>2026-10-08 1000 Board meeting [8c1e…].ics</code>. Outlook, Google Calendar and Thunderbird import .ics files. Times are stored in UTC.</li>
+  <li><b>Calendars</b>: every calendar of the account; each event as an iCalendar file (<code>.ics</code>) with time, place, description, organizer, attendees, reminder and — for a series — its recurrence, named by its start and subject, e.g. <code>2026-10-08 1000 Board meeting [8c1e…].ics</code>. Outlook, Google Calendar and Thunderbird import .ics files. Times are stored in UTC; events of a series keep their local time and time zone (backups of agent 0.80.0 or newer), so they stay right after a clock change.</li>
   <li><b>Contacts</b>: the account's contacts and contact folders, each as a vCard (<code>.vcf</code>) with names, e-mail addresses, phone numbers, addresses, company and notes.</li>
   <li><b>SharePoint</b>: every document library of each site (Documents, Site Assets and libraries you created), with all folders and files.</li>
 </ul>
@@ -37,12 +37,34 @@
 <p>A backup holds one folder per account — <code>ana@contoso.com/Mail/Inbox/…</code>, <code>…/OneDrive/…</code>, <code>…/Calendar/Calendar/…</code>, <code>…/Contacts/…</code> — and <code>SharePoint/&lt;site&gt;/&lt;library&gt;/…</code>. The first backup downloads everything; every later backup lists the folders again but downloads only messages and files that are new or changed since the previous backup (read, flagged, moved or edited messages count as changed) — unchanged data is taken from the previous backup. Microsoft limits how fast an app may read; BackupZit waits when Microsoft asks it to and continues, so a first backup of large mailboxes can take hours.</p>
 <p>The backups of a tenant are stored in their own repository on the storage target (folder <code>m365-&lt;tenant ID&gt;</code>), so the downloading agent can be replaced without starting over.</p>
 
+<h3 id="locked">Locked OneDrives and sites</h3>
+<p>Microsoft 365 locks the OneDrive of an account that has had no license for a while, and an administrator can lock a site. Nothing can be read from it then (<i>Access to this site has been blocked</i>, HTTP 423). When all accounts or all sites are backed up, this is no error: the run's message names the locked ones, and the state of the last backup is kept in the new one, so retention does not delete the last copy. An account or site that the job names is reported as an error. To get the data again, remove the lock or assign a license in Microsoft 365. This needs agent 0.80.0 or newer.</p>
+
 <h2 id="restore">Restoring</h2>
 <ul>
   <li><b>Browse files</b> on a backup run: open an account's mail folders, OneDrive, calendars or contacts, or a SharePoint site, tick messages, events, files or folders and <b>download</b> them (one file as is, several as a ZIP) — open the .eml files in Outlook or drag them into a mailbox.</li>
   <li><b>Restore into a folder</b> on any agent: the messages are written as .eml files, events as .ics, contacts as .vcf and OneDrive and SharePoint files as they were, below <code>&lt;folder&gt;/&lt;account&gt;/…</code> and <code>&lt;folder&gt;/SharePoint/…</code>.</li>
 </ul>
-<p>Restoring directly into a mailbox or OneDrive is planned; it will write only into a new folder and never overwrite or delete.</p>
+
+<h2 id="restore-tenant">Restoring back into Microsoft 365</h2>
+<p>Mail, calendars, contacts, OneDrive files and SharePoint libraries can go straight back into the tenant (agent 0.80.0 or newer), always into <b>new places</b> named <i>Restored by BackupZit</i> with the date and time: a mail folder, a calendar, a contact folder, a folder in the OneDrive or library. Nothing that is there is changed, replaced, moved or deleted, and no invitations are sent.</p>
+<p>The app of the backup only reads, and it stays that way. A restore uses a second app registration without a secret, and somebody signs in at Microsoft for every single restore. The sign-in stays in the memory of the agent and ends with the restore: neither the console nor the database ever holds it, so a console that somebody took over cannot write to the tenant by itself.</p>
+<h3>Register the restore app (once per tenant)</h3>
+<ol>
+  <li><b>App registrations → New registration</b>: name e.g. <i>BackupZit restore</i>, <i>Accounts in this organizational directory only</i>, no redirect URI. Note its <b>Application (client) ID</b>.</li>
+  <li><b>Authentication → Settings</b>: turn on <b>Allow public client flows</b>. Create <b>no</b> client secret.</li>
+  <li><b>API permissions → Add a permission → Microsoft Graph → Delegated permissions</b> (not <i>application</i>): <code>IMAP.AccessAsUser.All</code> for mail, <code>Files.ReadWrite.All</code> for OneDrive and SharePoint, <code>Calendars.ReadWrite</code>, <code>Calendars.ReadWrite.Shared</code>, <code>Contacts.ReadWrite</code> and <code>Contacts.ReadWrite.Shared</code> for calendars and contacts, and <code>offline_access</code>. Then <b>Grant admin consent</b>.</li>
+  <li><b>Enterprise applications → BackupZit restore → Properties</b>: set <b>Assignment required</b> to <b>Yes</b>, and under <b>Users and groups</b> assign only the restore account. Granting consent assigns your own administrator account as well: remove it there.</li>
+</ol>
+<h3>The restore account</h3>
+<p>Sign in with an account made for this, <b>without an administrator role</b>. It can restore only where it has access: to its own mailbox and OneDrive, to mailboxes for which an Exchange administrator gave it <b>Read and manage (Full Access)</b>, and to OneDrives and sites it may edit. It needs a license with Exchange Online (and OneDrive for files). Give it access for the restore and take it away afterwards: Microsoft has no permission that only adds, so while a restore runs, its sign-in could technically also delete what this account can reach. BackupZit itself contains no such call.</p>
+<h3>Restore</h3>
+<ol>
+  <li>Open <b>Browse files</b> on a backup, tick folders or items and choose <b>Restore into Microsoft 365</b>: to the original accounts and sites, or to another account or site. Enter the client ID of the restore app (it is remembered) and confirm with your password or code.</li>
+  <li>The run's page shows a code and the address of Microsoft's sign-in page. Open it, enter the code and sign in as the restore account within 15 minutes. The audit log records who started the restore and which account signed in.</li>
+  <li>The run lists the new places and every item that could not be restored.</li>
+</ol>
+<p>Good to know: messages keep their content and date and arrive as read. Attendees of an event are written into its text only, so nobody is invited again; reminders are off. Single changed occurrences of a series are not in the backup. If the connection breaks at the wrong moment, a message or contact can appear twice. For SharePoint backups made before 0.80 enter the site's address. The agent needs direct access to <code>outlook.office365.com</code> on port 993 for mail. A Conditional Access policy that blocks the device code flow blocks this sign-in; allow it for the restore account.</p>
 
 <h2 id="ignore">Items that fail on every run</h2>
 <p>Now and then a single message or file cannot be read on any run — a damaged message, a file Microsoft does not hand out. A download that delivers no data for 5 minutes ends with an error for its item too, and the backup goes on with the next item. The run then ends with a warning that names it, every time. Once you have checked the item, click <b>Ignore on later runs</b> next to its line in the run's errors (users who may change jobs). Later runs of the job skip the item: they do not download it and do not warn about it, and the run's message says once how many items were skipped as ignored, so nothing is left out silently. With four-eyes approval on, a second user approves it first. If an earlier backup of the job holds the item, that version stays in the later backups. The same holds while the item fails and is not ignored yet: each run that cannot read it keeps the version of the earlier backup (agent 0.78.0 or newer).</p>
@@ -53,6 +75,7 @@
   <li><b>AADSTS7000215 / invalid client secret</b>: the secret's <i>Value</i> was not copied (but its ID), or it expired — create a new one and enter it in the job.</li>
   <li><b>missing the application permissions</b> or <b>Authorization_RequestDenied</b>: add the permissions as <i>application</i> permissions and click <i>Grant admin consent</i>.</li>
   <li><b>the account has no Exchange Online mailbox</b>: the account has no Exchange license (or is a contact); remove it from the job.</li>
+  <li><b>AADSTS50105</b> when signing in for a restore: assign the restore account to the restore app. <b>AADSTS7000218</b>: allow public client flows in it. <b>AADSTS65001</b>: grant admin consent.</li>
   <li>A run with warnings lists messages or files that could not be read (e.g. a OneNote notebook); the rest of the backup is complete.</li>
 </ul>
 {{template "docpager" .}}

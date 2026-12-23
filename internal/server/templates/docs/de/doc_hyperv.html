@@ -5,7 +5,7 @@
 <h2>Einrichtung</h2>
 <ol>
   <li>Installieren Sie das MSI des <b>Windows-Agent</b> von <a href="/agents">Agenten</a> auf dem Hyper-V-Host und registrieren Sie ihn. Unterstützte Hosts: Windows Server 2016 oder neuer mit der Hyper-V-Rolle oder Windows 10/11 mit Hyper-V. In einem Cluster installieren Sie den Agenten auf jedem Host.</li>
-  <li>Innerhalb einer Minute erscheint der Host auf der Seite Agenten mit dem Kennzeichen <b>Hyper-V · N VMs</b>.</li>
+  <li>Innerhalb einer Minute erscheint der Host auf der Seite Agenten mit dem Kennzeichen <b>Hyper-V · N VMs</b>. Auf einem Host mit vielen VMs kann das einige Minuten dauern. Kann der Agent die Liste nicht lesen, zeigt die Seite <b>VM-Liste fehlgeschlagen</b> mit dem Grund (Agent 0.80.0 oder neuer).</li>
   <li>Wählen Sie unter <a href="/jobs">Sicherungsaufträge</a> diesen Agenten und <b>Virtuelle Maschinen (Proxmox VE, Hyper-V, VMware)</b>. Wählen Sie dann eines:
     <ul>
       <li><b>Alle VMs (und Container) auf dem Host</b>, was auch später erstellte VMs abdeckt;</li>

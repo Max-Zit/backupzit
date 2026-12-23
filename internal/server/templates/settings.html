@@ -447,7 +447,7 @@
 {{if eq .Data.Tab "console"}}{{with .Data.ConsoleBackup}}
 <div class="panel" id="console-backup">
   <h2>{{template "icon" "storage"}} {{T "Backup of the console"}}</h2>
-  <p class="muted">{{T "If the console server is lost, the backups on your storage stay readable with the recovery sheets. To also get back the console itself (jobs, schedules, users, settings, history and the stored credentials) and let all agents simply reconnect, back it up every day. The backup holds the database, the secrets key and the console's certificate, which agents pin. It is encrypted with the storage target's recovery key."}}</p>
+  <p class="muted">{{T "If the console server is lost, the backups on your storage stay readable with the recovery sheets. To also get back the console itself (jobs, schedules, users, settings, history and the stored credentials) and let all agents simply reconnect, back it up every day. The backup holds the database, the secrets key and the console's certificate, which agents pin."}}</p>
   <dl class="kv">
     <dt>{{T "Last backup"}}</dt><dd>{{if .LastAt.IsZero}}{{T "never"}}{{else}}{{ts .LastAt}} {{if .LastError}}<span class="badge failed"><i></i>{{T "failed"}}</span><br><span class="small">{{.LastError}}</span>{{else}}<span class="badge success"><i></i>{{T "ok"}}</span> <span class="muted small">{{bytes .LastBytes}}{{T ", backup"}} <span class="mono">{{short .LastSnapshot}}</span></span>{{end}}{{end}}</dd>
   </dl>

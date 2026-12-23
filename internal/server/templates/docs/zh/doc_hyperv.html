@@ -5,7 +5,7 @@
 <h2>设置</h2>
 <ol>
   <li>从 <a href="/agents">Agent</a> 页面在 Hyper-V 主机上安装 <b>Windows 代理</b> MSI 并注册。支持的主机：带 Hyper-V 角色的 Windows Server 2016 或更高版本，或启用了 Hyper-V 的 Windows 10/11。在群集中，请在每台主机上安装代理。</li>
-  <li>一分钟内，该主机会出现在代理页面上，并带有 <b>Hyper-V · N VMs</b> 标记。</li>
+  <li>一分钟内，该主机会出现在代理页面上，并带有 <b>Hyper-V · N VMs</b> 标记。虚拟机很多的主机上，这可能需要几分钟。如果代理无法读取列表，页面会显示<b>虚拟机列表读取失败</b>及原因（代理 0.80.0 或更高版本）。</li>
   <li>在 <a href="/jobs">备份作业</a> 中选择该代理并选择 <b>虚拟机（Proxmox VE、Hyper-V、VMware）</b>。然后选择：
     <ul>
       <li><b>主机上的所有虚拟机（及容器）</b>，也包括以后创建的虚拟机；</li>
