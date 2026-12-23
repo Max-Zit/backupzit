@@ -7,13 +7,19 @@ import (
 
 // agentConfigDirs are the folders of the configuration of a BackupZit agent
 // at its default location (agent.DefaultConfigPath), as components of a
-// path in a backup in lower case: Linux, macOS (also as seen on its data
-// volume) and Windows (after the drive).
+// path in a backup in lower case: Linux, macOS, Windows (also through the
+// links "All Users" to ProgramData that Windows keeps) and, in user mode,
+// any home folder (0.78 review S1). They count at any depth (0.80 S7): the
+// same folder is also /proc/1/root/etc/backupzit, /@/etc/backupzit on a
+// btrfs disk, /.snapshots/7/snapshot/etc/backupzit or
+// C:\Windows.old\ProgramData\backupzit.
 var agentConfigDirs = [][]string{
 	{"etc", "backupzit"},
 	{"library", "application support", "backupzit"},
-	{"system", "volumes", "data", "library", "application support", "backupzit"},
 	{"programdata", "backupzit"},
+	{"all users", "backupzit"},
+	{"all users", "application data", "backupzit"},
+	{".config", "backupzit"},
 }
 
 // IsAgentConfigName tells whether name is a configuration file of a
@@ -82,44 +88,27 @@ func isShortAlias(comp, long string) bool {
 
 // IsAgentConfigPath tells whether comps, a path in a file backup split into
 // its components (on Windows first the drive: "C" or "C:"), is a
-// configuration file of a BackupZit agent at its default location (X2) or
-// in user mode (…/.config/backupzit, 0.78 review S1): it
+// configuration file of a BackupZit agent in a folder that ends like its
+// default location (X2) or the one of user mode (agentConfigDirs): it
 // holds the agent's secret, with which anyone could act as that agent and
 // get its jobs' storage keys, so it is never handed out by a download or a
 // restore. File backups of agents 0.71 and newer leave it out; older ones
 // and system backups (which keep it, so a whole system comes back
-// enrolled) hold it. Case is ignored (Windows and macOS). In a backup of
-// containers the files of a volume are below lxc/<ID>/<volume>/: the
-// configuration of an agent in a container is matched there too (0.75
-// review S2).
+// enrolled) hold it. Case is ignored (Windows and macOS). An agent.json
+// in any other folder is an ordinary file.
 func IsAgentConfigPath(comps []string) bool {
-	if len(comps) > 3 && strings.EqualFold(comps[0], "lxc") && isAgentConfigPath(comps[3:]) {
-		return true
-	}
-	return isAgentConfigPath(comps)
-}
-
-// isAgentConfigPath is IsAgentConfigPath without container volumes.
-func isAgentConfigPath(comps []string) bool {
 	if len(comps) < 2 || !isAgentConfigNameOrAlias(comps[len(comps)-1]) {
 		return false
 	}
 	dir := comps[:len(comps)-1]
-	if d := dir[0]; (len(d) == 1 || len(d) == 2 && d[1] == ':') && len(dir) > 1 && sameName(dir[1], "programdata") {
-		dir = dir[1:]
-	}
-	// The agent in user mode (0.76, doc_agents): ~/.config/backupzit, below
-	// any home folder (0.78 review S1).
-	if n := len(dir); n >= 2 && sameName(dir[n-2], ".config") && sameName(dir[n-1], "backupzit") {
-		return true
-	}
 	for _, want := range agentConfigDirs {
-		if len(dir) != len(want) {
+		if len(dir) < len(want) {
 			continue
 		}
+		end := dir[len(dir)-len(want):]
 		same := true
 		for i := range want {
-			if !sameName(dir[i], want[i]) {
+			if !sameName(end[i], want[i]) {
 				same = false
 				break
 			}

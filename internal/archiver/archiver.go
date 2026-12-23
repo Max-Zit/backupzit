@@ -40,6 +40,10 @@ type Options struct {
 	// node_modules); a pattern with a path separator is matched against the
 	// full path (/srv/data/cache, C:\Data\Temp\*).
 	Excludes []string
+	// SkipFile, if set, leaves out the files it returns true for, by their
+	// path as the walk sees it: the agent's own configuration also under
+	// another name of its folder (0.80 S7). A source named so is an error.
+	SkipFile func(path string) bool
 	// Progress, if set, is called for each file processed, and about every
 	// 500 ms while one file is read. Files and Bytes count the files done;
 	// BytesRead and Bytes include what was read of the file in progress.
@@ -582,6 +586,10 @@ func (a *Archiver) saveVDir(ctx context.Context, d *vdir, parent *repo.Tree) (re
 		}
 		if child.source {
 			a.markSource(child.realPath)
+			if a.opts.SkipFile != nil && a.opts.SkipFile(child.realPath) {
+				a.addError(child.realPath, errors.New("the agent's own configuration (with its secret) is never backed up; remove it from the job"))
+				continue
+			}
 			n, ok, err := a.archivePath(ctx, child.realPath, name, pnode, nil)
 			if err != nil {
 				return repo.ID{}, err
@@ -748,7 +756,7 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 		var pend []*pendingFile
 		defer func() { waitPending(pend) }()
 		for _, e := range entries {
-			if a.excluded(filepath.Join(p, e.Name()), e.Name()) {
+			if a.excluded(filepath.Join(p, e.Name()), e.Name()) || a.opts.SkipFile != nil && a.opts.SkipFile(filepath.Join(p, e.Name())) {
 				continue
 			}
 			var pn *repo.Node

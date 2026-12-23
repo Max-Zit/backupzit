@@ -124,11 +124,71 @@ func inVolumes(roots [][]string, volume string, files [][]string) [][]string {
 // run the console. volumes are the console's files in a container volume
 // that count only where volumeKey (set by withVolumes) finds the secrets
 // key for them (X5).
+//
+// The files count at any depth (isPath, 0.80 S7): the same file is also
+// /proc/1/root/etc/backupzit/server.env, or in a file system snapshot.
+// Folders above one (holds) are looked for where a copy of the whole
+// system usually is only (systemRoots), as every folder could hold one.
 type secretSet struct {
 	paths     [][]string
+	copies    [][]string // paths below each of systemRoots
 	patterns  [][]string
 	volumes   []volumeSecret
 	volumeKey func(keyPath []string) bool
+}
+
+// systemRoots are the folders that hold the whole system once more: the
+// root of a process, the subvolumes of a btrfs disk and the snapshots of
+// btrfs (snapper, Timeshift) and ZFS.
+var systemRoots = [][]string{
+	{"proc", "*", "root"},
+	{"@"},
+	{"@rootfs"},
+	{".snapshots", "*", "snapshot"},
+	{"@snapshots", "*", "snapshot"},
+	{"@", ".snapshots", "*", "snapshot"},
+	{"timeshift-btrfs", "snapshots", "*", "@"},
+	{"timeshift", "snapshots", "*", "localhost"},
+	{".zfs", "snapshot", "*"},
+}
+
+// diskRoots are those of a guest or image disk besides: Fedora's btrfs
+// subvolume "root". Not of a file backup, where /root is a home folder.
+var diskRoots = [][]string{{"root"}}
+
+// below is each of paths below each of roots.
+func below(roots, paths [][]string) [][]string {
+	var out [][]string
+	for _, root := range roots {
+		for _, p := range paths {
+			out = append(out, append(append([]string(nil), root...), p...))
+		}
+	}
+	return out
+}
+
+// onDisk is s for the file system of a guest or image disk (diskRoots).
+func (s secretSet) onDisk() secretSet {
+	more := below(diskRoots, s.paths)
+	s.copies = append(slices.Clip(s.copies), more...)
+	s.patterns = append(slices.Clip(s.patterns), more...)
+	return s
+}
+
+// places are all paths to look for in a file system that is no container
+// backup.
+func (s secretSet) places() [][]string { return append(slices.Clip(s.paths), s.copies...) }
+
+// under are the places inside the folder comps (all, for none).
+func (s secretSet) under(comps []string) [][]string {
+	comps = cleanComps(comps)
+	var out [][]string
+	for _, p := range s.places() {
+		if len(comps) < len(p) && prefixMatches(p[:len(comps)], comps) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // volumeSecret is a pattern of volumeDataPaths or volumeDBPaths; vol is
@@ -183,14 +243,19 @@ func (s secretSet) inVolume(comps []string, above bool) bool {
 		return false
 	}
 	for _, v := range s.volumes {
-		var ok bool
 		if above {
-			ok = len(comps) < len(v.pattern) && len(comps) > v.vol && prefixMatches(v.pattern[:len(comps)], comps)
-		} else {
-			ok = prefixMatches(v.pattern, comps)
+			if len(comps) < len(v.pattern) && len(comps) > v.vol && prefixMatches(v.pattern[:len(comps)], comps) && s.volumeKey(v.keyPath(comps)) {
+				return true
+			}
+			continue
 		}
-		if ok && s.volumeKey(v.keyPath(comps)) {
-			return true
+		if v.pattern[0] == "lxc" {
+			continue // the same volume is found at its depth below
+		}
+		for i := range comps {
+			if prefixMatches(v.pattern, comps[i:]) && s.volumeKey(append(slices.Clone(comps[:i]), v.keyPath(comps[i:])...)) {
+				return true
+			}
 		}
 	}
 	return false
@@ -201,7 +266,8 @@ func newSecretSet(lists ...[][]string) secretSet {
 	for _, l := range lists {
 		s.paths = append(s.paths, l...)
 	}
-	s.patterns = append([][]string(nil), s.paths...)
+	s.copies = below(systemRoots, s.paths)
+	s.patterns = s.places()
 	for _, p := range s.paths {
 		s.patterns = append(s.patterns, append([]string{"lxc", "*", "*"}, p...))
 	}
@@ -277,12 +343,15 @@ func isConsoleConfigPath(comps []string) bool {
 	return consoleOnlySecrets.isPath(comps)
 }
 
-// isPath tells whether comps is one of the set's paths or inside one.
+// isPath tells whether comps is one of the set's paths or inside one, at
+// any depth.
 func (s secretSet) isPath(comps []string) bool {
 	comps = cleanComps(comps)
-	for _, want := range s.patterns {
-		if prefixMatches(want, comps) {
-			return true
+	for i := range comps {
+		for _, want := range s.paths {
+			if prefixMatches(want, comps[i:]) {
+				return true
+			}
 		}
 	}
 	return s.inVolume(comps, false)
@@ -469,11 +538,16 @@ func vmConsoleConfigRestore(r *http.Request, f vmfs.FS, sel string) error {
 	if vmfs.NewPathCheck(f, sel, set.isVolumePath).Selected() {
 		return errConsoleConfig
 	}
-	above := set.holds(strings.Split(vmfs.Clean(sel), "/"))
-	if rp, err := vmfs.RealPath(f, sel); err == nil {
-		above = above || set.holds(strings.Split(rp, "/"))
+	// Only what is inside the folder counts: /home of the console's guest
+	// is restored like any other.
+	above := func(p string) bool {
+		comps := cleanComps(strings.Split(p, "/"))
+		return set.inVolume(comps, true) || guestHolds(f, set.under(comps))
 	}
-	if above && guestHolds(f, set.paths) {
+	if above(vmfs.Clean(sel)) {
+		return errConsoleConfigFolder
+	}
+	if rp, err := vmfs.RealPath(f, sel); err == nil && above(rp) {
 		return errConsoleConfigFolder
 	}
 	return nil
@@ -538,7 +612,7 @@ func fsHoldsFrom(stat func(string) bool, list func(string) []string, want []stri
 // guestConsoleSecrets are the console's secrets in the guest file system
 // f: with the system PostgreSQL when f holds one of the others.
 func guestConsoleSecrets(f vmfs.FS) secretSet {
-	return consoleSecrets(guestHolds(f, consoleSecretPaths)).withVolumes(func(k []string) bool {
+	return consoleSecrets(guestHolds(f, consoleOnlySecrets.onDisk().places())).onDisk().withVolumes(func(k []string) bool {
 		_, err := f.Stat("/" + strings.Join(k, "/"))
 		return err == nil
 	})
@@ -585,9 +659,11 @@ func imageConsoleConfigRestore(r *http.Request, paths []string, v volumeStatter)
 		if set.isVolumePath(p) {
 			return errConsoleConfig
 		}
-		above = above || set.holds(strings.Split(strings.ReplaceAll(p, `\`, "/"), "/"))
+		comps := cleanComps(strings.Split(strings.ReplaceAll(p, `\`, "/"), "/"))
+		in := set.under(comps)
+		above = above || set.inVolume(comps, true) || len(in) > 0 && volumeHolds(v, in)
 	}
-	if above && volumeHolds(v, set.paths) {
+	if above {
 		return errConsoleConfigFolder
 	}
 	return nil
@@ -637,7 +713,7 @@ type volumeLister interface {
 // v: with the system PostgreSQL when v holds one of the others (or cannot
 // be read).
 func volumeConsoleSecrets(v volumeStatter) secretSet {
-	return consoleSecrets(volumeHolds(v, consoleSecretPaths)).withVolumes(func(k []string) bool {
+	return consoleSecrets(volumeHolds(v, consoleOnlySecrets.onDisk().places())).onDisk().withVolumes(func(k []string) bool {
 		if v == nil {
 			return true // cannot be read: may be the console host's
 		}
@@ -651,10 +727,8 @@ func volumeConsoleSecrets(v volumeStatter) secretSet {
 // where the container mounts the volume), by the names as they are stored
 // (case ignored).
 func consoleConfigInSnapshot(ctx context.Context, r *repo.Repository, root repo.ID, mounts containerMounts, set secretSet) bool {
-	for _, want := range set.patterns {
-		if treeHolds(ctx, r, root, want) {
-			return true
-		}
+	if treeHoldsAny(ctx, r, root, set.patterns) {
+		return true
 	}
 	return mounts.volumeHolds(ctx, r, root, set)
 }
@@ -663,19 +737,28 @@ func consoleConfigInSnapshot(ctx context.Context, r *repo.Repository, root repo.
 // that cannot be read counts as holding it: refuse rather than hand it
 // out.
 func treeHolds(ctx context.Context, r *repo.Repository, id repo.ID, want []string) bool {
+	return treeHoldsAny(ctx, r, id, [][]string{want})
+}
+
+// treeHoldsAny is treeHolds for several paths; each folder is read once.
+func treeHoldsAny(ctx context.Context, r *repo.Repository, id repo.ID, wants [][]string) bool {
 	t, err := r.LoadTree(ctx, id)
 	if err != nil {
 		return true
 	}
 	for j := range t.Nodes {
 		n := &t.Nodes[j]
-		if !compMatches(want[0], n.Name) {
-			continue
+		var rest [][]string
+		for _, want := range wants {
+			if !compMatches(want[0], n.Name) {
+				continue
+			}
+			if len(want) == 1 {
+				return true
+			}
+			rest = append(rest, want[1:])
 		}
-		if len(want) == 1 {
-			return true
-		}
-		if n.Type == repo.NodeDir && n.Subtree != nil && treeHolds(ctx, r, *n.Subtree, want[1:]) {
+		if len(rest) > 0 && n.Type == repo.NodeDir && n.Subtree != nil && treeHoldsAny(ctx, r, *n.Subtree, rest) {
 			return true
 		}
 	}

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -25,6 +26,29 @@ func (a *Agent) ownConfigExcludes() []string {
 	}
 	cfg = fsutil.LongPath(cfg) // the sources carry long names too (longPaths)
 	return configExcludes(cfg, runtime.GOOS)
+}
+
+// isOwnConfig returns a check for the same files under any other path (0.80
+// S7): the patterns above know one name of the folder, but /proc/1/root/etc,
+// a bind mount, a link or C:\Users\All Users lead to it too. The file's
+// folder is compared, not its name, so another agent.json is backed up.
+func (a *Agent) isOwnConfig() func(string) bool {
+	cfg := a.ConfigPath
+	if cfg == "" {
+		cfg = DefaultConfigPath()
+	}
+	dir, dirErr := os.Stat(filepath.Dir(cfg))
+	file, fileErr := os.Stat(cfg)
+	return func(p string) bool {
+		if n := filepath.Base(p); !fsutil.IsAgentConfigName(n) && !strings.EqualFold(n, filepath.Base(cfg)) {
+			return false
+		}
+		if fi, err := os.Stat(filepath.Dir(p)); err == nil && dirErr == nil && os.SameFile(fi, dir) {
+			return true
+		}
+		fi, err := os.Lstat(p) // a hard link or a file bind-mounted elsewhere
+		return err == nil && fileErr == nil && os.SameFile(fi, file)
+	}
 }
 
 // configExcludes builds the patterns for the configuration file cfg on goos.

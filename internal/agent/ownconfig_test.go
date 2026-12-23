@@ -51,12 +51,8 @@ func TestBackupLeavesOwnConfigOut(t *testing.T) {
 		if len(tree.Nodes) != 1 || tree.Nodes[0].Type != repo.NodeDir {
 			break
 		}
-		name := tree.Nodes[0].Name
 		if tree, err = r.LoadTree(ctx, *tree.Nodes[0].Subtree); err != nil {
 			t.Fatal(err)
-		}
-		if name == "backupzit" {
-			break
 		}
 	}
 	var got []string
@@ -65,6 +61,61 @@ func TestBackupLeavesOwnConfigOut(t *testing.T) {
 	}
 	if want := []string{"agent.log", "server.env"}; !slices.Equal(got, want) {
 		t.Errorf("backed up %q, want %q", got, want)
+	}
+}
+
+// S7: the same folder under another path (here a link in the path of the
+// source; /proc/1/root and bind mounts are the same case) leaves the
+// agent's files out too; an agent.json of another program is backed up.
+func TestBackupLeavesOwnConfigOutByAnotherPath(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	cfgDir, other := filepath.Join(dir, "real", "backupzit"), filepath.Join(dir, "real", "app")
+	for _, d := range []string{cfgDir, other} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{filepath.Join(cfgDir, "agent.json"), filepath.Join(cfgDir, "agent.json.original"), filepath.Join(cfgDir, "agent.log"), filepath.Join(other, "agent.json")} {
+		if err := os.WriteFile(f, []byte(f), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(filepath.Join(dir, "real"), link); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	own := (&Agent{ConfigPath: filepath.Join(cfgDir, "agent.json")}).isOwnConfig()
+	for p, want := range map[string]bool{"backupzit/agent.json": true, "backupzit/agent.json.original": true, "backupzit/agent.log": false, "app/agent.json": false} {
+		if got := own(filepath.Join(link, filepath.FromSlash(p))); got != want {
+			t.Errorf("isOwnConfig(%s) = %v", p, got)
+		}
+	}
+	be, err := backend.OpenLocal(filepath.Join(dir, "repo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := repo.Init(ctx, be, repo.Password("s7"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sn, err := archiver.Run(ctx, r, archiver.Options{Paths: []string{filepath.Join(link, "app"), filepath.Join(link, "backupzit"), filepath.Join(link, "backupzit", "agent.json")}, NoParent: true, SkipFile: own})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sn.Stats.Files != 2 {
+		t.Errorf("%d files backed up, want agent.log and the other program's agent.json", sn.Stats.Files)
+	}
+}
+
+func TestKernelSources(t *testing.T) {
+	in := []string{"/", "/etc", "/proc", "/proc/1/root/etc", "/proc/../sys/fs", "/process/x"}
+	keep, kernel := kernelSources(in, "linux")
+	if !slices.Equal(keep, []string{"/", "/etc", "/proc", "/process/x"}) || !slices.Equal(kernel, []string{"/proc/1/root/etc", "/proc/../sys/fs"}) {
+		t.Errorf("keep %q, left out %q", keep, kernel)
+	}
+	if keep, kernel = kernelSources(in, "darwin"); len(keep) != len(in) || kernel != nil {
+		t.Errorf("not Linux: keep %q, left out %q", keep, kernel)
 	}
 }
 

@@ -42,6 +42,8 @@ func TestVMConsoleConfigRestore(t *testing.T) {
 	}
 	console := guestFS{"/etc/backupzit/server.env": true, "/etc/hosts": true}
 	other := guestFS{"/etc/hosts": true}
+	btrfs := guestFS{"/@/etc/backupzit/server.env": true, "/home/a": true}
+	fedora := guestFS{"/root/etc/backupzit/server.env": true}
 	for _, c := range []struct {
 		f    vmfs.FS
 		sel  string
@@ -54,6 +56,15 @@ func TestVMConsoleConfigRestore(t *testing.T) {
 		{console, "/etc/hosts", "restore", nil},
 		{other, "/etc", "restore", nil},
 		{console, "/etc", "admin", nil},
+		// A btrfs disk: the system in a subvolume (0.80 S7).
+		{btrfs, "/@/etc/backupzit/server.env", "restore", errConsoleConfig},
+		{btrfs, "/@", "restore", errConsoleConfigFolder},
+		{btrfs, "/", "restore", errConsoleConfigFolder},
+		{btrfs, "/home", "restore", nil},
+		{console, "/root", "restore", nil},
+		{console, "/home", "restore", nil},
+		{fedora, "/root/etc", "restore", errConsoleConfigFolder},
+		{other, "/", "restore", nil},
 		{console, "/etc/backupzit/server.env", "admin", nil},
 	} {
 		if got := vmConsoleConfigRestore(req(c.role), c.f, c.sel); got != c.want {
@@ -66,7 +77,10 @@ func TestConsoleConfigPaths(t *testing.T) {
 	split := func(p string) []string { return strings.Split(strings.Trim(p, "/"), "/") }
 	for p, want := range map[string]bool{
 		"/etc/backupzit/server.env": true, "/ETC/BackupZit/Server.env": true, "/etc/x/../backupzit/server.env": true,
-		"/etc/backupzit/agent.json": false, "/srv/etc/backupzit/server.env": false, "/etc/backupzit": false,
+		"/etc/backupzit/agent.json": false, "/srv/etc/backupzit/server.env": true, "/etc/backupzit": false,
+		// At any depth (0.80 S7).
+		"/proc/1/root/etc/backupzit/server.env": true, "/@/etc/backupzit/server.env": true, "/.snapshots/7/snapshot/etc/backupzit/server.env": true,
+		"/srv/app/server.env": false,
 	} {
 		if got := isConsoleConfigPath(split(p)); got != want {
 			t.Errorf("isConsoleConfigPath(%s) = %v", p, got)
@@ -78,6 +92,7 @@ func TestConsoleConfigPaths(t *testing.T) {
 	for p, want := range map[string]bool{
 		"": true, "/etc": true, "/etc/backupzit": true, "/etc/srv/..": true,
 		"/etc/backupzit/server.env": false, "/etc/ssh": false, "/srv": false,
+		"/.snapshots": true, "/.snapshots/7/snapshot/etc": true, "/@": true, "/proc/1": true, "/root": false, "/.snapshots/7/info.xml": false,
 	} {
 		comps := split(p)
 		if p == "" {
@@ -128,8 +143,7 @@ func TestConsoleSecretPaths(t *testing.T) {
 		"/var/lib/backupzit/cert.pem":                         false,
 		"/var/lib/backupzit/web":                              false,
 		"/var/lib/backupzit":                                  false,
-		"/lxc/105/etc/backupzit/server.env":                   false,
-		"/srv/105/rootfs/etc/backupzit/server.env":            false,
+		"/srv/105/rootfs/etc/backupzit/server.env":            true,
 		"/lxc/105/rootfs/var/lib/backupzit/audit-head.json":   false,
 		"/lxc/105/rootfs/var/lib/backupzit/web/acme-acc.json": false,
 	} {

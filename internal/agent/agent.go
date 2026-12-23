@@ -888,7 +888,7 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 	// connected) is left out like a pattern that matched nothing, instead of
 	// failing the whole backup (#188).
 	paths, missing := existingSources(paths)
-	paths = longPaths(paths)
+	paths, kernel := kernelSources(longPaths(paths), runtime.GOOS)
 	var notes []string
 	if len(unmatched) > 0 {
 		notes = append(notes, "Nothing matched "+strings.Join(unmatched, ", ")+".")
@@ -897,8 +897,19 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 		notes = append(notes, "Not found, so not backed up: "+strings.Join(missing, ", ")+".")
 		a.log.Warn("backup: sources not found", "run", run.ID, "paths", strings.Join(missing, ", "))
 	}
+	if len(kernel) > 0 {
+		a.log.Warn("backup: sources below /proc or /sys left out", "run", run.ID, "paths", strings.Join(kernel, ", "))
+	}
 	if len(paths) == 0 {
-		return api.RunResult{Status: api.StatusFailed, Message: "Nothing to back up: no folder or file matches " + strings.Join(append(slices.Clip(unmatched), missing...), ", ")}
+		return api.RunResult{Status: api.StatusFailed, Message: "Nothing to back up: no folder or file matches " + strings.Join(slices.Concat(unmatched, missing, kernel), ", ")}
+	}
+	// Those a pattern (/*/*) found are left out like below any other folder;
+	// one the job names is told.
+	kernel = slices.DeleteFunc(kernel, func(p string) bool {
+		return !slices.ContainsFunc(run.Paths, func(s string) bool { return filepath.Clean(s) == filepath.Clean(p) })
+	})
+	if len(kernel) > 0 {
+		notes = append(notes, "Not backed up, because /proc and /sys only show the running system: "+strings.Join(kernel, ", ")+". Name the real folder instead.")
 	}
 	var skipped []string
 	for _, u := range unmatched {
@@ -906,7 +917,7 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 			skipped = append(skipped, u)
 		}
 	}
-	skipped = append(skipped, missing...)
+	skipped = append(append(skipped, missing...), kernel...)
 	useVSS, required := vssChoice(run.VSSMode, a.VSS, runtime.GOOS)
 	res := a.backupPaths(ctx, run, a.withPVEConfigCopy(paths), useVSS, required, strings.Join(notes, " "), skipped)
 	if res.Status == api.StatusSuccess && len(skipped) > 0 {
