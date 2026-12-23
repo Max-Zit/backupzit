@@ -117,6 +117,9 @@ func (s *Store) DeleteAPIToken(ctx context.Context, id, userID int64) error {
 	if ct.RowsAffected() == 0 {
 		return ErrNotFound
 	}
+	if err := deleteOrphanTokens(ctx, tx); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
@@ -144,7 +147,7 @@ func (s *Store) tokenUser(ctx context.Context, token string) (User, string, apiC
 	var c apiCaller
 	u, err := scanUserWith(s.db.QueryRow(ctx, `UPDATE api_tokens t SET last_used_at=now() FROM users u
 		WHERE u.id=t.user_id AND t.token_hash=$1 AND NOT u.disabled AND (t.expires_at IS NULL OR t.expires_at > now())
-		AND (t.connection_id IS NULL OR u.role='admin')
+		AND (t.connection_id IS NULL OR u.role='admin' AND EXISTS (SELECT 1 FROM fullzit_connections c WHERE c.id=t.connection_id))
 		RETURNING `+prefixed("u.", userCols)+`, t.role, t.name, t.id, t.may_create_jobs, t.scope, t.connection_id`, hashToken(token)), &role, &name, &c.TokenID, &c.CreateJobs, &c.Scope, &c.ConnectionID)
 	if err != nil {
 		return User{}, "", apiCaller{}, err

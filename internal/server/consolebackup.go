@@ -410,8 +410,13 @@ func RestoreConsole(ctx context.Context, dbURL, dataDir string, r *repo.Reposito
 		return nil, err
 	}
 	defer os.RemoveAll(tmp)
-	if _, err := restorer.Run(ctx, r, sn, restorer.Options{Target: tmp, Verify: true}); err != nil {
+	st, err := restorer.Run(ctx, r, sn, restorer.Options{Target: tmp, Verify: true})
+	if err != nil {
 		return nil, fmt.Errorf("read the backup: %w", err)
+	}
+	if len(st.Errors) > 0 {
+		// Before the database is emptied for it.
+		return nil, fmt.Errorf("the console backup cannot be read completely, nothing was changed; try an older one: %s", strings.Join(st.Errors[:min(len(st.Errors), 5)], "; "))
 	}
 	// The files lie below the original staging path; find meta.json.
 	var root string
@@ -524,6 +529,14 @@ func importConsoleDB(ctx context.Context, dbURL, root string, meta consoleMeta, 
 	for _, m := range meta.Migrations {
 		if !known[m] {
 			return fmt.Errorf("the backup was made by a newer BackupZit (%s, database step %s); install that version or newer first", meta.Version, m)
+		}
+	}
+	for _, t := range meta.Tables { // before anything is dropped
+		if !tableName.MatchString(t) {
+			return fmt.Errorf("the console backup is damaged (table %q)", t)
+		}
+		if _, err := os.Stat(filepath.Join(root, "db", t+".csv")); err != nil {
+			return fmt.Errorf("the console backup is damaged, nothing was changed (table %s: %w)", t, err)
 		}
 	}
 	pool, err := pgxpool.New(ctx, dbURL)
@@ -825,13 +838,28 @@ func (c ConsoleBackupSettings) choice() consoleBackupChoice {
 // is turned off, or fewer backups are kept (the next one deletes the
 // others). Empty for everything else, also for the first set-up.
 func consoleBackupWeaker(old, cur ConsoleBackupSettings) string {
-	switch {
-	case old.Enabled && !cur.Enabled:
-		return "console backup: off"
-	case cur.Keep < old.Keep && (old.Enabled || old.LastSnapshot != ""):
-		return fmt.Sprintf("console backup: keep %d → %d", old.Keep, cur.Keep)
+	off := old.Enabled && !cur.Enabled
+	if !off && !(cur.Keep < old.Keep && (old.Enabled || old.LastSnapshot != "")) {
+		return ""
 	}
-	return ""
+	// Everything that is saved with the approval is named, not only the part
+	// that needs it.
+	var what []string
+	if off {
+		what = append(what, "off")
+	} else if cur.Enabled && !old.Enabled {
+		what = append(what, "on")
+	}
+	if cur.Keep != old.Keep {
+		what = append(what, fmt.Sprintf("keep %d → %d", old.Keep, cur.Keep))
+	}
+	if cur.TargetID != old.TargetID {
+		what = append(what, fmt.Sprintf("storage target #%d → #%d", old.TargetID, cur.TargetID))
+	}
+	if cur.Hour != old.Hour {
+		what = append(what, fmt.Sprintf("at %02d:00", cur.Hour))
+	}
+	return "console backup: " + strings.Join(what, ", ")
 }
 
 var errConsoleBackupChanged = errors.New("the console backup settings were changed after this request; request the change again")

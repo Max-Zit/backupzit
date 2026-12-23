@@ -17,7 +17,10 @@ CREATE TABLE fullzit_connections (
     last_code_id  BIGINT NOT NULL,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-ALTER TABLE api_tokens ADD COLUMN connection_id BIGINT REFERENCES fullzit_connections(id) ON DELETE CASCADE;
+-- No foreign key: with the one above it would be a cycle, and the console
+-- backup loads the tables one after the other. A token whose connection is
+-- gone is refused (tokenUser) and deleted with it (connectstore.go).
+ALTER TABLE api_tokens ADD COLUMN connection_id BIGINT;
 CREATE INDEX api_tokens_connection ON api_tokens (connection_id) WHERE connection_id IS NOT NULL;
 
 -- What an administrator allowed, until FullZit exchanges the code (2 minutes,

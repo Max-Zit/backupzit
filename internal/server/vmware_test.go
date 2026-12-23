@@ -399,6 +399,13 @@ func TestConsoleBackupRestore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A FullZit connection: its table and the one of the tokens refer to each
+	// other, which once stopped every console backup.
+	if _, err := e.pool.Exec(ctx, `WITH t AS (INSERT INTO api_tokens(user_id, name, token_hash, role) SELECT id, 'FullZit x', '\x01', 'viewer' FROM users WHERE username='ana' RETURNING id),
+		c AS (INSERT INTO fullzit_connections(origin, read_token_id, last_code_id) SELECT 'https://fullzit.example.com', id, 1 FROM t RETURNING id)
+		INSERT INTO api_tokens(user_id, name, token_hash, role, scope, connection_id) SELECT u.id, 'FullZit x', '\x02', 'operator', 'actions', c.id FROM users u, c WHERE u.username='ana'`); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 3; i++ { // three backups, two are kept
 		if _, loc, _ := admin.do("POST", "/settings/console/run", url.Values{}); !strings.Contains(loc, "msg=") {
 			t.Fatalf("backup: %s", loc)

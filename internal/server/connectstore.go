@@ -306,7 +306,17 @@ func endConnection(ctx context.Context, tx pgx.Tx, id int64, origin string) erro
 	if _, err := tx.Exec(ctx, `DELETE FROM fullzit_connect_codes WHERE origin=$1 AND used_at IS NULL`, origin); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM fullzit_connections WHERE id=$1`, id) // its tokens go with it
+	if _, err := tx.Exec(ctx, `DELETE FROM fullzit_connections WHERE id=$1`, id); err != nil {
+		return err
+	}
+	return deleteOrphanTokens(ctx, tx)
+}
+
+// deleteOrphanTokens deletes the tokens whose connection is gone: it goes
+// with its token for reading (migration 096).
+func deleteOrphanTokens(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `DELETE FROM api_tokens t WHERE t.connection_id IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM fullzit_connections c WHERE c.id=t.connection_id)`)
 	return err
 }
 
@@ -354,6 +364,9 @@ func (s *Store) deleteTokens(ctx context.Context, where string, userID int64) (i
 	}
 	tag, err := tx.Exec(ctx, `DELETE FROM api_tokens WHERE `+where, userID)
 	if err != nil {
+		return 0, err
+	}
+	if err := deleteOrphanTokens(ctx, tx); err != nil {
 		return 0, err
 	}
 	return tag.RowsAffected(), tx.Commit(ctx)
