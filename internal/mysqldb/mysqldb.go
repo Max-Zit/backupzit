@@ -518,10 +518,17 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 		want := startFile
 		for i, sn := range logs {
 			b := find(sn, Binlog)
-			if b == nil || sn.SQL.Engine != "mysql" || binlogLess(b.LastLSN, want) ||
-				// Stored before the dump began: the logs of an earlier numbering
-				// (RESET MASTER, a new server) can have any number.
-				(!d.Start.IsZero() && b.Finish.Before(d.Start)) {
+			if b == nil || sn.SQL.Engine != "mysql" {
+				continue
+			}
+			use, end := ChainStep(d.Start, want, len(binlogs) > 0, b)
+			if end {
+				if !o.StopAt.IsZero() {
+					return 0, fmt.Errorf("the binary logs from %s on are of a new numbering of the server (RESET MASTER, or a new server) and do not follow this backup; restore to an earlier point, or from a later full backup", b.Start.Local().Format("2006-01-02 15:04"))
+				}
+				break
+			}
+			if !use {
 				continue
 			}
 			if binlogLess(want, b.FirstLSN) {
@@ -646,6 +653,26 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 		}
 	}
 	return len(binlogs), nil
+}
+
+// ChainStep decides about the stored binary logs b for the replay of a dump
+// begun at start: want is the next log needed, more tells that some were
+// taken already. use: they follow. end: they are of a later numbering
+// (RESET MASTER, a new server), and nothing after them belongs to the dump
+// either, whatever its number (0.80). For the console too.
+func ChainStep(start time.Time, want string, more bool, b *repo.SQLDatabase) (use, end bool) {
+	if !start.IsZero() && b.Finish.Before(start) {
+		return false, false // stored before the dump: maybe an earlier numbering
+	}
+	if numberedAnew(want, b.LastLSN) {
+		// Older than needed: from a log backup that began before the dump,
+		// or numbered anew.
+		return false, more || !start.IsZero() && b.Start.After(start)
+	}
+	if more && numberedAnew(want, b.FirstLSN) {
+		return false, true // goes back behind what was stored already
+	}
+	return true, false
 }
 
 func find(sn *repo.Snapshot, name string) *repo.SQLDatabase {

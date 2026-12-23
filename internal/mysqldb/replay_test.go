@@ -117,3 +117,43 @@ func TestStoredStateNumberedAnew(t *testing.T) {
 }
 
 func strconvBase36(t time.Time) string { return strconv.FormatInt(t.Unix()/60, 36) }
+
+// The replay of a dump takes the logs that follow it and stops where the
+// server numbered its logs anew, also when a later one happens to have the
+// number expected next.
+func TestChainStep(t *testing.T) {
+	at := func(h int) time.Time { return time.Date(2026, 12, 1, h, 0, 0, 0, time.UTC) }
+	log := func(start, finish int, first, last string) *repo.SQLDatabase {
+		return &repo.SQLDatabase{Name: Binlog, FirstLSN: first, LastLSN: last, Start: at(start), Finish: at(finish)}
+	}
+	run := func(logs ...*repo.SQLDatabase) string {
+		want, taken := "b.000005", ""
+		for _, b := range logs {
+			use, end := ChainStep(at(10), want, taken != "", b)
+			if end {
+				return taken + "|end"
+			}
+			if use {
+				taken += b.FirstLSN[7:] + "-" + b.LastLSN[7:] + " "
+				want = nextBinlog(b.LastLSN)
+			}
+		}
+		return taken
+	}
+	for _, c := range []struct {
+		name string
+		logs []*repo.SQLDatabase
+		want string
+	}{
+		{"plain", []*repo.SQLDatabase{log(8, 9, "b.000003", "b.000004"), log(11, 11, "b.000005", "b.000006"), log(12, 12, "b.000007", "b.000007")}, "5-6 7-7 "},
+		{"a log backup during the start of the dump", []*repo.SQLDatabase{log(9, 11, "b.000003", "b.000004"), log(12, 12, "b.000005", "b.000005")}, "5-5 "},
+		{"reset, then the expected number again", []*repo.SQLDatabase{log(11, 11, "b.000005", "b.000007"), log(12, 12, "b.000001", "b.000007"), log(13, 13, "b.000008", "b.000008")}, "5-7 |end"},
+		{"reset and far past it at once", []*repo.SQLDatabase{log(11, 11, "b.000005", "b.000007"), log(12, 12, "b.000001", "b.000020")}, "5-7 |end"},
+		{"reset before the first log", []*repo.SQLDatabase{log(11, 11, "b.000001", "b.000002"), log(12, 12, "b.000003", "b.000009")}, "|end"},
+		{"earlier numbering before the dump", []*repo.SQLDatabase{log(8, 9, "b.004999", "b.005000"), log(11, 11, "b.000005", "b.000005")}, "5-5 "},
+	} {
+		if got := run(c.logs...); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
