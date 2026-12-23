@@ -112,6 +112,10 @@ type PollRequest struct {
 	// Hypervisor is the Proxmox VE inventory (JSON pve.Inventory) of an agent
 	// on a Proxmox node, sent like Disks.
 	Hypervisor json.RawMessage `json:"hypervisor,omitempty"`
+	// HypervisorError is why the agent could not read that inventory, "" when
+	// it could (0.80, #197); nil: not in this poll. The console keeps the last
+	// list and shows the reason.
+	HypervisorError *string `json:"hypervisor_error,omitempty"`
 	// Leftovers is the agent's list (JSON array of leftover.Item) of what
 	// its backups left on a hypervisor and could not remove yet (0.56): sent
 	// when it changes and with the inventory; nil means unchanged.
@@ -139,6 +143,9 @@ type PollRequest struct {
 	// memory (0.76, #163), sent every few minutes; nil: not in this poll.
 	Resources *AgentResources `json:"resources,omitempty"`
 }
+
+// MaxHypervisorError bounds PollRequest.HypervisorError in bytes.
+const MaxHypervisorError = 500
 
 // MaxAgentDisks bounds the disks an agent reports with its resources.
 const MaxAgentDisks = 32

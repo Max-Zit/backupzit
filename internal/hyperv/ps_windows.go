@@ -38,6 +38,10 @@ var ps = func(ctx context.Context, script string) ([]byte, error) {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
+		if ctx.Err() != nil {
+			// The killed process only says "exit status 1" (#197).
+			return []byte(winenc.Text(out)), fmt.Errorf("PowerShell did not finish: %w", ctx.Err())
+		}
 		msg := strings.TrimSpace(winenc.Text(stderr.Bytes()))
 		if i := strings.Index(msg, "\n"); i > 0 {
 			msg = strings.TrimSpace(msg[:i]) // without the \r of the line end

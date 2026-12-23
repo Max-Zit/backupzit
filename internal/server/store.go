@@ -454,6 +454,9 @@ type Agent struct {
 	Hypervisor json.RawMessage
 	// HypervisorAt is when the agent last reported it.
 	HypervisorAt *time.Time
+	// HypervisorError is why the agent could not read that inventory last
+	// time ("" if it could, and for agents before 0.80).
+	HypervisorError string
 	// RemovedAt is set for removed agents kept for their backups.
 	RemovedAt *time.Time
 	// DisplayName is the name shown in the console, set by its users (empty:
@@ -516,12 +519,12 @@ func (a Agent) Online() bool {
 	return a.LastSeen != nil && time.Since(*a.LastSeen) < 3*time.Minute
 }
 
-const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after, os_family, hv_cluster_ok, enroll_hostname, hide_tray, tray_hidden, resources, resources_at, user_mode`
+const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after, os_family, hv_cluster_ok, enroll_hostname, hide_tray, tray_hidden, resources, resources_at, user_mode, hypervisor_error`
 
 func scanAgent(r pgx.Row, extra ...any) (Agent, error) {
 	var a Agent
 	var res []byte
-	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter, &a.OSFamily, &a.HVClusterOK, &a.EnrollHostname, &a.HideTray, &a.TrayHidden, &res, &a.ResourcesAt, &a.UserMode}, extra...)
+	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter, &a.OSFamily, &a.HVClusterOK, &a.EnrollHostname, &a.HideTray, &a.TrayHidden, &res, &a.ResourcesAt, &a.UserMode, &a.HypervisorError}, extra...)
 	err := r.Scan(dest...)
 	a.Resources = decodeResources(res)
 	return a, err
@@ -567,11 +570,16 @@ func (s *Store) touchAgent(ctx context.Context, id int64, req api.PollRequest, r
 	// hypervisor inventory (also one stored while it had root) is dropped,
 	// so that no VM job, restore or restore test is offered on it (0.76 L4).
 	if req.UserMode {
-		if _, err := s.db.Exec(ctx, `UPDATE agents SET hypervisor=NULL, hypervisor_at=NULL WHERE id=$1 AND (hypervisor IS NOT NULL OR hypervisor_at IS NOT NULL)`, id); err != nil {
+		if _, err := s.db.Exec(ctx, `UPDATE agents SET hypervisor=NULL, hypervisor_at=NULL, hypervisor_error='' WHERE id=$1 AND (hypervisor IS NOT NULL OR hypervisor_at IS NOT NULL OR hypervisor_error<>'')`, id); err != nil {
 			return ch, err
 		}
 	} else if len(req.Hypervisor) > 0 && len(req.Hypervisor) < 4<<20 {
 		if _, err := s.db.Exec(ctx, `UPDATE agents SET hypervisor=$2, hypervisor_at=now() WHERE id=$1`, id, req.Hypervisor); err != nil {
+			return ch, err
+		}
+	}
+	if req.HypervisorError != nil && !req.UserMode { // agents 0.80 and newer (#197)
+		if _, err := s.db.Exec(ctx, `UPDATE agents SET hypervisor_error=$2 WHERE id=$1 AND hypervisor_error<>$2`, id, clipName(*req.HypervisorError, api.MaxHypervisorError)); err != nil {
 			return ch, err
 		}
 	}

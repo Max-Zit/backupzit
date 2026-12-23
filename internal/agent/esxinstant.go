@@ -150,6 +150,30 @@ func saveESXiInstant(c esxiInstant) error {
 	return os.Rename(tmp, c.path("vms", c.Dir+".json"))
 }
 
+// findESXiInstant is the instant VM a vm-instant run started. VM IDs alone
+// do not name it: standalone ESXi hosts count from 1, so VMs of two hosts
+// often have the same one, and discarding one VM must never delete the files
+// of another (0.80). The ID only decides for an entry without a run, and only
+// when no other has it.
+func findESXiInstant(list []esxiInstant, run int64, moid string) *esxiInstant {
+	var byID *esxiInstant
+	n := 0
+	for i := range list {
+		x := &list[i]
+		if run != 0 && x.Run == run {
+			return x
+		}
+		if x.Run == 0 && x.MoID == moid {
+			byID = x
+			n++
+		}
+	}
+	if n != 1 {
+		return nil
+	}
+	return byID
+}
+
 func removeESXiInstant(c esxiInstant) {
 	if c.base == "" {
 		c.base = esxiBase()
@@ -333,14 +357,7 @@ func (a *Agent) vmwareInstant(ctx context.Context, run api.Run) api.RunResult {
 	}
 	defer c.Logout()
 	if run.Kind != api.KindVMInstant {
-		var cfg *esxiInstant
-		for _, x := range loadESXiInstants() {
-			// By the run that started it (vCenter VM IDs are not numbers).
-			if (o.InstantRun != 0 && x.Run == o.InstantRun) || x.MoID == strconv.Itoa(o.InstantVMID) {
-				x := x
-				cfg = &x
-			}
-		}
+		cfg := findESXiInstant(loadESXiInstants(), o.InstantRun, strconv.Itoa(o.InstantVMID))
 		if cfg == nil {
 			return failed(fmt.Errorf("instant VM %d is not served by this agent", o.InstantVMID))
 		}

@@ -290,6 +290,9 @@ type Agent struct {
 	userCancelled map[int64]bool
 	// inventoryAt is when the disk inventory was last sent.
 	inventoryAt time.Time
+	// hv is the hypervisor inventory being read or waiting for a poll
+	// (inventory.go).
+	hv hypervisorScan
 	// relaying is true while the agent reads storage for the console (relay.go).
 	relaying bool
 	wg       sync.WaitGroup
@@ -374,9 +377,10 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 	if sendInventory {
 		req.Disks = a.diskInventory()
 		if !userMode {
-			req.Hypervisor = a.hypervisorInventory(ctx)
+			a.scanHypervisor(ctx)
 		}
 	}
+	hypervisorSent := a.addHypervisor(&req)
 	req.Leftovers = a.leftoverReport(sendInventory)
 	req.Time = time.Now().UnixMilli()
 	req.TrayHidden = a.trayReport()
@@ -386,6 +390,7 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 	if err != nil {
 		return 30 * time.Second, err
 	}
+	hypervisorSent()
 	if sendInventory {
 		a.mu.Lock()
 		a.inventoryAt = time.Now()

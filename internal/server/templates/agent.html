@@ -15,6 +15,13 @@
 </div>
 {{end}}
 
+{{if $a.HypervisorError}}
+<div class="callout warn" id="vmlist">
+  <p>{{T "The agent could not read the list of virtual machines of this host. The console keeps the last list it received; the agent tries again every 15 minutes, or at once with Refresh on the Agents page."}}</p>
+  <p class="mono small">{{$a.HypervisorError}}</p>
+</div>
+{{end}}
+
 {{with .Data.SameHost}}
 <div class="callout warn">
   <p>{{T "Other agents report the same host name:"}} {{range $i, $o := .}}{{if $i}}, {{end}}<a href="/agents/{{$o.ID}}">{{$o.Label}}</a>{{end}}. {{T "Give each one a name of its own, so the right computer is chosen for jobs and restores."}}</p>

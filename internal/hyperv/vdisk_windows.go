@@ -105,16 +105,10 @@ func attachVHD(file string, readOnly bool) (*attachedDisk, error) {
 		return nil, fmt.Errorf("disk path of %s: %w", file, err)
 	}
 	d.path = windows.UTF16ToString(buf)
-	// GET_VIRTUAL_DISK_INFO with Version SIZE: VirtualSize at offset 8.
-	info := make([]byte, 32)
-	binary.LittleEndian.PutUint32(info[0:], getVirtualDiskInfoSize)
-	isz := uint32(len(info))                                                                                               // #nosec G115 -- length of a small buffer for a Windows API call
-	r, _, _ = procGetVirtualDiskInfo.Call(uintptr(h), uintptr(unsafe.Pointer(&isz)), uintptr(unsafe.Pointer(&info[0])), 0) // #nosec G103 -- structure passed to the Virtual Disk API
-	if err := callErr(r); err != nil {
+	if d.size, err = virtualSize(h); err != nil {
 		_, _, _ = procDetachVirtualDisk.Call(uintptr(h), 0, 0)
 		return nil, fmt.Errorf("size of %s: %w", file, err)
 	}
-	d.size = binary.LittleEndian.Uint64(info[8:])
 	ok = true
 	return d, nil
 }
