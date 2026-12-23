@@ -606,7 +606,7 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 	ar.JobID = j.ID
 	j.Options.apply(ar, run.Kind)
 	// Backups found on storage that may carry this job's tag (G3).
-	s.addForeign(ctx, run, ar)
+	foreignErr := s.addForeign(ctx, run, ar)
 	if j.RetentionHold {
 		return // paused after a suspicious backup
 	}
@@ -630,6 +630,10 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 			s.skipRetention(run, ar, p, clockErr)
 			return
 		}
+		if foreignErr != nil { // L4
+			s.skipRetention(run, ar, p, errRetentionUnsure)
+			return
+		}
 		if p.KeepYearly > 0 {
 			// An agent before 0.62 does not know the yearly rule and would
 			// apply the others alone, removing exactly the yearly backups
@@ -645,12 +649,17 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 		if keep, err := s.store.instantSnapshots(ctx); err == nil {
 			ar.KeepSnapshots = keep
 		} else {
-			ar.Retention = nil
+			s.skipRetention(run, ar, p, errRetentionUnsure)
 		}
 		// The agent compares the new backup with these before it applies
 		// the retention (B5): a suspicious backup removes nothing.
 		if ar.Retention != nil && anomaly.Checked(run.Kind) {
-			if hist, err := s.store.recentStats(ctx, j.ID, run.ID, run.Kind, run.Part); err == nil && len(hist) >= anomaly.MinHistory {
+			hist, err := s.store.recentStats(ctx, j.ID, run.ID, run.Kind, run.Part)
+			if err != nil {
+				// The agent could not tell a suspicious backup (L4).
+				s.log.Warn("list the earlier backups for the ransomware check", "run", run.ID, "err", err)
+				s.skipRetention(run, ar, p, errRetentionUnsure)
+			} else if len(hist) >= anomaly.MinHistory {
 				ar.RecentStats = hist
 				// A job that backs up more than before expects new data (#111).
 				ar.ScopeGrew, _ = s.store.scopeGrewSinceEdit(ctx, j.ID, run.ID, run.Kind, run.Part)
@@ -661,6 +670,10 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 		}
 	}
 }
+
+// errRetentionUnsure is why a run gets no retention when the console could
+// not read what the agent must know to remove the right backups.
+var errRetentionUnsure = errors.New("the console could not read which backups must stay (a database error); the next run tries again")
 
 // skipRetention hands the run out without its job's retention p: nothing
 // is removed after it, and its message says why (retentionSkipNote).

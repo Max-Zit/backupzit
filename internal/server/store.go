@@ -1469,9 +1469,7 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 	if err := s.noteMissingGuests(ctx, runID); err != nil {
 		slog.Warn("check for missing VMs", "run", runID, "err", err)
 	}
-	if a, err := s.checkAnomaly(ctx, runID); err == nil && a != "" {
-		slog.Warn("suspicious backup: possible ransomware or mass deletion", "run", runID, "why", a)
-	}
+	s.checkFinished(ctx, runID)
 	return failChained, nil
 }
 

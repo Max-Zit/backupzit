@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -33,6 +34,9 @@ func detectAnomaly(kind string, cur repo.SnapshotStats, hist []repo.SnapshotStat
 // checkAnomaly analyses a finished backup run and flags it.
 func (s *Store) checkAnomaly(ctx context.Context, runID int64) (string, error) {
 	r, err := s.GetRun(ctx, runID)
+	if errors.Is(err, ErrNotFound) {
+		return "", nil // deleted meanwhile: nothing to flag
+	}
 	if err != nil || r.JobID == nil || len(r.Stats) == 0 || r.Status == api.StatusFailed ||
 		(r.Kind != api.KindBackup && r.Kind != api.KindImageBackup && r.Kind != api.KindSystemBackup && r.Kind != api.KindVMBackup) {
 		return "", err
@@ -58,13 +62,41 @@ func (s *Store) checkAnomaly(ctx context.Context, runID int64) (string, error) {
 		return "", err
 	}
 	text := strings.Join(reasons, "; ")
-	if _, err := s.db.Exec(ctx, `UPDATE runs SET anomaly=$2 WHERE id=$1`, r.ID, text); err != nil {
-		return "", err
+	return text, s.flagAnomaly(ctx, r.ID, text)
+}
+
+// flagAnomaly marks a backup as suspicious and pauses its job's retention,
+// both or neither. Other runs are left alone.
+func (s *Store) flagAnomaly(ctx context.Context, runID int64, text string) error {
+	_, err := s.db.Exec(ctx, `WITH r AS (UPDATE runs SET anomaly=$2 WHERE id=$1 AND status IN ('success','warning')
+			AND kind IN ('backup','image-backup','system-backup','vm-backup') AND stats IS NOT NULL RETURNING job_id)
+		UPDATE jobs SET retention_hold=true WHERE id IN (SELECT job_id FROM r)`, runID, text)
+	return err
+}
+
+// anomalyUnknown is why a backup is flagged that could not be compared with
+// the earlier ones.
+const anomalyUnknown = "it could not be compared with the earlier backups because of a database error"
+
+// checkFinished runs checkAnomaly for a finished run, with a few tries.
+// When it still fails the backup counts as suspicious (L4): retention must
+// not go on after a backup nobody checked.
+func (s *Store) checkFinished(ctx context.Context, runID int64) {
+	var why string
+	err := s.afterFinish(ctx, "ransomware check", func(ctx context.Context) (err error) {
+		why, err = s.checkAnomaly(ctx, runID)
+		return err
+	})
+	if err != nil {
+		slog.Error("compare a finished backup with the earlier ones", "run", runID, "err", err)
+		if err := s.flagAnomaly(ctx, runID, anomalyUnknown); err != nil {
+			slog.Error("pause retention after a backup that could not be checked", "run", runID, "err", err)
+		}
+		return
 	}
-	if _, err := s.db.Exec(ctx, `UPDATE jobs SET retention_hold=true WHERE id=$1`, *r.JobID); err != nil {
-		return "", err
+	if why != "" {
+		slog.Warn("suspicious backup: possible ransomware or mass deletion", "run", runID, "why", why)
 	}
-	return text, nil
 }
 
 // scopeGrewNote ends the message of the first backup after the job grew

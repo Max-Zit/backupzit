@@ -266,3 +266,13 @@ func SetMaxForeignSnapshots(n int) func() {
 
 // RetentionSkipNote is retentionSkipNote for tests.
 func (s *Server) RetentionSkipNote(runID int64, res *api.RunResult) { s.retentionSkipNote(runID, res) }
+
+// ReleaseRetentionHold is releaseRetentionHold for tests.
+func (s *Store) ReleaseRetentionHold(ctx context.Context, id int64) error {
+	return s.releaseRetentionHold(ctx, id)
+}
+
+// AddForeign is addForeign for tests.
+func (s *Server) AddForeign(ctx context.Context, run *Run, ar *api.Run) error {
+	return s.addForeign(ctx, run, ar)
+}
