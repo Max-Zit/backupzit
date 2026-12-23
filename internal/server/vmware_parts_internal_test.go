@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/pve"
 )
 
@@ -76,5 +77,26 @@ func TestSplitVMware(t *testing.T) {
 	}
 	if splitVMware(VMwareHost{ProxyAgentID: &primary, ExtraProxies: []int64{200}}, Job{Paths: []string{"*"}}, uuid) != nil {
 		t.Error("split without inventory")
+	}
+}
+
+// 0.80 L10: a run queued for an agent that is no longer a proxy of the
+// connection gets no credentials; the end of an instant VM stays with the
+// agent that serves it.
+func TestVMwareHostMayRun(t *testing.T) {
+	primary := int64(1)
+	h := VMwareHost{ProxyAgentID: &primary, ExtraProxies: []int64{2}}
+	for _, c := range []struct {
+		agent int64
+		kind  string
+		want  bool
+	}{
+		{1, api.KindVMBackup, true}, {2, api.KindVMBackup, true}, {3, api.KindVMBackup, false},
+		{3, api.KindVMRestore, false}, {3, api.KindVMInstant, false}, {3, api.KindVMwareProbe, false},
+		{3, api.KindVMInstantFinish, true}, {3, api.KindVMInstantDiscard, true},
+	} {
+		if got := h.mayRun(Run{AgentID: c.agent, Kind: c.kind}); got != c.want {
+			t.Errorf("agent %d, %s: %v", c.agent, c.kind, got)
+		}
 	}
 }
