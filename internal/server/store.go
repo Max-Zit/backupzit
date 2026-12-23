@@ -1053,10 +1053,13 @@ func (s *Store) QueueBackup(ctx context.Context, jobID int64, trigger string) (i
 	if err := lockJobRow(ctx, tx, j.ID); err != nil {
 		return 0, err
 	}
+	// A log backup of the job in the queue or at work does not count: a full
+	// SQL backup due in that minute waits behind it (claimRunIdle) instead
+	// of being skipped until its next date (S2).
 	var id int64
 	err = tx.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, paths, excludes, image_disk, image_partitions, vmware_host_id)
 		SELECT $1,$2,$8,$3,$4,$5,$6,$7,$9,$10,$11
-		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE job_id=$2 AND kind IN ('backup','image-backup','vm-backup','system-backup','sql-backup','sql-log') AND status IN ('queued','running'))
+		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE job_id=$2 AND kind IN ('backup','image-backup','vm-backup','system-backup','sql-backup') AND status IN ('queued','running'))
 		RETURNING id`,
 		j.AgentID, j.ID, trigger, repo, t.ID, j.Paths, j.Excludes, kind, j.ImageDisk, j.ImagePartitions, j.VMwareHostID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1299,7 +1302,8 @@ const jobBackupKinds = `('backup','image-backup','vm-backup','system-backup','sq
 // run several jobs at once). active are the runs the agent reports it is
 // working on: a backup of a job whose run the console failed as stale but
 // the agent still works on waits until that one ends, or the job had two
-// backups at once (0.71 S30).
+// backups at once (0.71 S30). A full and a log backup of one job never run
+// together, although both can be queued (S2).
 func (s *Store) claimRunIdle(ctx context.Context, agentID int64, onlyUpdate, idle bool, active []int64) (*Run, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -1319,6 +1323,8 @@ func (s *Store) claimRunIdle(ctx context.Context, agentID int64, onlyUpdate, idl
 			AND ($3 OR r.kind NOT IN ('agent-update','agent-uninstall')) AND NOT `+windowClosed(4)+` AND NOT `+vmwareBusySQL+`
 			AND NOT (r.kind IN `+jobBackupKinds+` AND EXISTS (SELECT 1 FROM runs o WHERE o.id = ANY($5) AND o.agent_id=$1
 				AND o.job_id=r.job_id AND o.kind IN `+jobBackupKinds+` AND o.status='failed' AND o.stale_failed))
+			AND NOT (r.kind IN ('sql-backup','sql-log') AND EXISTS (SELECT 1 FROM runs o WHERE o.job_id=r.job_id
+				AND o.kind IN ('sql-backup','sql-log') AND o.status='running'))
 			ORDER BY r.kind IN ('verify','repo-check'), r.queued_at LIMIT 1 FOR UPDATE OF r SKIP LOCKED)
 		RETURNING id`, agentID, onlyUpdate, idle, time.Now().Hour(), active).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
