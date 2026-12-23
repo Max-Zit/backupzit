@@ -130,6 +130,7 @@ type backup struct {
 	ignored  int
 	itemErrs []string
 	locked   []string
+	siteURLs map[string]string // address of each site by its folder name
 }
 
 // Backup reads the accounts from Microsoft 365 and saves a snapshot.
@@ -254,6 +255,7 @@ func Backup(ctx context.Context, r *repo.Repository, c *Client, opts Options) (*
 		Tree:           treeID,
 		Stats:          b.stats,
 		ProgramVersion: opts.Version,
+		M365Sites:      b.siteURLs,
 	}
 	if cu, err := user.Current(); err == nil {
 		sn.Username = cu.Username

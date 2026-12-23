@@ -106,6 +106,7 @@ func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, [
 	}
 	t := &repo.Tree{}
 	used := map[string]bool{}
+	b.siteURLs = map[string]string{}
 	var done []string
 	for _, s := range sites {
 		name := uniqueName(used, siteName(s))
@@ -116,6 +117,7 @@ func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, [
 			if ok {
 				t.Nodes = append(t.Nodes, n)
 				done = append(done, s.WebURL)
+				b.siteURLs[name] = s.WebURL
 			}
 			return err
 		}
@@ -169,6 +171,7 @@ func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, [
 		}
 		t.Nodes = append(t.Nodes, n)
 		done = append(done, s.WebURL)
+		b.siteURLs[name] = s.WebURL
 	}
 	n, err := b.dirNode(ctx, SharePointDir, t)
 	return n, done, err
