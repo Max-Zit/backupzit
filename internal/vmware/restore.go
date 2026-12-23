@@ -371,6 +371,53 @@ func checkNetworks(v *vmx, nets []string) []string {
 	return notes
 }
 
+// diskSwap is a disk of a VM that a restore replaces: cur is the file the VM
+// uses, old where its present disk is kept, tmp the restored disk.
+type diskSwap struct {
+	key           string
+	cur, old, tmp dsPath
+}
+
+// diskSwapTimeout bounds the renames of a restore's disks together.
+const diskSwapTimeout = 15 * time.Minute
+
+// swapDisks puts the restored disks in the place of the old ones with move
+// (a rename). When one fails, those already done are moved back, so that
+// the VM has all its old disks again; the error names what could not be
+// moved back.
+func swapDisks(swaps []diskSwap, move func(src, dst dsPath) error) error {
+	for i, s := range swaps {
+		var back []error
+		undo := func(src, dst dsPath) bool {
+			err := move(src, dst)
+			if err != nil {
+				back = append(back, fmt.Errorf("%s could not be moved back to %s: %w", src, dst, err))
+			}
+			return err == nil
+		}
+		err := move(s.cur, s.old)
+		if err != nil {
+			err = fmt.Errorf("%s: keep the old disk: %w", s.key, err)
+		} else if err = move(s.tmp, s.cur); err != nil {
+			err = fmt.Errorf("%s: put the restored disk in place: %w", s.key, err)
+			undo(s.old, s.cur)
+		}
+		if err == nil {
+			continue
+		}
+		for j := i - 1; j >= 0; j-- {
+			if undo(swaps[j].cur, swaps[j].tmp) {
+				undo(swaps[j].old, swaps[j].cur)
+			}
+		}
+		if len(back) == 0 {
+			return fmt.Errorf("%w (the VM keeps its old disks; it is turned off)", err)
+		}
+		return errors.Join(append([]error{err}, back...)...)
+	}
+	return nil
+}
+
 // restoreInPlace replaces the disks of an existing VM with the backup. The
 // VM keeps its identity, network adapters and MAC addresses; the old disks
 // are kept renamed (.replaced-…).
@@ -434,23 +481,51 @@ func (c *Client) restoreInPlace(ctx context.Context, r *repo.Repository, sn *rep
 			cur[d.Key] = d
 		}
 	}
+	// Every new disk is written next to the old one first, and only when all
+	// are complete do they take the old ones' place (0.80 L8): a storage
+	// failure half-way leaves the VM with all its old disks, not with a mix.
+	// It needs no more room, as the old disks are kept anyway.
 	stamp := time.Now().Format("20060102-150405")
+	var swaps []diskSwap
+	switched := false
+	defer func() {
+		if switched {
+			return
+		}
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), diskSwapTimeout)
+		defer cancel()
+		for _, s := range swaps {
+			_ = c.deleteDisk(bg, s.tmp)
+		}
+	}()
 	for _, d := range g.Disks {
 		p, err := parseDSPath(cur[d.Key].File)
 		if err != nil {
 			return nil, err
 		}
-		old := p.join(strings.TrimSuffix(path.Base(p.Path), ".vmdk") + ".replaced-" + stamp + ".vmdk")
+		base := strings.TrimSuffix(path.Base(p.Path), ".vmdk")
+		s := diskSwap{key: d.Key, cur: p, old: p.join(base + ".replaced-" + stamp + ".vmdk"), tmp: p.join(base + ".restoring-" + stamp + ".vmdk")}
+		swaps = append(swaps, s)
 		opts.Log("restoring disk", "key", d.Key, "file", p.String())
-		if err := c.moveDisk(ctx, p, old); err != nil {
-			return nil, fmt.Errorf("%s: keep the old disk: %w", d.Key, err)
-		}
 		img := sn.Images[d.Image]
-		if err := c.writeDisk(ctx, r, &img, p, d.Key, progress); err != nil {
-			return nil, fmt.Errorf("%s: %w (the old disk is %s)", d.Key, err, old)
+		if err := c.writeDisk(ctx, r, &img, s.tmp, d.Key, progress); err != nil {
+			return nil, fmt.Errorf("%s: %w (the VM keeps its old disks; it is turned off)", d.Key, err)
 		}
-		res.Disks = append(res.Disks, p.String())
-		res.Notes = append(res.Notes, fmt.Sprintf("old disk kept as %s; delete it once the VM works", old))
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// Renames take seconds: not cut off half-way by a cancelled run.
+	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), diskSwapTimeout)
+	err = swapDisks(swaps, func(src, dst dsPath) error { return c.moveDisk(bg, src, dst) })
+	cancel()
+	if err != nil {
+		return nil, err
+	}
+	switched = true
+	for _, s := range swaps {
+		res.Disks = append(res.Disks, s.cur.String())
+		res.Notes = append(res.Notes, fmt.Sprintf("old disk kept as %s; delete it once the VM works", s.old))
 	}
 	// Disks that are not in the backup stay attached as they are (#152).
 	for _, x := range g.ExcludedDisks {
