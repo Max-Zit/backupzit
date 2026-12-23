@@ -875,7 +875,7 @@
     }
   },
   "info": {
-    "description": "REST API of the BackupZit console. Create a token under My account → API tokens and send it as `Authorization: Bearer bzt_…`. The token's role decides what it may do (viewer < restore operator < operator < administrator). Every action done with a token is in the audit log. Five requests with an invalid token block the address for a while (HTTP 429). The console serves this file at /api/v1/openapi.json; `info.x-backupzit-version` is the console's version.",
+    "description": "REST API of the BackupZit console. Create a token under My account → API tokens and send it as `Authorization: Bearer bzt_…`. The token's role decides what it may do (viewer < restore operator < operator < administrator). A token made as \"Actions for FullZit\" reads like a viewer and may only run, test, check, enable and disable jobs (scope actions in /api/v1/zit/info); everything else answers 403. Every action done with a token is in the audit log. Five requests with an invalid token block the address for a while (HTTP 429). The console serves this file at /api/v1/openapi.json; `info.x-backupzit-version` is the console's version.",
     "license": {
       "name": "AGPL-3.0-or-later",
       "url": "https://www.gnu.org/licenses/agpl-3.0.html"
@@ -1000,6 +1000,168 @@
         "summary": "List job templates",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/api/v1/connect": {
+      "delete": {
+        "description": "Ends a FullZit connection: both of its tokens, and jobs it asked for that still wait for approval. Only with the connection's own token for reading; 403 with any other token.",
+        "operationId": "endConnection",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ended": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Ended"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not the token for reading of a connection"
+          }
+        },
+        "summary": "End the FullZit connection",
+        "tags": [
+          "connect"
+        ]
+      },
+      "get": {
+        "description": "No token needed. Tells FullZit that an administrator can connect it with one click on the console's page /connect (CONNECT v1).",
+        "operationId": "getConnect",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "version": {
+                      "example": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Offered"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "One-click connection offered",
+        "tags": [
+          "connect"
+        ]
+      }
+    },
+    "/api/v1/connect/token": {
+      "post": {
+        "description": "No token needed. FullZit exchanges the code an administrator allowed on /connect for its tokens (OAuth 2.0 authorization code with PKCE, S256). A code is valid for 2 minutes and once; a second use within that time ends the connection it made. Everything wrong gets the same 400. Ten wrong codes a minute from one address: 429 with Retry-After (this never blocks the sign-in). Connecting the same FullZit again renews its tokens; the old secrets end at the exchange. The body has at most 4 KiB and no other fields.",
+        "operationId": "exchangeConnectCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "code_verifier": {
+                    "maxLength": 128,
+                    "minLength": 43,
+                    "type": "string"
+                  },
+                  "redirect_uri": {
+                    "description": "Exactly as in the request to /connect.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "code_verifier",
+                  "redirect_uri"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "action_token": {
+                      "description": "Reads like a viewer and may run, test, check, enable and disable jobs, and create jobs from templates if the administrator allowed it; null when actions were not allowed.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "instance_id": {
+                      "type": "string"
+                    },
+                    "product": {
+                      "example": "backupzit",
+                      "type": "string"
+                    },
+                    "read_token": {
+                      "type": "string"
+                    },
+                    "service": {
+                      "description": "Always null in BackupZit.",
+                      "nullable": true,
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The tokens, shown only once"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Too many wrong codes from this address"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "Exchange a code for the tokens of a connection",
+        "tags": [
+          "connect"
         ]
       }
     },
@@ -1816,6 +1978,10 @@
     {
       "description": "Backup reports for a period",
       "name": "reports"
+    },
+    {
+      "description": "One-click connection of FullZit, the central console",
+      "name": "connect"
     }
   ]
 }

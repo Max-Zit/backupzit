@@ -1,0 +1,7 @@
+{{define "content"}}
+<div class="{{if not .User}}login {{end}}panel">
+  <h1>{{T .Data.Heading}}</h1>
+  <p>{{T .Data.Text}}</p>
+  <p><a href="/">{{T "Go to the console"}}</a></p>
+</div>
+{{end}}

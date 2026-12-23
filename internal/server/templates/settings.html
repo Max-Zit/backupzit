@@ -603,6 +603,28 @@ systemctl start backupzit-server</pre></li>
   <p class="muted small mt">{{T "Saving checks the identity provider. Test the sign-in in a private browser window before you sign out."}}</p>
 </div>
 {{end}}{{end}}
+{{if eq .Data.Tab "fullzit"}}
+<div class="panel">
+  <h2>{{template "icon" "agents"}} {{T "FullZit connections"}}</h2>
+  <p class="muted">{{T "FullZit is the central console for several products. It is connected with one click: open this console in FullZit, click “Connect” and allow it here. Renewing works the same way."}}</p>
+  {{if .Data.Connections}}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{T "Address"}}</th><th>{{T "Rights"}}</th><th>{{T "Allowed by"}}</th><th>{{T "Since"}}</th><th>{{T "Valid until"}}</th><th>{{T "Last used"}}</th><th></th></tr></thead>
+    <tbody>
+    {{range .Data.Connections}}<tr>
+      <td class="strong">{{.Origin}}</td>
+      <td>{{T "Read"}}{{if .Actions}}<br>{{T "Carry out actions"}}{{end}}{{if .CreateJobs}}<br>{{T "Create jobs from job templates"}}{{end}}</td>
+      <td>{{.Approver}}</td>
+      <td class="nowrap">{{when .Since}}</td>
+      <td class="nowrap">{{if .Expired}}<span class="badge failed"><i></i>{{T "expired"}}</span>{{else if .ExpiresAt}}{{when .ExpiresAt}}{{end}}</td>
+      <td class="nowrap">{{if .LastUsed}}{{when .LastUsed}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}</td>
+      <td><form method="post" action="/settings/fullzit/{{.ID}}/end" class="inline" data-confirm="{{T "End the connection with %v? FullZit can then no longer read this console or do anything here." .Origin}}"><button class="danger">{{T "End"}}</button></form></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">{{T "No FullZit is connected."}}</p>{{end}}
+</div>
+{{end}}
 {{if eq .Data.Tab "tests"}}{{with .Data.Tests}}
 <div class="panel">
   <h2>{{template "icon" "check"}} {{T "Automatic restore tests"}}</h2>

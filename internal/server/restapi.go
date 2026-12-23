@@ -462,6 +462,9 @@ func pathInt(r *http.Request, name string) (int64, error) {
 
 func (s *Server) registerAPI(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/zit/info", s.handleZitInfo)
+	mux.HandleFunc("GET /api/v1/connect", s.handleConnectVersion)
+	mux.HandleFunc("POST /api/v1/connect/token", s.handleConnectToken)
+	mux.HandleFunc("DELETE /api/v1/connect", s.api(PermView, s.handleConnectEnd))
 	mux.HandleFunc("GET /api/v1/status", s.api(PermView, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		sum, err := s.store.Summary(r.Context())
 		if err != nil {

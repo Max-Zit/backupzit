@@ -8,7 +8,8 @@
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css?v={{.Version}}">
 <script src="/static/app.js?v={{.Version}}" defer></script>
-</head>
+{{with .Head}}{{.}}
+{{end}}</head>
 <body class="{{if .User}}app{{else}}guest{{end}}"{{if .SessionLeft}} data-session-left="{{.SessionLeft}}" data-session-next="{{.SessionNext}}"{{end}}>
 {{if .User}}
 <aside class="side" id="side">
@@ -73,6 +74,7 @@
   <a href="/settings/console" class="{{if eq .Data.Tab "console"}}on{{end}}">{{template "icon" "storage"}}<span>{{T "Console backup"}}<small>{{T "Back up the console itself"}}</small></span></a>
   <a href="/settings/ldap" class="{{if eq .Data.Tab "ldap"}}on{{end}}">{{template "icon" "users"}}<span>{{T "LDAP / Active Directory"}}<small>{{T "Directory sign-in and roles"}}</small></span></a>
   <a href="/settings/sso" class="{{if eq .Data.Tab "sso"}}on{{end}}">{{template "icon" "users"}}<span>{{T "Single sign-on"}}<small>{{T "SAML, OpenID Connect"}}</small></span></a>
+  <a href="/settings/fullzit" class="{{if eq .Data.Tab "fullzit"}}on{{end}}">{{template "icon" "agents"}}<span>{{T "FullZit connections"}}<small>{{T "The central console's access"}}</small></span></a>
   <a href="/settings/diagnostics" class="{{if eq .Data.Tab "diagnostics"}}on{{end}}">{{template "icon" "report"}}<span>{{T "Diagnostics"}}<small>{{T "Logs for troubleshooting"}}</small></span></a>
 </nav>{{end}}
 {{define "themeswitch"}}<button type="button" class="iconbtn theme" data-theme-toggle aria-label="{{T "Light or dark theme"}}" title="{{T "Light or dark theme"}}">{{template "icon" "theme"}}</button>{{end}}

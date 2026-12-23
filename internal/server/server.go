@@ -58,6 +58,8 @@ type Server struct {
 	// apiJobsMu: one job from a template at a time through the API, so the
 	// daily limit and the Idempotency-Key hold (jobtemplates.go).
 	apiJobsMu sync.Mutex
+	// connectWrong counts wrong codes of FullZit connections (connect.go).
+	connectWrong connectLimiter
 	// ldapTokens caches the directory checks of API tokens (B8).
 	ldapTokens ldapTokenCache
 	seen       seenURL // the address users open the console with (ConsoleURL)
@@ -602,6 +604,10 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /account/2fa/disable", s.ui("", s.handleAccount2FADisable))
 	mux.HandleFunc("POST /users/{id}/2fa-reset", s.ui(PermUsers, s.handleUser2FAReset))
 	mux.HandleFunc("GET /recovery", s.ui(PermView, s.handleRecovery))
+	// CONNECT v1: FullZit gets its tokens by one click (connect.go).
+	mux.HandleFunc("GET /connect", s.handleConnect)
+	mux.HandleFunc("POST /connect", s.ui(PermUsers, s.handleConnectDecision))
+	mux.HandleFunc("POST /settings/fullzit/{id}/end", s.ui(PermSettings, s.handleConnectionEnd))
 	mux.HandleFunc("GET /settings", s.ui(PermSettings, s.handleSettings))
 	mux.HandleFunc("GET /settings/{tab}", s.ui(PermSettings, s.handleSettings))
 	mux.HandleFunc("GET /settings/diagnostics/bundle", s.ui(PermSettings, s.handleDiagnosticsBundle))
@@ -668,7 +674,7 @@ func bodyLimit(r *http.Request) int64 {
 		return maxUploadBody
 	case p == "/login/sso/acs":
 		return maxSAMLBody
-	case p == "/login" || p == "/login/2fa" || p == "/lang":
+	case p == "/login" || p == "/login/2fa" || p == "/lang" || p == "/connect" || p == "/api/v1/connect/token":
 		return maxLoginBody
 	}
 	return maxFormBody
@@ -713,6 +719,8 @@ type pageData struct {
 	Error   string
 	Version string
 	Data    any
+	// Head is more for <head> (the page that opens itself again, connect.go).
+	Head template.HTML
 	// Me is the signed-in user (set by render).
 	Me *User
 	// FourEyes and Approvals (pending requests) are set by render.

@@ -1,0 +1,32 @@
+{{define "content"}}
+{{$known := .Data.Known}}{{$f := .Data.Form}}
+<div class="pagehead"><h1>{{T "Connect FullZit"}}</h1></div>
+<div class="panel">
+  {{if $known}}
+  <p>{{T "This FullZit is connected to this console already and asks to be connected again:"}}</p>
+  <p class="strong mono">{{$known.Origin}}</p>
+  <p>{{T "It has now:"}} <b>{{T "Read"}}{{if $known.Actions}}, {{T "Carry out actions"}}{{end}}{{if $known.CreateJobs}}, {{T "Create jobs from job templates"}}{{end}}</b></p>
+  {{else}}
+  <div class="callout warn"><p><b>{{T "A FullZit that is not connected to this console yet asks for access."}}</b></p>
+  <p>{{T "Go on only if you clicked “Connect” in your own FullZit just now. To make sure that it is yours, type its address below."}}</p></div>
+  {{end}}
+  <p class="muted small">{{T "It calls itself:"}} {{.Data.Req.Name}}</p>
+  {{if .Data.OwnSSO}}<div class="callout warn"><p>{{T "This FullZit is also your single sign-on, so it cannot confirm itself. Sign in with a local administrator account."}}</p></div>{{end}}
+  <form method="post" action="{{.Data.Action}}" class="stack" autocomplete="off">
+    <input type="hidden" name="request" value="{{.Data.Ticket}}">
+    {{if not $known}}<label>{{T "Address of your FullZit"}} <small>{{T "as in the address bar of your browser when you work in FullZit, with the port if there is one"}}</small><input name="address" value="{{$f.Address}}" required maxlength="300" autocapitalize="off" spellcheck="false" placeholder="fullzit.example.com"></label>{{end}}
+    <fieldset class="sched">
+      <legend>{{T "What FullZit may do"}}</legend>
+      <label class="check"><input type="checkbox" checked disabled> {{T "Read"}} <small>{{T "agents, jobs, runs, storage and reports, like a viewer; no passwords or keys"}}</small></label>
+      <label class="check"><input type="checkbox" name="actions" {{if $f.Actions}}checked{{end}}> {{T "Carry out actions"}} <small>{{T "start backups, restore tests and data checks of existing jobs, and enable or disable jobs; nothing else"}}</small></label>
+      <label class="check"><input type="checkbox" name="create_jobs" {{if $f.CreateJobs}}checked{{end}}> {{T "Create jobs from job templates"}} <small>{{T "only from the templates an administrator saved here; needs “Carry out actions”"}}</small></label>
+      {{if $known}}{{if $known.CreateJobs}}<p class="muted small">{{T "The connection may create jobs now. Tick it again to keep that."}}</p>{{end}}{{end}}
+    </fieldset>
+    <p class="muted small">{{T "The access is valid for %d days and acts in your name: it ends when your account is disabled, deleted or no longer an administrator. You can end it at any time under Settings → FullZit connections." .Data.Days}}</p>
+    {{if and (eq $.Me.Source "sso") (not $.Me.TwoFactor)}}
+    {{if .Data.SignInAgain}}<p>{{T "To confirm, sign in again through single sign-on, then allow within 5 minutes."}} <a href="{{.Data.SignIn}}">{{T "Sign in again"}}</a></p>{{else}}<p class="muted small">{{T "Your single sign-on of the last 5 minutes confirms this."}}</p>{{end}}
+    {{else}}{{template "reauth_admin" $.Me}}{{end}}
+    <div class="row"><button name="do" value="allow">{{T "Allow"}}</button> <button name="do" value="cancel" class="secondary" formnovalidate>{{T "Cancel"}}</button></div>
+  </form>
+</div>
+{{end}}
