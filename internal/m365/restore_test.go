@@ -75,6 +75,13 @@ type fakeUpload struct {
 	gone                  bool
 }
 
+// set changes what the fake servers do; they read it on goroutines of their own.
+func (l *liveTenant) set(f func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	f()
+}
+
 func newLiveTenant(t *testing.T) *liveTenant {
 	t.Helper()
 	srv := newFakeGraph(t)
@@ -521,7 +528,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 	if sn.M365Sites["Sales"] != "https://contoso.sharepoint.com/sites/sales" {
 		t.Fatalf("sites %v", sn.M365Sites)
 	}
-	l.polls = []string{"authorization_pending", "slow_down", "authorization_pending", ""}
+	l.set(func() { l.polls = []string{"authorization_pending", "slow_down", "authorization_pending", ""} })
 	var shown SignIn
 	var bytesDone, items uint64
 	var mu sync.Mutex
@@ -717,7 +724,7 @@ func TestRestoreSignInRefused(t *testing.T) {
 func TestRestoreCancelWhileWaiting(t *testing.T) {
 	l := newLiveTenant(t)
 	r, sn := liveBackup(t)
-	l.polls = []string{"authorization_pending"}
+	l.set(func() { l.polls = []string{"authorization_pending"} })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	p, err := PlanRestore(ctx, r, sn, RestoreOptions{Tenant: restoreTenant, Client: restoreApp, Paths: []string{"ana@contoso.test/Mail"}, SignIn: func(SignIn) { cancel() }})
@@ -745,7 +752,7 @@ func TestRestoreUploadGoesOn(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			l := newLiveTenant(t)
 			r, sn := liveBackup(t)
-			l.putFail = fails
+			l.set(func() { l.putFail = fails })
 			res, err := runRestore(t, r, sn, RestoreOptions{Paths: []string{big}})
 			if err != nil || len(res.Errors) > 0 || res.Items != 1 || res.Bytes != uint64(len(l.big)) {
 				t.Fatalf("%v %+v", err, res)
@@ -762,12 +769,12 @@ func TestRestoreUploadGoesOn(t *testing.T) {
 func TestRestoreItemErrors(t *testing.T) {
 	l := newLiveTenant(t)
 	r, sn := liveBackup(t)
-	l.putFail = []int{400}
+	l.set(func() { l.putFail = []int{400} })
 	res, err := runRestore(t, r, sn, RestoreOptions{Paths: []string{"ana@contoso.test/OneDrive"}})
 	if err != nil || len(res.Errors) != 1 || res.Items != 3 || !strings.HasPrefix(res.Errors[0], "ana@contoso.test/OneDrive/") || strings.Contains(res.Errors[0], "SECRET") {
 		t.Errorf("%v %+v", err, res)
 	}
-	l.putFail = []int{507}
+	l.set(func() { l.putFail = []int{507} })
 	if res, err = runRestore(t, r, sn, RestoreOptions{Paths: []string{"ana@contoso.test/OneDrive/notes.txt", "ana@contoso.test/Contacts"}}); err != nil || len(res.Errors) != 1 || !strings.Contains(res.Errors[0], "no space left") || res.Items != 2 {
 		t.Errorf("%v %+v", err, res)
 	}
@@ -778,7 +785,7 @@ func TestRestoreMailTroubles(t *testing.T) {
 	r, sn := liveBackup(t)
 	inbox := RestoreOptions{Paths: []string{"ana@contoso.test/Mail/Inbox"}, Destination: "bob@contoso.test"}
 	// Broken connections and a token that ended: again, with a new one.
-	l.dropNext, l.expel = 2, true
+	l.set(func() { l.dropNext, l.expel = 2, true })
 	res, err := runRestore(t, r, sn, inbox)
 	if err != nil || len(res.Errors) > 0 || res.Items != 3 {
 		t.Fatalf("%v %+v", err, res)
@@ -797,14 +804,14 @@ func TestRestoreMailTroubles(t *testing.T) {
 		t.Errorf("second restore: %v %+v, %d folders", err, res, len(l.boxes))
 	}
 	// A message over the limit is left out.
-	l.limit = 1000
+	l.set(func() { l.limit = 1000 })
 	if res, err = runRestore(t, r, sn, inbox); err != nil || len(res.Errors) != 1 || res.Items != 2 || !strings.Contains(res.Errors[0], "Q3_Q4_") {
 		t.Errorf("limit: %v %+v", err, res)
 	}
-	l.limit = 0
+	l.set(func() { l.limit = 0 })
 	// No access: this mailbox fails, the other part goes on. The server
 	// here echoes the token, the result must not.
-	l.denied = true
+	l.set(func() { l.denied = true })
 	res, err = runRestore(t, r, sn, RestoreOptions{Paths: []string{"ana@contoso.test/Mail", "ana@contoso.test/Contacts"}})
 	if err != nil || len(res.Errors) != 1 || !strings.Contains(res.Errors[0], "cannot open the mailbox ana@contoso.test") || res.Items != 2 || strings.Contains(res.Errors[0], "SECRET") {
 		t.Errorf("denied: %v %+v", err, res)

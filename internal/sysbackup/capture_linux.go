@@ -382,3 +382,11 @@ func osName() string {
 	}
 	return "Linux"
 }
+
+// problem notes why the machine cannot be recreated completely.
+func problem(lay *repo.SystemLayout, format string, args ...any) {
+	s := fmt.Sprintf(format, args...)
+	if !slices.Contains(lay.Problems, s) { // a volume shows below each of its parts
+		lay.Problems = append(lay.Problems, s)
+	}
+}

@@ -98,14 +98,6 @@ func checkSectors(table string, parts map[int]repo.SystemPartition, sizes map[in
 	return nil
 }
 
-// problem notes why the machine cannot be recreated completely.
-func problem(lay *repo.SystemLayout, format string, args ...any) {
-	s := fmt.Sprintf(format, args...)
-	if !slices.Contains(lay.Problems, s) { // a volume shows below each of its parts
-		lay.Problems = append(lay.Problems, s)
-	}
-}
-
 // hasESP tells whether the layout holds a mounted EFI system partition.
 func hasESP(lay *repo.SystemLayout) bool {
 	return slices.ContainsFunc(lay.FileSystems, func(f repo.SystemFS) bool {

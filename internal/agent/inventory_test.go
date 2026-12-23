@@ -51,6 +51,11 @@ func inventoryAgent(t *testing.T) (*Agent, *pollRecorder) {
 	rec := &pollRecorder{}
 	srv := httptest.NewServer(rec)
 	t.Cleanup(srv.Close)
+	// Not the real disks: collecting them goes on in the background and would
+	// be in the way of the tests of that.
+	old := resourcesFunc
+	resourcesFunc = func() *api.AgentResources { return &api.AgentResources{MemTotal: 1} }
+	t.Cleanup(func() { resourcesFunc = old })
 	return New(&Config{ServerURL: srv.URL}, slog.New(slog.NewTextHandler(io.Discard, nil)), "test"), rec
 }
 
