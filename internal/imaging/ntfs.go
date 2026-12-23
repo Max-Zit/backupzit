@@ -258,7 +258,34 @@ func (v *Volume) open(p string) (*ntfs.MFT_ENTRY, error) {
 	if p == `\` {
 		return root, nil
 	}
-	return root.Open(v.ctx, strings.TrimPrefix(p, `\`))
+	e := root
+	for _, name := range strings.Split(strings.TrimPrefix(p, `\`), `\`) {
+		if err := v.checkIndex(e); err != nil {
+			return nil, err
+		}
+		if e, err = e.Open(v.ctx, name); err != nil {
+			return nil, err
+		}
+	}
+	return e, nil
+}
+
+// maxIndexSize bounds the index of a folder: 4 GiB hold tens of millions of
+// names.
+const maxIndexSize = 4 << 30
+
+// checkIndex refuses a folder whose index claims an impossible size: go-ntfs
+// tries every 4 KiB block up to the size the volume states, which a crafted
+// one can make last for ever (0.80 S11).
+func (v *Volume) checkIndex(e *ntfs.MFT_ENTRY) error {
+	for _, attr := range e.EnumerateAttributes(v.ctx) {
+		if attr.Type().Value == ntfs.ATTR_TYPE_INDEX_ALLOCATION {
+			if n := attr.DataSize(); n < 0 || n > maxIndexSize {
+				return fmt.Errorf("damaged NTFS folder: an index of %d bytes", n)
+			}
+		}
+	}
+	return nil
 }
 
 // List returns the entries of a directory, folders first. NTFS metadata
@@ -271,6 +298,9 @@ func (v *Volume) List(dir string) ([]Entry, error) {
 	dir = CleanPath(dir)
 	e, err := v.open(dir)
 	if err != nil {
+		return nil, fmt.Errorf("%s: %w", dir, err)
+	}
+	if err := v.checkIndex(e); err != nil {
 		return nil, fmt.Errorf("%s: %w", dir, err)
 	}
 	// The names come from the directory's index, not from ntfs.ListDir: it

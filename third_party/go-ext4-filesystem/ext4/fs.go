@@ -236,54 +236,67 @@ func extractDirectoryEntries(directoryReader *bytes.Buffer) ([]DirectoryEntry2, 
 	return dirEntries, nil
 }
 
-// buildDirectoryBlockMap builds a mapping from logical directory block numbers
-// to physical byte offsets for the given inode.
-func (ext4 *FileSystem) buildDirectoryBlockMap(inode *Inode) (map[uint32]int64, error) {
-	blockSize := ext4.sb.GetBlockSize()
-	m := make(map[uint32]int64)
-
-	if inode.UsesExtents() {
-		extents, err := ext4.Extents(inode)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to get extents: %w", err)
-		}
-		for _, e := range extents {
-			if e.IsUninitialized() {
-				return nil, xerrors.Errorf("failed to build directory block map: uninitialized extent at logical block %d", e.Block)
-			}
-			for i := uint32(0); i < uint32(e.GetLen()); i++ {
-				m[e.Block+i] = (e.offset() + int64(i)) * blockSize
-			}
-		}
-	} else {
-		blockAddresses, err := inode.GetBlockAddresses(ext4)
+// directoryRuns returns the block map of a directory.
+func (ext4 *FileSystem) directoryRuns(inode *Inode) (blockRuns, error) {
+	if !inode.UsesExtents() {
+		runs, err := inode.indirectRuns(ext4)
 		if err != nil {
 			return nil, xerrors.Errorf("failed to get block addresses: %w", err)
 		}
-		for i, addr := range blockAddresses {
-			if addr == 0 {
-				continue
-			}
-			m[uint32(i)] = int64(addr) * blockSize
-		}
+		return runs, nil
 	}
-
-	return m, nil
+	extents, err := ext4.Extents(inode)
+	if err != nil {
+		return nil, xerrors.Errorf("failed to get extents: %w", err)
+	}
+	var runs blockRuns
+	for _, e := range extents {
+		if e.IsUninitialized() {
+			return nil, xerrors.Errorf("uninitialized extent at logical block %d of a directory", e.Block)
+		}
+		runs = append(runs, blockRun{logical: int64(e.Block), count: int64(e.GetLen()), phys: e.offset() * ext4.sb.GetBlockSize()})
+	}
+	return runs, nil
 }
 
-// readLogicalBlock reads a single logical block using a pre-built block map.
-func (ext4 *FileSystem) readLogicalBlock(blockMap map[uint32]int64, logicalBlock uint32) ([]byte, error) {
-	offset, ok := blockMap[logicalBlock]
-	if !ok {
-		return nil, xerrors.Errorf("logical block %d not found in block map", logicalBlock)
-	}
+// dirReader reads the blocks of one directory, each block of the disk once:
+// a crafted directory can name the same block again and again, and its
+// entries would fill the memory.
+type dirReader struct {
+	ext4 *FileSystem
+	runs blockRuns
+	seen map[int64]bool
+}
 
-	buf := make([]byte, ext4.sb.GetBlockSize())
-	_, err := ext4.r.ReadAt(buf, offset)
-	if err != nil {
+// maxDirBlocks bounds the blocks of one directory (4 GiB with 4 KiB blocks).
+const maxDirBlocks = 1 << 20
+
+// block reads the block at a byte offset of the disk.
+func (d *dirReader) block(offset int64) ([]byte, error) {
+	if d.seen[offset] {
+		return nil, xerrors.Errorf("directory block at offset %#x is used twice", offset)
+	}
+	if d.seen == nil {
+		d.seen = map[int64]bool{}
+	}
+	if len(d.seen) >= maxDirBlocks {
+		return nil, xerrors.New("directory too large")
+	}
+	d.seen[offset] = true
+	buf := make([]byte, d.ext4.sb.GetBlockSize())
+	if _, err := d.ext4.r.ReadAt(buf, offset); err != nil {
 		return nil, xerrors.Errorf("failed to read block at offset %#x: %w", offset, err)
 	}
 	return buf, nil
+}
+
+// logical reads a logical block of the directory.
+func (d *dirReader) logical(n uint32) ([]byte, error) {
+	offset, ok := d.runs.find(int64(n), d.ext4.sb.GetBlockSize())
+	if !ok {
+		return nil, xerrors.Errorf("logical block %d not found in block map", n)
+	}
+	return d.block(offset)
 }
 
 // parseDxBlockNumbers extracts logical block numbers from dx_entry data.
@@ -315,14 +328,14 @@ func parseDxBlockNumbers(data []byte, count uint16) []uint32 {
 
 // collectLeafBlocks recursively traverses HTree internal nodes to collect
 // all leaf block numbers.
-func (ext4 *FileSystem) collectLeafBlocks(blockMap map[uint32]int64, nodeBlocks []uint32, remainingDepth uint8) ([]uint32, error) {
+func (ext4 *FileSystem) collectLeafBlocks(dir *dirReader, nodeBlocks []uint32, remainingDepth uint8) ([]uint32, error) {
 	if remainingDepth == 0 {
 		return nodeBlocks, nil
 	}
 
 	var leafBlocks []uint32
 	for _, nodeBlock := range nodeBlocks {
-		data, err := ext4.readLogicalBlock(blockMap, nodeBlock)
+		data, err := dir.logical(nodeBlock)
 		if err != nil {
 			return nil, xerrors.Errorf("failed to read internal node block %d: %w", nodeBlock, err)
 		}
@@ -345,7 +358,7 @@ func (ext4 *FileSystem) collectLeafBlocks(blockMap map[uint32]int64, nodeBlocks 
 
 		childBlocks := parseDxBlockNumbers(data[0x0C:], cl.Count)
 
-		leaves, err := ext4.collectLeafBlocks(blockMap, childBlocks, remainingDepth-1)
+		leaves, err := ext4.collectLeafBlocks(dir, childBlocks, remainingDepth-1)
 		if err != nil {
 			return nil, err
 		}
@@ -358,13 +371,14 @@ func (ext4 *FileSystem) collectLeafBlocks(blockMap map[uint32]int64, nodeBlocks 
 // listEntriesHTree reads all directory entries from an HTree-indexed directory
 // by traversing the hash tree structure and reading only leaf blocks.
 func (ext4 *FileSystem) listEntriesHTree(inode *Inode) ([]DirectoryEntry2, error) {
-	blockMap, err := ext4.buildDirectoryBlockMap(inode)
+	runs, err := ext4.directoryRuns(inode)
 	if err != nil {
 		return nil, xerrors.Errorf("failed to build block map: %w", err)
 	}
+	dir := &dirReader{ext4: ext4, runs: runs}
 
 	// Read root block (logical block 0)
-	rootData, err := ext4.readLogicalBlock(blockMap, 0)
+	rootData, err := dir.logical(0)
 	if err != nil {
 		return nil, xerrors.Errorf("failed to read htree root block: %w", err)
 	}
@@ -403,7 +417,7 @@ func (ext4 *FileSystem) listEntriesHTree(inode *Inode) ([]DirectoryEntry2, error
 	rootBlocks := parseDxBlockNumbers(rootData[0x24:], cl.Count)
 
 	// Traverse tree to collect all leaf block numbers
-	leafBlocks, err := ext4.collectLeafBlocks(blockMap, rootBlocks, rootInfo.IndirectLevels)
+	leafBlocks, err := ext4.collectLeafBlocks(dir, rootBlocks, rootInfo.IndirectLevels)
 	if err != nil {
 		return nil, xerrors.Errorf("failed to collect htree leaf blocks: %w", err)
 	}
@@ -411,7 +425,7 @@ func (ext4 *FileSystem) listEntriesHTree(inode *Inode) ([]DirectoryEntry2, error
 	// Read directory entries from each leaf block
 	var entries []DirectoryEntry2
 	for _, logBlock := range leafBlocks {
-		data, err := ext4.readLogicalBlock(blockMap, logBlock)
+		data, err := dir.logical(logBlock)
 		if err != nil {
 			return nil, xerrors.Errorf("failed to read leaf block %d: %w", logBlock, err)
 		}
@@ -436,58 +450,25 @@ func (ext4 *FileSystem) listEntries(ino int64) ([]DirectoryEntry2, error) {
 		return ext4.listEntriesHTree(inode)
 	}
 
-	if !inode.UsesExtents() {
-		var dirEntries []DirectoryEntry2
-
-		blockAddresses, err := inode.GetBlockAddresses(ext4)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to get block address: %w", err)
-		}
-
-		blockSize := ext4.sb.GetBlockSize()
-		for _, blockAddress := range blockAddresses {
-			if blockAddress == 0 {
-				continue
-			}
-
-			buf := make([]byte, blockSize)
-			_, err = ext4.r.ReadAt(buf, int64(blockAddress)*blockSize)
+	runs, err := ext4.directoryRuns(inode)
+	if err != nil {
+		return nil, xerrors.Errorf("failed to build block map: %w", err)
+	}
+	dir := &dirReader{ext4: ext4}
+	blockSize := ext4.sb.GetBlockSize()
+	var entries []DirectoryEntry2
+	for _, run := range runs {
+		for i := int64(0); i < run.count; i++ {
+			data, err := dir.block(run.phys + i*blockSize)
 			if err != nil {
-				return nil, xerrors.Errorf("failed to read directory block at %#x: %w", blockAddress, err)
+				return nil, xerrors.Errorf("failed to read directory: %w", err)
 			}
-
-			extracted, err := extractDirectoryEntries(bytes.NewBuffer(buf))
+			dirEntries, err := extractDirectoryEntries(bytes.NewBuffer(data))
 			if err != nil {
 				return nil, xerrors.Errorf("failed to extract directory entries: %w", err)
 			}
-			dirEntries = append(dirEntries, extracted...)
+			entries = append(entries, dirEntries...)
 		}
-		return dirEntries, nil
-	}
-
-	extents, err := ext4.Extents(inode)
-	if err != nil {
-		return nil, xerrors.Errorf("failed to get extents: %w", err)
-	}
-
-	blockSize := ext4.sb.GetBlockSize()
-	var entries []DirectoryEntry2
-	for _, e := range extents {
-		if e.IsUninitialized() {
-			return nil, xerrors.Errorf("failed to list directory entries: uninitialized extent at logical block %d", e.Block)
-		}
-		size := blockSize * int64(e.GetLen())
-		buf := make([]byte, size)
-		_, err := ext4.r.ReadAt(buf, e.offset()*blockSize)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to read directory blocks at offset %#x: %w", e.offset()*blockSize, err)
-		}
-
-		dirEntries, err := extractDirectoryEntries(bytes.NewBuffer(buf))
-		if err != nil {
-			return nil, xerrors.Errorf("failed to extract directory entries: %w", err)
-		}
-		entries = append(entries, dirEntries...)
 	}
 	return entries, nil
 }
@@ -622,13 +603,22 @@ func (ext4 *FileSystem) readLink(fi FileInfo, name string) (string, error) {
 
 	// Depending on the target size, it is stored either in the inode block or the extents
 	targetSize := inode.GetSize()
+	if targetSize < 0 || targetSize > ext4.sb.GetBlockSize() {
+		// A target is at most one block; a crafted size would be read as
+		// zeros without end.
+		return "", xerrors.Errorf("symbolic link target of %d bytes", targetSize)
+	}
 	if !inode.UsesExtents() && targetSize <= int64(len(inode.BlockOrExtents)) {
 		target := string(inode.BlockOrExtents[:targetSize])
 		return path.Clean(target), nil
 	}
 
-	// For symlinks stored in extents, read the target using the File abstraction
-	f, err := ext4.file(fi, name)
+	// For symlinks stored in blocks, read the target using the File abstraction
+	open := ext4.file
+	if !inode.UsesExtents() {
+		open = ext4.fileFromBlock
+	}
+	f, err := open(fi, name)
 	if err != nil {
 		return "", xerrors.Errorf("failed to create file reader: %w", err)
 	}
@@ -653,17 +643,9 @@ func (ext4 *FileSystem) Lstat(name string) (fs.FileInfo, error) {
 }
 
 func (ext4 *FileSystem) fileFromBlock(fi FileInfo, filePath string) (*File, error) {
-	blockAddresses, err := fi.inode.GetBlockAddresses(ext4)
+	dt, err := fi.inode.indirectRuns(ext4)
 	if err != nil {
 		return nil, xerrors.Errorf("failed to get block addresses: %w", err)
-	}
-
-	dt := make(dataTable)
-	for i, blockAddress := range blockAddresses {
-		if blockAddress == 0 {
-			continue
-		}
-		dt[int64(i)] = int64(blockAddress) * ext4.sb.GetBlockSize()
 	}
 
 	return &File{
@@ -684,17 +666,14 @@ func (ext4 *FileSystem) file(fi FileInfo, filePath string) (*File, error) {
 		return nil, err
 	}
 
-	dt := make(dataTable)
+	var dt blockRuns
 	for _, e := range extents {
 		// Uninitialized (unwritten) extents should read as zeros;
 		// omitting them from the table delegates to the sparse path in Read().
 		if e.IsUninitialized() {
 			continue
 		}
-		offset := e.offset() * ext4.sb.GetBlockSize()
-		for i := int64(0); i < int64(e.GetLen()); i++ {
-			dt[int64(e.Block)+i] = offset + i*ext4.sb.GetBlockSize()
-		}
+		dt = append(dt, blockRun{logical: int64(e.Block), count: int64(e.GetLen()), phys: e.offset() * ext4.sb.GetBlockSize()})
 	}
 
 	return &File{

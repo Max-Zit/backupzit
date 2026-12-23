@@ -1,0 +1,15 @@
+This is a copy of github.com/masahiro331/go-xfs-filesystem at
+v0.0.0-20261121071311-4626f2d5e0aa (Apache License 2.0, see LICENSE),
+used by BackupZit through a replace directive in its go.mod.
+
+Changes by BackupZit that upstream does not have (2026-12-23), so that a
+crafted image from inside a VM cannot use up the memory or a CPU core:
+- xfs/xfs.go: NewFS refuses more allocation groups than the volume holds;
+  the block map of a file is a list of runs instead of one map entry per
+  block; an inode with several names in a folder is read once.
+- xfs/inode.go: each block of an extent B+tree and of a directory is read
+  once, a directory has at most 1 Mi blocks, and the target of a symbolic
+  link kept in the inode is not larger than an inode.
+- The upstream tests are left out.
+
+Drop this copy once upstream has these checks.
