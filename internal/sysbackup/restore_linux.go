@@ -717,8 +717,9 @@ func (j *restoreJob) bootloader() error {
 // initramfsScript runs dracut of the restored system. Its programs are those
 // of the backup, and a taken-over machine's dracut must not become root on
 // the Proxmox host or the machine that restores (0.80): it gets namespaces of
-// its own, a /dev with only the harmless devices, a read-only /sys, an empty
-// /run, and few capabilities (no mounts, devices, modules or tracing). The
+// its own, a /dev with only the harmless devices, a read-only /sys, a /proc
+// whose switches for the whole machine are read-only (/proc/sysrq-trigger
+// restarts it, whatever the namespace), an empty /run, and few capabilities (no mounts, devices, modules or tracing). The
 // restored root is moved over / first, so that leaving the chroot leads
 // nowhere else. The mounts end with the command; the host's own, such as
 // /sys/fs/cgroup, are never touched (unmounting them kept every VM of a node
@@ -730,6 +731,13 @@ mount -t tmpfs -o mode=755,nosuid tmpfs dev
 for n in null zero full random urandom tty; do : > "dev/$n"; mount --bind "/dev/$n" "dev/$n"; done
 ln -s /proc/self/fd dev/fd; ln -s fd/0 dev/stdin; ln -s fd/1 dev/stdout; ln -s fd/2 dev/stderr; mkdir dev/shm
 mount -t proc -o nosuid,nodev,noexec proc proc
+for p in sys sysrq-trigger irq bus fs acpi scsi; do
+  [ -e "proc/$p" ] || continue
+  mount --bind "proc/$p" "proc/$p"; mount -o remount,bind,ro,nosuid,nodev,noexec "proc/$p"
+done
+for p in kcore keys key-users timer_list latency_stats sched_debug kmsg kallsyms; do
+  [ ! -f "proc/$p" ] || mount --bind /dev/null "proc/$p"
+done
 mount -t sysfs -o ro,nosuid,nodev,noexec sysfs sys
 mount -t tmpfs -o mode=755,nosuid,nodev tmpfs run
 mount --move . /
