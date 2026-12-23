@@ -197,6 +197,12 @@ func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ 
 // kind (newest first), without the run except. A part of a split VMware
 // backup is compared with the same part only (the proxies back up
 // different VMs).
+//
+// Of the suspicious backups an administrator has reviewed only the newest
+// counts, and only its number of files: the deletion was meant, so the next
+// backup is not compared with the state before it (S4). What it changed or
+// added stays out of the usual values, or a reviewed encryption would make
+// the next one look normal.
 func (s *Store) recentStats(ctx context.Context, jobID, except int64, kind, part string) ([]repo.SnapshotStats, error) {
 	rows, err := s.db.Query(ctx, `SELECT stats FROM runs WHERE job_id=$1 AND id<>$2 AND kind=$3 AND part=$4
 		AND status IN ('success','warning') AND trigger<>'recovered' AND stats IS NOT NULL AND anomaly='' ORDER BY finished_at DESC LIMIT 10`, jobID, except, kind, part)
@@ -214,5 +220,35 @@ func (s *Store) recentStats(ctx context.Context, jobID, except int64, kind, part
 			hist = append(hist, h)
 		}
 	}
+	if len(hist) == 0 {
+		return hist, nil
+	}
+	var raw []byte
+	err = s.db.QueryRow(ctx, `SELECT stats FROM runs r WHERE job_id=$1 AND id<>$2 AND kind=$3 AND part=$4
+		AND status IN ('success','warning') AND trigger<>'recovered' AND stats IS NOT NULL AND anomaly<>'' AND anomaly_ack
+		AND NOT EXISTS (SELECT 1 FROM runs c WHERE c.job_id=$1 AND c.id<>$2 AND c.kind=$3 AND c.part=$4
+			AND c.status IN ('success','warning') AND c.trigger<>'recovered' AND c.stats IS NOT NULL AND c.anomaly='' AND c.finished_at > r.finished_at)
+		ORDER BY finished_at DESC LIMIT 1`, jobID, except, kind, part).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return hist, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var reviewed repo.SnapshotStats
+	if json.Unmarshal(raw, &reviewed) == nil {
+		hist[0] = withFileCount(hist[0], reviewed.Files)
+	}
 	return hist, nil
+}
+
+// withFileCount is st as of a backup of files files, with the same share of
+// new and changed ones. (Agents compare with this list too, so it stays one
+// of plain statistics.)
+func withFileCount(st repo.SnapshotStats, files uint64) repo.SnapshotStats {
+	ratio := float64(files) / float64(max(st.Files, 1))
+	st.FilesNew = uint64(float64(st.FilesNew) * ratio)
+	st.FilesChanged = uint64(float64(st.FilesChanged) * ratio)
+	st.Files = files
+	return st
 }
