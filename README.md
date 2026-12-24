@@ -95,7 +95,7 @@ Single files and folders are restored straight from the disks of VM backups of a
 **Management:**
 - Schedules, job chains (run B after A; a job can also be started alone, without the jobs chained after it), backup windows, RPO and retention per job.
 - Email, Slack, Teams, Discord, ntfy, Gotify, Telegram and webhook notifications.
-- Reports (PDF and CSV, emailed on a schedule) and a calendar of runs; each run shows its compression ratio and how much data was already stored.
+- Reports (PDF and CSV, emailed on a schedule, also per agent tag, for example one site) and a calendar of runs; each run shows its compression ratio and how much data was already stored.
 - The dashboard warns about computers without a backup job, agents whose clock is off, and two machines using one agent (for example a cloned VM).
 - A Windows tray icon (can be hidden per agent, or with `HIDETRAY=1` at installation) and a macOS menu bar app with the backup status and *Back up now*.
 - Removing an agent can also uninstall it from the computer, keeping or deleting its backups.
