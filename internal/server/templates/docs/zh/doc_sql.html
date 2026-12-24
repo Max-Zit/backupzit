@@ -45,9 +45,9 @@ server_id = 1
 log_bin = /var/log/mysql/mysql-bin
 binlog_format = ROW
 expire_logs_days = 7</pre>
-<p>（创建日志文件夹，所有者为 mysql 帐户）。之后日志备份会存储每个已关闭的二进制日志。请让服务器自身的过期时间长于日志备份间隔；出现缺口时会报告，并且还原无法跨越缺口。 使用其他 <code>binlog_format</code>（MIXED 或 STATEMENT）时，完整备份会以警告结束：时间点还原会重放语句，结果可能与原服务器不同。</p>
+<p>（创建日志文件夹，所有者为 mysql 帐户）。之后日志备份会存储每个已关闭的二进制日志。请让服务器自身的过期时间长于日志备份间隔；出现缺口时会报告，并且还原无法跨越缺口。 使用其他 <code>binlog_format</code>（MIXED 或 STATEMENT）时，完整备份会以警告结束：时间点还原会重放语句，结果可能与原服务器不同。此时，默认数据库为其他数据库的会话以 <code>database.table</code> 形式所做的更改也会缺失。当服务器重新开始为二进制日志编号时（<code>RESET MASTER</code>、新服务器），下一次日志备份会说明这一点：请运行完整备份，因为之后的时间点需要它。</p>
 <ul>
-  <li><b>还原数据库</b>：其转储会加载到新数据库中（或替换现有数据库）。选择<b>指定时间点</b>或<b>最新</b>时，转储之后记录在二进制日志中的该数据库更改会重放到该时间点 —— 即使数据库使用了新名称也是如此。重放不会写入服务器的二进制日志。</li>
+  <li><b>还原数据库</b>：其转储会加载到新数据库中（或替换现有数据库）。选择<b>指定时间点</b>或<b>最新</b>时，转储之后记录在二进制日志中的该数据库更改会重放到该时间点 —— 即使数据库使用了新名称也是如此。重放不会写入服务器的二进制日志。重放使用仅对该数据库拥有权限的临时帐户执行（为还原创建，结束后删除），因此任何记录在日志中的语句都无法更改其他数据库：涉及其他数据库、帐户和服务器的语句会被略过，并在运行消息中计数。以新名称还原时，如果某条记录的语句直接指明了原数据库名称（例如 <code>TRUNCATE TABLE shop.sessions</code>），还原会停止：此时请以原名称还原，或还原到另一台服务器。代理需要 0.80.0 或更高版本。</li>
   <li>用户和权限（<code>mysql</code> 系统数据库）不包含在转储中。</li>
   <li><b>启用 GTID 的 MySQL</b>（<code>gtid_mode</code> 不是 OFF）：转储不包含服务器的 GTID 集合（<code>--set-gtid-purged=OFF</code>），按时间点重放时会去掉二进制日志中的 GTID（<code>--skip-gtids</code>），因此还原到原服务器可以正常加载，重放的更改会获得新的 GTID。旧版代理生成的包含 GTID 集合的转储会在去掉该集合后加载。因此转储不能用于搭建新的副本。MariaDB 不受影响。代理需要 0.78.0 或更高版本。</li>
   <li id="mysql-nodata"><b>不含数据的表</b>：行数据无需备份的表（会话、缓存、日志）可以在作业中以 <code>数据库.表</code> 的形式列出，每行一个；<code>*</code> 代表任意字符，<code>?</code> 代表一个字符，例如 <code>shop.sessions</code> 或 <code>*.cache_*</code>（名称精确匹配，区分大小写）。这样每个转储只包含这些表的结构、分区和触发器，不含行数据，恢复时会创建空表；运行页面和恢复表单会列出它们。不匹配任何表的模式会使备份以警告结束。不能与日志备份同时使用（其更改无法重放到空表中）。启用四眼审批时，排除更多表需要等待第二位用户批准。代理需要 0.72.0 或更高版本。</li>
@@ -61,6 +61,7 @@ expire_logs_days = 7</pre>
   <tr><td>还原</td><td colspan="2">目标数据库上的 <code>ALL PRIVILEGES</code>，包括数据库本身的 <code>CREATE</code> 和 <code>DROP</code>（代理会创建它，勾选 <i>替换它</i> 时会删除它）：请在 <code>*.*</code> 或涵盖新名称的名称模式上授予</td></tr>
   <tr><td>还原：例程、触发器、视图和事件原来的 DEFINER</td><td><code>SET_ANY_DEFINER</code>（8.2 及更高版本；8.0.22 至 8.1：<code>SET_USER_ID</code>；更早：<code>SUPER</code>），definer 账户在本服务器上不存在时还需 <code>ALLOW_NONEXISTENT_DEFINER</code>（8.2 及更高版本），definer 账户拥有 <code>SYSTEM_USER</code> 时（例如 <code>root@localhost</code>）还需 <code>SYSTEM_USER</code></td><td><code>SET USER</code>（10.5.2 及更高版本；10.11 及以前也包含在 <code>SUPER</code> 中，从 11.0 起只能单独授予；10.5.2 之前：<code>SUPER</code>）</td></tr>
   <tr><td>还原到某个时间点或最新状态（重放二进制日志）</td><td><code>SESSION_VARIABLES_ADMIN</code>（重放不写入二进制日志）、<code>REPLICATION_APPLIER</code>（行事件的 <code>BINLOG</code> 语句）</td><td><code>BINLOG ADMIN</code>（重放不写入二进制日志）、<code>BINLOG REPLAY</code>（行事件的 <code>BINLOG</code> 语句）</td></tr>
+  <tr><td>用于该重放的临时帐户（代理 0.80.0 或更高版本）</td><td><code>CREATE USER</code>，以及带 <code>GRANT OPTION</code> 的上述权限和对该数据库的权限</td><td><code>CREATE USER</code>，以及带 <code>GRANT OPTION</code> 的上述权限和对该数据库的权限</td></tr>
 </table>
 
 <h2>还原</h2>

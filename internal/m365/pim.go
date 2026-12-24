@@ -63,7 +63,13 @@ type Event struct {
 	} `json:"attendees"`
 	IsReminderOn bool `json:"isReminderOn"`
 	ReminderMins int  `json:"reminderMinutesBeforeStart"`
-	Recurrence   *struct {
+	// OriginalZone is the time zone the event was made in. Start and End
+	// are in UTC, which is not enough to repeat it: a weekly meeting keeps
+	// its local time when daylight saving time starts. LocalStart and
+	// LocalEnd are the times there (a series only, see localTimes).
+	OriginalZone         string `json:"originalStartTimeZone"`
+	LocalStart, LocalEnd string `json:"-"`
+	Recurrence           *struct {
 		Pattern struct {
 			Type           string   `json:"type"`
 			Interval       int      `json:"interval"`
@@ -83,7 +89,7 @@ type Event struct {
 }
 
 const eventFields = "id,iCalUId,subject,body,start,end,isAllDay,showAs,sensitivity,isCancelled,createdDateTime,lastModifiedDateTime," +
-	"categories,location,organizer,attendees,isReminderOn,reminderMinutesBeforeStart,recurrence"
+	"categories,location,organizer,attendees,isReminderOn,reminderMinutesBeforeStart,recurrence,originalStartTimeZone"
 
 func (c *Client) calendars(ctx context.Context, user string) ([]Calendar, error) {
 	return listAll[Calendar](ctx, c, "/users/"+url.PathEscape(user)+"/calendars?$top=100&$select=id,name")
@@ -255,6 +261,9 @@ func (e *Event) ICS() []byte {
 	}
 	if rr := e.rrule(); rr != "" {
 		l = append(l, rr)
+		if e.LocalStart != "" {
+			l = append(l, icsZone+":"+icsText(e.OriginalZone), icsLocalStart+":"+e.LocalStart, icsLocalEnd+":"+e.LocalEnd)
+		}
 	}
 	l = append(l, "SUMMARY:"+icsText(e.Subject))
 	if s := strings.TrimSpace(e.Location.DisplayName); s != "" {
@@ -306,6 +315,47 @@ func (e *Event) ICS() []byte {
 	}
 	l = append(l, "END:VEVENT", "END:VCALENDAR")
 	return foldLines(l)
+}
+
+// Properties of our own: the time zone of a series and its times there.
+// Other programs ignore them.
+const (
+	icsZone       = "X-BACKUPZIT-TIMEZONE"
+	icsLocalStart = "X-BACKUPZIT-LOCAL-START"
+	icsLocalEnd   = "X-BACKUPZIT-LOCAL-END"
+	icsLocal      = "20060102T150405"
+)
+
+// zoned reports a series whose local times are worth storing: with a time
+// zone Microsoft Graph knows by name.
+func (e *Event) zoned() bool {
+	z := e.OriginalZone
+	return e.Recurrence != nil && !e.IsAllDay && z != "" && len(z) < 100 && !strings.Contains(z, "://") &&
+		!strings.EqualFold(z, "Customized Time Zone") && !strings.ContainsAny(z, "\"\\\r\n")
+}
+
+// withLocal is the event with its local times.
+func (e *Event) withLocal(start, end string) *Event {
+	c := *e
+	c.LocalStart, c.LocalEnd = start, end
+	return &c
+}
+
+// localTimes asks Graph for the times of a series in its own time zone.
+func (c *Client) localTimes(ctx context.Context, user string, e *Event) (*Event, error) {
+	if strings.EqualFold(e.OriginalZone, "UTC") {
+		return e.withLocal(graphTime(e.Start).Format(icsLocal), graphTime(e.End).Format(icsLocal)), nil
+	}
+	var a Event
+	ctx = context.WithValue(ctx, preferKey{}, `outlook.timezone="`+e.OriginalZone+`"`)
+	if err := c.getJSON(ctx, "/users/"+url.PathEscape(user)+"/events/"+url.PathEscape(e.ID)+"?$select=id,start,end", &a); err != nil {
+		return nil, err
+	}
+	start, end := graphTime(a.Start), graphTime(a.End)
+	if start.IsZero() || end.IsZero() || strings.EqualFold(a.Start.TimeZone, "UTC") {
+		return nil, fmt.Errorf("no times in the time zone %s", e.OriginalZone)
+	}
+	return e.withLocal(start.Format(icsLocal), end.Format(icsLocal)), nil
 }
 
 // icsParam quotes a parameter value.
@@ -417,6 +467,22 @@ func (b *backup) calendars(ctx context.Context, u User, ptree *repo.Tree) (repo.
 			e := &evs[i]
 			items[i] = item{name: uniqueName(fused, eventName(e)), mtime: e.LastModified,
 				open: func(context.Context) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(e.ICS())), nil }}
+			if e.zoned() {
+				// The size tells a file stored without the local times
+				// (before 0.80): it is made again once, though the event
+				// did not change.
+				items[i].sized, items[i].size = true, int64(len(e.withLocal(icsLocal, icsLocal).ICS()))
+				items[i].open = func(ctx context.Context) (io.ReadCloser, error) {
+					z, err := b.c.localTimes(ctx, u.ID, e)
+					if err != nil {
+						if ctx.Err() != nil {
+							return nil, ctx.Err()
+						}
+						z = e // the event itself is complete without them
+					}
+					return io.NopCloser(bytes.NewReader(z.ICS())), nil
+				}
+			}
 		}
 		nodes, err := b.files(ctx, at+"/"+name, items, b.subtree(ctx, ptree, name))
 		if err != nil {

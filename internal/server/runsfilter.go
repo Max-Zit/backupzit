@@ -29,7 +29,7 @@ type runType struct {
 var runTypes = []runType{
 	{"backup", "Backups", []string{api.KindBackup, api.KindImageBackup, api.KindVMBackup, api.KindSystemBackup, api.KindSQLBackup, api.KindSQLLog, api.KindRecover}},
 	{"restore", "Restores", []string{api.KindRestore, api.KindImageRestore, api.KindImageFileRestore, api.KindVMRestore, api.KindSystemRestore, api.KindVMFileRestore,
-		api.KindSQLRestore, api.KindVMInstant, api.KindVMInstantFinish, api.KindVMInstantDiscard}},
+		api.KindSQLRestore, api.KindM365Restore, api.KindVMInstant, api.KindVMInstantFinish, api.KindVMInstantDiscard}},
 	{"copy", "Backup copies and replication", []string{api.KindCopy, api.KindVMReplica, api.KindVMReplicaStart}},
 	{"test", "Restore tests", []string{api.KindVerify}},
 	{"storage", "Storage checks and maintenance", []string{api.KindRepoCheck, api.KindRepoRepair, api.KindRepoScan, api.KindLeftoverCleanup, api.KindTargetTest}},

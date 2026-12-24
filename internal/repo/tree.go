@@ -92,6 +92,10 @@ type Snapshot struct {
 	// RecoveredTrees are the folders of interrupted backups a recovered
 	// snapshot holds (SaveRecovered, 0.73): not offered again.
 	RecoveredTrees []ID `json:"recovered_trees,omitempty"`
+	// M365Sites are the addresses of the SharePoint sites of a Microsoft 365
+	// backup by their folder name below SharePoint (0.80): a restore into
+	// the tenant needs them.
+	M365Sites map[string]string `json:"m365_sites,omitempty"`
 }
 
 // SnapshotStats summarises a backup run.

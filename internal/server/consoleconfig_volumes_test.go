@@ -62,7 +62,7 @@ func TestConsoleSecretsInDockerVolumes(t *testing.T) {
 		"/var/lib/docker/volumes/pg/_data/pgdata/PG_VERSION":                                    false,
 		"/var/lib/docker/volumes/backupzit_db/_data/PG_VERSION":                                 false, // console host only
 		"/home/ana/.local/share/containers/storage/volumes/bz_data/_data/web/acme-account.json": false,
-		"/srv/var/lib/docker/volumes/backupzit_data/_data/secrets.key":                          false,
+		"/srv/var/lib/docker/volumes/backupzit_data/_data/secrets.key":                          true, // any depth (0.80 S7)
 	} {
 		if got := isConsoleConfigPath(split(p)); got != want {
 			t.Errorf("isConsoleConfigPath(%s) = %v", p, got)

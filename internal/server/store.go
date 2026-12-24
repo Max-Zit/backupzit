@@ -466,6 +466,9 @@ type Agent struct {
 	Hypervisor json.RawMessage
 	// HypervisorAt is when the agent last reported it.
 	HypervisorAt *time.Time
+	// HypervisorError is why the agent could not read that inventory last
+	// time ("" if it could, and for agents before 0.80).
+	HypervisorError string
 	// RemovedAt is set for removed agents kept for their backups.
 	RemovedAt *time.Time
 	// DisplayName is the name shown in the console, set by its users (empty:
@@ -528,12 +531,12 @@ func (a Agent) Online() bool {
 	return a.LastSeen != nil && time.Since(*a.LastSeen) < 3*time.Minute
 }
 
-const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after, os_family, hv_cluster_ok, enroll_hostname, hide_tray, tray_hidden, resources, resources_at, user_mode`
+const agentCols = `id, uuid, hostname, repo_dir, os, arch, version, enrolled_at, last_seen_at, inventory, inventory_at, recovery, local_ips, remote_addr, hypervisor, hypervisor_at, max_runs, removed_at, display_name, tags, full_disk_access, missing_after, os_family, hv_cluster_ok, enroll_hostname, hide_tray, tray_hidden, resources, resources_at, user_mode, hypervisor_error`
 
 func scanAgent(r pgx.Row, extra ...any) (Agent, error) {
 	var a Agent
 	var res []byte
-	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter, &a.OSFamily, &a.HVClusterOK, &a.EnrollHostname, &a.HideTray, &a.TrayHidden, &res, &a.ResourcesAt, &a.UserMode}, extra...)
+	dest := append([]any{&a.ID, &a.UUID, &a.Hostname, &a.RepoDir, &a.OS, &a.Arch, &a.Version, &a.EnrolledAt, &a.LastSeen, &a.Inventory, &a.InventoryAt, &a.Recovery, &a.LocalIPs, &a.RemoteAddr, &a.Hypervisor, &a.HypervisorAt, &a.MaxRuns, &a.RemovedAt, &a.DisplayName, &a.Tags, &a.FullDiskAccess, &a.MissingAfter, &a.OSFamily, &a.HVClusterOK, &a.EnrollHostname, &a.HideTray, &a.TrayHidden, &res, &a.ResourcesAt, &a.UserMode, &a.HypervisorError}, extra...)
 	err := r.Scan(dest...)
 	a.Resources = decodeResources(res)
 	return a, err
@@ -579,11 +582,16 @@ func (s *Store) touchAgent(ctx context.Context, id int64, req api.PollRequest, r
 	// hypervisor inventory (also one stored while it had root) is dropped,
 	// so that no VM job, restore or restore test is offered on it (0.76 L4).
 	if req.UserMode {
-		if _, err := s.db.Exec(ctx, `UPDATE agents SET hypervisor=NULL, hypervisor_at=NULL WHERE id=$1 AND (hypervisor IS NOT NULL OR hypervisor_at IS NOT NULL)`, id); err != nil {
+		if _, err := s.db.Exec(ctx, `UPDATE agents SET hypervisor=NULL, hypervisor_at=NULL, hypervisor_error='' WHERE id=$1 AND (hypervisor IS NOT NULL OR hypervisor_at IS NOT NULL OR hypervisor_error<>'')`, id); err != nil {
 			return ch, err
 		}
 	} else if len(req.Hypervisor) > 0 && len(req.Hypervisor) < 4<<20 {
 		if _, err := s.db.Exec(ctx, `UPDATE agents SET hypervisor=$2, hypervisor_at=now() WHERE id=$1`, id, req.Hypervisor); err != nil {
+			return ch, err
+		}
+	}
+	if req.HypervisorError != nil && !req.UserMode { // agents 0.80 and newer (#197)
+		if _, err := s.db.Exec(ctx, `UPDATE agents SET hypervisor_error=$2 WHERE id=$1 AND hypervisor_error<>$2`, id, clipName(*req.HypervisorError, api.MaxHypervisorError)); err != nil {
 			return ch, err
 		}
 	}
@@ -1060,10 +1068,13 @@ func (s *Store) QueueBackup(ctx context.Context, jobID int64, trigger string) (i
 	if err := lockJobRow(ctx, tx, j.ID); err != nil {
 		return 0, err
 	}
+	// A log backup of the job in the queue or at work does not count: a full
+	// SQL backup due in that minute waits behind it (claimRunIdle) instead
+	// of being skipped until its next date (S2).
 	var id int64
 	err = tx.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, paths, excludes, image_disk, image_partitions, vmware_host_id)
 		SELECT $1,$2,$8,$3,$4,$5,$6,$7,$9,$10,$11
-		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE job_id=$2 AND kind IN ('backup','image-backup','vm-backup','system-backup','sql-backup','sql-log') AND status IN ('queued','running'))
+		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE job_id=$2 AND kind IN ('backup','image-backup','vm-backup','system-backup','sql-backup') AND status IN ('queued','running'))
 		RETURNING id`,
 		j.AgentID, j.ID, trigger, repo, t.ID, j.Paths, j.Excludes, kind, j.ImageDisk, j.ImagePartitions, j.VMwareHostID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1125,7 +1136,7 @@ func (s *Store) QueueRestore(ctx context.Context, backupRunID, agentID int64, ta
 		return 0, errors.New("files of a container are restored into a folder, not to the original location; to put the whole container back, restore the guest")
 	}
 	if target == "" && s.isM365Run(ctx, b) {
-		return 0, errors.New("Microsoft 365 backups are restored into a folder (as .eml messages and files) or downloaded; enter a folder")
+		return 0, errors.New("Microsoft 365 backups are restored into a folder (as .eml messages and files) or downloaded; enter a folder. Putting them back into Microsoft 365 is started from the backup's files")
 	}
 	for _, p := range includes {
 		if comps, err := fsutil.ParseSnapshotPath(p); err == nil && fsutil.IsAgentConfigPath(comps) {
@@ -1306,7 +1317,8 @@ const jobBackupKinds = `('backup','image-backup','vm-backup','system-backup','sq
 // run several jobs at once). active are the runs the agent reports it is
 // working on: a backup of a job whose run the console failed as stale but
 // the agent still works on waits until that one ends, or the job had two
-// backups at once (0.71 S30).
+// backups at once (0.71 S30). A full and a log backup of one job never run
+// together, although both can be queued (S2).
 func (s *Store) claimRunIdle(ctx context.Context, agentID int64, onlyUpdate, idle bool, active []int64) (*Run, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -1332,6 +1344,8 @@ func (s *Store) claimRunIdle(ctx context.Context, agentID int64, onlyUpdate, idl
 			AND ($3 OR r.kind NOT IN ('agent-update','agent-uninstall')) AND NOT `+windowClosed(4)+` AND NOT `+vmwareBusySQL+` AND NOT `+tapeBusySQL+`
 			AND NOT (r.kind IN `+jobBackupKinds+` AND EXISTS (SELECT 1 FROM runs o WHERE o.id = ANY($5) AND o.agent_id=$1
 				AND o.job_id=r.job_id AND o.kind IN `+jobBackupKinds+` AND o.status='failed' AND o.stale_failed))
+			AND NOT (r.kind IN ('sql-backup','sql-log') AND EXISTS (SELECT 1 FROM runs o WHERE o.job_id=r.job_id
+				AND o.kind IN ('sql-backup','sql-log') AND o.status='running'))
 			ORDER BY r.kind IN ('verify','repo-check'), r.queued_at LIMIT 1 FOR UPDATE OF r SKIP LOCKED)
 		RETURNING id`, agentID, onlyUpdate, idle, time.Now().Hour(), active).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1476,9 +1490,7 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 	if err := s.noteMissingGuests(ctx, runID); err != nil {
 		slog.Warn("check for missing VMs", "run", runID, "err", err)
 	}
-	if a, err := s.checkAnomaly(ctx, runID); err == nil && a != "" {
-		slog.Warn("suspicious backup: possible ransomware or mass deletion", "run", runID, "why", a)
-	}
+	s.checkFinished(ctx, runID)
 	return failChained, nil
 }
 

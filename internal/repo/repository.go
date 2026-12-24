@@ -831,10 +831,16 @@ func (r *Repository) readBlobAt(ctx context.Context, h BlobHandle, loc Location)
 	}
 	stored, err := r.be.LoadRange(ctx, packName(loc.Pack), int64(loc.Offset), int(loc.Length))
 	if err != nil {
-		return nil, err
+		return nil, blobStorageError{err}
 	}
 	return r.decodeBlob(h.ID, h.Type, stored, loc.Raw)
 }
+
+// blobStorageError is an error of the storage while reading a blob, as
+// opposed to one of what was read (its text stays that of the storage).
+type blobStorageError struct{ error }
+
+func (e blobStorageError) Unwrap() error { return e.error }
 
 func (r *Repository) decodeBlob(id ID, t BlobType, stored []byte, raw uint32) ([]byte, error) {
 	data, err := r.open(stored)

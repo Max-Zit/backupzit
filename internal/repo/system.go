@@ -18,6 +18,9 @@ type SystemLayout struct {
 	// Swap lists swap partitions and volumes to recreate.
 	Swap  []SystemFS `json:"swap,omitempty"`
 	Fstab string     `json:"fstab,omitempty"`
+	// Problems are why the machine cannot be recreated completely from this
+	// backup (0.80); the run reports them as warnings.
+	Problems []string `json:"problems,omitempty"`
 }
 
 // SystemDisk is a disk with its partition table.

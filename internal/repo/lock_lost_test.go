@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -104,7 +105,8 @@ func TestLockLost(t *testing.T) {
 // block the repository.
 func TestPlantedLocks(t *testing.T) {
 	ctx := context.Background()
-	be, err := backend.OpenLocal(filepath.Join(t.TempDir(), "repo"))
+	dir := filepath.Join(t.TempDir(), "repo")
+	be, err := backend.OpenLocal(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,6 +117,12 @@ func TestPlantedLocks(t *testing.T) {
 	defer r.Close()
 	future := []byte(`{"time":"2999-01-01T00:00:00Z","exclusive":true,"hostname":"x","pid":1}`)
 	if err := be.Save(ctx, "locks/future", future); err != nil {
+		t.Fatal(err)
+	}
+	// Written lately, by the storage's clock, it could be a live one (S6);
+	// nobody refreshes a planted one.
+	old := time.Now().Add(-staleLockAge - time.Minute)
+	if err := os.Chtimes(filepath.Join(dir, "locks", "future"), old, old); err != nil {
 		t.Fatal(err)
 	}
 	l, err := r.Lock(ctx, true, 0)

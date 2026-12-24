@@ -15,6 +15,10 @@ page data; .Data holds the keys built by restoreFormData. */}}
   <label class="check"><input type="checkbox" name="verify" checked> {{T "Verify restored files"}}</label>
   <div><button>{{T "Start restore"}}</button></div>
 </form>
+{{if and .Data.M365 .Data.Browsable}}
+<h3 class="mt">{{T "Back into Microsoft 365"}}</h3>
+<p>{{T "Mail, files, events and contacts can also go back into the tenant, into new folders and calendars."}} <a href="/runs/{{.Data.Run.ID}}/files">{{T "Browse the backup and tick what to put back"}}</a></p>
+{{end}}
 {{end}}
 
 {{define "restore_system"}}
@@ -146,7 +150,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
   </div>
   <p class="muted small" data-lxc-files-hint hidden>{{T "This container was backed up file by file from ZFS subvolumes: it is restored onto a ZFS storage, as new subvolumes with the files, owners, permissions and extended attributes of the backup."}}</p>
   <label class="check"><input type="checkbox" name="start"> {{T "Start the guest after the restore"}}</label>
-  <label class="check"><input type="checkbox" name="keep_host_keys"> {{T "Keep settings that act on the host also on another node"}} <small>{{T "hook script, raw QEMU arguments, passed-through PCI and USB devices, raw LXC keys; on another node than the backup's they are left out unless this is ticked (agents 0.62 and newer)"}}</small></label>
+  <label class="check"><input type="checkbox" name="keep_host_keys"> {{T "Keep settings that act on the host also on another node"}} <small>{{T "hook script, raw QEMU arguments, passed-through PCI and USB devices, shared folders and ports of the host, raw LXC keys; on another node than the backup's they are left out unless this is ticked (agents 0.62 and newer)"}}</small></label>
   <div><button>{{T "Restore guest"}}</button></div>
 </form>
 {{else}}<p class="muted">{{T "No agent on a Proxmox VE host is enrolled. Install the BackupZit agent on the Proxmox node to restore."}}</p>{{end}}

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 )
 
 // The rules a job's retention follows, shared by the agent (retention
@@ -23,6 +24,13 @@ func partTag(sn *Snapshot) string {
 	return ""
 }
 
+// Recovered tells whether sn was recovered from an interrupted backup and so
+// holds only the folders that run finished. Copies made before 0.80 lost the
+// tag; the folders it was made of (0.73 and newer) still tell.
+func (sn *Snapshot) Recovered() bool {
+	return slices.Contains(sn.Tags, RecoveredTags[0]) || len(sn.RecoveredTrees) > 0
+}
+
 // JobRetentionRemove selects the snapshots a policy removes (see
 // RetentionRemove), for each part of a split VMware backup on its own:
 // the parts back up different VMs, so one part's backups must never take
@@ -37,15 +45,17 @@ func partTag(sn *Snapshot) string {
 func JobRetentionRemove(sns []*Snapshot, p RetentionPolicy) []*Snapshot {
 	var complete, recovered []*Snapshot
 	for _, sn := range sns {
-		if slices.Contains(sn.Tags, RecoveredTags[0]) {
+		if sn.Recovered() {
 			recovered = append(recovered, sn)
 		} else {
 			complete = append(complete, sn)
 		}
 	}
 	out := retentionRemoveComplete(complete, p)
+	now := time.Now()
 	for _, rec := range recovered {
-		if slices.ContainsFunc(complete, func(sn *Snapshot) bool { return sn.Time.After(rec.Time) }) {
+		// One dated in the future is not known to be newer (L7).
+		if slices.ContainsFunc(complete, func(sn *Snapshot) bool { return sn.Time.After(rec.Time) && !sn.inFuture(now) }) {
 			out = append(out, rec)
 		}
 	}

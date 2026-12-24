@@ -5,7 +5,7 @@
 <h2>Configurazione</h2>
 <ol>
   <li>Installa l'MSI dell'<b>Agente Windows</b> da <a href="/agents">Agenti</a> sull'host Hyper-V e registralo. Host supportati: Windows Server 2016 o successivo con il ruolo Hyper-V, oppure Windows 10/11 con Hyper-V. In un cluster installa l'agente su ogni host.</li>
-  <li>Entro un minuto l'host compare nella pagina Agenti con il badge <b>Hyper-V · N VMs</b>.</li>
+  <li>Entro un minuto l'host compare nella pagina Agenti con il badge <b>Hyper-V · N VMs</b>. Su un host con molte VM possono volerci alcuni minuti. Se l’agente non riesce a leggere l’elenco, la pagina mostra <b>Elenco VM non riuscito</b> con il motivo (agente 0.80.0 o successivo).</li>
   <li>In <a href="/jobs">Job di backup</a> seleziona quell'agente e scegli <b>Macchine virtuali (Proxmox VE, Hyper-V, VMware)</b>. Poi scegli:
     <ul>
       <li><b>Tutte le VM (e i container) dell’host</b>, che include anche le VM create in seguito;</li>

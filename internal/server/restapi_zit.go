@@ -102,10 +102,14 @@ func (s *Server) handleZitInfo(w http.ResponseWriter, r *http.Request) {
 			t.Role = me.Role // never more than the owner has now
 		}
 		t.Scopes = tokenScopes(t.Role)
+		c, _ := r.Context().Value(apiCallerKey).(apiCaller)
+		if c.Actions {
+			t.Scopes = append(t.Scopes, scopeActions)
+		}
 		// jobs.create only for a token that may create jobs from templates
 		// and whose role may manage jobs: never in the answer without a
 		// token.
-		if c, ok := r.Context().Value(apiCallerKey).(apiCaller); ok && c.CreateJobs && currentUser(r).Can(string(PermJobs)) {
+		if c.CreateJobs && (c.Actions || currentUser(r).Can(string(PermJobs))) {
 			base["features"] = append(slices.Clone(zitFeatures), "jobs.create")
 		}
 		base["instance_id"] = id
@@ -162,7 +166,7 @@ func runCategory(kind string) string {
 		return "restore_test"
 	case api.KindRepoCheck:
 		return "check"
-	case api.KindRestore, api.KindImageRestore, api.KindImageFileRestore, api.KindVMRestore, api.KindVMFileRestore, api.KindSystemRestore, api.KindSQLRestore:
+	case api.KindRestore, api.KindImageRestore, api.KindImageFileRestore, api.KindVMRestore, api.KindVMFileRestore, api.KindSystemRestore, api.KindSQLRestore, api.KindM365Restore:
 		return "restore"
 	}
 	return "other"

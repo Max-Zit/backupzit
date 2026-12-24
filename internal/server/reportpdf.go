@@ -53,6 +53,11 @@ type pdfRun struct {
 func pdfRuns(s string) []pdfRun {
 	var out []pdfRun
 	for _, r := range s {
+		if r > 0xFFFF {
+			// An emoji in a name or message: the library has room for the
+			// characters up to here only, and panics beyond.
+			r = '?'
+		}
 		c := isCJK(r)
 		if n := len(out); n > 0 && out[n-1].cjk == c {
 			out[n-1].text += string(r)
@@ -159,7 +164,18 @@ func (rep *Report) titleIn(l *language) string {
 
 // PDF renders the report in a console language; consoleURL goes into the
 // footer.
-func (rep *Report) PDF(l *language, consoleURL string) ([]byte, error) {
+func (rep *Report) PDF(l *language, consoleURL string) (b []byte, err error) {
+	// A panic of the PDF library must not end the console: scheduled reports
+	// are made in the background, again and again until one is sent.
+	defer func() {
+		if x := recover(); x != nil {
+			b, err = nil, fmt.Errorf("make the PDF: %v", x)
+		}
+	}()
+	return rep.makePDF(l, consoleURL)
+}
+
+func (rep *Report) makePDF(l *language, consoleURL string) ([]byte, error) {
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetMargins(15, 15, 15)
 	pdf.SetAutoPageBreak(true, 18)

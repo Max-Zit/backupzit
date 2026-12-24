@@ -99,7 +99,11 @@ func (a *Agent) copySnapshots(ctx context.Context, run api.Run, src, dst *repo.R
 	}
 	sort.Slice(sns, func(i, j int) bool { return sns[i].Time.Before(sns[j].Time) })
 	source := len(sns)
-	sns, older := copySelection(sns, run.Retention)
+	policy := run.Retention
+	if policy == nil {
+		policy = run.CopyRetention
+	}
+	sns, older := copySelection(sns, policy)
 	// Each copy keeps the part tag of its source (split VMware backups), so
 	// the copy job's retention also keeps every part on its own.
 	base := []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)}

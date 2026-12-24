@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -33,6 +34,9 @@ func detectAnomaly(kind string, cur repo.SnapshotStats, hist []repo.SnapshotStat
 // checkAnomaly analyses a finished backup run and flags it.
 func (s *Store) checkAnomaly(ctx context.Context, runID int64) (string, error) {
 	r, err := s.GetRun(ctx, runID)
+	if errors.Is(err, ErrNotFound) {
+		return "", nil // deleted meanwhile: nothing to flag
+	}
 	if err != nil || r.JobID == nil || len(r.Stats) == 0 || r.Status == api.StatusFailed ||
 		(r.Kind != api.KindBackup && r.Kind != api.KindImageBackup && r.Kind != api.KindSystemBackup && r.Kind != api.KindVMBackup) {
 		return "", err
@@ -58,13 +62,41 @@ func (s *Store) checkAnomaly(ctx context.Context, runID int64) (string, error) {
 		return "", err
 	}
 	text := strings.Join(reasons, "; ")
-	if _, err := s.db.Exec(ctx, `UPDATE runs SET anomaly=$2 WHERE id=$1`, r.ID, text); err != nil {
-		return "", err
+	return text, s.flagAnomaly(ctx, r.ID, text)
+}
+
+// flagAnomaly marks a backup as suspicious and pauses its job's retention,
+// both or neither. Other runs are left alone.
+func (s *Store) flagAnomaly(ctx context.Context, runID int64, text string) error {
+	_, err := s.db.Exec(ctx, `WITH r AS (UPDATE runs SET anomaly=$2 WHERE id=$1 AND status IN ('success','warning')
+			AND kind IN ('backup','image-backup','system-backup','vm-backup') AND stats IS NOT NULL RETURNING job_id)
+		UPDATE jobs SET retention_hold=true WHERE id IN (SELECT job_id FROM r)`, runID, text)
+	return err
+}
+
+// anomalyUnknown is why a backup is flagged that could not be compared with
+// the earlier ones.
+const anomalyUnknown = "it could not be compared with the earlier backups because of a database error"
+
+// checkFinished runs checkAnomaly for a finished run, with a few tries.
+// When it still fails the backup counts as suspicious (L4): retention must
+// not go on after a backup nobody checked.
+func (s *Store) checkFinished(ctx context.Context, runID int64) {
+	var why string
+	err := s.afterFinish(ctx, "ransomware check", func(ctx context.Context) (err error) {
+		why, err = s.checkAnomaly(ctx, runID)
+		return err
+	})
+	if err != nil {
+		slog.Error("compare a finished backup with the earlier ones", "run", runID, "err", err)
+		if err := s.flagAnomaly(ctx, runID, anomalyUnknown); err != nil {
+			slog.Error("pause retention after a backup that could not be checked", "run", runID, "err", err)
+		}
+		return
 	}
-	if _, err := s.db.Exec(ctx, `UPDATE jobs SET retention_hold=true WHERE id=$1`, *r.JobID); err != nil {
-		return "", err
+	if why != "" {
+		slog.Warn("suspicious backup: possible ransomware or mass deletion", "run", runID, "why", why)
 	}
-	return text, nil
 }
 
 // scopeGrewNote ends the message of the first backup after the job grew
@@ -153,6 +185,12 @@ func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ 
 	if s.needsApproval(w, r, fmt.Sprintf("/jobs/%d", id), "job.release_hold", id, j.Name, nil) {
 		return
 	}
+	// The next run may then delete backups, as after shortening the
+	// retention: the same confirmation (L2).
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, fmt.Sprintf("/jobs/%d", id), err)
+		return
+	}
 	if err := s.store.releaseRetentionHold(r.Context(), id); err != nil {
 		s.serverError(w, err)
 		return
@@ -165,6 +203,12 @@ func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ 
 // kind (newest first), without the run except. A part of a split VMware
 // backup is compared with the same part only (the proxies back up
 // different VMs).
+//
+// Of the suspicious backups an administrator has reviewed only the newest
+// counts, and only its number of files: the deletion was meant, so the next
+// backup is not compared with the state before it (S4). What it changed or
+// added stays out of the usual values, or a reviewed encryption would make
+// the next one look normal.
 func (s *Store) recentStats(ctx context.Context, jobID, except int64, kind, part string) ([]repo.SnapshotStats, error) {
 	rows, err := s.db.Query(ctx, `SELECT stats FROM runs WHERE job_id=$1 AND id<>$2 AND kind=$3 AND part=$4
 		AND status IN ('success','warning') AND trigger<>'recovered' AND stats IS NOT NULL AND anomaly='' ORDER BY finished_at DESC LIMIT 10`, jobID, except, kind, part)
@@ -182,5 +226,35 @@ func (s *Store) recentStats(ctx context.Context, jobID, except int64, kind, part
 			hist = append(hist, h)
 		}
 	}
+	if len(hist) == 0 {
+		return hist, nil
+	}
+	var raw []byte
+	err = s.db.QueryRow(ctx, `SELECT stats FROM runs r WHERE job_id=$1 AND id<>$2 AND kind=$3 AND part=$4
+		AND status IN ('success','warning') AND trigger<>'recovered' AND stats IS NOT NULL AND anomaly<>'' AND anomaly_ack
+		AND NOT EXISTS (SELECT 1 FROM runs c WHERE c.job_id=$1 AND c.id<>$2 AND c.kind=$3 AND c.part=$4
+			AND c.status IN ('success','warning') AND c.trigger<>'recovered' AND c.stats IS NOT NULL AND c.anomaly='' AND c.finished_at > r.finished_at)
+		ORDER BY finished_at DESC LIMIT 1`, jobID, except, kind, part).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return hist, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var reviewed repo.SnapshotStats
+	if json.Unmarshal(raw, &reviewed) == nil {
+		hist[0] = withFileCount(hist[0], reviewed.Files)
+	}
 	return hist, nil
+}
+
+// withFileCount is st as of a backup of files files, with the same share of
+// new and changed ones. (Agents compare with this list too, so it stays one
+// of plain statistics.)
+func withFileCount(st repo.SnapshotStats, files uint64) repo.SnapshotStats {
+	ratio := float64(files) / float64(max(st.Files, 1))
+	st.FilesNew = uint64(float64(st.FilesNew) * ratio)
+	st.FilesChanged = uint64(float64(st.FilesChanged) * ratio)
+	st.Files = files
+	return st
 }

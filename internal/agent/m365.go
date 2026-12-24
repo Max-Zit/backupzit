@@ -42,6 +42,7 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 		Sites:        src.Sites,
 		ExcludeUsers: src.ExcludeUsers,
 		ExcludeSites: src.ExcludeSites,
+		NoOneDrive:   src.ExcludeOneDrive,
 		Ignore:       src.Ignore,
 		Parent:       parent,
 		Hostname:     "m365-" + src.Tenant,
@@ -65,6 +66,16 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 	out.Message = strings.Join(parts, ". ")
 	if len(res.Skipped) > 0 {
 		out.Message += fmt.Sprintf(". %s without mailbox or OneDrive skipped", count(len(res.Skipped), "account", "accounts"))
+	}
+	if len(res.Locked) > 0 {
+		// Never silently: nobody should believe there is a new backup (#195).
+		list := res.Locked
+		more := ""
+		if len(list) > 20 {
+			more = fmt.Sprintf(" and %d more", len(list)-20)
+			list = list[:20]
+		}
+		out.Message += fmt.Sprintf(". Locked in Microsoft 365, not backed up (the state of the last backup is kept): %s%s", strings.Join(list, ", "), more)
 	}
 	if n, wait := c.Throttled(); n > 0 {
 		out.Message += fmt.Sprintf(". Microsoft 365 asked %d times to slow down (waited %s)", n, wait.Round(time.Second))

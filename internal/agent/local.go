@@ -26,7 +26,10 @@ type localState struct {
 	// stages are steps after the data of running runs (for the console).
 	stages map[int64]api.RunProgress
 	// vms: the VM a VM backup works on and the VMs it finished (0.57).
-	vms     map[int64]*api.RunProgress
+	vms map[int64]*api.RunProgress
+	// signIns are the sign-ins of restores into Microsoft 365, for the
+	// console only (the tray does not show them).
+	signIns map[int64]*api.M365SignIn
 	askedAt time.Time // last status request from the tray
 	pollNow chan struct{}
 }
@@ -100,6 +103,7 @@ func (a *Agent) runFinished(id int64, res api.RunResult) {
 	delete(ls.running, id)
 	delete(ls.stages, id)
 	delete(ls.vms, id)
+	delete(ls.signIns, id)
 	r := *cur
 	now := time.Now()
 	r.Finished, r.Status, r.Message = &now, res.Status, res.Message
@@ -143,9 +147,9 @@ func (a *Agent) runProgress() []api.RunProgress {
 	for id, r := range ls.running {
 		st := ls.stages[id]
 		vm := ls.vms[id]
-		if r.Done > 0 || r.Total > 0 || r.Files > 0 || st.Stage != "" || vm != nil {
+		if r.Done > 0 || r.Total > 0 || r.Files > 0 || st.Stage != "" || vm != nil || ls.signIns[id] != nil {
 			p := api.RunProgress{RunID: id, Done: r.Done, Total: r.Total, Files: r.Files, Scanned: r.Scanned,
-				Stage: st.Stage, StageDone: st.StageDone, StageTotal: st.StageTotal, Backup: st.Backup, First: st.First}
+				Stage: st.Stage, StageDone: st.StageDone, StageTotal: st.StageTotal, Backup: st.Backup, First: st.First, M365SignIn: ls.signIns[id]}
 			if vm != nil {
 				p.VM, p.VMsDone, p.VMsTotal = vm.VM, vm.VMsDone, vm.VMsTotal
 				p.VMsFinished = append([]api.VMFinished(nil), vm.VMsFinished...)
@@ -171,6 +175,19 @@ func (a *Agent) progressStage(ctx context.Context, stage string, done, total uin
 		ls.stages = map[int64]api.RunProgress{}
 	}
 	ls.stages[id] = api.RunProgress{Stage: stage, StageDone: done, StageTotal: total}
+}
+
+// progressSignIn reports the sign-in a restore into Microsoft 365 waits for,
+// or who signed in; the console is told at once.
+func (a *Agent) progressSignIn(ctx context.Context, s api.M365SignIn) {
+	ls := a.local()
+	ls.mu.Lock()
+	if ls.signIns == nil {
+		ls.signIns = map[int64]*api.M365SignIn{}
+	}
+	ls.signIns[runIDOf(ctx)] = &s
+	ls.mu.Unlock()
+	a.pollSoon()
 }
 
 // progressCopy reports the step of a copy run: the backup it works on

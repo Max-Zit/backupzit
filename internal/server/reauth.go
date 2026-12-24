@@ -165,8 +165,7 @@ var (
 // revokeTokens deletes the API tokens of a user (after a password reset by
 // someone else: whoever knew the old password may have created them).
 func (s *Store) revokeTokens(ctx context.Context, userID int64) (int64, error) {
-	tag, err := s.db.Exec(ctx, `DELETE FROM api_tokens WHERE user_id=$1`, userID)
-	return tag.RowsAffected(), err
+	return s.deleteTokens(ctx, `user_id=$1`, userID)
 }
 
 // endOtherSessions signs a user out everywhere except the session with

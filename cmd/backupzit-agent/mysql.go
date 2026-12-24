@@ -130,7 +130,8 @@ func cmdMySQL(ctx context.Context, args []string) error {
 			}
 		}
 		n, err := mysqldb.RestoreFromRepo(ctx, r, full, logs, mysqldb.RestoreOptions{Database: *db, Target: *target, Replace: *replace,
-			PointInTime: *latest || !stop.IsZero(), StopAt: stop, Log: func(msg string, kv ...any) { fmt.Println(append([]any{" ", msg}, kv...)...) }})
+			PointInTime: *latest || !stop.IsZero(), StopAt: stop, Log: func(msg string, kv ...any) { fmt.Println(append([]any{" ", msg}, kv...)...) },
+			Note: func(s string) { fmt.Println(s) }})
 		if err != nil {
 			return err
 		}

@@ -106,11 +106,28 @@ func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, [
 	}
 	t := &repo.Tree{}
 	used := map[string]bool{}
+	b.siteURLs = map[string]string{}
 	var done []string
 	for _, s := range sites {
 		name := uniqueName(used, siteName(s))
 		at := SharePointDir + "/" + name
+		explicit := len(b.opts.Sites) > 0
+		keep := func() error {
+			n, ok, err := b.lockedDrive(ctx, s.WebURL, at, name, b.subtree(ctx, ptree, name), explicit)
+			if ok {
+				t.Nodes = append(t.Nodes, n)
+				done = append(done, s.WebURL)
+				b.siteURLs[name] = s.WebURL
+			}
+			return err
+		}
 		drives, err := b.c.siteDrives(ctx, s.ID)
+		if IsLocked(err) {
+			if err := keep(); err != nil {
+				return repo.Node{}, nil, err
+			}
+			continue
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return repo.Node{}, nil, ctx.Err()
@@ -125,9 +142,14 @@ func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, [
 		pt := b.subtree(ctx, ptree, name)
 		st := &repo.Tree{}
 		dused := map[string]bool{}
+		locked := false
 		for _, d := range drives {
 			dn := uniqueName(dused, cleanName(d.Name, 120))
 			sub, err := b.driveFolder(ctx, d.ID, "root", at+"/"+dn, b.subtree(ctx, pt, dn))
+			if errors.Is(err, errDriveLocked) { // locks are per site
+				locked = true
+				break
+			}
 			if err != nil {
 				return repo.Node{}, nil, err
 			}
@@ -137,12 +159,19 @@ func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, [
 			}
 			st.Nodes = append(st.Nodes, n)
 		}
+		if locked {
+			if err := keep(); err != nil {
+				return repo.Node{}, nil, err
+			}
+			continue
+		}
 		n, err := b.dirNode(ctx, name, st)
 		if err != nil {
 			return repo.Node{}, nil, err
 		}
 		t.Nodes = append(t.Nodes, n)
 		done = append(done, s.WebURL)
+		b.siteURLs[name] = s.WebURL
 	}
 	n, err := b.dirNode(ctx, SharePointDir, t)
 	return n, done, err

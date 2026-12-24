@@ -410,8 +410,13 @@ func RestoreConsole(ctx context.Context, dbURL, dataDir string, r *repo.Reposito
 		return nil, err
 	}
 	defer os.RemoveAll(tmp)
-	if _, err := restorer.Run(ctx, r, sn, restorer.Options{Target: tmp, Verify: true}); err != nil {
+	st, err := restorer.Run(ctx, r, sn, restorer.Options{Target: tmp, Verify: true})
+	if err != nil {
 		return nil, fmt.Errorf("read the backup: %w", err)
+	}
+	if len(st.Errors) > 0 {
+		// Before the database is emptied for it.
+		return nil, fmt.Errorf("the console backup cannot be read completely, nothing was changed; try an older one: %s", strings.Join(st.Errors[:min(len(st.Errors), 5)], "; "))
 	}
 	// The files lie below the original staging path; find meta.json.
 	var root string
@@ -526,6 +531,14 @@ func importConsoleDB(ctx context.Context, dbURL, root string, meta consoleMeta, 
 			return fmt.Errorf("the backup was made by a newer BackupZit (%s, database step %s); install that version or newer first", meta.Version, m)
 		}
 	}
+	for _, t := range meta.Tables { // before anything is dropped
+		if !tableName.MatchString(t) {
+			return fmt.Errorf("the console backup is damaged (table %q)", t)
+		}
+		if _, err := os.Stat(filepath.Join(root, "db", t+".csv")); err != nil {
+			return fmt.Errorf("the console backup is damaged, nothing was changed (table %s: %w)", t, err)
+		}
+	}
 	pool, err := pgxpool.New(ctx, dbURL)
 	if err != nil {
 		return err
@@ -604,7 +617,48 @@ func importConsoleDB(ctx context.Context, dbURL, root string, meta consoleMeta, 
 		}
 	}
 	logf("database restored (%d tables); applying the database steps of this version", len(meta.Tables))
-	return migrate(ctx, pool)
+	if err := migrate(ctx, pool); err != nil {
+		return err
+	}
+	n, err := dropPendingWork(ctx, pool)
+	if err != nil {
+		return fmt.Errorf("cancel the work that was pending when the backup was made: %w", err)
+	}
+	if n > 0 {
+		logf("%d runs and requests that were pending when the backup was made were cancelled", n)
+	}
+	return nil
+}
+
+// The texts of what dropPendingWork ended.
+const (
+	noteRestoredQueued  = "The console was restored from a backup in which this run was still waiting; it was not started. Start it again if it is still needed."
+	noteRestoredRunning = "The console was restored from a backup in which this run was still in progress; how it ended is not known."
+	noteRestoredRequest = "The console was restored from a backup; request the change again if it is still needed."
+)
+
+// dropPendingWork ends what was pending in a restored database (L5): it is
+// as old as the backup, and a restore over a machine or an uninstall from
+// then must not be handed to an agent again, nor an old request be
+// approved. Runs that were in progress count as given up: an agent that
+// really still works on one can report its result (stale_failed). Nothing
+// is mailed about them.
+func dropPendingWork(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
+	var n int64
+	for _, q := range []struct{ sql, note string }{
+		{`UPDATE runs SET status='cancelled', finished_at=now(), message=$1, notified=true, chat_notified=true WHERE status='queued'`, noteRestoredQueued},
+		{`UPDATE runs SET status='failed', stale_failed=true, finished_at=now(), message=$1, notified=true, chat_notified=true WHERE status='running'`, noteRestoredRunning},
+		{`UPDATE approvals SET status='cancelled', decided_at=now(), note=$1 WHERE status='pending'`, noteRestoredRequest},
+	} {
+		ct, err := pool.Exec(ctx, q.sql, q.note)
+		if err != nil {
+			return n, err
+		}
+		n += ct.RowsAffected()
+	}
+	// The uninstalls these removals waited for will not run.
+	_, err := pool.Exec(ctx, `DELETE FROM agent_removals`)
+	return n, err
 }
 
 func quoteLiteral(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
@@ -706,7 +760,14 @@ func (s *Server) consoleBackupPage(ctx context.Context) consoleBackupPage {
 
 func (s *Server) handleConsoleBackupSettings(w http.ResponseWriter, r *http.Request, _ string) {
 	const back = "/settings/console"
+	// A failed read would look like "never set up" and pass as harmless.
+	var stored ConsoleBackupSettings
+	if err := s.store.GetSetting(r.Context(), settingConsoleBackup, &stored); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	cfg := s.consoleBackupSettings(r.Context())
+	before := cfg
 	cfg.Enabled = r.FormValue("enabled") == "on"
 	cfg.TargetID = formID(r, "target_id")
 	hour, err1 := strconv.Atoi(r.FormValue("hour"))
@@ -716,14 +777,18 @@ func (s *Server) handleConsoleBackupSettings(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	cfg.Hour, cfg.Keep = hour, keep
-	if cfg.Enabled {
-		t, err := s.store.GetTarget(r.Context(), cfg.TargetID)
-		if err != nil || t.Kind == "local" || t.Kind == "usb" {
-			redirectErr(w, r, back, errors.New("choose a network storage target for the console backup"))
+	if err := s.checkConsoleBackupTarget(r.Context(), cfg); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
+	if what := consoleBackupWeaker(before, cfg); what != "" {
+		// Like turning a job off or shortening its retention: a second user
+		// with four-eyes approval, else the password (L1).
+		if s.needsApproval(w, r, back, "settings.console", 0, what, consoleBackupChange{Before: before.choice(), After: cfg.choice()}) {
 			return
 		}
-		if t.AgentsOnly {
-			redirectErr(w, r, back, errConsoleBackupAgentsOnly)
+		if err := s.confirmAdmin(r); err != nil {
+			redirectErr(w, r, back, err)
 			return
 		}
 	}
@@ -733,6 +798,87 @@ func (s *Server) handleConsoleBackupSettings(w http.ResponseWriter, r *http.Requ
 	}
 	s.audit(r, "settings.console_backup", "enabled %v, target %d, %02d:00, keep %d", cfg.Enabled, cfg.TargetID, cfg.Hour, cfg.Keep)
 	redirectMsg(w, r, back, "Console backup settings saved.")
+}
+
+// checkConsoleBackupTarget refuses to turn the console backup on without
+// network storage the console reaches.
+func (s *Server) checkConsoleBackupTarget(ctx context.Context, cfg ConsoleBackupSettings) error {
+	if !cfg.Enabled {
+		return nil
+	}
+	t, err := s.store.GetTarget(ctx, cfg.TargetID)
+	if err != nil || t.Kind == "local" || t.Kind == "usb" {
+		return errors.New("choose a network storage target for the console backup")
+	}
+	if t.AgentsOnly {
+		return errConsoleBackupAgentsOnly
+	}
+	return nil
+}
+
+// consoleBackupChoice are the console backup settings an administrator
+// chooses; consoleBackupChange is a change of them that waits for approval.
+type consoleBackupChoice struct {
+	Enabled  bool  `json:"enabled"`
+	TargetID int64 `json:"target_id"`
+	Hour     int   `json:"hour"`
+	Keep     int   `json:"keep"`
+}
+
+type consoleBackupChange struct {
+	Before consoleBackupChoice `json:"before"`
+	After  consoleBackupChoice `json:"after"`
+}
+
+func (c ConsoleBackupSettings) choice() consoleBackupChoice {
+	return consoleBackupChoice{Enabled: c.Enabled, TargetID: c.TargetID, Hour: c.Hour, Keep: c.Keep}
+}
+
+// consoleBackupWeaker names what a change takes from the console backup: it
+// is turned off, or fewer backups are kept (the next one deletes the
+// others). Empty for everything else, also for the first set-up.
+func consoleBackupWeaker(old, cur ConsoleBackupSettings) string {
+	off := old.Enabled && !cur.Enabled
+	if !off && !(cur.Keep < old.Keep && (old.Enabled || old.LastSnapshot != "")) {
+		return ""
+	}
+	// Everything that is saved with the approval is named, not only the part
+	// that needs it.
+	var what []string
+	if off {
+		what = append(what, "off")
+	} else if cur.Enabled && !old.Enabled {
+		what = append(what, "on")
+	}
+	if cur.Keep != old.Keep {
+		what = append(what, fmt.Sprintf("keep %d → %d", old.Keep, cur.Keep))
+	}
+	if cur.TargetID != old.TargetID {
+		what = append(what, fmt.Sprintf("storage target #%d → #%d", old.TargetID, cur.TargetID))
+	}
+	if cur.Hour != old.Hour {
+		what = append(what, fmt.Sprintf("at %02d:00", cur.Hour))
+	}
+	return "console backup: " + strings.Join(what, ", ")
+}
+
+var errConsoleBackupChanged = errors.New("the console backup settings were changed after this request; request the change again")
+
+// executeConsoleBackupChange carries out an approved change.
+func (s *Server) executeConsoleBackupChange(ctx context.Context, a Approval) error {
+	var c consoleBackupChange
+	if err := json.Unmarshal(a.Payload, &c); err != nil {
+		return err
+	}
+	cfg := s.consoleBackupSettings(ctx)
+	if cfg.choice() != c.Before {
+		return errConsoleBackupChanged
+	}
+	cfg.Enabled, cfg.TargetID, cfg.Hour, cfg.Keep = c.After.Enabled, c.After.TargetID, c.After.Hour, c.After.Keep
+	if err := s.checkConsoleBackupTarget(ctx, cfg); err != nil {
+		return err
+	}
+	return s.store.SetSetting(ctx, settingConsoleBackup, cfg)
 }
 
 func (s *Server) handleConsoleBackupRun(w http.ResponseWriter, r *http.Request, _ string) {
@@ -779,19 +925,23 @@ func (s *Server) consoleBackupKey(ctx context.Context) (string, error) {
 }
 
 // settingConsoleRepo holds the ID of the console backup repository this
-// console made itself with the console backup key (0.70 and newer).
+// console used last, made with the console backup key (0.70 and newer).
 const settingConsoleRepo = "console_backup_repo"
 
 // prepareConsoleRepo makes sure the console backup goes into a repository
 // that only the console backup key ever opened. Any other one is deleted
 // and the backup starts a new one, with a new master key (0.70 review R3):
 //   - one that opens with the storage's recovery key (before 0.69);
-//   - one that opens with the console backup key but was not made by this
-//     console as a new repository: 0.69 only gave the old repository a new
-//     key file, and the master key below it, which every agent holding the
-//     recovery key could read, stayed the same;
+//   - one that opens with the console backup key only because 0.69 gave the
+//     old repository a new key file: the master key below it, which every
+//     agent holding the recovery key could read, stayed the same;
 //   - one without encryption (an unencrypted storage before 0.69, with the
 //     console's secrets in plain form).
+//
+// One made with the console backup key is this console's own and stays, also
+// when the console backup went to other storage meanwhile and comes back
+// (S3: only the last repository is remembered, and coming back deleted
+// every console backup there).
 //
 // On immutable storage (hardened repository, S3 Object Lock) the deleted
 // files stay readable through the storage's history until their retention
@@ -813,8 +963,8 @@ func (s *Server) prepareConsoleRepo(ctx context.Context, ar api.Repository, key 
 }
 
 // prepareConsoleRepoOn is prepareConsoleRepo on the open storage be;
-// isOwn tells whether a repository ID is the console's own. When isOwn
-// cannot tell (a database error), the console backup stops: deleting the
+// isOwn tells whether a repository ID is the one the console used last.
+// When isOwn cannot tell (a database error), the console backup stops: deleting the
 // existing console backups on a passing error would be wrong (0.75
 // review S5).
 func prepareConsoleRepoOn(ctx context.Context, be backend.Backend, recoveryKey, key string, isOwn func(id string) (bool, error)) error {
@@ -831,13 +981,20 @@ func prepareConsoleRepoOn(ctx context.Context, be backend.Backend, recoveryKey, 
 	r, err := repo.Open(ctx, keepOpen{be}, repo.Password(key))
 	switch {
 	case err == nil:
-		id := r.Config().ID
+		cfg := r.Config()
 		_ = r.Close()
-		own, err := isOwn(id)
+		own, err := isOwn(cfg.ID)
 		if err != nil {
 			return fmt.Errorf("read which console backup repository is the console's own: %w", err)
 		}
 		if own {
+			return nil
+		}
+		replaced, err := repo.KeyReplaced(ctx, be, key, cfg.Created)
+		if err != nil {
+			return fmt.Errorf("read when the key of the console backup repository was made: %w", err)
+		}
+		if !replaced {
 			return nil
 		}
 		return startOver("made before 0.70 with a master key the recovery key could open")

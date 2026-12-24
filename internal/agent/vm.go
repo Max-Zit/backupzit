@@ -17,29 +17,6 @@ import (
 	"github.com/max-zit/backupzit/internal/vmware"
 )
 
-// hypervisorInventory returns the guest list when the agent runs on a
-// Proxmox VE node or a Hyper-V host, nil otherwise.
-func (a *Agent) hypervisorInventory(ctx context.Context) json.RawMessage {
-	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
-	var inv *pve.Inventory
-	var err error
-	switch {
-	case pve.Available():
-		inv, err = pve.GetInventory(cctx)
-	case hyperv.Available():
-		inv, err = hyperv.GetInventory(cctx)
-	default:
-		return nil
-	}
-	if err != nil {
-		a.log.Warn("hypervisor inventory", "err", err)
-		return nil
-	}
-	b, _ := json.Marshal(inv)
-	return b
-}
-
 func parseVMIDs(ss []string) ([]int, error) {
 	var ids []int
 	for _, s := range ss {

@@ -4,8 +4,12 @@ name: macOS package
 # release tag, from the tagged source. The release build downloads it with
 # packaging/macos/fetch-pkg.sh (which checks its SHA-256) before
 # packaging/linux/build-packages.sh puts it into the console package and the
-# signed list of installers. The package is not signed with an Apple
-# Developer ID (none yet): the programs are ad-hoc signed by build-pkg.sh.
+# signed list of installers.
+#
+# The programs and the package are signed with MaxZit's Apple Developer ID and
+# notarized by Apple. The certificates and the notarization key are secrets of
+# the environment macos-signing, which only runs for release tags (v*) may
+# use; they go into a keychain of their own that is deleted at the end.
 
 on:
   push:
@@ -22,11 +26,12 @@ permissions:
 jobs:
   pkg:
     name: Build the macOS package
+    environment: macos-signing
     # Intel runner: macos-latest (Apple silicon) jobs were often cancelled
     # after 15 minutes without a runner (2026-12-15). build-pkg.sh builds
     # both architectures with clang -arch and checks the universal result.
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,16 +40,61 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - name: Signing keychain
+        env:
+          APP_P12: ${{ secrets.APPLE_DEVID_APP_P12 }}
+          INSTALLER_P12: ${{ secrets.APPLE_DEVID_INSTALLER_P12 }}
+          P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
+          ASC_KEY: ${{ secrets.APPLE_ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APPLE_ASC_ISSUER_ID }}
+        run: |
+          set -eu
+          umask 077
+          d="$RUNNER_TEMP/signing"
+          kc="$d/signing.keychain-db"
+          mkdir -p "$d"
+          pw=$(openssl rand -hex 24)
+          security create-keychain -p "$pw" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$pw" "$kc"
+          printf %s "$APP_P12" | base64 -D > "$d/app.p12"
+          printf %s "$INSTALLER_P12" | base64 -D > "$d/installer.p12"
+          printf %s "$ASC_KEY" | base64 -D > "$d/asc.p8"
+          for f in app installer; do
+            security import "$d/$f.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/pkgbuild
+          done
+          # The intermediate certificate (Developer ID G2) the signatures chain to.
+          curl -fsSL --retry 3 -o "$d/g2.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security import "$d/g2.cer" -k "$kc"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          xcrun notarytool store-credentials backupzit --key "$d/asc.p8" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --keychain "$kc"
+          rm -f "$d"/*.p12 "$d/asc.p8"
+          security find-identity -v "$kc"
       - name: Build and check the package
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           v="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
           case "$v" in *[!0-9A-Za-z.-]* | '') echo "bad version: $v" >&2; exit 1 ;; esac
+          export BACKUPZIT_MAC_APP_IDENTITY="Developer ID Application: Stefan Zeljkic ($TEAM_ID)"
+          export BACKUPZIT_MAC_INSTALLER_IDENTITY="Developer ID Installer: Stefan Zeljkic ($TEAM_ID)"
+          export BACKUPZIT_MAC_NOTARY_PROFILE=backupzit
+          export BACKUPZIT_MAC_NOTARY_KEYCHAIN="$RUNNER_TEMP/signing/signing.keychain-db"
           OUT_DIR="$RUNNER_TEMP/pkg" WORK_DIR="$RUNNER_TEMP/pkgwork" ./packaging/macos/build-pkg.sh "$v"
           pkg="$RUNNER_TEMP/pkg/backupzit-agent_${v}_darwin_universal.pkg"
           pkgutil --payload-files "$pkg" | grep -qx './Library/BackupZit/bin/backupzit-agent'
+          # What Gatekeeper will say on a user's Mac.
+          pkgutil --check-signature "$pkg"
+          spctl --assess --type install --verbose=2 "$pkg"
           cd "$RUNNER_TEMP/pkg" && shasum -a 256 "backupzit-agent_${v}_darwin_universal.pkg" > SHA256SUMS && cat SHA256SUMS
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing/signing.keychain-db" || true
+          rm -rf "$RUNNER_TEMP/signing"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-pkg

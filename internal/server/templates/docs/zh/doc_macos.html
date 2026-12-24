@@ -67,7 +67,7 @@
 <pre>/Library/BackupZit/bin/backupzit-agent status</pre>
 <p>普通用户也可以运行，它会显示控制台、作业以及 <code>full disk access: granted</code> 或 <code>denied</code>（并指出需要打开的程序）。</p>
 <h3 id="unsigned">更新后的完全磁盘访问权限</h3>
-<p>macOS 将完全磁盘访问权限与程序的签名绑定。使用 Apple Developer ID 签名的安装包在更新后会保留该权限。没有 Developer ID 构建（<i>ad hoc</i> 签名）的安装包每次自更新都会失去该权限：备份会再次发出警告，菜单栏 App 会提示自更新以来完全磁盘访问权限已丢失。请重新授予：在完全磁盘访问权限列表中选择 <b>backupzit-agent</b>，点按 <b>−</b> 将其移除（关闭再打开开关是不够的），然后按上述方法用 <b>+</b> 重新添加。</p>
+<p>macOS 将完全磁盘访问权限与程序的签名绑定。使用 Apple Developer ID 签名的安装包在更新后会保留该权限。没有 Developer ID 构建（<i>ad hoc</i> 签名）的安装包每次自更新都会失去该权限：备份会再次发出警告，菜单栏 App 会提示自更新以来完全磁盘访问权限已丢失。请重新授予：在完全磁盘访问权限列表中选择 <b>backupzit-agent</b>，点按 <b>−</b> 将其移除（关闭再打开开关是不够的），然后按上述方法用 <b>+</b> 重新添加。从 0.79.1 版本起，BackupZit 的安装包使用 Apple Developer ID 签名并经过 Apple 公证。从旧版本更新会改变签名，因此更新后请再授予一次完全磁盘访问权限。</p>
 
 <h2 id="backup">备份的内容</h2>
 <p>Mac 代理与任何代理一样运行<b>文件和文件夹</b>作业：如 <code>/Users</code>、<code>/Applications</code> 或 <code>/</code> 等路径、<a href="/docs/jobs#users"><code>{users}</code> 路径</a>（<code>/Users/&lt;name&gt;/Documents</code>）和通配符，也可以在使用 <i>所有 macOS 代理</i> 的<a href="/docs/jobs#groups">多代理作业</a>中使用。</p>
@@ -114,7 +114,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><th>情况</th><th>处理方法</th></tr>
   <tr><td>Mac 未出现或显示为离线</td><td>检查它是否已注册（<code>backupzit-agent status</code>，<a href="#enroll">注册</a>），以及 <b>backupzit-agent</b> 在<i>登录项与扩展 → 允许在后台</i>下是否已打开。<code>sudo launchctl print system/com.backupzit.agent</code> 显示服务；<code>sudo /Library/BackupZit/bin/backupzit-agent service start</code> 启动服务。然后像对任何代理一样检查到控制台的网络路径（<a href="/docs/troubleshooting">故障排除</a>）。</td></tr>
   <tr><td>“Full Disk Access is not granted to the BackupZit agent”，<code>full disk access: denied</code></td><td>按照<a href="#full-disk-access">完全磁盘访问权限</a>中的步骤授予。</td></tr>
-  <tr><td>更新后完全磁盘访问权限丢失</td><td>安装包未使用 Apple Developer ID 签名：用 <b>−</b> 从列表中移除 backupzit-agent，然后重新添加（<a href="#unsigned">更新后的完全磁盘访问权限</a>）。</td></tr>
+  <tr><td>更新后完全磁盘访问权限丢失</td><td>更新改变了程序的签名（更新到 0.79.1 或更高版本时发生一次，或安装包未使用 Apple Developer ID 签名）：用 <b>−</b> 从列表中移除 backupzit-agent，然后重新添加（<a href="#unsigned">更新后的完全磁盘访问权限</a>）。</td></tr>
   <tr><td>运行显示文件是“without a snapshot”读取的</td><td>“No APFS local snapshot … was taken”：授予完全磁盘访问权限。“Not on the startup disk's data volume”：该路径位于外置磁盘或共享上，APFS 本地快照不覆盖它；它仍会被备份。其他原因见消息。</td></tr>
   <tr><td>更新运行失败</td><td>运行会显示原因，例如 launchd 拒绝了安装程序作业。安装程序的输出位于 <code>/Library/Application Support/BackupZit/updates</code>（Agent 页面上的<b>获取日志</b>也包含它）。手动安装较新的 <code>.pkg</code> 也可以；注册会保留。</td></tr>
   <tr><td>Mac 的系统作业被拒绝</td><td>这是预期行为：参见 <a href="#limits">Mac 代理不能做什么</a>。</td></tr>

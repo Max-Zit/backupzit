@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/robfig/cron/v3"
@@ -52,6 +54,9 @@ type Scheduler struct {
 	StaleAfter time.Duration
 	// Notifier, if set, sends alerts and daily reports on every tick.
 	Notifier *Notifier
+	// notifying is set while a pass of Notifier runs, notices waits for it.
+	notifying atomic.Bool
+	notices   sync.WaitGroup
 	// started is when the console started: no agent could poll before
 	// (FailStaleRuns).
 	started time.Time
@@ -65,6 +70,7 @@ func NewScheduler(store *Store, log *slog.Logger) *Scheduler {
 func (s *Scheduler) Run(ctx context.Context) {
 	t := time.NewTicker(s.interval)
 	defer t.Stop()
+	defer s.notices.Wait()
 	for {
 		s.Tick(ctx, time.Now())
 		select {
@@ -75,11 +81,31 @@ func (s *Scheduler) Run(ctx context.Context) {
 	}
 }
 
+// notify starts a pass of the notifier next to the scheduler: a mail
+// server or webhook that does not answer takes up to 20 seconds per notice,
+// and new backups must not wait for a backlog of them (0.80 L3). While a
+// pass runs no second one starts; what it does not send stays marked as due
+// in the database and goes out with a later tick.
+func (s *Scheduler) notify(ctx context.Context, now time.Time) {
+	if s.Notifier == nil || !s.notifying.CompareAndSwap(false, true) {
+		return
+	}
+	s.notices.Add(1)
+	go func() {
+		defer s.notices.Done()
+		defer s.notifying.Store(false)
+		defer func() {
+			if x := recover(); x != nil {
+				s.log.Error("send notices", "panic", x)
+			}
+		}()
+		s.Notifier.Pass(ctx, now)
+	}()
+}
+
 // Tick performs one scheduling pass.
 func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
-	if s.Notifier != nil {
-		defer s.Notifier.Pass(ctx, now)
-	}
+	defer s.notify(ctx, now)
 	s.store.refreshVMware(ctx, now)
 	s.store.autoLeftoverCleanup(ctx, now)
 	if ids, err := s.store.FailStaleRuns(ctx, s.StaleAfter, s.started); err != nil {

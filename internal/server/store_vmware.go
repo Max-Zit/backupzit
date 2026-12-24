@@ -244,6 +244,12 @@ func (s *Store) UpdateVMwareProxy(ctx context.Context, id, agentID int64) error 
 	if err == nil { // the connection's own proxy is not a further one
 		_, err = s.db.Exec(ctx, `DELETE FROM vmware_proxies WHERE host_id=$1 AND agent_id=$2`, id, agentID)
 	}
+	if err == nil {
+		// A check still queued for the proxy before would be refused there
+		// (addVMware) and show as an error of the connection.
+		_, err = s.db.Exec(ctx, `UPDATE runs SET status='cancelled', finished_at=now(), message='The proxy agent of the connection was changed'
+			WHERE vmware_host_id=$1 AND kind='vmware-probe' AND status='queued' AND agent_id<>$2`, id, agentID)
+	}
 	return err
 }
 
@@ -385,15 +391,28 @@ func checkVMwareSelection(h VMwareHost, vms, exclude []string) error {
 }
 
 // addVMware gives the proxy agent the connection of the run's ESXi host.
+// Checked when the credentials go out, like for clean-up runs (U3): a run
+// may have been queued for an agent that is no longer a proxy of the
+// connection (0.80 L10). Finishing or discarding an instant VM stays with
+// the agent that serves it, whatever proxy the connection has now.
 func (s *Server) addVMware(ctx context.Context, run *Run, ar *api.Run) error {
 	h, err := s.store.vmwareHostOfRun(ctx, run.ID)
 	if err != nil {
 		return err
 	}
 	if h != nil {
+		if !h.mayRun(*run) {
+			return fmt.Errorf("this agent is no longer a proxy of %s: it gets no credentials of the connection; start the run again, it then goes to the current proxy", h.Name)
+		}
 		ar.VMware = h.apiHost()
 	}
 	return nil
+}
+
+// mayRun tells whether the agent of run gets the connection's credentials
+// for it.
+func (h VMwareHost) mayRun(run Run) bool {
+	return h.hasProxy(run.AgentID) || run.Kind == api.KindVMInstantFinish || run.Kind == api.KindVMInstantDiscard
 }
 
 var badVMName = regexp.MustCompile(`[/\:*?"<>|%\x00-\x1f]`)

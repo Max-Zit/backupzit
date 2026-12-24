@@ -241,6 +241,51 @@ func (r *Repository) fileComplete(n *Node) bool {
 	return true
 }
 
+// maxUnreadTrees: with more folder listings than this not readable the
+// storage is gone, and trying each of the others would take hours.
+const maxUnreadTrees = 20
+
+// readTreeSure is LoadTree for a recovery that saves. A listing the
+// storage does not hand over now is tried again; notNow then tells that
+// it is not known to be damaged or gone (L6).
+func (r *Repository) readTreeSure(ctx context.Context, id ID) (t *Tree, notNow bool, err error) {
+	verdict := func() error { // nil: read, or known to be of no use
+		t, err = r.LoadTree(ctx, id)
+		if err == nil || !r.treeNotNow(ctx, id, err) {
+			return nil
+		}
+		return err
+	}
+	if terr := Tries(ctx, 0, verdict); terr != nil {
+		return nil, true, terr
+	}
+	if err != nil { // a corrupt download can be a one-off
+		if t2, err2 := r.LoadTree(ctx, id); err2 == nil {
+			return t2, false, nil
+		}
+	}
+	return t, false, err
+}
+
+// treeNotNow tells whether err, from reading the listing id, only says that
+// the storage did not hand it over: its pack is there and long enough, or
+// the storage cannot even tell that.
+func (r *Repository) treeNotNow(ctx context.Context, id ID, err error) bool {
+	var se blobStorageError
+	if !errors.As(err, &se) || errors.Is(err, backend.ErrNotFound) {
+		return false
+	}
+	loc, ok := r.idx.Lookup(BlobHandle{Type: TreeBlob, ID: id})
+	if !ok {
+		return false
+	}
+	size, serr := r.be.Size(ctx, packName(loc.Pack))
+	if errors.Is(serr, backend.ErrNotFound) {
+		return false
+	}
+	return serr != nil || size >= int64(loc.Offset)+int64(loc.Length)
+}
+
 // RecoverPartial finds the finished folders of interrupted file backups
 // (see the comment at the top of this file). It writes nothing: packs no
 // index names are added to the index in memory only (they are not reused
@@ -272,15 +317,34 @@ func (r *Repository) RecoverPartial(ctx context.Context, o RecoverOptions) (*Rec
 	if r.Concurrency() > 1 {
 		workers = blobReaders
 	}
+	// Listings the storage did not hand over now, only told apart for a
+	// save: it removes the notes, so nothing could be recovered later (L6).
+	notNow := map[ID]error{}
+	errNotNow := func(err error) error {
+		return fmt.Errorf("the storage did not hand over every folder listing; nothing was saved, try again later: %w", err)
+	}
 	err = forEach(ctx, workers, len(ids), func(ctx context.Context, i int) error {
-		t, err := r.LoadTree(ctx, ids[i])
+		var t *Tree
+		var later bool
+		var err error
+		if o.Verify {
+			t, later, err = r.readTreeSure(ctx, ids[i])
+		} else {
+			t, err = r.LoadTree(ctx, ids[i])
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
 			mu.Lock()
+			defer mu.Unlock()
 			res.unreadable[ids[i]] = true
-			mu.Unlock()
+			if later {
+				notNow[ids[i]] = err
+				if len(notNow) > maxUnreadTrees {
+					return errNotNow(err)
+				}
+			}
 			return nil
 		}
 		ti := &treeInfo{}
@@ -358,6 +422,13 @@ func (r *Repository) RecoverPartial(ctx context.Context, o RecoverOptions) (*Rec
 				reached[s] = true
 				queue = append(queue, s)
 			}
+		}
+	}
+
+	// A listing a finished backup holds is not part of the interrupted one.
+	for id, err := range notNow {
+		if !reached[id] {
+			return nil, errNotNow(err)
 		}
 	}
 
@@ -469,7 +540,9 @@ func (r *Repository) RecoverPartial(ctx context.Context, o RecoverOptions) (*Rec
 		res.NoteProblem = err.Error()
 	} else {
 		res.notes = notes
-		r.attributeRoots(ctx, res, infos, reached)
+		if err := r.attributeRoots(ctx, res, infos, reached); err != nil && o.Verify {
+			return nil, errNotNow(err)
+		}
 	}
 	// A run's recovery takes only the folders its notes name: the
 	// repository is shared by the agent's jobs, and a folder no note names
@@ -504,9 +577,11 @@ const maxNoteParents = 64
 // recover notes. A noted folder is a root itself, or lies below one: the
 // parent folders of a noted folder finished after the last note was
 // written. Walking up from it, the names on the way are cut off its path.
-func (r *Repository) attributeRoots(ctx context.Context, res *RecoverResult, infos map[ID]*treeInfo, reached map[ID]bool) {
+// The error is that of a listing that could be read before and now not: a
+// root may then lack its path and run.
+func (r *Repository) attributeRoots(ctx context.Context, res *RecoverResult, infos map[ID]*treeInfo, reached map[ID]bool) (failed error) {
 	if len(res.notes) == 0 || len(res.Roots) == 0 {
-		return
+		return nil
 	}
 	rootIdx := make(map[ID]int, len(res.Roots))
 	for i := range res.Roots {
@@ -531,7 +606,10 @@ func (r *Repository) attributeRoots(ctx context.Context, res *RecoverResult, inf
 	hasChild := func(p, child ID, name string) bool {
 		t, ok := trees[p]
 		if !ok {
-			t, _ = r.LoadTree(ctx, p)
+			var err error
+			if err = Tries(ctx, 0, func() (err error) { t, err = r.LoadTree(ctx, p); return err }); err != nil {
+				t, failed = nil, err
+			}
 			trees[p] = t
 		}
 		if t == nil {
@@ -617,6 +695,7 @@ func (r *Repository) attributeRoots(ctx context.Context, res *RecoverResult, inf
 			}
 		}
 	}
+	return failed
 }
 
 // DisplayPath writes snapshot path components as the path they came from:

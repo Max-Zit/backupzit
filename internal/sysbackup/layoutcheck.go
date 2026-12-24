@@ -1,6 +1,7 @@
 package sysbackup
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"regexp"
@@ -81,4 +82,30 @@ func checkMkfsArgs(typ string, args []string) error {
 		}
 	}
 	return nil
+}
+
+// checkSectors refuses partitions that cannot be created on a disk with
+// logical sectors of sector bytes (4096 on some disks).
+func checkSectors(table string, parts map[int]repo.SystemPartition, sizes map[int]uint64, sector uint64) error {
+	for n, p := range parts {
+		if table != "gpt" && n > 4 {
+			return errors.New("MBR disks with logical partitions are not supported yet")
+		}
+		if p.Start%sector != 0 || sizes[n]%sector != 0 {
+			return fmt.Errorf("partition %d does not fit the sectors of the target (%d bytes): the system was on a disk with smaller sectors; choose such a disk", n, sector)
+		}
+	}
+	return nil
+}
+
+// hasESP tells whether the layout holds a mounted EFI system partition.
+func hasESP(lay *repo.SystemLayout) bool {
+	return slices.ContainsFunc(lay.FileSystems, func(f repo.SystemFS) bool {
+		return f.Type == "vfat" && (f.MountPoint == "/boot/efi" || f.MountPoint == "/efi" || f.MountPoint == "/boot")
+	})
+}
+
+// hasRoot tells whether the layout can recreate the root file system.
+func hasRoot(lay *repo.SystemLayout) bool {
+	return slices.ContainsFunc(lay.FileSystems, func(f repo.SystemFS) bool { return f.MountPoint == "/" })
 }

@@ -25,10 +25,8 @@ type File struct {
 	currentBlock int64
 	size         int64
 	blockSize    int64
-	table        dataTable
+	table        blockRuns
 }
-
-type dataTable map[int64]int64
 
 // FileInfo is implemented io/fs FileInfo interface
 type FileInfo struct {
@@ -134,7 +132,7 @@ func (f *File) Read(p []byte) (n int, err error) {
 		return f.buffer.Read(p)
 	}
 
-	offset, ok := f.table[f.currentBlock]
+	offset, ok := f.table.find(f.currentBlock, f.blockSize)
 	if !ok {
 		remaining := f.Size() - f.blockSize*f.currentBlock
 		if remaining < f.blockSize {

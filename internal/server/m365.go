@@ -89,6 +89,12 @@ func (s *Store) checkM365Job(j *Job) error {
 	if len(o.M365ExcludeUsers) == 0 {
 		o.M365ExcludeUsers = nil
 	}
+	if o.M365ExcludeOneDrive, err = m365UserList(o.M365ExcludeOneDrive); err != nil {
+		return err
+	}
+	if o.M365NoOneDrive || len(users) > 0 || len(o.M365ExcludeOneDrive) == 0 {
+		o.M365ExcludeOneDrive = nil // of all accounts' OneDrives only
+	}
 	j.Paths, j.Excludes, j.ImageDisk, j.ImagePartitions = users, nil, nil, nil
 	if !strings.HasPrefix(o.M365Secret, secretPrefix) {
 		o.M365Secret = s.seal(ctxM365Secret, o.M365Secret)
@@ -100,6 +106,7 @@ func (s *Store) checkM365Job(j *Job) error {
 func (o *JobOptions) clearM365() {
 	o.M365Tenant, o.M365Client, o.M365Secret, o.M365NoMail, o.M365NoOneDrive = "", "", "", false, false
 	o.M365Calendar, o.M365SharePoint, o.M365Sites = false, false, nil
+	o.M365ExcludeUsers, o.M365ExcludeSites, o.M365ExcludeOneDrive = nil, nil, nil
 }
 
 // m365RepoDir is the repository of a tenant's jobs below a target: it does
@@ -156,7 +163,8 @@ func (s *Server) addM365(ctx context.Context, run *Run, ar *api.Run) error {
 	}
 	o := j.Options
 	ar.M365 = &api.M365Source{Tenant: o.M365Tenant, Client: o.M365Client, Secret: secret, Mail: !o.M365NoMail, OneDrive: !o.M365NoOneDrive,
-		Calendar: o.M365Calendar, SharePoint: o.M365SharePoint, Sites: o.M365Sites, ExcludeUsers: o.M365ExcludeUsers, ExcludeSites: o.M365ExcludeSites}
+		Calendar: o.M365Calendar, SharePoint: o.M365SharePoint, Sites: o.M365Sites, ExcludeUsers: o.M365ExcludeUsers, ExcludeSites: o.M365ExcludeSites,
+		ExcludeOneDrive: o.M365ExcludeOneDrive}
 	// Single items the job skips (#182): agents before 0.77 ignore the list
 	// and keep warning about them.
 	if ar.M365.Ignore, err = s.store.m365IgnoreKeys(ctx, j.ID); err != nil {
@@ -169,8 +177,15 @@ func (s *Server) addM365(ctx context.Context, run *Run, ar *api.Run) error {
 // contacts and SharePoint.
 const minM365PIMVersion = "0.35.0"
 
+// minM365ExcludeOneDriveVersion is the first agent version that leaves out
+// the OneDrive of single accounts (#195); an older one would read it anyway.
+const minM365ExcludeOneDriveVersion = "0.80.0"
+
 // m365MinVersion is the oldest agent that can run a job with these options.
 func m365MinVersion(o JobOptions) string {
+	if len(o.M365ExcludeOneDrive) > 0 {
+		return minM365ExcludeOneDriveVersion
+	}
 	if len(o.M365ExcludeUsers) > 0 || len(o.M365ExcludeSites) > 0 {
 		return minM365ExcludeVersion
 	}

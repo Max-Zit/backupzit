@@ -1,0 +1,90 @@
+package utils
+
+import (
+	"fmt"
+	"io"
+
+	"golang.org/x/xerrors"
+)
+
+const (
+	BlockSize  = 4096
+	SectorSize = 512
+)
+
+type SectorReader interface {
+	ReadSector(r io.Reader) ([]byte, error)
+}
+
+func DefaultSectorReader() *sectorReader {
+	return &sectorReader{
+		sectorSize: SectorSize,
+	}
+}
+
+func NewSectorReader(sectorSize int) (*sectorReader, error) {
+	if sectorSize < SectorSize || sectorSize%SectorSize != 0 {
+		return nil, fmt.Errorf("failed to instantiate chunk reader, invalid sector size: %d, must be a multiple of %d", sectorSize, SectorSize)
+	}
+
+	return &sectorReader{
+		sectorSize: sectorSize,
+	}, nil
+}
+
+type sectorReader struct {
+	sectorSize int
+}
+
+func (c sectorReader) ReadSector(r io.Reader) ([]byte, error) {
+	buf := make([]byte, 0, c.sectorSize)
+	for i := 0; i < c.sectorSize/SectorSize; i++ {
+		b, err := readSector(r)
+		if err != nil {
+			return nil, xerrors.Errorf("failed to read sector: %w", err)
+		}
+
+		buf = append(buf, b...)
+	}
+
+	if len(buf) != c.sectorSize {
+		return nil, fmt.Errorf("sector size error, expected(%d), actual(%d)", c.sectorSize, len(buf))
+	}
+
+	return buf, nil
+}
+
+func ReadBlockN(r io.Reader, blockSize int) ([]byte, error) {
+	if blockSize < SectorSize || blockSize%SectorSize != 0 {
+		return nil, fmt.Errorf("invalid block size: %d, must be a multiple of %d", blockSize, SectorSize)
+	}
+
+	buf := make([]byte, 0, blockSize)
+	for i := 0; i < blockSize/SectorSize; i++ {
+		b, err := readSector(r)
+		if err != nil {
+			return nil, xerrors.Errorf("failed to read block: %w", err)
+		}
+
+		buf = append(buf, b...)
+	}
+
+	if len(buf) != blockSize {
+		return nil, fmt.Errorf("block size error, expected(%d), actual(%d)", blockSize, len(buf))
+	}
+
+	return buf, nil
+}
+
+func ReadBlock(r io.Reader) ([]byte, error) {
+	return ReadBlockN(r, BlockSize)
+}
+
+func readSector(r io.Reader) ([]byte, error) {
+	buf := make([]byte, SectorSize)
+	if i, err := io.ReadFull(r, buf); err != nil {
+		return nil, xerrors.Errorf("read size error, expected(%d), actual(%d): %w", SectorSize, i, err)
+	}
+
+	return buf, nil
+}

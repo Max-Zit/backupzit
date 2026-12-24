@@ -56,10 +56,11 @@ func (s *Store) noteScheduleMiss(ctx context.Context, jobID int64, kind string, 
 }
 
 // lastSuccessAt is when the newest successful (or warning) backup of the
-// job finished, zero if none.
+// job finished, zero if none. A log backup between two full SQL backups is
+// not the scheduled backup (S2).
 func (s *Store) lastSuccessAt(ctx context.Context, jobID int64) time.Time {
 	var t *time.Time
-	_ = s.db.QueryRow(ctx, `SELECT max(finished_at) FROM runs WHERE job_id=$1 AND status IN ('success','warning') AND trigger<>'recovered'`, jobID).Scan(&t)
+	_ = s.db.QueryRow(ctx, `SELECT max(finished_at) FROM runs WHERE job_id=$1 AND status IN ('success','warning') AND trigger<>'recovered' AND kind<>'sql-log'`, jobID).Scan(&t)
 	if t == nil {
 		return time.Time{}
 	}

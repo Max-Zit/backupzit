@@ -9,6 +9,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/vmware/govmomi/object"
 	"github.com/vmware/govmomi/vim25/types"
@@ -177,6 +178,17 @@ func (h *hotAdd) attach(ctx context.Context, file string, capacity uint64) (io.R
 	markInUse(file, 1)
 	t, err := h.proxy.Reconfigure(ctx, spec)
 	if err := h.c.wait(ctx, t, err); err != nil {
+		if ctx.Err() != nil && t != nil {
+			// The run was cancelled, but vSphere goes on attaching: wait for
+			// that, or the disk stays on the agent's VM.
+			bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+			if h.c.wait(bg, t, nil) == nil {
+				if derr := h.detachFile(bg, file); derr != nil {
+					err = fmt.Errorf("%w; detaching it again failed: %v", err, derr)
+				}
+			}
+			cancel()
+		}
 		markInUse(file, -1)
 		return nil, nil, fmt.Errorf("attach %s to the agent's VM %s: %w", file, h.name, err)
 	}

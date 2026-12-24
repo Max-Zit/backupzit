@@ -210,6 +210,9 @@ func (s *Store) UpdateUser(ctx context.Context, u User) error {
 	if err == nil && u.Disabled {
 		err = s.cancelRequestsOf(ctx, u.ID)
 	}
+	if err == nil && !roleCan(u.Role, PermUsers) {
+		err = s.endConnectionsOf(ctx, u.ID) // only an administrator allows them
+	}
 	return err
 }
 
@@ -235,6 +238,9 @@ func (s *Store) SetUserPassword(ctx context.Context, id int64, password string) 
 
 func (s *Store) DeleteUser(ctx context.Context, id int64) error {
 	if err := s.cancelRequestsOf(ctx, id); err != nil {
+		return err
+	}
+	if err := s.endConnectionsOf(ctx, id); err != nil {
 		return err
 	}
 	_, err := s.db.Exec(ctx, `DELETE FROM users WHERE id=$1`, id)
@@ -285,6 +291,9 @@ func (s *Store) upsertDirectoryUser(ctx context.Context, source, username, displ
 		return User{}, err
 	}
 	u, _, err := s.userByName(ctx, username)
+	if err == nil && u.Source == source && !roleCan(u.Role, PermUsers) {
+		err = s.endConnectionsOf(ctx, u.ID) // the directory took the administrator role away
+	}
 	return u, err
 }
 

@@ -45,6 +45,9 @@ func (s *Server) registerAPIRestore(mux *http.ServeMux) {
 		if b.Expired {
 			return nil, apiErr(http.StatusConflict, "backup run %d %s", id, expiredBackupReason)
 		}
+		if req.Original && s.store.isM365Run(r.Context(), b) {
+			return nil, apiErr(http.StatusConflict, "a restore into Microsoft 365 needs somebody to sign in at Microsoft, so it is started in the console only (Browse files of the backup); this call restores Microsoft 365 backups into a folder: give target")
+		}
 		if req.AgentID == 0 {
 			// The agent the restore form preselects: for a copy made by
 			// another agent (#82), the computer the data came from.

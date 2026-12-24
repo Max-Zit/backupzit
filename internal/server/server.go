@@ -60,6 +60,8 @@ type Server struct {
 	// apiJobsMu: one job from a template at a time through the API, so the
 	// daily limit and the Idempotency-Key hold (jobtemplates.go).
 	apiJobsMu sync.Mutex
+	// connectWrong counts wrong codes of FullZit connections (connect.go).
+	connectWrong connectLimiter
 	// ldapTokens caches the directory checks of API tokens (B8).
 	ldapTokens ldapTokenCache
 	seen       seenURL // the address users open the console with (ConsoleURL)
@@ -121,6 +123,9 @@ type Server struct {
 	live liveProgress
 	// relay holds the storage reads waiting for agents (relay.go, #63).
 	relay relayHub
+	// retentionSkips says why a run was handed out without its retention
+	// (run ID → text, see skipRetention).
+	retentionSkips sync.Map
 	// clocks is how far the agents' clocks are off.
 	clocks    clockTracker
 	sessCache sessionCache
@@ -577,6 +582,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("GET /runs/{id}/files", s.ui(PermRestore, s.handleFileBrowse))
 	mux.HandleFunc("POST /runs/{id}/files-download", s.ui(PermRestore, s.handleFileDownload))
 	mux.HandleFunc("POST /runs/{id}/files-pick-restore", s.ui(PermRestore, s.handleFilePickRestore))
+	mux.HandleFunc("POST /runs/{id}/files-m365-restore", s.ui(PermRestore, s.handleM365Restore))
 	mux.HandleFunc("POST /runs/{id}/instant", s.ui(PermRestore, s.handleInstantEnd))
 	mux.HandleFunc("GET /runs/{id}/browse", s.ui(PermRestore, s.handleBrowse))
 	mux.HandleFunc("POST /runs/{id}/files-restore", s.ui(PermRestore, s.handleFilesRestore))
@@ -616,6 +622,10 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /account/2fa/disable", s.ui("", s.handleAccount2FADisable))
 	mux.HandleFunc("POST /users/{id}/2fa-reset", s.ui(PermUsers, s.handleUser2FAReset))
 	mux.HandleFunc("GET /recovery", s.ui(PermView, s.handleRecovery))
+	// CONNECT v1: FullZit gets its tokens by one click (connect.go).
+	mux.HandleFunc("GET /connect", s.handleConnect)
+	mux.HandleFunc("POST /connect", s.ui(PermUsers, s.handleConnectDecision))
+	mux.HandleFunc("POST /settings/fullzit/{id}/end", s.ui(PermSettings, s.handleConnectionEnd))
 	mux.HandleFunc("GET /settings", s.ui(PermSettings, s.handleSettings))
 	mux.HandleFunc("GET /settings/{tab}", s.ui(PermSettings, s.handleSettings))
 	mux.HandleFunc("GET /settings/diagnostics/bundle", s.ui(PermSettings, s.handleDiagnosticsBundle))
@@ -682,7 +692,7 @@ func bodyLimit(r *http.Request) int64 {
 		return maxUploadBody
 	case p == "/login/sso/acs":
 		return maxSAMLBody
-	case p == "/login" || p == "/login/2fa" || p == "/lang":
+	case p == "/login" || p == "/login/2fa" || p == "/lang" || p == "/connect" || p == "/api/v1/connect/token":
 		return maxLoginBody
 	}
 	return maxFormBody
@@ -727,6 +737,8 @@ type pageData struct {
 	Error   string
 	Version string
 	Data    any
+	// Head is more for <head> (the page that opens itself again, connect.go).
+	Head template.HTML
 	// Me is the signed-in user (set by render).
 	Me *User
 	// FourEyes and Approvals (pending requests) are set by render.
@@ -1740,7 +1752,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) 
 		} else if run.Kind == api.KindCopy {
 			copyStats = &CopyRunStats{}
 			_ = json.Unmarshal(run.Stats, copyStats)
-		} else if run.Kind == api.KindRestore || run.Kind == api.KindImageFileRestore {
+		} else if run.Kind == api.KindRestore || run.Kind == api.KindImageFileRestore || run.Kind == api.KindM365Restore {
 			restoreStats = &restorer.Stats{}
 			_ = json.Unmarshal(run.Stats, restoreStats)
 		}
@@ -1757,6 +1769,13 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) 
 		"Recover": s.recoverOffer(r.Context(), run), "RecoverRun": s.recoverRunData(r.Context(), run), "M365Errors": s.m365ErrorLines(r.Context(), run),
 		"TapeWait": s.store.tapeWaitOf(r.Context(), run.ID), "TapeSession": s.store.tapeSessionOf(r.Context(), run)} {
 		data[k] = v
+	}
+	if run.Kind == api.KindM365Restore {
+		data["M365Restore"], data["M365Restored"] = m365RestoreOptions(run), m365RestoreDetails(run)
+		// The code for the sign-in is for those who may restore only.
+		if me := currentUser(r); me.Can(string(PermRestore)) {
+			data["M365SignIn"] = s.m365SignIn(run)
+		}
 	}
 	// Deleted on immutable storage: hidden there until its lock ends (B2).
 	if run.Expired {
@@ -1889,5 +1908,5 @@ func Shutdown(srv *http.Server) {
 
 // kindTitleEN names a run kind for people (English).
 func kindTitleEN(k string) string {
-	return map[string]string{"backup": "Backup", "restore": "Restore", "image-backup": "Image backup", "image-restore": "Image restore", "image-file-restore": "File restore from image", "copy": "Backup copy", "verify": "Restore test", "vm-backup": "VM backup", "vm-restore": "VM restore", "agent-update": "Agent update", "agent-log": "Agent log", "agent-uninstall": "Agent uninstall", "repo-check": "Data check", "repo-repair": "Data repair", "repo-scan": "Find backups", "target-test": "Connection test", "system-backup": "System backup", "system-restore": "System restore", "vm-file-restore": "File restore from VM", "vm-instant": "Instant VM recovery", "vm-instant-finish": "Instant recovery finish", "vm-instant-discard": "Instant recovery discard", "vm-replica": "Replication", "vm-replica-start": "Replica start", "sql-backup": "Database backup", "sql-log": "Database log backup", "sql-restore": "Database restore", "leftover-cleanup": "Leftover clean-up", "recover": "Recovery of an interrupted backup", "tape_inventory": "Tape inventory", "tape_label": "Tape labeling"}[k]
+	return map[string]string{"backup": "Backup", "restore": "Restore", "image-backup": "Image backup", "image-restore": "Image restore", "image-file-restore": "File restore from image", "copy": "Backup copy", "verify": "Restore test", "vm-backup": "VM backup", "vm-restore": "VM restore", "agent-update": "Agent update", "agent-log": "Agent log", "agent-uninstall": "Agent uninstall", "repo-check": "Data check", "repo-repair": "Data repair", "repo-scan": "Find backups", "target-test": "Connection test", "system-backup": "System backup", "system-restore": "System restore", "vm-file-restore": "File restore from VM", "vm-instant": "Instant VM recovery", "vm-instant-finish": "Instant recovery finish", "vm-instant-discard": "Instant recovery discard", "vm-replica": "Replication", "vm-replica-start": "Replica start", "sql-backup": "Database backup", "sql-log": "Database log backup", "sql-restore": "Database restore", "m365-restore": "Restore into Microsoft 365", "leftover-cleanup": "Leftover clean-up", "recover": "Recovery of an interrupted backup", "tape_inventory": "Tape inventory", "tape_label": "Tape labeling"}[k]
 }

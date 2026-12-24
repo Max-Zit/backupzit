@@ -290,6 +290,9 @@ type Agent struct {
 	userCancelled map[int64]bool
 	// inventoryAt is when the disk inventory was last sent.
 	inventoryAt time.Time
+	// hv is the hypervisor inventory being read or waiting for a poll
+	// (inventory.go).
+	hv hypervisorScan
 	// relaying is true while the agent reads storage for the console (relay.go).
 	relaying bool
 	wg       sync.WaitGroup
@@ -377,9 +380,10 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 	if sendInventory {
 		req.Disks = a.diskInventory()
 		if !userMode {
-			req.Hypervisor = a.hypervisorInventory(ctx)
+			a.scanHypervisor(ctx)
 		}
 	}
+	hypervisorSent := a.addHypervisor(&req)
 	req.Leftovers = a.leftoverReport(sendInventory)
 	req.Time = time.Now().UnixMilli()
 	req.TrayHidden = a.trayReport()
@@ -389,6 +393,7 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 	if err != nil {
 		return 30 * time.Second, err
 	}
+	hypervisorSent()
 	if sendInventory {
 		a.mu.Lock()
 		a.inventoryAt = time.Now()
@@ -576,6 +581,8 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 		res = a.backup(ctx, run)
 	case api.KindRestore:
 		res = a.restore(ctx, run)
+	case api.KindM365Restore:
+		res = a.m365Restore(ctx, run)
 	case api.KindImageBackup:
 		res = a.imageBackup(ctx, run)
 	case api.KindImageFileRestore:
@@ -895,7 +902,7 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 	// connected) is left out like a pattern that matched nothing, instead of
 	// failing the whole backup (#188).
 	paths, missing := existingSources(paths)
-	paths = longPaths(paths)
+	paths, kernel := kernelSources(longPaths(paths), runtime.GOOS)
 	var notes []string
 	if len(unmatched) > 0 {
 		notes = append(notes, "Nothing matched "+strings.Join(unmatched, ", ")+".")
@@ -904,8 +911,19 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 		notes = append(notes, "Not found, so not backed up: "+strings.Join(missing, ", ")+".")
 		a.log.Warn("backup: sources not found", "run", run.ID, "paths", strings.Join(missing, ", "))
 	}
+	if len(kernel) > 0 {
+		a.log.Warn("backup: sources below /proc or /sys left out", "run", run.ID, "paths", strings.Join(kernel, ", "))
+	}
 	if len(paths) == 0 {
-		return api.RunResult{Status: api.StatusFailed, Message: "Nothing to back up: no folder or file matches " + strings.Join(append(slices.Clip(unmatched), missing...), ", ")}
+		return api.RunResult{Status: api.StatusFailed, Message: "Nothing to back up: no folder or file matches " + strings.Join(slices.Concat(unmatched, missing, kernel), ", ")}
+	}
+	// Those a pattern (/*/*) found are left out like below any other folder;
+	// one the job names is told.
+	kernel = slices.DeleteFunc(kernel, func(p string) bool {
+		return !slices.ContainsFunc(run.Paths, func(s string) bool { return filepath.Clean(s) == filepath.Clean(p) })
+	})
+	if len(kernel) > 0 {
+		notes = append(notes, "Not backed up, because /proc and /sys only show the running system: "+strings.Join(kernel, ", ")+". Name the real folder instead.")
 	}
 	var skipped []string
 	for _, u := range unmatched {
@@ -913,7 +931,7 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 			skipped = append(skipped, u)
 		}
 	}
-	skipped = append(skipped, missing...)
+	skipped = append(append(skipped, missing...), kernel...)
 	useVSS, required := vssChoice(run.VSSMode, a.VSS, runtime.GOOS)
 	res := a.backupPaths(ctx, run, a.withPVEConfigCopy(paths), useVSS, required, strings.Join(notes, " "), skipped)
 	if res.Status == api.StatusSuccess && len(skipped) > 0 {

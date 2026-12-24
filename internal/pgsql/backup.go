@@ -206,11 +206,12 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 		if err != nil {
 			return nil, problems, err
 		}
+		used := map[string]bool{}
 		for _, d := range dbs {
 			if len(o.Databases) > 0 && !containsFold(o.Databases, d.Name) {
 				continue
 			}
-			f := filepath.Join(ddir, safeName(d.Name)+".dump")
+			f := filepath.Join(ddir, stageFile(d.Name, used))
 			t0 := time.Now()
 			o.Log("pg_dump", "database", d.Name)
 			if _, err := asPostgres(ctx, s.bin("pg_dump"), "-p", strconv.Itoa(s.Port), "-Fc", "-Z", "0", "-f", f, dbnameArg(d.Name)); err != nil {
@@ -819,6 +820,18 @@ func containsFold(list []string, s string) bool {
 }
 
 func quoteIdent(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
+
+// stageFile is a file name for the dump of db that no other database of this
+// run uses: safeName maps several characters to "_" (0.80, L9).
+func stageFile(db string, used map[string]bool) string {
+	base := safeName(db)
+	name := base + ".dump"
+	for i := 2; used[name]; i++ {
+		name = fmt.Sprintf("%s-%d.dump", base, i)
+	}
+	used[name] = true
+	return name
+}
 
 func safeName(s string) string {
 	return strings.Map(func(r rune) rune {

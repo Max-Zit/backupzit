@@ -30,7 +30,7 @@ $ErrorActionPreference = "Stop"
 # Signs files with signtool (Windows SDK) when a certificate is configured.
 function Invoke-Sign([string[]]$Files) {
     if (-not $SignThumbprint) { return }
-    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}Windows Kitsin*dsigntool.exe" -ErrorAction SilentlyContinue |
+    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
         Sort-Object FullName -Descending | Select-Object -First 1
     if (-not $signtool) { throw "signtool.exe not found; install the Windows SDK (Signing Tools)" }
     foreach ($f in $Files) {

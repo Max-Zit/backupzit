@@ -383,6 +383,29 @@ func TestConsoleBackupRestore(t *testing.T) {
 	if _, loc, _ := admin.do("POST", "/settings/console", url.Values{"enabled": {"on"}, "target_id": {fmt.Sprint(targetID)}, "hour": {"3"}, "keep": {"2"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("settings: %s", loc)
 	}
+	// Pending when the backup is made (L5): an uninstall, a restore under
+	// way and a request.
+	var agentID int64
+	if err := e.pool.QueryRow(ctx, `INSERT INTO agents(uuid, secret_hash, hostname, repo_dir) VALUES('u1','x','pc1','pc1') RETURNING id`).Scan(&agentID); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO runs(agent_id, kind, trigger, repo_url) VALUES($1,'agent-uninstall','manual','')`,
+		`INSERT INTO runs(agent_id, kind, trigger, repo_url, status, started_at) VALUES($1,'restore','manual','','running',now())`,
+		`INSERT INTO agent_removals(agent_id, run_id, backups) SELECT $1, max(id), 'all' FROM runs`,
+		`INSERT INTO approvals(action, object_id, requested_by) VALUES('agent.delete',$1,'ana')`,
+	} {
+		if _, err := e.pool.Exec(ctx, q, agentID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A FullZit connection: its table and the one of the tokens refer to each
+	// other, which once stopped every console backup.
+	if _, err := e.pool.Exec(ctx, `WITH t AS (INSERT INTO api_tokens(user_id, name, token_hash, role) SELECT id, 'FullZit x', '\x01', 'viewer' FROM users WHERE username='ana' RETURNING id),
+		c AS (INSERT INTO fullzit_connections(origin, read_token_id, last_code_id) SELECT 'https://fullzit.example.com', id, 1 FROM t RETURNING id)
+		INSERT INTO api_tokens(user_id, name, token_hash, role, scope, connection_id) SELECT u.id, 'FullZit x', '\x02', 'operator', 'actions', c.id FROM users u, c WHERE u.username='ana'`); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 3; i++ { // three backups, two are kept
 		if _, loc, _ := admin.do("POST", "/settings/console/run", url.Values{}); !strings.Contains(loc, "msg=") {
 			t.Fatalf("backup: %s", loc)
@@ -436,6 +459,18 @@ func TestConsoleBackupRestore(t *testing.T) {
 	e.pool.QueryRow(ctx, `SELECT count(*) FROM users WHERE username IN ('admin','ana')`).Scan(&n)
 	if n != 2 {
 		t.Errorf("%d users after restore, want 2", n)
+	}
+	var states string
+	e.pool.QueryRow(ctx, `SELECT string_agg(kind||' '||status||' '||stale_failed||' '||(message LIKE 'The console was restored%'), ', ' ORDER BY id) FROM runs`).Scan(&states)
+	if states != "agent-uninstall cancelled false true, restore failed true true" {
+		t.Errorf("pending runs after the restore: %s", states)
+	}
+	if r, err := e.store.ClaimRun(ctx, agentID); err != nil || r != nil {
+		t.Errorf("the old uninstall is handed out again: %+v %v", r, err)
+	}
+	e.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM approvals WHERE status='pending') + (SELECT count(*) FROM agent_removals)`).Scan(&n)
+	if n != 0 {
+		t.Errorf("%d requests and removals still pending after the restore", n)
 	}
 	var tn string
 	e.pool.QueryRow(ctx, `SELECT name FROM storage_targets WHERE id=$1`, targetID).Scan(&tn)

@@ -5,7 +5,7 @@
 <h2>Konfiguracja</h2>
 <ol>
   <li>Zainstaluj MSI <b>Agent Windows</b> z <a href="/agents">Agenci</a> na hoście Hyper-V i zarejestruj go. Obsługiwane hosty: Windows Server 2016 lub nowszy z rolą Hyper-V albo Windows 10/11 z Hyper-V. W klastrze zainstaluj agenta na każdym hoście.</li>
-  <li>W ciągu minuty host pojawia się na stronie Agenci z oznaczeniem <b>Hyper-V · N VMs</b>.</li>
+  <li>W ciągu minuty host pojawia się na stronie Agenci z oznaczeniem <b>Hyper-V · N VMs</b>. Na hoście z wieloma VM może to potrwać kilka minut. Jeśli agent nie może odczytać listy, strona pokazuje <b>Błąd listy VM</b> z przyczyną (agent 0.80.0 lub nowszy).</li>
   <li>W <a href="/jobs">Zadania kopii</a> wybierz tego agenta i <b>Maszyny wirtualne (Proxmox VE, Hyper-V, VMware)</b>. Następnie wybierz:
     <ul>
       <li><b>Wszystkie VM (i kontenery) na hoście</b>, co obejmuje też maszyny utworzone później;</li>

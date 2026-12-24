@@ -217,6 +217,7 @@ func (s *Server) handleFileBrowse(w http.ResponseWriter, r *http.Request, user s
 		return
 	}
 	data["Agents"], data["RestoreAgent"] = agents, s.store.restoreAgent(r.Context(), run)
+	s.m365RestoreForm(r.Context(), run, agents, data)
 	s.render(w, r, "filebrowse", pd)
 }
 

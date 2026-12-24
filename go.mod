@@ -119,3 +119,7 @@ require (
 // Patched copy: plausibility checks of the superblock and the extent tree
 // for crafted images; see third_party/go-ext4-filesystem/NOTICE.BackupZit.
 replace github.com/masahiro331/go-ext4-filesystem => ./third_party/go-ext4-filesystem
+
+// Patched copy: bounds for crafted images; see
+// third_party/go-xfs-filesystem/NOTICE.BackupZit.
+replace github.com/masahiro331/go-xfs-filesystem => ./third_party/go-xfs-filesystem

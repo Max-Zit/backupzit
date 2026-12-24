@@ -597,8 +597,9 @@ func (s *Store) importedSnapshots(ctx context.Context, targetID int64, loc strin
 }
 
 // addForeign names the imported backups in the run's repository (and, for
-// a copy, in its source) to the agent: never the job's own (G3).
-func (s *Server) addForeign(ctx context.Context, run *Run, ar *api.Run) {
+// a copy, in its source) to the agent: never the job's own (G3). With an
+// error some are not named: retention could take them for the job's own.
+func (s *Server) addForeign(ctx context.Context, run *Run, ar *api.Run) (failed error) {
 	type place struct {
 		target *int64
 		url    string
@@ -617,6 +618,7 @@ func (s *Server) addForeign(ctx context.Context, run *Run, ar *api.Run) {
 		ids, err := s.store.importedSnapshots(ctx, *p.target, p.url, limit+1)
 		if err != nil {
 			s.log.Warn("list imported backups", "run", run.ID, "err", err)
+			failed = err
 			continue
 		}
 		if len(ids) > limit {
@@ -634,6 +636,7 @@ func (s *Server) addForeign(ctx context.Context, run *Run, ar *api.Run) {
 			}
 		}
 	}
+	return failed
 }
 
 // errImportRunning: a backup into the folder is running; the backup it

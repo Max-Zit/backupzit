@@ -403,7 +403,14 @@ func mysqlRestorePoints(d *repo.SQLBackup, logs []Run) []SQLRestorePoint {
 					continue
 				}
 				for _, b := range ld.Databases {
-					if b.Name != mysqldb.Binlog || mysqldb.BinlogLess(b.LastLSN, want) {
+					if b.Name != mysqldb.Binlog {
+						continue
+					}
+					use, end := mysqldb.ChainStep(db.Start, want, !p.LogUntil.IsZero(), &b)
+					if end {
+						break chain
+					}
+					if !use {
 						continue
 					}
 					if mysqldb.BinlogLess(want, b.FirstLSN) {

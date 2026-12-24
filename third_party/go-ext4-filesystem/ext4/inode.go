@@ -3,6 +3,7 @@ package ext4
 import (
 	"bytes"
 	"encoding/binary"
+	"sort"
 
 	"golang.org/x/xerrors"
 )
@@ -144,109 +145,51 @@ func (i *Inode) GetSize() int64 {
 	return (int64(i.SizeHigh) << 32) | int64(i.SizeLo)
 }
 
-// readIndirectBlockPointers reads all block pointers from an indirect block
-// using ReadAt. Returns up to entriesPerBlock (blockSize/4) entries including
-// zeros (sparse holes).
-func readIndirectBlockPointers(ext4 *FileSystem, blockAddr uint32, remaining int64) ([]uint32, error) {
-	blockSize := ext4.sb.GetBlockSize()
-	buf := make([]byte, blockSize)
-	_, err := ext4.r.ReadAt(buf, int64(blockAddr)*blockSize)
-	if err != nil {
-		return nil, xerrors.Errorf("failed to read indirect block at %#x: %w", blockAddr, err)
-	}
-
-	entriesPerBlock := blockSize / 4
-	count := remaining
-	if count > entriesPerBlock {
-		count = entriesPerBlock
-	}
-
-	addrs := make([]uint32, count)
-	for j := int64(0); j < count; j++ {
-		addrs[j] = binary.LittleEndian.Uint32(buf[j*4 : j*4+4])
-	}
-	return addrs, nil
+// blockRun maps count logical blocks of a file, from block logical on, to
+// the disk from byte offset phys on.
+type blockRun struct {
+	logical, count, phys int64
 }
 
-func resolveSingleIndirectBlockAddress(ext4 *FileSystem, blockAddr uint32, remaining int64) ([]uint32, error) {
-	return readIndirectBlockPointers(ext4, blockAddr, remaining)
+// blockRuns is the block map of a file, sorted by logical block. Blocks that
+// are in no run are holes.
+type blockRuns []blockRun
+
+// add appends one block, joined to the last run when it continues it.
+func (r blockRuns) add(logical, phys, blockSize int64) blockRuns {
+	if n := len(r); n > 0 {
+		if l := &r[n-1]; l.logical+l.count == logical && l.phys+l.count*blockSize == phys {
+			l.count++
+			return r
+		}
+	}
+	return append(r, blockRun{logical: logical, count: 1, phys: phys})
 }
 
-func resolveDoubleIndirectBlockAddress(ext4 *FileSystem, blockAddr uint32, remaining int64) ([]uint32, error) {
-	blockSize := ext4.sb.GetBlockSize()
-	entriesPerBlock := blockSize / 4
-
-	pointers, err := readIndirectBlockPointers(ext4, blockAddr, entriesPerBlock)
-	if err != nil {
-		return nil, xerrors.Errorf("failed to read double indirect block: %w", err)
+// find returns the byte offset of a logical block, false for a hole.
+func (r blockRuns) find(logical, blockSize int64) (int64, bool) {
+	i := sort.Search(len(r), func(i int) bool { return r[i].logical > logical }) - 1
+	if i < 0 || logical-r[i].logical >= r[i].count {
+		return 0, false
 	}
-
-	var blockAddresses []uint32
-	for _, singleAddr := range pointers {
-		if remaining <= 0 {
-			break
-		}
-		if singleAddr == 0 {
-			// Null pointer: emit zeros for the entire single indirect range
-			zeros := remaining
-			if zeros > entriesPerBlock {
-				zeros = entriesPerBlock
-			}
-			blockAddresses = append(blockAddresses, make([]uint32, zeros)...)
-			remaining -= zeros
-			continue
-		}
-		addrs, err := resolveSingleIndirectBlockAddress(ext4, singleAddr, remaining)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to resolve single indirect block: %w", err)
-		}
-		blockAddresses = append(blockAddresses, addrs...)
-		remaining -= int64(len(addrs))
-	}
-	return blockAddresses, nil
+	return r[i].phys + (logical-r[i].logical)*blockSize, true
 }
 
-func resolveTripleIndirectBlockAddress(ext4 *FileSystem, blockAddr uint32, remaining int64) ([]uint32, error) {
+// indirectRuns reads the block map of an inode without extents: twelve
+// direct blocks, then blocks of pointers up to three levels deep. Nothing is
+// allocated for the size the inode states (a crafted one can state
+// exabytes), only for the pointers on the disk, and each block of pointers
+// is read once: a real file never uses one twice.
+func (i *Inode) indirectRuns(ext4 *FileSystem) (blockRuns, error) {
 	blockSize := ext4.sb.GetBlockSize()
-	entriesPerBlock := blockSize / 4
-	blocksPerDouble := entriesPerBlock * entriesPerBlock
-
-	pointers, err := readIndirectBlockPointers(ext4, blockAddr, entriesPerBlock)
-	if err != nil {
-		return nil, xerrors.Errorf("failed to read triple indirect block: %w", err)
+	size := i.GetSize()
+	if size < 0 {
+		return nil, xerrors.Errorf("invalid inode size %d", size)
 	}
-
-	var blockAddresses []uint32
-	for _, doubleAddr := range pointers {
-		if remaining <= 0 {
-			break
-		}
-		if doubleAddr == 0 {
-			// Null pointer: emit zeros for the entire double indirect range
-			zeros := remaining
-			if zeros > blocksPerDouble {
-				zeros = blocksPerDouble
-			}
-			blockAddresses = append(blockAddresses, make([]uint32, zeros)...)
-			remaining -= zeros
-			continue
-		}
-		addrs, err := resolveDoubleIndirectBlockAddress(ext4, doubleAddr, remaining)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to resolve double indirect block: %w", err)
-		}
-		blockAddresses = append(blockAddresses, addrs...)
-		remaining -= int64(len(addrs))
-	}
-	return blockAddresses, nil
-}
-
-func (i *Inode) GetBlockAddresses(ext4 *FileSystem) ([]uint32, error) {
-	blockSize := ext4.sb.GetBlockSize()
-	totalBlocks := (i.GetSize() + blockSize - 1) / blockSize
-	if totalBlocks == 0 {
+	if size == 0 {
 		return nil, nil
 	}
+	total := (size-1)/blockSize + 1
 
 	addresses := BlockAddressing{}
 	err := binary.Read(bytes.NewReader(i.BlockOrExtents[:]), binary.LittleEndian, &addresses)
@@ -254,66 +197,56 @@ func (i *Inode) GetBlockAddresses(ext4 *FileSystem) ([]uint32, error) {
 		return nil, xerrors.Errorf("failed to read block addressing: %w", err)
 	}
 
-	blockAddresses := make([]uint32, 0, totalBlocks)
-
-	// Direct blocks (up to 12)
-	directCount := totalBlocks
-	if directCount > 12 {
-		directCount = 12
-	}
-	for j := int64(0); j < directCount; j++ {
-		blockAddresses = append(blockAddresses, addresses.DirectBlock[j])
+	var runs blockRuns
+	for j, addr := range addresses.DirectBlock {
+		if addr != 0 && int64(j) < total {
+			runs = runs.add(int64(j), int64(addr)*blockSize, blockSize)
+		}
 	}
 
-	remaining := totalBlocks - int64(len(blockAddresses))
-
-	if remaining > 0 && addresses.SingleIndirectBlock != 0 {
-		addrs, err := resolveSingleIndirectBlockAddress(ext4, addresses.SingleIndirectBlock, remaining)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to resolve single indirect block: %w", err)
+	entries := blockSize / 4
+	seen := map[uint32]bool{}
+	// walk reads the pointer block at addr, which maps the blocks from first
+	// on; each of its pointers covers span blocks (1: data blocks).
+	var walk func(addr uint32, first, span int64) error
+	walk = func(addr uint32, first, span int64) error {
+		if addr == 0 || first >= total {
+			return nil
 		}
-		blockAddresses = append(blockAddresses, addrs...)
-		remaining -= int64(len(addrs))
-	} else if remaining > 0 {
-		// Null single indirect pointer: emit zeros
-		entriesPerBlock := blockSize / 4
-		zeros := remaining
-		if zeros > entriesPerBlock {
-			zeros = entriesPerBlock
+		if seen[addr] {
+			return xerrors.Errorf("indirect block %#x is used twice", addr)
 		}
-		blockAddresses = append(blockAddresses, make([]uint32, zeros)...)
-		remaining -= zeros
+		seen[addr] = true
+		buf := make([]byte, blockSize)
+		if _, err := ext4.r.ReadAt(buf, int64(addr)*blockSize); err != nil {
+			return xerrors.Errorf("failed to read indirect block at %#x: %w", addr, err)
+		}
+		for j := int64(0); j < entries && first+j*span < total; j++ {
+			p := binary.LittleEndian.Uint32(buf[j*4:])
+			if p == 0 {
+				continue
+			}
+			if span == 1 {
+				runs = runs.add(first+j, int64(p)*blockSize, blockSize)
+			} else if err := walk(p, first+j*span, span/entries); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
-
-	if remaining > 0 && addresses.DoubleIndirectBlock != 0 {
-		addrs, err := resolveDoubleIndirectBlockAddress(ext4, addresses.DoubleIndirectBlock, remaining)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to resolve double indirect block: %w", err)
-		}
-		blockAddresses = append(blockAddresses, addrs...)
-		remaining -= int64(len(addrs))
-	} else if remaining > 0 {
-		entriesPerBlock := blockSize / 4
-		blocksPerDouble := entriesPerBlock * entriesPerBlock
-		zeros := remaining
-		if zeros > blocksPerDouble {
-			zeros = blocksPerDouble
-		}
-		blockAddresses = append(blockAddresses, make([]uint32, zeros)...)
-		remaining -= zeros
+	first := int64(len(addresses.DirectBlock))
+	if err := walk(addresses.SingleIndirectBlock, first, 1); err != nil {
+		return nil, err
 	}
-
-	if remaining > 0 && addresses.TripleIndirectBlock != 0 {
-		addrs, err := resolveTripleIndirectBlockAddress(ext4, addresses.TripleIndirectBlock, remaining)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to resolve triple indirect block: %w", err)
-		}
-		blockAddresses = append(blockAddresses, addrs...)
-	} else if remaining > 0 {
-		blockAddresses = append(blockAddresses, make([]uint32, remaining)...)
+	first += entries
+	if err := walk(addresses.DoubleIndirectBlock, first, entries); err != nil {
+		return nil, err
 	}
-
-	return blockAddresses, nil
+	first += entries * entries
+	if err := walk(addresses.TripleIndirectBlock, first, entries*entries); err != nil {
+		return nil, err
+	}
+	return runs, nil
 }
 
 // DxRootInfo holds the hash tree root metadata, located at offset 0x18 in the

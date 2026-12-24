@@ -81,7 +81,8 @@ type CopyOptions struct {
 // Copy copies snapshots from src to dst (both opened with their own keys).
 // Only blobs missing in dst are transferred, so repeated copies upload just
 // the new data. Snapshots already copied earlier are skipped. Copies get
-// tags (replacing the source's) plus "copy-of:<id>". The caller holds
+// tags (replacing the source's) plus "copy-of:<id>", and RecoveredTags when
+// the source is a recovered point. The caller holds
 // locks on both repositories. A snapshot that cannot be read is left out
 // (CopyStats.Unreadable); the error is returned only when none can be.
 //
@@ -220,6 +221,10 @@ func Copy(ctx context.Context, src, dst *Repository, sns []*Snapshot, tags []str
 		c.ID = ID{}
 		c.Parent = nil
 		c.Tags = append(append([]string{}, tags...), CopyOfTag+sn.ID.String())
+		if sn.Recovered() {
+			// Only part of a backup: the copy's retention must know it too.
+			c.Tags = append(c.Tags, RecoveredTags...)
+		}
 		if _, err := dst.SaveSnapshot(ctx, &c); err != nil {
 			return finish(err)
 		}

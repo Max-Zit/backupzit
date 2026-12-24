@@ -67,6 +67,7 @@ type restoreJob struct {
 	mounts []string // mounted paths, in mount order
 	vgs    []string // activated volume groups
 	parts  map[int]repo.SystemPartition
+	sector uint64         // logical sector size of the target
 	sizes  map[int]uint64 // new partition sizes
 }
 
@@ -86,6 +87,9 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	}
 	if err := checkLayout(sn.System); err != nil { // before anything is written (S10)
 		return nil, err
+	}
+	if !hasRoot(sn.System) {
+		return nil, errors.New("the root file system is not in the disk layout of this backup (it was on a thin, cached or RAID logical volume), so the machine cannot be recreated; restore its files instead")
 	}
 	j := &restoreJob{ctx: ctx, r: r, sn: sn, lay: sn.System, opts: opts, res: &RestoreResult{Target: opts.Target},
 		parts: map[int]repo.SystemPartition{}, sizes: map[int]uint64{}}
@@ -187,7 +191,23 @@ func (j *restoreJob) checkTarget() error {
 		return err
 	}
 	size, _ := strconv.ParseUint(strings.TrimSpace(out), 10, 64)
-	return j.plan(size)
+	if err := j.plan(size); err != nil {
+		return err
+	}
+	return j.checkPartitions() // the last step before the disk is erased
+}
+
+// checkPartitions reads the target's sector size and refuses partitions that
+// cannot be created on it.
+func (j *restoreJob) checkPartitions() error {
+	out, err := j.run("blockdev", "--getss", j.dev)
+	if err != nil {
+		return err
+	}
+	if j.sector, err = strconv.ParseUint(strings.TrimSpace(out), 10, 64); err != nil || j.sector < 512 {
+		return fmt.Errorf("sector size of %s: %q", j.dev, strings.TrimSpace(out))
+	}
+	return checkSectors(j.disk.Table, j.parts, j.sizes, j.sector)
 }
 
 // inUse reports a mount or holder that uses the device or its partitions.
@@ -330,8 +350,8 @@ func (j *restoreJob) partition() error {
 		}
 		for _, n := range nums {
 			p := j.parts[n]
-			first := p.Start / 512
-			lastS := (p.Start+j.sizes[n])/512 - 1
+			first := p.Start / j.sector
+			lastS := (p.Start+j.sizes[n])/j.sector - 1
 			args = append(args, fmt.Sprintf("--new=%d:%d:%d", n, first, lastS), fmt.Sprintf("--typecode=%d:%s", n, p.Type))
 			if p.UUID != "" {
 				args = append(args, fmt.Sprintf("--partition-guid=%d:%s", n, p.UUID))
@@ -360,10 +380,7 @@ func (j *restoreJob) partition() error {
 		b.WriteString("unit: sectors\n\n")
 		for _, n := range nums {
 			p := j.parts[n]
-			if n > 4 {
-				return errors.New("MBR disks with logical partitions are not supported yet")
-			}
-			fmt.Fprintf(&b, "%s : start=%d, size=%d, type=%s", j.partDev(n), p.Start/512, j.sizes[n]/512, strings.TrimPrefix(p.Type, "0x"))
+			fmt.Fprintf(&b, "%s : start=%d, size=%d, type=%s", j.partDev(n), p.Start/j.sector, j.sizes[n]/j.sector, strings.TrimPrefix(p.Type, "0x"))
 			if p.Flags == "0x80" {
 				b.WriteString(", bootable")
 			}
@@ -629,8 +646,8 @@ func (j *restoreJob) bootloader() error {
 		j.adaptNetwork()
 	}
 	if j.opts.DisableAgent {
-		cfg := filepath.Join(j.mnt, "etc/backupzit/agent.json")
-		if _, err := os.Stat(cfg); err == nil && os.Rename(cfg, cfg+".original") == nil {
+		const cfg = "etc/backupzit/agent.json"
+		if j.inRoot(func(r *os.Root) error { return r.Rename(cfg, cfg+".original") }) == nil {
 			j.res.Notes = append(j.res.Notes, "the BackupZit agent in the restored system was unenrolled (it would report as the original machine); enroll it as a new machine if needed")
 		}
 	}
@@ -697,21 +714,44 @@ func (j *restoreJob) bootloader() error {
 	return nil
 }
 
+// initramfsScript runs dracut of the restored system. Its programs are those
+// of the backup, and a taken-over machine's dracut must not become root on
+// the Proxmox host or the machine that restores (0.80): it gets namespaces of
+// its own, a /dev with only the harmless devices, a read-only /sys, a /proc
+// whose switches for the whole machine are read-only (/proc/sysrq-trigger
+// restarts it, whatever the namespace), an empty /run, and few capabilities (no mounts, devices, modules or tracing). The
+// restored root is moved over / first, so that leaving the chroot leads
+// nowhere else. The mounts end with the command; the host's own, such as
+// /sys/fs/cgroup, are never touched (unmounting them kept every VM of a node
+// from starting: "unknown cgroup mode").
+const initramfsScript = `set -e
+cd "$1"
+for d in dev proc sys run; do [ -L "$d" ] && exit 1; mkdir -p "$d"; done
+mount -t tmpfs -o mode=755,nosuid tmpfs dev
+for n in null zero full random urandom tty; do : > "dev/$n"; mount --bind "/dev/$n" "dev/$n"; done
+ln -s /proc/self/fd dev/fd; ln -s fd/0 dev/stdin; ln -s fd/1 dev/stdout; ln -s fd/2 dev/stderr; mkdir dev/shm
+mount -t proc -o nosuid,nodev,noexec proc proc
+for p in sys sysrq-trigger irq bus fs acpi scsi; do
+  [ -e "proc/$p" ] || continue
+  mount --bind "proc/$p" "proc/$p"; mount -o remount,bind,ro,nosuid,nodev,noexec "proc/$p"
+done
+for p in kcore keys key-users timer_list latency_stats sched_debug kmsg kallsyms; do
+  [ ! -f "proc/$p" ] || mount --bind /dev/null "proc/$p"
+done
+mount -t sysfs -o ro,nosuid,nodev,noexec sysfs sys
+mount -t tmpfs -o mode=755,nosuid,nodev tmpfs run
+mount --move . /
+exec env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C DRACUT_NO_MKNOD=1 setpriv --no-new-privs --inh-caps=-all \
+  --bounding-set=-all,+chown,+dac_override,+fowner,+fsetid,+setuid,+setgid,+setfcap,+sys_chroot \
+  chroot . dracut -f --regenerate-all --no-hostonly`
+
 // rebuildInitramfs runs dracut in the restored system so it contains all
 // storage drivers (RHEL-like systems build host-only images).
 func (j *restoreJob) rebuildInitramfs() {
 	if _, err := os.Stat(filepath.Join(j.mnt, "usr/bin/dracut")); err != nil {
 		return // Debian/Ubuntu include the common drivers by default
 	}
-	// dracut runs in a mount namespace of its own: the host's mounts are
-	// shared (systemd), and unmounting bind mounts of /dev, /proc, /sys and
-	// /run here would also unmount the host's own submounts such as
-	// /sys/fs/cgroup; on a Proxmox node no VM could start any more ("unknown
-	// cgroup mode"). The namespace and its mounts end with the command.
-	script := `set -e
-for d in dev proc sys run; do mkdir -p "$1/$d"; mount --rbind "/$d" "$1/$d"; done
-exec chroot "$1" dracut -f --regenerate-all --no-hostonly`
-	if out, err := j.run("unshare", "--mount", "--propagation", "slave", "sh", "-c", script, "sh", j.mnt); err != nil {
+	if out, err := j.run("unshare", "--mount", "--propagation", "private", "--pid", "--fork", "--net", "--ipc", "--uts", "sh", "-c", initramfsScript, "sh", j.mnt); err != nil {
 		j.res.Notes = append(j.res.Notes, "initramfs not rebuilt: "+strings.TrimSpace(out)+" "+err.Error())
 	} else {
 		j.res.Notes = append(j.res.Notes, "initramfs rebuilt with all drivers (dracut)")
@@ -782,6 +822,18 @@ func human(b uint64) string {
 	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
+// inRoot changes files of the restored system. Links in it are followed only
+// inside it: a backup can hold /.autorelabel as a link to a file of the
+// machine that restores.
+func (j *restoreJob) inRoot(fn func(r *os.Root) error) error {
+	r, err := os.OpenRoot(j.mnt)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	return fn(r)
+}
+
 // adaptNetwork rewrites network settings that only apply to the old
 // network cards: netplan "match: macaddress" (common in cloud images) and
 // udev persistent-net rules.
@@ -810,15 +862,17 @@ func (j *restoreJob) adaptNetwork() {
 		}
 		if changed {
 			fi, _ := os.Stat(f)
-			_ = os.WriteFile(f, []byte(strings.Join(out, "\n")), fi.Mode().Perm()) // #nosec G703 -- file of the restored system below its mount point
+			if err := j.inRoot(func(r *os.Root) error {
+				return r.WriteFile(strings.TrimPrefix(f, j.mnt+"/"), []byte(strings.Join(out, "\n")), fi.Mode().Perm())
+			}); err != nil {
+				continue
+			}
 			j.res.Notes = append(j.res.Notes, fmt.Sprintf("%s: network settings now apply to any wired interface instead of the old MAC address", strings.TrimPrefix(f, j.mnt)))
 		}
 	}
-	rules := filepath.Join(j.mnt, "etc/udev/rules.d/70-persistent-net.rules")
-	if _, err := os.Stat(rules); err == nil {
-		if os.Rename(rules, rules+".backupzit-old") == nil {
-			j.res.Notes = append(j.res.Notes, "/etc/udev/rules.d/70-persistent-net.rules disabled (bound to the old network cards)")
-		}
+	const rules = "etc/udev/rules.d/70-persistent-net.rules"
+	if j.inRoot(func(r *os.Root) error { return r.Rename(rules, rules+".backupzit-old") }) == nil {
+		j.res.Notes = append(j.res.Notes, "/etc/udev/rules.d/70-persistent-net.rules disabled (bound to the old network cards)")
 	}
 	if b, err := os.ReadFile(filepath.Join(j.mnt, "etc/network/interfaces")); err == nil && strings.Contains(string(b), "hwaddress") {
 		j.res.Notes = append(j.res.Notes, "/etc/network/interfaces refers to MAC addresses; check the network settings of the restored system")
@@ -880,7 +934,7 @@ func (j *restoreJob) selinuxRelabel() {
 	if !selinuxActive(filepath.Join(j.mnt, "etc/selinux/config")) {
 		return
 	}
-	if err := os.WriteFile(filepath.Join(j.mnt, ".autorelabel"), nil, 0o644); err != nil { // #nosec G306 -- an empty marker file, as relabel tools write it
+	if err := j.inRoot(func(r *os.Root) error { return r.WriteFile(".autorelabel", nil, 0o644) }); err != nil {
 		j.res.Notes = append(j.res.Notes, "SELinux: could not request a relabel on the first boot ("+err.Error()+"); run fixfiles -F onboot in the restored system")
 		return
 	}

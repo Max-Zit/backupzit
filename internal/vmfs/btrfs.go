@@ -465,6 +465,8 @@ func (b *btrfsFS) parseNode(buf []byte, addr uint64, level int) (*btrfsNode, err
 }
 
 // btrfsCursor walks the items of a tree in key order.
+// Steps are bounded by what the disk really holds: every leaf below a node
+// has an item (child), and the keys of the items only grow (next).
 type btrfsCursor struct {
 	b     *btrfsFS
 	nodes []*btrfsNode // root first
@@ -490,10 +492,23 @@ func (b *btrfsFS) seek(t btrfsTree, k bkey) (*btrfsCursor, error) {
 			i = 0
 		}
 		c.nodes, c.slots = append(c.nodes, n), append(c.slots, i)
-		if n, err = b.node(n.ptr(i), int(n.level)-1); err != nil {
+		if n, err = b.child(n, i); err != nil {
 			return nil, err
 		}
 	}
+}
+
+// child reads the i-th block below n. Only the root of an empty tree is an
+// empty leaf (the kernel frees others and refuses them as damaged): a
+// crafted tree of a few blocks, whose nodes point again and again at one
+// empty leaf, would otherwise be walked for ever, as no key ever shows
+// that it repeats (0.80 S11).
+func (b *btrfsFS) child(n *btrfsNode, i int) (*btrfsNode, error) {
+	c, err := b.node(n.ptr(i), int(n.level)-1)
+	if err == nil && c.level == 0 && c.n == 0 {
+		return nil, btrfsErr("tree block %d is empty", n.ptr(i))
+	}
+	return c, err
 }
 
 // settle moves on from leaves that have no item left.
@@ -510,7 +525,7 @@ func (c *btrfsCursor) settle() error {
 		}
 		c.slots[up]++
 		for l := up; l < d; l++ {
-			child, err := c.b.node(c.nodes[l].ptr(c.slots[l]), int(c.nodes[l].level)-1)
+			child, err := c.b.child(c.nodes[l], c.slots[l])
 			if err != nil {
 				return err
 			}

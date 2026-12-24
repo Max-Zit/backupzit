@@ -87,6 +87,7 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 	if o.Kind == "log" {
 		ext = ".trn"
 	}
+	used := map[string]bool{}
 	for _, d := range dbs {
 		if d.State != "ONLINE" {
 			problems = append(problems, fmt.Sprintf("database %s is %s", d.Name, strings.ToLower(d.State)))
@@ -95,7 +96,7 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 		if o.Kind == "log" && (d.Recovery == "SIMPLE" || strings.EqualFold(d.Name, "master")) {
 			continue // no log backups in the simple recovery model
 		}
-		file := filepath.Join(stage, safeFile(d.Name)+ext)
+		file := filepath.Join(stage, stageFile(d.Name, ext, used))
 		o.Log("backing up", "database", d.Name, "kind", o.Kind)
 		info, err := srv.Backup(ctx, d.Name, o.Kind, file, o.CopyOnly && o.Kind == "full")
 		if err != nil {

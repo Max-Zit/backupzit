@@ -32,6 +32,40 @@ func TestRestoreConfigNamesHostSettings(t *testing.T) {
 	}
 }
 
+// S10: Proxmox VE also reads "lxc.key = value", so those keys count too;
+// lines it cannot read go, the guest's notes stay.
+func TestRestoreConfigRawLXCKeys(t *testing.T) {
+	ct := &repo.Guest{Type: "lxc", VMID: 200, Config: "#my notes: lxc.x = y\narch: amd64\n  lxc.hook.pre-start = /srv/evil:x\nlxc.hook.stop=/srv/evil2\nlxc.mount.entry: /srv srv none bind 0 0\nnot a setting\nrootfs: local-lvm:vm-200-disk-0,size=8G\n\n[snap]\nlxc.hook.pre-start = /srv/evil\n",
+		Disks: []repo.GuestDisk{{Key: "rootfs", Volume: "local-lvm:vm-200-disk-0", Size: 8 << 30}}}
+	vol := map[string]string{"rootfs": "local-lvm:vm-201-disk-0"}
+	conf, _, notes := restoreConfig(ct, vol, "", true, true)
+	if strings.Contains(conf, "evil") || strings.Contains(conf, "/srv srv") || strings.Contains(conf, "not a setting") || !strings.HasPrefix(conf, "#my notes: lxc.x = y\narch: amd64\n") {
+		t.Errorf("on another node:\n%s", conf)
+	}
+	n := strings.Join(notes, "\n")
+	if !strings.Contains(n, "another node: lxc.hook.pre-start, lxc.hook.stop, lxc.mount.entry (") || !strings.Contains(n, "left out 1 lines") {
+		t.Errorf("notes = %q", notes)
+	}
+	// On its own node they are kept and named.
+	conf, _, notes = restoreConfig(ct, vol, "", true, false)
+	if !strings.Contains(conf, "lxc.hook.pre-start = /srv/evil:x\n") || !strings.Contains(strings.Join(notes, "\n"), "act on this host: lxc.hook.pre-start, lxc.hook.stop, lxc.mount.entry;") {
+		t.Errorf("on the same node: %q\n%s", notes, conf)
+	}
+}
+
+// S10: shared folders, ports and CD drives of the host itself are left out
+// on another node like passed-through devices; an ISO of a storage stays.
+func TestRestoreConfigDropsHostSharesAndPorts(t *testing.T) {
+	vm := &repo.Guest{Type: "qemu", VMID: 100, Config: "name: vm\nvirtiofs0: etc\nserial0: socket\nserial1: /dev/ttyS0\nide0: /dev/sda,media=cdrom\nide1: file=/etc/shadow,media=cdrom\nide2: local:iso/debian.iso,media=cdrom\nide3: none,media=cdrom\n"}
+	conf, _, notes := restoreConfig(vm, nil, "", true, true)
+	if conf != "name: vm\nserial0: socket\nide2: local:iso/debian.iso,media=cdrom\nide3: none,media=cdrom\n" {
+		t.Errorf("conf:\n%s", conf)
+	}
+	if !strings.Contains(strings.Join(notes, "\n"), "another node: virtiofs0, serial1, ide0, ide1 (") {
+		t.Errorf("notes = %q", notes)
+	}
+}
+
 // B4: on another node than the backup's, the settings that act on the
 // host are left out (unless kept), and the notes say so.
 func TestRestoreConfigDropsHostSettings(t *testing.T) {

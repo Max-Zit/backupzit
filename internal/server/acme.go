@@ -30,7 +30,8 @@ const renewBefore = 30 * 24 * time.Hour
 // accountKey loads or creates the ACME account key.
 func (w *webTLS) accountKey() (crypto.Signer, error) {
 	p := filepath.Join(w.dir, "acme-account.key")
-	if b, err := os.ReadFile(p); err == nil { // #nosec G304 -- file of the console's own data or installer directory, not named by a request
+	b, err := os.ReadFile(p) // #nosec G304 -- file of the console's own data or installer directory, not named by a request
+	if err == nil {
 		blk, _ := pem.Decode(b)
 		if blk == nil {
 			return nil, errors.New("invalid ACME account key")
@@ -40,6 +41,9 @@ func (w *webTLS) accountKey() (crypto.Signer, error) {
 			return nil, err
 		}
 		return k, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) { // never replace a key that only cannot be read now
+		return nil, fmt.Errorf("ACME account key: %w", err)
 	}
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

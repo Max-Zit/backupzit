@@ -1,6 +1,6 @@
 {{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
 <h1>Microsoft 365: Exchange Online, OneDrive ve SharePoint</h1>
-<p class="lead">BackupZit, bir Microsoft 365 kiracısının posta kutularını (Exchange Online), takvimlerini, kişilerini, OneDrive'ını ve SharePoint sitelerini Microsoft Graph üzerinden yedekler. Yalnızca okur: kiracıda hiçbir şey değiştirilmez veya silinmez. İnternet erişimi olan herhangi bir aracı verileri indirir — örneğin konsol makinesindeki aracı — ve bunları her yedek gibi saklar: tekilleştirilmiş, şifrelenmiş, saklama kuralları, kopyalama işleri ve geri yükleme testleriyle.</p>
+<p class="lead">BackupZit, bir Microsoft 365 kiracısının posta kutularını (Exchange Online), takvimlerini, kişilerini, OneDrive'ını ve SharePoint sitelerini Microsoft Graph üzerinden yedekler. Yedeklemeler yalnızca okur: kiracıda hiçbir şey değiştirilmez veya silinmez. İnternet erişimi olan herhangi bir aracı verileri indirir — örneğin konsol makinesindeki aracı — ve bunları her yedek gibi saklar: tekilleştirilmiş, şifrelenmiş, saklama kuralları, kopyalama işleri ve geri yükleme testleriyle.</p>
 
 <h2 id="app">1. Microsoft Entra ID'de uygulama kaydetme</h2>
 <p>Kiracı başına bir kez, Genel Yönetici olarak, <a href="https://entra.microsoft.com" rel="noopener">Microsoft Entra yönetim merkezinde</a>:</p>
@@ -10,7 +10,7 @@
   <li><b>API permissions → Add a permission → Microsoft Graph → Application permissions</b> (<i>delegated</i> değil): <code>User.Read.All</code>, <code>Mail.Read</code> ve <code>Files.Read.All</code>; takvimler ve kişiler için ayrıca <code>Calendars.Read</code> ve <code>Contacts.Read</code>, SharePoint için <code>Sites.Read.All</code>.</li>
   <li><b>Grant admin consent for …</b>'a tıklayın. O zamana kadar durum <i>Not granted</i> gösterir ve yedekler reddedilir.</li>
 </ol>
-<p>Bunlar yalnızca okuma izinleridir. İleride posta kutularına geri yükleme yazma izinleri gerektirir; BackupZit bunları istemez.</p>
+<p>Bunlar yalnızca okuma izinleridir. Kiracıya geri yükleme, her geri yüklemede oturum açılan ikinci bir uygulama kullanır, bkz. <a href="#restore-tenant">Microsoft 365'e geri yükleme</a>; bu uygulamaya yazma izni vermeyin.</p>
 <p class="muted">Uygulamayı bazı posta kutularıyla sınırlamak için bir Exchange yöneticisi bir <a href="https://learn.microsoft.com/graph/auth-limit-mailbox-access" rel="noopener">application access policy</a> veya RBAC for Applications kapsamı ekleyebilir; bunun dışındaki hesaplar bu durumda okunamaz olarak bildirilir.</p>
 
 <h2 id="job">2. İşi oluşturma</h2>
@@ -19,7 +19,7 @@
   <li><b>Aracı</b>: indirmeyi yapan aracı (Windows, Linux veya macOS, sürüm 0.34.0 veya daha yeni; takvimler, kişiler ve SharePoint için 0.35.0). <code>login.microsoftonline.com</code>, <code>graph.microsoft.com</code> ve OneDrive ile SharePoint dosyaları için <code>*.sharepoint.com</code> adreslerine HTTPS erişimi gerekir.</li>
   <li>1. adımdaki <b>Dizin (kiracı) kimliği</b>, <b>Uygulama (istemci) kimliği</b> ve <b>İstemci gizli anahtarı</b>. Gizli anahtar şifreli saklanır.</li>
   <li>Neyin yedekleneceği: <b>Posta</b>, <b>OneDrive</b>, <b>Takvimler ve kişiler</b>, <b>SharePoint siteleri</b> — herhangi bir birleşimde.</li>
-  <li><b>Hesaplar</b>: <b>Posta kutusu veya OneDrive'ı olan tüm hesaplar</b> — sonradan eklenen hesaplar otomatik dahil edilir; dışarıda bırakılacak hesaplar <b>Hariç</b> altına satır başına bir adres olarak yazılır. Ya da <b>Yalnızca bu hesaplar</b>, satır başına bir adres. Lisansı olmayan hesaplar atlanır.</li>
+  <li><b>Hesaplar</b>: <b>Posta kutusu veya OneDrive'ı olan tüm hesaplar</b> — sonradan eklenen hesaplar otomatik dahil edilir; dışarıda bırakılacak hesaplar <b>Hariç</b> altına satır başına bir adres olarak yazılır. Ya da <b>Yalnızca bu hesaplar</b>, satır başına bir adres. Lisansı olmayan hesaplar atlanır. <b>OneDrive hariç</b> altına, postaları, takvimleri ve kişileri yedeklenirken OneDrive'ı yedeklenmeyen hesapları yazın (aracı 0.80.0 veya daha yeni).</li>
   <li><b>SharePoint siteleri</b>: <b>Kiracının tüm siteleri</b> — sonradan eklenen siteler otomatik dahil edilir; dışarıda bırakılacak siteler <b>Hariç</b> altına yazılır. Ya da <b>Yalnızca bu siteler</b>, satır başına bir site adresi (ör. <code>https://contoso.sharepoint.com/sites/sales</code>). Kişisel siteler (OneDrive) dışarıda bırakılır; bunlar hesaplarla birlikte yedeklenir. Yalnızca SharePoint içeren bir iş hesap gerektirmez.</li>
 </ul>
 <p>Adres yazmak yerine <b>Listeden seç</b>'e tıklayın: konsol yukarıda girilen uygulamayla kiracının hesaplarını (posta kutusu veya OneDrive'ı olmayan lisanssız hesapları işaretleyerek) ve SharePoint sitelerini okur ve <b>Tümünü seç</b> ile <b>Hiçbirini seçme</b> düğmeleriyle listeler. "Tümü" seçiliyken her şey işaretlidir ve işareti kaldırılanlar istisna olur; "yalnızca bunlar" seçiliyken işaretlenenler yedeklenir. İstisnalar ajan 0.38.0 veya daha yenisini gerektirir. Bir iş düzenlenirken saklanan gizli anahtar kullanılır.</p>
@@ -29,7 +29,7 @@
 <ul>
   <li><b>Posta</b>: tüm posta klasörleri alt klasörleriyle (Gelen Kutusu, Gönderilmiş Öğeler, Silinmiş Öğeler, Arşiv, kendi klasörleriniz…). Her ileti ekleriyle birlikte eksiksiz olarak MIME biçiminde bir <code>.eml</code> dosyası olarak, geliş zamanı ve konusuna göre adlandırılarak saklanır, ör. <code>2026-10-07 0621 Ekim teklifi [3fa2c1d9e0].eml</code>. Outlook, Thunderbird ve çoğu posta programı .eml dosyalarını açar.</li>
   <li><b>OneDrive</b>: hesabın OneDrive'ındaki tüm dosya ve klasörler, değiştirilme zamanlarıyla.</li>
-  <li><b>Takvimler</b>: hesabın her takvimi; her etkinlik zaman, yer, açıklama, düzenleyici, katılımcılar, anımsatıcı ve — bir seri için — yinelenmesiyle birlikte, başlangıcı ve konusuna göre adlandırılmış bir iCalendar dosyası (<code>.ics</code>) olarak, ör. <code>2026-10-08 1000 Yönetim kurulu toplantısı [8c1e…].ics</code>. Outlook, Google Takvim ve Thunderbird .ics dosyalarını içe aktarır. Zamanlar UTC olarak saklanır.</li>
+  <li><b>Takvimler</b>: hesabın her takvimi; her etkinlik zaman, yer, açıklama, düzenleyici, katılımcılar, anımsatıcı ve — bir seri için — yinelenmesiyle birlikte, başlangıcı ve konusuna göre adlandırılmış bir iCalendar dosyası (<code>.ics</code>) olarak, ör. <code>2026-10-08 1000 Yönetim kurulu toplantısı [8c1e…].ics</code>. Outlook, Google Takvim ve Thunderbird .ics dosyalarını içe aktarır. Zamanlar UTC olarak saklanır; bir serinin etkinlikleri yerel saatlerini ve saat dilimlerini korur (aracı 0.80.0 veya daha yeni yedekleri), böylece saat değişikliğinden sonra da doğru kalır.</li>
   <li><b>Kişiler</b>: hesabın kişileri ve kişi klasörleri, her biri adlar, e-posta adresleri, telefon numaraları, adresler, şirket ve notlar içeren bir vCard (<code>.vcf</code>) olarak.</li>
   <li><b>SharePoint</b>: her sitenin her belge kitaplığı (Belgeler, Site Varlıkları ve oluşturduğunuz kitaplıklar), tüm klasör ve dosyalarıyla.</li>
 </ul>
@@ -37,12 +37,34 @@
 <p>Bir yedek hesap başına bir klasör içerir — <code>ana@contoso.com/Mail/Inbox/…</code>, <code>…/OneDrive/…</code>, <code>…/Calendar/Calendar/…</code>, <code>…/Contacts/…</code> — ve <code>SharePoint/&lt;site&gt;/&lt;library&gt;/…</code>. İlk yedek her şeyi indirir; sonraki her yedek klasörleri yeniden listeler ama yalnızca önceki yedekten bu yana yeni veya değişmiş iletileri ve dosyaları indirir (okunan, bayraklanan, taşınan veya düzenlenen iletiler değişmiş sayılır) — değişmeyen veriler önceki yedekten alınır. Microsoft bir uygulamanın ne kadar hızlı okuyabileceğini sınırlar; BackupZit Microsoft istediğinde bekler ve devam eder, bu yüzden büyük posta kutularının ilk yedeği saatler sürebilir.</p>
 <p>Bir kiracının yedekleri depolama hedefinde kendi deposunda saklanır (klasör <code>m365-&lt;tenant ID&gt;</code>); böylece indirmeyi yapan aracı baştan başlamadan değiştirilebilir.</p>
 
+<h3 id="locked">Kilitli OneDrive'lar ve siteler</h3>
+<p>Microsoft 365, bir süredir lisansı olmayan bir hesabın OneDrive'ını kilitler; bir yönetici de bir siteyi kilitleyebilir. O zaman ondan hiçbir şey okunamaz (<i>Access to this site has been blocked</i>, HTTP 423). Tüm hesaplar veya tüm siteler yedeklenirken bu bir hata değildir: çalıştırmanın iletisi kilitli olanları adlandırır ve son yedeğin durumu yenisinde korunur, böylece saklama son kopyayı silmez. İşte adıyla belirtilen bir hesap veya site hata olarak bildirilir. Verileri yeniden almak için Microsoft 365'te kilidi kaldırın veya bir lisans atayın. Bunun için aracı 0.80.0 veya daha yeni gerekir.</p>
+
 <h2 id="restore">Geri yükleme</h2>
 <ul>
   <li>Bir yedek çalıştırmasında <b>Dosyalara göz at</b>: bir hesabın posta klasörlerini, OneDrive'ını, takvimlerini veya kişilerini ya da bir SharePoint sitesini açın, iletileri, etkinlikleri, dosyaları veya klasörleri işaretleyip <b>indirin</b> (tek dosya olduğu gibi, birden fazlası ZIP olarak) — .eml dosyalarını Outlook'ta açın veya bir posta kutusuna sürükleyin.</li>
   <li>Herhangi bir aracıda <b>Bir klasöre geri yükle</b>: iletiler .eml dosyaları, etkinlikler .ics, kişiler .vcf olarak, OneDrive ve SharePoint dosyaları da oldukları gibi <code>&lt;folder&gt;/&lt;account&gt;/…</code> ve <code>&lt;folder&gt;/SharePoint/…</code> altına yazılır.</li>
 </ul>
-<p>Doğrudan bir posta kutusuna veya OneDrive'a geri yükleme planlanmaktadır; yalnızca yeni bir klasöre yazacak, asla üzerine yazmayacak veya silmeyecektir.</p>
+
+<h2 id="restore-tenant">Microsoft 365'e geri yükleme</h2>
+<p>Postalar, takvimler, kişiler, OneDrive dosyaları ve SharePoint kitaplıkları doğrudan kiracıya geri gidebilir (aracı 0.80.0 veya daha yeni); her zaman tarih ve saatli <i>Restored by BackupZit</i> adlı <b>yeni konumlara</b>: bir posta klasörü, bir takvim, bir kişi klasörü, OneDrive veya kitaplıkta bir klasör. Orada bulunan hiçbir şey değiştirilmez, üzerine yazılmaz, taşınmaz veya silinmez ve davet gönderilmez.</p>
+<p>Yedeğin uygulaması yalnızca okur ve böyle kalır. Geri yükleme, gizli anahtarı olmayan ikinci bir uygulama kaydı kullanır ve her geri yükleme için biri Microsoft'ta oturum açar. Oturum aracının belleğinde kalır ve geri yüklemeyle birlikte sona erer: ne konsol ne de veritabanı onu hiçbir zaman tutar; böylece birinin ele geçirdiği bir konsol kiracıya kendi başına yazamaz.</p>
+<h3>Geri yükleme uygulamasını kaydetme (kiracı başına bir kez)</h3>
+<ol>
+  <li><b>App registrations → New registration</b>: ad ör. <i>BackupZit restore</i>, <i>Accounts in this organizational directory only</i>, yönlendirme URI'si yok. <b>Application (client) ID</b> değerini not edin.</li>
+  <li><b>Authentication → Settings</b>: <b>Allow public client flows</b> seçeneğini açın. İstemci gizli anahtarı <b>oluşturmayın</b>.</li>
+  <li><b>API permissions → Add a permission → Microsoft Graph → Delegated permissions</b> (<i>application</i> değil): posta için <code>IMAP.AccessAsUser.All</code>, OneDrive ve SharePoint için <code>Files.ReadWrite.All</code>, takvimler ve kişiler için <code>Calendars.ReadWrite</code>, <code>Calendars.ReadWrite.Shared</code>, <code>Contacts.ReadWrite</code> ve <code>Contacts.ReadWrite.Shared</code>, ayrıca <code>offline_access</code>. Ardından <b>Grant admin consent</b>.</li>
+  <li><b>Enterprise applications → BackupZit restore → Properties</b>: <b>Assignment required</b> değerini <b>Yes</b> yapın ve <b>Users and groups</b> altında yalnızca geri yükleme hesabını atayın. Onay vermek kendi yönetici hesabınızı da atar: onu oradan kaldırın.</li>
+</ol>
+<h3>Geri yükleme hesabı</h3>
+<p>Bunun için oluşturulmuş, <b>yönetici rolü olmayan</b> bir hesapla oturum açın. Yalnızca erişimi olan yerlere geri yükleyebilir: kendi posta kutusu ve OneDrive'ı, bir Exchange yöneticisinin ona <b>Read and manage (Full Access)</b> verdiği posta kutuları ve düzenleyebildiği OneDrive'lar ile siteler. Exchange Online içeren bir lisansa (dosyalar için OneDrive'a) ihtiyacı vardır. Geri yükleme için erişim verin ve sonra geri alın: Microsoft'ta yalnızca ekleme yapan bir izin yoktur; bu yüzden geri yükleme sürerken oturumu teknik olarak bu hesabın ulaşabildiği şeyleri de silebilir. BackupZit'in kendisinde böyle bir çağrı yoktur.</p>
+<h3>Geri yükleme</h3>
+<ol>
+  <li>Bir yedekte <b>Dosyalara göz at</b>'ı açın, klasörleri veya öğeleri işaretleyin ve <b>Microsoft 365'e geri yükle</b>'yi seçin: özgün hesap ve sitelere ya da başka bir hesaba veya siteye. Geri yükleme uygulamasının istemci kimliğini girin (hatırlanır) ve parolanızla veya kodunuzla onaylayın.</li>
+  <li>Çalıştırma sayfası bir kod ve Microsoft'un oturum açma sayfasının adresini gösterir. Açın, kodu girin ve 15 dakika içinde geri yükleme hesabıyla oturum açın. Denetim günlüğü geri yüklemeyi kimin başlattığını ve hangi hesabın oturum açtığını kaydeder.</li>
+  <li>Çalıştırma yeni konumları ve geri yüklenemeyen her öğeyi listeler.</li>
+</ol>
+<p>Bilmeniz iyi olur: iletiler içeriklerini ve tarihlerini korur ve okunmuş olarak gelir. Bir etkinliğin katılımcıları yalnızca metnine yazılır, böylece kimse yeniden davet edilmez; anımsatıcılar kapalıdır. Bir serinin tek tek değiştirilmiş tekrarları yedekte yoktur. Bağlantı yanlış anda koparsa bir ileti veya kişi iki kez görünebilir. 0.80 öncesi SharePoint yedekleri için sitenin adresini girin. Aracının posta için 993 numaralı bağlantı noktasında <code>outlook.office365.com</code> adresine doğrudan erişimi gerekir. Cihaz kodu akışını engelleyen bir Conditional Access ilkesi bu oturum açmayı engeller; geri yükleme hesabı için buna izin verin.</p>
 
 <h2 id="ignore">Her çalıştırmada başarısız olan öğeler</h2>
 <p>Ara sıra tek bir ileti veya dosya hiçbir çalıştırmada okunamaz — hasarlı bir ileti, Microsoft'un vermediği bir dosya. 5 dakika boyunca veri getirmeyen bir indirme de öğesi için bir hatayla biter ve yedekleme sonraki öğeyle devam eder. Çalıştırma o zaman her seferinde onu belirten bir uyarıyla biter. Öğeyi kontrol ettikten sonra çalıştırmanın hatalarında satırının yanındaki <b>Sonraki çalıştırmalarda yok say</b> düğmesine tıklayın (işleri değiştirebilen kullanıcılar). İşin sonraki çalıştırmaları öğeyi atlar: onu indirmez ve onun için uyarmaz; çalıştırmanın iletisi, yok sayıldığı için kaç öğenin atlandığını bir kez belirtir — böylece hiçbir şey sessizce dışarıda kalmaz. Dört göz onayı açıksa önce ikinci bir kullanıcı onaylar. İşin daha önceki bir yedeğinde öğe varsa, o sürüm sonraki yedeklerde de kalır. Öğe başarısız olduğu ve henüz yok sayılmadığı sürece de aynısı geçerlidir: onu okuyamayan her çalıştırma önceki yedeğin sürümünü tutar (aracı 0.78.0 veya daha yeni).</p>
@@ -53,6 +75,7 @@
   <li><b>AADSTS7000215 / invalid client secret</b>: gizli anahtarın <i>Value</i> değeri değil (kimliği) kopyalanmış ya da süresi dolmuş — yenisini oluşturup işe girin.</li>
   <li><b>missing the application permissions</b> veya <b>Authorization_RequestDenied</b>: izinleri <i>uygulama</i> izinleri olarak ekleyin ve <i>Grant admin consent</i>'e tıklayın.</li>
   <li><b>the account has no Exchange Online mailbox</b>: hesabın Exchange lisansı yok (veya bir kişi); onu işten çıkarın.</li>
+  <li>Geri yükleme için oturum açarken <b>AADSTS50105</b>: geri yükleme hesabını geri yükleme uygulamasına atayın. <b>AADSTS7000218</b>: uygulamada genel istemci akışlarına izin verin. <b>AADSTS65001</b>: yönetici onayı verin.</li>
   <li>Uyarılı bir çalıştırma, okunamayan iletileri veya dosyaları listeler (ör. bir OneNote not defteri); yedeğin geri kalanı eksiksizdir.</li>
 </ul>
 {{template "docpager" .}}
