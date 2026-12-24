@@ -81,6 +81,7 @@ backupzit-agent pg restore  --repo ... --db NAME|"(cluster)" [--as NEW] [--repla
 backupzit-agent mysql list
 backupzit-agent mysql backup  --repo ... [--db a,b] [--binlog]
 backupzit-agent mysql restore --repo ... --db NAME [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</pre>
+<p><b><code>latest</code></b>, veritabanını içeren en yeni tam yedektir ve komut hangisi olduğunu yazar. Depoda bu adda bir veritabanının birden çok sunucudan (başka bir bilgisayar, başka bir SQL Server örneği, başka bir PostgreSQL bağlantı noktası) tam yedekleri varsa <code>latest</code> reddedilir ve ileti her birinin en yeni anlık görüntüsünün kimliğini listeler; istediğinizi belirtin. Yalnızca aynı sunucunun günlük yedekleri uygulanır; komut başkalarını dışarıda bıraktığında bunu bildirir (aracı 0.81 veya daha yenisi).</p>
 
 <h2>Dahil olmayanlar</h2>
 <ul>

@@ -105,6 +105,9 @@ func (s *Store) checkNewUser(ctx context.Context, u *User, password string) (str
 	if _, ok := roleByKey(u.Role); !ok {
 		return "", errors.New("choose a role")
 	}
+	if u.Email = strings.TrimSpace(u.Email); u.Email != "" && !validMailAddress(u.Email) {
+		return "", errors.New("invalid email address")
+	}
 	var exists bool
 	_ = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE lower(username)=lower($1))`, u.Username).Scan(&exists)
 	if exists {

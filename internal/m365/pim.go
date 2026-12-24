@@ -445,8 +445,7 @@ func (b *backup) calendars(ctx context.Context, u User, ptree *repo.Tree) (repo.
 		if isDenied(err) {
 			return repo.Node{}, false, fmt.Errorf("read the calendars of %s: %w (grant the application permission Calendars.Read with admin consent)", u.UserPrincipalName, err)
 		}
-		b.addError(at, err)
-		return repo.Node{}, false, nil
+		return b.keep(ctx, at, CalendarDir, ptree, err)
 	}
 	sort.Slice(cals, func(i, j int) bool { return cals[i].Name < cals[j].Name })
 	t := &repo.Tree{}
@@ -458,7 +457,13 @@ func (b *backup) calendars(ctx context.Context, u User, ptree *repo.Tree) (repo.
 			if ctx.Err() != nil {
 				return repo.Node{}, false, ctx.Err()
 			}
-			b.addError(at+"/"+name, err)
+			n, ok, err := b.keep(ctx, at+"/"+name, name, b.subtree(ctx, ptree, name), err)
+			if err != nil {
+				return repo.Node{}, false, err
+			}
+			if ok {
+				t.Nodes = append(t.Nodes, n)
+			}
 			continue
 		}
 		items := make([]item, len(evs))
@@ -510,11 +515,7 @@ func (b *backup) contactBook(ctx context.Context, u User, ptree *repo.Tree) (rep
 		if isDenied(err) {
 			return repo.Node{}, false, fmt.Errorf("read the contacts of %s: %w (grant the application permission Contacts.Read with admin consent)", u.UserPrincipalName, err)
 		}
-		if ctx.Err() != nil {
-			return repo.Node{}, false, ctx.Err()
-		}
-		b.addError(at, err)
-		return repo.Node{}, false, nil
+		return b.keep(ctx, at, ContactsDir, ptree, err)
 	}
 	n, err := b.dirNode(ctx, ContactsDir, t)
 	return n, true, err
@@ -529,15 +530,25 @@ func (b *backup) contactFolder(ctx context.Context, u User, at, id string, ptree
 		return nil, err
 	}
 	folders, err := b.c.contactFolders(ctx, u.ID, id)
+	unlisted := false
 	if err != nil {
-		if id == "" {
+		if id == "" || ctx.Err() != nil {
 			return nil, err
 		}
 		b.addError(at, err)
+		unlisted = true
 	}
 	sort.Slice(folders, func(i, j int) bool { return folders[i].DisplayName < folders[j].DisplayName })
 	t := &repo.Tree{}
 	used := map[string]bool{}
+	if unlisted {
+		if err := b.keepMissing(ctx, t, ptree, repo.NodeDir); err != nil {
+			return nil, err
+		}
+		for _, n := range t.Nodes {
+			used[strings.ToLower(n.Name)] = true
+		}
+	}
 	for _, f := range folders {
 		name := uniqueName(used, cleanName(f.DisplayName, 120))
 		sub, err := b.contactFolder(ctx, u, at+"/"+name, f.ID, b.subtree(ctx, ptree, name))
@@ -545,7 +556,13 @@ func (b *backup) contactFolder(ctx context.Context, u User, at, id string, ptree
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			b.addError(at+"/"+name, err)
+			n, ok, err := b.keep(ctx, at+"/"+name, name, b.subtree(ctx, ptree, name), err)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				t.Nodes = append(t.Nodes, n)
+			}
 			continue
 		}
 		n, err := b.dirNode(ctx, name, sub)

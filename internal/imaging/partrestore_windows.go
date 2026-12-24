@@ -81,8 +81,8 @@ func RestorePartition(ctx context.Context, r *repo.Repository, sn *repo.Snapshot
 	if err != nil {
 		return nil, err
 	}
-	defer windows.CloseHandle(dh)
-	f := os.NewFile(uintptr(dh), physicalDrivePath(target.Number))
+	f := diskFile(dh, target.Number)
+	defer f.Close()
 
 	// Data first, then the partition table entry: Windows mounts the new
 	// partition only when its contents are complete.

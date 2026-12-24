@@ -3,6 +3,7 @@ package imaging
 import (
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -37,6 +38,25 @@ type Target struct {
 	// asked for).
 	orig    *fsutil.Dir
 	origKey string
+	// swept are the folders (hashes of their paths) where part files left
+	// by an earlier restore were looked for.
+	swept map[uint64]bool
+}
+
+var sweptSeed = maphash.MakeSeed()
+
+// sweep removes what an interrupted restore left in the folder dir of root,
+// once per folder; key is the folder's path.
+func (t *Target) sweep(root *os.Root, dir, key string) {
+	h := maphash.String(sweptSeed, key)
+	if t.swept[h] {
+		return
+	}
+	if t.swept == nil {
+		t.swept = map[uint64]bool{}
+	}
+	t.swept[h] = true
+	fsutil.RemoveOldParts(root, dir)
 }
 
 // OpenTarget opens the restore folder dir ("" = the original location). A
@@ -205,6 +225,7 @@ func (t *Target) Create(p string) (*os.File, error) {
 			}
 			return createStream(d.Root(), name+p[len(base):], p)
 		}
+		t.sweep(d.Root(), ".", filepath.Dir(base))
 		return d.CreateExcl(name)
 	}
 	rel, err := t.rel(p)
@@ -214,6 +235,7 @@ func (t *Target) Create(p string) (*os.File, error) {
 	if stream {
 		return createStream(t.root, rel, filepath.Join(t.dir, rel))
 	}
+	t.sweep(t.root, filepath.Dir(rel), filepath.Dir(rel))
 	_ = t.root.Remove(rel)
 	return t.root.OpenFile(rel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 }

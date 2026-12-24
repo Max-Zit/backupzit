@@ -662,7 +662,7 @@ func (j *restoreJob) bootloader() error {
 	var esp string
 	for _, fs := range j.lay.FileSystems {
 		if fs.Type == "vfat" && (fs.MountPoint == "/boot/efi" || fs.MountPoint == "/efi" || fs.MountPoint == "/boot") {
-			esp = filepath.Join(j.mnt, fs.MountPoint)
+			esp = strings.TrimPrefix(fs.MountPoint, "/")
 		}
 	}
 	if esp == "" {
@@ -670,40 +670,46 @@ func (j *restoreJob) bootloader() error {
 		j.res.Notes = append(j.res.Notes, "no EFI system partition in the backup; the system may not boot")
 		return nil
 	}
-	efi := findDirFold(esp, "EFI")
+	return j.inRoot(func(r *os.Root) error { return j.defaultLoader(r, esp) })
+}
+
+// defaultLoader installs the boot loader in the EFI system partition esp (a
+// folder of the restored system) at the path every UEFI firmware starts. A
+// partition that was on another disk is not mounted there: then esp is an
+// ordinary folder of the backup, which could be a link.
+func (j *restoreJob) defaultLoader(r *os.Root, esp string) error {
+	efi := findFold(r, esp, "EFI", true)
 	if efi == "" {
 		j.res.Boot = "UEFI: EFI directory missing"
 		return nil
 	}
-	boot := findDirFold(efi, "BOOT")
-	if boot != "" && findFileFold(boot, "BOOTX64.EFI") != "" {
+	boot := findFold(r, efi, "BOOT", true)
+	if boot != "" && findFold(r, boot, "BOOTX64.EFI", false) != "" {
 		j.res.Boot = "UEFI: boot loader at the default path"
 		return nil
 	}
-	entries, _ := os.ReadDir(efi)
-	for _, e := range entries {
+	for _, e := range readDir(r, efi) {
 		if !e.IsDir() || strings.EqualFold(e.Name(), "BOOT") {
 			continue
 		}
 		dir := filepath.Join(efi, e.Name())
-		loader := findFileFold(dir, "shimx64.efi")
+		loader := findFold(r, dir, "shimx64.efi", false)
 		if loader == "" {
-			loader = findFileFold(dir, "grubx64.efi")
+			loader = findFold(r, dir, "grubx64.efi", false)
 		}
 		if loader == "" {
 			continue
 		}
 		if boot == "" {
 			boot = filepath.Join(efi, "BOOT")
-			_ = os.MkdirAll(boot, 0o755) // #nosec G301 -- folder of restored or copied files, like the original
+			_ = r.Mkdir(boot, 0o755)
 		}
-		files, _ := os.ReadDir(dir)
-		for _, f := range files {
+		for _, f := range readDir(r, dir) {
 			if f.Type().IsRegular() {
-				_ = copyFile(filepath.Join(dir, f.Name()), filepath.Join(boot, f.Name()))
+				_ = copyFile(r, filepath.Join(dir, f.Name()), filepath.Join(boot, f.Name()))
 			}
 		}
-		if err := copyFile(loader, filepath.Join(boot, "BOOTX64.EFI")); err != nil {
+		if err := copyFile(r, loader, filepath.Join(boot, "BOOTX64.EFI")); err != nil {
 			return err
 		}
 		j.res.Boot = fmt.Sprintf("UEFI: %s installed as the default boot loader", filepath.Join("EFI", e.Name(), filepath.Base(loader)))
@@ -781,34 +787,6 @@ func (j *restoreJob) cleanup() {
 	}
 }
 
-func findDirFold(dir, name string) string {
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		if e.IsDir() && strings.EqualFold(e.Name(), name) {
-			return filepath.Join(dir, e.Name())
-		}
-	}
-	return ""
-}
-
-func findFileFold(dir, name string) string {
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		if !e.IsDir() && strings.EqualFold(e.Name(), name) {
-			return filepath.Join(dir, e.Name())
-		}
-	}
-	return ""
-}
-
-func copyFile(src, dst string) error {
-	b, err := os.ReadFile(src) // #nosec G304 -- system files read for the backup or written to the restored system
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(dst, b, 0o755) // #nosec G306 G703 -- executable of the restored system
-}
-
 func human(b uint64) string {
 	const unit = 1024
 	if b < unit {
@@ -838,9 +816,16 @@ func (j *restoreJob) inRoot(fn func(r *os.Root) error) error {
 // network cards: netplan "match: macaddress" (common in cloud images) and
 // udev persistent-net rules.
 func (j *restoreJob) adaptNetwork() {
-	files, _ := filepath.Glob(filepath.Join(j.mnt, "etc/netplan/*.yaml"))
-	for _, f := range files {
-		b, err := os.ReadFile(f) // #nosec G304 -- system files read for the backup or written to the restored system
+	_ = j.inRoot(func(r *os.Root) error { j.adaptNetworkIn(r); return nil })
+}
+
+func (j *restoreJob) adaptNetworkIn(r *os.Root) {
+	for _, e := range readDir(r, "etc/netplan") {
+		if !strings.HasSuffix(e.Name(), ".yaml") {
+			continue
+		}
+		f := filepath.Join("etc/netplan", e.Name())
+		b, perm, err := readConfig(r, f)
 		if err != nil {
 			continue
 		}
@@ -861,20 +846,17 @@ func (j *restoreJob) adaptNetwork() {
 			out = append(out, line)
 		}
 		if changed {
-			fi, _ := os.Stat(f)
-			if err := j.inRoot(func(r *os.Root) error {
-				return r.WriteFile(strings.TrimPrefix(f, j.mnt+"/"), []byte(strings.Join(out, "\n")), fi.Mode().Perm())
-			}); err != nil {
+			if err := r.WriteFile(f, []byte(strings.Join(out, "\n")), perm); err != nil {
 				continue
 			}
-			j.res.Notes = append(j.res.Notes, fmt.Sprintf("%s: network settings now apply to any wired interface instead of the old MAC address", strings.TrimPrefix(f, j.mnt)))
+			j.res.Notes = append(j.res.Notes, fmt.Sprintf("/%s: network settings now apply to any wired interface instead of the old MAC address", f))
 		}
 	}
 	const rules = "etc/udev/rules.d/70-persistent-net.rules"
-	if j.inRoot(func(r *os.Root) error { return r.Rename(rules, rules+".backupzit-old") }) == nil {
+	if r.Rename(rules, rules+".backupzit-old") == nil {
 		j.res.Notes = append(j.res.Notes, "/etc/udev/rules.d/70-persistent-net.rules disabled (bound to the old network cards)")
 	}
-	if b, err := os.ReadFile(filepath.Join(j.mnt, "etc/network/interfaces")); err == nil && strings.Contains(string(b), "hwaddress") {
+	if b, _, err := readConfig(r, "etc/network/interfaces"); err == nil && strings.Contains(string(b), "hwaddress") {
 		j.res.Notes = append(j.res.Notes, "/etc/network/interfaces refers to MAC addresses; check the network settings of the restored system")
 	}
 }
@@ -931,10 +913,20 @@ func (j *restoreJob) checkTools() error {
 // system relabel everything once and restart, as after a restore with
 // Relax-and-Recover.
 func (j *restoreJob) selinuxRelabel() {
-	if !selinuxActive(filepath.Join(j.mnt, "etc/selinux/config")) {
+	var config []byte
+	if err := j.inRoot(func(r *os.Root) (err error) {
+		config, _, err = readConfig(r, "etc/selinux/config")
+		return err
+	}); err != nil || !selinuxActive(config) {
 		return
 	}
-	if err := j.inRoot(func(r *os.Root) error { return r.WriteFile(".autorelabel", nil, 0o644) }); err != nil {
+	if err := j.inRoot(func(r *os.Root) error {
+		f, err := createNew(r, ".autorelabel", 0o644)
+		if err != nil {
+			return err
+		}
+		return f.Close()
+	}); err != nil {
 		j.res.Notes = append(j.res.Notes, "SELinux: could not request a relabel on the first boot ("+err.Error()+"); run fixfiles -F onboot in the restored system")
 		return
 	}

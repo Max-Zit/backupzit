@@ -79,13 +79,7 @@ func cmdPVE(ctx context.Context, args []string) error {
 		printGuests(sn.Guests, sn.Images)
 		st := sn.Stats
 		fmt.Printf("  data: %s read, %s new (%s stored), %s\n", humanBytes(st.BytesRead), humanBytes(st.BytesAdded), humanBytes(st.BytesStored), st.Duration.Round(time.Second))
-		for _, e := range st.Errors {
-			fmt.Println("  warning:", e)
-		}
-		if len(st.Errors) > 0 {
-			return fmt.Errorf("backup finished with %d warnings", len(st.Errors))
-		}
-		return nil
+		return printWarnings(st.Errors)
 	case "show":
 		fs := flag.NewFlagSet("pve show", flag.ExitOnError)
 		rf := addRepoFlags(fs)
@@ -164,6 +158,26 @@ func cmdPVE(ctx context.Context, args []string) error {
 	return fmt.Errorf("unknown pve command %q", args[0])
 }
 
+// problemsErr is the error of a database backup whose problems were printed
+// already (see printWarnings); one that stored nothing but had problems is
+// no success either.
+func problemsErr(problems []string) error {
+	if len(problems) == 0 {
+		return nil
+	}
+	return fmt.Errorf("backup finished with %d warnings", len(problems))
+}
+
+// printWarnings lists the warnings of a saved backup and is the command's
+// error when there are any: VMs or files that could not be backed up are
+// among them, and with exit code 0 a script takes the backup for complete.
+func printWarnings(warnings []string) error {
+	for _, w := range warnings {
+		fmt.Println("  warning:", w)
+	}
+	return problemsErr(warnings)
+}
+
 func printGuests(gs []repo.Guest, imgs []repo.DiskImage) {
 	for _, g := range gs {
 		fmt.Printf("  %s %d %q: %s\n", g.Type, g.VMID, g.Name, g.Consistency)
@@ -205,6 +219,11 @@ func cmdPVEFiles(ctx context.Context, cmd string, args []string) error {
 		return err
 	}
 	defer r.Close()
+	unlock, err := lockShared(ctx, rf, r, true)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	sn, err := loadGuestSnapshot(ctx, r, fs.Arg(0), "", *vmid)
 	if err != nil {
 		return err

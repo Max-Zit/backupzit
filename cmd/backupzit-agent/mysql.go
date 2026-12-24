@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -66,12 +67,15 @@ func cmdMySQL(ctx context.Context, args []string) error {
 		for _, p := range problems {
 			fmt.Println("  note:", p)
 		}
+		// Without a binary log the dumps are complete all the same, and most
+		// servers have none or not in the best format: no failure each time.
+		problems = slices.DeleteFunc(problems, mysqldb.IsHint)
 		if err != nil {
 			return err
 		}
 		if sn == nil {
 			fmt.Println("nothing to store")
-			return nil
+			return problemsErr(problems)
 		}
 		if err := incompleteSQL(sn); err != nil {
 			return err
@@ -80,7 +84,7 @@ func cmdMySQL(ctx context.Context, args []string) error {
 			fmt.Printf("  %-20s %10s  %s %s\n", d.Name, humanBytes(d.Size), d.FirstLSN, d.LastLSN)
 		}
 		fmt.Printf("snapshot %s\n", sn.ID.Short())
-		return nil
+		return problemsErr(problems)
 	case "restore":
 		fs := flag.NewFlagSet("mysql restore", flag.ExitOnError)
 		rf := addRepoFlags(fs)
@@ -106,29 +110,24 @@ func cmdMySQL(ctx context.Context, args []string) error {
 			return err
 		}
 		defer r.Close()
+		unlock, err := lockShared(ctx, rf, r, true)
+		if err != nil {
+			return err
+		}
+		defer unlock()
 		sns, err := r.ListSnapshots(ctx)
 		if err != nil {
 			return err
 		}
 		var full *repo.Snapshot
 		if fs.Arg(0) == "latest" {
-			for _, sn := range sns {
-				if sn.SQL != nil && sn.SQL.Engine == "mysql" && sn.SQL.Kind == "full" && (stop.IsZero() || sn.Time.Before(stop)) {
-					full = sn
-				}
-			}
-			if full == nil {
-				return errors.New("no MySQL/MariaDB backup found")
+			if full, err = engineMySQL.latestFull(sns, *db, stop); err != nil {
+				return err
 			}
 		} else if full, err = r.LoadSnapshot(ctx, fs.Arg(0)); err != nil {
 			return err
 		}
-		var logs []*repo.Snapshot
-		for _, sn := range sns {
-			if sn.SQL != nil && sn.SQL.Engine == "mysql" && sn.SQL.Kind == "log" && sn.Time.After(full.Time) {
-				logs = append(logs, sn)
-			}
-		}
+		logs := engineMySQL.restoreLogs(sns, full, *db)
 		n, err := mysqldb.RestoreFromRepo(ctx, r, full, logs, mysqldb.RestoreOptions{Database: *db, Target: *target, Replace: *replace,
 			PointInTime: *latest || !stop.IsZero(), StopAt: stop, Log: func(msg string, kv ...any) { fmt.Println(append([]any{" ", msg}, kv...)...) },
 			Note: func(s string) { fmt.Println(s) }})

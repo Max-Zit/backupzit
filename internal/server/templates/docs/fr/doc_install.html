@@ -109,6 +109,7 @@ sudo -u postgres psql -c "CREATE DATABASE backupzit OWNER backupzit"</pre>
 <pre>BACKUPZIT_DB=postgres://backupzit:choose-a-strong-password@localhost:5432/backupzit?sslmode=disable
 BACKUPZIT_PUBLIC_URL=https://backup.example.local:8443
 BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
+<p>Écrivez l'adresse sous la forme <code>postgres://user:password@host:port/database</code>. La console démarre aussi avec la forme <code>host=… password=…</code>, mais ses mises à jour la refusent (0.81 ou plus récent), car le mot de passe serait visible dans la liste des processus ; elles refusent aussi un mot de passe contenant un saut de ligne.</p>
 <pre>systemctl start backupzit-server</pre>
 
 <h2 id="docker">5. Docker</h2>

@@ -31,6 +31,8 @@
       <label>{{T "Drive number in the changer"}} <small>{{T "0 for the first drive"}}</small><input name="drive_index" type="number" min="0" max="255" value="{{$t.TapeDriveIndex}}" class="narrow"></label>
       {{if .Data.OpenSets}}<input type="hidden" name="mirror" value="{{$t.TapeMirrorDir}}"><p class="muted small">{{T "The tape folder holds the catalogs of the tape sets: it can change only while the target has no tape sets."}}</p>
       {{else}}<label>{{T "Mirror folder on the agent (optional)"}} <small>{{T "keeps the metadata of the tape sets for fast restores; default /var/lib/backupzit-agent/tape"}}</small><input name="mirror" value="{{$t.TapeMirrorDir}}" placeholder="/var/lib/backupzit-agent/tape" class="mono"></label>{{end}}
+      <label>{{T "Buffer folder on a fast disk (optional)"}} <small>{{T "e.g. on an SSD: a copy collects its data there and writes them to tape in one go, so the drive stops less often; empty: in memory. The folder must exist and belong to root."}}</small><input name="buffer" value="{{$t.TapeBufferDir}}" placeholder="/mnt/ssd/tape-buffer" class="mono"></label>
+      <label>{{T "Size of a chunk (GiB)"}} <small>{{T "about 30 seconds of the speed of the drive: 5 for LTO-5, 10 for LTO-7; the folder needs a little more than twice as much free space"}}</small><input name="buffer_gib" type="number" min="1" max="200" value="{{$t.TapeBufferGiB}}" class="narrow"></label>
       <div class="actions"><button>{{T "Save"}}</button></div>
     </form></details>{{end}}
   <p class="mt"><a href="/targets">{{T "Back to storage"}}</a> · <a href="/docs/storage">{{T "help"}}</a></p>

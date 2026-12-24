@@ -1,7 +1,6 @@
 package tape
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -303,7 +302,9 @@ type WriteBackend struct {
 	onTape  map[string]int64 // data packs on tape: name -> size
 	queued  []string         // mirror objects for the tape at the end
 	queuedM map[string]bool
-	sp      *spool   // writes the packs to tape in bursts (started by the first pack)
+	sp      *spool // writes the packs to tape in bursts (started by the first pack)
+	buffer  BufferOptions
+	bufNote string
 	written []string // mirror objects saved this session
 	err     error
 	done    bool
@@ -321,6 +322,14 @@ func NewWriteBackend(mirrorDir, setID string, w *Writer, onTape map[string]int64
 		onTape = map[string]int64{}
 	}
 	return &WriteBackend{mirror: m, setID: setID, w: w, onTape: onTape, queuedM: map[string]bool{}}, nil
+}
+
+// BufferNote says why the buffer folder was not used as asked ("": it was,
+// or none was asked for), after Finish.
+func (b *WriteBackend) BufferNote() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.bufNote
 }
 
 func isPack(name string) bool { return strings.HasPrefix(name, "data/") }
@@ -342,10 +351,9 @@ func (b *WriteBackend) SavePack(ctx context.Context, name string, data []byte, h
 	}
 	if _, ok := b.onTape[name]; !ok {
 		if b.sp == nil {
-			b.sp = newSpool(ctx, b.w)
+			b.sp = newSpool(ctx, b.w, b.buffer)
 		}
-		// The caller may reuse data once this returns.
-		if err := b.sp.add(ctx, name, bytes.Clone(data)); err != nil {
+		if err := b.sp.add(ctx, name, data); err != nil {
 			b.err = fmt.Errorf("tape: %w", err)
 			return b.err
 		}
@@ -461,6 +469,7 @@ func (b *WriteBackend) Finish(ctx context.Context) (*Catalog, []TapeInfo, error)
 		// The packs that wait in the spool go to tape before the mirror
 		// objects that name them.
 		err := b.sp.drain()
+		b.bufNote = b.sp.note
 		b.sp = nil
 		if err != nil {
 			b.err = fmt.Errorf("tape: %w", err)

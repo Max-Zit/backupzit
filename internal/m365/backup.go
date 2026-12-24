@@ -338,8 +338,7 @@ func (b *backup) mailbox(ctx context.Context, u User, ptree *repo.Tree) (repo.No
 		if isDenied(err) {
 			return repo.Node{}, false, fmt.Errorf("read the mailbox of %s: %w (grant the application permission Mail.Read with admin consent)", u.UserPrincipalName, err)
 		}
-		b.addError(u.UserPrincipalName+"/"+MailDir, err)
-		return repo.Node{}, false, nil
+		return b.keep(ctx, u.UserPrincipalName+"/"+MailDir, MailDir, ptree, err)
 	}
 	t, err := b.mailFolderList(ctx, u, u.UserPrincipalName+"/"+MailDir, folders, ptree)
 	if err != nil {
@@ -371,7 +370,13 @@ func (b *backup) mailFolder(ctx context.Context, u User, at string, f MailFolder
 	if f.ChildCount > 0 {
 		children, err := b.c.mailFolders(ctx, u.ID, f.ID)
 		if err != nil {
+			if ctx.Err() != nil {
+				return repo.Node{}, ctx.Err()
+			}
 			b.addError(at, err)
+			if err := b.keepMissing(ctx, t, ptree, repo.NodeDir); err != nil {
+				return repo.Node{}, err
+			}
 		} else {
 			ct, err := b.mailFolderList(ctx, u, at, children, ptree)
 			if err != nil {
@@ -381,11 +386,13 @@ func (b *backup) mailFolder(ctx context.Context, u User, at string, f MailFolder
 		}
 	}
 	var msgs []Message
+	complete := true
 	if err := b.c.messages(ctx, u.ID, f.ID, func(m []Message) error { msgs = append(msgs, m...); return nil }); err != nil {
 		if ctx.Err() != nil {
 			return repo.Node{}, ctx.Err()
 		}
 		b.addError(at, err)
+		complete = false
 	}
 	items := make([]item, len(msgs))
 	used := map[string]bool{}
@@ -404,7 +411,51 @@ func (b *backup) mailFolder(ctx context.Context, u User, at string, f MailFolder
 		return repo.Node{}, err
 	}
 	t.Nodes = append(t.Nodes, nodes...)
+	if !complete {
+		if err := b.keepMissing(ctx, t, ptree, repo.NodeFile); err != nil {
+			return repo.Node{}, err
+		}
+	}
 	return b.dirNode(ctx, "", t)
+}
+
+// keep records why the folder name cannot be read and returns the state the
+// previous backup has of it (ok false: there is none). Without that a list
+// that fails, on one run or on all, would drop the folder from the new
+// backups, and retention would delete the last ones that hold it.
+func (b *backup) keep(ctx context.Context, at, name string, ptree *repo.Tree, why error) (repo.Node, bool, error) {
+	if ctx.Err() != nil {
+		return repo.Node{}, false, ctx.Err()
+	}
+	b.addError(at, why)
+	if ptree == nil {
+		return repo.Node{}, false, nil
+	}
+	n, err := b.dirNode(ctx, name, ptree)
+	if err != nil {
+		return n, false, err
+	}
+	return n, true, b.countKept(ctx, ptree)
+}
+
+// keepMissing adds the entries of a type that the previous backup has of a
+// folder and t has not, for a folder that could be listed only in part.
+func (b *backup) keepMissing(ctx context.Context, t, ptree *repo.Tree, typ string) error {
+	if ptree == nil {
+		return nil
+	}
+	have := make(map[string]bool, len(t.Nodes))
+	for i := range t.Nodes {
+		have[strings.ToLower(t.Nodes[i].Name)] = true
+	}
+	kept := &repo.Tree{}
+	for _, n := range ptree.Nodes {
+		if n.Type == typ && !have[strings.ToLower(n.Name)] {
+			kept.Nodes = append(kept.Nodes, n)
+		}
+	}
+	t.Nodes = append(t.Nodes, kept.Nodes...)
+	return b.countKept(ctx, kept)
 }
 
 // errDriveLocked: the root of a drive could not be listed because it is
@@ -474,8 +525,7 @@ func (b *backup) drive(ctx context.Context, u User, ptree *repo.Tree, explicit b
 		if isDenied(err) {
 			return repo.Node{}, false, fmt.Errorf("read the OneDrive of %s: %w (grant the application permission Files.Read.All with admin consent)", u.UserPrincipalName, err)
 		}
-		b.addError(at, err)
-		return repo.Node{}, false, nil
+		return b.keep(ctx, at, OneDriveDir, ptree, err)
 	}
 	t, err := b.driveFolder(ctx, d, "root", at, ptree)
 	if errors.Is(err, errDriveLocked) {
@@ -498,7 +548,10 @@ func (b *backup) driveFolder(ctx context.Context, drive, id, at string, ptree *r
 			return nil, errDriveLocked
 		}
 		b.addError(at, err)
-		return &repo.Tree{}, nil
+		if ptree == nil {
+			return &repo.Tree{}, nil
+		}
+		return ptree, b.countKept(ctx, ptree)
 	}
 	sort.Slice(children, func(i, j int) bool { return children[i].Name < children[j].Name })
 	t := &repo.Tree{}
@@ -684,11 +737,11 @@ type repoError struct{ err error }
 func (e *repoError) Error() string { return e.err.Error() }
 
 // store downloads one item into the repository, once more if the download
-// stopped making progress (#190). What the first try stored is found again
+// stopped making progress (#190) or was cut off. What the first try stored is found again
 // by its content, so nothing is kept twice.
 func (b *backup) store(ctx context.Context, it item, buf []byte) ([]repo.ID, uint64, error) {
 	ids, size, err := b.storeOnce(ctx, it, buf)
-	if errors.Is(err, errNoProgress) && ctx.Err() == nil {
+	if (errors.Is(err, errNoProgress) || errors.Is(err, errCutOff)) && ctx.Err() == nil {
 		ids, size, err = b.storeOnce(ctx, it, buf)
 	}
 	return ids, size, err

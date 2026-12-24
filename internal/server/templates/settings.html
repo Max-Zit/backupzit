@@ -56,6 +56,7 @@
 {{if eq .Data.Tab "email"}}{{with .Data.Email}}
 <div class="panel">
   <h2>{{T "Email notifications"}}</h2>
+  {{with $.Data.MailRefused}}<div class="callout warn"><p>{{T "The mail server refused these recipients. The other recipients got the emails."}}</p><ul>{{range .}}<li><b>{{.Address}}</b> <span class="muted small">{{when .At}}</span><br><span class="small">{{.Reason}}</span></li>{{end}}</ul></div>{{end}}
   <form method="post" action="/settings/email" class="stack">
     <label class="check"><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}}> {{T "Send email notifications"}}</label>
     <div class="row">
@@ -608,7 +609,7 @@ systemctl start backupzit-server</pre></li>
   <h2>{{template "icon" "agents"}} {{T "FullZit connections"}}</h2>
   <p class="muted">{{T "FullZit is the central console for several products. It is connected with one click: open this console in FullZit, click “Connect” and allow it here. Renewing works the same way."}}</p>
   {{if .Data.Connections}}
-  <div class="table-wrap"><table>
+  <div class="table-wrap"><table class="conn">
     <thead><tr><th>{{T "Address"}}</th><th>{{T "Rights"}}</th><th>{{T "Allowed by"}}</th><th>{{T "Since"}}</th><th>{{T "Valid until"}}</th><th>{{T "Last used"}}</th><th></th></tr></thead>
     <tbody>
     {{range .Data.Connections}}<tr>

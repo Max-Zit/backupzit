@@ -72,6 +72,12 @@
 <p><b>PDF</b> pravi A4 izveštaj spreman za slanje, na vašem jeziku — za šefa ili klijenta: ukupni brojevi, grafikon bekapa po danima, tabela svih poslova sa procentom uspeha i poslednjim dobrim bekapom, i problemi u periodu. Izveštaji poslati emailom (<b>Pošalji ovaj izveštaj emailom</b> i zakazani izveštaji) nose PDF i CSV kao priloge.</p>
 <p>PDF i tekst emaila izveštaja navode za svaki posao zaštićenu veličinu, podatke otpremljene u periodu i trajanje njegovih bekapa.</p>
 <p id="vm-reports">Tekst i PDF navode i VM-ove svakog VM posla sa veličinom i konzistentnošću (na nivou aplikacije ili kao posle pada) kako ih je video njegov najnoviji bekap u periodu, a <b>CSV po VM-u</b> (prilog i uz izveštaje poslate mejlom) ima jedan red po VM-u i run-u: veličina, sačuvani podaci i konzistentnost.</p>
+<p id="report-tags">Izaberite <b>Oznaku</b> da ograničite izveštaj na agente koji imaju tu <a href="/docs/agents#names">oznaku</a>, na primer na jednog klijenta ili lokaciju (0.81). Zajedno sa agentom ili poslom, izveštaj sadrži samo ono što odgovara svim izborima. Oznaka je navedena u naslovu, PDF-u, imenima fajlova i mejlu. Velika i mala slova se ne razlikuju, kao ni na stranici Agenti.</p>
+<ul>
+  <li>Posao pripada agentu kome je dodeljen. Zato VMware, Microsoft 365 i NAS poslovi pripadaju agentu koji pravi njihove bekape: dajte mu oznaku klijenta samo ako je sve što bekapuje od tog klijenta. Ono što za posao uradi drugi agent (dodatni proxy agent, vraćanje na drugi računar) navodi se pod agentom posla.</li>
+  <li>Posao kopiranja je naveden samo kada oznaku imaju i njegov agent i agent čije bekape kopira.</li>
+  <li>Oznaka se proverava svaki put kada se izveštaj pravi, pa zakazani izveštaj uključuje i agente koji oznaku dobiju kasnije. Kada oznaku više nema nijedan agent (uklonjena je ili preimenovana), izveštaj je prazan i to piše u njemu. Nikada umesto toga ne obuhvata sve agente.</li>
+</ul>
 
 <h3>Zakazani izveštaji</h3>
 <p>Pod <i>Zakazani izveštaji</i> napravite izveštaje koji se automatski šalju emailom kada se period završi:</p>
@@ -80,6 +86,6 @@
   <li><b>Nedeljni</b> — svakog ponedeljka, o prethodnoj nedelji.</li>
   <li><b>Mesečni</b> — prvog u mesecu, o prethodnom mesecu (idealno za klijente ili rukovodstvo).</li>
 </ul>
-<p>Izaberite sat, obuhvat (svi agenti, jedan agent ili jedan posao) i primaoce (prazno = primaoci obaveštenja). PDF izveštaj i CSV sa svim pokretanjima su u prilogu. Email mora da bude podešen u <a href="/settings/email">Podešavanja → Email obaveštenja</a>. Slanje izveštaja emailom (<b>Pošalji ovaj izveštaj emailom</b>) i pravljenje ili uklanjanje zakazanih izveštaja traže ulogu operatera bekapa ili administratora.</p>
+<p>Izaberite sat, obuhvat (svi agenti, jedan agent, jedan posao ili agenti sa oznakom) i primaoce (prazno = primaoci obaveštenja). PDF izveštaj i CSV sa svim pokretanjima su u prilogu. Email mora da bude podešen u <a href="/settings/email">Podešavanja → Email obaveštenja</a>. Slanje izveštaja emailom (<b>Pošalji ovaj izveštaj emailom</b>) i pravljenje ili uklanjanje zakazanih izveštaja traže ulogu operatera bekapa ili administratora.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

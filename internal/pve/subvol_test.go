@@ -302,7 +302,7 @@ func TestVolumeFormatSubvol(t *testing.T) {
 	if isFilesVolume(storage{Type: "dir"}, "201/subvol-201-disk-0.subvol") {
 		t.Error("directory storage volume treated as ZFS")
 	}
-	if got := subvolDataset(storage{Props: map[string]string{"pool": "rpool/data"}}, "basevol-100-disk-0/subvol-101-disk-0"); got != "rpool/data/subvol-101-disk-0" {
+	if got := zfsDataset(storage{Props: map[string]string{"pool": "rpool/data"}}, "basevol-100-disk-0/subvol-101-disk-0"); got != "rpool/data/subvol-101-disk-0" {
 		t.Errorf("dataset = %s", got)
 	}
 }

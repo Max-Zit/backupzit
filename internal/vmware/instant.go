@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/vmware/govmomi/object"
 	"github.com/vmware/govmomi/vim25/mo"
@@ -165,7 +166,8 @@ func (c *Client) InstantStart(ctx context.Context, ds, nfsHost, dir, name, node 
 
 // InstantFinish shuts the VM down, copies its disks and configuration from
 // the NFS datastore to datastore target and registers it from there; it is
-// started again if it was running.
+// started again if it was running. An ID returned with an error is the new ID
+// of the instant VM, which still runs from the backup.
 func (c *Client) InstantFinish(ctx context.Context, ds, dir, moid, target string, log func(string, ...any)) (string, error) {
 	if err := c.needSSH(ctx); err != nil {
 		return "", err
@@ -244,7 +246,20 @@ func (c *Client) InstantFinish(ctx context.Context, ds, dir, moid, target string
 	copied = true
 	newID, err := c.registerVM(ctx, dsPath{DS: target, Path: dstDir + "/" + dir + ".vmx"}, name, "")
 	if err != nil {
-		return "", fmt.Errorf("register VM on %s: %w", target, err)
+		err = fmt.Errorf("register VM on %s: %w", target, err)
+		// Without this the VM would be in no inventory at all. It goes on
+		// from the backup as before, with a new ID.
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+		defer cancel()
+		oldID, rerr := c.registerVM(bg, dsPath{DS: ds, Path: dir + "/" + dir + ".vmx"}, name, "")
+		if rerr != nil {
+			return "", fmt.Errorf("%w; its copy is in the folder %s of the datastore, register it there by hand (the VM could not be registered from the backup again either: %v)", err, dstDir, rerr)
+		}
+		_ = c.removeDir(bg, target, dstDir)
+		if wasOn {
+			_ = c.powerOn(bg, oldID)
+		}
+		return oldID, err
 	}
 	if wasOn {
 		_ = c.powerOn(ctx, newID)

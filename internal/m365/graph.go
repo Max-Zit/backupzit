@@ -203,7 +203,9 @@ func (c *Client) do(ctx context.Context, path string) (*http.Response, error) {
 		resp, err := c.http.Do(req)
 		if err != nil {
 			if ctx.Err() != nil || try >= maxTries {
-				return nil, err
+				// Without the address: a file is fetched from one that is
+				// itself the right to read it.
+				return nil, plainErr(err)
 			}
 			if err := sleep(ctx, retryWait(try, "")); err != nil {
 				return nil, err
@@ -318,7 +320,7 @@ func withPrefer(ctx context.Context) context.Context {
 // item does (#190).
 func (c *Client) getJSON(ctx context.Context, path string, v any) error {
 	b, err := c.getBody(ctx, path)
-	if errors.Is(err, errNoProgress) && ctx.Err() == nil {
+	if (errors.Is(err, errNoProgress) || errors.Is(err, errCutOff)) && ctx.Err() == nil {
 		b, err = c.getBody(ctx, path)
 	}
 	if err != nil {

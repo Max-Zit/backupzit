@@ -266,7 +266,9 @@ func (a *Agent) copyToTape(ctx context.Context, run api.Run) api.RunResult {
 	}
 	defer closeDevices()
 	sess, err := tape.StartSession(ctx, tape.SessionOptions{Root: root, SetID: run.TapeSetID, FullEvery: run.TapeFullEvery,
-		Pool: rs.TapePool, BlockSize: rs.TapeBlockSize, Password: rs.Password, RunID: run.ID, Library: lib, Media: media, Drive: rs.TapeDrive})
+		Pool: rs.TapePool, BlockSize: rs.TapeBlockSize, Password: rs.Password, RunID: run.ID, Library: lib, Media: media, Drive: rs.TapeDrive,
+		Buffer: tape.BufferOptions{Dir: rs.TapeBufferDir, Chunk: int64(max(1, min(rs.TapeBufferGiB, 200))) << 30,
+			Log: func(msg string, args ...any) { a.log.Info(msg, append([]any{"run", run.ID}, args...)...) }}})
 	if err != nil {
 		return failed(fmt.Errorf("tape: %w", err))
 	}
@@ -359,6 +361,9 @@ func (a *Agent) copyToTape(ctx context.Context, run api.Run) api.RunResult {
 	}
 	if sess.Note != "" {
 		res.Message += "; " + sess.Note
+	}
+	if n := sess.Backend.BufferNote(); n != "" {
+		res.Message += "; " + n
 	}
 	return res
 }

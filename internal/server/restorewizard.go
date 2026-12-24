@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -42,12 +43,17 @@ var restoreTypes = []restoreType{
 // restoreSource is one choice of the second step: a job, or a single VM
 // across the VM backup jobs.
 type restoreSource struct {
-	Key      string
+	Key string
+	// Alias is the key of the source before 0.81, still in links with a run.
+	Alias    string
 	Title    string
 	Detail   string
 	Platform string
 	Latest   time.Time
 	Count    int
+	// VMID and DB are what the options step selects within the backup.
+	VMID int
+	DB   string
 }
 
 // restorePoint is one backup the user can restore from.
@@ -59,6 +65,8 @@ type restorePoint struct {
 	Copy bool
 	// Guest is the VM within a VM backup.
 	Guest string
+	// Host is the hypervisor host the VM was backed up on.
+	Host string
 }
 
 func restoreTypeByKey(k string) (restoreType, bool) {
@@ -70,17 +78,28 @@ func restoreTypeByKey(k string) (restoreType, bool) {
 	return restoreType{}, false
 }
 
+// maxWizardPoints is how many restore points the wizard looks at at once.
+var maxWizardPoints = 5000 // a variable for the tests
+
 // ListRestorePoints returns the successful, not expired backups, newest first,
 // and failed VM backups that still hold VMs (jobs requiring application-
-// consistent checkpoints keep the VMs that had one).
-func (s *Store) ListRestorePoints(ctx context.Context) ([]Run, error) {
+// consistent checkpoints keep the VMs that had one). At most maxWizardPoints,
+// those older than the run before (0: the newest); more tells whether there
+// are older ones still (C12).
+func (s *Store) ListRestorePoints(ctx context.Context, before int64) (runs []Run, more bool, err error) {
 	rows, err := s.db.Query(ctx, `SELECT `+runCols+runFrom+` WHERE r.kind = ANY($1) AND COALESCE(r.snapshot_id,'') <> ''
-		AND NOT r.expired AND (r.status IN ('success','warning') OR (r.status='failed' AND r.kind='vm-backup')) ORDER BY r.queued_at DESC LIMIT 5000`,
-		[]string{api.KindBackup, api.KindImageBackup, api.KindVMBackup, api.KindSystemBackup, api.KindCopy, api.KindSQLBackup})
+		AND NOT r.expired AND (r.status IN ('success','warning') OR (r.status='failed' AND r.kind='vm-backup'))
+		AND ($2=0 OR (r.queued_at, r.id) < (SELECT b.queued_at, b.id FROM runs b WHERE b.id=$2))
+		ORDER BY r.queued_at DESC, r.id DESC LIMIT $3`,
+		[]string{api.KindBackup, api.KindImageBackup, api.KindVMBackup, api.KindSystemBackup, api.KindCopy, api.KindSQLBackup}, before, maxWizardPoints+1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Run, error) { return scanRun(r) })
+	runs, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Run, error) { return scanRun(r) })
+	if more = len(runs) > maxWizardPoints; more {
+		runs = runs[:maxWizardPoints]
+	}
+	return runs, more, err
 }
 
 // wizardEntry is a restore point as one source of one restore type.
@@ -89,19 +108,28 @@ type wizardEntry struct {
 	point restorePoint
 }
 
-// wizardEntries expands the restore points into (type, source, point).
-func (s *Server) wizardEntries(ctx context.Context) (map[string][]wizardEntry, error) {
-	runs, err := s.store.ListRestorePoints(ctx)
+// wizardEntries expands the restore points older than the run before (0: the
+// newest) into (type, source, point); older is the run to go on from when
+// there are more (0: these were the last).
+func (s *Server) wizardEntries(ctx context.Context, before int64) (out map[string][]wizardEntry, older int64, err error) {
+	runs, more, err := s.store.ListRestorePoints(ctx, before)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	if more {
+		older = runs[len(runs)-1].ID
 	}
 	jobs, err := s.store.ListJobs(ctx)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	targets, err := s.store.ListTargets(ctx)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	hosts, err := s.store.pveScopes(ctx)
+	if err != nil {
+		return nil, 0, err
 	}
 	jobByID := map[int64]Job{}
 	for _, j := range jobs {
@@ -111,7 +139,7 @@ func (s *Server) wizardEntries(ctx context.Context) (map[string][]wizardEntry, e
 	for _, t := range targets {
 		targetName[t.ID] = t.Name
 	}
-	out := map[string][]wizardEntry{}
+	out = map[string][]wizardEntry{}
 	for _, run := range runs {
 		p := restorePoint{Run: run, Target: run.RepoURL}
 		if run.TargetID != nil && targetName[*run.TargetID] != "" {
@@ -126,7 +154,6 @@ func (s *Server) wizardEntries(ctx context.Context) (map[string][]wizardEntry, e
 		}
 		// A job's backups are one source; runs of deleted jobs are grouped
 		// by machine.
-		var j Job
 		src := restoreSource{Key: "agent:" + strconv.FormatInt(run.AgentID, 10), Title: run.Hostname, Detail: "backups of a deleted job"}
 		if run.JobID == nil && run.JobName != nil { // job of a removed agent, or a deleted or imported (#154) one of an agent
 			src = restoreSource{Key: "agent:" + strconv.FormatInt(run.AgentID, 10) + ":" + *run.JobName, Title: *run.JobName, Detail: run.Hostname}
@@ -134,25 +161,46 @@ func (s *Server) wizardEntries(ctx context.Context) (map[string][]wizardEntry, e
 				src.Detail += " (removed agent)"
 			}
 		}
+		// What the backup holds: kept with the run, so also without the job.
+		holds := run.SourceKind
+		if holds == "" {
+			holds = reportedKind(run)
+		}
+		host, dataAgent := run.Hostname, run.AgentID
 		if run.JobID != nil {
-			j = jobByID[*run.JobID]
+			j := jobByID[*run.JobID]
+			if run.SourceKind == "" && j.Kind != JobCopy {
+				holds = j.Kind
+			}
 			src = restoreSource{Key: "job:" + strconv.FormatInt(*run.JobID, 10), Title: deref(run.JobName), Detail: run.Hostname}
 			if run.Kind == api.KindCopy {
-				// Copies of file, Linux system and VM backups are restore points
-				// of the source job.
+				// Copies are restore points of the source job.
 				srcJob, ok := jobByID[derefID(j.SourceJobID)]
-				if !ok || (srcJob.Kind != JobFiles && srcJob.Kind != JobNAS && srcJob.Kind != JobM365 && srcJob.Kind != JobSystem && srcJob.Kind != JobVM) {
+				if !ok {
 					continue
 				}
-				if srcJob.Kind == JobVM && vmDetails(run) == nil {
-					continue // copied before copies listed their guests
-				}
-				p.Copy = true
-				j = srcJob
+				holds, host, dataAgent = srcJob.Kind, srcJob.Hostname, srcJob.AgentID
 				src = restoreSource{Key: "job:" + strconv.FormatInt(srcJob.ID, 10), Title: srcJob.Name, Detail: srcJob.Hostname}
 			}
 		} else if run.Kind == api.KindCopy {
-			continue
+			// The repository folder names the computer the data came from.
+			if h, ok := hosts.byFolder[repoFolder(run.RepoURL)]; ok {
+				host, dataAgent = h.name, h.id
+			}
+		}
+		if run.Kind == api.KindCopy {
+			// Only copies of file, Linux system and VM backups are restored
+			// in the console; one of unknown content on its run page (K1).
+			switch holds {
+			case JobFiles, JobNAS, JobM365, JobSystem:
+			case JobVM:
+				if vmDetails(run) == nil {
+					continue // copied before copies listed their guests
+				}
+			default:
+				continue
+			}
+			p.Copy = true
 		}
 		add := func(typ string, src restoreSource, p restorePoint) {
 			out[typ] = append(out[typ], wizardEntry{src: src, point: p})
@@ -163,13 +211,13 @@ func (s *Server) wizardEntries(ctx context.Context) (map[string][]wizardEntry, e
 			kind = api.KindBackup
 			if vmDetails(run) != nil {
 				kind = api.KindVMBackup
-			} else if j.Kind == JobSystem {
+			} else if holds == JobSystem {
 				kind = api.KindSystemBackup // #167
 			}
 		}
 		switch kind {
 		case api.KindBackup:
-			if j.Kind == JobM365 {
+			if holds == JobM365 {
 				add("m365", src, p)
 			} else {
 				add("files", src, p)
@@ -198,8 +246,9 @@ func (s *Server) wizardEntries(ctx context.Context) (map[string][]wizardEntry, e
 				}
 				gp := p
 				gp.Guest, gp.Size = title, db.Size
-				add("sql", restoreSource{Key: "sql:" + run.Hostname + ":" + d.Instance + ":" + db.Name, Title: title,
-					Detail: server + " on " + run.Hostname}, gp)
+				old := run.Hostname + ":" + d.Instance + ":" + db.Name
+				add("sql", restoreSource{Key: "sql:" + cmp.Or(d.Engine, "mssql") + ":" + old, Alias: "sql:" + old, Title: title,
+					Detail: server + " on " + run.Hostname, DB: db.Name}, gp)
 			}
 		case api.KindSystemBackup:
 			add("files", src, p)
@@ -236,17 +285,26 @@ func (s *Server) wizardEntries(ctx context.Context) (map[string][]wizardEntry, e
 				case platform == "proxmox":
 					kind = "VM (QEMU)"
 				}
-				vs := restoreSource{Key: fmt.Sprintf("vm:%s:%d", platform, g.VMID), Title: title,
-					Detail: fmt.Sprintf("%s on %s", kind, run.Hostname), Platform: platformLabel(platform)}
+				// Hyper-V and VMware numbers are made from the VM's own ID; those
+				// of Proxmox VE repeat from one host or cluster to the next (C3).
+				key := fmt.Sprintf("vm:%s:%d", platform, g.VMID)
+				vs := restoreSource{Key: key, Alias: key, Title: title,
+					Detail: fmt.Sprintf("%s on %s", kind, host), Platform: platformLabel(platform), VMID: g.VMID}
+				if platform == "proxmox" {
+					vs.Key = fmt.Sprintf("vm:%s:%d:%d", platform, hosts.scope(dataAgent), g.VMID)
+				}
+				if run.AgentRemoved && !p.Copy {
+					vs.Detail += " (removed agent)"
+				}
 				gp := p
-				gp.Guest = g.Name
+				gp.Guest, gp.Host = g.Name, host
 				gp.Size = g.Size
 				add("vm", vs, gp)
 				add("vmfiles", vs, gp)
 			}
 		}
 	}
-	return out, nil
+	return out, older, nil
 }
 
 func derefID(p *int64) int64 {
@@ -259,12 +317,13 @@ func derefID(p *int64) int64 {
 func (s *Server) handleRestoreWizard(w http.ResponseWriter, r *http.Request, user string) {
 	ctx := r.Context()
 	q := r.URL.Query()
-	entries, err := s.wizardEntries(ctx)
+	before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
+	entries, older, err := s.wizardEntries(ctx, max(before, 0))
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	data := map[string]any{"Step": 1}
+	data := map[string]any{"Step": 1, "Before": max(before, 0), "Older": older, "Limit": maxWizardPoints}
 	page := pageData{Title: "Restore", Nav: "restore", User: user, Data: data}
 
 	// Step 1: what to restore.
@@ -305,7 +364,8 @@ func (s *Server) handleRestoreWizard(w http.ResponseWriter, r *http.Request, use
 	}
 	sort.SliceStable(sources, func(i, j int) bool { return strings.ToLower(sources[i].Title) < strings.ToLower(sources[j].Title) })
 	data["Sources"] = sources
-	srcKey := q.Get("src")
+	runID, _ := strconv.ParseInt(q.Get("run"), 10, 64)
+	srcKey := wizardSource(entries[typ.Key], q.Get("src"), runID)
 	src, ok := bySrc[srcKey]
 	if !ok {
 		s.render(w, r, "restore", page)
@@ -321,12 +381,8 @@ func (s *Server) handleRestoreWizard(w http.ResponseWriter, r *http.Request, use
 		}
 	}
 	data["Points"] = points
-	var vmid int
-	if strings.HasPrefix(srcKey, "vm:") {
-		vmid, _ = strconv.Atoi(srcKey[strings.LastIndex(srcKey, ":")+1:])
-	}
+	vmid := src.VMID
 	data["VMID"] = vmid
-	runID, _ := strconv.ParseInt(q.Get("run"), 10, 64)
 	var point *restorePoint
 	for i := range points {
 		if points[i].Run.ID == runID {
@@ -348,10 +404,111 @@ func (s *Server) handleRestoreWizard(w http.ResponseWriter, r *http.Request, use
 		data[k] = v
 	}
 	data["Point"], data["Step"], data["SelectedVMID"] = point, 4, vmid
-	if strings.HasPrefix(srcKey, "sql:") {
-		data["SelectedDB"] = srcKey[strings.LastIndex(srcKey, ":")+1:]
+	if src.DB != "" {
+		data["SelectedDB"] = src.DB
 	}
 	data["Image"] = imageDetails(point.Run)
-	data["Back"] = "/restore?" + url.Values{"type": {typ.Key}, "src": {srcKey}, "run": {strconv.FormatInt(runID, 10)}}.Encode()
+	back := url.Values{"type": {typ.Key}, "src": {srcKey}, "run": {strconv.FormatInt(runID, 10)}}
+	if before > 0 {
+		back.Set("before", strconv.FormatInt(before, 10))
+	}
+	data["Back"] = "/restore?" + back.Encode()
 	s.render(w, r, "restore", page)
+}
+
+// wizardSource is the key of the source a link names. Links with a key from
+// before 0.81 go to the source of their run, or to the only one it can mean.
+func wizardSource(entries []wizardEntry, key string, run int64) string {
+	found := ""
+	for _, e := range entries {
+		if e.src.Key == key {
+			return key
+		}
+		if e.src.Alias != key || run != 0 && e.point.Run.ID != run {
+			continue
+		}
+		if found != "" && found != e.src.Key {
+			return key // more than one: the user picks
+		}
+		found = e.src.Key
+	}
+	return found
+}
+
+// pveHost is an agent, with its Proxmox VE node when it runs on one.
+type pveHost struct {
+	id      int64
+	name    string
+	removed bool
+	node    string
+	cluster bool
+	guests  map[string]bool // of the whole cluster
+}
+
+// pveScopes tells which agents share the VM numbers of a Proxmox VE cluster.
+type pveScopes struct {
+	first    map[int64]int64    // agent -> the first agent of its cluster
+	byFolder map[string]pveHost // by repository folder
+}
+
+// scope is the first agent of the cluster or host an agent is on.
+func (p pveScopes) scope(agent int64) int64 {
+	if f, ok := p.first[agent]; ok {
+		return f
+	}
+	return agent
+}
+
+// pveScopes groups the agents, removed ones too, by Proxmox VE cluster: a VM
+// that moves between the nodes stays one source, VMs of the same number on
+// other hosts are others (C3). Nodes report the guests of the whole cluster,
+// but no name for it, so two agents on different nodes are in one cluster
+// when most of the guests they report are the same. So is a removed agent
+// and the one installed on its node since.
+func (s *Store) pveScopes(ctx context.Context) (pveScopes, error) {
+	p := pveScopes{first: map[int64]int64{}, byFolder: map[string]pveHost{}}
+	rows, err := s.db.Query(ctx, `SELECT `+agentCols+` FROM agents ORDER BY id`)
+	if err != nil {
+		return p, err
+	}
+	agents, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Agent, error) { return scanAgent(r) })
+	if err != nil {
+		return p, err
+	}
+	var nodes []pveHost
+	for _, a := range agents {
+		h := pveHost{id: a.ID, name: a.Name(), removed: a.RemovedAt != nil}
+		if inv := a.PVE(); inv != nil && a.Platform() == "proxmox" {
+			h.node, h.cluster, h.guests = inv.Node, inv.Cluster, map[string]bool{}
+			for _, g := range inv.Guests {
+				h.guests[fmt.Sprintf("%d %s", g.VMID, g.Name)] = true
+			}
+			for _, o := range nodes {
+				if samePVE(o, h) {
+					p.first[h.id] = p.scope(o.id)
+					break
+				}
+			}
+			nodes = append(nodes, h)
+		}
+		p.byFolder[a.RepoDir] = h
+	}
+	return p, nil
+}
+
+func samePVE(a, b pveHost) bool {
+	if strings.EqualFold(a.node, b.node) {
+		if !a.removed && !b.removed {
+			return false // a cluster has each node name once
+		}
+	} else if !a.cluster || !b.cluster {
+		return false
+	}
+	same := 0
+	for g := range a.guests {
+		if b.guests[g] {
+			same++
+		}
+	}
+	return same > 0 && 2*same >= max(len(a.guests), len(b.guests))
 }

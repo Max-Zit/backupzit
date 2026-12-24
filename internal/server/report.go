@@ -124,6 +124,10 @@ type Report struct {
 	// RunID: the report of one run (runReport), from RunFrom to RunTo.
 	RunID          int64
 	RunFrom, RunTo time.Time
+	// Tag: only the agents with this tag (reporttag.go). TagUnused: no agent
+	// has it; TagOutside: the chosen agent or job does not belong to it.
+	Tag                   string
+	TagUnused, TagOutside bool
 }
 
 // VMLine is one guest of a VM backup or copy run.
@@ -163,10 +167,11 @@ func isBackupKind(k string) bool {
 	return k == api.KindBackup || k == api.KindImageBackup || k == api.KindVMBackup || k == api.KindSystemBackup || k == api.KindSQLBackup || k == api.KindSQLLog
 }
 
-// ListRunsBetween returns runs queued in [from, to), newest first.
+// ListRunsBetween returns the runs that finished in [from, to), newest first:
+// each belongs to one period, also when it ran past the end of one (C9).
 func (s *Store) ListRunsBetween(ctx context.Context, from, to time.Time, agentID, jobID int64) ([]Run, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+runCols+runFrom+` WHERE r.queued_at >= $1 AND r.queued_at < $2 AND r.kind <> 'vmware-probe'
-		AND ($3::bigint=0 OR r.agent_id=$3) AND ($4::bigint=0 OR r.job_id=$4) ORDER BY r.queued_at DESC LIMIT 50000`, from, to, agentID, jobID)
+	rows, err := s.db.Query(ctx, `SELECT `+runCols+runFrom+` WHERE r.finished_at >= $1 AND r.finished_at < $2 AND r.kind <> 'vmware-probe'
+		AND ($3::bigint=0 OR r.agent_id=$3) AND ($4::bigint=0 OR r.job_id=$4) ORDER BY r.finished_at DESC, r.id DESC LIMIT 50000`, from, to, agentID, jobID)
 	if err != nil {
 		return nil, err
 	}
@@ -181,19 +186,22 @@ type runStats struct {
 }
 
 // BuildReport computes the report for a period.
-func (s *Store) BuildReport(ctx context.Context, p Period, agentID, jobID int64) (*Report, error) {
-	runs, err := s.ListRunsBetween(ctx, p.From, p.To, agentID, jobID)
+func (s *Store) BuildReport(ctx context.Context, p Period, f ReportFilter) (*Report, error) {
+	if f.Tag != "" {
+		return s.buildTagReport(ctx, p, f)
+	}
+	runs, err := s.ListRunsBetween(ctx, p.From, p.To, f.AgentID, f.JobID)
 	if err != nil {
 		return nil, err
 	}
 	rep := reportOf(p, runs)
-	if agentID != 0 {
-		if a, err := s.GetAgent(ctx, agentID); err == nil {
+	if f.AgentID != 0 {
+		if a, err := s.GetAgent(ctx, f.AgentID); err == nil {
 			rep.AgentName = a.Name()
 		}
 	}
-	if jobID != 0 {
-		if j, err := s.GetJob(ctx, jobID); err == nil {
+	if f.JobID != 0 {
+		if j, err := s.GetJob(ctx, f.JobID); err == nil {
 			rep.JobName = j.Name
 		}
 	}
@@ -283,7 +291,7 @@ func reportOf(p Period, runs []Run) *Report {
 			at = *r.FinishedAt
 		}
 		jr.LastRun = &at
-		dr := days[r.QueuedAt.Local().Format("2006-01-02")]
+		dr := days[at.Local().Format("2006-01-02")]
 		switch r.Status {
 		case api.StatusSuccess:
 			rep.Success++
@@ -363,13 +371,20 @@ func (rep *Report) Scope() string { return rep.ScopeIn(languages[0]) }
 
 // ScopeIn is Scope in a language.
 func (rep *Report) ScopeIn(l *language) string {
+	var parts []string
+	if rep.Tag != "" {
+		parts = append(parts, l.T("tag %s", rep.Tag))
+	}
 	switch {
 	case rep.JobName != "":
-		return l.T("job %s", rep.JobName)
+		parts = append(parts, l.T("job %s", rep.JobName))
 	case rep.AgentName != "":
-		return l.T("agent %s", rep.AgentName)
+		parts = append(parts, l.T("agent %s", rep.AgentName))
 	}
-	return l.T("all agents")
+	if len(parts) == 0 {
+		return l.T("all agents")
+	}
+	return strings.Join(parts, ", ")
 }
 
 // periodText is the report period with numeric dates, the same in every
@@ -443,6 +458,9 @@ func reportDuration(d time.Duration) string {
 func (rep *Report) Text(l *language, consoleURL string) string {
 	var b strings.Builder
 	b.WriteString(l.T("BackupZit report: %s (%s)", rep.periodText(), rep.ScopeIn(l)) + "\n\n")
+	if note := rep.NoteIn(l); note != "" {
+		b.WriteString(note + "\n\n")
+	}
 	b.WriteString(l.T("Backups: %d (successful %d, with warnings %d, failed %d)", rep.Backups, rep.Success, rep.Warning, rep.Failed) + "\n")
 	b.WriteString(l.T("Success rate: %.1f %%", rep.SuccessRate) + "\n")
 	b.WriteString(l.T("Data read: %s", humanBytes(rep.BytesRead)) + "\n")
@@ -495,14 +513,18 @@ func trunc(s string, n int) string {
 }
 
 func (rep *Report) Subject(l *language) string {
-	return "[BackupZit] " + l.T("Report %s (%s): %s", rep.periodText(), rep.ScopeIn(l), reportState(l, rep.Failed > 0, rep.Warning > 0))
+	return "[BackupZit] " + l.T("Report %s (%s): %s", rep.periodText(), rep.ScopeIn(l), reportState(l, rep.Failed > 0 || rep.TagUnused || rep.TagOutside, rep.Warning > 0))
 }
 
 func (rep *Report) FileName() string {
 	if rep.RunID != 0 {
 		return fmt.Sprintf("backupzit-run-%d.csv", rep.RunID)
 	}
-	return fmt.Sprintf("backupzit-report-%s-%s.csv", rep.Period.From.Format("20060102"), rep.Period.To.AddDate(0, 0, -1).Format("20060102"))
+	scope := ""
+	if rep.Tag != "" {
+		scope = tagFilePart(rep.Tag) + "-"
+	}
+	return fmt.Sprintf("backupzit-report-%s%s-%s.csv", scope, rep.Period.From.Format("20060102"), rep.Period.To.AddDate(0, 0, -1).Format("20060102"))
 }
 
 // ---- web
@@ -518,7 +540,11 @@ func (s *Server) reportFromRequest(r *http.Request) (*Report, error) {
 	}
 	agentID, _ := strconv.ParseInt(q.Get("agent"), 10, 64)
 	jobID, _ := strconv.ParseInt(q.Get("job"), 10, 64)
-	return s.store.BuildReport(r.Context(), p, agentID, jobID)
+	tag, err := cleanLabel(q.Get("tag"), maxTagLen, errTagControl, errTagLong)
+	if err != nil {
+		return nil, err
+	}
+	return s.store.BuildReport(r.Context(), p, ReportFilter{AgentID: agentID, JobID: jobID, Tag: tag})
 }
 
 func (s *Server) handleReports(w http.ResponseWriter, r *http.Request, user string) {
@@ -550,7 +576,8 @@ func (s *Server) handleReports(w http.ResponseWriter, r *http.Request, user stri
 			rep = rep2
 		}
 	}
-	pd.Data = map[string]any{"Report": rep, "Agents": agents, "Jobs": jobs, "Presets": periodPresets, "Q": q,
+	tags, tag := tagChoices(agents, q.Get("tag"))
+	pd.Data = map[string]any{"Report": rep, "Tags": tags, "Tag": tag, "Agents": agents, "Jobs": jobs, "Presets": periodPresets, "Q": q,
 		"Query": q.Encode(), "Schedules": schedules}
 	s.render(w, r, "reports", pd)
 }
@@ -561,13 +588,12 @@ func (s *Server) handleReportCSV(w http.ResponseWriter, r *http.Request, _ strin
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	if r.URL.Query().Get("vms") == "1" { // one line per VM and run (#107)
-		w.Header().Set("Content-Disposition", `attachment; filename="`+rep.VMFileName()+`"`)
+		setAttachment(w, rep.VMFileName(), "text/csv; charset=utf-8", -1)
 		_, _ = w.Write(rep.VMCSV())
 		return
 	}
-	w.Header().Set("Content-Disposition", `attachment; filename="`+rep.FileName()+`"`)
+	setAttachment(w, rep.FileName(), "text/csv; charset=utf-8", -1)
 	_, _ = w.Write(rep.CSV())
 }
 
@@ -621,6 +647,7 @@ type ReportSchedule struct {
 	JobID      *int64
 	AgentName  *string
 	JobName    *string
+	Tag        string // only the agents with this tag when the report is made; "" = no tag
 	Recipients []string
 	Hour       int
 	LastPeriod string
@@ -649,14 +676,14 @@ func (rs ReportSchedule) DescribeIn(l *language) string {
 }
 
 func (s *Store) ListReportSchedules(ctx context.Context) ([]ReportSchedule, error) {
-	rows, err := s.db.Query(ctx, `SELECT rs.id, rs.name, rs.frequency, rs.agent_id, rs.job_id, `+agentNameSQL+`, j.name, rs.recipients, rs.hour, rs.last_period
+	rows, err := s.db.Query(ctx, `SELECT rs.id, rs.name, rs.frequency, rs.agent_id, rs.job_id, `+agentNameSQL+`, j.name, rs.tag, rs.recipients, rs.hour, rs.last_period
 		FROM report_schedules rs LEFT JOIN agents a ON a.id=rs.agent_id LEFT JOIN jobs j ON j.id=rs.job_id ORDER BY rs.name`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ReportSchedule, error) {
 		var x ReportSchedule
-		err := r.Scan(&x.ID, &x.Name, &x.Frequency, &x.AgentID, &x.JobID, &x.AgentName, &x.JobName, &x.Recipients, &x.Hour, &x.LastPeriod)
+		err := r.Scan(&x.ID, &x.Name, &x.Frequency, &x.AgentID, &x.JobID, &x.AgentName, &x.JobName, &x.Tag, &x.Recipients, &x.Hour, &x.LastPeriod)
 		return x, err
 	})
 }
@@ -675,14 +702,18 @@ func (s *Store) CreateReportSchedule(ctx context.Context, x ReportSchedule) (int
 	if err := checkAddrs(x.Recipients); err != nil {
 		return 0, err
 	}
+	tag, err := cleanLabel(x.Tag, maxTagLen, errTagControl, errTagLong)
+	if err != nil {
+		return 0, err
+	}
 	if x.Recipients == nil {
 		x.Recipients = []string{}
 	}
 	// The first report is the next completed period, not the current one.
 	_, key := x.periodFor(time.Now())
 	var id int64
-	err := s.db.QueryRow(ctx, `INSERT INTO report_schedules(name, frequency, agent_id, job_id, recipients, hour, last_period)
-		VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`, x.Name, x.Frequency, x.AgentID, x.JobID, x.Recipients, x.Hour, key).Scan(&id)
+	err = s.db.QueryRow(ctx, `INSERT INTO report_schedules(name, frequency, agent_id, job_id, tag, recipients, hour, last_period)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, x.Name, x.Frequency, x.AgentID, x.JobID, tag, x.Recipients, x.Hour, key).Scan(&id)
 	return id, err
 }
 
@@ -702,12 +733,16 @@ func optionalID(v string) *int64 {
 func (s *Server) handleReportScheduleCreate(w http.ResponseWriter, r *http.Request, _ string) {
 	hour, _ := strconv.Atoi(r.FormValue("hour"))
 	x := ReportSchedule{Name: r.FormValue("name"), Frequency: r.FormValue("frequency"), Hour: hour,
-		AgentID: optionalID(r.FormValue("agent")), JobID: optionalID(r.FormValue("job")), Recipients: splitAddrs(r.FormValue("recipients"))}
+		AgentID: optionalID(r.FormValue("agent")), JobID: optionalID(r.FormValue("job")), Tag: strings.TrimSpace(r.FormValue("tag")), Recipients: splitAddrs(r.FormValue("recipients"))}
 	if _, err := s.store.CreateReportSchedule(r.Context(), x); err != nil {
 		redirectErr(w, r, "/reports#scheduled", err)
 		return
 	}
-	s.audit(r, "report_schedule.create", "%q, %s, to %s", x.Name, x.Frequency, strings.Join(x.Recipients, ", "))
+	scope := ""
+	if x.Tag != "" {
+		scope = fmt.Sprintf(", tag %q", x.Tag)
+	}
+	s.audit(r, "report_schedule.create", "%q, %s%s, to %s", x.Name, x.Frequency, scope, strings.Join(x.Recipients, ", "))
 	redirectMsg(w, r, "/reports", "Scheduled report created.")
 }
 
@@ -733,14 +768,14 @@ func (n *Notifier) scheduledReports(ctx context.Context, l *language, e EmailSet
 		if key == rs.LastPeriod || now.Local().Hour() < rs.Hour {
 			continue
 		}
-		var agentID, jobID int64
+		f := ReportFilter{Tag: rs.Tag}
 		if rs.AgentID != nil {
-			agentID = *rs.AgentID
+			f.AgentID = *rs.AgentID
 		}
 		if rs.JobID != nil {
-			jobID = *rs.JobID
+			f.JobID = *rs.JobID
 		}
-		rep, err := n.store.BuildReport(ctx, p, agentID, jobID)
+		rep, err := n.store.BuildReport(ctx, p, f)
 		if err != nil {
 			n.log.Error("build scheduled report", "report", rs.Name, "err", err)
 			continue

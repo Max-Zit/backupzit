@@ -9,6 +9,7 @@ import (
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/netcfg"
+	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/update"
 )
 
@@ -269,10 +270,41 @@ func (s *Server) RetentionSkipNote(runID int64, res *api.RunResult) { s.retentio
 
 // ReleaseRetentionHold is releaseRetentionHold for tests.
 func (s *Store) ReleaseRetentionHold(ctx context.Context, id int64) error {
-	return s.releaseRetentionHold(ctx, id)
+	runs, err := unreviewedRuns(ctx, s.db, id)
+	if err != nil {
+		return err
+	}
+	return s.releaseRetentionHold(ctx, id, runs)
 }
 
 // AddForeign is addForeign for tests.
 func (s *Server) AddForeign(ctx context.Context, run *Run, ar *api.Run) error {
 	return s.addForeign(ctx, run, ar)
+}
+
+// Migrate applies the migrations that are not applied yet (tests).
+var Migrate = migrate
+
+// ImportRepo is importRepo for tests.
+func (s *Store) ImportRepo(ctx context.Context, t Target, base, dir string, sns []*repo.Snapshot) (int64, int, error) {
+	return s.importRepo(ctx, t, base, dir, sns)
+}
+
+// SetMaxWizardPoints changes how many restore points the wizard looks at at
+// once (tests); it returns a function that restores it.
+func SetMaxWizardPoints(n int) func() {
+	old := maxWizardPoints
+	maxWizardPoints = n
+	return func() { maxWizardPoints = old }
+}
+
+// SoftRemoveAgent is softRemoveAgent for tests.
+func (s *Store) SoftRemoveAgent(ctx context.Context, id int64) error {
+	_, err := s.softRemoveAgent(ctx, id)
+	return err
+}
+
+// SQLRestorePoints is sqlRestorePoints for tests.
+func (s *Store) SQLRestorePoints(ctx context.Context, full Run) []SQLRestorePoint {
+	return s.sqlRestorePoints(ctx, full)
 }

@@ -23,6 +23,8 @@ import (
 //
 // Location: smb://[domain;]user@host[:port]/share[/path]
 type SMB struct {
+	link    sync.RWMutex // guards conn, session and share
+	redial  reconnector
 	conn    net.Conn
 	session *smb2.Session
 	share   *smb2.Share
@@ -67,25 +69,73 @@ func OpenSMB(ctx context.Context, u *url.URL, opts Options) (*SMB, error) {
 	if u.Port() == "" {
 		host = net.JoinHostPort(u.Hostname(), "445")
 	}
-	d := net.Dialer{Timeout: 30 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", host)
-	if err != nil {
-		return nil, fmt.Errorf("smb: connect %s: %w", host, err)
+	s := &SMB{root: root, loc: fmt.Sprintf(`smb://%s@%s/%s/%s`, user, host, shareName, root)}
+	s.redial.loc, s.redial.lost = s.loc, smbLost
+	// Every connection is made the same way: server, account and share.
+	s.redial.dial = func(ctx context.Context) error {
+		d := net.Dialer{Timeout: 30 * time.Second, Control: giveUpOnSilence}
+		conn, err := d.DialContext(ctx, "tcp", host)
+		if err != nil {
+			return fmt.Errorf("smb: connect %s: %w", host, err)
+		}
+		dialer := &smb2.Dialer{Initiator: &smb2.NTLMInitiator{User: user, Password: opts.SMBPassword, Domain: domain}}
+		session, err := dialer.DialConn(ctx, conn, u.Hostname())
+		if err != nil {
+			_ = conn.Close()
+			return fmt.Errorf("smb: login as %s: %w", user, err)
+		}
+		share, err := session.WithContext(ctx).Mount(fmt.Sprintf(`\\%s\%s`, u.Hostname(), shareName))
+		if err != nil {
+			_ = session.Logoff()
+			_ = conn.Close()
+			return fmt.Errorf("smb: open share %q: %w", shareName, err)
+		}
+		s.use(conn, session, share.WithContext(context.Background()))
+		return nil
 	}
-	dialer := &smb2.Dialer{Initiator: &smb2.NTLMInitiator{User: user, Password: opts.SMBPassword, Domain: domain}}
-	session, err := dialer.DialConn(ctx, conn, u.Hostname())
-	if err != nil {
-		_ = conn.Close()
-		return nil, fmt.Errorf("smb: login as %s: %w", user, err)
+	if err := s.redial.dial(ctx); err != nil {
+		return nil, err
 	}
-	share, err := session.Mount(fmt.Sprintf(`\\%s\%s`, u.Hostname(), shareName))
-	if err != nil {
-		_ = session.Logoff()
-		_ = conn.Close()
-		return nil, fmt.Errorf("smb: open share %q: %w", shareName, err)
+	return s, nil
+}
+
+// sh is the share of the connection in use.
+func (s *SMB) sh() *smb2.Share {
+	s.link.RLock()
+	defer s.link.RUnlock()
+	return s.share
+}
+
+// use puts a new connection in place of the one before, which is closed.
+func (s *SMB) use(conn net.Conn, session *smb2.Session, share *smb2.Share) {
+	s.link.Lock()
+	old := s.conn
+	s.conn, s.session, s.share = conn, session, share
+	s.link.Unlock()
+	if old != nil {
+		_ = old.Close() // first: closing handles must not wait for it
+		s.handles.reset()
 	}
-	return &SMB{conn: conn, session: session, share: share, root: root,
-		loc: fmt.Sprintf(`smb://%s@%s/%s/%s`, user, host, shareName, root)}, nil
+}
+
+// smbLost tells whether err means that the connection, or the session on
+// it, is gone.
+func smbLost(err error) bool {
+	var te *smb2.TransportError
+	var ie *smb2.InvalidResponseError // the client ends the connection then
+	if errors.As(err, &te) || errors.As(err, &ie) || connDropped(err) || errors.Is(err, net.ErrClosed) {
+		return true
+	}
+	var re *smb2.ResponseError
+	if errors.As(err, &re) {
+		switch re.Code {
+		case 0xC00000C9, // STATUS_NETWORK_NAME_DELETED
+			0xC0000203, // STATUS_USER_SESSION_DELETED
+			0xC000035C: // STATUS_NETWORK_SESSION_EXPIRED
+			return true
+		}
+	}
+	return false
 }
 
 // p converts a repository name to a share path with backslashes.
@@ -102,12 +152,20 @@ func smbNotFound(name string, err error) error {
 	return err
 }
 
-func (s *SMB) Save(_ context.Context, name string, data []byte) error {
+func (s *SMB) Save(ctx context.Context, name string, data []byte) error {
+	if !strings.HasPrefix(name, "data/") {
+		return s.redial.single(func() error { return s.saveOnce(name, data) })
+	}
+	return s.redial.do(ctx, func() error { return s.saveOnce(name, data) })
+}
+
+func (s *SMB) saveOnce(name string, data []byte) error {
+	share := s.sh() // one connection for the whole save
 	p := s.p(name)
 	dir := strings.ReplaceAll(path.Dir(path.Join(s.root, name)), "/", `\`)
 	mkdir := func() error {
 		return s.dirs.ensure(dir, func(d string) error {
-			if err := s.share.MkdirAll(d, 0o755); err != nil {
+			if err := share.MkdirAll(d, 0o755); err != nil {
 				return fmt.Errorf("smb mkdir %s: %w", d, err)
 			}
 			return nil
@@ -117,7 +175,7 @@ func (s *SMB) Save(_ context.Context, name string, data []byte) error {
 		return err
 	}
 	tmp := p + ".tmp-" + randSuffix()
-	f, err := s.share.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	f, err := share.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if errors.Is(err, fs.ErrNotExist) {
 		// The folder is gone (removed by a prune or by hand) although it was
 		// made before: make it again and retry once.
@@ -125,37 +183,42 @@ func (s *SMB) Save(_ context.Context, name string, data []byte) error {
 		if err = mkdir(); err != nil {
 			return err
 		}
-		f, err = s.share.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		f, err = share.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	}
 	if err != nil {
 		return fmt.Errorf("smb create %s: %w", tmp, err)
 	}
 	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
-		_ = s.share.Remove(tmp)
+		_ = share.Remove(tmp)
 		return fmt.Errorf("smb write %s: %w", tmp, err)
 	}
 	if err := f.Sync(); err != nil {
 		_ = f.Close()
-		_ = s.share.Remove(tmp)
+		_ = share.Remove(tmp)
 		return fmt.Errorf("smb flush %s: %w", tmp, err)
 	}
 	if err := f.Close(); err != nil {
-		_ = s.share.Remove(tmp)
+		_ = share.Remove(tmp)
 		return err
 	}
 	// Rename uses SMB ReplaceIfExists: readers see the old or new complete
 	// object. Never delete the destination first (locks must stay visible).
 	// A handle this backend keeps open would block the rename.
 	s.forget(name)
-	if err := s.share.Rename(tmp, p); err != nil {
-		_ = s.share.Remove(tmp)
+	if err := share.Rename(tmp, p); err != nil {
+		_ = share.Remove(tmp)
 		return fmt.Errorf("smb rename %s: %w", p, err)
 	}
 	return nil
 }
 
-func (s *SMB) Load(_ context.Context, name string) ([]byte, error) {
+func (s *SMB) Load(ctx context.Context, name string) (b []byte, err error) {
+	err = s.redial.do(ctx, func() (err error) { b, err = s.loadOnce(name); return err })
+	return b, err
+}
+
+func (s *SMB) loadOnce(name string) ([]byte, error) {
 	f, err := s.openFile(name)
 	if err != nil {
 		return nil, smbNotFound(name, err)
@@ -164,7 +227,12 @@ func (s *SMB) Load(_ context.Context, name string) ([]byte, error) {
 	return readWhole(f, name, -1)
 }
 
-func (s *SMB) LoadRange(_ context.Context, name string, offset int64, length int) ([]byte, error) {
+func (s *SMB) LoadRange(ctx context.Context, name string, offset int64, length int) (b []byte, err error) {
+	err = s.redial.do(ctx, func() (err error) { b, err = s.loadRangeOnce(name, offset, length); return err })
+	return b, err
+}
+
+func (s *SMB) loadRangeOnce(name string, offset int64, length int) ([]byte, error) {
 	h, err := s.acquire(name)
 	if err != nil {
 		return nil, smbNotFound(name, err)
@@ -191,15 +259,28 @@ func (s *SMB) LoadRange(_ context.Context, name string, offset int64, length int
 	return nil, fmt.Errorf("read %s@%d+%d: %w", name, offset, length, err)
 }
 
-func (s *SMB) Size(_ context.Context, name string) (int64, error) {
-	fi, err := s.share.Stat(s.p(name))
+func (s *SMB) Size(ctx context.Context, name string) (int64, error) {
+	fi, err := s.stat(ctx, name)
 	if err != nil {
-		return 0, smbNotFound(name, err)
+		return 0, err
 	}
 	return fi.Size(), nil
 }
 
-func (s *SMB) List(_ context.Context, dir string) (out []string, err error) {
+func (s *SMB) stat(ctx context.Context, name string) (fi fs.FileInfo, err error) {
+	err = s.redial.do(ctx, func() (err error) {
+		fi, err = s.sh().Stat(s.p(name))
+		return smbNotFound(name, err)
+	})
+	return fi, err
+}
+
+func (s *SMB) List(ctx context.Context, dir string) (out []string, err error) {
+	err = s.redial.do(ctx, func() (err error) { out, err = s.listOnce(dir); return err })
+	return out, err
+}
+
+func (s *SMB) listOnce(dir string) (out []string, err error) {
 	// Fail malformed directory listings instead of letting an unexpected
 	// panic in the SMB client crash the agent.
 	defer func() {
@@ -209,7 +290,7 @@ func (s *SMB) List(_ context.Context, dir string) (out []string, err error) {
 	}()
 	var walk func(rel string) error
 	walk = func(rel string) error {
-		entries, err := s.share.ReadDir(s.p(rel))
+		entries, err := s.sh().ReadDir(s.p(rel))
 		if err != nil {
 			if errors.Is(smbNotFound(rel, err), ErrNotFound) {
 				return nil
@@ -239,7 +320,7 @@ func (s *SMB) List(_ context.Context, dir string) (out []string, err error) {
 
 func (s *SMB) Remove(_ context.Context, name string) error {
 	s.forget(name) // an open handle would keep the file
-	return smbNotFound(name, s.share.Remove(s.p(name)))
+	return smbNotFound(name, s.sh().Remove(s.p(name)))
 }
 
 // RemoveDirs removes the empty folders below the repository and the
@@ -252,7 +333,7 @@ func (s *SMB) RemoveDirs(_ context.Context) (err error) {
 	}()
 	var walk func(rel string)
 	walk = func(rel string) {
-		entries, err := s.share.ReadDir(s.p(rel))
+		entries, err := s.sh().ReadDir(s.p(rel))
 		if err != nil {
 			return
 		}
@@ -261,7 +342,7 @@ func (s *SMB) RemoveDirs(_ context.Context) (err error) {
 				walk(path.Join(rel, e.Name()))
 			}
 		}
-		_ = s.share.Remove(s.p(rel))
+		_ = s.sh().Remove(s.p(rel))
 	}
 	walk("")
 	return nil
@@ -274,6 +355,9 @@ func (s *SMB) Close() error {
 			s.closeErr = s.closeFn()
 			return
 		}
+		s.redial.shut()
+		s.redial.turn <- struct{}{} // an attempt to connect ends first
+		defer func() { <-s.redial.turn }()
 		s.closeHandles()
 		_ = s.share.Umount()
 		_ = s.session.Logoff()

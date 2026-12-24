@@ -58,7 +58,7 @@ func TestRequireAppConsistent(t *testing.T) {
 	e.store.ClaimRun(ctx, agents[0].ID)
 	e.store.FinishRun(ctx, agents[0].ID, rid2, api.RunResult{Status: api.StatusFailed, SnapshotID: "abcdef0123456789",
 		Message: "no application-consistent checkpoint for 1 of 2 VMs; they were not backed up; the other 1 VMs were backed up"})
-	points, _ := e.store.ListRestorePoints(ctx)
+	points, _, _ := e.store.ListRestorePoints(ctx, 0)
 	found := false
 	for _, p := range points {
 		found = found || p.ID == rid2

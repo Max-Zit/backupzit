@@ -16,7 +16,7 @@ import (
 //     agent (whose reported host name is untrusted and still updated);
 //   - the reported host name stays visible next to the display name;
 //   - renaming never touches repo_dir, so repositories and backups stay;
-//   - tags are labels for finding agents only: no permissions, no
+//   - tags are labels for finding agents and for reports only: no permissions, no
 //     separation between customers, no automatic job membership.
 
 const (

@@ -72,6 +72,12 @@
 <p><b>PDF</b> maakt een verzendklaar A4-rapport in uw taal — voor een leidinggevende of een klant: de totalen, een grafiek van back-ups per dag, een tabel van alle taken met hun slagingspercentage en laatste goede back-up, en de problemen van de periode. Per e-mail verzonden rapporten (<b>Dit rapport e-mailen</b> en geplande rapporten) bevatten de PDF en de CSV als bijlagen.</p>
 <p>De PDF en de e-mailtekst van een rapport vermelden per taak de beschermde grootte, de in de periode geüploade gegevens en de looptijd van de back-ups.</p>
 <p id="vm-reports">De tekst en de pdf noemen ook de VM’s van elke VM-taak met grootte en consistentie (applicatie- of crashconsistent) zoals de nieuwste back-up in de periode ze zag, en <b>CSV per VM</b> (ook bij gemailde rapporten) heeft één regel per VM en uitvoering: grootte, opgeslagen gegevens en consistentie.</p>
+<p id="report-tags">Kies een <b>Tag</b> om een rapport te beperken tot de agents met deze <a href="/docs/agents#names">tag</a>, bijvoorbeeld één klant of locatie (0.81). Samen met een agent of taak bevat het rapport alleen wat aan alles voldoet. De titel, de pdf, de bestandsnamen en de e-mail noemen de tag. Hoofdletters en kleine letters maken geen verschil, net als op de pagina Agents.</p>
+<ul>
+  <li>Een taak hoort bij de agent waaraan ze is toegewezen. Taken voor VMware, Microsoft 365 en NAS horen dus bij de agent die hun back-ups maakt: geef die de tag van een klant alleen als alles waarvan hij een back-up maakt van die klant is. Wat een andere agent voor de taak doet (een extra proxyagent, een herstel op een andere computer), staat onder de agent van de taak.</li>
+  <li>Een kopieertaak staat er alleen in als haar eigen agent en de agent waarvan ze de back-ups kopieert allebei de tag hebben.</li>
+  <li>De tag wordt bij elk maken van een rapport opgezocht, dus een gepland rapport bevat ook agents die de tag later krijgen. Heeft geen enkele agent de tag nog (verwijderd of hernoemd), dan is het rapport leeg en staat dat erin. Het omvat nooit in plaats daarvan alle agents.</li>
+</ul>
 
 <h3>Geplande rapporten</h3>
 <p>Maak onder <i>Geplande rapporten</i> rapporten die automatisch worden gemaild wanneer een periode voorbij is:</p>
@@ -80,6 +86,6 @@
   <li><b>Wekelijks</b> — elke maandag, over de vorige week.</li>
   <li><b>Maandelijks</b> — op de 1e, over de vorige maand (ideaal voor klanten of management).</li>
 </ul>
-<p>Kies het uur, het bereik (alle agents, één agent of één taak) en de ontvangers (leeg = de ontvangers van de meldingen). Het PDF-rapport en de CSV met alle runs worden bijgevoegd. E-mail moet zijn ingesteld onder <a href="/settings/email">Instellingen → E-mailmeldingen</a>. Een rapport e-mailen (<b>Dit rapport e-mailen</b>) en geplande rapporten maken of verwijderen vereisen de rol Back-upoperator of Beheerder.</p>
+<p>Kies het uur, het bereik (alle agents, één agent, één taak of de agents met een tag) en de ontvangers (leeg = de ontvangers van de meldingen). Het PDF-rapport en de CSV met alle runs worden bijgevoegd. E-mail moet zijn ingesteld onder <a href="/settings/email">Instellingen → E-mailmeldingen</a>. Een rapport e-mailen (<b>Dit rapport e-mailen</b>) en geplande rapporten maken of verwijderen vereisen de rol Back-upoperator of Beheerder.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

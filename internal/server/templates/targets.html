@@ -82,6 +82,8 @@
         <label>{{T "Tape sets kept per copy job"}} <small>{{T "older sets are recycled: their restore points expire and their tapes are overwritten"}}</small><input name="tape_keep_sets" type="number" min="1" max="1000" value="2" class="narrow"></label>
       </div>
       <label>{{T "Mirror folder on the agent (optional)"}} <small>{{T "keeps the metadata of the tape sets for fast restores; default /var/lib/backupzit-agent/tape"}}</small><input name="tape_mirror" placeholder="/var/lib/backupzit-agent/tape"></label>
+      <label>{{T "Buffer folder on a fast disk (optional)"}} <small>{{T "e.g. on an SSD: a copy collects its data there and writes them to tape in one go, so the drive stops less often; empty: in memory. The folder must exist and belong to root."}}</small><input name="tape_buffer" value="" placeholder="/mnt/ssd/tape-buffer" class="mono"></label>
+      <label>{{T "Size of a chunk (GiB)"}} <small>{{T "about 30 seconds of the speed of the drive: 5 for LTO-5, 10 for LTO-7; the folder needs a little more than twice as much free space"}}</small><input name="tape_buffer_gib" type="number" min="1" max="200" value="5" class="narrow"></label>
       <small class="muted">{{T "Tapes take backup copies: create a copy job with this target and the agent of the drive as the agent that copies. The agent writes its own tape format (no LTFS yet). After adding, the agent reads the drive and the library."}}</small>
     </div>
     <div data-kind="hardened" hidden class="stack">

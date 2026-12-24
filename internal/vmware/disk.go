@@ -12,8 +12,10 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // dsPath is a datastore path "[datastore] dir/file".
@@ -93,57 +95,184 @@ type fileReader struct {
 	url string
 }
 
+// readTries is how often a part of a disk is asked for when the connection
+// fails, readPause the wait before the next try. Variables for tests.
+var (
+	readTries = 5
+	readPause = func(try int) time.Duration { return time.Duration(1<<try) * time.Second }
+)
+
+// errRead is a failed read; again tells whether another try may help.
+type errRead struct {
+	msg   string
+	again bool
+}
+
+func (e *errRead) Error() string { return e.msg }
+
+// ReadAt reads a part of the file, again when the connection fails on the
+// way. io.EOF is returned only when the host says that the file ends there:
+// the end of a disk is stored as zeros, so a connection cut off in the last
+// part must never look like it.
 func (r *fileReader) ReadAt(b []byte, off int64) (int, error) {
-	if len(b) == 0 {
-		return 0, nil
+	n := 0
+	for try := 0; n < len(b); try++ {
+		k, err := r.readOnce(b[n:], off+int64(n))
+		n += k
+		if err == nil {
+			break
+		}
+		if err == io.EOF {
+			return n, io.EOF
+		}
+		if r.ctx.Err() != nil {
+			return n, r.ctx.Err()
+		}
+		var re *errRead
+		if !errors.As(err, &re) || !re.again || try+1 >= readTries {
+			return n, err
+		}
+		if k >= 64<<10 {
+			try = -1 // it goes on: only tries in a row with little data count
+		}
+		select {
+		case <-r.ctx.Done():
+			return n, r.ctx.Err()
+		case <-time.After(readPause(max(try, 0))):
+		}
+		if sessionLost(err) {
+			if lerr := r.c.ensureSession(r.ctx); lerr != nil {
+				return n, fmt.Errorf("%v; %v", err, lerr)
+			}
+		}
 	}
+	return n, nil
+}
+
+func (r *fileReader) readOnce(b []byte, off int64) (n int, err error) {
 	req, err := http.NewRequestWithContext(r.ctx, http.MethodGet, r.url, nil)
 	if err != nil {
 		return 0, err
 	}
 	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", off, off+int64(len(b))-1))
-	var n int
+	atEnd := false
 	err = r.c.vim.Do(r.ctx, req, func(resp *http.Response) error {
-		switch resp.StatusCode {
-		case http.StatusPartialContent:
-		case http.StatusRequestedRangeNotSatisfiable:
-			return io.EOF
+		switch s := resp.StatusCode; {
+		case s == http.StatusPartialContent:
+		case s == http.StatusRequestedRangeNotSatisfiable:
+			atEnd = true
+			return nil
 		default:
-			return fmt.Errorf("read disk: %s", resp.Status)
+			return &errRead{"read disk: " + resp.Status, s >= 500 || s == http.StatusUnauthorized || s == http.StatusRequestTimeout || s == http.StatusTooManyRequests}
+		}
+		from, total := off, int64(-1) // without the header: size not known
+		if h := resp.Header.Get("Content-Range"); h != "" {
+			var ok bool
+			if from, total, ok = contentRange(h); !ok {
+				from = -1
+			}
+		}
+		if from != off {
+			return &errRead{msg: "read disk: the host sent another part of the file than asked for"}
 		}
 		var err error
 		n, err = io.ReadFull(resp.Body, b)
-		if errors.Is(err, io.ErrUnexpectedEOF) {
-			err = io.EOF
+		if err != nil && total >= 0 && off+int64(n) == total {
+			atEnd = true
+			return nil
 		}
 		return err
 	})
-	return n, err
+	var re *errRead
+	switch {
+	case atEnd:
+		return n, io.EOF
+	case err == nil || errors.As(err, &re):
+		return n, err
+	}
+	// Not wrapped: an error of the connection may hold an io.EOF, which is
+	// no end of the disk.
+	return n, &errRead{fmt.Sprintf("read disk: the connection failed: %v", err), true}
+}
+
+// contentRange reads "bytes 0-99/1234"; total is -1 when it is not known.
+func contentRange(s string) (from, total int64, ok bool) {
+	s, ok = strings.CutPrefix(strings.TrimSpace(s), "bytes ")
+	if !ok {
+		return 0, 0, false
+	}
+	part, size, ok := strings.Cut(s, "/")
+	first, _, ok2 := strings.Cut(part, "-")
+	if !ok || !ok2 {
+		return 0, 0, false
+	}
+	from, err := strconv.ParseInt(strings.TrimSpace(first), 10, 64)
+	if err != nil {
+		return 0, 0, false
+	}
+	if total, err = strconv.ParseInt(strings.TrimSpace(size), 10, 64); err != nil {
+		total = -1
+	}
+	return from, total, true
 }
 
 // extentRe matches "RW 16777216 VMFS "name-flat.vmdk"".
 var extentRe = regexp.MustCompile(`(?m)^(RW|RDONLY|NOACCESS)\s+(\d+)\s+(\w+)\s+"([^"]+)"`)
 
+var (
+	createTypeRe = regexp.MustCompile(`(?m)^createType="([^"]*)"`)
+	parentCIDRe  = regexp.MustCompile(`(?m)^parentCID=([0-9a-fA-F]+)`)
+)
+
+// extent is what a disk's descriptor says about its data.
+type extent struct {
+	createType string
+	kind       string // of the only extent, "" when there are several or none
+	file       string
+	sectors    int64
+	child      bool // the disk holds only the changes to another one
+}
+
+// diskExtent reads a disk's descriptor.
+func (c *Client) diskExtent(ctx context.Context, disk dsPath) (extent, error) {
+	desc, err := c.get(ctx, disk)
+	if err != nil {
+		return extent{}, err
+	}
+	if len(desc) > 0 && !bytes.Contains(desc[:min(len(desc), 4096)], []byte("Disk DescriptorFile")) {
+		return extent{}, fmt.Errorf("%s is not a VMDK descriptor", disk)
+	}
+	x := extent{createType: "unknown"}
+	if m := createTypeRe.FindSubmatch(desc); m != nil {
+		x.createType = string(m[1])
+	}
+	m := parentCIDRe.FindSubmatch(desc)
+	x.child = m == nil || !strings.EqualFold(string(m[1]), "ffffffff")
+	if ext := extentRe.FindAllSubmatch(desc, -1); len(ext) == 1 {
+		x.kind, x.file = strings.ToUpper(string(ext[0][3])), string(ext[0][4])
+		if x.sectors, err = strconv.ParseInt(string(ext[0][2]), 10, 64); err != nil {
+			return extent{}, fmt.Errorf("%s: the size in the descriptor cannot be read", disk)
+		}
+	}
+	return x, nil
+}
+
+// flat returns the data file of a thin or thick VMFS disk.
+func (x extent) flat(disk dsPath) (dsPath, error) {
+	if x.kind != "VMFS" {
+		return dsPath{}, fmt.Errorf("%s is a %q disk; only flat VMFS disks can be read (consolidate or remove the VM's snapshots, RDMs are not supported)", disk, x.createType)
+	}
+	return disk.join(x.file), nil
+}
+
 // flatFile reads a disk's descriptor and returns its data file, which must
 // be a single flat extent (thin or thick VMFS disks).
 func (c *Client) flatFile(ctx context.Context, disk dsPath) (dsPath, error) {
-	desc, err := c.get(ctx, disk)
+	x, err := c.diskExtent(ctx, disk)
 	if err != nil {
 		return dsPath{}, err
 	}
-	if len(desc) > 0 && !bytes.Contains(desc[:min(len(desc), 4096)], []byte("Disk DescriptorFile")) {
-		return dsPath{}, fmt.Errorf("%s is not a VMDK descriptor", disk)
-	}
-	ext := extentRe.FindAllSubmatch(desc, -1)
-	if len(ext) != 1 || !strings.EqualFold(string(ext[0][3]), "VMFS") {
-		ct := regexp.MustCompile(`createType="([^"]*)"`).FindSubmatch(desc)
-		kind := "unknown"
-		if ct != nil {
-			kind = string(ct[1])
-		}
-		return dsPath{}, fmt.Errorf("%s is a %q disk; only flat VMFS disks can be read (consolidate or remove the VM's snapshots, RDMs are not supported)", disk, kind)
-	}
-	return disk.join(string(ext[0][4])), nil
+	return x.flat(disk)
 }
 
 // diskWriter writes blocks into a disk file on the host through a small

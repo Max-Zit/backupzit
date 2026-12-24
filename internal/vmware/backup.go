@@ -255,8 +255,14 @@ func (c *Client) backupVM(ctx context.Context, r *repo.Repository, v VM, sn *rep
 		nv = strings.TrimSuffix(path.Base(vmxPath.Path), ".vmx") + ".nvram"
 	}
 	if !strings.HasPrefix(nv, "/") {
-		if b, err := c.get(ctx, vmxPath.join(nv)); err == nil {
+		b, err := c.get(ctx, vmxPath.join(nv))
+		switch {
+		case err == nil:
 			cfg.NVRAM = b
+		case ctx.Err() != nil:
+			return nil, nil, ctx.Err()
+		case !strings.Contains(err.Error(), "404"): // a VM never started has none
+			warns = append(warns, "the firmware settings (NVRAM) could not be read and are not in this backup: "+err.Error())
 		}
 	}
 
@@ -498,7 +504,7 @@ func (c *Client) planDisk(ctx context.Context, v VM, s *snapshot, d Disk, prev m
 	}
 	if pd, ok := prev[diskimg.PreviousKey(v.UUID, d.Key)]; ok && pd.Image.Size == d.Capacity {
 		if a, err := c.changedAreas(ctx, v, *s, d, pd.ChangeID); err == nil {
-			p.areas, p.base, p.method = a, pd.Image, "changed blocks"
+			p.areas, p.base, p.method = withDiskEnd(a, d.Capacity), pd.Image, "changed blocks"
 			return p, nil
 		}
 	}
@@ -506,6 +512,17 @@ func (c *Client) planDisk(ctx context.Context, v VM, s *snapshot, d Disk, prev m
 		p.areas, p.method = a, "allocated blocks"
 	}
 	return p, nil
+}
+
+// diskEnd is the most that a backup made before 0.81 could have stored as
+// zeros at the end of a disk, when the connection was cut off there.
+const diskEnd = 32 << 20
+
+// withDiskEnd adds the end of the disk to the areas to read: a backup that
+// builds on one with a lost end has it again. It costs a fraction of a second.
+func withDiskEnd(areas []diskimg.Area, capacity uint64) []diskimg.Area {
+	n := min(diskEnd, capacity)
+	return append(areas, diskimg.Area{Offset: capacity - n, Length: n})
 }
 
 const tmpDir = "backupzit-tmp"
@@ -546,13 +563,17 @@ func (c *Client) storeDisk(ctx context.Context, r *repo.Repository, v VM, p disk
 	if err != nil {
 		return repo.GuestDisk{}, err
 	}
-	read := src
 	if p.clone != nil {
-		read = *p.clone
-	} else if p.chain {
+		ra, err := c.openCopy(ctx, *p.clone)
+		if err != nil {
+			return repo.GuestDisk{}, err
+		}
+		return c.storeImage(ctx, r, v, p, sn, progress, ra, p.method)
+	}
+	if p.chain {
 		return repo.GuestDisk{}, fmt.Errorf("%s is a delta of the backup's snapshot and can only be read through hot-add or a copy on the datastore", p.disk.File)
 	}
-	flat, err := c.flatFile(ctx, read)
+	flat, err := c.flatFile(ctx, src)
 	if err != nil {
 		return repo.GuestDisk{}, err
 	}

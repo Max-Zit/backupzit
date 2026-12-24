@@ -238,7 +238,7 @@ func (s *Store) coverageLast(ctx context.Context) ([]lastCoverage, error) {
 
 func (s *Store) coverageSQL(ctx context.Context) (map[int64][]byte, error) {
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (job_id) job_id, details FROM runs
-		WHERE kind='sql-backup' AND status IN ('success','warning') AND details IS NOT NULL ORDER BY job_id, finished_at DESC`)
+		WHERE job_id IS NOT NULL AND kind='sql-backup' AND status IN ('success','warning') AND details IS NOT NULL ORDER BY job_id, finished_at DESC`)
 	if err != nil {
 		return nil, err
 	}

@@ -76,6 +76,11 @@ func (c *Client) siteDrives(ctx context.Context, site string) ([]Drive, error) {
 // folder and the addresses of the sites backed up.
 func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, []string, error) {
 	var sites []Site
+	type unreadSite struct {
+		addr string
+		err  error
+	}
+	var unread []unreadSite
 	if len(b.opts.Sites) == 0 {
 		all, err := b.c.Sites(ctx)
 		if err != nil {
@@ -99,8 +104,10 @@ func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, [
 				return repo.Node{}, nil, fmt.Errorf("read the SharePoint site %s: %w (grant the application permission Sites.Read.All with admin consent)", raw, err)
 			case IsNotFound(err):
 				b.addError(raw, errors.New("no such SharePoint site"))
+			case ctx.Err() != nil:
+				return repo.Node{}, nil, ctx.Err()
 			default:
-				b.addError(raw, err)
+				unread = append(unread, unreadSite{raw, err})
 			}
 		}
 	}
@@ -108,6 +115,31 @@ func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, [
 	used := map[string]bool{}
 	b.siteURLs = map[string]string{}
 	var done []string
+	for _, x := range unread {
+		// Its folder is known by the address the previous backup noted.
+		name := ""
+		if b.opts.Parent != nil {
+			for n, addr := range b.opts.Parent.M365Sites {
+				if listed([]string{addr}, x.addr) {
+					name = n
+				}
+			}
+		}
+		if name == "" {
+			b.addError(x.addr, x.err)
+			continue
+		}
+		n, ok, err := b.keep(ctx, x.addr, name, b.subtree(ctx, ptree, name), x.err)
+		if err != nil {
+			return repo.Node{}, nil, err
+		}
+		if ok {
+			used[strings.ToLower(name)] = true
+			t.Nodes = append(t.Nodes, n)
+			done = append(done, x.addr)
+			b.siteURLs[name] = x.addr
+		}
+	}
 	for _, s := range sites {
 		name := uniqueName(used, siteName(s))
 		at := SharePointDir + "/" + name
@@ -132,7 +164,15 @@ func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, [
 			if ctx.Err() != nil {
 				return repo.Node{}, nil, ctx.Err()
 			}
-			b.addError(at, err)
+			n, ok, err := b.keep(ctx, at, name, b.subtree(ctx, ptree, name), err)
+			if err != nil {
+				return repo.Node{}, nil, err
+			}
+			if ok {
+				t.Nodes = append(t.Nodes, n)
+				done = append(done, s.WebURL)
+				b.siteURLs[name] = s.WebURL
+			}
 			continue
 		}
 		if len(drives) == 0 {

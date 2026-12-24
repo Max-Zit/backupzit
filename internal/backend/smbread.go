@@ -56,6 +56,20 @@ type handleCache struct {
 	sweeping bool
 	idleFor  time.Duration // 0: handleIdle (tests shorten it)
 	closed   bool
+	epoch    uint64 // counts reset: the connection the handles belong to
+}
+
+// reset drops every handle: they belong to a connection that is gone. One
+// opened on it by a read still running is not kept either.
+func (c *handleCache) reset() {
+	c.mu.Lock()
+	c.epoch++
+	var drop []cachedFile
+	for n, h := range c.open {
+		drop = c.dropLocked(n, h, drop)
+	}
+	c.mu.Unlock()
+	closeAll(drop)
 }
 
 func (c *handleCache) idleTime() time.Duration {
@@ -69,7 +83,7 @@ func (s *SMB) openFile(name string) (cachedFile, error) {
 	if s.openRO != nil {
 		return s.openRO(name)
 	}
-	return s.share.Open(s.p(name))
+	return s.sh().Open(s.p(name))
 }
 
 // The handle cache behind the four entry points; SFTP shares it.
@@ -96,6 +110,7 @@ func (c *handleCache) acquire(name string, open func(string) (cachedFile, error)
 		c.mu.Unlock()
 		return h, nil
 	}
+	epoch := c.epoch
 	c.mu.Unlock()
 	f, err := open(name)
 	if err != nil {
@@ -109,9 +124,9 @@ func (c *handleCache) acquire(name string, open func(string) (cachedFile, error)
 		return h, nil
 	}
 	c.seq++
-	h := &cachedHandle{f: f, refs: 1, used: c.seq, evicted: c.closed}
+	h := &cachedHandle{f: f, refs: 1, used: c.seq, evicted: c.closed || epoch != c.epoch}
 	var drop []cachedFile
-	if !c.closed {
+	if !h.evicted {
 		if c.open == nil {
 			c.open = map[string]*cachedHandle{}
 		}

@@ -39,8 +39,9 @@ func (a *Agent) resourceReport() *api.AgentResources {
 	}
 	done := make(chan *api.AgentResources, 1)
 	go func() {
-		defer collectingResources.Store(false)
-		done <- boundResources(resourcesFunc())
+		r := boundResources(resourcesFunc())
+		collectingResources.Store(false) // before the result: the next poll may follow at once
+		done <- r
 	}()
 	t := time.NewTimer(resourcesTimeout)
 	defer t.Stop()

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -281,4 +282,87 @@ func nasHint(err error) string {
 func belowMount(root, mount string) bool {
 	rel, err := filepath.Rel(mount, root)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// wholeShare is n without the folder below an SMB share: a restore connects
+// the share itself, also when that folder is what was deleted.
+func wholeShare(n *api.NASShare) *api.NASShare {
+	s, err := parseNASShare(n.URL)
+	if err != nil || s.Sub == "" {
+		return n
+	}
+	whole := *n
+	whole.URL = (&url.URL{Scheme: s.Proto, Host: s.Host, Path: "/" + s.Share}).String()
+	return &whole
+}
+
+// checkShareRestore refuses a restore to the original location that would
+// not reach the network share the files came from: with the share not
+// connected they would be written below its mount folder, onto this
+// machine's own disk, and the restore would report success (C1). Consoles
+// before 0.81 send such restores. paths are the backup's sources, root is
+// where the share of this restore is connected ("": none is).
+func checkShareRestore(paths, includes []string, root string) error {
+	for _, p := range paths {
+		src, unc := shareComps(p), strings.HasPrefix(p, `\\`)
+		for _, c := range selectedComps(src, includes) {
+			if unc && len(c) < 3 || !unc && !compsBelow(c, shareComps(api.NASMountDir)) {
+				continue // not of a share
+			}
+			if root != "" && compsBelow(c, shareComps(root)) {
+				continue
+			}
+			// A files job of an old console with a UNC path: the computer's
+			// own account may reach the share, then the files get there.
+			if unc && root == "" && runtime.GOOS == "windows" {
+				if _, err := os.Stat(`\\` + c[1] + `\` + c[2]); err == nil {
+					continue
+				}
+			}
+			return fmt.Errorf("%s was backed up from a network share that is not connected for this restore, so the files would not get back there; restore into a folder", p)
+		}
+	}
+	return nil
+}
+
+// selectedComps are the parts of the source src that includes select (none:
+// all of it).
+func selectedComps(src []string, includes []string) [][]string {
+	if len(includes) == 0 {
+		return [][]string{src}
+	}
+	var out [][]string
+	for _, inc := range includes {
+		c := shareComps(inc)
+		switch {
+		case compsBelow(src, c):
+			return [][]string{src}
+		case compsBelow(c, src):
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// shareComps are the parts of a path as the snapshot stores it: a UNC path
+// starts with "UNC", as in fsutil, on every system.
+func shareComps(p string) []string {
+	if strings.HasPrefix(p, `\\`) {
+		p = "UNC/" + p
+	}
+	return strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == '\\' })
+}
+
+// compsBelow tells whether c is dir or below it. Windows shares ignore the
+// case; Linux mount folders do not.
+func compsBelow(c, dir []string) bool {
+	if len(c) < len(dir) {
+		return false
+	}
+	for i := range dir {
+		if c[i] != dir[i] && !(dir[0] == "UNC" && strings.EqualFold(c[i], dir[i])) {
+			return false
+		}
+	}
+	return true
 }

@@ -3,18 +3,20 @@
 <div class="pagehead"><h1>{{T "Restore"}}</h1><a href="/docs/restore" class="btn secondary-link">{{template "icon" "book"}}{{T "How restoring works"}}</a></div>
 
 <ol class="wizard">
-  <li class="{{if eq $d.Step 1}}on{{else}}done{{end}}">{{if gt $d.Step 1}}<a href="/restore">{{end}}<span>1</span><b>{{T "What"}}</b><small>{{with $d.Type}}{{.Title}}{{else}}{{T "type of restore"}}{{end}}</small>{{if gt $d.Step 1}}</a>{{end}}</li>
-  <li class="{{if eq $d.Step 2}}on{{else if gt $d.Step 2}}done{{end}}">{{if gt $d.Step 2}}<a href="/restore?type={{$d.Type.Key}}">{{end}}<span>2</span><b>{{T "Source"}}</b><small>{{with $d.Source}}{{.Title}}{{else}}{{T "machine, job or VM"}}{{end}}</small>{{if gt $d.Step 2}}</a>{{end}}</li>
-  <li class="{{if eq $d.Step 3}}on{{else if gt $d.Step 3}}done{{end}}">{{if gt $d.Step 3}}<a href="/restore?type={{$d.Type.Key}}&amp;src={{$d.Source.Key}}">{{end}}<span>3</span><b>{{T "Restore point"}}</b><small>{{with $d.Point}}{{ts .Run.QueuedAt}}{{else}}{{T "date of the backup"}}{{end}}</small>{{if gt $d.Step 3}}</a>{{end}}</li>
+  <li class="{{if eq $d.Step 1}}on{{else}}done{{end}}">{{if gt $d.Step 1}}<a href="/restore{{with $d.Before}}?before={{.}}{{end}}">{{end}}<span>1</span><b>{{T "What"}}</b><small>{{with $d.Type}}{{.Title}}{{else}}{{T "type of restore"}}{{end}}</small>{{if gt $d.Step 1}}</a>{{end}}</li>
+  <li class="{{if eq $d.Step 2}}on{{else if gt $d.Step 2}}done{{end}}">{{if gt $d.Step 2}}<a href="/restore?type={{$d.Type.Key}}{{with $d.Before}}&amp;before={{.}}{{end}}">{{end}}<span>2</span><b>{{T "Source"}}</b><small>{{with $d.Source}}{{.Title}}{{else}}{{T "machine, job or VM"}}{{end}}</small>{{if gt $d.Step 2}}</a>{{end}}</li>
+  <li class="{{if eq $d.Step 3}}on{{else if gt $d.Step 3}}done{{end}}">{{if gt $d.Step 3}}<a href="/restore?type={{$d.Type.Key}}&amp;src={{$d.Source.Key}}{{with $d.Before}}&amp;before={{.}}{{end}}">{{end}}<span>3</span><b>{{T "Restore point"}}</b><small>{{with $d.Point}}{{ts .Run.QueuedAt}}{{else}}{{T "date of the backup"}}{{end}}</small>{{if gt $d.Step 3}}</a>{{end}}</li>
   <li class="{{if eq $d.Step 4}}on{{end}}"><span>4</span><b>{{T "Options"}}</b><small>{{T "where and how"}}</small></li>
 </ol>
+
+{{if and (lt $d.Step 4) (or $d.Older $d.Before)}}<p class="muted">{{if $d.Before}}{{T "These are older restore points."}} <a href="/restore{{if $d.Type}}?type={{$d.Type.Key}}{{with $d.Source}}&amp;src={{.Key}}{{end}}{{end}}">{{T "Back to the newest"}}</a>{{else}}{{T "Only the newest %d restore points of all jobs together are listed here." $d.Limit}}{{end}}{{with $d.Older}} <a href="/restore?before={{.}}{{if $d.Type}}&amp;type={{$d.Type.Key}}{{with $d.Source}}&amp;src={{.Key}}{{end}}{{end}}">{{T "Show older restore points"}}</a>{{end}}</p>{{end}}
 
 {{if eq $d.Step 1}}
 <div class="panel">
   <h2>{{T "What do you want to restore?"}}</h2>
   <div class="tiles">
   {{range $d.Types}}
-    {{if .Count}}<a class="tile" href="/restore?type={{.Key}}">{{else}}<div class="tile off">{{end}}
+    {{if .Count}}<a class="tile" href="/restore?type={{.Key}}{{with $d.Before}}&amp;before={{.}}{{end}}">{{else}}<div class="tile off">{{end}}
       {{template "icon" .Icon}}
       <b>{{T .Title}}</b>
       <span>{{T .Desc}}</span>
@@ -32,11 +34,11 @@
   <div class="table-wrap"><table class="pick">
     <tr><th>{{if or (eq $d.Type.Key "vm") (eq $d.Type.Key "vmfiles")}}{{T "Guest"}}{{else}}{{T "Backup job"}}{{end}}</th><th>{{if or (eq $d.Type.Key "vm") (eq $d.Type.Key "vmfiles")}}{{T "Hypervisor"}}{{else}}{{T "Machine"}}{{end}}</th><th>{{T "Latest backup"}}</th><th>{{T "Restore points"}}</th><th></th></tr>
     {{range $d.Sources}}
-    <tr><td class="nowrap"><a href="/restore?type={{$d.Type.Key}}&amp;src={{.Key}}"><b>{{.Title}}</b></a></td>
+    <tr><td class="nowrap"><a href="/restore?type={{$d.Type.Key}}&amp;src={{.Key}}{{with $d.Before}}&amp;before={{.}}{{end}}"><b>{{.Title}}</b></a></td>
       <td>{{with .Platform}}<span class="badge info-badge">{{.}}</span> {{end}}{{.Detail}}</td>
       <td class="nowrap">{{ts .Latest}} <span class="muted small">{{ago .Latest}}</span></td>
       <td>{{.Count}}</td>
-      <td><a href="/restore?type={{$d.Type.Key}}&amp;src={{.Key}}" class="btn secondary-link">{{T "Select"}}{{template "icon" "chevr"}}</a></td></tr>
+      <td><a href="/restore?type={{$d.Type.Key}}&amp;src={{.Key}}{{with $d.Before}}&amp;before={{.}}{{end}}" class="btn secondary-link">{{T "Select"}}{{template "icon" "chevr"}}</a></td></tr>
     {{end}}
   </table></div>
   {{else}}<div class="empty">{{template "icon" "activity"}}<p>{{T "No backups of this kind yet."}}</p></div>{{end}}
@@ -47,11 +49,12 @@
   <h2>{{T "Restore point of"}} {{$d.Source.Title}}</h2>
   <p class="muted">{{T "Pick the backup to restore from. The newest is at the top."}}</p>
   <div class="table-wrap"><table class="pick">
-    <tr><th>{{T "Date"}}</th><th>{{T "Status"}}</th><th>{{T "Storage"}}</th><th>{{T "Size"}}</th><th>{{T "Backup"}}</th><th></th></tr>
+    <tr><th>{{T "Date"}}</th>{{if $d.VMID}}<th>{{T "Guest"}}</th><th>{{T "Host"}}</th>{{end}}<th>{{T "Status"}}</th><th>{{T "Storage"}}</th><th>{{T "Size"}}</th><th>{{T "Backup"}}</th><th></th></tr>
     {{range $d.Points}}
-    {{$href := printf "/restore?type=%s&src=%s&run=%d" $d.Type.Key $d.Source.Key .Run.ID}}
+    {{$href := printf "/restore?type=%s&src=%s&run=%d" $d.Type.Key (urlquery $d.Source.Key) .Run.ID}}{{if $d.Before}}{{$href = printf "%s&before=%d" $href $d.Before}}{{end}}
     {{if eq $d.Type.Key "vmfiles"}}{{$href = printf "/runs/%d/vmbrowse?vmid=%d" .Run.ID $d.VMID}}{{end}}
     <tr><td class="nowrap"><a href="{{$href}}"><b>{{ts .Run.QueuedAt}}</b></a> <span class="muted small">{{ago .Run.QueuedAt}}</span></td>
+      {{if $d.VMID}}<td>{{.Guest}}</td><td>{{.Host}}</td>{{end}}
       <td>{{template "status" .Run.Status}}{{if eq .Run.Trigger "recovered"}} <span class="badge warning" title="{{T "Recovered from an interrupted backup: only the folders it had finished."}}"><i></i>{{T "recovered"}}</span>{{end}}{{if .Run.Anomaly}} <span class="badge {{if .Run.AnomalyAck}}warning{{else}}failed{{end}}" title="{{.Run.Anomaly}}"><i></i>{{T "suspicious"}}</span>{{end}}{{if .Copy}} <span class="badge info-badge" title="{{T "backup copy on secondary storage"}}">{{T "copy"}}</span>{{end}}</td>
       <td>{{.Target}}</td>
       <td class="nowrap">{{if .Size}}{{bytes .Size}}{{end}}</td>

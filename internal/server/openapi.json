@@ -417,6 +417,10 @@
           "label": {
             "type": "string"
           },
+          "note": {
+            "description": "Why a report by tag is empty: no agent has the tag, or the chosen agent or job does not belong to it. Otherwise empty.",
+            "type": "string"
+          },
           "read_bytes": {
             "format": "int64",
             "type": "integer"
@@ -441,6 +445,10 @@
           },
           "suspicious": {
             "type": "integer"
+          },
+          "tag": {
+            "description": "The tag the report is limited to; empty: none",
+            "type": "string"
           },
           "to": {
             "format": "date-time",
@@ -1553,6 +1561,15 @@
             "schema": {
               "format": "int64",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only the agents with this tag (upper and lower case are the same). With agent or job, only what matches all of them. When no agent has the tag the report is empty and note says so.",
+            "in": "query",
+            "name": "tag",
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
             }
           }
         ],

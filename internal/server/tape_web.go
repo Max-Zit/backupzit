@@ -64,6 +64,10 @@ func tapeTargetFromForm(r *http.Request, t *Target) error {
 	}
 	t.TapePools = parseTapePools(r.FormValue("tape_pools"))
 	t.TapeMirrorDir = strings.TrimSpace(r.FormValue("tape_mirror"))
+	t.TapeBufferDir = strings.TrimSpace(r.FormValue("tape_buffer"))
+	if t.TapeBufferGiB, err = num("tape_buffer_gib", defaultTapeBufferGiB); err != nil {
+		return err
+	}
 	t.URL = "tape://" + t.TapeDrive
 	return nil
 }
@@ -540,7 +544,16 @@ func (s *Server) handleTapeDevices(w http.ResponseWriter, r *http.Request, _ str
 		}
 		idx = n
 	}
-	d := TapeDevices{Drive: r.FormValue("drive"), Changer: r.FormValue("changer"), DriveIndex: idx, MirrorDir: r.FormValue("mirror"), AgentID: formID(r, "agent")}
+	gib := defaultTapeBufferGiB
+	if v := strings.TrimSpace(r.FormValue("buffer_gib")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			redirectErr(w, r, back, fmt.Errorf("the buffer chunk is 1 to %d GiB", maxTapeBufferGiB))
+			return
+		}
+		gib = n
+	}
+	d := TapeDevices{BufferDir: strings.TrimSpace(r.FormValue("buffer")), BufferGiB: gib, Drive: r.FormValue("drive"), Changer: r.FormValue("changer"), DriveIndex: idx, MirrorDir: r.FormValue("mirror"), AgentID: formID(r, "agent")}
 	moved := ""
 	if d.AgentID != 0 && d.AgentID != t.TapeAgentID {
 		if u := currentUser(r); u == nil || !u.Can(string(PermJobs)) {
@@ -563,8 +576,9 @@ func (s *Server) handleTapeDevices(w http.ResponseWriter, r *http.Request, _ str
 		redirectErr(w, r, back, err)
 		return
 	}
-	s.audit(r, "tape.devices", "tape target %s: drive %s (was %s), changer %s (was %s), drive number %d (was %d), tape folder %q (was %q)%s",
-		t.Name, strings.TrimSpace(d.Drive), t.TapeDrive, strings.TrimSpace(d.Changer), t.TapeChanger, d.DriveIndex, t.TapeDriveIndex, strings.TrimSpace(d.MirrorDir), t.TapeMirrorDir, moved)
+	s.audit(r, "tape.devices", "tape target %s: drive %s (was %s), changer %s (was %s), drive number %d (was %d), tape folder %q (was %q), buffer folder %q with %d GiB (was %q with %d GiB)%s",
+		t.Name, strings.TrimSpace(d.Drive), t.TapeDrive, strings.TrimSpace(d.Changer), t.TapeChanger, d.DriveIndex, t.TapeDriveIndex, strings.TrimSpace(d.MirrorDir), t.TapeMirrorDir,
+		d.BufferDir, d.BufferGiB, t.TapeBufferDir, t.TapeBufferGiB, moved)
 	if n, err := s.store.GetTarget(r.Context(), t.ID); err == nil {
 		t = n // the inventory runs on the agent the drive has now
 	}

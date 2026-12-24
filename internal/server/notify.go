@@ -14,10 +14,12 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/max-zit/backupzit/internal/api"
@@ -48,6 +50,10 @@ type EmailSettings struct {
 
 const settingEmail = "email"
 const settingDailySent = "daily_report_sent" // "2006-01-02" of the last report
+
+// settingDailyUntil is when the period of the last daily report ended: the
+// next one goes on from there, so that no run is counted twice or left out.
+const settingDailyUntil = "daily_report_until"
 
 // GetSetting loads a JSON setting into v; a missing key leaves v unchanged.
 func (s *Store) GetSetting(ctx context.Context, key string, v any) error {
@@ -116,7 +122,7 @@ func (e *EmailSettings) Validate() error {
 		return errors.New("daily report hour must be 0-23")
 	}
 	for _, a := range append([]string{e.From}, e.To...) {
-		if !strings.Contains(a, "@") || strings.ContainsAny(a, "\r\n<>,") {
+		if !validMailAddress(a) {
 			return fmt.Errorf("invalid email address %q", a)
 		}
 	}
@@ -156,59 +162,143 @@ func headerLine(h mailHeader) string {
 	return h.Name + ": " + mime.QEncoding.Encode("utf-8", v) + "\r\n"
 }
 
+// validMailAddress reports whether a is a plain email address. Addresses go
+// into message headers: line breaks there would let them add headers of
+// their own.
+func validMailAddress(a string) bool {
+	p, err := mail.ParseAddress(a)
+	return err == nil && p.Address == a && !strings.ContainsAny(a, "\r\n<>,")
+}
+
+// refusedRecipient is an address the mail server did not take a message for.
+type refusedRecipient struct {
+	Address, Reason string
+	At              time.Time
+}
+
+// refusedMail is what the mail server refused since the console started, by
+// address, until it takes a message for it again: the email settings show it
+// (C8).
+var refusedMail = struct {
+	sync.Mutex
+	m map[string]refusedRecipient
+}{m: map[string]refusedRecipient{}}
+
+// forgetRefusedRecipients empties refusedMail: the settings were changed.
+func forgetRefusedRecipients() {
+	refusedMail.Lock()
+	defer refusedMail.Unlock()
+	clear(refusedMail.m)
+}
+
+// refusedRecipients lists refusedMail, sorted by address.
+func refusedRecipients() []refusedRecipient {
+	refusedMail.Lock()
+	defer refusedMail.Unlock()
+	out := make([]refusedRecipient, 0, len(refusedMail.m))
+	for _, r := range refusedMail.m {
+		out = append(out, r)
+	}
+	slices.SortFunc(out, func(a, b refusedRecipient) int { return strings.Compare(a.Address, b.Address) })
+	return out
+}
+
+// sendMailFull sends a message to the recipients the mail server takes. One
+// that is refused does not keep the others from getting it (C8): it is
+// logged and remembered.
 func sendMailFull(ctx context.Context, e EmailSettings, subject, body string, atts []attachment, extra []mailHeader) error {
-	// Addresses go into message headers: whatever path they came from,
-	// line breaks there would let them add headers of their own.
-	for _, a := range append([]string{e.From}, e.To...) {
-		if _, err := mail.ParseAddress(a); err != nil || strings.ContainsAny(a, "\r\n<>,") {
-			return fmt.Errorf("invalid email address %q", a)
+	_, err := sendMailTo(ctx, e, subject, body, atts, extra)
+	return err
+}
+
+// sendMailTo is sendMailFull that tells which recipients were refused.
+func sendMailTo(ctx context.Context, e EmailSettings, subject, body string, atts []attachment, extra []mailHeader) (refused []refusedRecipient, err error) {
+	if !validMailAddress(e.From) {
+		return nil, fmt.Errorf("invalid email address %q", e.From)
+	}
+	var to, accepted []string
+	for _, a := range e.To {
+		if validMailAddress(a) {
+			to = append(to, a)
+		} else {
+			refused = append(refused, refusedRecipient{clipName(a, 254), "invalid email address", time.Now()})
 		}
 	}
+	if len(to) > 0 {
+		var no []refusedRecipient
+		accepted, no, err = deliverMail(ctx, e, to, subject, body, atts, extra)
+		refused = append(refused, no...)
+	}
+	refusedMail.Lock()
+	for _, a := range accepted {
+		delete(refusedMail.m, a)
+	}
+	for _, r := range refused {
+		refusedMail.m[r.Address] = r
+		slog.Warn("email: recipient refused", "address", r.Address, "err", r.Reason, "subject", subject)
+	}
+	refusedMail.Unlock()
+	if err == nil && len(accepted) == 0 {
+		err = errors.New("no recipient")
+		if len(refused) > 0 {
+			err = fmt.Errorf("recipient %s rejected: %s", refused[0].Address, refused[0].Reason)
+		}
+	}
+	return refused, err
+}
+
+// deliverMail hands a message to the mail server for the (valid) addresses
+// to, and tells which of them it took.
+func deliverMail(ctx context.Context, e EmailSettings, to []string, subject, body string, atts []attachment, extra []mailHeader) (accepted []string, refused []refusedRecipient, err error) {
 	addr := net.JoinHostPort(e.Host, strconv.Itoa(e.Port))
 	d := net.Dialer{Timeout: 20 * time.Second}
 	var conn net.Conn
-	var err error
 	if e.Security == "tls" {
 		conn, err = tls.DialWithDialer(&d, "tcp", addr, &tls.Config{ServerName: e.Host, MinVersion: tls.VersionTLS12})
 	} else {
 		conn, err = d.DialContext(ctx, "tcp", addr)
 	}
 	if err != nil {
-		return fmt.Errorf("connect to %s: %w", addr, err)
+		return nil, nil, fmt.Errorf("connect to %s: %w", addr, err)
 	}
 	_ = conn.SetDeadline(time.Now().Add(60 * time.Second))
 	c, err := smtp.NewClient(conn, e.Host)
 	if err != nil {
 		_ = conn.Close()
-		return fmt.Errorf("smtp: %w", err)
+		return nil, nil, fmt.Errorf("smtp: %w", err)
 	}
 	defer c.Close()
 	if e.Security == "starttls" {
 		if err := c.StartTLS(&tls.Config{ServerName: e.Host, MinVersion: tls.VersionTLS12}); err != nil {
-			return fmt.Errorf("starttls: %w", err)
+			return nil, nil, fmt.Errorf("starttls: %w", err)
 		}
 	}
 	if e.Username != "" {
 		if err := c.Auth(smtp.PlainAuth("", e.Username, e.Password, e.Host)); err != nil {
-			return fmt.Errorf("login: %w", err)
+			return nil, nil, fmt.Errorf("login: %w", err)
 		}
 	}
 	if err := c.Mail(e.From); err != nil {
-		return fmt.Errorf("sender rejected: %w", err)
+		return nil, nil, fmt.Errorf("sender rejected: %w", err)
 	}
-	for _, to := range e.To {
-		if err := c.Rcpt(to); err != nil {
-			return fmt.Errorf("recipient %s rejected: %w", to, err)
+	for _, a := range to {
+		if err := c.Rcpt(a); err != nil {
+			refused = append(refused, refusedRecipient{a, clipName(err.Error(), 300), time.Now()})
+		} else {
+			accepted = append(accepted, a)
 		}
+	}
+	if len(accepted) == 0 {
+		return nil, refused, nil
 	}
 	w, err := c.Data()
 	if err != nil {
-		return err
+		return nil, refused, err
 	}
 	var id [12]byte
 	rand.Read(id[:])
 	hdr := fmt.Sprintf("From: BackupZit <%s>\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@backupzit>\r\nMIME-Version: 1.0\r\n",
-		e.From, strings.Join(e.To, ", "), mime.QEncoding.Encode("utf-8", subject), time.Now().Format(time.RFC1123Z), hex.EncodeToString(id[:]))
+		e.From, strings.Join(accepted, ", "), mime.QEncoding.Encode("utf-8", subject), time.Now().Format(time.RFC1123Z), hex.EncodeToString(id[:]))
 	for _, h := range extra {
 		hdr += headerLine(h)
 	}
@@ -222,7 +312,7 @@ func sendMailFull(ctx context.Context, e EmailSettings, subject, body string, at
 		clean := strings.NewReplacer("\"", "", "\r", "", "\n", "")
 		for _, a := range atts {
 			b.WriteString("--" + boundary + "\r\nContent-Type: " + clean.Replace(a.ContentType) + "\r\nContent-Transfer-Encoding: base64\r\n" +
-				"Content-Disposition: attachment; filename=\"" + clean.Replace(a.Name) + "\"\r\n\r\n")
+				"Content-Disposition: " + attachmentDisposition(a.Name) + "\r\n\r\n")
 			enc := base64.StdEncoding.EncodeToString(a.Data)
 			for len(enc) > 76 {
 				b.WriteString(enc[:76] + "\r\n")
@@ -234,15 +324,28 @@ func sendMailFull(ctx context.Context, e EmailSettings, subject, body string, at
 		msg = b.String()
 	}
 	if _, err := w.Write([]byte(msg)); err != nil {
-		return err
+		return nil, refused, err
 	}
 	if err := w.Close(); err != nil {
-		return err
+		return nil, refused, err
 	}
 	// The server accepted the message with the end of DATA: a failing QUIT
 	// must not count as an error, or the mail is sent again on every pass.
 	_ = c.Quit()
-	return nil
+	return accepted, refused, nil
+}
+
+// attachmentDisposition names an attached file. Headers are ASCII: a name
+// with other letters (a tag in a report's file name) is encoded as in RFC
+// 2231, like the names of downloads.
+func attachmentDisposition(name string) string {
+	name = strings.NewReplacer("\"", "", "\r", "", "\n", "").Replace(name)
+	if strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII }) {
+		if cd := mime.FormatMediaType("attachment", map[string]string{"filename": name}); cd != "" {
+			return cd
+		}
+	}
+	return `attachment; filename="` + name + `"`
 }
 
 // Notifier sends run alerts and daily reports.
@@ -306,6 +409,7 @@ func (n *Notifier) Pass(ctx context.Context, now time.Time) {
 				n.log.Error("daily report", "err", err)
 			} else {
 				_ = n.store.SetSetting(ctx, settingDailySent, today)
+				_ = n.store.SetSetting(ctx, settingDailyUntil, dailyUntil(now))
 			}
 		}
 	}
@@ -453,24 +557,29 @@ func (n *Notifier) runMessage(l *language, r Run) (string, string) {
 	return subject, b.String()
 }
 
+// dailyUntil is the end of the period of a daily report sent at now. The last
+// minute is left to the next one: a result being stored just now carries a
+// time before now, but is not there to be read yet.
+func dailyUntil(now time.Time) time.Time { return now.Add(-time.Minute) }
+
+// maxDailyPeriod bounds a daily report after a time without any (the console
+// or the report was off).
+const maxDailyPeriod = 7 * 24 * time.Hour
+
 func (n *Notifier) dailyReport(ctx context.Context, l *language, e EmailSettings, now time.Time) error {
-	// All runs of the last 24 hours, selected in SQL: a busy console (log
-	// backups every few minutes) has more than any fixed number of runs.
-	since := now.Add(-24 * time.Hour)
-	runs, err := n.store.ListRuns(ctx, RunFilter{Since: since, Limit: 1_000_000})
-	if err != nil {
+	// The runs that finished since the last report (C9), counted in SQL: a
+	// busy console (log backups every few minutes) has many.
+	until := dailyUntil(now)
+	var since time.Time
+	if err := n.store.GetSetting(ctx, settingDailyUntil, &since); err != nil {
 		return err
 	}
-	count := map[string]int{}
-	var problems []Run
-	for _, r := range runs {
-		if r.QueuedAt.Before(since) {
-			continue
-		}
-		count[r.Status]++
-		if r.Status == api.StatusFailed || r.Status == api.StatusWarning {
-			problems = append(problems, r)
-		}
+	if since.IsZero() || since.After(until) || until.Sub(since) > maxDailyPeriod {
+		since = until.Add(-24 * time.Hour)
+	}
+	count, problems, err := n.store.finishedRuns(ctx, since, until)
+	if err != nil {
+		return err
 	}
 	agents, err := n.store.ListAgents(ctx)
 	if err != nil {
@@ -491,8 +600,13 @@ func (n *Notifier) dailyReport(ctx context.Context, l *language, e EmailSettings
 	state := reportState(l, count[api.StatusFailed] > 0 || len(missing) > 0, count[api.StatusWarning] > 0)
 	subject := "[BackupZit] " + l.T("Daily report %s: %s", now.Format("2006-01-02"), state)
 	var b strings.Builder
-	b.WriteString(l.T("Last 24 hours: %d successful, %d with warnings, %d failed, %d queued or running.",
-		count[api.StatusSuccess], count[api.StatusWarning], count[api.StatusFailed], count[api.StatusQueued]+count[api.StatusRunning]) + "\n")
+	figures := []any{count[api.StatusSuccess], count[api.StatusWarning], count[api.StatusFailed], count[api.StatusQueued] + count[api.StatusRunning]}
+	if d := until.Sub(since) - 24*time.Hour; d.Abs() <= time.Hour {
+		b.WriteString(l.T("Last 24 hours: %d successful, %d with warnings, %d failed, %d queued or running.", figures...) + "\n")
+	} else {
+		b.WriteString(l.T("Since the last report (%s): %d successful, %d with warnings, %d failed, %d queued or running.",
+			append([]any{since.Local().Format("2006-01-02 15:04")}, figures...)...) + "\n")
+	}
 	if len(problems) > 0 {
 		b.WriteString("\n" + l.T("Problems:") + "\n")
 		for _, r := range problems {
@@ -510,6 +624,29 @@ func (n *Notifier) dailyReport(ctx context.Context, l *language, e EmailSettings
 		fmt.Fprintf(&b, "\n%s %s\n", l.T("Console:"), u)
 	}
 	return n.send(ctx, e, subject, b.String())
+}
+
+// finishedRuns counts the runs that finished in [from, to) by status, and
+// those queued or running now, and returns the ones with problems, newest
+// first.
+func (s *Store) finishedRuns(ctx context.Context, from, to time.Time) (count map[string]int, problems []Run, err error) {
+	rows, err := s.db.Query(ctx, `SELECT status, count(*) FROM runs WHERE kind<>'vmware-probe'
+		AND (finished_at >= $1 AND finished_at < $2 OR status IN ('queued','running')) GROUP BY status`, from, to)
+	if err != nil {
+		return nil, nil, err
+	}
+	count = map[string]int{}
+	var status string
+	var n int
+	if _, err := pgx.ForEachRow(rows, []any{&status, &n}, func() error { count[status] = n; return nil }); err != nil {
+		return nil, nil, err
+	}
+	if rows, err = s.db.Query(ctx, `SELECT `+runCols+runFrom+` WHERE r.kind<>'vmware-probe' AND r.status IN ('failed','warning')
+		AND r.finished_at >= $1 AND r.finished_at < $2 ORDER BY r.finished_at DESC, r.id DESC`, from, to); err != nil {
+		return nil, nil, err
+	}
+	problems, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Run, error) { return scanRun(r) })
+	return count, problems, err
 }
 
 // reportState is the one-word state in report subjects.

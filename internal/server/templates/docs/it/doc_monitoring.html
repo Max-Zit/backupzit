@@ -72,6 +72,12 @@
 <p><b>PDF</b> crea un report A4 pronto da inviare, nella tua lingua — per un responsabile o un cliente: i totali, un grafico dei backup al giorno, una tabella di tutti i job con tasso di successo e ultimo backup valido, e i problemi del periodo. I report inviati via e-mail (<b>Invia questo report via e-mail</b> e report pianificati) contengono il PDF e il CSV come allegati.</p>
 <p>Il PDF e il testo dell'email di un report riportano per ogni job la dimensione protetta, i dati caricati nel periodo e il tempo di esecuzione dei suoi backup.</p>
 <p id="vm-reports">Il testo e il PDF elencano anche le VM di ogni job di VM con dimensione e coerenza (applicativa o come dopo un crash) come le ha viste il suo backup più recente del periodo, e <b>CSV per VM</b> (allegato anche ai report via email) ha una riga per VM ed esecuzione: dimensione, dati salvati e coerenza.</p>
+<p id="report-tags">Scegli un <b>Tag</b> per limitare un report agli agenti che hanno questo <a href="/docs/agents#names">tag</a>, per esempio un cliente o una sede (0.81). Insieme a un agente o a un job, il report contiene solo ciò che corrisponde a tutte le scelte. Il titolo, il PDF, i nomi dei file e l'e-mail indicano il tag. Maiuscole e minuscole non fanno differenza, come nella pagina Agenti.</p>
+<ul>
+  <li>Un job appartiene all'agente a cui è assegnato. I job VMware, Microsoft 365 e NAS appartengono quindi all'agente che ne esegue i backup: assegnagli il tag di un cliente solo se tutto ciò di cui esegue il backup è di quel cliente. Ciò che un altro agente fa per il job (un agente proxy aggiuntivo, un ripristino su un altro computer) è elencato sotto l'agente del job.</li>
+  <li>Un job di copia è elencato solo se hanno il tag sia il suo agente sia l'agente di cui copia i backup.</li>
+  <li>Il tag viene cercato ogni volta che si crea un report, quindi un report pianificato include gli agenti che ricevono il tag in seguito. Se nessun agente ha più il tag (rimosso o rinominato), il report è vuoto e lo dice. Non comprende mai tutti gli agenti al suo posto.</li>
+</ul>
 
 <h3>Report pianificati</h3>
 <p>In <i>Report pianificati</i> crea report inviati automaticamente via e-mail al termine di un periodo:</p>
@@ -80,6 +86,6 @@
   <li><b>Settimanale</b> — ogni lunedì, sulla settimana precedente.</li>
   <li><b>Mensile</b> — il 1° del mese, sul mese precedente (ideale per clienti o direzione).</li>
 </ul>
-<p>Scegli l'ora, l'ambito (tutti gli agenti, un agente o un job) e i destinatari (vuoto = i destinatari delle notifiche). Il report PDF e il CSV con tutte le esecuzioni sono allegati. L'e-mail deve essere configurata in <a href="/settings/email">Impostazioni → Notifiche e-mail</a>. Inviare un report via e-mail (<b>Invia questo report via e-mail</b>) e creare o rimuovere report pianificati richiedono il ruolo Operatore di backup o Amministratore.</p>
+<p>Scegli l'ora, l'ambito (tutti gli agenti, un agente, un job o gli agenti con un tag) e i destinatari (vuoto = i destinatari delle notifiche). Il report PDF e il CSV con tutte le esecuzioni sono allegati. L'e-mail deve essere configurata in <a href="/settings/email">Impostazioni → Notifiche e-mail</a>. Inviare un report via e-mail (<b>Invia questo report via e-mail</b>) e creare o rimuovere report pianificati richiedono il ruolo Operatore di backup o Amministratore.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

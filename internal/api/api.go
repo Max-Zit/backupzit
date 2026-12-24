@@ -487,6 +487,10 @@ type Run struct {
 	// made on (0.78 review S4): set-user-ID programs and device nodes do
 	// not come back, also at the original location. Older agents ignore it.
 	RestoreOtherAgent bool `json:"restore_other_agent,omitempty"`
+	// FilesOnly: the console does not know what the backup holds (a copy whose
+	// job is gone, 0.81): the agent fails the restore of one with disk images
+	// instead of restoring nothing. Only agents that know it get such a run.
+	FilesOnly bool `json:"files_only,omitempty"`
 
 	// Repair (KindRepoRepair): also remove the backups that need the data
 	// of the damaged packs, so that later checks pass again.
@@ -678,6 +682,11 @@ type Repository struct {
 	TapePool       string `json:"tape_pool,omitempty"`
 	TapeMirrorDir  string `json:"tape_mirror_dir,omitempty"`
 	TapeDriveIndex int    `json:"tape_drive_index,omitempty"`
+	// TapeBufferDir is a folder on a fast disk of the agent where the data
+	// of a copy wait until TapeBufferGiB of them can go to tape in one go
+	// (empty: in memory). Agents before 0.81.1-lto.1 ignore it.
+	TapeBufferDir string `json:"tape_buffer_dir,omitempty"`
+	TapeBufferGiB int    `json:"tape_buffer_gib,omitempty"`
 }
 
 // Run statuses.
@@ -697,6 +706,10 @@ const (
 // The console recognises it by this text (agents since 0.53.0 send it), to
 // repeat such a backup for a job that asks for it (#91).
 const AgentStoppedMessage = "The agent was stopped during the run (service stop, shutdown or reboot); the next run starts as scheduled"
+
+// NASMountDir is where Linux agents mount network shares, one folder per
+// share: the paths in the backups of a share are below it.
+const NASMountDir = "/mnt/backupzit-nas"
 
 // NASShare is a network share backed up through an agent, without
 // software on the NAS.

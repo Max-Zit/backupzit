@@ -72,6 +72,12 @@
 <p><b>PDF</b> tworzy gotowy do wysłania raport A4 w Twoim języku — dla przełożonego lub klienta: sumy, wykres kopii dziennie, tabelę wszystkich zadań ze skutecznością i ostatnią dobrą kopią oraz problemy z okresu. Raporty wysyłane e-mailem (<b>Wyślij ten raport e-mailem</b> i raporty zaplanowane) mają PDF i CSV w załącznikach.</p>
 <p>PDF i tekst e-maila raportu podają dla każdego zadania chroniony rozmiar, dane wysłane w okresie i czas działania jego kopii zapasowych.</p>
 <p id="vm-reports">Tekst i PDF wymieniają też VM każdego zadania VM z rozmiarem i spójnością (aplikacyjną lub jak po awarii) według najnowszej kopii w okresie, a <b>CSV na VM</b> (dołączany też do raportów e-mail) ma jeden wiersz na VM i uruchomienie: rozmiar, zapisane dane i spójność.</p>
+<p id="report-tags">Wybierz <b>Tag</b>, aby ograniczyć raport do agentów mających ten <a href="/docs/agents#names">tag</a>, na przykład do jednego klienta lub lokalizacji (0.81). Razem z agentem lub zadaniem raport zawiera tylko to, co spełnia wszystkie warunki. Tytuł, PDF, nazwy plików i e-mail podają tag. Wielkość liter nie ma znaczenia, tak jak na stronie Agenci.</p>
+<ul>
+  <li>Zadanie należy do agenta, do którego jest przypisane. Zadania VMware, Microsoft 365 i NAS należą więc do agenta, który wykonuje ich kopie: nadaj mu tag klienta tylko wtedy, gdy wszystko, co kopiuje, należy do tego klienta. To, co dla zadania robi inny agent (dodatkowy agent proxy, przywracanie na innym komputerze), jest wymienione pod agentem zadania.</li>
+  <li>Zadanie kopiowania jest uwzględniane tylko wtedy, gdy tag mają zarówno jego własny agent, jak i agent, którego kopie zapasowe kopiuje.</li>
+  <li>Tag jest sprawdzany przy każdym tworzeniu raportu, więc zaplanowany raport obejmuje także agentów, którzy otrzymają tag później. Gdy żaden agent nie ma już tagu (usunięto go lub zmieniono jego nazwę), raport jest pusty i to podaje. Nigdy nie obejmuje zamiast tego wszystkich agentów.</li>
+</ul>
 
 <h3>Zaplanowane raporty</h3>
 <p>W <i>Zaplanowane raporty</i> utwórz raporty wysyłane automatycznie e-mailem po zakończeniu okresu:</p>
@@ -80,6 +86,6 @@
   <li><b>Co tydzień</b> — w każdy poniedziałek, o poprzednim tygodniu.</li>
   <li><b>Co miesiąc</b> — pierwszego dnia, o poprzednim miesiącu (idealne dla klientów lub kierownictwa).</li>
 </ul>
-<p>Wybierz godzinę, zakres (wszyscy agenci, jeden agent lub jedno zadanie) i odbiorców (puste = odbiorcy powiadomień). W załącznikach są raport PDF i CSV ze wszystkimi uruchomieniami. E-mail musi być skonfigurowany w <a href="/settings/email">Ustawienia → Powiadomienia e-mail</a>. Wysłanie raportu e-mailem (<b>Wyślij ten raport e-mailem</b>) oraz tworzenie i usuwanie zaplanowanych raportów wymagają roli Operator kopii lub Administrator.</p>
+<p>Wybierz godzinę, zakres (wszyscy agenci, jeden agent, jedno zadanie lub agenci z tagiem) i odbiorców (puste = odbiorcy powiadomień). W załącznikach są raport PDF i CSV ze wszystkimi uruchomieniami. E-mail musi być skonfigurowany w <a href="/settings/email">Ustawienia → Powiadomienia e-mail</a>. Wysłanie raportu e-mailem (<b>Wyślij ten raport e-mailem</b>) oraz tworzenie i usuwanie zaplanowanych raportów wymagają roli Operator kopii lub Administrator.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

@@ -33,6 +33,7 @@
 </table>
 <p><code>snapshot remove</code> 和 <code>prune</code> 用于没有任何控制台管理的存储库（代理 0.64 或更高版本）。对于由控制台管理的存储库，请在控制台中删除备份：否则控制台的还原点会指向已删除的快照，而且控制台的保留策略在每次备份后本来就会释放空间。这两个命令都会获取存储库的独占锁，在备份、prune 或检查持有该锁时拒绝执行；在不可变存储（S3 Object Lock、加固存储库）上以及使用 <code>--as-of</code> 时也会拒绝。</p>
 <p id="cli-locks"><code>backup</code>、<code>restore</code> 和 <code>check</code> 会像控制台的运行一样获取存储库的共享锁（代理 0.72 或更高版本）：当 prune 或修复持有存储库时，它们最多等待一分钟，然后以 <i>the repository is in use by a prune or repair</i> 停止。在这台计算机只能读取的存储上（只读的共享、访问密钥或磁盘），<code>restore</code> 和 <code>check</code> 会在没有锁的情况下继续并打印警告：在此期间不要启动该存储库的 prune。<code>--as-of</code> 不获取锁。<code>init</code> 会拒绝含有 <code>data/</code>、<code>index/</code> 或 <code>snapshots/</code> 却没有 <code>config</code> 文件的位置：在那里新建存储库会使旧备份无法读取。请放回 <code>config</code> 文件，或使用空位置。</p>
+<p>如果备份完成时带有警告，例如某个虚拟机、数据库或部分文件无法读取，备份命令会以退出代码 <code>1</code> 结束，即使其余内容已保存为快照也是如此；警告会显示出来。这样脚本就不会把不完整的备份当作完整的备份（自代理 0.81 起的所有备份命令）。</p>
 <h3 id="recover">找回中断的备份</h3>
 <p>文件备份在每个文件夹完成后立即保存该文件夹的列表，但快照（还原点）只在最后保存。如果运行在此之前中断（计算机故障、运行被取消），其数据已在存储上，却没有任何还原点指向它们。<code>backupzit-agent recover</code>（代理 0.72 或更高版本）会找出这类运行已完成的文件夹：没有任何其他列表和快照指向的列表。从未写入索引文件的数据包从其自身的头部读取；损坏的数据包会被列出并跳过。只有所有数据都已到达存储的文件才会被取用；其余文件列为不完整并被略过。</p>
 <ul><li>不带选项时只显示找到的内容，不写入任何东西：对每个文件夹 <code>recovered-&lt;id&gt;</code> 显示文件夹数、文件数和字节数、其前几个条目以及不完整的文件。真正的文件夹名称在父文件夹的列表中，而该列表从未写入。</li><li><code>--restore DIR</code> 将完整的文件连同其时间还原到 <code>DIR/recovered-&lt;id&gt;/</code>。不向存储库写入任何内容，因此也可用于只读副本。</li><li><code>--save</code> 添加一个带有标签 <i>recovered</i> 和 <i>incomplete</i> 的快照（主机 <code>--host</code>，路径 <code>--path</code>），其中以 <code>recovered-&lt;id&gt;</code> 包含这些文件夹，但不含不完整的文件；它可以像其他快照一样浏览和还原。它使用的每个数据包都会先完整读取并校验，新的索引文件列出原本没有索引的数据包；存储上的任何内容都不会被更改或删除。当其他备份、清理或检查正在使用存储库时会被拒绝，因为仍在运行的备份看起来也像是中断的。</li></ul>
@@ -66,7 +67,7 @@
 <h2>Windows 恢复工具（恢复 ISO 或正在运行的 Windows）</h2>
 <table>
   <tr><th>命令</th><th>作用</th></tr>
-  <tr><td><code>boot-repair [--list] [--disk N --partition N] [--boot-files UEFI|BIOS|ALL] [--boot-drivers] [--active] [--mbr] [--backup-dir DIR]</code></td><td>使现有 Windows 重新可启动：按本机固件写入启动文件和 BCD。之前会先保存磁盘的第一个 MiB、系统分区的引导扇区和 BCD，默认保存到另一个驱动器上的 <code>\backupzit</code>（绝不保存到正在修复的磁盘，也绝不保存到 <code>X:</code>）；没有这样的驱动器时，请指定 <code>--backup-dir</code>。从正在运行的 Windows 中修复时，修复后磁盘的启动项会被添加到最后，使计算机继续从自己的磁盘启动。</td></tr>
+  <tr><td><code>boot-repair [--list] [--disk N --partition N] [--boot-files UEFI|BIOS|ALL] [--boot-drivers] [--active] [--mbr [--without-copy]] [--backup-dir DIR]</code></td><td>使现有 Windows 重新可启动：按本机固件写入启动文件和 BCD。之前会先保存磁盘的第一个 MiB、系统分区的引导扇区和 BCD，默认保存到另一个驱动器上的 <code>\backupzit</code>（绝不保存到正在修复的磁盘，也绝不保存到 <code>X:</code>）；没有这样的驱动器时，请指定 <code>--backup-dir</code>。从正在运行的 Windows 中修复时，修复后磁盘的启动项会被添加到最后，使计算机继续从自己的磁盘启动。</td></tr>
   <tr><td><code>drivers missing</code><br><code>drivers load DIR</code><br><code>drivers add --disk N --partition N DIR</code></td><td>无驱动程序的设备；在恢复环境中加载驱动程序；向已安装的 Windows 添加驱动程序。</td></tr>
   <tr><td><code>bitlocker list</code><br><code>bitlocker unlock --disk N --partition N</code></td><td>已锁定的 BitLocker 卷；用其恢复密钥解锁（放在 <code>BACKUPZIT_BITLOCKER_KEY</code> 中）。有多个已锁定的卷时，必须指定 <code>--disk</code> 和 <code>--partition</code>。</td></tr>
   <tr><td><code>access-package create --repo LOCATION --out FILE.bzaccess [--name NAME]</code><br><code>access-package show [--test] FILE.bzaccess</code></td><td>访问包：存储库的位置和凭据，用密码短语加密（<code>BACKUPZIT_ACCESS_PASSPHRASE</code>），用于无控制台的还原。</td></tr>
@@ -127,6 +128,7 @@
   <tr><td><code>mysql backup [--db a,b] [--binlog]</code></td><td>每个数据库的 mysqldump 及其二进制日志位置，或已关闭的二进制日志。</td></tr>
   <tr><td><code>mysql restore --db NAME [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>加载转储并重放二进制日志到某一时刻。参见 <a href="/docs/sql">数据库</a>。</td></tr>
 </table>
+<p><b><code>latest</code></b> 是包含该数据库的最新完整备份，命令会显示所选的是哪一个。如果存储库中有来自多台服务器（另一台计算机、另一个 SQL Server 实例、另一个 PostgreSQL 端口）的同名数据库的完整备份，<code>latest</code> 会被拒绝，消息会列出每台服务器最新快照的 ID；请指定您需要的那个。只会应用同一服务器的日志备份；如果略过了其他备份，命令会给出提示（代理 0.81 或更高版本）。</p>
 
 <h2>托管模式</h2>
 <table>
@@ -170,7 +172,7 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
 <h2>管理服务器（<code>backupzit-server</code>）</h2>
 <table>
   <tr><th>选项 / 环境变量</th><th>含义</th></tr>
-  <tr><td><code>--db</code> / <code>BACKUPZIT_DB</code></td><td>PostgreSQL 连接字符串（必需）。</td></tr>
+  <tr><td><code>--db</code> / <code>BACKUPZIT_DB</code></td><td>PostgreSQL 连接字符串（必需）。请将地址写成 <code>postgres://user:password@host:port/database</code>。控制台也能以 <code>host=… password=…</code> 的形式启动，但其更新会拒绝这种形式（0.81 或更高版本），因为密码会显示在进程列表中；包含换行符的密码也会被拒绝。</td></tr>
   <tr><td><code>--listen</code> / <code>BACKUPZIT_LISTEN</code></td><td>HTTPS 地址，默认 <code>:8443</code>。</td></tr>
   <tr><td><code>--data-dir</code> / <code>BACKUPZIT_DATA_DIR</code></td><td>证书、<code>secrets.key</code>、代理下载（<code>dist/</code>）。</td></tr>
   <tr><td><code>--public-url</code> / <code>BACKUPZIT_PUBLIC_URL</code></td><td>代理和电子邮件链接使用的 URL。</td></tr>

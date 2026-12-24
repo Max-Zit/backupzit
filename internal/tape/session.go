@@ -29,6 +29,8 @@ type SessionOptions struct {
 	Library   *Library
 	// Drive is the drive device of the target (SetState.Drive).
 	Drive string
+	// Buffer is where the data wait to go to tape in larger chunks (#124).
+	Buffer BufferOptions
 	// Media is what the agent remembers of tapes (saved by the caller).
 	Media *MediaState
 }
@@ -153,6 +155,7 @@ func StartSession(ctx context.Context, o SessionOptions) (*Session, error) {
 		w.Abort()
 		return nil, err
 	}
+	s.Backend.buffer = o.Buffer
 	return s, nil
 }
 

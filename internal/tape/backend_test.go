@@ -19,6 +19,9 @@ import (
 
 const pw = "copy-job-key"
 
+// testBuffer is the buffer folder of the copy sessions (spool_test.go).
+var testBuffer tape.BufferOptions
+
 // srcRepo is a source repository with one snapshot per call of add.
 type srcRepo struct {
 	r     *repo.Repository
@@ -99,7 +102,7 @@ func (l *lab) library() *tape.Library {
 func copySession(t *testing.T, l *lab, src *srcRepo, setID string, sns []*repo.Snapshot) (*tape.Session, *tape.Catalog) {
 	ctx := context.Background()
 	s, err := tape.StartSession(ctx, tape.SessionOptions{Root: l.root, SetID: setID, Pool: "weekly", BlockSize: tape.MinBlockSize,
-		Password: pw, RunID: 7, Library: l.library(), Media: l.media})
+		Password: pw, RunID: 7, Library: l.library(), Media: l.media, Buffer: testBuffer})
 	if err != nil {
 		t.Fatal(err)
 	}

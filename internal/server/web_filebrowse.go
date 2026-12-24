@@ -48,7 +48,7 @@ func (s *Server) browsableFileRun(ctx context.Context, run Run) bool {
 		return true
 	}
 	// Copies of file and Linux system backups hold the same files (#167).
-	if run.Kind == api.KindCopy && (s.store.copyOfFiles(ctx, run) || s.store.copyOfSystem(ctx, run)) {
+	if run.Kind == api.KindCopy && (s.store.copyOfFiles(ctx, run) || s.store.copyOfSystem(ctx, run) || s.store.copyUnclear(ctx, run)) {
 		return true
 	}
 	// LXC containers on ZFS are stored as files in a VM backup.
@@ -73,6 +73,9 @@ func (s *Server) fileSnapshot(ctx context.Context, run Run) (*repo.Repository, *
 	var r *repo.Repository
 	var sn *repo.Snapshot
 	err = s.openRunSnapshot(ctx, t, run, func(r2 *repo.Repository, s2 *repo.Snapshot) error {
+		if (len(s2.Images) > 0 || len(s2.Guests) > 0) && s.store.copyUnclear(ctx, run) {
+			return errCopyOfImages
+		}
 		r, sn = r2, s2
 		_, err := r2.LoadTree(ctx, s2.Tree)
 		return err
@@ -193,7 +196,7 @@ func (s *Server) handleFileBrowse(w http.ResponseWriter, r *http.Request, user s
 	}
 	dir := strings.Join(snapshotComps(r.URL.Query().Get("path")), "/")
 	win := s.runIsWindows(r.Context(), run)
-	data := map[string]any{"Run": run, "Path": dir, "Crumbs": fileCrumbs(snapshotComps(dir), win), "Windows": win, "M365": s.store.isM365Run(r.Context(), run), "Containers": containerFiles(run), "StepUp": s.fileDownloadStepUp(r.Context(), run)}
+	data := map[string]any{"Run": run, "Path": dir, "Crumbs": fileCrumbs(snapshotComps(dir), win), "Windows": win, "M365": s.store.isM365Run(r.Context(), run), "OriginalNote": s.store.originalNote(r.Context(), run), "Containers": containerFiles(run), "StepUp": s.fileDownloadStepUp(r.Context(), run)}
 	// The folder above, for the ".." row (#76).
 	if comps := snapshotComps(dir); len(comps) > 0 {
 		data["Up"], data["Parent"] = true, strings.Join(comps[:len(comps)-1], "/")

@@ -77,7 +77,7 @@ func cmdPG(ctx context.Context, args []string) error {
 		}
 		if sn == nil {
 			fmt.Println("nothing to store")
-			return nil
+			return problemsErr(problems)
 		}
 		if err := incompleteSQL(sn); err != nil {
 			return err
@@ -86,7 +86,7 @@ func cmdPG(ctx context.Context, args []string) error {
 			fmt.Printf("  %-20s %10s  %s %s\n", d.Name, humanBytes(d.Size), d.FirstLSN, d.LastLSN)
 		}
 		fmt.Printf("snapshot %s\n", sn.ID.Short())
-		return nil
+		return problemsErr(problems)
 	case "restore":
 		fs := flag.NewFlagSet("pg restore", flag.ExitOnError)
 		rf := addRepoFlags(fs)
@@ -113,29 +113,24 @@ func cmdPG(ctx context.Context, args []string) error {
 			return err
 		}
 		defer r.Close()
+		unlock, err := lockShared(ctx, rf, r, true)
+		if err != nil {
+			return err
+		}
+		defer unlock()
 		sns, err := r.ListSnapshots(ctx)
 		if err != nil {
 			return err
 		}
 		var full *repo.Snapshot
 		if fs.Arg(0) == "latest" {
-			for _, sn := range sns {
-				if sn.SQL != nil && sn.SQL.Engine == "postgres" && sn.SQL.Kind == "full" && (stop.IsZero() || sn.Time.Before(stop)) {
-					full = sn
-				}
-			}
-			if full == nil {
-				return errors.New("no full PostgreSQL backup found")
+			if full, err = enginePG.latestFull(sns, *db, stop); err != nil {
+				return err
 			}
 		} else if full, err = r.LoadSnapshot(ctx, fs.Arg(0)); err != nil {
 			return err
 		}
-		var wals []*repo.Snapshot
-		for _, sn := range sns {
-			if sn.SQL != nil && sn.SQL.Engine == "postgres" && sn.SQL.Kind == "log" && sn.Time.After(full.Time) {
-				wals = append(wals, sn)
-			}
-		}
+		wals := enginePG.restoreLogs(sns, full, *db)
 		res, err := pgsql.RestoreFromRepo(ctx, r, full, wals, pgsql.RestoreOptions{Port: *port, Database: *db, Target: *target, Replace: *replace,
 			PointInTime: *latest || !stop.IsZero(), StopAt: stop, Log: func(msg string, kv ...any) { fmt.Println(append([]any{" ", msg}, kv...)...) }})
 		if err != nil {

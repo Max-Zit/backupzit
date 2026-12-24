@@ -72,6 +72,12 @@
 <p><b>PDF</b> creates a ready-to-send A4 report in your language — for a manager or a client: the totals, a chart of backups per day, a table of all jobs with their success rate and last good backup, and the problems of the period. Emailed reports (<b>Email this report</b> and scheduled reports) carry the PDF and the CSV as attachments.</p>
 <p>The PDF and the email text of a report give each job's protected size, the data uploaded in the period and the run time of its backups.</p>
 <p id="vm-reports">The text and the PDF also list each VM job's VMs with their size and consistency (application- or crash-consistent) as its newest backup in the period saw them, and <b>CSV per VM</b> (also attached to emailed reports) has one line per VM and run: size, stored data and consistency.</p>
+<p id="report-tags">Choose a <b>Tag</b> to limit a report to the agents that have this <a href="/docs/agents#names">tag</a>, for example one customer or site (0.81). Together with an agent or a job, the report lists only what matches all of them. The title, the PDF, the file names and the email name the tag. Upper and lower case are the same, as on the Agents page.</p>
+<ul>
+  <li>A job belongs to the agent it is assigned to. VMware, Microsoft 365 and NAS jobs therefore belong to the agent that makes their backups: give it a customer's tag only when everything it backs up is that customer's. What another agent does for the job (a further proxy, a restore on another computer) is listed under the job's agent.</li>
+  <li>A copy job is listed only when its own agent and the agent whose backups it copies both have the tag.</li>
+  <li>The tag is looked up each time a report is made, so a scheduled report includes agents that get the tag later. When no agent has the tag any more (removed or renamed), the report is empty and says so. It never covers all agents instead.</li>
+</ul>
 
 <h3>Scheduled reports</h3>
 <p>Under <i>Scheduled reports</i> create reports that are emailed automatically when a period is complete:</p>
@@ -80,6 +86,6 @@
   <li><b>Weekly</b> — every Monday, about the previous week.</li>
   <li><b>Monthly</b> — on the 1st, about the previous month (ideal for customers or management).</li>
 </ul>
-<p>Choose the hour, the scope (all agents, one agent or one job) and recipients (empty = the notification recipients). The PDF report and the CSV with all runs are attached. Email must be configured under <a href="/settings/email">Settings → Email notifications</a>. Emailing a report (<b>Email this report</b>) and creating or removing scheduled reports require the Backup operator or Administrator role.</p>
+<p>Choose the hour, the scope (all agents, one agent, one job or the agents with a tag) and recipients (empty = the notification recipients). The PDF report and the CSV with all runs are attached. Email must be configured under <a href="/settings/email">Settings → Email notifications</a>. Emailing a report (<b>Email this report</b>) and creating or removing scheduled reports require the Backup operator or Administrator role.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

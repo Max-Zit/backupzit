@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand"
 	"strings"
@@ -112,3 +113,16 @@ func TestStoreAreasDiskEndsEarly(t *testing.T) {
 		t.Error("the restored disk differs: the part past the end is not zeros")
 	}
 }
+
+// A wrapped io.EOF is a connection that was cut off, not the end of the disk.
+func TestStoreAreasCutOffAtTheEnd(t *testing.T) {
+	const size = 10 * BlockSize
+	d := readerAtFunc(func(p []byte, off int64) (int, error) { return len(p) / 2, fmt.Errorf("GET disk: %w", io.EOF) })
+	if _, err := StoreAreas(context.Background(), testRepo(t), d, size, []Area{{0, size}}, nil, 0, "d", "test", nil); err == nil {
+		t.Fatal("a cut-off disk was stored")
+	}
+}
+
+type readerAtFunc func(p []byte, off int64) (int, error)
+
+func (f readerAtFunc) ReadAt(p []byte, off int64) (int, error) { return f(p, off) }

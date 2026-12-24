@@ -72,6 +72,12 @@
 <p><b>PDF</b> crea un informe A4 listo para enviar, en su idioma — para un jefe o un cliente: los totales, un gráfico de copias por día, una tabla de todos los trabajos con su tasa de éxito y su última copia buena, y los problemas del período. Los informes enviados por correo (<b>Enviar este informe por correo</b> e informes programados) llevan el PDF y el CSV como adjuntos.</p>
 <p>El PDF y el texto del correo de un informe indican para cada trabajo el tamaño protegido, los datos subidos en el período y el tiempo de ejecución de sus copias de seguridad.</p>
 <p id="vm-reports">El texto y el PDF también enumeran las VM de cada tarea de VM con su tamaño y coherencia (con la aplicación o ante fallos) según su copia más reciente del periodo, y <b>CSV por VM</b> (también adjunto a los informes por correo) tiene una línea por VM y ejecución: tamaño, datos guardados y coherencia.</p>
+<p id="report-tags">Elija una <b>Etiqueta</b> para limitar un informe a los agentes que tienen esta <a href="/docs/agents#names">etiqueta</a>, por ejemplo un cliente o una sede (0.81). Junto con un agente o un trabajo, el informe contiene solo lo que cumple todas las condiciones. El título, el PDF, los nombres de archivo y el correo indican la etiqueta. No se distinguen mayúsculas y minúsculas, igual que en la página Agentes.</p>
+<ul>
+  <li>Un trabajo pertenece al agente al que está asignado. Por eso los trabajos de VMware, Microsoft 365 y NAS pertenecen al agente que hace sus copias: dele la etiqueta de un cliente solo si todo lo que respalda es de ese cliente. Lo que otro agente hace para el trabajo (un agente proxy adicional, una restauración en otro equipo) aparece bajo el agente del trabajo.</li>
+  <li>Un trabajo de copia aparece solo si tienen la etiqueta tanto su propio agente como el agente cuyas copias de seguridad copia.</li>
+  <li>La etiqueta se consulta cada vez que se crea un informe, así que un informe programado incluye los agentes que la reciban más tarde. Si ningún agente tiene ya la etiqueta (quitada o renombrada), el informe está vacío y lo indica. Nunca abarca todos los agentes en su lugar.</li>
+</ul>
 
 <h3>Informes programados</h3>
 <p>En <i>Informes programados</i> cree informes que se envían automáticamente por correo cuando termina un periodo:</p>
@@ -80,6 +86,6 @@
   <li><b>Semanal</b>: cada lunes, sobre la semana anterior.</li>
   <li><b>Mensual</b>: el día 1, sobre el mes anterior (ideal para clientes o la dirección).</li>
 </ul>
-<p>Elija la hora, el alcance (todos los agentes, un agente o un trabajo) y los destinatarios (vacío = los destinatarios de las notificaciones). Se adjuntan el informe PDF y el CSV con todas las ejecuciones. El correo debe estar configurado en <a href="/settings/email">Configuración → Notificaciones por correo</a>. Enviar un informe por correo (<b>Enviar este informe por correo</b>) y crear o eliminar informes programados requieren el rol Operador de copias o Administrador.</p>
+<p>Elija la hora, el alcance (todos los agentes, un agente, un trabajo o los agentes con una etiqueta) y los destinatarios (vacío = los destinatarios de las notificaciones). Se adjuntan el informe PDF y el CSV con todas las ejecuciones. El correo debe estar configurado en <a href="/settings/email">Configuración → Notificaciones por correo</a>. Enviar un informe por correo (<b>Enviar este informe por correo</b>) y crear o eliminar informes programados requieren el rol Operador de copias o Administrador.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

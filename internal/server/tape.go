@@ -51,12 +51,19 @@ type TapeTarget struct {
 	// TapeKeepSets is how many tape sets of each copy job are kept; older
 	// ones are recycled.
 	TapeKeepSets int
+	// TapeBufferDir is a folder on a fast disk of the agent where a copy
+	// collects TapeBufferGiB of data before it writes them to tape in one go
+	// (empty: in memory, #124).
+	TapeBufferDir string
+	TapeBufferGiB int
 }
 
 const (
 	defaultTapeBlockSize = 262144
 	defaultTapePool      = "default"
 	defaultTapeKeepSets  = 2
+	defaultTapeBufferGiB = 5
+	maxTapeBufferGiB     = 200
 	defaultTapeFullEvery = 7
 	// maxQueuedTapeLabels caps the tape runs of one kind queued at once.
 	maxQueuedTapeLabels = 50
@@ -184,6 +191,22 @@ func checkTapeMirrorDir(p string) error {
 	return nil
 }
 
+// checkTapeBuffer checks the buffer folder and its chunk size. The agent
+// checks the folder itself again: it must exist and only root may write there.
+func checkTapeBuffer(t *Target) error {
+	t.TapeBufferDir = strings.TrimSpace(t.TapeBufferDir)
+	if t.TapeBufferGiB == 0 {
+		t.TapeBufferGiB = defaultTapeBufferGiB
+	}
+	if t.TapeBufferGiB < 1 || t.TapeBufferGiB > maxTapeBufferGiB {
+		return fmt.Errorf("the buffer chunk is 1 to %d GiB", maxTapeBufferGiB)
+	}
+	if t.TapeBufferDir != "" && checkTapeMirrorDir(t.TapeBufferDir) != nil {
+		return errors.New("the buffer folder must be an absolute Linux path such as /mnt/ssd/tape-buffer, not a system folder")
+	}
+	return nil
+}
+
 // checkTapeTarget validates a new tape target and fills its defaults. The
 // drive is on a Linux agent (the agent reads and writes the tapes with the
 // Linux tape driver), which must be installed (no recovery system).
@@ -231,6 +254,9 @@ func (s *Store) checkTapeTarget(ctx context.Context, t *Target) error {
 	}
 	t.TapeMirrorDir = strings.TrimSpace(t.TapeMirrorDir)
 	if err := checkTapeMirrorDir(t.TapeMirrorDir); err != nil {
+		return err
+	}
+	if err := checkTapeBuffer(t); err != nil {
 		return err
 	}
 	if t.TapeKeepSets == 0 {
@@ -318,6 +344,7 @@ func tapeBackendOptions(t Target, pool string) backend.Options {
 		TapeDrive: t.TapeDrive, TapeChanger: t.TapeChanger, TapeBlockSize: bs, TapePool: pool,
 		TapeMirrorDir:  t.TapeMirrorDir, // empty: the agent's default
 		TapeDriveIndex: t.TapeDriveIndex,
+		TapeBufferDir:  t.TapeBufferDir, TapeBufferGiB: t.TapeBufferGiB,
 	}
 }
 
@@ -354,6 +381,7 @@ func (p *tapeRunParams) apply(ar *api.Run) {
 	o := p.Repo
 	ar.Repository.TapeDrive, ar.Repository.TapeChanger, ar.Repository.TapeBlockSize = o.TapeDrive, o.TapeChanger, o.TapeBlockSize
 	ar.Repository.TapePool, ar.Repository.TapeMirrorDir, ar.Repository.TapeDriveIndex = o.TapePool, o.TapeMirrorDir, o.TapeDriveIndex
+	ar.Repository.TapeBufferDir, ar.Repository.TapeBufferGiB = o.TapeBufferDir, o.TapeBufferGiB
 	ar.TapeSetID, ar.TapeFullEvery, ar.TapeRecyclable = p.SetID, p.FullEvery, p.Recyclable
 	ar.TapePruneMirrors, ar.TapeLiveSets = p.Prune, p.LiveSets
 	if ar.Kind == api.RunTapeLabel {
@@ -1666,6 +1694,9 @@ type TapeDevices struct {
 	Drive, Changer string
 	DriveIndex     int
 	MirrorDir      string
+	// BufferDir and BufferGiB: see TapeTarget.
+	BufferDir string
+	BufferGiB int
 }
 
 // tapeJobsFor returns the copy jobs of tape target t as they are when agent
@@ -1716,6 +1747,7 @@ func (s *Store) setTapeDevices(ctx context.Context, t Target, d TapeDevices) err
 	n := t
 	n.TapeDrive, n.TapeChanger, n.TapeDriveIndex = strings.TrimSpace(d.Drive), strings.TrimSpace(d.Changer), d.DriveIndex
 	n.TapeMirrorDir = strings.TrimSpace(d.MirrorDir)
+	n.TapeBufferDir, n.TapeBufferGiB = d.BufferDir, d.BufferGiB
 	var moved []Job
 	if d.AgentID != 0 && d.AgentID != t.TapeAgentID {
 		n.TapeAgentID = d.AgentID
@@ -1737,8 +1769,8 @@ func (s *Store) setTapeDevices(ctx context.Context, t Target, d TapeDevices) err
 		return err
 	}
 	n.URL = url
-	if _, err := tx.Exec(ctx, `UPDATE storage_targets SET tape_drive=$2, tape_changer=$3, tape_drive_index=$4, tape_mirror_dir=$5, tape_agent_id=$6 WHERE id=$1 AND kind='tape'`,
-		t.ID, n.TapeDrive, n.TapeChanger, n.TapeDriveIndex, n.TapeMirrorDir, n.TapeAgentID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE storage_targets SET tape_drive=$2, tape_changer=$3, tape_drive_index=$4, tape_mirror_dir=$5, tape_agent_id=$6, tape_buffer_dir=$7, tape_buffer_gib=$8 WHERE id=$1 AND kind='tape'`,
+		t.ID, n.TapeDrive, n.TapeChanger, n.TapeDriveIndex, n.TapeMirrorDir, n.TapeAgentID, n.TapeBufferDir, n.TapeBufferGiB); err != nil {
 		return err
 	}
 	for _, j := range moved {

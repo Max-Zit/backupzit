@@ -56,6 +56,13 @@ func TestRPO(t *testing.T) {
 	e.store.QueueBackup(ctx, j.ID, "manual")
 	runAgent(t, ag)
 
+	// A deleted SQL Server job leaves its backups in the history without a job:
+	// they must not stop the RPO of all other jobs (0.81.1).
+	if _, err := e.pool.Exec(ctx, `INSERT INTO runs(agent_id, job_id, job_name, kind, trigger, status, repo_url, target_id, snapshot_id, queued_at, started_at, finished_at, details)
+		VALUES($1, NULL, 'old-sql', 'sql-backup', 'schedule', 'success', '', $2, 'abcd', now(), now(), now(), '{}')`, agents[0].ID, target); err != nil {
+		t.Fatal(err)
+	}
+
 	// Within the RPO now.
 	if _, _, body := admin.do("GET", "/", nil); !strings.Contains(body, "1 / 1") || !strings.Contains(body, "jobs with a successful backup within their RPO") {
 		t.Error("dashboard lacks the RPO count")

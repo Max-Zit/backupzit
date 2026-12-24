@@ -120,6 +120,10 @@ type Options struct {
 	TapePool       string
 	TapeMirrorDir  string
 	TapeDriveIndex int
+	// The folder on a fast disk (empty: memory) and the size of the chunks
+	// a copy collects before it writes to tape.
+	TapeBufferDir string
+	TapeBufferGiB int
 }
 
 // Open parses a repository location and opens the matching backend.

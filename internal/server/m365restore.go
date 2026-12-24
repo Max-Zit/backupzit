@@ -44,18 +44,6 @@ func m365RestoreAgents(agents []Agent) []Agent {
 	return out
 }
 
-// m365RunJob is the Microsoft 365 job a backup, or the copy of one, is of.
-func (s *Store) m365RunJob(ctx context.Context, run Run) (Job, bool) {
-	if run.JobID == nil {
-		return Job{}, false
-	}
-	j, err := s.GetJob(ctx, *run.JobID)
-	if err == nil && j.Kind == JobCopy && j.SourceJobID != nil {
-		j, err = s.GetJob(ctx, *j.SourceJobID)
-	}
-	return j, err == nil && j.Kind == JobM365
-}
-
 // m365RestoreClient is the restore app last used for a tenant.
 func (s *Store) m365RestoreClient(ctx context.Context, tenant string) string {
 	var m map[string]string
@@ -90,11 +78,14 @@ func m365RestoreOwner(path string) string {
 	return c[0]
 }
 
+// errM365TenantUnknown: a backup must not go into the tenant its job backs
+// up now when it is not known to be the same (C14).
+var errM365TenantUnknown = errors.New("the console does not know from which Microsoft 365 tenant this backup was made: its job was deleted or backs up another tenant now. Restore it into a folder or download the files")
+
 // checkM365Restore checks the options of a restore of backup b into
 // Microsoft 365, cleans them and fills in the tenant.
 func (s *Store) checkM365Restore(ctx context.Context, b Run, agentID int64, o *api.M365Restore) error {
-	j, ok := s.m365RunJob(ctx, b)
-	if !ok || b.SnapshotID == "" || (b.Kind != api.KindBackup && b.Kind != api.KindCopy) {
+	if !s.isM365Run(ctx, b) || b.SnapshotID == "" || (b.Kind != api.KindBackup && b.Kind != api.KindCopy) {
 		return errors.New("run has no Microsoft 365 backup")
 	}
 	if b.Expired {
@@ -107,12 +98,14 @@ func (s *Store) checkM365Restore(ctx context.Context, b Run, agentID int64, o *a
 	if agentOlder(a, minM365RestoreVersion) {
 		return fmt.Errorf("the agent on %s (%s) cannot restore into Microsoft 365 yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, minM365RestoreVersion)
 	}
-	o.Tenant = j.Options.M365Tenant
+	if o.Tenant = s.m365Tenant(ctx, b); o.Tenant == "" {
+		return errM365TenantUnknown
+	}
 	o.Client = strings.ToLower(strings.TrimSpace(o.Client))
 	if !guidRE.MatchString(o.Client) {
 		return errors.New("enter the application (client) ID of the restore app registration, e.g. 6be64ab9-0b80-44b4-a37e-5dd8fb5644db")
 	}
-	if strings.EqualFold(o.Client, j.Options.M365Client) {
+	if j, ok := s.sourceJob(ctx, b); ok && strings.EqualFold(o.Client, j.Options.M365Client) {
 		return errors.New("this is the app of the backup, which only reads; enter the client ID of the separate restore app registration")
 	}
 	if len(o.Paths) == 0 {
@@ -243,21 +236,23 @@ func (s *Server) handleM365Restore(w http.ResponseWriter, r *http.Request, _ str
 		to = "the original place"
 	}
 	s.audit(r, "restore.m365", "run #%d from backup #%d into Microsoft 365, to %s, app %s: %d paths: %s", rid, run.ID, to, o.Client, len(o.Paths), auditPaths(o.Paths))
-	if j, ok := s.store.m365RunJob(r.Context(), run); ok {
-		if err := s.store.rememberM365RestoreClient(r.Context(), j.Options.M365Tenant, o.Client); err != nil {
-			s.log.Warn("remember the restore app", "err", err)
-		}
+	if err := s.store.rememberM365RestoreClient(r.Context(), o.Tenant, o.Client); err != nil {
+		s.log.Warn("remember the restore app", "err", err)
 	}
 	redirectMsg(w, r, fmt.Sprintf("/runs/%d", rid), "Restore queued. The code for the sign-in at Microsoft appears on this page in a moment.")
 }
 
 // m365RestoreForm is what the file browser needs to offer the restore.
 func (s *Server) m365RestoreForm(ctx context.Context, run Run, agents []Agent, data map[string]any) {
-	j, ok := s.store.m365RunJob(ctx, run)
-	if !ok {
+	if !s.store.isM365Run(ctx, run) {
 		return
 	}
-	data["M365Agents"], data["M365RestoreClient"], data["M365Tenant"] = m365RestoreAgents(agents), s.store.m365RestoreClient(ctx, j.Options.M365Tenant), j.Options.M365Tenant
+	tenant := s.store.m365Tenant(ctx, run)
+	if tenant == "" {
+		data["M365NoTenant"] = errM365TenantUnknown.Error()
+		return
+	}
+	data["M365Agents"], data["M365RestoreClient"], data["M365Tenant"] = m365RestoreAgents(agents), s.store.m365RestoreClient(ctx, tenant), tenant
 }
 
 // signInCodeRE is what Microsoft's user codes look like.
