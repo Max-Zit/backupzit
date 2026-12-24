@@ -25,6 +25,7 @@ func TestTemplateKinds(t *testing.T) {
 		{Job{Kind: JobSQL, Schedule: "0 1 * * *"}, false},
 		{Job{Kind: JobNAS, Schedule: "0 1 * * *"}, false},
 		{Job{Kind: JobM365, Schedule: "0 1 * * *"}, false},
+		{Job{Kind: JobGWS, Schedule: "0 1 * * *"}, false},
 		{Job{Kind: JobCopy, Schedule: "0 1 * * *"}, false},
 		{Job{Kind: JobFiles, Paths: []string{"/srv"}, Schedule: Schedule{Kind: SchedChain, AfterJob: 7}.Encode()}, false},
 	} {
@@ -35,7 +36,7 @@ func TestTemplateKinds(t *testing.T) {
 
 	o := JobOptions{LimitMBps: 10, PreCommand: "echo a", MaxHours: 3, VSSMode: "required", Window: true, WindowFrom: 20, WindowTo: 6,
 		ImageExclude: []imaging.DiskKey{{Serial: "S1"}}, ImageDiskKey: &imaging.JobDisk{}, ReplicaAgentID: 4, ReplicaStorage: "local",
-		CopyAgentID: 5, HVCluster: "HVC", NASURL: "smb://nas/x", NASPassword: "sealed", M365Tenant: "t", M365Secret: "s", SQLInstance: "i",
+		CopyAgentID: 5, HVCluster: "HVC", NASURL: "smb://nas/x", NASPassword: "sealed", M365Tenant: "t", M365Secret: "s", GWSKey: "k", GWSAdmin: "a@b.c", SQLInstance: "i",
 		BootChecks: []string{"tcp:22"}, ExcludeDisks: []string{"*.vhdx"}}
 	o.PostCommand, o.CommandMinutes = "echo b", 20
 	want := JobOptions{LimitMBps: 10, MaxHours: 3, VSSMode: "required", Window: true, WindowFrom: 20, WindowTo: 6}

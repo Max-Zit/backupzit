@@ -276,3 +276,21 @@ func (s *Store) ReleaseRetentionHold(ctx context.Context, id int64) error {
 func (s *Server) AddForeign(ctx context.Context, run *Run, ar *api.Run) error {
 	return s.addForeign(ctx, run, ar)
 }
+
+// SetGWSTestTimeout changes how long the check of a Google Workspace job
+// waits for Google (tests); it returns a function that restores it.
+func SetGWSTestTimeout(d time.Duration) func() {
+	old := gwsTestTimeout
+	gwsTestTimeout = d
+	return func() { gwsTestTimeout = old }
+}
+
+// ConsoleColumns is what a console backup reads of a table (tests).
+func (s *Store) ConsoleColumns(ctx context.Context, table string) (string, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	return consoleColumns(ctx, tx, table)
+}
