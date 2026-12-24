@@ -33,8 +33,8 @@ import (
 // jobs and image jobs of one disk name things of one machine or account
 // (guest IDs, databases, a share and its password, a tenant or domain and
 // its secret, a disk's serial number, another job), so they are refused.
-// Settings of one
-// machine are left out of the others as well (templateOptions).
+// Settings of one machine are left out of the others as well
+// (templateOptions).
 
 // JobTemplate is the settings of a job without its agent.
 type JobTemplate struct {
