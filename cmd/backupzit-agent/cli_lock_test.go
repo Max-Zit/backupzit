@@ -133,3 +133,63 @@ func TestReadOnlyStorageRestoresWithoutLock(t *testing.T) {
 		t.Errorf("read-only work while a prune runs: %v, want ErrLocked", err)
 	}
 }
+
+// So do the commands for images, whole systems, guest files and databases:
+// a prune while they work would delete what they reuse or still read.
+func TestOtherCommandsRespectPruneLock(t *testing.T) {
+	ctx := context.Background()
+	old := cliLockWait
+	cliLockWait = 0
+	t.Cleanup(func() { cliLockWait = old })
+	repoDir, _ := cliRepo(t)
+	be, err := backend.OpenLocal(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := repo.Open(ctx, be, repo.Password("pw"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	lock, err := r.Lock(ctx, true, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Unlock()
+	args := func(rest ...string) []string { return append([]string{"--repo", repoDir, "--password", "pw"}, rest...) }
+	out := t.TempDir()
+	for name, run := range map[string]func() error{
+		"image-backup":  func() error { return cmdImageBackup(ctx, args("--disk", "9999")) },
+		"image-extract": func() error { return cmdImageExtract(ctx, args("--partition", "1", "--target", out, "latest", `\x`)) },
+		"system-backup": func() error { return cmdSystemBackup(ctx, args()) },
+		"system-restore": func() error {
+			return cmdSystemRestore(ctx, args("--target", filepath.Join(out, "no-disk"), "--yes-erase-target", "latest"))
+		},
+		"pve extract": func() error {
+			return cmdPVEFiles(ctx, "extract", args("--vmid", "100", "--target", out, "latest", "/x"))
+		},
+		"sql restore":   func() error { return cmdSQL(ctx, append([]string{"restore"}, args("--db", "x", "latest")...)) },
+		"mysql restore": func() error { return cmdMySQL(ctx, append([]string{"restore"}, args("--db", "x", "latest")...)) },
+		"pg restore":    func() error { return cmdPG(ctx, append([]string{"restore"}, args("--db", "x", "latest")...)) },
+	} {
+		if err := run(); !errors.Is(err, repo.ErrLocked) {
+			t.Errorf("%s while a prune holds the repository: %v, want ErrLocked", name, err)
+		}
+	}
+}
+
+// A backup saved with warnings (a VM that failed is one) is no success.
+func TestPrintWarnings(t *testing.T) {
+	for _, c := range []struct {
+		w    []string
+		fail bool
+	}{{nil, false}, {[]string{"vm1: could not be read"}, true}} {
+		out, err := captureStdout(t, func() error { return printWarnings(c.w) })
+		if (err != nil) != c.fail {
+			t.Errorf("%q: %v", c.w, err)
+		}
+		if c.fail && !strings.Contains(out, c.w[0]) {
+			t.Errorf("not printed: %q", out)
+		}
+	}
+}

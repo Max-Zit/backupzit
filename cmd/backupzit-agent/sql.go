@@ -109,7 +109,7 @@ func cmdSQL(ctx context.Context, args []string) error {
 			return err
 		}
 		for _, sn := range sns {
-			if sn.SQL == nil {
+			if !mssql.IsBackup(sn) {
 				continue
 			}
 			for _, d := range sn.SQL.Databases {
@@ -143,6 +143,11 @@ func cmdSQL(ctx context.Context, args []string) error {
 			return err
 		}
 		defer r.Close()
+		unlock, err := lockShared(ctx, rf, r, true)
+		if err != nil {
+			return err
+		}
+		defer unlock()
 		sns, err := r.ListSnapshots(ctx)
 		if err != nil {
 			return err
@@ -150,7 +155,7 @@ func cmdSQL(ctx context.Context, args []string) error {
 		var full *repo.Snapshot
 		if fs.Arg(0) == "latest" {
 			for _, sn := range sns {
-				if sn.SQL != nil && sn.SQL.Kind == "full" && hasDB(sn, *db) && (stop.IsZero() || sn.Time.Before(stop)) {
+				if mssql.IsBackup(sn) && sn.SQL.Kind == "full" && hasDB(sn, *db) && (stop.IsZero() || sn.Time.Before(stop)) {
 					full = sn
 				}
 			}
