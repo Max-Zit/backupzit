@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"time"
 )
@@ -117,6 +118,12 @@ func Call(ctx context.Context, req Request) (*Response, error) {
 	return &resp, nil
 }
 
+// connTimeout is how long one connection may take (a variable for tests).
+var connTimeout = 30 * time.Second
+
+// maxRequest bounds a request (they are tens of bytes).
+const maxRequest = 64 << 10
+
 // Serve answers requests on l until ctx ends.
 func Serve(ctx context.Context, l net.Listener, handle func(context.Context, Request) Response) {
 	go func() { <-ctx.Done(); _ = l.Close() }()
@@ -129,22 +136,27 @@ func Serve(ctx context.Context, l net.Listener, handle func(context.Context, Req
 			time.Sleep(200 * time.Millisecond)
 			continue
 		}
-		go func(c net.Conn) {
-			defer c.Close()
-			_ = c.SetDeadline(time.Now().Add(30 * time.Second))
-			var req Request
-			if err := json.NewDecoder(bufio.NewReader(c)).Decode(&req); err != nil {
-				return
-			}
-			// Where the channel itself cannot restrict the callers to those
-			// of the Windows pipe ACL (macOS), the caller is checked per
-			// command; elsewhere authorize lets everything through.
-			if err := authorize(c, req.Cmd); err != nil {
-				_ = json.NewEncoder(c).Encode(Response{Error: err.Error()})
-				return
-			}
-			resp := handle(ctx, req)
-			_ = json.NewEncoder(c).Encode(resp)
-		}(c)
+		go serveConn(ctx, c, handle)
 	}
+}
+
+// serveConn answers the request of one connection.
+func serveConn(ctx context.Context, c net.Conn, handle func(context.Context, Request) Response) {
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(connTimeout))
+	var req Request
+	// Any signed-in user may connect: a request without end must not fill
+	// the service's memory.
+	if err := json.NewDecoder(io.LimitReader(c, maxRequest)).Decode(&req); err != nil {
+		return
+	}
+	// Where the channel itself cannot restrict the callers to those of the
+	// Windows pipe ACL (macOS), the caller is checked per command; elsewhere
+	// authorize lets everything through.
+	if err := authorize(c, req.Cmd); err != nil {
+		_ = json.NewEncoder(c).Encode(Response{Error: err.Error()})
+		return
+	}
+	resp := handle(ctx, req)
+	_ = json.NewEncoder(c).Encode(resp)
 }

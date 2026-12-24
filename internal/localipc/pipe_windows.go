@@ -86,7 +86,7 @@ func (l *pipeListener) loop(h windows.Handle) {
 			_ = windows.CloseHandle(h)
 		} else {
 			select {
-			case l.conns <- &pipeConn{File: os.NewFile(uintptr(h), l.name), h: h}:
+			case l.conns <- newPipeConn(h, l.name):
 			case <-l.done:
 				_ = windows.CloseHandle(h)
 				if nerr == nil {
@@ -134,20 +134,54 @@ type pipeAddr struct{}
 func (pipeAddr) Network() string { return "pipe" }
 func (pipeAddr) String() string  { return PipeName }
 
-// pipeConn is one connection; reads and writes are synchronous, deadlines
-// are not supported (the requests are tiny).
+// pipeConn is one connection; reads and writes are synchronous. A deadline
+// (one per connection) cancels them: without it a user who connects and
+// says nothing, or never reads the answer, would hold a goroutine and a
+// system thread of the service for good, and enough of them end it.
 type pipeConn struct {
 	*os.File
-	h windows.Handle
+	h      windows.Handle
+	mu     sync.Mutex // closed and the handle's use by the deadline
+	closed bool
+	once   sync.Once
+}
+
+func newPipeConn(h windows.Handle, name string) *pipeConn {
+	return &pipeConn{File: os.NewFile(uintptr(h), name), h: h}
 }
 
 func (c *pipeConn) Close() error {
 	_ = windows.FlushFileBuffers(c.h)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closed = true
 	return c.File.Close()
 }
+
+// SetDeadline ends the reads, writes and the flush of Close at t; only the
+// first call counts.
+func (c *pipeConn) SetDeadline(t time.Time) error {
+	c.once.Do(func() { time.AfterFunc(time.Until(t), c.expire) })
+	return nil
+}
+
+// expire cancels what runs on the pipe until the connection is closed: the
+// call may just be about to start.
+func (c *pipeConn) expire() {
+	for {
+		c.mu.Lock()
+		if c.closed {
+			c.mu.Unlock()
+			return
+		}
+		_ = windows.CancelIoEx(c.h, nil)
+		c.mu.Unlock()
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 func (c *pipeConn) LocalAddr() net.Addr                { return pipeAddr{} }
 func (c *pipeConn) RemoteAddr() net.Addr               { return pipeAddr{} }
-func (c *pipeConn) SetDeadline(t time.Time) error      { return nil }
 func (c *pipeConn) SetReadDeadline(t time.Time) error  { return nil }
 func (c *pipeConn) SetWriteDeadline(t time.Time) error { return nil }
 
@@ -161,7 +195,7 @@ func openPipe(pipe string) (*pipeConn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &pipeConn{File: os.NewFile(uintptr(h), pipe), h: h}, nil
+	return newPipeConn(h, pipe), nil
 }
 
 // trustedPipeOwner reports whether a pipe with this owner was made by the
@@ -205,7 +239,7 @@ func dial(ctx context.Context) (net.Conn, error) {
 		c, err := openPipe(pipeName)
 		if err == nil {
 			if err := checkServer(c.h); err != nil {
-				_ = c.File.Close()
+				_ = c.Close()
 				return nil, err
 			}
 			return c, nil
