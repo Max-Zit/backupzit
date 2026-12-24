@@ -70,6 +70,9 @@ func (r *Repository) moved(ctx context.Context, h BlobHandle, loc Location, know
 		if !errors.As(err, &se) {
 			return false // it was read, and is damaged
 		}
+		if errors.Is(err, backend.ErrConnectionLost) {
+			return false // nothing can be asked now
+		}
 		if !errors.Is(err, backend.ErrNotFound) {
 			// A file kept open here and deleted by another computer fails
 			// with an error of its own (a stale handle).

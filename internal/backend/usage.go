@@ -61,7 +61,7 @@ func (l *Local) Usage(context.Context) (Usage, error) {
 
 // Usage asks the server with the statvfs@openssh.com extension.
 func (s *SFTP) Usage(context.Context) (Usage, error) {
-	st, err := s.client.StatVFS(s.root)
+	st, err := s.cl().StatVFS(s.root)
 	if err != nil {
 		return Usage{}, err
 	}
@@ -70,7 +70,7 @@ func (s *SFTP) Usage(context.Context) (Usage, error) {
 
 // Usage reports the size of the share's volume.
 func (s *SMB) Usage(context.Context) (Usage, error) {
-	st, err := s.share.Statfs(s.root)
+	st, err := s.sh().Statfs(s.root)
 	if err != nil {
 		return Usage{}, err
 	}
