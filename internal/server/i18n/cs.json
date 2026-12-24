@@ -3067,5 +3067,11 @@
   "Create backup job from template (API)": "Vytvořit úlohu zálohování ze šablony (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Šablona uchová nastavení této úlohy bez jejího agenta: úložiště, složky, plán, uchovávání a volby, nikdy příkazy. Token API, který smí vytvářet úlohy, je vytváří jen ze šablon.",
   "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "úloha s příkazy před zálohou nebo po ní nemůže být šablonou: úlohy z ní vytvořené přes API by spouštěly příkazy na libovolném agentovi; nejprve příkazy odstraňte",
-  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "tento bod obnovy již neexistuje: byl odstraněn pravidly uchovávání, smazán, nebo bylo odebráno jeho cílové úložiště"
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "tento bod obnovy již neexistuje: byl odstraněn pravidly uchovávání, smazán, nebo bylo odebráno jeho cílové úložiště",
+  "Tag": "Štítek",
+  "Not limited to a tag": "Bez omezení na štítek",
+  "tag %s": "štítek %s",
+  "No computer has the tag %s, so this report is empty.": "Žádný počítač nemá štítek %s, proto je tato sestava prázdná.",
+  "The chosen agent or job does not belong to the tag %s, so this report is empty.": "Zvolený agent nebo úloha nepatří ke štítku %s, proto je tato sestava prázdná.",
+  "looked up each time the report is made: agents that get the tag later are included": "zjišťuje se při každém vytvoření sestavy: agenti, kteří štítek dostanou později, jsou zahrnuti"
 }

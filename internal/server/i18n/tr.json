@@ -3067,5 +3067,11 @@
   "Create backup job from template (API)": "Şablondan yedekleme işi oluştur (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Şablon bu işin ayarlarını aracısı olmadan saklar: depolama, klasörler, zamanlama, saklama ve seçenekler, asla komutlar değil. İş oluşturabilen bir API belirteci yalnızca şablonlardan iş oluşturur.",
   "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "yedeklemeden önce veya sonra komut içeren bir iş şablon olamaz: ondan API üzerinden oluşturulan işler komutları herhangi bir aracıda çalıştırırdı; önce komutları kaldırın",
-  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "bu geri yükleme noktası artık yok: saklama ilkesiyle kaldırıldı, silindi ya da depolama hedefi kaldırıldı"
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "bu geri yükleme noktası artık yok: saklama ilkesiyle kaldırıldı, silindi ya da depolama hedefi kaldırıldı",
+  "Tag": "Etiket",
+  "Not limited to a tag": "Bir etiketle sınırlı değil",
+  "tag %s": "etiket %s",
+  "No computer has the tag %s, so this report is empty.": "Hiçbir bilgisayarda %s etiketi yok, bu yüzden bu rapor boş.",
+  "The chosen agent or job does not belong to the tag %s, so this report is empty.": "Seçilen aracı veya iş %s etiketine ait değil, bu yüzden bu rapor boş.",
+  "looked up each time the report is made: agents that get the tag later are included": "rapor her oluşturulduğunda yeniden bakılır: etiketi sonradan alan aracılar da dahil edilir"
 }

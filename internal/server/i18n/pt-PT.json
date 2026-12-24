@@ -3067,5 +3067,11 @@
   "Create backup job from template (API)": "Criar tarefa de cópia de segurança a partir de modelo (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Um modelo guarda as definições desta tarefa sem o seu agente: armazenamento, pastas, agendamento, retenção e opções, nunca comandos. Um token de API que pode criar tarefas só as cria a partir de modelos.",
   "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "uma tarefa com comandos antes ou depois da cópia de segurança não pode ser um modelo: tarefas criadas a partir dele pela API executariam os comandos em qualquer agente; remova primeiro os comandos",
-  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "este ponto de restauro já não existe: foi removido pela política de retenção, eliminado, ou o seu destino de armazenamento foi removido"
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "este ponto de restauro já não existe: foi removido pela política de retenção, eliminado, ou o seu destino de armazenamento foi removido",
+  "Tag": "Etiqueta",
+  "Not limited to a tag": "Sem limitar a uma etiqueta",
+  "tag %s": "etiqueta %s",
+  "No computer has the tag %s, so this report is empty.": "Nenhum computador tem a etiqueta %s, por isso este relatório está vazio.",
+  "The chosen agent or job does not belong to the tag %s, so this report is empty.": "O agente ou a tarefa escolhida não pertence à etiqueta %s, por isso este relatório está vazio.",
+  "looked up each time the report is made: agents that get the tag later are included": "verificada sempre que o relatório é criado: os agentes que receberem a etiqueta mais tarde são incluídos"
 }

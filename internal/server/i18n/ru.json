@@ -3067,5 +3067,11 @@
   "Create backup job from template (API)": "Создать задание копирования из шаблона (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Шаблон хранит настройки этого задания без его агента: хранилище, папки, расписание, хранение и параметры, но никогда не команды. API-токен, которому разрешено создавать задания, создаёт их только из шаблонов.",
   "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "задание с командами до или после копирования не может быть шаблоном: задания, созданные из него через API, выполняли бы команды на любом агенте; сначала удалите команды",
-  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "эта точка восстановления больше не существует: она удалена политикой хранения, удалена вручную, или удалено её хранилище"
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "эта точка восстановления больше не существует: она удалена политикой хранения, удалена вручную, или удалено её хранилище",
+  "Tag": "Метка",
+  "Not limited to a tag": "Без ограничения по метке",
+  "tag %s": "метка %s",
+  "No computer has the tag %s, so this report is empty.": "Ни у одного компьютера нет метки %s, поэтому этот отчёт пуст.",
+  "The chosen agent or job does not belong to the tag %s, so this report is empty.": "Выбранный агент или задание не относится к метке %s, поэтому этот отчёт пуст.",
+  "looked up each time the report is made: agents that get the tag later are included": "проверяется при каждом создании отчёта: агенты, получившие метку позже, тоже включаются"
 }
