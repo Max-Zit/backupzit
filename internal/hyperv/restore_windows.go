@@ -408,6 +408,23 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		return nil, err
 	}
 	if inPlace {
+		// The cutover turns the VM off and deletes all its checkpoints: not
+		// while a backup of the VM on this host reads its checkpoint (M-13).
+		// The VM's state is read again after the wait. Until then nothing
+		// was changed, so a cancelled wait only removes the new disks.
+		unlock, err := lockVM(ctx, existing.ID, true)
+		if err != nil {
+			return nil, err
+		}
+		defer unlock()
+		now, err := lookupVM(ctx, existing.ID)
+		if err != nil {
+			return nil, err
+		}
+		if now == nil {
+			return nil, fmt.Errorf("VM %q is no longer on this host (deleted or moved during the restore); nothing was changed", existing.Name)
+		}
+		existing, name, clustered = now, now.Name, now.Clustered
 		opts.Log("restoring in place", "name", existing.Name)
 		cutover = true
 		if clustered {
