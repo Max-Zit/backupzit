@@ -23,6 +23,11 @@ var (
 
 var errNoProgress = errors.New("the download from Microsoft 365 stopped making progress")
 
+// errCutOff: the connection ended before the content did. The chunker takes
+// io.ErrUnexpectedEOF for a short read and would ask again without end, so a
+// download must never return that error (the likely cause of #190).
+var errCutOff = errors.New("the download from Microsoft 365 was cut off")
+
 // guardedReader ends a download that stalls: a read that waits itemIdle
 // without a byte cancels the download (which unblocks it), and after
 // maxEmptyReads empty reads in a row it fails. Every read first checks the
@@ -81,6 +86,9 @@ func (g *guardedReader) Read(p []byte) (int, error) {
 	}
 	if err != nil && g.stalled() {
 		return n, fmt.Errorf("%w: no data for %s", errNoProgress, itemIdle)
+	}
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		return n, errCutOff
 	}
 	return n, err
 }
