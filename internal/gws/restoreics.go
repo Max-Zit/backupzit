@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	_ "time/tzdata" // Windows has no zoneinfo
 	"unicode/utf8"
@@ -133,7 +134,7 @@ func (v rstTime) utc() (time.Time, bool) {
 	if v.zone == "" {
 		return v.t, true
 	}
-	l, err := time.LoadLocation(v.zone)
+	l, err := rstZone(v.zone)
 	if err != nil {
 		return time.Time{}, false
 	}
@@ -171,7 +172,7 @@ func (v rstTime) like(start rstTime) rstTime {
 	if start.zone == "" {
 		return rstTime{t: at}
 	}
-	l, err := time.LoadLocation(start.zone)
+	l, err := rstZone(start.zone)
 	if err != nil {
 		return rstTime{t: at}
 	}
@@ -512,4 +513,28 @@ func (e *rstEvent) google() map[string]any {
 	}
 	e.body["recurrence"] = rec
 	return e.body
+}
+
+var (
+	rstZoneMu sync.Mutex
+	rstZones  = map[string]*time.Location{} // nil: not known here
+)
+
+// rstZone is time.LoadLocation with a memory: a name that is not known is
+// looked for on the disk every time.
+func rstZone(name string) (*time.Location, error) {
+	rstZoneMu.Lock()
+	defer rstZoneMu.Unlock()
+	l, known := rstZones[name]
+	if !known {
+		if len(rstZones) > 1000 {
+			clear(rstZones)
+		}
+		l, _ = time.LoadLocation(name)
+		rstZones[name] = l
+	}
+	if l == nil {
+		return nil, fmt.Errorf("the time zone %.80q is not known", name)
+	}
+	return l, nil
 }
