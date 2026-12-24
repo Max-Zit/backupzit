@@ -1,6 +1,6 @@
 {{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
 <h1>Referência da linha de comando</h1>
-<p class="lead">O agente também funciona sozinho na linha de comando: para scripts, para restaurar sem a console e para emergências. Execute <code>backupzit-agent</code> sem argumentos para uma visão geral e <code>backupzit-agent &lt;command&gt; -h</code> para as opções de um comando.</p>
+<p class="lead">O agente também funciona sozinho na linha de comando: para scripts, para restaurar sem o console e para emergências. Execute <code>backupzit-agent</code> sem argumentos para uma visão geral e <code>backupzit-agent &lt;command&gt; -h</code> para as opções de um comando.</p>
 
 <h2>Repositório e credenciais</h2>
 <p>Todos os comandos que leem ou gravam backups aceitam <code>--repo</code> (ou <code>BACKUPZIT_REPO</code>); os comandos de <i>Modo gerenciado</i>, as ferramentas de recuperação do Windows exceto <code>access-package create</code>, <code>disks</code>, <code>prepare-hardware</code> e os subcomandos <code>list</code> não o usam. Para segredos, prefira variáveis de ambiente. O repositório de um agente é <code>&lt;local de armazenamento&gt;/&lt;hostname&gt;_&lt;id&gt;</code>: veja o campo <b>Repositório</b> na página da execução, ou a folha de recuperação.</p>
@@ -133,8 +133,8 @@
 <h2>Modo gerenciado</h2>
 <table>
   <tr><th>Comando</th><th>O que faz</th></tr>
-  <tr><td><code>enroll --code BZ1-… [--force]</code></td><td>Liga o agente a uma console com o código de registro da página Agentes (<code>--force</code> substitui um registro existente). A forma antiga <code>--server URL --token T --fingerprint F</code> continua a funcionar.</td></tr>
-  <tr><td><code>set-server https://address:8443</code></td><td>Aponta um agente registrado para um novo endereço da console (mesmo certificado); depois reinicie o serviço do agente. Veja <a href="/docs/agents#new-address">Agentes</a>.</td></tr>
+  <tr><td><code>enroll --code BZ1-… [--force]</code></td><td>Liga o agente a um console com o código de registro da página Agentes (<code>--force</code> substitui um registro existente). A forma antiga <code>--server URL --token T --fingerprint F</code> continua a funcionar.</td></tr>
+  <tr><td><code>set-server https://address:8443</code></td><td>Aponta um agente registrado para um novo endereço do console (mesmo certificado); depois reinicie o serviço do agente. Veja <a href="/docs/agents#new-address">Agentes</a>.</td></tr>
   <tr><td><code>status</code></td><td>Mostra o que o agente em execução está fazendo e os seus trabalhos de backup (o ícone da bandeja do Windows mostra o mesmo). Num Mac também mostra <code>full disk access: granted</code> ou <code>denied</code>, também para um usuário comum.</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>Gerencia o serviço do agente (os instaladores fazem isso). Num Mac o serviço é o LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code> e o programa é <code>/Library/BackupZit/bin/backupzit-agent</code>, que não está no <code>PATH</code>; veja <a href="/docs/macos">Agentes macOS</a>.</td></tr>
   <tr><td><code>recovery</code></td><td>Modo de recuperação, iniciado automaticamente pelas ISOs de recuperação; em qualquer sistema Linux live: <code>sudo backupzit-agent recovery --server URL --token CODE</code>. <code>--fingerprint SHA256:…</code> fixa o certificado do console; sem essa opção, o agente mostra a impressão digital que o console apresenta e pergunta se ela corresponde à mostrada no console.</td></tr>
@@ -162,7 +162,7 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>backupzit-repo add-key NAME --path PATH --quota SIZE --daily SIZE --rate N</code></td><td>Chave de acesso associada a um caminho do repositório e limitada (consulte <a href="/docs/storage">Destinos de armazenamento</a>).</td></tr>
   <tr><td><code>backupzit-repo set-key NAME --quota SIZE</code></td><td>Altera o caminho ou os limites de uma chave; <code>none</code> remove um.</td></tr>
   <tr><td><code>backupzit-repo keys</code> / <code>remove-key NAME</code></td><td>Listar / revogar chaves de acesso.</td></tr>
-  <tr><td><code>backupzit-repo fingerprint</code></td><td>Impressão digital do certificado para a console.</td></tr>
+  <tr><td><code>backupzit-repo fingerprint</code></td><td>Impressão digital do certificado para o console.</td></tr>
   <tr><td><code>backupzit-repo status</code></td><td>Dados armazenados e ocultos (excluídos, ainda retidos).</td></tr>
   <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>Torna novamente visíveis os arquivos excluídos desde TIME. Os pontos de restauração excluídos no console voltam depois com <i>Localizar backups</i> → <i>Reativar</i> (<a href="/docs/ransomware#deleted-by-mistake">mais</a>).</td></tr>
 </table>
@@ -182,13 +182,13 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>--set-admin-password NEW</code></td><td>Redefine a senha de <i>admin</i> (reativa-o como administrador local) e sai.</td></tr>
   <tr><td><code>--reset-two-factor USER</code></td><td>Desativa o login em dois fatores de um usuário que perdeu o autenticador e os códigos de recuperação, encerra as sessões dele, registra isso no log de auditoria e sai.</td></tr>
   <tr><td><code>--unblock-ip ADDRESS|all</code></td><td>Remove o bloqueio de login de um endereço, ou de todos (proteção contra força bruta), e sai.</td></tr>
-  <tr><td><code>--restore-console --repo R [--snapshot ID]</code></td><td>Restaura a console a partir de um backup da console e sai (veja <a href="/docs/install">Instalar o servidor</a>).</td></tr>
+  <tr><td><code>--restore-console --repo R [--snapshot ID]</code></td><td>Restaura o console a partir de um backup do console e sai (veja <a href="/docs/install">Instalar o servidor</a>).</td></tr>
   <tr><td><code>--dev-embedded-db</code>, <code>--dev-http ADDR</code></td><td>Apenas para avaliação: PostgreSQL privado no diretório de dados, HTTP sem criptografia em localhost.</td></tr>
   <tr><td><code>--setup</code></td><td>O menu de texto do appliance (rede, nome do servidor, senha do admin); como root.</td></tr>
   <tr><td><code>--initial-password</code></td><td>Mostra a primeira senha gerada de <i>admin</i> enquanto ela ainda estiver em uso, e sai.</td></tr>
-  <tr><td><code>--restore-pre-upgrade FOLDER</code> / <code>list</code></td><td>Imagem de contêiner: carrega a cópia da console feita antes de uma atualização (uma pasta em <code>pre-upgrade</code> do diretório de dados) e sai; execute com a imagem da versão em que a cópia foi feita. <code>list</code> mostra as cópias.</td></tr>
-  <tr><td><code>--healthcheck</code></td><td>Imagem de contêiner: sai com 0 quando a console responde (a verificação de saúde da imagem).</td></tr>
-  <tr><td><code>--apply-update</code></td><td>Instala uma atualização solicitada na console; é executado pelo serviço <code>backupzit-update</code> como root, não manualmente.</td></tr>
+  <tr><td><code>--restore-pre-upgrade FOLDER</code> / <code>list</code></td><td>Imagem de contêiner: carrega a cópia do console feita antes de uma atualização (uma pasta em <code>pre-upgrade</code> do diretório de dados) e sai; execute com a imagem da versão em que a cópia foi feita. <code>list</code> mostra as cópias.</td></tr>
+  <tr><td><code>--healthcheck</code></td><td>Imagem de contêiner: sai com 0 quando o console responde (a verificação de saúde da imagem).</td></tr>
+  <tr><td><code>--apply-update</code></td><td>Instala uma atualização solicitada no console; é executado pelo serviço <code>backupzit-update</code> como root, não manualmente.</td></tr>
   <tr><td><code>--version</code></td><td>Mostra a versão.</td></tr>
 </table>
 <pre>systemctl status backupzit-server
