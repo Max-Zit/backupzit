@@ -3,7 +3,9 @@ package tape
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"sync"
 	"time"
 )
@@ -92,13 +94,22 @@ func (s *spool) useDisk(o BufferOptions) {
 		err = errBufferSmall
 	}
 	if err != nil {
-		s.note = fmt.Sprintf("buffer folder %s not used: %v", o.Dir, err)
+		s.note = fmt.Sprintf("buffer folder %s not used: %v", o.Dir, plainErr(err))
 		return
 	}
 	if chunk < o.Chunk {
 		s.note = fmt.Sprintf("little free space in the buffer folder %s: written in chunks of %.1f GiB", o.Dir, float64(chunk)/(1<<30))
 	}
 	s.disk, s.start, s.max = d, chunk, 2*chunk
+}
+
+// plainErr is err without the path it names: the message has the folder.
+func plainErr(err error) error {
+	var p *fs.PathError
+	if errors.As(err, &p) {
+		return p.Err
+	}
+	return err
 }
 
 // store puts a pack into the buffer folder. When that fails (a full disk)
@@ -114,7 +125,7 @@ func (s *spool) store(it *spoolItem, data []byte) {
 		s.mu.Lock()
 		s.diskOff = true
 		s.start, s.max = spoolSizes(totalMemory())
-		s.note = fmt.Sprintf("buffer folder %s not used any more: %v", s.disk.dir, err)
+		s.note = fmt.Sprintf("buffer folder %s not used any more: %v", s.disk.dir, plainErr(err))
 		s.cond.Broadcast()
 		s.mu.Unlock()
 	}

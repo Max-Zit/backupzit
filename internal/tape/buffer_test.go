@@ -136,7 +136,7 @@ func TestSpoolFolderFailsInTheMiddle(t *testing.T) {
 	if err := s.drain(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(s.note, "not used any more") {
+	if !strings.Contains(s.note, "not used any more") || strings.Contains(s.note, ".backupzit") {
 		t.Errorf("note %q", s.note)
 	}
 	e := w.Entries()
