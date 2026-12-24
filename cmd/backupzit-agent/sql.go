@@ -154,23 +154,13 @@ func cmdSQL(ctx context.Context, args []string) error {
 		}
 		var full *repo.Snapshot
 		if fs.Arg(0) == "latest" {
-			for _, sn := range sns {
-				if mssql.IsBackup(sn) && sn.SQL.Kind == "full" && hasDB(sn, *db) && (stop.IsZero() || sn.Time.Before(stop)) {
-					full = sn
-				}
-			}
-			if full == nil {
-				return fmt.Errorf("no full backup of %s found", *db)
+			if full, err = engineMSSQL.latestFull(sns, *db, stop); err != nil {
+				return err
 			}
 		} else if full, err = r.LoadSnapshot(ctx, fs.Arg(0)); err != nil {
 			return err
 		}
-		var logs []*repo.Snapshot
-		for _, sn := range sns {
-			if sn.SQL != nil && sn.SQL.Kind == "log" && sn.Time.After(full.Time) {
-				logs = append(logs, sn)
-			}
-		}
+		logs := engineMSSQL.restoreLogs(sns, full, *db)
 		n, err := mssql.RestoreFromRepo(ctx, r, full, logs, mssql.RepoRestoreOptions{Instance: *inst, Database: *db, Target: *target, Replace: *replace, StopAt: stop,
 			Log: func(msg string, kv ...any) { fmt.Println(append([]any{" ", msg}, kv...)...) }})
 		if err != nil {
@@ -184,13 +174,4 @@ func cmdSQL(ctx context.Context, args []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown command %q", args[0])
-}
-
-func hasDB(sn *repo.Snapshot, name string) bool {
-	for _, d := range sn.SQL.Databases {
-		if strings.EqualFold(d.Name, name) {
-			return true
-		}
-	}
-	return false
 }
