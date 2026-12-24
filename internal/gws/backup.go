@@ -46,7 +46,7 @@ func Backup(ctx context.Context, r *repo.Repository, c *Client, opts Options) (*
 		opts.Workers = 4
 	}
 	if opts.MailBudget <= 0 {
-		opts.MailBudget = 20 * time.Hour
+		opts.MailBudget = 12 * time.Hour
 	}
 	b := &backup{r: r, c: c, opts: opts, start: time.Now()}
 	b.mailEnd = b.start.Add(opts.MailBudget)

@@ -51,7 +51,7 @@ type Options struct {
 	Accounts int
 	Workers  int
 	// MailBudget ends the download of new messages after this time (default
-	// 20 hours): the snapshot is saved with what there is and the next run
+	// 12 hours; a run that is interrupted starts over): the snapshot is saved with what there is and the next run
 	// goes on. Gmail gives about 100 messages a minute per account.
 	MailBudget time.Duration
 	Progress   func(s *repo.SnapshotStats)
