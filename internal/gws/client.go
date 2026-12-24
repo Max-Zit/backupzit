@@ -522,6 +522,19 @@ var maxPages = 100000
 // answer, base the address with its parameters (without pageToken). units is
 // what one page costs of Gmail's quota (0: another API).
 func pages[T any](ctx context.Context, s *Session, base, field string, units int, fn func([]T) error) error {
+	return rawPages(ctx, s, base, units, func(page map[string]json.RawMessage) error {
+		var items []T
+		if raw := page[field]; len(raw) > 0 {
+			if err := json.Unmarshal(raw, &items); err != nil {
+				return errors.New("Google sent a list that cannot be read")
+			}
+		}
+		return fn(items)
+	})
+}
+
+// rawPages is pages for lists of which more than the items is needed.
+func rawPages(ctx context.Context, s *Session, base string, units int, fn func(map[string]json.RawMessage) error) error {
 	u, err := url.Parse(base)
 	if err != nil {
 		return err
@@ -542,13 +555,7 @@ func pages[T any](ctx context.Context, s *Session, base, field string, units int
 		if err := s.getJSON(ctx, u.String(), &page); err != nil {
 			return err
 		}
-		var items []T
-		if raw := page[field]; len(raw) > 0 {
-			if err := json.Unmarshal(raw, &items); err != nil {
-				return errors.New("Google sent a list that cannot be read")
-			}
-		}
-		if err := fn(items); err != nil {
+		if err := fn(page); err != nil {
 			return err
 		}
 		next := ""
