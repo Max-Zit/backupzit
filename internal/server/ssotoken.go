@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 )
@@ -13,8 +14,8 @@ import (
 // next sign-in. Directory (LDAP) users are looked up instead when a token is
 // used (ldaptoken.go).
 
-// settingSSOTokenSince is when this rule came to the console (migration
-// 104): days before it do not count.
+// settingSSOTokenSince is when this rule came to the console: days before it
+// do not count, so that no token stops at the moment of the update.
 const settingSSOTokenSince = "sso_token_since"
 
 const (
@@ -47,10 +48,20 @@ func (u User) seen() time.Time {
 	return u.CreatedAt
 }
 
+// ssoTokenSince reads settingSSOTokenSince and sets it the first time. Not a
+// migration: the restore of a console backup loads the settings into a new
+// database and fails on a row that is there already.
 func (s *Server) ssoTokenSince(ctx context.Context) time.Time {
 	var t time.Time
-	_ = s.store.GetSetting(ctx, settingSSOTokenSince, &t)
-	return t
+	if s.store.GetSetting(ctx, settingSSOTokenSince, &t) == nil && !t.IsZero() {
+		return t
+	}
+	now := s.clock()
+	b, _ := json.Marshal(now)
+	if _, err := s.store.db.Exec(ctx, `INSERT INTO settings(key, value, updated_at) VALUES($1,$2,now()) ON CONFLICT (key) DO NOTHING`, settingSSOTokenSince, b); err != nil {
+		s.log.Error("API tokens of single sign-on users: note the start", "err", err)
+	}
+	return now
 }
 
 // ssoTokenStopped reports whether the tokens of u have stopped.
