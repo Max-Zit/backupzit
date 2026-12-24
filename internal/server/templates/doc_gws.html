@@ -78,7 +78,7 @@
 
 <h2 id="restore">Restoring</h2>
 <ul>
-  <li><b>Browse files</b> on a backup run: open an account, tick messages, files, events or folders and <b>download</b> them (one file as is, several as a ZIP).</li>
+  <li><b>Browse files</b> on a backup run: open an account, tick messages, files, events or folders and <b>download</b> them (one file as is, several as a ZIP). The console must reach the storage for this: use a network or cloud storage (S3, SFTP, SMB, ...), not a folder on the agent's own disk.</li>
   <li><b>Restore into a folder</b> on any agent: mail as .eml files, events as .ics, contacts as .vcf and files as they were, below <code>&lt;folder&gt;/&lt;account&gt;/…</code>.</li>
   <li><b>Contacts</b>: download the .vcf files, sign in to <a href="https://contacts.google.com" rel="noopener">Google Contacts</a> as the user and choose <b>Import</b>. Google has no permission that only adds contacts, so BackupZit does not ask for one.</li>
   <li><b>Back into Google Workspace</b>: see the next section.</li>
@@ -113,7 +113,7 @@
 <ul>
   <li><b>What a stolen backup key could do</b>: read the mail, files, calendars and contacts of every account in the domain, as far as the scopes of step 2 allow, and also of accounts the job does not name. It could not change, send or delete anything. That is why the key is never shown again, and why the form asks for it anew when the job is changed to another domain.</li>
   <li><b>What a stolen restore key could do</b>: add messages, files and calendars to accounts, for example a forged mail in an inbox. With <code>gmail.labels</code> it could also rename or delete labels (not messages). So <b>delete its entry</b> under <b>Manage Domain Wide Delegation</b> after the restore, and its key in the Google Cloud console; both are made anew in a few minutes.</li>
-  <li><b>To revoke access at once</b>, delete the entry of the client ID under <b>Manage Domain Wide Delegation</b> in the Google Admin console: it stops working immediately. Or delete the key (or the whole service account) in the Google Cloud console.</li>
+  <li><b>To revoke access at once</b>, delete the entry of the client ID under <b>Manage Domain Wide Delegation</b> in the Google Admin console: it gets no new access from then on; access it already has ends within the hour. Or delete the key (or the whole service account) in the Google Cloud console.</li>
   <li><b>To change the key</b>, create a second key for the service account, paste it into the job, run the job, then delete the old key.</li>
   <li>Give access to the Google Cloud project to as few people as possible: whoever may create keys for the service account there can read the domain.</li>
 </ul>
