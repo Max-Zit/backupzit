@@ -109,6 +109,7 @@ sudo -u postgres psql -c "CREATE DATABASE backupzit OWNER backupzit"</pre>
 <pre>BACKUPZIT_DB=postgres://backupzit:choose-a-strong-password@localhost:5432/backupzit?sslmode=disable
 BACKUPZIT_PUBLIC_URL=https://backup.example.local:8443
 BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
+<p>アドレスは <code>postgres://user:password@host:port/database</code> の形式で記述してください。コンソールは <code>host=… password=…</code> の形式でも起動しますが、パスワードがプロセス一覧に表示されてしまうため、コンソールの更新はこの形式を拒否します（0.81 以降）。改行を含むパスワードも拒否されます。</p>
 <pre>systemctl start backupzit-server</pre>
 
 <h2 id="docker">5. Docker</h2>

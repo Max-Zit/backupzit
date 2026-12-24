@@ -109,6 +109,7 @@ sudo -u postgres psql -c "CREATE DATABASE backupzit OWNER backupzit"</pre>
 <pre>BACKUPZIT_DB=postgres://backupzit:choose-a-strong-password@localhost:5432/backupzit?sslmode=disable
 BACKUPZIT_PUBLIC_URL=https://backup.example.local:8443
 BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
+<p>Adresu zapište jako <code>postgres://user:password@host:port/database</code>. Konzole se spustí i s tvarem <code>host=… password=…</code>, ale její aktualizace ho odmítnou (od verze 0.81), protože heslo by bylo vidět v seznamu procesů; stejně tak odmítnou heslo obsahující konec řádku.</p>
 <pre>systemctl start backupzit-server</pre>
 
 <h2 id="docker">5. Docker</h2>

@@ -81,6 +81,7 @@ backupzit-agent pg restore  --repo ... --db NAME|"(cluster)" [--as NEW] [--repla
 backupzit-agent mysql list
 backupzit-agent mysql backup  --repo ... [--db a,b] [--binlog]
 backupzit-agent mysql restore --repo ... --db NAME [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</pre>
+<p><b><code>latest</code></b> 是包含该数据库的最新完整备份，命令会显示所选的是哪一个。如果存储库中有来自多台服务器（另一台计算机、另一个 SQL Server 实例、另一个 PostgreSQL 端口）的同名数据库的完整备份，<code>latest</code> 会被拒绝，消息会列出每台服务器最新快照的 ID；请指定您需要的那个。只会应用同一服务器的日志备份；如果略过了其他备份，命令会给出提示（代理 0.81 或更高版本）。</p>
 
 <h2>不包含</h2>
 <ul>
