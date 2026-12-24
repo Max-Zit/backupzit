@@ -20,6 +20,8 @@ type SMTPServer struct {
 	ln   net.Listener
 	mu   sync.Mutex
 	mail []Mail
+	// refuse are the recipients the server does not take.
+	refuse map[string]bool
 }
 
 // StartSMTPServer listens on localhost.
@@ -48,6 +50,16 @@ func (s *SMTPServer) Messages() []Mail {
 	return append([]Mail(nil), s.mail...)
 }
 
+// Refuse makes the server refuse the recipients to from now on.
+func (s *SMTPServer) Refuse(to ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refuse = map[string]bool{}
+	for _, a := range to {
+		s.refuse[a] = true
+	}
+}
+
 // Close stops the server.
 func (s *SMTPServer) Close() { _ = s.ln.Close() }
 
@@ -70,7 +82,15 @@ func (s *SMTPServer) serve(c net.Conn) {
 			m = Mail{From: strings.Trim(strings.TrimSpace(line)[10:], "<> ")}
 			say("250 ok")
 		case strings.HasPrefix(cmd, "RCPT TO:"):
-			m.To = append(m.To, strings.Trim(strings.TrimSpace(line)[8:], "<> "))
+			to := strings.Trim(strings.TrimSpace(line)[8:], "<> ")
+			s.mu.Lock()
+			refused := s.refuse[to]
+			s.mu.Unlock()
+			if refused {
+				say("550 5.1.1 no such mailbox")
+				continue
+			}
+			m.To = append(m.To, to)
 			say("250 ok")
 		case cmd == "DATA":
 			say("354 go ahead")

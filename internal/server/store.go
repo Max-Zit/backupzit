@@ -796,26 +796,9 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 	default:
 		return fmt.Errorf("unknown job kind %q", j.Kind)
 	}
-	sc, err := ParseSchedule(j.Schedule)
-	if err != nil {
+	if err := s.checkSchedule(ctx, j); err != nil {
 		return err
 	}
-	if sc.Kind == SchedAfter && j.Kind != JobCopy {
-		return errors.New("\"after each backup\" is only available for copy jobs")
-	}
-	if sc.Kind == SchedChain {
-		if err := s.checkChain(ctx, j.ID, sc.AfterJob); err != nil {
-			return err
-		}
-	}
-	if j.Options.Window && (sc.Kind == SchedDaily || sc.Kind == SchedMonthly) {
-		for _, t := range sc.Times {
-			if h, _, err := parseHM(t); err == nil && !j.Options.inWindow(h) {
-				return fmt.Errorf("the start time %s is outside the backup window %s", t, j.Options.WindowText())
-			}
-		}
-	}
-	j.Schedule = sc.Encode()
 	if j.Kind == JobVM && j.VMwareHostID != nil {
 		if h, err := s.GetVMwareHost(ctx, *j.VMwareHostID); err == nil && h.ProxyAgentID != nil {
 			j.AgentID = *h.ProxyAgentID
@@ -912,6 +895,35 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 		return err
 	}
 	return s.checkReplica(ctx, j, agent)
+}
+
+// checkSchedule validates and normalizes the schedule of a job.
+func (s *Store) checkSchedule(ctx context.Context, j *Job) error {
+	sc, err := ParseSchedule(j.Schedule)
+	if err != nil {
+		return err
+	}
+	if sc.Kind == SchedAfter && j.Kind != JobCopy {
+		return errors.New("\"after each backup\" is only available for copy jobs")
+	}
+	after := sc.AfterJob
+	if sc.Kind == SchedAfter && j.SourceJobID != nil {
+		after = *j.SourceJobID
+	}
+	if after != 0 {
+		if err := s.checkChain(ctx, j.ID, after); err != nil {
+			return err
+		}
+	}
+	if j.Options.Window && (sc.Kind == SchedDaily || sc.Kind == SchedMonthly) {
+		for _, t := range sc.Times {
+			if h, _, err := parseHM(t); err == nil && !j.Options.inWindow(h) {
+				return fmt.Errorf("the start time %s is outside the backup window %s", t, j.Options.WindowText())
+			}
+		}
+	}
+	j.Schedule = sc.Encode()
+	return nil
 }
 
 func (s *Store) CreateJob(ctx context.Context, j Job) (int64, error) {
@@ -1529,6 +1541,8 @@ type Summary struct {
 	Suspicious                              int
 }
 
+// Summary counts the runs of the last 24 hours by when they finished: a
+// backup that ran longer and failed must not go unseen (C9).
 func (s *Store) Summary(ctx context.Context) (Summary, error) {
 	var x Summary
 	err := s.db.QueryRow(ctx, `SELECT
@@ -1536,9 +1550,9 @@ func (s *Store) Summary(ctx context.Context) (Summary, error) {
 		(SELECT count(*) FROM agents WHERE removed_at IS NULL AND last_seen_at > now() - interval '3 minutes'),
 		(SELECT count(*) FROM jobs),
 		(SELECT count(*) FROM storage_targets),
-		(SELECT count(*) FROM runs WHERE queued_at > now() - interval '24 hours' AND kind<>'vmware-probe'),
-		(SELECT count(*) FROM runs WHERE queued_at > now() - interval '24 hours' AND status='failed' AND kind<>'vmware-probe'),
-		(SELECT count(*) FROM runs WHERE queued_at > now() - interval '24 hours' AND status='warning' AND kind<>'vmware-probe'),
+		(SELECT count(*) FROM runs WHERE finished_at > now() - interval '24 hours' AND kind<>'vmware-probe'),
+		(SELECT count(*) FROM runs WHERE finished_at > now() - interval '24 hours' AND status='failed' AND kind<>'vmware-probe'),
+		(SELECT count(*) FROM runs WHERE finished_at > now() - interval '24 hours' AND status='warning' AND kind<>'vmware-probe'),
 		(SELECT count(*) FROM runs WHERE status IN ('queued','running') AND kind<>'vmware-probe'),
 		(SELECT count(*) FROM runs WHERE anomaly<>'' AND NOT anomaly_ack)`).
 		Scan(&x.Agents, &x.AgentsOnline, &x.Jobs, &x.Targets, &x.Runs24h, &x.Failed24h, &x.Warning24h, &x.Running, &x.Suspicious)

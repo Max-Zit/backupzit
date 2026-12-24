@@ -845,6 +845,7 @@ func TestNotifications(t *testing.T) {
 	}
 
 	// Daily report: once at 08:xx, not again the same day.
+	e.pool.Exec(ctx, `UPDATE runs SET finished_at=$1`, time.Date(2026, 10, 2, 7, 0, 0, 0, time.Local))
 	n.Pass(ctx, time.Date(2026, 10, 2, 8, 0, 0, 0, time.Local))
 	n.Pass(ctx, time.Date(2026, 10, 2, 8, 30, 0, 0, time.Local))
 	msgs = smtpSrv.Messages()

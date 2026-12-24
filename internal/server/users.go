@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/mail"
 	"os"
 	"regexp"
 	"strings"
@@ -168,7 +167,7 @@ func (s *Store) CreateUser(ctx context.Context, u User, password string) (int64,
 		return 0, errors.New("choose a role")
 	}
 	if u.Email = strings.TrimSpace(u.Email); u.Email != "" {
-		if _, err := mail.ParseAddress(u.Email); err != nil {
+		if !validMailAddress(u.Email) {
 			return 0, errors.New("invalid email address")
 		}
 	}
@@ -195,7 +194,7 @@ func (s *Store) UpdateUser(ctx context.Context, u User) error {
 		return errors.New("choose a role")
 	}
 	if u.Email = strings.TrimSpace(u.Email); u.Email != "" {
-		if _, err := mail.ParseAddress(u.Email); err != nil {
+		if !validMailAddress(u.Email) {
 			return errors.New("invalid email address")
 		}
 	}

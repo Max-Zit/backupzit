@@ -113,7 +113,9 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request, user str
 
 	// Past: what actually ran.
 	if start.Before(now) {
-		runs, err := s.store.ListRunsBetween(ctx, start, minTime(end, now), agentID, 0)
+		// By when they started, with those still running (reports count the
+		// finished ones).
+		runs, err := s.store.ListRuns(ctx, RunFilter{Since: start, Until: minTime(end, now), AgentID: agentID, Limit: 50000})
 		if err != nil {
 			s.serverError(w, err)
 			return

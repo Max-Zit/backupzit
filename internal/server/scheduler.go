@@ -182,6 +182,12 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
 		if next.IsZero() || next.After(now) {
 			continue
 		}
+		// An interval goes on while the backup window is closed: its start
+		// waits for the window to open instead of being queued, cancelled and
+		// reported as missed (C11).
+		if !j.Options.inWindow(now.Hour()) && !fixedTimes(j.Schedule) {
+			continue
+		}
 		// Advance the marker first so a missed window is not queued repeatedly.
 		if _, err := s.store.db.Exec(ctx, `UPDATE jobs SET last_scheduled_at=$2 WHERE id=$1`, j.ID, now); err != nil {
 			s.log.Error("update job schedule", "job", j.ID, "err", err)
@@ -221,6 +227,13 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
 	} else if len(ids) > 0 {
 		s.log.Info("queued checks of the stored data", "runs", ids)
 	}
+}
+
+// fixedTimes tells whether a schedule names the times of its starts (they
+// lie in the job's window, checkSchedule).
+func fixedTimes(stored string) bool {
+	sc, err := ParseSchedule(stored)
+	return err == nil && (sc.Kind == SchedDaily || sc.Kind == SchedMonthly)
 }
 
 // chainAfter decides the chained jobs (and, for split starts, the copies)

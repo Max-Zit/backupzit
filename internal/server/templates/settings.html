@@ -56,6 +56,7 @@
 {{if eq .Data.Tab "email"}}{{with .Data.Email}}
 <div class="panel">
   <h2>{{T "Email notifications"}}</h2>
+  {{with $.Data.MailRefused}}<div class="callout warn"><p>{{T "The mail server refused these recipients. The other recipients got the emails."}}</p><ul>{{range .}}<li><b>{{.Address}}</b> <span class="muted small">{{when .At}}</span><br><span class="small">{{.Reason}}</span></li>{{end}}</ul></div>{{end}}
   <form method="post" action="/settings/email" class="stack">
     <label class="check"><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}}> {{T "Send email notifications"}}</label>
     <div class="row">
