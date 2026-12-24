@@ -81,6 +81,7 @@ backupzit-agent pg restore  --repo ... --db NAME|"(cluster)" [--as NEW] [--repla
 backupzit-agent mysql list
 backupzit-agent mysql backup  --repo ... [--db a,b] [--binlog]
 backupzit-agent mysql restore --repo ... --db NAME [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</pre>
+<p><b><code>latest</code></b> é o backup completo mais recente que contém o banco de dados, e o comando informa qual é. Se o repositório contiver backups completos de um banco de dados com esse nome de vários servidores (outro computador, outra instância do SQL Server, outra porta do PostgreSQL), <code>latest</code> é recusado e a mensagem mostra o ID do snapshot mais recente de cada um; informe o desejado. Somente os backups de log do mesmo servidor são aplicados; o comando avisa quando deixa outros de fora (agente 0.81 ou mais recente).</p>
 
 <h2>Não incluído</h2>
 <ul>
