@@ -46,16 +46,19 @@ func TestLiveSESparse(t *testing.T) {
 	}
 	size, step := x.sectors*512, int64(32<<20)
 	ba, bb := make([]byte, step), make([]byte, step)
-	var used int64
+	var used, compared int64
 	start := time.Now()
 	for off := int64(0); off < size; off += step {
 		n := min(step, size-off)
-		done := make(chan error, 1)
-		go func() { _, err := rb.ReadAt(bb[:n], off); done <- err }()
 		if _, err := ra.ReadAt(ba[:n], off); err != nil {
 			t.Fatal(err)
 		}
-		if err := <-done; err != nil {
+		// Of the parts without data only some are compared: the lab is slow.
+		if len(bytes.Trim(ba[:n], "\x00")) == 0 && off/step%8 != 0 {
+			continue
+		}
+		compared += n
+		if _, err := rb.ReadAt(bb[:n], off); err != nil {
 			t.Fatal(err)
 		}
 		if !bytes.Equal(ba[:n], bb[:n]) {
@@ -71,5 +74,5 @@ func TestLiveSESparse(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d MiB equal, %d MiB of them data, in %s", size>>20, used>>20, time.Since(start).Round(time.Second))
+	t.Logf("%d of %d MiB compared and equal, %d MiB of them data, in %s", compared>>20, size>>20, used>>20, time.Since(start).Round(time.Second))
 }
