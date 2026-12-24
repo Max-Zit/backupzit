@@ -319,6 +319,9 @@ const (
 	// tenant (Run.M365Restore), always into new places, after somebody
 	// signed in for it (RunProgress.M365SignIn); agents 0.80+.
 	KindM365Restore = "m365-restore"
+	// KindGWSRestore adds parts of a Google Workspace backup to the domain
+	// (Run.GWSRestore), always into new places.
+	KindGWSRestore = "gws-restore"
 )
 
 // UserModeKind reports whether an agent in user mode (Linux, run by an
@@ -332,7 +335,7 @@ const (
 // refused by the console and by the agent itself.
 func UserModeKind(kind string) bool {
 	switch kind {
-	case KindBackup, KindRestore, KindM365Restore, KindCopy, KindVerify, KindImageFileRestore, KindVMFileRestore,
+	case KindBackup, KindRestore, KindM365Restore, KindGWSRestore, KindCopy, KindVerify, KindImageFileRestore, KindVMFileRestore,
 		KindAgentLog, KindRepoCheck, KindRepoRepair, KindRepoScan, KindRecover, KindTargetTest:
 		return true
 	}
@@ -477,6 +480,10 @@ type Run struct {
 	M365 *M365Source `json:"m365,omitempty"`
 	// M365Restore: what a KindM365Restore run puts where.
 	M365Restore *M365Restore `json:"m365_restore,omitempty"`
+	// GWS: the agent reads these Google Workspace accounts (Paths; none =
+	// all). GWSRestore: what a KindGWSRestore run puts where.
+	GWS        *GWSSource  `json:"gws,omitempty"`
+	GWSRestore *GWSRestore `json:"gws_restore,omitempty"`
 
 	// Restore
 	SnapshotID    string   `json:"snapshot_id,omitempty"`
@@ -723,6 +730,48 @@ type M365RestoreDetails struct {
 	Places []string `json:"m365_places,omitempty"`
 	// Total is how many items were chosen.
 	Total uint64 `json:"m365_total,omitempty"`
+}
+
+// GWSSource is a Google Workspace domain read through a service account
+// with domain-wide delegation (branch feature/google-workspace).
+type GWSSource struct {
+	// Key is the service account key (JSON), Admin the administrator account
+	// it acts as to list users and shared drives.
+	Key   string `json:"key"`
+	Admin string `json:"admin"`
+	Gmail bool   `json:"gmail,omitempty"`
+	Drive bool   `json:"drive,omitempty"`
+	// Calendar adds calendars and contacts; SharedDrives the shared drives
+	// with SharedDriveIDs (none: all).
+	Calendar       bool     `json:"calendar,omitempty"`
+	SharedDrives   bool     `json:"shared_drives,omitempty"`
+	SharedDriveIDs []string `json:"shared_drive_ids,omitempty"`
+	SpamTrash      bool     `json:"spam_trash,omitempty"`
+	// ExcludeUsers and ExcludeDriveIDs are left out of "all"; NoDrive are
+	// accounts whose Drive is left out.
+	ExcludeUsers    []string `json:"exclude_users,omitempty"`
+	NoDrive         []string `json:"no_drive,omitempty"`
+	ExcludeDriveIDs []string `json:"exclude_drive_ids,omitempty"`
+	Ignore          []string `json:"ignore,omitempty"`
+}
+
+// GWSRestore are the options of a restore into Google Workspace.
+type GWSRestore struct {
+	// Key is the key of the restore service account, given for this restore
+	// only: the console deletes it when the run ends.
+	Key string `json:"key"`
+	// Paths are the chosen folders and files of the backup, components
+	// joined with "/".
+	Paths []string `json:"paths"`
+	// Destination is another account ("": the original one).
+	Destination string `json:"destination,omitempty"`
+}
+
+// GWSRestoreDetails are the Details of a KindGWSRestore run.
+type GWSRestoreDetails struct {
+	// Places are the labels, folders and calendars the restore made.
+	Places []string `json:"gws_places,omitempty"`
+	Total  uint64   `json:"gws_total,omitempty"`
 }
 
 // RunResult is reported by the agent when a run finishes.
