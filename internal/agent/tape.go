@@ -414,6 +414,9 @@ func (a *Agent) restoreFromTape(ctx context.Context, run api.Run) api.RunResult 
 	if err != nil {
 		return failed(err)
 	}
+	if len(sn.Images) > 0 {
+		return failed(errors.New("this backup on tape holds disk images: copy it back to disk storage first, only files are restored from tape"))
+	}
 	names, err := tapePacksFor(ctx, r, sn, run.Includes, mirror)
 	if err != nil {
 		return failed(err)

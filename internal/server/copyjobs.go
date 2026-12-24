@@ -214,8 +214,19 @@ func (s *Store) copySourceJob(ctx context.Context, run Run) (Job, bool) {
 }
 
 // copyOfFiles reports whether a copy run copied file backups (not images).
+// A copy on tape whose jobs were deleted counts as one unless the agent
+// reported guests or a disk layout: its tape set outlives the job, and the
+// agent refuses to restore a disk image from it (#124).
 func (s *Store) copyOfFiles(ctx context.Context, run Run) bool {
 	src, ok := s.copySourceJob(ctx, run)
+	if !ok && run.Kind == api.KindCopy && run.TargetID != nil && s.isTapeTarget(ctx, *run.TargetID) {
+		gone := run.JobID == nil
+		if !gone {
+			_, err := s.GetJob(ctx, *run.JobID)
+			gone = errors.Is(err, ErrNotFound)
+		}
+		return gone && vmDetails(run) == nil && sysDetails(run) == nil
+	}
 	return ok && (src.Kind == JobFiles || src.Kind == JobNAS || src.Kind == JobM365)
 }
 

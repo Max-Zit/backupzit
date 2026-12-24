@@ -547,7 +547,7 @@ func (s *Server) handleTapeDevices(w http.ResponseWriter, r *http.Request, _ str
 			redirectErr(w, r, back, errors.New("changing the agent also changes the copy jobs: that needs the right to change jobs"))
 			return
 		}
-		if err := s.confirmIdentity(r); err != nil {
+		if err := s.confirmAdmin(r); err != nil {
 			redirectErr(w, r, back, err)
 			return
 		}

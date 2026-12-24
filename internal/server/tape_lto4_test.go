@@ -101,3 +101,41 @@ func TestTapeTargetMovesToAnotherAgent(t *testing.T) {
 		t.Fatalf("copy job after the way back: agent %d, option %d, %v", j.AgentID, j.Options.CopyAgentID, err)
 	}
 }
+
+// #124: the copies of a deleted job stay restorable from their tape set,
+// unless the agent reported guests (a copy of VM backups).
+func TestTapeCopyOfDeletedJobRestores(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	lin := enrollTapeAgent(t, e, "tapehost", "Debian GNU/Linux 13 (trixie)", "amd64")
+	tid, err := e.store.CreateTarget(ctx, server.Target{Name: "LTO", Kind: "tape", TapeTarget: server.TapeTarget{TapeAgentID: lin.id, TapeDrive: "/dev/nst0"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	copyRun := func(snapshot, details string) int64 {
+		t.Helper()
+		var id int64
+		if err := e.pool.QueryRow(ctx, `INSERT INTO runs(agent_id, kind, trigger, repo_url, target_id, status, snapshot_id, details, started_at, finished_at)
+			VALUES($1,'copy','manual','tape:///dev/nst0',$2,'success',$3,$4::jsonb,now(),now()) RETURNING id`, lin.id, tid, snapshot, details).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	restore := func(id int64) string {
+		_, loc, _ := admin.do("POST", fmt.Sprintf("/runs/%d/restore", id), url.Values{"agent_id": {fmt.Sprint(lin.id)}, "mode": {"folder"}, "target": {"/root/r"}, "includes": {"/etc/hosts"}})
+		return loc
+	}
+	files := copyRun(strings.Repeat("a", 64), `{}`)
+	if _, _, body := admin.do("GET", fmt.Sprintf("/runs/%d", files), nil); !strings.Contains(body, fmt.Sprintf(`action="/runs/%d/restore"`, files)) {
+		t.Fatal("no restore form on the copy of a deleted job")
+	}
+	if loc := restore(files); !strings.Contains(loc, "/runs/") || strings.Contains(loc, "err=") {
+		t.Fatalf("restore: %s", loc)
+	}
+	vms := copyRun(strings.Repeat("b", 64), `{"guests":[{"vmid":100,"type":"vm","name":"vm1","disks":1,"platform":"vmware"}]}`)
+	if loc := restore(vms); !strings.Contains(loc, "err=") {
+		t.Fatalf("a copy of VM backups restored as files: %s", loc)
+	}
+}
