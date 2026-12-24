@@ -139,6 +139,10 @@ type Repository struct {
 
 	// trees caches folder lists read along with others (treecache.go).
 	trees treeCache
+
+	// movesMu guards moves; held while a changed index is loaded again.
+	movesMu sync.Mutex
+	moves   moves
 }
 
 // uploadedPack is a pack whose upload ended, waiting to be indexed.
@@ -742,11 +746,13 @@ func (r *Repository) Flush(ctx context.Context) error {
 // LoadBlob reads, decompresses and verifies a blob.
 func (r *Repository) LoadBlob(ctx context.Context, t BlobType, id ID) ([]byte, error) {
 	h := BlobHandle{Type: t, ID: id}
-	loc, err := r.locate(h)
-	if err != nil {
-		return nil, err
-	}
-	return r.readBlobAt(ctx, h, loc)
+	return r.followMoved(ctx, h, func() ([]byte, error) {
+		loc, err := r.locate(h)
+		if err != nil {
+			return nil, err
+		}
+		return r.readBlobAt(ctx, h, loc)
+	})
 }
 
 // locate returns where a blob is stored.

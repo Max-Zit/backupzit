@@ -42,6 +42,14 @@ func newIndex() *Index {
 	return &Index{blobs: map[BlobHandle]Location{}, packs: map[ID]struct{}{}, recovered: map[ID]struct{}{}, trees: map[ID][]PackedBlob{}}
 }
 
+// replaceWith gives x the contents of n, which is not used any more. The
+// readers of x see either the old contents or the new ones.
+func (x *Index) replaceWith(n *Index) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.blobs, x.packs, x.recovered, x.trees = n.blobs, n.packs, n.recovered, n.trees
+}
+
 // packTrees returns the tree blobs stored in pack, in pack order. The
 // slice is shared: callers must not change it.
 func (x *Index) packTrees(pack ID) []PackedBlob {
