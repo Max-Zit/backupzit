@@ -108,6 +108,11 @@ func TestTapeCopyOfDeletedJobRestores(t *testing.T) {
 	e := setup(t)
 	ctx := e.ctx
 	lin := enrollTapeAgent(t, e, "tapehost", "Debian GNU/Linux 13 (trixie)", "amd64")
+	// An agent before 0.81.0 is refused (runsource.go); a test build of the
+	// branch counts as its release.
+	if err := e.store.TouchAgent(ctx, lin.id, api.PollRequest{Hostname: "tapehost", OS: "Debian GNU/Linux 13 (trixie)", Arch: "amd64", Version: "0.81.1+lto.1"}, ""); err != nil {
+		t.Fatal(err)
+	}
 	tid, err := e.store.CreateTarget(ctx, server.Target{Name: "LTO", Kind: "tape", TapeTarget: server.TapeTarget{TapeAgentID: lin.id, TapeDrive: "/dev/nst0"}})
 	if err != nil {
 		t.Fatal(err)
