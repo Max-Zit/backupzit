@@ -118,7 +118,7 @@ func TestReportVMs(t *testing.T) {
 		}
 	}
 	p, _ := server.ResolvePeriod("last7", "", "", time.Now())
-	rep, err := e.store.BuildReport(ctx, p, 0, 0)
+	rep, err := e.store.BuildReport(ctx, p, server.ReportFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}

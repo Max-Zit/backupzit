@@ -72,6 +72,12 @@
 <p><b>PDF</b> erstellt einen versandfertigen A4-Bericht in Ihrer Sprache — für die Geschäftsleitung oder einen Kunden: die Summen, ein Diagramm der Sicherungen pro Tag, eine Tabelle aller Aufträge mit Erfolgsquote und letzter guter Sicherung sowie die Probleme des Zeitraums. Per E-Mail versandte Berichte (<b>Diesen Bericht per E-Mail senden</b> und geplante Berichte) enthalten PDF und CSV als Anhänge.</p>
 <p>Das PDF und der E-Mail-Text eines Berichts nennen für jeden Auftrag die geschützte Größe, die im Zeitraum hochgeladenen Daten und die Laufzeit seiner Sicherungen.</p>
 <p id="vm-reports">Text und PDF nennen außerdem die VMs jedes VM-Jobs mit Größe und Konsistenz (anwendungs- oder absturzkonsistent), wie seine neueste Sicherung im Zeitraum sie sah, und <b>CSV pro VM</b> (auch an gemailte Berichte angehängt) hat eine Zeile pro VM und Lauf: Größe, gespeicherte Daten und Konsistenz.</p>
+<p id="report-tags">Wählen Sie ein <b>Tag</b>, um einen Bericht auf die Agenten mit diesem <a href="/docs/agents#names">Tag</a> zu beschränken, zum Beispiel auf einen Kunden oder Standort (0.81). Zusammen mit einem Agenten oder Auftrag enthält der Bericht nur, was auf alles zutrifft. Titel, PDF, Dateinamen und E-Mail nennen das Tag. Groß- und Kleinschreibung spielt keine Rolle, wie auf der Seite Agenten.</p>
+<ul>
+  <li>Ein Auftrag gehört zu dem Agenten, dem er zugewiesen ist. Aufträge für VMware, Microsoft 365 und NAS gehören deshalb zu dem Agenten, der ihre Sicherungen erstellt: Geben Sie ihm das Tag eines Kunden nur, wenn alles, was er sichert, diesem Kunden gehört. Was ein anderer Agent für den Auftrag tut (ein weiterer Proxy-Agent, eine Wiederherstellung auf einem anderen Computer), steht unter dem Agenten des Auftrags.</li>
+  <li>Ein Kopierauftrag ist nur enthalten, wenn sein eigener Agent und der Agent, dessen Sicherungen er kopiert, beide das Tag haben.</li>
+  <li>Das Tag wird bei jedem Erstellen eines Berichts neu ermittelt, ein geplanter Bericht enthält also auch Agenten, die das Tag später bekommen. Hat kein Agent mehr das Tag (entfernt oder umbenannt), ist der Bericht leer und sagt das. Er umfasst niemals stattdessen alle Agenten.</li>
+</ul>
 
 <h3>Geplante Berichte</h3>
 <p>Unter <i>Geplante Berichte</i> erstellen Sie Berichte, die automatisch per E-Mail gesendet werden, wenn ein Zeitraum abgeschlossen ist:</p>
@@ -80,6 +86,6 @@
   <li><b>Wöchentlich</b> — jeden Montag, über die Vorwoche.</li>
   <li><b>Monatlich</b> — am 1., über den Vormonat (ideal für Kunden oder die Geschäftsleitung).</li>
 </ul>
-<p>Wählen Sie die Stunde, den Umfang (alle Agenten, ein Agent oder ein Auftrag) und die Empfänger (leer = die Empfänger der Benachrichtigungen). Der PDF-Bericht und die CSV mit allen Läufen sind angehängt. E-Mail muss unter <a href="/settings/email">Einstellungen → E-Mail-Benachrichtigungen</a> eingerichtet sein. Das Senden eines Berichts per E-Mail (<b>Diesen Bericht per E-Mail senden</b>) sowie Erstellen und Entfernen geplanter Berichte erfordern die Rolle Sicherungsoperator oder Administrator.</p>
+<p>Wählen Sie die Stunde, den Umfang (alle Agenten, ein Agent, ein Auftrag oder die Agenten mit einem Tag) und die Empfänger (leer = die Empfänger der Benachrichtigungen). Der PDF-Bericht und die CSV mit allen Läufen sind angehängt. E-Mail muss unter <a href="/settings/email">Einstellungen → E-Mail-Benachrichtigungen</a> eingerichtet sein. Das Senden eines Berichts per E-Mail (<b>Diesen Bericht per E-Mail senden</b>) sowie Erstellen und Entfernen geplanter Berichte erfordern die Rolle Sicherungsoperator oder Administrator.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

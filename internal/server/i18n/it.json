@@ -3067,5 +3067,11 @@
   "Create backup job from template (API)": "Creare un job di backup da un modello (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Un modello conserva le impostazioni di questo job senza il suo agente: archiviazione, cartelle, pianificazione, conservazione e opzioni, mai comandi. Un token API che può creare job li crea solo da modelli.",
   "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "un job con comandi prima o dopo il backup non può essere un modello: i job creati da esso tramite l'API eseguirebbero i comandi su qualsiasi agente; rimuovi prima i comandi",
-  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "questo punto di ripristino non esiste più: è stato rimosso dalla politica di conservazione, eliminato, oppure la sua destinazione di archiviazione è stata rimossa"
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "questo punto di ripristino non esiste più: è stato rimosso dalla politica di conservazione, eliminato, oppure la sua destinazione di archiviazione è stata rimossa",
+  "Tag": "Tag",
+  "Not limited to a tag": "Non limitato a un tag",
+  "tag %s": "tag %s",
+  "No computer has the tag %s, so this report is empty.": "Nessun computer ha il tag %s, quindi questo report è vuoto.",
+  "The chosen agent or job does not belong to the tag %s, so this report is empty.": "L'agente o il job scelto non appartiene al tag %s, quindi questo report è vuoto.",
+  "looked up each time the report is made: agents that get the tag later are included": "cercato ogni volta che si crea il report: sono inclusi gli agenti che ricevono il tag in seguito"
 }

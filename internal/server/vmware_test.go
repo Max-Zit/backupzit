@@ -406,6 +406,9 @@ func TestConsoleBackupRestore(t *testing.T) {
 		INSERT INTO api_tokens(user_id, name, token_hash, role, scope, connection_id) SELECT u.id, 'FullZit x', '\x02', 'operator', 'actions', c.id FROM users u, c WHERE u.username='ana'`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.store.CreateReportSchedule(ctx, server.ReportSchedule{Name: "Customer", Frequency: "weekly", Tag: "Kunde A"}); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 3; i++ { // three backups, two are kept
 		if _, loc, _ := admin.do("POST", "/settings/console/run", url.Values{}); !strings.Contains(loc, "msg=") {
 			t.Fatalf("backup: %s", loc)
@@ -476,6 +479,9 @@ func TestConsoleBackupRestore(t *testing.T) {
 	e.pool.QueryRow(ctx, `SELECT name FROM storage_targets WHERE id=$1`, targetID).Scan(&tn)
 	if tn != "s3" {
 		t.Error("storage target not restored")
+	}
+	if list, _ := e.store.ListReportSchedules(ctx); len(list) != 1 || list[0].Tag != "Kunde A" {
+		t.Errorf("scheduled report after the restore: %+v", list)
 	}
 	for name, want := range map[string]string{server.SecretKeyFile: "secret key bytes", "cert.pem": "pinned certificate", "key.pem": "certificate key"} {
 		if b, _ := os.ReadFile(filepath.Join(fresh, name)); string(b) != want {

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/max-zit/backupzit/internal/api"
@@ -222,7 +223,7 @@ func sendMailFull(ctx context.Context, e EmailSettings, subject, body string, at
 		clean := strings.NewReplacer("\"", "", "\r", "", "\n", "")
 		for _, a := range atts {
 			b.WriteString("--" + boundary + "\r\nContent-Type: " + clean.Replace(a.ContentType) + "\r\nContent-Transfer-Encoding: base64\r\n" +
-				"Content-Disposition: attachment; filename=\"" + clean.Replace(a.Name) + "\"\r\n\r\n")
+				"Content-Disposition: " + attachmentDisposition(a.Name) + "\r\n\r\n")
 			enc := base64.StdEncoding.EncodeToString(a.Data)
 			for len(enc) > 76 {
 				b.WriteString(enc[:76] + "\r\n")
@@ -243,6 +244,19 @@ func sendMailFull(ctx context.Context, e EmailSettings, subject, body string, at
 	// must not count as an error, or the mail is sent again on every pass.
 	_ = c.Quit()
 	return nil
+}
+
+// attachmentDisposition names an attached file. Headers are ASCII: a name
+// with other letters (a tag in a report's file name) is encoded as in RFC
+// 2231, like the names of downloads.
+func attachmentDisposition(name string) string {
+	name = strings.NewReplacer("\"", "", "\r", "", "\n", "").Replace(name)
+	if strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII }) {
+		if cd := mime.FormatMediaType("attachment", map[string]string{"filename": name}); cd != "" {
+			return cd
+		}
+	}
+	return `attachment; filename="` + name + `"`
 }
 
 // Notifier sends run alerts and daily reports.

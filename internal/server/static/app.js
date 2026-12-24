@@ -1000,7 +1000,10 @@ document.addEventListener("DOMContentLoaded", function () {
     var form = Array.prototype.filter.call(document.querySelectorAll("form[data-keep-form]"), function (f) {
       return f.getAttribute("data-keep-form") === kept.form && f.getAttribute("action") === kept.action;
     })[0];
-    if (form) restore(form, kept.fields);
+    if (!form) return;
+    var fold = form.closest("details");
+    if (fold) fold.open = true; // the form of a folded section, e.g. a scheduled report
+    restore(form, kept.fields);
   });
 })();
 

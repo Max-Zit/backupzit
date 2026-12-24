@@ -3067,5 +3067,11 @@
   "Create backup job from template (API)": "Sicherungsauftrag aus Vorlage erstellen (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Eine Vorlage behält die Einstellungen dieses Auftrags ohne seinen Agenten: Speicher, Ordner, Zeitplan, Aufbewahrung und Optionen, nie Befehle. Ein API-Token, das Aufträge erstellen darf, erstellt Aufträge nur aus Vorlagen.",
   "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "ein Auftrag mit Befehlen vor oder nach der Sicherung kann keine Vorlage sein: daraus über die API erstellte Aufträge würden die Befehle auf jedem beliebigen Agenten ausführen; entfernen Sie zuerst die Befehle",
-  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "dieser Wiederherstellungspunkt existiert nicht mehr: er wurde durch die Aufbewahrungsregeln entfernt, gelöscht, oder sein Speicherziel wurde entfernt"
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "dieser Wiederherstellungspunkt existiert nicht mehr: er wurde durch die Aufbewahrungsregeln entfernt, gelöscht, oder sein Speicherziel wurde entfernt",
+  "Tag": "Tag",
+  "Not limited to a tag": "Nicht auf ein Tag beschränkt",
+  "tag %s": "Tag %s",
+  "No computer has the tag %s, so this report is empty.": "Kein Computer hat das Tag %s, deshalb ist dieser Bericht leer.",
+  "The chosen agent or job does not belong to the tag %s, so this report is empty.": "Der gewählte Agent oder Auftrag gehört nicht zum Tag %s, deshalb ist dieser Bericht leer.",
+  "looked up each time the report is made: agents that get the tag later are included": "wird bei jedem Erstellen des Berichts neu ermittelt: Agenten, die das Tag später bekommen, sind enthalten"
 }

@@ -72,6 +72,12 @@
 <p><b>PDF</b>, gönderilmeye hazır A4 bir raporu kendi dilinizde oluşturur — bir yönetici veya müşteri için: toplamlar, günlük yedek grafiği, başarı oranı ve son iyi yedekle tüm işlerin tablosu ve dönemin sorunları. E-postayla gönderilen raporlar (<b>Bu raporu e-postayla gönder</b> ve zamanlanmış raporlar) PDF ve CSV'yi ek olarak taşır.</p>
 <p>Bir raporun PDF'i ve e-posta metni her iş için korunan boyutu, dönem içinde yüklenen veriyi ve yedeklerinin çalışma süresini verir.</p>
 <p id="vm-reports">Metin ve PDF ayrıca her VM işinin VM’lerini, dönemdeki en yeni yedeğinin gördüğü boyut ve tutarlılıkla (uygulama veya çökme tutarlı) listeler; <b>VM başına CSV</b> (e-postayla gönderilen raporlara da eklenir) VM ve çalıştırma başına bir satır içerir: boyut, saklanan veri ve tutarlılık.</p>
+<p id="report-tags">Bir raporu bu <a href="/docs/agents#names">etikete</a> sahip aracılarla, örneğin tek bir müşteri veya konumla sınırlamak için bir <b>Etiket</b> seçin (0.81). Bir aracı veya işle birlikte seçildiğinde rapor yalnızca hepsine uyanları içerir. Başlık, PDF, dosya adları ve e-posta etiketi belirtir. Aracılar sayfasında olduğu gibi büyük ve küçük harf ayrımı yapılmaz.</p>
+<ul>
+  <li>Bir iş, atandığı aracıya aittir. Bu nedenle VMware, Microsoft 365 ve NAS işleri, yedeklerini alan aracıya aittir: bu aracıya bir müşterinin etiketini yalnızca yedeklediği her şey o müşteriye aitse verin. Başka bir aracının iş için yaptıkları (ek bir proxy aracısı, başka bir bilgisayara geri yükleme) işin aracısı altında listelenir.</li>
+  <li>Bir kopyalama işi, yalnızca hem kendi aracısı hem de yedeklerini kopyaladığı aracı etikete sahipse listelenir.</li>
+  <li>Etikete her rapor oluşturulduğunda yeniden bakılır, bu yüzden zamanlanmış bir rapor etiketi sonradan alan aracıları da içerir. Artık hiçbir aracıda etiket yoksa (kaldırılmış veya yeniden adlandırılmışsa) rapor boştur ve bunu belirtir. Bunun yerine asla tüm aracıları kapsamaz.</li>
+</ul>
 
 <h3>Zamanlanmış raporlar</h3>
 <p><i>Zamanlanmış raporlar</i> altında, bir dönem tamamlandığında otomatik olarak e-postayla gönderilen raporlar oluşturun:</p>
@@ -80,6 +86,6 @@
   <li><b>Haftalık</b> — her pazartesi, önceki hafta hakkında.</li>
   <li><b>Aylık</b> — ayın 1'inde, önceki ay hakkında (müşteriler veya yönetim için ideal).</li>
 </ul>
-<p>Saati, kapsamı (tüm aracılar, bir aracı veya bir iş) ve alıcıları (boş = bildirim alıcıları) seçin. PDF raporu ve tüm çalıştırmaları içeren CSV eklenir. E-posta <a href="/settings/email">Ayarlar → E-posta bildirimleri</a> altında yapılandırılmış olmalıdır. Bir raporu e-postayla göndermek (<b>Bu raporu e-postayla gönder</b>) ve zamanlanmış rapor oluşturmak veya kaldırmak için Yedekleme operatörü veya Yönetici rolü gerekir.</p>
+<p>Saati, kapsamı (tüm aracılar, bir aracı, bir iş veya bir etikete sahip aracılar) ve alıcıları (boş = bildirim alıcıları) seçin. PDF raporu ve tüm çalıştırmaları içeren CSV eklenir. E-posta <a href="/settings/email">Ayarlar → E-posta bildirimleri</a> altında yapılandırılmış olmalıdır. Bir raporu e-postayla göndermek (<b>Bu raporu e-postayla gönder</b>) ve zamanlanmış rapor oluşturmak veya kaldırmak için Yedekleme operatörü veya Yönetici rolü gerekir.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

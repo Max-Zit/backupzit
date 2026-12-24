@@ -19,6 +19,9 @@
   </label>
   <label data-custom>{{T "From"}} <input type="date" name="from" value="{{.Data.Q.Get "from"}}"></label>
   <label data-custom>{{T "To"}} <input type="date" name="to" value="{{.Data.Q.Get "to"}}"></label>
+  {{if .Data.Tags}}<label>{{T "Tag"}}
+    <select name="tag"><option value="">{{T "Not limited to a tag"}}</option>{{range .Data.Tags}}<option value="{{.}}" {{if eq . $.Data.Tag}}selected{{end}}>{{.}}</option>{{end}}</select>
+  </label>{{end}}
   <label>{{T "Agent"}}
     <select name="agent"><option value="">{{T "All agents"}}</option>{{range .Data.Agents}}<option value="{{.ID}}" {{if eq (printf "%d" .ID) ($.Data.Q.Get "agent")}}selected{{end}}>{{.Label}}</option>{{end}}</select>
   </label>
@@ -33,6 +36,7 @@
   <h2>{{periodlabel .Period}}</h2>
   <span class="muted">{{reportscope .}} {{T "· generated"}} {{ts .Generated}}</span>
 </div>
+{{with reportnote .}}<div class="flash err">{{template "icon" "warn"}}<span>{{.}}</span></div>{{end}}
 
 <div class="grid">
   <div class="stat"><div class="si">{{template "icon" "jobs"}}</div><b>{{.Backups}}</b><span>{{T "backups"}}</span></div>
@@ -120,7 +124,7 @@
     <tr>
       <td class="strong">{{.Name}}</td>
       <td>{{reportsched .}}</td>
-      <td>{{if .JobName}}{{T "job"}} {{deref .JobName}}{{else if .AgentName}}{{T "agent"}} {{deref .AgentName}}{{else}}{{T "all agents"}}{{end}}</td>
+      <td>{{if .Tag}}{{T "tag %s" .Tag}}{{if or .JobName .AgentName}}, {{end}}{{end}}{{if .JobName}}{{T "job"}} {{deref .JobName}}{{else if .AgentName}}{{T "agent"}} {{deref .AgentName}}{{else if not .Tag}}{{T "all agents"}}{{end}}</td>
       <td>{{if .Recipients}}{{join .Recipients ", "}}{{else}}<span class="muted">{{T "notification recipients"}}</span>{{end}}</td>
       <td>{{if $.Me.Can "jobs"}}<form method="post" action="/reports/schedules/{{.ID}}/delete" class="inline" data-confirm="{{T "Remove scheduled report %v?" .Name}}"><button class="link">{{T "Remove"}}</button></form>{{end}}</td>
     </tr>
@@ -130,7 +134,7 @@
   {{end}}
   {{if $.Me.Can "jobs"}}<details class="mt" {{if not .Data.Schedules}}open{{end}}>
     <summary>{{T "New scheduled report"}}</summary>
-    <form method="post" action="/reports/schedules" class="stack">
+    <form method="post" action="/reports/schedules" class="stack" data-keep-form="report-schedule">
       <div class="row">
         <label>{{T "Name"}} <input name="name" required placeholder="{{T "Monthly report for management"}}"></label>
         <label>{{T "Frequency"}}
@@ -141,6 +145,8 @@
           </select>
         </label>
       </div>
+      {{if .Data.Tags}}<label>{{T "Tag"}} <small>{{T "looked up each time the report is made: agents that get the tag later are included"}}</small>
+        <select name="tag"><option value="">{{T "Not limited to a tag"}}</option>{{range .Data.Tags}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>{{end}}
       <div class="row">
         <label>{{T "Agent"}} <select name="agent"><option value="">{{T "All agents"}}</option>{{range .Data.Agents}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select></label>
         <label>{{T "Job"}} <select name="job"><option value="">{{T "All jobs"}}</option>{{range .Data.Jobs}}<option value="{{.ID}}">{{.Name}} ({{.Hostname}})</option>{{end}}</select></label>

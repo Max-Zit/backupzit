@@ -659,6 +659,7 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 				"restore_test": j.LastTest, "restore_test_at": j.LastTestAt})
 		}
 		return map[string]any{"from": rep.Period.From, "to": rep.Period.To, "label": rep.Period.Label, "scope": rep.Scope(),
+			"tag": rep.Tag, "note": rep.NoteIn(languages[0]),
 			"backups": rep.Backups, "success": rep.Success, "warning": rep.Warning, "failed": rep.Failed,
 			"success_rate": rep.SuccessRate, "read_bytes": rep.BytesRead, "uploaded_bytes": rep.BytesStored,
 			"restores": rep.Restores, "restore_tests": rep.Tests, "restore_tests_failed": rep.TestsFailed,

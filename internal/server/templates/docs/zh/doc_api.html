@@ -28,7 +28,7 @@
   <tr><td><code>POST /api/v1/jobs/{id}/check</code></td><td>还原操作员</td><td>对存放作业备份的存储启动数据检查：读取并校验所有已存储的数据。<code>{"run_id": 123}</code> (202)；如果作业还没有备份，或该存储的检查已在队列中或正在运行，则返回 409</td></tr>
   <tr><td><code>GET /api/v1/runs?job=&amp;agent=&amp;status=&amp;limit=</code></td><td>查看者</td><td>最近的运行，最新的在前：作业或代理最多 <code>limit</code> 次运行（默认 100，最多 1000）；指定 <code>status</code> 时只返回该状态的运行，因此 <code>status=failed&amp;limit=20</code> 返回最新的 20 次失败运行。未知的状态或小于 1 的 limit 会以 400 拒绝</td></tr>
   <tr><td><code>GET /api/v1/runs/{id}</code></td><td>查看者</td><td>单次运行及其消息、错误和统计信息；<code>category</code> 将其 <code>kind</code> 归类为 <code>backup</code>、<code>restore_test</code>、<code>check</code>、<code>restore</code> 或 <code>other</code></td></tr>
-  <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=</code></td><td>查看者</td><td>某个时段的<a href="/docs/monitoring">报告</a>：合计、成功率和每个作业的详情</td></tr>
+  <tr><td><code>GET /api/v1/report?period=&amp;from=&amp;to=&amp;agent=&amp;job=&amp;tag=</code></td><td>查看者</td><td>某个时段的<a href="/docs/monitoring">报告</a>：合计、成功率和每个作业的详情</td></tr>
   <tr><td><code>GET /api/v1/targets</code></td><td>查看者</td><td>存储目标（不含凭据）；<code>agents_only</code> 表示仅代理可访问的存储，<code>uploads</code> 为同时上传数</td></tr>
   <tr><td><code>GET /api/v1/agents/{id}</code></td><td>查看者</td><td>单个代理</td></tr>
   <tr><td><code>POST /api/v1/agents/{id}/log</code></td><td>备份操作员</td><td>请求代理发送其日志：<code>{"run_id": 124}</code>；代理发送后用下一个端点读取（需要代理 0.38.0 或更高版本）</td></tr>
@@ -40,7 +40,7 @@
   <tr><td><code>POST /api/v1/runs/{id}/restore</code></td><td>还原操作员</td><td>由代理恢复某次备份中的文件：请求体 <code>{"target": "D:/Restore"}</code> 或 <code>{"original": true}</code>，可选 <code>"paths"</code>、<code>"agent_id"</code> 和 <code>"verify": true</code>；返回 <code>{"run_id": 125}</code>。适用于文件、NAS 共享、Microsoft 365 和 Linux 系统作业的备份，文件、NAS、Microsoft 365 和 Linux 系统备份的副本，以及 Proxmox 容器的文件；Microsoft 365 和容器文件只能还原到文件夹。磁盘映像、虚拟机和数据库在控制台中还原（409）</td></tr>
   <tr><td><code>GET /api/v1/openapi.json</code></td><td>无需令牌</td><td>本 API 的 OpenAPI 3 规范，供工具和客户端生成器使用（也在仓库中：<code>internal/server/openapi.json</code>）</td></tr>
 </table>
-<p>时段：<code>today</code>、<code>yesterday</code>、<code>last7</code>、<code>last30</code>、<code>last90</code>、<code>thisweek</code>、<code>lastweek</code>、<code>thismonth</code>、<code>lastmonth</code>，或 <code>custom</code> 加 <code>from=2026-09-01&amp;to=2026-09-30</code>。不指定时段时，报告涵盖昨天。</p>
+<p>时段：<code>today</code>、<code>yesterday</code>、<code>last7</code>、<code>last30</code>、<code>last90</code>、<code>thisweek</code>、<code>lastweek</code>、<code>thismonth</code>、<code>lastmonth</code>，或 <code>custom</code> 加 <code>from=2026-09-01&amp;to=2026-09-30</code>。不指定时段时，报告涵盖昨天。<code>tag=</code> 将报告限制为带有该标签的代理（参见<a href="/docs/monitoring#report-tags">按标签生成报告</a>）；如果没有代理带有该标签，报告为空，<code>note</code> 会说明原因。</p>
 <p>错误返回 <code>{"error": "..."}</code>，状态码为 400（请求有误）、401（令牌缺失、无效或已过期）、403（角色权限不足）、404（未找到）、409（当前无法执行：作业已在运行、代理版本过旧无法处理该请求，或已启用四眼审批）、429（该地址的失败令牌尝试过多；请等待封锁结束）或 500（内部错误；请查看控制台的日志）。</p>
 
 <h2 id="templates">从模板创建作业</h2>

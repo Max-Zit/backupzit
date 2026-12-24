@@ -219,6 +219,7 @@ func langFuncs(l *language) template.FuncMap {
 		"groupscope":  func(scope string) string { return l.T(groupScopeTitle(scope)) },
 		"reportsched": func(rs ReportSchedule) string { return rs.DescribeIn(l) },
 		"reportscope": func(rep *Report) string { return rep.ScopeIn(l) },
+		"reportnote":  func(rep *Report) string { return rep.NoteIn(l) },
 		"rpotext":     func(st RPOState) string { return rpoText(l, st) },
 		"vmsel":       func(paths []string, exclude ...[]string) string { return describeVMSelection(l, paths, exclude...) },
 		"imagesel":    func(disk *int, parts []int) string { return describeImageSelection(l, disk, parts) },

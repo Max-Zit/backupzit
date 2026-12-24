@@ -189,7 +189,7 @@ func (rep *Report) makePDF(l *language, consoleURL string) ([]byte, error) {
 		pdf.AddUTF8FontFromBytes(f.family, f.style, b)
 	}
 	w := &pdfWriter{pdf: pdf}
-	pdf.SetTitle(l.T("Backup report")+" "+rep.periodText(), true)
+	pdf.SetTitle(l.T("Backup report")+" "+rep.periodText()+" ("+rep.ScopeIn(l)+")", true)
 	pdf.SetCreator("BackupZit", true)
 	color := func(c [3]int) { pdf.SetTextColor(c[0], c[1], c[2]) }
 	fill := func(c [3]int) { pdf.SetFillColor(c[0], c[1], c[2]) }
@@ -223,7 +223,13 @@ func (rep *Report) makePDF(l *language, consoleURL string) ([]byte, error) {
 	w.cell(180, 7, w.fit(rep.titleIn(l), 179), "L", false, 1)
 	w.font("", 9)
 	color(pdfMuted)
-	w.cell(180, 5, rep.ScopeIn(l)+" · "+l.T("created %s", rep.Generated.Format("2006-01-02 15:04")), "L", false, 1)
+	w.cell(180, 5, w.fit(rep.ScopeIn(l)+" · "+l.T("created %s", rep.Generated.Format("2006-01-02 15:04")), 178), "L", false, 1)
+	if note := rep.NoteIn(l); note != "" {
+		pdf.Ln(2)
+		color(pdfBad)
+		w.font("B", 9)
+		w.cell(180, 5, w.fit(note, 178), "L", false, 1)
+	}
 	pdf.Ln(4)
 
 	// Key figures.
@@ -474,7 +480,6 @@ func (s *Server) handleReportPDF(w http.ResponseWriter, r *http.Request, _ strin
 		s.serverError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+rep.PDFFileName()+`"`)
+	setAttachment(w, rep.PDFFileName(), "application/pdf", int64(len(b)))
 	_, _ = w.Write(b)
 }

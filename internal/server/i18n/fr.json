@@ -3067,5 +3067,11 @@
   "Create backup job from template (API)": "Créer une tâche de sauvegarde à partir d'un modèle (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "Un modèle garde les réglages de cette tâche sans son agent : stockage, dossiers, planification, rétention et options, jamais de commandes. Un jeton API autorisé à créer des tâches ne crée des tâches qu'à partir de modèles.",
   "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "une tâche avec des commandes avant ou après la sauvegarde ne peut pas servir de modèle : les tâches créées à partir de celui-ci via l'API exécuteraient les commandes sur n'importe quel agent ; supprimez d'abord les commandes",
-  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "ce point de restauration n'existe plus : il a été supprimé par la politique de rétention, effacé, ou sa cible de stockage a été retirée"
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "ce point de restauration n'existe plus : il a été supprimé par la politique de rétention, effacé, ou sa cible de stockage a été retirée",
+  "Tag": "Étiquette",
+  "Not limited to a tag": "Sans limite à une étiquette",
+  "tag %s": "étiquette %s",
+  "No computer has the tag %s, so this report is empty.": "Aucun ordinateur n'a l'étiquette %s, ce rapport est donc vide.",
+  "The chosen agent or job does not belong to the tag %s, so this report is empty.": "L'agent ou la tâche choisis n'appartiennent pas à l'étiquette %s, ce rapport est donc vide.",
+  "looked up each time the report is made: agents that get the tag later are included": "recherchée à chaque création du rapport : les agents qui reçoivent l'étiquette plus tard sont inclus"
 }

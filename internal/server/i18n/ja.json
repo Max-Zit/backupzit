@@ -3067,5 +3067,11 @@
   "Create backup job from template (API)": "テンプレートからバックアップ ジョブを作成 (API)",
   "A template keeps this job's settings without its agent: storage, folders, schedule, retention and options, never commands. An API token that may create jobs makes jobs from templates only.": "テンプレートは、エージェントを除いたこのジョブの設定（ストレージ、フォルダー、スケジュール、保持、オプション）を保持します。コマンドは決して含みません。ジョブの作成を許可された API トークンは、テンプレートからのみジョブを作成します。",
   "a job with commands before or after the backup cannot be a template: jobs made from it through the API would run the commands on any agent; remove the commands first": "バックアップの前後にコマンドを実行するジョブはテンプレートにできません。API でそこから作成したジョブが、任意のエージェントでコマンドを実行してしまうためです。先にコマンドを削除してください",
-  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "この復元ポイントはもう存在しません: 保持ポリシーで削除されたか、削除されたか、ストレージ先が削除されました"
+  "this restore point no longer exists: it was removed by the retention policy, deleted, or its storage target was removed": "この復元ポイントはもう存在しません: 保持ポリシーで削除されたか、削除されたか、ストレージ先が削除されました",
+  "Tag": "タグ",
+  "Not limited to a tag": "タグで限定しない",
+  "tag %s": "タグ %s",
+  "No computer has the tag %s, so this report is empty.": "タグ %s を持つコンピューターがないため、このレポートは空です。",
+  "The chosen agent or job does not belong to the tag %s, so this report is empty.": "選択したエージェントまたはジョブはタグ %s に属していないため、このレポートは空です。",
+  "looked up each time the report is made: agents that get the tag later are included": "レポートを作成するたびに確認します。後からタグを付けたエージェントも含まれます"
 }
