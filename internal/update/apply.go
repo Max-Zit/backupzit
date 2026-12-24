@@ -286,26 +286,44 @@ func (a *Applier) prune() {
 	}
 }
 
+// errPasswordForm: the password would have to go onto the command line of
+// pg_dump, where every local user can read it.
+var errPasswordForm = errors.New("the database address of the console (BACKUPZIT_DB) holds a password in a form that would show in the process list; write it as postgres://user:password@host:port/database")
+
 // pgConnection returns the database URL for pg_dump and pg_restore without
 // its password, which would otherwise show in the process list to every
 // local user. The password goes into a temporary 0600 password file in
 // dir (root's own directory), named by libpq's passfile parameter; remove
-// deletes it. A URL without a password, or a connection string that is
-// not a postgres:// URL, is passed on unchanged.
+// deletes it. An address without a password is passed on unchanged; one
+// whose password cannot be taken out is refused. The errors do not quote
+// the address.
 func pgConnection(dbURL, dir string) (conn string, remove func(), err error) {
 	remove = func() {}
+	if !strings.HasPrefix(dbURL, "postgres://") && !strings.HasPrefix(dbURL, "postgresql://") {
+		// "host=… user=… password=…"
+		if !strings.Contains(strings.ToLower(dbURL), "password") {
+			return dbURL, remove, nil
+		}
+		return "", remove, errPasswordForm
+	}
 	u, perr := url.Parse(dbURL)
-	if perr != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
-		return dbURL, remove, nil
+	if perr != nil {
+		return "", remove, errors.New("the database address of the console (BACKUPZIT_DB) is not a valid postgres:// address")
 	}
 	pass, _ := u.User.Password()
-	q := u.Query()
-	if p := q.Get("password"); p != "" {
-		pass = p
+	q, perr := url.ParseQuery(u.RawQuery)
+	if perr != nil || q.Has("sslpassword") {
+		return "", remove, errPasswordForm
+	}
+	if q.Has("password") {
+		pass = q.Get("password")
 		q.Del("password")
 	}
-	if pass == "" || strings.ContainsAny(pass, "\r\n") {
+	if pass == "" {
 		return dbURL, remove, nil
+	}
+	if strings.ContainsAny(pass, "\r\n\x00") {
+		return "", remove, errors.New("the database password contains a line break, which PostgreSQL's password file cannot hold; give the console's database user another password")
 	}
 	f, err := os.CreateTemp(dir, ".pgpass-")
 	if err != nil {

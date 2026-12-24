@@ -52,6 +52,31 @@ func TestPGConnection(t *testing.T) {
 	}
 }
 
+// An address whose password cannot go into the password file is refused,
+// and the error does not show it.
+func TestPGConnectionRefuses(t *testing.T) {
+	dir := t.TempDir()
+	for _, in := range []string{
+		"postgres://backupzit:Sec%0Aret@localhost/backupzit",
+		"postgres://backupzit@localhost/backupzit?password=Sec%0Dret",
+		"postgres://backupzit:Secret%zz@localhost/backupzit",
+		"postgres://backupzit@localhost/backupzit?password=Secret%zz",
+		"postgres://backupzit@localhost/backupzit?sslpassword=Secret",
+		"host=localhost user=backupzit password=Secret dbname=backupzit",
+		"host=localhost PASSWORD = 'Secret'",
+	} {
+		conn, _, err := pgConnection(in, dir)
+		if err == nil || conn != "" {
+			t.Errorf("%s: passed on as %q", in, conn)
+		} else if strings.Contains(err.Error(), "Sec") {
+			t.Errorf("%s: the error shows the password: %v", in, err)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".pgpass-*")); len(left) != 0 {
+		t.Errorf("password files left: %v", left)
+	}
+}
+
 // The database password reaches pg_dump and pg_restore only through the
 // password file, never on their command lines.
 func TestApplyPasswordNotInArgs(t *testing.T) {

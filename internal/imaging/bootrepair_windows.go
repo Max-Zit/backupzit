@@ -128,7 +128,8 @@ func RepairBoot(ctx context.Context, wi WindowsInstall, opts BootRepairOptions, 
 	if n, ok := DiskOfPath(disks, opts.BackupDir); ok && n == disk.Number {
 		return nil, fmt.Errorf("the backup folder %s is on disk %d, the disk being repaired; choose a folder on another disk (nothing was changed)", opts.BackupDir, disk.Number)
 	}
-	if err := backupBootState(disk, sysPart, opts.BackupDir, log); err != nil {
+	warnings, err := backupBootState(disk, sysPart, opts, log)
+	if err != nil {
 		return nil, fmt.Errorf("back up boot data (nothing was changed): %w", err)
 	}
 	if strings.EqualFold(filepath.VolumeName(opts.BackupDir), "X:") && inWinPE() {
@@ -140,7 +141,6 @@ func RepairBoot(ctx context.Context, wi WindowsInstall, opts BootRepairOptions, 
 	}
 	defer unmountWin()
 
-	var warnings []string
 	if opts.BootDrivers {
 		enabled, err := enableBootDrivers(ctx, win)
 		if err != nil {
@@ -202,51 +202,62 @@ func writeBootFilesAs(ctx context.Context, disk *Disk, win string, sysPart *Part
 }
 
 // backupBootState copies sector 0 (and the first MiB with the GPT) and
-// the BCD store of the system partition to dir.
-func backupBootState(disk *Disk, sysPart *Partition, dir string, log func(string)) error {
+// the BCD store of the system partition to opts.BackupDir. The warnings
+// name what could not be copied although the repair may go on (withoutCopy).
+func backupBootState(disk *Disk, sysPart *Partition, opts BootRepairOptions, log func(string)) (warnings []string, err error) {
 	stamp := time.Now().Format("20060102-150405")
-	dst := filepath.Join(dir, fmt.Sprintf("boot-backup-disk%d-%s", disk.Number, stamp))
+	dst := filepath.Join(opts.BackupDir, fmt.Sprintf("boot-backup-disk%d-%s", disk.Number, stamp))
 	if err := os.MkdirAll(dst, 0o700); err != nil {
-		return err
+		return nil, err
 	}
 	h, err := openDevice(physicalDrivePath(disk.Number), false)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	f := os.NewFile(uintptr(h), physicalDrivePath(disk.Number))
 	head := make([]byte, 1<<20)
 	defer f.Close()
 	n, err := f.ReadAt(head, 0)
 	if err != nil && n == 0 {
-		return fmt.Errorf("read disk start: %w", err)
+		return nil, fmt.Errorf("read disk start: %w", err)
 	}
 	if err := os.WriteFile(filepath.Join(dst, "disk-head.bin"), head[:n], 0o600); err != nil {
-		return err
+		return nil, err
 	}
-	// The boot sector and boot code of the system partition (the first
-	// 8 KiB): bootsect rewrites them on an MBR disk.
-	if sysPart != nil && sysPart.Length >= 8192 {
-		vbr := make([]byte, 8192)
-		if _, err := f.ReadAt(vbr, int64(sysPart.Offset)); err == nil { // #nosec G115 -- a partition offset of a listed disk
-			if err := os.WriteFile(filepath.Join(dst, fmt.Sprintf("partition%d-boot-sector.bin", sysPart.Number)), vbr, 0o600); err != nil {
-				return err
-			}
+	// The boot sector and boot code of the system partition: only bootsect
+	// rewrites them, on an MBR disk.
+	if sysPart != nil {
+		w, stop := withoutCopy(saveBootSector(f, sysPart, dst), disk.Style == StyleMBR && opts.MBRCode, opts)
+		if stop != nil {
+			return nil, stop
+		}
+		if w != "" {
+			warnings = append(warnings, w)
+			log(w)
 		}
 	}
 	if sysPart != nil && sysPart.VolumeGUIDPath != "" {
 		for _, rel := range []string{`EFI\Microsoft\Boot\BCD`, `Boot\BCD`} {
 			b, err := os.ReadFile(sysPart.VolumeGUIDPath + rel) // #nosec G304 -- fixed path on the system partition
+			if os.IsNotExist(err) {
+				continue
+			}
 			if err != nil {
+				// A BCD that cannot be read does not start Windows either:
+				// replacing it is what the repair is for.
+				w := fmt.Sprintf("no copy of the old BCD store %s: it cannot be read (%v)", rel, err)
+				warnings = append(warnings, w)
+				log(w)
 				continue
 			}
 			name := strings.ReplaceAll(rel, `\`, "_")
 			if err := os.WriteFile(filepath.Join(dst, name), b, 0o600); err != nil { // #nosec G703 -- a fixed file name in the backup folder the user chose
-				return err
+				return nil, err
 			}
 		}
 	}
 	log("boot data backed up to " + dst)
-	return nil
+	return warnings, nil
 }
 
 // setActivePartition marks one partition of an MBR disk active.

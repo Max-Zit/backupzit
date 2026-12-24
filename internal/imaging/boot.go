@@ -1,6 +1,10 @@
 package imaging
 
 import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -112,6 +116,34 @@ type BootRepairOptions struct {
 	// BackupDir receives copies of sector 0 and the BCD store before
 	// anything is changed.
 	BackupDir string
+	// WithoutCopy goes on when the boot sector that the
+	// repair replaces cannot be read for the copy.
+	WithoutCopy bool
+}
+
+// saveBootSector copies the boot sector and boot code (the first 8 KiB) of
+// the partition p of disk to the folder dst.
+func saveBootSector(disk io.ReaderAt, p *Partition, dst string) error {
+	vbr := make([]byte, min(8192, p.Length))
+	if _, err := io.ReadFull(io.NewSectionReader(disk, int64(p.Offset), int64(len(vbr))), vbr); err != nil { // #nosec G115 -- a partition offset of a listed disk
+		return fmt.Errorf("the boot sector of partition %d cannot be read: %w", p.Number, err)
+	}
+	return os.WriteFile(filepath.Join(dst, fmt.Sprintf("partition%d-boot-sector.bin", p.Number)), vbr, 0o600)
+}
+
+// withoutCopy decides about boot data that could not be copied (missing):
+// a repair that replaces it stops before anything is changed, unless the
+// user goes on without a copy; one that leaves it alone only says so.
+func withoutCopy(missing error, replaced bool, opts BootRepairOptions) (warning string, stop error) {
+	switch {
+	case missing == nil:
+		return "", nil
+	case replaced && !opts.WithoutCopy:
+		return "", fmt.Errorf("%w; the repair replaces it and there would be no copy of it: leave out writing the Windows boot code (MBR), or repair without a copy with \"backupzit-agent boot-repair --without-copy\"", missing)
+	case replaced:
+		return "no copy of the old boot data: " + missing.Error() + "; replaced without one, as chosen", nil
+	}
+	return "no copy of the old boot data: " + missing.Error() + " (this repair does not change it)", nil
 }
 
 // LockedVolume is a BitLocker volume that is locked.

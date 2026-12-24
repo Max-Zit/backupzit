@@ -43,6 +43,10 @@ type Config struct {
 	ChunkerPolynomial string    `json:"chunker_polynomial,omitempty"`
 	PackSize          int       `json:"pack_size"`
 	Encryption        string    `json:"encryption,omitempty"`
+	// KeyFile is the key file of the creator (0.81, see initrace.go): it is
+	// tried first. ReplaceKey may have replaced it since; versions before
+	// ignore it.
+	KeyFile string `json:"key_file,omitempty"`
 }
 
 // ErrNotInitialized means no config exists at the location.
@@ -139,6 +143,10 @@ type Repository struct {
 
 	// trees caches folder lists read along with others (treecache.go).
 	trees treeCache
+
+	// movesMu guards moves; held while a changed index is loaded again.
+	movesMu sync.Mutex
+	moves   moves
 }
 
 // uploadedPack is a pack whose upload ended, waiting to be indexed.
@@ -212,23 +220,76 @@ func Init(ctx context.Context, be backend.Backend, opts ...Option) (*Repository,
 		PackSize:          DefaultPackSize,
 	}
 	var key []byte
+	var listed time.Time
+	// lost: another computer creates the repository; nothing was written
+	// with this one's key yet.
+	lost := func() (*Repository, error) {
+		if cfg.KeyFile != "" {
+			// Append-only storage keeps it; the configuration names the other
+			// one, which is tried first.
+			_ = be.Remove(ctx, cfg.KeyFile)
+		}
+		return Open(ctx, be, opts...)
+	}
 	if o.password != "" {
-		mk, err := createKey(ctx, be, o.password, polStr)
+		mk, name, err := createKey(ctx, be, o.password, polStr)
 		if err != nil {
 			return nil, fmt.Errorf("create key: %w", err)
 		}
 		key = mk.Key
 		cfg.Encryption = EncryptionAES256GCM
 		cfg.ChunkerPolynomial = ""
+		cfg.KeyFile = name
+		if o.settle > 0 {
+			var won bool
+			if won, listed, err = winClaim(ctx, be, name, o.settle); err != nil {
+				return nil, fmt.Errorf("create key: %w", err)
+			}
+			if !won {
+				return lost()
+			}
+		}
 	}
 	b, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return nil, err
 	}
 	if err := be.Save(ctx, "config", b); err != nil {
+		if o.settle > 0 {
+			// Storage that never overwrites a file refuses a second one.
+			if have, cerr := loadConfig(ctx, be); cerr == nil && have.ID != cfg.ID {
+				return lost()
+			}
+		}
 		return nil, fmt.Errorf("save config: %w", err)
 	}
+	if o.settle > 0 {
+		// Without a key there was no claim: listed is zero and this waits.
+		won, err := settled(ctx, be, cfg.ID, o.settle, time.Since(listed))
+		if err != nil {
+			return nil, fmt.Errorf("read the config back: %w", err)
+		}
+		if !won {
+			return lost()
+		}
+	}
 	return newRepository(be, cfg, polStr, key)
+}
+
+// loadConfig reads the configuration of the repository at be.
+func loadConfig(ctx context.Context, be backend.Backend) (Config, error) {
+	var cfg Config
+	b, err := backend.LoadMax(ctx, be, "config", maxConfigSize)
+	if errors.Is(err, backend.ErrNotFound) {
+		return cfg, fmt.Errorf("%s: %w", be.Location(), ErrNotInitialized)
+	}
+	if err != nil {
+		return cfg, fmt.Errorf("load config: %w", err)
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		return cfg, unreadable{fmt.Errorf("parse config: %w", err)}
+	}
+	return cfg, nil
 }
 
 // Open loads the config and index of an existing repository. Encrypted
@@ -238,16 +299,9 @@ func Open(ctx context.Context, be backend.Backend, opts ...Option) (*Repository,
 	for _, f := range opts {
 		f(&o)
 	}
-	b, err := backend.LoadMax(ctx, be, "config", maxConfigSize)
-	if errors.Is(err, backend.ErrNotFound) {
-		return nil, fmt.Errorf("%s: %w", be.Location(), ErrNotInitialized)
-	}
+	cfg, err := loadConfig(ctx, be)
 	if err != nil {
-		return nil, fmt.Errorf("load config: %w", err)
-	}
-	var cfg Config
-	if err := json.Unmarshal(b, &cfg); err != nil {
-		return nil, unreadable{fmt.Errorf("parse config: %w", err)}
+		return nil, err
 	}
 	if cfg.Version != FormatVersion {
 		return nil, unreadable{fmt.Errorf("unsupported repository version %d", cfg.Version)}
@@ -263,7 +317,7 @@ func Open(ctx context.Context, be backend.Backend, opts ...Option) (*Repository,
 			return nil, fmt.Errorf("%s: %w", be.Location(), ErrNotEncrypted)
 		}
 	case EncryptionAES256GCM:
-		mk, err := unlock(ctx, be, o.password)
+		mk, err := unlock(ctx, be, o.password, cfg.KeyFile)
 		if err != nil {
 			return nil, err
 		}
@@ -742,11 +796,13 @@ func (r *Repository) Flush(ctx context.Context) error {
 // LoadBlob reads, decompresses and verifies a blob.
 func (r *Repository) LoadBlob(ctx context.Context, t BlobType, id ID) ([]byte, error) {
 	h := BlobHandle{Type: t, ID: id}
-	loc, err := r.locate(h)
-	if err != nil {
-		return nil, err
-	}
-	return r.readBlobAt(ctx, h, loc)
+	return r.followMoved(ctx, h, func() ([]byte, error) {
+		loc, err := r.locate(h)
+		if err != nil {
+			return nil, err
+		}
+		return r.readBlobAt(ctx, h, loc)
+	})
 }
 
 // locate returns where a blob is stored.

@@ -840,10 +840,14 @@ func initRepo(ctx context.Context, be backend.Backend, password string) (*repo.R
 	defer initMu.Unlock()
 	r, err := repo.Open(ctx, be, repo.Password(password))
 	if errors.Is(err, repo.ErrNotInitialized) {
-		return repo.Init(ctx, be, repo.Password(password))
+		return repo.Init(ctx, be, repo.Password(password), repo.Settle(initSettle))
 	}
 	return r, err
 }
+
+// initSettle: agents of other computers may create the same repository at
+// this moment (a variable for tests).
+var initSettle = 3 * time.Second
 
 func (a *Agent) openRepo(ctx context.Context, rs api.Repository, create bool) (*repo.Repository, func(), error) {
 	opts, cleanup, err := backendOptions(rs)

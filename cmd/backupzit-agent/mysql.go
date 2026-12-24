@@ -117,23 +117,13 @@ func cmdMySQL(ctx context.Context, args []string) error {
 		}
 		var full *repo.Snapshot
 		if fs.Arg(0) == "latest" {
-			for _, sn := range sns {
-				if sn.SQL != nil && sn.SQL.Engine == "mysql" && sn.SQL.Kind == "full" && (stop.IsZero() || sn.Time.Before(stop)) {
-					full = sn
-				}
-			}
-			if full == nil {
-				return errors.New("no MySQL/MariaDB backup found")
+			if full, err = engineMySQL.latestFull(sns, *db, stop); err != nil {
+				return err
 			}
 		} else if full, err = r.LoadSnapshot(ctx, fs.Arg(0)); err != nil {
 			return err
 		}
-		var logs []*repo.Snapshot
-		for _, sn := range sns {
-			if sn.SQL != nil && sn.SQL.Engine == "mysql" && sn.SQL.Kind == "log" && sn.Time.After(full.Time) {
-				logs = append(logs, sn)
-			}
-		}
+		logs := engineMySQL.restoreLogs(sns, full, *db)
 		n, err := mysqldb.RestoreFromRepo(ctx, r, full, logs, mysqldb.RestoreOptions{Database: *db, Target: *target, Replace: *replace,
 			PointInTime: *latest || !stop.IsZero(), StopAt: stop, Log: func(msg string, kv ...any) { fmt.Println(append([]any{" ", msg}, kv...)...) },
 			Note: func(s string) { fmt.Println(s) }})

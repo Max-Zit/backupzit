@@ -66,7 +66,7 @@
 <h2>Windows 恢复工具（恢复 ISO 或正在运行的 Windows）</h2>
 <table>
   <tr><th>命令</th><th>作用</th></tr>
-  <tr><td><code>boot-repair [--list] [--disk N --partition N] [--boot-files UEFI|BIOS|ALL] [--boot-drivers] [--active] [--mbr] [--backup-dir DIR]</code></td><td>使现有 Windows 重新可启动：按本机固件写入启动文件和 BCD。之前会先保存磁盘的第一个 MiB、系统分区的引导扇区和 BCD，默认保存到另一个驱动器上的 <code>\backupzit</code>（绝不保存到正在修复的磁盘，也绝不保存到 <code>X:</code>）；没有这样的驱动器时，请指定 <code>--backup-dir</code>。从正在运行的 Windows 中修复时，修复后磁盘的启动项会被添加到最后，使计算机继续从自己的磁盘启动。</td></tr>
+  <tr><td><code>boot-repair [--list] [--disk N --partition N] [--boot-files UEFI|BIOS|ALL] [--boot-drivers] [--active] [--mbr [--without-copy]] [--backup-dir DIR]</code></td><td>使现有 Windows 重新可启动：按本机固件写入启动文件和 BCD。之前会先保存磁盘的第一个 MiB、系统分区的引导扇区和 BCD，默认保存到另一个驱动器上的 <code>\backupzit</code>（绝不保存到正在修复的磁盘，也绝不保存到 <code>X:</code>）；没有这样的驱动器时，请指定 <code>--backup-dir</code>。从正在运行的 Windows 中修复时，修复后磁盘的启动项会被添加到最后，使计算机继续从自己的磁盘启动。</td></tr>
   <tr><td><code>drivers missing</code><br><code>drivers load DIR</code><br><code>drivers add --disk N --partition N DIR</code></td><td>无驱动程序的设备；在恢复环境中加载驱动程序；向已安装的 Windows 添加驱动程序。</td></tr>
   <tr><td><code>bitlocker list</code><br><code>bitlocker unlock --disk N --partition N</code></td><td>已锁定的 BitLocker 卷；用其恢复密钥解锁（放在 <code>BACKUPZIT_BITLOCKER_KEY</code> 中）。有多个已锁定的卷时，必须指定 <code>--disk</code> 和 <code>--partition</code>。</td></tr>
   <tr><td><code>access-package create --repo LOCATION --out FILE.bzaccess [--name NAME]</code><br><code>access-package show [--test] FILE.bzaccess</code></td><td>访问包：存储库的位置和凭据，用密码短语加密（<code>BACKUPZIT_ACCESS_PASSPHRASE</code>），用于无控制台的还原。</td></tr>

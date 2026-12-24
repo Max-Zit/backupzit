@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -77,11 +76,11 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 	if err != nil {
 		return nil, problems, err
 	}
-	stage := filepath.Join(dir, fmt.Sprintf("backupzit-%d", time.Now().UnixNano()))
-	if err := os.MkdirAll(stage, 0o755); err != nil { // #nosec G301 -- SQL Server's service account writes the backup into it
+	stage, done, err := newStage(dir, "backupzit-", o.Log)
+	if err != nil {
 		return nil, problems, err
 	}
-	defer os.RemoveAll(stage)
+	defer done()
 	meta := &repo.SQLBackup{Instance: srv.Instance, Kind: o.Kind}
 	ext := ".bak"
 	if o.Kind == "log" {
@@ -194,11 +193,11 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 	if err != nil {
 		return 0, err
 	}
-	stage := filepath.Join(dir, fmt.Sprintf("backupzit-restore-%d", time.Now().UnixNano()))
-	if err := os.MkdirAll(stage, 0o755); err != nil { // #nosec G301 -- SQL Server's service account writes the backup into it
+	stage, done, err := newStage(dir, "backupzit-restore-", o.Log)
+	if err != nil {
 		return 0, err
 	}
-	defer os.RemoveAll(stage)
+	defer done()
 	fetch := func(sn *repo.Snapshot, db *repo.SQLDatabase, n int) (string, error) {
 		sub := filepath.Join(stage, fmt.Sprintf("%03d", n))
 		st, err := restorer.Run(ctx, r, sn, restorer.Options{Target: sub, Include: []string{db.File}})

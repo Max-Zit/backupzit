@@ -164,6 +164,12 @@ func findTree(run []PackedBlob, id ID, loc Location) bool {
 // loadTreeBlob is LoadBlob for tree blobs, through the cache.
 func (r *Repository) loadTreeBlob(ctx context.Context, id ID) ([]byte, error) {
 	h := BlobHandle{Type: TreeBlob, ID: id}
+	return r.followMoved(ctx, h, func() ([]byte, error) { return r.loadTreeBlobAt(ctx, h) })
+}
+
+// loadTreeBlobAt is loadTreeBlob at the place the index names.
+func (r *Repository) loadTreeBlobAt(ctx context.Context, h BlobHandle) ([]byte, error) {
+	id := h.ID
 	if b, ok := r.cachedTree(id); ok {
 		return b, nil
 	}

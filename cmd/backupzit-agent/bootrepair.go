@@ -23,6 +23,7 @@ func cmdBootRepair(ctx context.Context, args []string) error {
 	active := fs.Bool("active", false, "also mark the system partition active (MBR disks)")
 	drivers := fs.Bool("boot-drivers", false, "also set the disk controller drivers to start at boot")
 	backup := fs.String("backup-dir", "", "where to save sector 0 and the BCD store first (default: \\backupzit on another drive, never X: or the disk being repaired)")
+	noCopy := fs.Bool("without-copy", false, "with --mbr: go on when the old boot sector cannot be read for the copy")
 	asJSON := fs.Bool("json", false, "print JSON")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: backupzit-agent boot-repair [--list] [--disk N --partition M] [options]")
@@ -79,7 +80,7 @@ func cmdBootRepair(ctx context.Context, args []string) error {
 	}
 	fmt.Printf("repairing the boot of %s on disk %d partition %d\n", w.Product, w.Disk, w.Partition)
 	rep, err := imaging.RepairBoot(ctx, w, imaging.BootRepairOptions{
-		BootFiles: *files, MBRCode: *mbr, SetActive: *active, BootDrivers: *drivers, BackupDir: dir,
+		BootFiles: *files, MBRCode: *mbr, SetActive: *active, BootDrivers: *drivers, BackupDir: dir, WithoutCopy: *noCopy,
 	}, func(s string) { fmt.Println(" ", s) })
 	if err != nil {
 		return err
