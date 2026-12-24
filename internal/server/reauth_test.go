@@ -27,9 +27,13 @@ func TestDeleteBackupsConfirmsIdentity(t *testing.T) {
 	}
 	if loc := del(x.admin, url.Values{}); !strings.Contains(loc, "err=") || !strings.Contains(loc, "password") {
 		t.Fatalf("deleted without the password: %s", loc)
+	} else if strings.Contains(unflash(loc), "wrong") {
+		t.Errorf("a missing password is called wrong: %s", unflash(loc))
 	}
 	if loc := del(x.admin, url.Values{"reauth_password": {"wrong-pass-1"}}); !strings.Contains(loc, "err=") {
 		t.Fatalf("deleted with a wrong password: %s", loc)
+	} else if !strings.Contains(unflash(loc), "The password is wrong.") {
+		t.Errorf("a wrong password is not called wrong: %s", unflash(loc)) // K3
 	}
 	if !x.agentExists() || x.snapshots(t) != 3 {
 		t.Fatal("backups deleted without confirmation")
@@ -59,6 +63,8 @@ func TestDeleteBackupsConfirmsIdentity(t *testing.T) {
 	}
 	if loc := del(ana, url.Values{"reauth_code": {"000000"}}); !strings.Contains(loc, "err=") {
 		t.Fatalf("wrong code accepted: %s", loc)
+	} else if !strings.Contains(unflash(loc), "The code is wrong") {
+		t.Errorf("a wrong code is not called wrong: %s", unflash(loc))
 	}
 	if loc := del(ana, url.Values{"reauth_code": {server.TOTPCodeForTest(secret, now)}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("delete with the code: %s", loc)

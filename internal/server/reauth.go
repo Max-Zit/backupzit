@@ -27,6 +27,9 @@ func (s *Server) confirmIdentity(r *http.Request) error {
 	if me.TwoFactor {
 		if _, err := s.store.checkSecondFactor(r.Context(), me.ID, strings.TrimSpace(r.FormValue("reauth_code")), s.clock()); err != nil {
 			s.guard.Fail(r, me.Username, "confirmations")
+			if r.FormValue("reauth_code") != "" && errors.Is(err, errBadCode) {
+				return errors.New("The code is wrong or was used already. To delete backups, enter the current code from your authenticator app.")
+			}
 			return errors.New("To delete backups, enter the current code from your authenticator app.")
 		}
 		s.guard.Success(r, me.Username)
@@ -37,6 +40,9 @@ func (s *Server) confirmIdentity(r *http.Request) error {
 	}
 	if _, err := s.authenticate(r.Context(), me.Username, r.FormValue("reauth_password")); err != nil {
 		s.guard.Fail(r, me.Username, "confirmations")
+		if r.FormValue("reauth_password") != "" && errors.Is(err, errBadLogin) {
+			return errors.New("The password is wrong. To delete backups, enter your password.")
+		}
 		return errors.New("To delete backups, enter your password.")
 	}
 	s.guard.Success(r, me.Username)
@@ -67,6 +73,9 @@ func (s *Server) confirmAdmin(r *http.Request) error {
 		}
 		if _, err := s.store.checkSecondFactor(r.Context(), me.ID, code, s.clock()); err != nil {
 			s.guard.Fail(r, me.Username, "confirmations")
+			if errors.Is(err, errBadCode) {
+				return errors.New("The code is wrong or was used already. Enter the current code from your authenticator app to confirm.")
+			}
 			return errors.New("Enter the current code from your authenticator app to confirm.")
 		}
 	case me.Source == "sso":
@@ -81,6 +90,9 @@ func (s *Server) confirmAdmin(r *http.Request) error {
 		}
 		if _, err := s.authenticate(r.Context(), me.Username, pw); err != nil {
 			s.guard.Fail(r, me.Username, "confirmations")
+			if errors.Is(err, errBadLogin) {
+				return errors.New("The password is wrong. Enter your password to confirm.")
+			}
 			return errors.New("Enter your password to confirm.")
 		}
 	}

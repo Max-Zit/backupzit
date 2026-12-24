@@ -270,7 +270,11 @@ func (s *Server) RetentionSkipNote(runID int64, res *api.RunResult) { s.retentio
 
 // ReleaseRetentionHold is releaseRetentionHold for tests.
 func (s *Store) ReleaseRetentionHold(ctx context.Context, id int64) error {
-	return s.releaseRetentionHold(ctx, id)
+	runs, err := unreviewedRuns(ctx, s.db, id)
+	if err != nil {
+		return err
+	}
+	return s.releaseRetentionHold(ctx, id, runs)
 }
 
 // AddForeign is addForeign for tests.

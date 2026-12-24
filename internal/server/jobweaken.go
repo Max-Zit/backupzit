@@ -411,6 +411,10 @@ type jobChange struct {
 	Before  protectSet     `json:"before"`
 	After   protectSet     `json:"after"`
 	Reasons []weakenReason `json:"reasons"`
+	// M365Secret is the sealed client secret of the app that "m365_app" asks
+	// for: without it an approved change to another app could not be carried
+	// out. It is never shown and dropped once the request is decided (K2).
+	M365Secret string `json:"m365_secret,omitempty"`
 }
 
 // JobChange is the change of a job.update request (approvals page).
@@ -546,9 +550,6 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 	if otherTenant {
 		held = append(held, "m365_app")
 		reasons = append(reasons, weakenReason{Format: "Backs up another Microsoft 365 tenant from now on: %s", Value: b.Tenant})
-		if !strings.EqualFold(a.Client, b.Client) {
-			reasons = append(reasons, weakenReason{Format: "After the approval the client secret of that app has to be entered in the job"})
-		}
 	}
 	otherShare := old.NASURL != "" && cur.NASURL != old.NASURL
 	if otherShare {
@@ -718,7 +719,8 @@ func holdWeakenedIdle(old Job, cur *Job, idle func(jobID int64) bool) (jobChange
 		case "sql_system":
 			cur.Options.SQLSystem = old.Options.SQLSystem
 		case "m365_app":
-			// The app and its secret stay with the tenant until the approval.
+			// The app and its secret stay with the tenant until the approval;
+			// the new secret goes into the request (handleJobEdit).
 			cur.Options.M365Tenant, cur.Options.M365Client, cur.Options.M365Secret = old.Options.M365Tenant, old.Options.M365Client, old.Options.M365Secret
 		case "sql_server":
 			cur.Options.SQLEngine, cur.Options.SQLInstance = old.Options.SQLEngine, old.Options.SQLInstance
@@ -735,6 +737,9 @@ func holdWeakenedIdle(old Job, cur *Job, idle func(jobID int64) bool) (jobChange
 
 // errJobChangedMeanwhile: an approved change would overwrite a newer edit.
 var errJobChangedMeanwhile = errors.New("the job was changed after the request; request the change again")
+
+// errM365NoSecret: a request made before 0.81 has no secret for its new app.
+var errM365NoSecret = errors.New("the request holds no client secret for the new app; request the change again")
 
 // applyJobChange carries out an approved job.update.
 func (s *Store) applyJobChange(ctx context.Context, id int64, c jobChange) error {
@@ -815,9 +820,10 @@ func applyHeld(j *Job, c jobChange) error {
 			a, b := cur.M365App, c.Before.M365App
 			same = a != nil && b != nil && *a == *b
 			if n := c.After.M365App; n != nil {
-				if !strings.EqualFold(n.Client, j.Options.M365Client) {
-					// The secret of another app; the request holds none.
-					j.Options.M365Secret = ""
+				if c.M365Secret != "" {
+					j.Options.M365Secret = c.M365Secret
+				} else if same && !strings.EqualFold(n.Client, j.Options.M365Client) {
+					return errM365NoSecret
 				}
 				j.Options.M365Tenant, j.Options.M365Client = n.Tenant, n.Client
 			}

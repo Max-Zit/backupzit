@@ -131,7 +131,7 @@ func scanApproval(r pgx.CollectableRow) (Approval, error) {
 
 // expireApprovals marks requests older than approvalTTL as expired.
 func (s *Store) expireApprovals(ctx context.Context) {
-	_, _ = s.db.Exec(ctx, `UPDATE approvals SET status='expired', decided_at=now() WHERE status='pending' AND requested_at < $1`, time.Now().Add(-approvalTTL))
+	_, _ = s.db.Exec(ctx, `UPDATE approvals SET status='expired', decided_at=now(), payload=CASE WHEN action='job.update' THEN payload-'m365_secret' ELSE payload END WHERE status='pending' AND requested_at < $1`, time.Now().Add(-approvalTTL))
 }
 
 // ListApprovals returns the pending requests and the newest 50 decided ones.
@@ -219,9 +219,9 @@ func (s *Store) approvalPending(ctx context.Context, action string, objectID int
 }
 
 // decideApproval moves a pending request to a final status; it fails when
-// another user decided it first.
+// another user decided it first. The secret of a request goes with it (K2).
 func (s *Store) decideApproval(ctx context.Context, id int64, status, by, note string) error {
-	ct, err := s.db.Exec(ctx, `UPDATE approvals SET status=$2, decided_by=$3, decided_at=now(), note=$4 WHERE id=$1 AND status='pending'`, id, status, by, note)
+	ct, err := s.db.Exec(ctx, `UPDATE approvals SET status=$2, decided_by=$3, decided_at=now(), note=$4, payload=CASE WHEN action='job.update' THEN payload-'m365_secret' ELSE payload END WHERE id=$1 AND status='pending'`, id, status, by, note)
 	if err != nil {
 		return err
 	}
@@ -296,7 +296,11 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 		}
 		return s.store.applyJobChange(ctx, id, c)
 	case "job.release_hold":
-		return s.store.releaseRetentionHold(ctx, id)
+		var o holdRelease // a request from before 0.81 names no backups
+		if err := json.Unmarshal(a.Payload, &o); err != nil {
+			return err
+		}
+		return s.store.releaseRetentionHold(ctx, id, o.Runs)
 	case "group.delete":
 		return s.store.DeleteJobGroup(ctx, id)
 	case "group.disable":
@@ -451,8 +455,8 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		if err := s.executeApproval(ctx, a); err != nil {
 			_, _ = s.store.db.Exec(ctx, `UPDATE approvals SET status='failed', note=$2 WHERE id=$1`, id, err.Error())
 			s.audit(r, "approval.failed", "%s: %s: %v", a.Title(), a.ObjectName, err)
-			if errors.Is(err, errUserChangedMeanwhile) {
-				// A fixed text: translated (X9); it says what to do.
+			if errors.Is(err, errUserChangedMeanwhile) || errors.Is(err, errNewerSuspicious) || errors.Is(err, errM365NoSecret) {
+				// Fixed texts: translated (X9); they say what to do.
 				redirectErr(w, r, "/approvals", err)
 				return
 			}
