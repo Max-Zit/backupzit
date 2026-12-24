@@ -294,6 +294,12 @@ func (a *Agent) copyToTape(ctx context.Context, run api.Run) api.RunResult {
 	}
 	defer srcLock.Unlock()
 	dst.SetSeparateTreePacks(true)
+	// On a target without encryption the drive compresses, unless the copy
+	// job names a compression of its own (#124).
+	byDrive := rs.Compression == repo.CompressionDefault && sess.DriveCompression
+	if byDrive {
+		dst.SetDataUncompressed(true)
+	}
 	if rs.Compression != "" {
 		if err := dst.SetCompression(rs.Compression); err != nil {
 			a.log.Warn("compression level ignored", "err", err)
@@ -348,6 +354,9 @@ func (a *Agent) copyToTape(ctx context.Context, run api.Run) api.RunResult {
 		kind = "full"
 	}
 	res.Message += fmt.Sprintf("; tape set %s, session %d (%s) on tape %s", short(cat.SetID), cat.Session, kind, strings.Join(seqs, ", "))
+	if byDrive {
+		res.Message += "; compressed by the drive"
+	}
 	if sess.Note != "" {
 		res.Message += "; " + sess.Note
 	}

@@ -38,6 +38,7 @@ type BlobWriter struct {
 
 	enc        *zstd.Encoder
 	noCompress bool
+	dataRaw    bool // SetDataUncompressed
 
 	submitMu sync.Mutex // keeps queue order equal to dedup order
 	closed   bool       // guarded by submitMu
@@ -74,12 +75,12 @@ func NewBlobWriter(ctx context.Context, r *Repository, workers int) (*BlobWriter
 		return w, nil
 	}
 	r.mu.Lock()
-	lvl, off := r.encLevel, r.noCompress
+	lvl, off, raw := r.encLevel, r.noCompress, r.dataRaw
 	r.mu.Unlock()
 	if lvl == 0 {
 		lvl = zstd.SpeedDefault
 	}
-	w.noCompress = off
+	w.noCompress, w.dataRaw = off, raw
 	if !off {
 		// EncodeAll is safe for concurrent use, but runs at most
 		// "concurrency" calls at once; the output does not depend on it.
@@ -210,7 +211,7 @@ func (w *BlobWriter) work() {
 	for j := range w.jobs {
 		if w.ctx.Err() == nil {
 			var stored []byte
-			skip := w.noCompress || looksIncompressible(j.data)
+			skip := w.noCompress || w.dataRaw && j.h.Type == DataBlob || looksIncompressible(j.data)
 			if !skip {
 				// Room for the whole blob up front: growing the output cost
 				// as much as compressing (0.65 profile); a blob that does not

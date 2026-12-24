@@ -89,6 +89,21 @@ type FakeDrive struct {
 	// Ejected is set by Unload until a changer takes the tape out or
 	// Insert loads another one.
 	ejected bool
+	// NoCompression: the drive has no compression; Compression is its
+	// setting.
+	NoCompression bool
+	Compression   bool
+}
+
+// SetCompression implements Compressor.
+func (d *FakeDrive) SetCompression(on bool) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.NoCompression {
+		return errors.New("tape: the drive has no compression")
+	}
+	d.Compression = on
+	return nil
 }
 
 // NewFakeDrive returns a drive with tape loaded (nil: empty).

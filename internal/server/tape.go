@@ -316,7 +316,8 @@ func tapeBackendOptions(t Target, pool string) backend.Options {
 	}
 	return backend.Options{
 		TapeDrive: t.TapeDrive, TapeChanger: t.TapeChanger, TapeBlockSize: bs, TapePool: pool,
-		TapeMirrorDir: t.TapeMirrorDir, // empty: the agent's default TapeDriveIndex: t.TapeDriveIndex,
+		TapeMirrorDir:  t.TapeMirrorDir, // empty: the agent's default
+		TapeDriveIndex: t.TapeDriveIndex,
 	}
 }
 
@@ -1656,12 +1657,41 @@ func (s *Store) otherTargetPools(ctx context.Context, t Target) map[string]bool 
 // is made (#124): the names of the drive and the changer change when the
 // computer is rebuilt or the devices are renamed (/dev/nstN after a
 // reboot, /dev/tape/by-id instead), and the tape folder while the target
-// has no tape sets. The agent and the block size stay: the agent keeps the
-// sets' catalogs, and the tapes are written with the block size.
+// has no tape sets. The agent changes when the drive moved to another
+// computer or its computer was enrolled again; the copy jobs of the target
+// go with it. The block size stays: the tapes are written with it.
 type TapeDevices struct {
+	// AgentID is the agent of the drive, 0: unchanged.
+	AgentID        int64
 	Drive, Changer string
 	DriveIndex     int
 	MirrorDir      string
+}
+
+// tapeJobsFor returns the copy jobs of tape target t as they are when agent
+// copies them: only it reaches the drive. A job whose source is on a disk of
+// another agent's computer cannot move and is named in the error.
+func (s *Store) tapeJobsFor(ctx context.Context, t Target, agent int64) ([]Job, error) {
+	all, err := s.ListJobs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []Job
+	for _, j := range all {
+		if j.TargetID != t.ID || j.Kind != JobCopy || j.SourceJobID == nil {
+			continue
+		}
+		src, err := s.GetJob(ctx, *j.SourceJobID)
+		if err != nil {
+			return nil, err
+		}
+		j.Options.CopyAgentID = agent
+		if err := s.setCopyAgent(ctx, &j, src); err != nil {
+			return nil, fmt.Errorf("the copy job %s cannot move to the new agent: %w", j.Name, err)
+		}
+		out = append(out, j)
+	}
+	return out, nil
 }
 
 // setTapeDevices changes the devices of tape target t while none of its
@@ -1686,6 +1716,13 @@ func (s *Store) setTapeDevices(ctx context.Context, t Target, d TapeDevices) err
 	n := t
 	n.TapeDrive, n.TapeChanger, n.TapeDriveIndex = strings.TrimSpace(d.Drive), strings.TrimSpace(d.Changer), d.DriveIndex
 	n.TapeMirrorDir = strings.TrimSpace(d.MirrorDir)
+	var moved []Job
+	if d.AgentID != 0 && d.AgentID != t.TapeAgentID {
+		n.TapeAgentID = d.AgentID
+		if moved, err = s.tapeJobsFor(ctx, t, d.AgentID); err != nil {
+			return err
+		}
+	}
 	if n.TapeMirrorDir != t.TapeMirrorDir {
 		var sets bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tape_sets WHERE target_id=$1 AND state<>'expired')`, t.ID).Scan(&sets); err != nil {
@@ -1700,9 +1737,14 @@ func (s *Store) setTapeDevices(ctx context.Context, t Target, d TapeDevices) err
 		return err
 	}
 	n.URL = url
-	if _, err := tx.Exec(ctx, `UPDATE storage_targets SET tape_drive=$2, tape_changer=$3, tape_drive_index=$4, tape_mirror_dir=$5 WHERE id=$1 AND kind='tape'`,
-		t.ID, n.TapeDrive, n.TapeChanger, n.TapeDriveIndex, n.TapeMirrorDir); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE storage_targets SET tape_drive=$2, tape_changer=$3, tape_drive_index=$4, tape_mirror_dir=$5, tape_agent_id=$6 WHERE id=$1 AND kind='tape'`,
+		t.ID, n.TapeDrive, n.TapeChanger, n.TapeDriveIndex, n.TapeMirrorDir, n.TapeAgentID); err != nil {
 		return err
+	}
+	for _, j := range moved {
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET agent_id=$2, options=$3 WHERE id=$1 AND kind='copy'`, j.ID, j.AgentID, j.Options); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }

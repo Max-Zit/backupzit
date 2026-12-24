@@ -109,6 +109,12 @@ type Loader interface {
 	Load() error
 }
 
+// Compressor is a drive with its own data compression (every LTO drive).
+// The setting stays in the drive until it is changed or the drive restarts.
+type Compressor interface {
+	SetCompression(on bool) error
+}
+
 // ElementType is the SCSI element type code of a changer element.
 type ElementType int
 

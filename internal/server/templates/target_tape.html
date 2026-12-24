@@ -22,7 +22,10 @@
     </form></details>{{end}}
   {{if $.Me.Can "storage"}}<details class="mt"><summary>{{T "Change the drive and changer devices"}}</summary>
     <form method="post" action="/targets/{{$t.ID}}/tape/devices" class="stack">
-      <p class="muted small">{{T "Device names can change, e.g. /dev/nst0 after a reboot. The names under /dev/tape/by-id stay the same. The agent and the block size cannot change: make a new target for another agent or block size."}}</p>
+      <p class="muted small">{{T "Device names can change, e.g. /dev/nst0 after a reboot. The names under /dev/tape/by-id stay the same. The block size cannot change: make a new target for another block size."}}</p>
+      {{if $.Me.Can "jobs"}}<label>{{T "Agent of the tape drive"}} <select name="agent">{{range .Data.TapeAgents}}<option value="{{.ID}}" {{if eq .ID $t.TapeAgentID}}selected{{end}}>{{.Label}}{{if not .Online}} ({{T "offline"}}){{end}}</option>{{end}}</select></label>
+      <p class="muted small">{{T "Choose another agent when the drive moved to another computer, or when this computer was enrolled again. The copy jobs of this target move with it. An agent without the tape folder of the previous one starts new tape sets and cannot restore the older ones. Only a change of the agent needs your password or two-factor code."}}</p>
+      {{template "reauth" $.Me}}{{end}}
       <label>{{T "Tape drive"}} <small>{{T "non-rewinding device, e.g. /dev/nst0 or /dev/tape/by-id/...-nst"}}</small><input name="drive" value="{{$t.TapeDrive}}" required class="mono"></label>
       <label>{{T "Changer"}} <small>{{T "e.g. /dev/sg3, /dev/sch0 or /dev/tape/by-id/...-changer; empty for a standalone drive"}}</small><input name="changer" value="{{$t.TapeChanger}}" class="mono"></label>
       <label>{{T "Drive number in the changer"}} <small>{{T "0 for the first drive"}}</small><input name="drive_index" type="number" min="0" max="255" value="{{$t.TapeDriveIndex}}" class="narrow"></label>

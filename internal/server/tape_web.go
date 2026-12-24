@@ -97,6 +97,11 @@ func (s *Server) handleTapePage(w http.ResponseWriter, r *http.Request, user str
 		}
 	}
 	inv, invAt, pending := s.store.lastTapeInventory(ctx, t)
+	agents, err := s.store.ListAgents(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	agent := ""
 	if a, err := s.store.GetAgent(ctx, t.TapeAgentID); err == nil {
 		agent = a.Name()
@@ -111,7 +116,7 @@ func (s *Server) handleTapePage(w http.ResponseWriter, r *http.Request, user str
 	}
 	s.render(w, r, "target_tape", pageData{Title: t.Name, Nav: "targets", User: user, Data: map[string]any{
 		"Target": t, "Agent": agent, "Media": media, "Sets": sets, "Inventory": inv, "InventoryAt": invAt, "InventoryRun": pending,
-		"Waits": waits, "PoolText": strings.Join(t.TapePools, ", "), "OpenSets": openSets,
+		"Waits": waits, "PoolText": strings.Join(t.TapePools, ", "), "OpenSets": openSets, "TapeAgents": linuxAgents(agents),
 	}})
 }
 
@@ -515,8 +520,10 @@ func (s *Server) handleTapeContinue(w http.ResponseWriter, r *http.Request, _ st
 }
 
 // handleTapeDevices serves POST /targets/{id}/tape/devices: new names of
-// the drive and the changer, or another tape folder while the target has
-// no tape sets (#124).
+// the drive and the changer, another tape folder while the target has no
+// tape sets, or another agent (#124). Another agent gets the target's
+// recovery key and the credentials its copy jobs read with: that needs the
+// right to change jobs and a confirmation.
 func (s *Server) handleTapeDevices(w http.ResponseWriter, r *http.Request, _ string) {
 	t, ok := s.tapeTarget(r)
 	if !ok {
@@ -533,13 +540,34 @@ func (s *Server) handleTapeDevices(w http.ResponseWriter, r *http.Request, _ str
 		}
 		idx = n
 	}
-	d := TapeDevices{Drive: r.FormValue("drive"), Changer: r.FormValue("changer"), DriveIndex: idx, MirrorDir: r.FormValue("mirror")}
+	d := TapeDevices{Drive: r.FormValue("drive"), Changer: r.FormValue("changer"), DriveIndex: idx, MirrorDir: r.FormValue("mirror"), AgentID: formID(r, "agent")}
+	moved := ""
+	if d.AgentID != 0 && d.AgentID != t.TapeAgentID {
+		if u := currentUser(r); u == nil || !u.Can(string(PermJobs)) {
+			redirectErr(w, r, back, errors.New("changing the agent also changes the copy jobs: that needs the right to change jobs"))
+			return
+		}
+		if err := s.confirmIdentity(r); err != nil {
+			redirectErr(w, r, back, err)
+			return
+		}
+		name := func(id int64) string {
+			if a, err := s.store.GetAgent(r.Context(), id); err == nil {
+				return a.Hostname
+			}
+			return "a removed agent"
+		}
+		moved = fmt.Sprintf("; agent %s (was %s), its copy jobs moved with it", name(d.AgentID), name(t.TapeAgentID))
+	}
 	if err := s.store.setTapeDevices(r.Context(), t, d); err != nil {
 		redirectErr(w, r, back, err)
 		return
 	}
-	s.audit(r, "tape.devices", "tape target %s: drive %s (was %s), changer %s (was %s), drive number %d (was %d), tape folder %q (was %q)",
-		t.Name, strings.TrimSpace(d.Drive), t.TapeDrive, strings.TrimSpace(d.Changer), t.TapeChanger, d.DriveIndex, t.TapeDriveIndex, strings.TrimSpace(d.MirrorDir), t.TapeMirrorDir)
+	s.audit(r, "tape.devices", "tape target %s: drive %s (was %s), changer %s (was %s), drive number %d (was %d), tape folder %q (was %q)%s",
+		t.Name, strings.TrimSpace(d.Drive), t.TapeDrive, strings.TrimSpace(d.Changer), t.TapeChanger, d.DriveIndex, t.TapeDriveIndex, strings.TrimSpace(d.MirrorDir), t.TapeMirrorDir, moved)
+	if n, err := s.store.GetTarget(r.Context(), t.ID); err == nil {
+		t = n // the inventory runs on the agent the drive has now
+	}
 	if rid, _, err := s.store.queueTapeRun(r.Context(), t, api.RunTapeInventory, nil); err == nil {
 		s.audit(r, "tape.inventory", "inventory of the tapes of %s after the device change, run %d", t.Name, rid)
 	}

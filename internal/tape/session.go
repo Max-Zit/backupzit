@@ -20,7 +20,9 @@ type SessionOptions struct {
 	FullEvery int
 	Pool      string
 	BlockSize int
-	// Password is the key of the set's repository (the copy job's).
+	// Password is the key of the set's repository (the copy job's); "" on
+	// a target without encryption. The labels of such a set have a checksum
+	// anyone can compute, as its data are readable by anyone (#124).
 	Password  string
 	ConsoleID string
 	RunID     int64
@@ -40,6 +42,9 @@ type Session struct {
 	New    bool
 	Number int
 	Note   string
+	// DriveCompression: the data are not encrypted and the drive compresses
+	// them, so compressing in software is not needed (#124).
+	DriveCompression bool
 	// MirrorDir is the set's mirror (a repository folder).
 	MirrorDir string
 	root      string
@@ -59,9 +64,6 @@ func StartSession(ctx context.Context, o SessionOptions) (*Session, error) {
 	}
 	if !ValidBlockSize(o.BlockSize) {
 		return nil, fmt.Errorf("unsupported tape block size %d", o.BlockSize)
-	}
-	if o.Password == "" {
-		return nil, errors.New("a tape set needs the copy job's repository key")
 	}
 	if o.Library == nil {
 		return nil, errors.New("no tape drive")
@@ -117,6 +119,7 @@ func StartSession(ctx context.Context, o SessionOptions) (*Session, error) {
 			return nil, err
 		}
 		cfg.NextFile = last.NextFile
+		s.DriveCompression = driveCompression(lib.Drive, o.Password)
 		w, err = AppendWriter(ctx, cfg, lib.Drive, lb)
 		if err != nil {
 			return nil, err
@@ -126,6 +129,7 @@ func StartSession(ctx context.Context, o SessionOptions) (*Session, error) {
 		if err != nil {
 			return nil, err
 		}
+		s.DriveCompression = driveCompression(lib.Drive, o.Password)
 		w, err = NewTapeWriter(ctx, cfg, lib.Drive, bc, n+1)
 		if err != nil {
 			return nil, err
@@ -150,6 +154,14 @@ func StartSession(ctx context.Context, o SessionOptions) (*Session, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// driveCompression turns on the compression of the drive for data that are
+// not encrypted (encrypted data do not get smaller) and tells whether the
+// drive compresses. A drive that cannot is left as it is.
+func driveCompression(d Drive, password string) bool {
+	c, ok := d.(Compressor)
+	return password == "" && ok && c.SetCompression(true) == nil
 }
 
 // Commit ends the session: the mirror objects and the trailer go to tape,

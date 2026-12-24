@@ -168,8 +168,10 @@ var unboundKey = []byte("backupzit tape label without a set")
 // from the password of the set's repository (the copy job's key). Argon2id
 // as for the repository's own keys, so a tape's label does not make the
 // password cheaper to guess than its key files do.
+// A set without encryption has no password: its key is known to anyone, so
+// its labels tell the sets apart and show damage, no more (#124).
 func LabelKey(password, setID string) []byte {
-	if setID == "" || password == "" {
+	if setID == "" {
 		return nil
 	}
 	return argon2.IDKey([]byte(password), []byte("backupzit-tape-label-v1:"+setID), 3, 64*1024, 4, 32)

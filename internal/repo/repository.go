@@ -106,6 +106,7 @@ type Repository struct {
 	unindexedBlobs int         // blob entries in unindexed
 	stats          WriteStats
 	noCompress     bool // store new blobs uncompressed (SetCompression("off"))
+	dataRaw        bool // store file data uncompressed, the rest as usual (SetDataUncompressed)
 	vmBlockSizeKiB int  // session option; zero keeps the historical 1 MiB
 
 	// Packs are uploaded in the background, uploads at once
@@ -537,7 +538,7 @@ func (r *Repository) SaveBlob(ctx context.Context, t BlobType, data []byte) (ID,
 	}
 
 	var stored []byte
-	skip := r.noCompress || looksIncompressible(data)
+	skip := r.noCompress || r.dataRaw && t == DataBlob || looksIncompressible(data)
 	if !skip {
 		stored = r.enc.EncodeAll(data, make([]byte, 0, len(data)))
 	}
@@ -559,6 +560,15 @@ func (r *Repository) SaveBlob(ctx context.Context, t BlobType, data []byte) (ID,
 		}
 	}
 	return id, true, nil
+}
+
+// SetDataUncompressed stores new file data as they are, for a storage that
+// compresses itself (a tape drive); folder lists and block maps, which stay
+// on disk there, are compressed as usual. Reading never depends on it.
+func (r *Repository) SetDataUncompressed(on bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.dataRaw = on
 }
 
 // SetSeparateTreePacks puts tree and block map blobs (all but file data)
