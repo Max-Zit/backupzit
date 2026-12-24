@@ -103,6 +103,29 @@ type JobOptions struct {
 	// m365PickNone notes a form that chose "only these" without ticking any
 	// account or site (not stored).
 	m365PickNone struct{ users, sites bool }
+	// Google Workspace jobs: the service account key (stored encrypted), its
+	// client ID (public, to recognize another service account), the
+	// administrator it acts as for the lists, and what is backed up.
+	GWSKey          string `json:"gws_key,omitempty"`
+	GWSClient       string `json:"gws_client,omitempty"`
+	GWSAdmin        string `json:"gws_admin,omitempty"`
+	GWSNoGmail      bool   `json:"gws_no_gmail,omitempty"`
+	GWSNoDrive      bool   `json:"gws_no_drive,omitempty"`
+	GWSCalendar     bool   `json:"gws_calendar,omitempty"` // calendars and contacts
+	GWSSharedDrives bool   `json:"gws_shared_drives,omitempty"`
+	// GWSDriveIDs are the shared drives backed up (none: all of the domain).
+	GWSDriveIDs  []string `json:"gws_drive_ids,omitempty"`
+	GWSSpamTrash bool     `json:"gws_spam_trash,omitempty"`
+	// GWSExcludeUsers and GWSExcludeDriveIDs are left out of "all";
+	// GWSExcludeDrive are accounts whose Drive is left out.
+	GWSExcludeUsers    []string `json:"gws_exclude_users,omitempty"`
+	GWSExcludeDrive    []string `json:"gws_exclude_drive,omitempty"`
+	GWSExcludeDriveIDs []string `json:"gws_exclude_drive_ids,omitempty"`
+	// gwsPickNone is m365PickNone for Google Workspace. gwsKeyLater lets an
+	// approved change to another domain be saved without its key, which is
+	// entered afterwards (applyHeld). Neither is stored.
+	gwsPickNone struct{ users, drives bool }
+	gwsKeyLater bool
 	// Compression of new data: "" (default), "off", "fast" or "max".
 	Compression string `json:"compression,omitempty"`
 	// VMBlockSizeKiB is the block size of new VM disk images (0 = 1024).
@@ -572,6 +595,11 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 		o.M365Calendar, o.M365SharePoint, o.M365Sites = old.M365Calendar, old.M365SharePoint, old.M365Sites
 		o.M365ExcludeUsers, o.M365ExcludeSites, o.M365ExcludeOneDrive = old.M365ExcludeUsers, old.M365ExcludeSites, old.M365ExcludeOneDrive
 	}
+	if r.FormValue("gws_form") != "" {
+		o.gwsFromForm(r, old)
+	} else {
+		o.copyGWS(old)
+	}
 	o.HVCluster = old.HVCluster
 	return o
 }
@@ -665,6 +693,8 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 		j.Paths, j.Excludes = lines(r.FormValue("paths")), lines(r.FormValue("excludes"))
 	case JobM365:
 		j.Paths = m365FormUsers(r)
+	case JobGWS:
+		j.Paths = gwsFormUsers(r)
 	case JobVM:
 		j.Paths, j.Excludes = vmFormSelection(r)
 	case JobImage:
@@ -697,7 +727,7 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 		redirectErr(w, r, back+"/edit", errAlreadyRequested)
 		return
 	}
-	note, err := s.m365Precheck(r.Context(), requestLanguage(r), j)
+	note, err := s.cloudPrecheck(r.Context(), requestLanguage(r), j)
 	if err != nil {
 		redirectErr(w, r, back+"/edit", err)
 		return

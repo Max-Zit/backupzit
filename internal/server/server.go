@@ -555,6 +555,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("GET /jobs/{id}/edit", s.ui(PermJobs, s.handleJobEditPage))
 	mux.HandleFunc("POST /jobs/{id}/edit", s.ui(PermJobs, s.handleJobEdit))
 	mux.HandleFunc("POST /jobs/m365-directory", s.ui(PermJobs, s.handleM365Directory))
+	mux.HandleFunc("POST /jobs/gws-directory", s.ui(PermJobs, s.handleGWSDirectory))
 	mux.HandleFunc("POST /jobs/{id}/replica-start", s.ui(PermRestore, s.handleReplicaStart))
 	mux.HandleFunc("GET /restore", s.ui(PermRestore, s.handleRestoreWizard))
 	mux.HandleFunc("GET /runs", s.ui(PermView, s.handleRuns))
@@ -566,6 +567,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /runs/{id}/files-download", s.ui(PermRestore, s.handleFileDownload))
 	mux.HandleFunc("POST /runs/{id}/files-pick-restore", s.ui(PermRestore, s.handleFilePickRestore))
 	mux.HandleFunc("POST /runs/{id}/files-m365-restore", s.ui(PermRestore, s.handleM365Restore))
+	mux.HandleFunc("POST /runs/{id}/files-gws-restore", s.ui(PermRestore, s.handleGWSRestore))
 	mux.HandleFunc("POST /runs/{id}/instant", s.ui(PermRestore, s.handleInstantEnd))
 	mux.HandleFunc("GET /runs/{id}/browse", s.ui(PermRestore, s.handleBrowse))
 	mux.HandleFunc("POST /runs/{id}/files-restore", s.ui(PermRestore, s.handleFilesRestore))
@@ -1444,6 +1446,9 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request, _ strin
 	if job.Kind == JobM365 {
 		job.Paths, job.Excludes = m365FormUsers(r), nil
 	}
+	if job.Kind == JobGWS {
+		job.Paths, job.Excludes = gwsFormUsers(r), nil
+	}
 	if job.Kind == JobCopy {
 		job.SourceJobID = optionalID(r.FormValue("source_job"))
 		job.Paths, job.Excludes = nil, nil
@@ -1475,7 +1480,7 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request, _ strin
 			}
 		}
 	}
-	note, err := s.m365Precheck(r.Context(), requestLanguage(r), job)
+	note, err := s.cloudPrecheck(r.Context(), requestLanguage(r), job)
 	if err != nil {
 		redirectErr(w, r, "/jobs", err)
 		return
@@ -1575,7 +1580,7 @@ func (s *Server) handleJobEditPage(w http.ResponseWriter, r *http.Request, user 
 		return
 	}
 	data := map[string]any{"Job": j, "Form": s.jobForm(r, j, true, nil), "Guests": s.jobGuests(r.Context(), j)}
-	if j.Kind == JobM365 {
+	if itemIgnoreKind(j.Kind) {
 		data["M365Ignored"], _ = s.store.M365Ignored(r.Context(), j.ID) // #182
 	}
 	if j.Kind == JobImage && j.ImageDisk != nil && *j.ImageDisk == imaging.AllDisks {
@@ -1718,7 +1723,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) 
 		} else if run.Kind == api.KindCopy {
 			copyStats = &CopyRunStats{}
 			_ = json.Unmarshal(run.Stats, copyStats)
-		} else if run.Kind == api.KindRestore || run.Kind == api.KindImageFileRestore || run.Kind == api.KindM365Restore {
+		} else if run.Kind == api.KindRestore || run.Kind == api.KindImageFileRestore || run.Kind == api.KindM365Restore || run.Kind == api.KindGWSRestore {
 			restoreStats = &restorer.Stats{}
 			_ = json.Unmarshal(run.Stats, restoreStats)
 		}
@@ -1734,6 +1739,12 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) 
 		"Instant": runInstant(run), "InstantStorage": s.instantStorage(r.Context(), run), "BootTests": bootTests(run),
 		"Recover": s.recoverOffer(r.Context(), run), "RecoverRun": s.recoverRunData(r.Context(), run), "M365Errors": s.m365ErrorLines(r.Context(), run)} {
 		data[k] = v
+	}
+	if run.JobID != nil {
+		data["JobKind"] = s.store.jobKind(r.Context(), *run.JobID)
+	}
+	if run.Kind == api.KindGWSRestore {
+		data["GWSRestore"], data["GWSRestored"] = gwsRestoreOptionsOf(run), gwsRestoreDetails(run)
 	}
 	if run.Kind == api.KindM365Restore {
 		data["M365Restore"], data["M365Restored"] = m365RestoreOptions(run), m365RestoreDetails(run)
@@ -1789,7 +1800,7 @@ func (s *Server) restoreFormData(ctx context.Context, run Run) (map[string]any, 
 		"System": s.store.runSystem(ctx, run), "LinuxAgents": linuxAgents(agents), "SelectedVMID": 0, "Browsable": s.browsableFileRun(ctx, run),
 		"SQL": sqlDetails(run), "SQLPoints": s.store.sqlRestorePoints(ctx, run), "WindowsAgents": sqlRestoreAgents(agents, sqlDetails(run)),
 		"SQLInstance": s.store.jobSQLInstance(ctx, run), "SelectedDB": "", "SQLRestore": sqlRestoreOptions(run),
-		"M365": s.store.isM365Run(ctx, run), "Containers": containerFiles(run), "RestoreAgent": s.store.restoreAgent(ctx, run),
+		"M365": s.store.isM365Run(ctx, run), "GWS": s.store.isGWSRun(ctx, run), "Containers": containerFiles(run), "RestoreAgent": s.store.restoreAgent(ctx, run),
 		"Cross": s.crossRestoreFormData(ctx, vm, agents),
 	}, nil
 }
@@ -1867,5 +1878,5 @@ func Shutdown(srv *http.Server) {
 
 // kindTitleEN names a run kind for people (English).
 func kindTitleEN(k string) string {
-	return map[string]string{"backup": "Backup", "restore": "Restore", "image-backup": "Image backup", "image-restore": "Image restore", "image-file-restore": "File restore from image", "copy": "Backup copy", "verify": "Restore test", "vm-backup": "VM backup", "vm-restore": "VM restore", "agent-update": "Agent update", "agent-log": "Agent log", "agent-uninstall": "Agent uninstall", "repo-check": "Data check", "repo-repair": "Data repair", "repo-scan": "Find backups", "target-test": "Connection test", "system-backup": "System backup", "system-restore": "System restore", "vm-file-restore": "File restore from VM", "vm-instant": "Instant VM recovery", "vm-instant-finish": "Instant recovery finish", "vm-instant-discard": "Instant recovery discard", "vm-replica": "Replication", "vm-replica-start": "Replica start", "sql-backup": "Database backup", "sql-log": "Database log backup", "sql-restore": "Database restore", "m365-restore": "Restore into Microsoft 365", "leftover-cleanup": "Leftover clean-up", "recover": "Recovery of an interrupted backup"}[k]
+	return map[string]string{"backup": "Backup", "restore": "Restore", "image-backup": "Image backup", "image-restore": "Image restore", "image-file-restore": "File restore from image", "copy": "Backup copy", "verify": "Restore test", "vm-backup": "VM backup", "vm-restore": "VM restore", "agent-update": "Agent update", "agent-log": "Agent log", "agent-uninstall": "Agent uninstall", "repo-check": "Data check", "repo-repair": "Data repair", "repo-scan": "Find backups", "target-test": "Connection test", "system-backup": "System backup", "system-restore": "System restore", "vm-file-restore": "File restore from VM", "vm-instant": "Instant VM recovery", "vm-instant-finish": "Instant recovery finish", "vm-instant-discard": "Instant recovery discard", "vm-replica": "Replication", "vm-replica-start": "Replica start", "sql-backup": "Database backup", "sql-log": "Database log backup", "sql-restore": "Database restore", "m365-restore": "Restore into Microsoft 365", "gws-restore": "Restore into Google Workspace", "leftover-cleanup": "Leftover clean-up", "recover": "Recovery of an interrupted backup"}[k]
 }

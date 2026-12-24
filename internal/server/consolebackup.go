@@ -111,6 +111,31 @@ func tablesInLoadOrder(ctx context.Context, q interface {
 
 func quoteIdent(s string) string { return pgx.Identifier{s}.Sanitize() }
 
+// consoleOmitted are the columns a console backup leaves out: the key of a
+// restore into Google Workspace, which lives only as long as its run.
+var consoleOmitted = map[string][]string{"runs": {"gws_restore_key"}}
+
+// consoleColumns is the column list a console backup reads of a table.
+func consoleColumns(ctx context.Context, tx pgx.Tx, table string) (string, error) {
+	omit := consoleOmitted[table]
+	if len(omit) == 0 {
+		return "*", nil
+	}
+	rows, err := tx.Query(ctx, `SELECT column_name FROM information_schema.columns
+		WHERE table_schema=current_schema() AND table_name=$1 AND column_name <> ALL($2) ORDER BY ordinal_position`, table, omit)
+	if err != nil {
+		return "", err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return "", err
+	}
+	for i, n := range names {
+		names[i] = quoteIdent(n)
+	}
+	return strings.Join(names, ", "), nil
+}
+
 // exportConsole writes the database and the data directory's key files into dir.
 func exportConsole(ctx context.Context, pool *pgxpool.Pool, dataDir, version, dir string) error {
 	conn, err := pool.Acquire(ctx)
@@ -149,7 +174,12 @@ func exportConsole(ctx context.Context, pool *pgxpool.Pool, dataDir, version, di
 		if hasID {
 			order = " ORDER BY id"
 		}
-		_, err = tx.Conn().PgConn().CopyTo(ctx, f, "COPY (SELECT * FROM "+quoteIdent(t)+order+") TO STDOUT WITH (FORMAT csv, HEADER true)")
+		cols, err := consoleColumns(ctx, tx, t)
+		if err != nil {
+			_ = f.Close()
+			return err
+		}
+		_, err = tx.Conn().PgConn().CopyTo(ctx, f, "COPY (SELECT "+cols+" FROM "+quoteIdent(t)+order+") TO STDOUT WITH (FORMAT csv, HEADER true)")
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}

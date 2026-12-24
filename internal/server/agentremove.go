@@ -201,8 +201,12 @@ func (s *Store) listRemovedAgents(ctx context.Context) ([]removedAgent, error) {
 
 // ownRepo reports whether the agent's repository folder is an agent's
 // (backups found on storage can also be of a VMware connection or a
-// Microsoft 365 tenant or a Hyper-V cluster, which no agent continues).
+// Microsoft 365 tenant, a Google Workspace domain or a Hyper-V cluster,
+// which no agent continues).
 func (a Agent) ownRepo() bool {
+	if strings.HasPrefix(a.RepoDir, "gws-") && !strings.Contains(a.RepoDir, "_") {
+		return false // a domain's; agentRepoDir puts a "_" into those of agents
+	}
 	return !strings.HasPrefix(a.RepoDir, "esxi-") && !strings.HasPrefix(a.RepoDir, "m365-") && !strings.HasPrefix(a.RepoDir, "hvcluster-")
 }
 
@@ -478,7 +482,7 @@ func (s *Server) handleAgentRemovePage(w http.ResponseWriter, r *http.Request, u
 			agentOf[j.ID] = j.AgentID
 		}
 		for _, j := range jobs {
-			if j.AgentID == id && (j.Kind == JobVM || j.Kind == JobM365 || j.Kind == JobNAS) {
+			if j.AgentID == id && (j.Kind == JobVM || j.Kind == JobM365 || j.Kind == JobGWS || j.Kind == JobNAS) {
 				d.ProxyJobs = append(d.ProxyJobs, j.Name)
 			}
 			if j.Kind == JobCopy && j.SourceJobID != nil && (j.AgentID == id) != (agentOf[*j.SourceJobID] == id) {

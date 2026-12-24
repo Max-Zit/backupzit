@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/backend"
+	"github.com/max-zit/backupzit/internal/gws"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/runinfo"
 )
@@ -408,6 +410,8 @@ func describeSnapshot(sn *repo.Snapshot) string {
 		return "Disk image"
 	case strings.HasPrefix(sn.Hostname, "m365-"):
 		return "Microsoft 365 " + strings.TrimPrefix(sn.Hostname, "m365-")
+	case slices.Contains(sn.Tags, gws.Tag):
+		return "Google Workspace " + strings.TrimPrefix(sn.Hostname, "gws-")
 	}
 	return "Files " + list(sn.Paths)
 }

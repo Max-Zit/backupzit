@@ -164,7 +164,7 @@
             "type": "array"
           },
           "user_mode": {
-            "description": "A Linux agent run without root (user mode, agents 0.76 and newer): it runs files, Microsoft 365 and copy jobs only and is updated by hand",
+            "description": "A Linux agent run without root (user mode, agents 0.76 and newer): it runs files, Microsoft 365, Google Workspace and copy jobs only and is updated by hand",
             "type": "boolean"
           },
           "version": {
@@ -557,7 +557,7 @@
             "description": "How far a running run is, once its agent reports it (0.72): the same figures as the run page. Left out for runs that are not running.",
             "properties": {
               "count": {
-                "description": "Files done so far (items for Microsoft 365, see count_unit)",
+                "description": "Files done so far (items for Microsoft 365 and Google Workspace, see count_unit)",
                 "format": "int64",
                 "type": "integer"
               },
@@ -1776,7 +1776,7 @@
     },
     "/api/v1/runs/{id}/restore": {
       "post": {
-        "description": "Role: restore operator. {id} is a successful backup run (files, Linux system, Microsoft 365 or a copy of file backups). An agent writes the files into a folder or back to where they were backed up from. Microsoft 365 backups are written into a folder only: putting them back into Microsoft 365 needs somebody to sign in at Microsoft and is started in the console. Disk images, VMs and databases are restored in the console.",
+        "description": "Role: restore operator. {id} is a successful backup run (files, Linux system, Microsoft 365, Google Workspace or a copy of file backups). An agent writes the files into a folder or back to where they were backed up from. Microsoft 365 backups are written into a folder only: putting them back into Microsoft 365 needs somebody to sign in at Microsoft and is started in the console. The same holds for Google Workspace backups, whose restore into the domain needs the key of a restore service account. Disk images, VMs and databases are restored in the console.",
         "operationId": "restoreFiles",
         "parameters": [
           {

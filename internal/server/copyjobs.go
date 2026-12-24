@@ -216,7 +216,7 @@ func (s *Store) copySourceJob(ctx context.Context, run Run) (Job, bool) {
 // copyOfFiles reports whether a copy run copied file backups (not images).
 func (s *Store) copyOfFiles(ctx context.Context, run Run) bool {
 	src, ok := s.copySourceJob(ctx, run)
-	return ok && (src.Kind == JobFiles || src.Kind == JobNAS || src.Kind == JobM365)
+	return ok && (src.Kind == JobFiles || src.Kind == JobNAS || src.Kind == JobM365 || src.Kind == JobGWS)
 }
 
 // copyOfSystem reports whether a copy run copied Linux system backups

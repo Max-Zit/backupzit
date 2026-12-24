@@ -29,10 +29,11 @@ import (
 // Only jobs whose sources mean the same on every machine can be templates:
 // files jobs (folders, {users} and wildcards), Linux system jobs and disk
 // image jobs of all disks, the kinds a job for several agents has too.
-// Virtual machine, SQL, NAS share, Microsoft 365 and copy jobs and image
-// jobs of one disk name things of one machine or account (guest IDs,
-// databases, a share and its password, a tenant and its secret, a disk's
-// serial number, another job), so they are refused. Settings of one
+// Virtual machine, SQL, NAS share, Microsoft 365, Google Workspace and copy
+// jobs and image jobs of one disk name things of one machine or account
+// (guest IDs, databases, a share and its password, a tenant or domain and
+// its secret, a disk's serial number, another job), so they are refused.
+// Settings of one
 // machine are left out of the others as well (templateOptions).
 
 // JobTemplate is the settings of a job without its agent.

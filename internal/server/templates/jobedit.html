@@ -14,6 +14,7 @@
     {{else if eq .Kind "sql"}}{{template "job_sql" $.Data.Form}}
     {{else if eq .Kind "nas"}}{{template "job_nas" $.Data.Form}}
     {{else if eq .Kind "m365"}}{{template "job_m365" $.Data.Form}}
+    {{else if eq .Kind "gws"}}{{template "job_gws" $.Data.Form}}
     {{else if eq .Kind "vm"}}{{$all := eq (join .Paths ",") "*"}}{{$sel := .Paths}}{{if $all}}{{$sel = .Excludes}}{{end}}
     <label class="check"><input type="radio" name="vm_mode" value="all" {{if and $all (not .Excludes)}}checked{{end}}> {{T "All VMs on the host"}} <small>{{T "VMs created later are included automatically"}}</small></label>
     <label class="check"><input type="radio" name="vm_mode" value="except" {{if and $all .Excludes}}checked{{end}}> {{T "All VMs on the host except the ticked ones"}} <small>{{T "e.g. the VM of this console; VMs created later are included automatically"}}</small></label>
@@ -34,10 +35,10 @@
     <div class="actions"><button>{{T "Save changes"}}</button> <a class="btn secondary-link" href="/jobs/{{.ID}}">{{T "Cancel"}}</a></div>
   </form>
 </div>
-{{if eq .Kind "m365"}}{{$job := .ID}}
+{{if or (eq .Kind "m365") (eq .Kind "gws")}}{{$job := .ID}}
 <div class="panel" id="m365-ignored">
   <h2>{{T "Ignored items"}} ({{len $.Data.M365Ignored}})</h2>
-  <p class="muted small">{{T "Single messages or files that failed on every run and were ignored from a run's warnings: runs skip them and say how many they skipped. Removed, the item is backed up (or reported) again."}} <a href="/docs/m365#ignore">{{T "More"}}</a></p>
+  <p class="muted small">{{T "Single messages or files that failed on every run and were ignored from a run's warnings: runs skip them and say how many they skipped. Removed, the item is backed up (or reported) again."}} <a href="/docs/{{.Kind}}#ignore">{{T "More"}}</a></p>
   {{with $.Data.M365Ignored}}<div class="table-wrap"><table>
     <tr><th>{{T "Item"}}</th><th>{{T "Added"}}</th><th></th></tr>
     {{range .}}<tr><td class="mono">{{.Label}}</td><td>{{ts .AddedAt}}{{with .AddedBy}} · {{.}}{{end}}</td><td><form method="post" action="/jobs/{{$job}}/m365-ignore-remove" class="inline"><input type="hidden" name="item" value="{{.Key}}"><button class="link small">{{T "Remove"}}</button></form></td></tr>{{end}}

@@ -10,7 +10,7 @@ page data; .Data holds the keys built by restoreFormData. */}}
   </label>
   <label class="check"><input type="radio" name="mode" value="folder" checked> {{T "Restore into a folder"}}</label>
   <label>{{T "Folder"}} <small>{{T "the original path structure is recreated below it, e.g. D:\\Restore\\C\\Users\\..."}}</small><input name="target" autocomplete="off" placeholder="{{T "C:\\Restore"}}"></label>
-  {{if not (or .Data.M365 .Data.Containers)}}<label class="check"><input type="radio" name="mode" value="original"> {{T "Restore to original location (overwrites existing files)"}}</label>{{end}}
+  {{if not (or .Data.M365 .Data.GWS .Data.Containers)}}<label class="check"><input type="radio" name="mode" value="original"> {{T "Restore to original location (overwrites existing files)"}}</label>{{end}}
   <label>{{T "Only these paths"}} <small>{{T "optional, one per line, e.g. C:\\Users\\ana\\Documents"}}{{if .Data.Browsable}} — <a href="/runs/{{.Data.Run.ID}}/files">{{T "or browse and tick them"}}</a>{{end}}</small><textarea name="includes"></textarea></label>
   <label class="check"><input type="checkbox" name="verify" checked> {{T "Verify restored files"}}</label>
   <div><button>{{T "Start restore"}}</button></div>
@@ -18,6 +18,10 @@ page data; .Data holds the keys built by restoreFormData. */}}
 {{if and .Data.M365 .Data.Browsable}}
 <h3 class="mt">{{T "Back into Microsoft 365"}}</h3>
 <p>{{T "Mail, files, events and contacts can also go back into the tenant, into new folders and calendars."}} <a href="/runs/{{.Data.Run.ID}}/files">{{T "Browse the backup and tick what to put back"}}</a></p>
+{{end}}
+{{if and .Data.GWS .Data.Browsable}}
+<h3 class="mt">{{T "Back into Google Workspace"}}</h3>
+<p>{{T "Mail, files and events can also go back into the domain, always as new copies; contacts are downloaded and imported."}} <a href="/runs/{{.Data.Run.ID}}/files">{{T "Browse the backup and tick what to put back"}}</a></p>
 {{end}}
 {{end}}
 

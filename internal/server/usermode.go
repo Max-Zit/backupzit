@@ -19,12 +19,12 @@ import (
 // them as well.
 
 // userModeJob reports whether an agent in user mode can run jobs of kind:
-// files, Microsoft 365 (Microsoft Graph over HTTPS) and copies. NAS shares
+// files, Microsoft 365 and Google Workspace (over HTTPS) and copies. NAS shares
 // are mounted, databases are read as root or postgres, disk images, Linux
 // systems and VMs need the devices or the hypervisor: all root.
 func userModeJob(kind string) bool {
 	switch kind {
-	case JobFiles, JobM365, JobCopy:
+	case JobFiles, JobM365, JobGWS, JobCopy:
 		return true
 	}
 	return false
@@ -36,7 +36,7 @@ func userModeJobErr(a Agent, kind string) error {
 		return nil
 	}
 	// An API error too: the REST API answers 409 with the reason.
-	return apiErr(http.StatusConflict, "%s runs the agent without root (user mode): it runs files, Microsoft 365 and copy jobs only; for %s jobs install the agent package as root", a.Name(), jobKindTitle(kind))
+	return apiErr(http.StatusConflict, "%s runs the agent without root (user mode): it runs files, Microsoft 365, Google Workspace and copy jobs only; for %s jobs install the agent package as root", a.Name(), jobKindTitle(kind))
 }
 
 // userModeRunErr says why a run cannot go to agent a (nil when it can).

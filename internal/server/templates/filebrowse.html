@@ -35,7 +35,7 @@
     </label>
     <label class="check"><input type="radio" name="mode" value="folder" checked> {{T "Restore into a folder"}}</label>
     <label>{{T "Folder"}} <small>{{T "the original path structure is recreated below it, e.g. D:\\Restore\\C\\Users\\..."}}</small><input name="target" autocomplete="off" placeholder="{{T "/srv/restore or D:\\Restore"}}"></label>
-    {{if not (or .Data.M365 .Data.Containers)}}<label class="check"><input type="radio" name="mode" value="original"> {{T "Restore to original location (overwrites existing files)"}}</label>{{end}}
+    {{if not (or .Data.M365 .Data.GWS .Data.Containers)}}<label class="check"><input type="radio" name="mode" value="original"> {{T "Restore to original location (overwrites existing files)"}}</label>{{end}}
     <label class="check"><input type="checkbox" name="verify"> {{T "Verify restored files"}}</label>
     <div><button class="secondary" formaction="/runs/{{.Data.Run.ID}}/files-pick-restore">{{T "Start restore"}}</button></div>
   </div>
@@ -62,6 +62,31 @@
     <div><button formaction="/runs/{{.Data.Run.ID}}/files-m365-restore">{{T "Restore into Microsoft 365"}}</button></div>
   </div>
   {{else}}<p class="callout warn">{{T "No agent can do this yet: it needs version 0.80.0 or newer. Update an agent on the Agents page."}}</p>{{end}}
+</div>
+{{end}}
+{{if .Data.GWS}}
+<div class="panel" id="gws-restore">
+  <h2>{{T "Back into Google Workspace"}}</h2>
+  <p>{{T "Adds the ticked folders and files to the domain, always as new copies in new places named \"Restored by BackupZit\" with the date: a Gmail label, a folder in the Drive, a calendar. Nothing that is there is changed, replaced or deleted, and nobody gets an invitation."}}</p>
+  <ul class="muted small">
+    <li>{{T "It needs a second service account whose scopes only add; the one of the backup only reads."}} <a href="/docs/gws#restore-domain">{{T "How to set it up"}}</a></li>
+    <li>{{T "Its key is given for this restore only: it is stored encrypted, goes to the agent and is deleted from the console when the restore ends, after a day at the latest."}}</li>
+    <li>{{T "Contacts cannot be put back: Google has no right that only adds them. Download them and import the .vcf files in Google Contacts."}}</li>
+  </ul>
+  {{if .Data.GWSAgents}}
+  <div class="stack">
+    <label>{{T "Agent that restores"}}
+      <select name="gws_agent_id">{{range .Data.GWSAgents}}<option value="{{.ID}}" {{if eq .ID $.Data.RestoreAgent}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+    </label>
+    <label class="check"><input type="radio" name="gws_to" value="own" checked> {{T "To the original accounts"}}</label>
+    <label class="check"><input type="radio" name="gws_to" value="other"> {{T "To another account"}}</label>
+    <label>{{T "Other account"}} <small>{{T "for items of one account or one shared drive, e.g. ana@example.com; files of shared drives always go into the Drive of the account entered here"}}</small><input name="gws_destination" autocomplete="off" spellcheck="false"></label>
+    <label>{{T "Key of the restore service account (JSON)"}} <small>{{T "the whole file Google gave you; not the key of the backup"}}</small><textarea name="gws_restore_key" class="secret-text" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
+    <label data-keyfile="gws_restore_key" hidden>{{T "Or choose the key file"}} <small>{{T "it is read in the browser and fills the field above"}}</small><input type="file" accept=".json,application/json"></label>
+    {{template "reauth_gws" $}}
+    <div><button formaction="/runs/{{.Data.Run.ID}}/files-gws-restore">{{T "Restore into Google Workspace"}}</button></div>
+  </div>
+  {{else}}<p class="callout warn">{{T "No agent can do this: it needs an agent of the Google Workspace test build, whose version contains +gws."}}</p>{{end}}
 </div>
 {{end}}
 {{end}}

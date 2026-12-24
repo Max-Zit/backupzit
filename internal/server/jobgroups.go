@@ -151,6 +151,9 @@ func (g JobGroup) sameSettings(j Job) bool {
 }
 
 func (g *JobGroup) check() error {
+	// Never kept with a job for several agents, least of all their secrets.
+	g.Options.clearM365()
+	g.Options.clearGWS()
 	g.Name = strings.TrimSpace(g.Name)
 	if g.Name == "" {
 		return errors.New("enter a name")

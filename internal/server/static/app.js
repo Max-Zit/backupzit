@@ -372,12 +372,12 @@ function syncGroupChoice() {
   document.querySelectorAll("[data-single-agent]").forEach(function (n) { n.hidden = group || cluster; });
   var form = sel.closest("form");
   if (!form) return;
-  // An agent without root (user mode, #161) runs files, Microsoft 365 and
-  // copy jobs only.
+  // An agent without root (user mode, #161) runs files, Microsoft 365,
+  // Google Workspace and copy jobs only.
   var user = !!(opt && opt.hasAttribute("data-usermode"));
   var uhint = document.getElementById("usermode-hint");
   if (uhint) uhint.hidden = !user;
-  var allowed = cluster ? ["vm"] : group ? ["files", "image", "system"] : user ? ["files", "m365", "copy"] : null;
+  var allowed = cluster ? ["vm"] : group ? ["files", "image", "system"] : user ? ["files", "m365", "gws", "copy"] : null;
   form.querySelectorAll("input[name=kind]").forEach(function (k) {
     var lbl = k.closest("label");
     if (lbl) lbl.hidden = !!allowed && allowed.indexOf(k.value) < 0;
@@ -537,7 +537,8 @@ document.addEventListener("DOMContentLoaded", function () { document.querySelect
 }); });
 
 // Microsoft 365 jobs: read the accounts and SharePoint sites of the tenant
-// with the app of the form and tick them instead of typing addresses.
+// with the app of the form and tick them instead of typing addresses. The
+// box of a Google Workspace job names its own address, fields and lists.
 document.addEventListener("click", function (e) {
   var btn = e.target.closest && e.target.closest("[data-m365-load]");
   if (!btn) return;
@@ -545,7 +546,7 @@ document.addEventListener("click", function (e) {
   var form = btn.closest("form");
   var list = box.querySelector("[data-m365-list]");
   var body = new URLSearchParams();
-  ["m365_tenant", "m365_client", "m365_secret"].forEach(function (n) {
+  (box.getAttribute("data-fields") || "m365_tenant m365_client m365_secret").split(" ").forEach(function (n) {
     var i = form.querySelector("[name=" + n + "]");
     body.append(n, i ? i.value : "");
   });
@@ -553,7 +554,7 @@ document.addEventListener("click", function (e) {
   list.hidden = false;
   list.textContent = box.getAttribute("data-loading");
   btn.disabled = true;
-  fetch("/jobs/m365-directory", { method: "POST", body: body, credentials: "same-origin" })
+  fetch(box.getAttribute("data-url") || "/jobs/m365-directory", { method: "POST", body: body, credentials: "same-origin" })
     .then(function (r) { return r.json(); })
     .then(function (d) { btn.disabled = false; m365List(box, form, list, d); })
     .catch(function (err) { btn.disabled = false; list.textContent = String(err); });
@@ -572,8 +573,10 @@ function m365List(box, form, list, d) {
   function norm(s) { return s.toLowerCase().replace(/\/+$/, ""); }
   list.textContent = "";
   if (d.error) { list.appendChild(el("p", "flash err", d.error)); return; }
-  group(d.accounts, d.accounts_error, "m365_users", box.getAttribute("data-accounts"));
-  group(d.sites, d.sites_error, "m365_sites", box.getAttribute("data-sites"));
+  (box.getAttribute("data-lists") || "accounts:m365_users sites:m365_sites").split(" ").forEach(function (x) {
+    var p = x.split(":");
+    group(d[p[0]], d[p[0] + "_error"], p[1], box.getAttribute("data-" + p[0]));
+  });
   // Each group follows its choice: with "all", ticks mark what is backed up
   // and unticked entries go to the exclusions; with "list", only the ticked
   // ones are backed up.
@@ -643,6 +646,51 @@ function m365List(box, form, list, d) {
     }
   }
 }
+
+// A key file chosen instead of pasted: read here, into the field that is
+// sent; the file field itself has no name.
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll("[data-keyfile]").forEach(function (l) { l.hidden = false; });
+});
+document.addEventListener("change", function (e) {
+  var box = e.target.type === "file" && e.target.closest("[data-keyfile]");
+  var file = box && e.target.files[0];
+  if (!file) return;
+  var input = e.target, ta = input.form.querySelector("[name=" + box.getAttribute("data-keyfile") + "]");
+  file.slice(0, 65536).text().then(function (t) {
+    ta.value = t;
+    input.value = "";
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+});
+
+// Google Workspace jobs: the client ID in the key and the scopes of the
+// ticked parts, for the domain administrator. Nothing is sent for it.
+function syncGWSHelp() {
+  document.querySelectorAll("[data-gws-help]").forEach(function (box) {
+    var form = box.closest("form");
+    var scopes = [box.getAttribute("data-base")];
+    form.querySelectorAll("[data-gws-scope]").forEach(function (c) {
+      if (c.checked) c.getAttribute("data-gws-scope").split(",").forEach(function (s) { if (scopes.indexOf(s) < 0) scopes.push(s); });
+    });
+    box.querySelector("#gws-scopes").textContent = scopes.join(",");
+    var out = box.querySelector("#gws-client-id");
+    if (!box.hasAttribute("data-client")) box.setAttribute("data-client", out.textContent);
+    var key = form.querySelector("[data-gws-key]").value.trim(), text = box.getAttribute("data-client");
+    if (key) {
+      text = box.getAttribute("data-bad");
+      try {
+        var k = JSON.parse(key);
+        if (k && k.type === "service_account" && /^[0-9]{5,40}$/.test(k.client_id)) text = k.client_id;
+      } catch (err) { /* no JSON */ }
+    }
+    out.textContent = text;
+  });
+}
+document.addEventListener("DOMContentLoaded", syncGWSHelp);
+document.addEventListener("input", function (e) {
+  if (e.target.matches && e.target.matches("[data-gws-key], [data-gws-scope]")) syncGWSHelp();
+});
 
 // Microsoft 365 jobs: show the exclusions or the list that belong to the
 // chosen "all" or "only these" option.
@@ -982,7 +1030,7 @@ document.addEventListener("DOMContentLoaded", function () {
     fire(form.querySelector("#group_scope"));
     fire(form.querySelector("input[name=kind]:checked"));
     apply(form, fields);
-    [syncSched, syncJobKind, syncGroupScope, syncDiskChoice, syncM365Modes, syncPVEHostHint].forEach(function (f) { f(); });
+    [syncSched, syncJobKind, syncGroupScope, syncDiskChoice, syncM365Modes, syncGWSHelp, syncPVEHostHint].forEach(function (f) { f(); });
   }
   document.addEventListener("submit", function (e) {
     var form = e.target;
