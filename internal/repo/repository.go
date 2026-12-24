@@ -225,9 +225,9 @@ func Init(ctx context.Context, be backend.Backend, opts ...Option) (*Repository,
 	// with this one's key yet.
 	lost := func() (*Repository, error) {
 		if cfg.KeyFile != "" {
-			if err := be.Remove(ctx, cfg.KeyFile); err != nil && !errors.Is(err, backend.ErrNotFound) {
-				return nil, fmt.Errorf("another computer created the repository; remove the key file of this one: %w", err)
-			}
+			// Append-only storage keeps it; the configuration names the other
+			// one, which is tried first.
+			_ = be.Remove(ctx, cfg.KeyFile)
 		}
 		return Open(ctx, be, opts...)
 	}
