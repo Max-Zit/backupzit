@@ -961,13 +961,15 @@ func (s *Store) SetJobEnabled(ctx context.Context, id int64, enabled bool) error
 	return err
 }
 
-// keepJobNameSQL records a job's name on its runs before the job goes, so
-// the history and the storage pages still name the backups of a deleted job
-// (only removing an agent did that before, 0.65).
-const keepJobNameSQL = `UPDATE runs r SET job_name=j.name FROM jobs j WHERE r.job_id=j.id AND r.job_name='' AND `
+// keepJobNameSQL records a job's name and ID on its runs before the job
+// goes, so the history and the storage pages still name the backups of a
+// deleted job (only removing an agent did that before, 0.65) and log backups
+// stay with their full backup (C10).
+const keepJobNameSQL = `UPDATE runs r SET job_name=j.name, job_ref=j.id FROM jobs j WHERE r.job_id=j.id AND `
 
 func (s *Store) DeleteJob(ctx context.Context, id int64) error {
-	if _, err := s.db.Exec(ctx, keepJobNameSQL+`j.id=$1`, id); err != nil {
+	// Its copy jobs go with it.
+	if _, err := s.db.Exec(ctx, keepJobNameSQL+`(j.id=$1 OR j.source_job_id=$1)`, id); err != nil {
 		return err
 	}
 	_, err := s.db.Exec(ctx, `DELETE FROM jobs WHERE id=$1`, id)
@@ -1057,11 +1059,11 @@ func (s *Store) QueueBackup(ctx context.Context, jobID int64, trigger string) (i
 	// SQL backup due in that minute waits behind it (claimRunIdle) instead
 	// of being skipped until its next date (S2).
 	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, paths, excludes, image_disk, image_partitions, vmware_host_id)
-		SELECT $1,$2,$8,$3,$4,$5,$6,$7,$9,$10,$11
+	err = tx.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, paths, excludes, image_disk, image_partitions, vmware_host_id, source_kind, source_ref)
+		SELECT $1,$2,$8,$3,$4,$5,$6,$7,$9,$10,$11,$12,$13
 		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE job_id=$2 AND kind IN ('backup','image-backup','vm-backup','system-backup','sql-backup') AND status IN ('queued','running'))
 		RETURNING id`,
-		j.AgentID, j.ID, trigger, repo, t.ID, j.Paths, j.Excludes, kind, j.ImageDisk, j.ImagePartitions, j.VMwareHostID).Scan(&id)
+		j.AgentID, j.ID, trigger, repo, t.ID, j.Paths, j.Excludes, kind, j.ImageDisk, j.ImagePartitions, j.VMwareHostID, j.Kind, j.sourceRef()).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrRunActive
 	}
@@ -1077,11 +1079,11 @@ func (s *Store) QueueBackup(ctx context.Context, jobID int64, trigger string) (i
 // restoreOnOtherAgent tells whether the restore run is done by another
 // agent than the one whose files the backup holds (0.78 review S4): the
 // agent of the backup run of its snapshot, for a copy the agent of the
-// copied job. Not found counts as another agent.
+// copied job. Not found, or that job is gone, counts as another agent.
 func (s *Store) restoreOnOtherAgent(ctx context.Context, run *Run) bool {
 	var src int64
-	err := s.db.QueryRow(ctx, `SELECT COALESCE((SELECT sj.agent_id FROM jobs cj JOIN jobs sj ON sj.id=cj.source_job_id
-			WHERE r.kind='copy' AND cj.id=r.job_id), r.agent_id)
+	err := s.db.QueryRow(ctx, `SELECT CASE WHEN r.kind='copy' THEN COALESCE((SELECT sj.agent_id FROM jobs cj JOIN jobs sj ON sj.id=cj.source_job_id
+			WHERE cj.id=r.job_id), 0) ELSE r.agent_id END
 		FROM runs r WHERE r.repo_url=$1 AND r.snapshot_id=$2 AND r.kind IN ('backup','system-backup','copy')
 		ORDER BY r.id LIMIT 1`, run.RepoURL, run.SnapshotID).Scan(&src)
 	return err != nil || src != run.AgentID
@@ -1109,11 +1111,16 @@ func (s *Store) QueueRestore(ctx context.Context, backupRunID, agentID int64, ta
 	if b.Expired {
 		return 0, errExpiredBackup
 	}
-	if b.Kind == api.KindCopy && !s.copyOfFiles(ctx, b) && !s.copyOfSystem(ctx, b) && !containerFiles(b) {
-		return 0, errors.New("copies of disk images are restored with the command line agent (see Documentation)")
+	unclear := s.copyUnclear(ctx, b)
+	if b.Kind == api.KindCopy && !unclear && !s.copyOfFiles(ctx, b) && !s.copyOfSystem(ctx, b) && !containerFiles(b) {
+		return 0, errCopyOfImages
 	}
-	if _, err := s.GetAgent(ctx, agentID); err != nil {
+	a, err := s.GetAgent(ctx, agentID)
+	if err != nil {
 		return 0, errors.New("unknown agent")
+	}
+	if unclear && agentOlder(a, minSourceCheckVersion) {
+		return 0, errCopyUnclearAgent
 	}
 	if target == "" && containerFiles(b) {
 		// The paths are those inside the container (lxc/<ID>/rootfs/...),
@@ -1122,6 +1129,11 @@ func (s *Store) QueueRestore(ctx context.Context, backupRunID, agentID int64, ta
 	}
 	if target == "" && s.isM365Run(ctx, b) {
 		return 0, errors.New("Microsoft 365 backups are restored into a folder (as .eml messages and files) or downloaded; enter a folder. Putting them back into Microsoft 365 is started from the backup's files")
+	}
+	if target == "" {
+		if err := s.checkOriginal(ctx, b, a); err != nil {
+			return 0, err
+		}
 	}
 	for _, p := range includes {
 		if comps, err := fsutil.ParseSnapshotPath(p); err == nil && fsutil.IsAgentConfigPath(comps) {
@@ -1132,9 +1144,9 @@ func (s *Store) QueueRestore(ctx context.Context, backupRunID, agentID int64, ta
 		includes = []string{}
 	}
 	var id int64
-	err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, paths, snapshot_id, restore_target, restore_verify)
-		VALUES($1,$2,'restore','manual',$3,$4,$5,$6,$7,$8) RETURNING id`,
-		agentID, b.JobID, b.RepoURL, b.TargetID, includes, b.SnapshotID, target, verify).Scan(&id)
+	err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, paths, snapshot_id, restore_target, restore_verify, source_kind, source_ref)
+		VALUES($1,$2,'restore','manual',$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+		agentID, b.JobID, b.RepoURL, b.TargetID, includes, b.SnapshotID, target, verify, s.sourceKind(ctx, b), b.SourceRef).Scan(&id)
 	return id, err
 }
 
@@ -1174,6 +1186,9 @@ type Run struct {
 	// Copy runs: the repository copied from.
 	SourceTargetID *int64
 	SourceRepoURL  string
+	// SourceKind and SourceRef tell what a backup or copy holds (runsource.go).
+	SourceKind string
+	SourceRef  string
 	// Anomaly explains why a backup looks like ransomware or mass deletion.
 	Anomaly    string
 	AnomalyAck bool
@@ -1211,7 +1226,7 @@ func (r Run) Duration() time.Duration {
 
 const runCols = `r.id, r.agent_id, ` + agentNameSQL + `, a.removed_at IS NOT NULL, r.job_id, COALESCE(j.name, NULLIF(r.job_name,'')), r.kind, r.status, r.trigger, r.repo_url,
 	r.target_id, r.paths, r.excludes, r.snapshot_id, r.restore_target, r.restore_verify, r.queued_at, r.started_at, r.finished_at,
-	r.stats, r.errors, r.message, r.image_disk, r.image_partitions, r.target_disk, r.keep_offline, r.details, r.expired, r.source_target_id, r.source_repo_url, r.anomaly, r.anomaly_ack, r.vm_restore, r.new_hardware, r.driver_path, r.system_restore, r.commands, r.cancel_reason, a.hostname, r.part, r.batch`
+	r.stats, r.errors, r.message, r.image_disk, r.image_partitions, r.target_disk, r.keep_offline, r.details, r.expired, r.source_target_id, r.source_repo_url, r.anomaly, r.anomaly_ack, r.vm_restore, r.new_hardware, r.driver_path, r.system_restore, r.commands, r.cancel_reason, a.hostname, r.part, r.batch, r.source_kind, r.source_ref`
 
 const runFrom = ` FROM runs r JOIN agents a ON a.id=r.agent_id LEFT JOIN jobs j ON j.id=r.job_id`
 
@@ -1220,7 +1235,7 @@ func scanRun(row pgx.Row) (Run, error) {
 	err := row.Scan(&r.ID, &r.AgentID, &r.Hostname, &r.AgentRemoved, &r.JobID, &r.JobName, &r.Kind, &r.Status,
 		&r.Trigger, &r.RepoURL, &r.TargetID, &r.Paths, &r.Excludes, &r.SnapshotID, &r.RestoreTarget, &r.RestoreVerify,
 		&r.QueuedAt, &r.StartedAt, &r.FinishedAt, &r.Stats, &r.Errors, &r.Message,
-		&r.ImageDisk, &r.ImagePartitions, &r.TargetDisk, &r.KeepOffline, &r.Details, &r.Expired, &r.SourceTargetID, &r.SourceRepoURL, &r.Anomaly, &r.AnomalyAck, &r.VMRestore, &r.NewHardware, &r.DriverPath, &r.SystemRestore, &r.Commands, &r.CancelReason, &r.ReportedHost, &r.Part, &r.Batch)
+		&r.ImageDisk, &r.ImagePartitions, &r.TargetDisk, &r.KeepOffline, &r.Details, &r.Expired, &r.SourceTargetID, &r.SourceRepoURL, &r.Anomaly, &r.AnomalyAck, &r.VMRestore, &r.NewHardware, &r.DriverPath, &r.SystemRestore, &r.Commands, &r.CancelReason, &r.ReportedHost, &r.Part, &r.Batch, &r.SourceKind, &r.SourceRef)
 	return r, err
 }
 

@@ -1790,6 +1790,7 @@ func (s *Server) restoreFormData(ctx context.Context, run Run) (map[string]any, 
 		"SQL": sqlDetails(run), "SQLPoints": s.store.sqlRestorePoints(ctx, run), "WindowsAgents": sqlRestoreAgents(agents, sqlDetails(run)),
 		"SQLInstance": s.store.jobSQLInstance(ctx, run), "SelectedDB": "", "SQLRestore": sqlRestoreOptions(run),
 		"M365": s.store.isM365Run(ctx, run), "Containers": containerFiles(run), "RestoreAgent": s.store.restoreAgent(ctx, run),
+		"OriginalNote": s.store.originalNote(ctx, run), "CopyUnclear": s.store.copyUnclear(ctx, run),
 		"Cross": s.crossRestoreFormData(ctx, vm, agents),
 	}, nil
 }

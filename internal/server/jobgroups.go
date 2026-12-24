@@ -275,7 +275,7 @@ func (s *Store) SetJobGroupEnabled(ctx context.Context, id int64, enabled bool) 
 
 // DeleteJobGroup deletes the group and its member jobs; their backups stay.
 func (s *Store) DeleteJobGroup(ctx context.Context, id int64) error {
-	if _, err := s.db.Exec(ctx, keepJobNameSQL+`j.group_id=$1`, id); err != nil {
+	if _, err := s.db.Exec(ctx, keepJobNameSQL+`(j.group_id=$1 OR j.source_job_id IN (SELECT id FROM jobs WHERE group_id=$1))`, id); err != nil {
 		return err
 	}
 	_, err := s.db.Exec(ctx, `DELETE FROM job_groups WHERE id=$1`, id)

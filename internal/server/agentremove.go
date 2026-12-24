@@ -112,7 +112,7 @@ func (s *Store) softRemoveAgent(ctx context.Context, id int64) ([]int64, error) 
 	}
 	for _, q := range []string{
 		// Copy jobs of its jobs go too (also when another agent copies, #82).
-		`UPDATE runs r SET job_name=j.name FROM jobs j WHERE r.job_id=j.id AND (r.agent_id=$1 OR j.agent_id=$1
+		`UPDATE runs r SET job_name=j.name, job_ref=j.id FROM jobs j WHERE r.job_id=j.id AND (r.agent_id=$1 OR j.agent_id=$1
 			OR j.source_job_id IN (SELECT id FROM jobs WHERE agent_id=$1))`,
 		`DELETE FROM runs WHERE agent_id=$1 AND status='queued'`,
 		`UPDATE vmware_hosts SET proxy_agent_id=NULL WHERE proxy_agent_id=$1`,

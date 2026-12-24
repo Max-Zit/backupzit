@@ -62,14 +62,23 @@ func cleanNASFolders(in []string) ([]string, error) {
 }
 
 // addNAS attaches the share of a NAS job to its backups and to restores
-// into the original location.
+// into the original location, also from a copy of its backups. A restore
+// whose share cannot be connected fails here (C1).
 func (s *Server) addNAS(ctx context.Context, run *Run, ar *api.Run) error {
-	if run.JobID == nil {
-		return nil
+	var j *Job
+	var err error
+	if run.Kind == api.KindBackup {
+		// The job as it is now: it may have changed since the run was queued.
+		cur, ok := s.store.sourceJob(ctx, *run)
+		if !ok || cur.Kind != JobNAS {
+			return nil
+		}
+		j, err = &cur, s.store.setSourceRef(ctx, run, cur.sourceRef())
+	} else {
+		j, err = s.store.originalShare(ctx, *run)
 	}
-	j, err := s.store.GetJob(ctx, *run.JobID)
-	if err != nil || j.Kind != JobNAS {
-		return nil
+	if j == nil || err != nil {
+		return err
 	}
 	o := j.Options
 	pw := o.NASPassword

@@ -52,11 +52,11 @@ func (s *Store) queueCopy(ctx context.Context, j Job, a Agent, dst Target, trigg
 		return 0, err
 	}
 	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, source_target_id, source_repo_url)
-		SELECT $1,$2,'copy',$3,$4,$5,$6,$7
+	err = tx.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, source_target_id, source_repo_url, source_kind, source_ref)
+		SELECT $1,$2,'copy',$3,$4,$5,$6,$7,$8,$9
 		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE job_id=$2 AND kind='copy' AND status IN ('queued','running'))
 		RETURNING id`,
-		j.AgentID, j.ID, trigger, repoURL(dst, da), dst.ID, st.ID, repoURL(st, da)).Scan(&id)
+		j.AgentID, j.ID, trigger, repoURL(dst, da), dst.ID, st.ID, repoURL(st, da), src.Kind, s.copySourceRef(ctx, src)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrRunActive
 	}
@@ -215,33 +215,22 @@ func (s *Store) copySourceJob(ctx context.Context, run Run) (Job, bool) {
 
 // copyOfFiles reports whether a copy run copied file backups (not images).
 func (s *Store) copyOfFiles(ctx context.Context, run Run) bool {
-	src, ok := s.copySourceJob(ctx, run)
-	return ok && (src.Kind == JobFiles || src.Kind == JobNAS || src.Kind == JobM365)
+	if run.Kind != api.KindCopy {
+		return false
+	}
+	k := s.sourceKind(ctx, run)
+	return k == JobFiles || k == JobNAS || k == JobM365
 }
 
 // copyOfSystem reports whether a copy run copied Linux system backups
 // (#167): the copies hold the files and the disk layout like the
-// originals, so they are browsed and restored like them. Agents 0.75 and
-// newer report the layout of the copy, which tells it when the jobs are
-// gone. While the copy job is there, only the source job's kind counts: a
-// copy of a VM or image job is never taken for a system copy because its
-// agent reports a layout.
+// originals, so they are browsed and restored like them. The kind
+// of the copied job counts: a copy of a VM or image job is never taken for
+// a system copy because its agent reports a layout. Only for a copy made
+// before 0.81 whose jobs are gone the layout decides (agents 0.75 and newer
+// report it, see sourceKind).
 func (s *Store) copyOfSystem(ctx context.Context, run Run) bool {
-	if run.Kind != api.KindCopy {
-		return false
-	}
-	if run.JobID != nil {
-		if _, err := s.GetJob(ctx, *run.JobID); !errors.Is(err, ErrNotFound) {
-			src, ok := s.copySourceJob(ctx, run)
-			return ok && src.Kind == JobSystem
-		}
-	}
-	// The jobs are gone: the agent's report is all there is, and a copy
-	// that lists guests is a VM copy. Image copies report no details and
-	// cannot be told apart once the jobs are gone; one that claims a layout
-	// still fails the restore, which reads the layout from the copied
-	// backup itself.
-	return sysDetails(run) != nil && vmDetails(run) == nil
+	return run.Kind == api.KindCopy && s.sourceKind(ctx, run) == JobSystem
 }
 
 // runSystem is the disk layout of a system backup run, or of a copy of
