@@ -72,6 +72,12 @@
 <p><b>PDF</b> vytvoří sestavu A4 připravenou k odeslání, ve vašem jazyce — pro vedoucího nebo klienta: souhrny, graf záloh po dnech, tabulku všech úloh s úspěšností a poslední dobrou zálohou a problémy za období. Sestavy posílané e-mailem (<b>Poslat tuto sestavu e-mailem</b> a plánované sestavy) mají PDF a CSV v přílohách.</p>
 <p>PDF a text e-mailu sestavy uvádějí u každé úlohy chráněnou velikost, data nahraná v období a dobu běhu jejích záloh.</p>
 <p id="vm-reports">Text a PDF uvádějí také VM každé úlohy VM s velikostí a konzistencí (na úrovni aplikace nebo jako po pádu) podle její nejnovější zálohy v období a <b>CSV po VM</b> (přiložené i k sestavám e-mailem) má jeden řádek na VM a běh: velikost, uložená data a konzistence.</p>
+<p id="report-tags">Volbou <b>Štítek</b> omezíte sestavu na agenty, kteří mají tento <a href="/docs/agents#names">štítek</a>, například na jednoho zákazníka nebo pobočku (0.81). Spolu s agentem nebo úlohou obsahuje sestava jen to, co odpovídá všem volbám. Štítek je uveden v nadpisu, v PDF, v názvech souborů i v e-mailu. Velikost písmen nehraje roli, stejně jako na stránce Agenti.</p>
+<ul>
+  <li>Úloha patří k agentovi, kterému je přiřazena. Úlohy VMware, Microsoft 365 a NAS proto patří k agentovi, který jejich zálohy vytváří: štítek zákazníka mu dejte jen tehdy, když vše, co zálohuje, patří tomuto zákazníkovi. Co pro úlohu udělá jiný agent (další agent proxy, obnova na jiném počítači), je uvedeno u agenta úlohy.</li>
+  <li>Úloha kopírování je uvedena jen tehdy, když mají štítek oba: její vlastní agent i agent, jehož zálohy kopíruje.</li>
+  <li>Štítek se zjišťuje při každém vytvoření sestavy, takže plánovaná sestava zahrne i agenty, kteří štítek dostanou později. Když už štítek nemá žádný agent (byl odebrán nebo přejmenován), je sestava prázdná a uvede to. Nikdy místo toho nezahrne všechny agenty.</li>
+</ul>
 
 <h3>Plánované sestavy</h3>
 <p>V části <i>Plánované sestavy</i> vytvoříte sestavy, které se po skončení období automaticky pošlou e-mailem:</p>
@@ -80,6 +86,6 @@
   <li><b>Týdně</b> — každé pondělí, o předchozím týdnu.</li>
   <li><b>Měsíčně</b> — prvního dne, o předchozím měsíci (ideální pro zákazníky nebo vedení).</li>
 </ul>
-<p>Zvolte hodinu, rozsah (všichni agenti, jeden agent nebo jedna úloha) a příjemce (prázdné = příjemci oznámení). V příloze je sestava PDF a CSV se všemi běhy. E-mail musí být nastaven v <a href="/settings/email">Nastavení → E-mailová oznámení</a>. Odeslání sestavy e-mailem (<b>Poslat tuto sestavu e-mailem</b>) a vytváření nebo odebírání plánovaných sestav vyžadují roli Operátor záloh nebo Správce.</p>
+<p>Zvolte hodinu, rozsah (všichni agenti, jeden agent, jedna úloha nebo agenti se štítkem) a příjemce (prázdné = příjemci oznámení). V příloze je sestava PDF a CSV se všemi běhy. E-mail musí být nastaven v <a href="/settings/email">Nastavení → E-mailová oznámení</a>. Odeslání sestavy e-mailem (<b>Poslat tuto sestavu e-mailem</b>) a vytváření nebo odebírání plánovaných sestav vyžadují roli Operátor záloh nebo Správce.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

@@ -72,6 +72,12 @@
 <p><b>PDF</b> crée un rapport A4 prêt à envoyer, dans votre langue — pour un responsable ou un client : les totaux, un graphique des sauvegardes par jour, un tableau de toutes les tâches avec leur taux de réussite et leur dernière bonne sauvegarde, et les problèmes de la période. Les rapports envoyés par e-mail (<b>Envoyer ce rapport par e-mail</b> et rapports planifiés) contiennent le PDF et le CSV en pièces jointes.</p>
 <p>Le PDF et le texte de l'e-mail d'un rapport indiquent pour chaque tâche la taille protégée, les données envoyées pendant la période et la durée de ses sauvegardes.</p>
 <p id="vm-reports">Le texte et le PDF listent aussi les VM de chaque tâche de VM avec leur taille et leur cohérence (applicative ou après panne) telles que sa sauvegarde la plus récente de la période les a vues, et <b>CSV par VM</b> (aussi joint aux rapports envoyés par e-mail) contient une ligne par VM et par exécution : taille, données stockées et cohérence.</p>
+<p id="report-tags">Choisissez une <b>Étiquette</b> pour limiter un rapport aux agents qui ont cette <a href="/docs/agents#names">étiquette</a>, par exemple un client ou un site (0.81). Avec un agent ou une tâche en plus, le rapport ne contient que ce qui correspond à tous ces choix. Le titre, le PDF, les noms de fichiers et l'e-mail indiquent l'étiquette. Les majuscules et les minuscules ne sont pas distinguées, comme sur la page Agents.</p>
+<ul>
+  <li>Une tâche appartient à l'agent auquel elle est attribuée. Les tâches VMware, Microsoft 365 et NAS appartiennent donc à l'agent qui effectue leurs sauvegardes : ne lui donnez l'étiquette d'un client que si tout ce qu'il sauvegarde est à ce client. Ce qu'un autre agent fait pour la tâche (un agent proxy supplémentaire, une restauration sur un autre ordinateur) figure sous l'agent de la tâche.</li>
+  <li>Une tâche de copie ne figure dans le rapport que si son propre agent et l'agent dont elle copie les sauvegardes ont tous deux l'étiquette.</li>
+  <li>L'étiquette est recherchée à chaque création d'un rapport : un rapport planifié inclut donc les agents qui la reçoivent plus tard. Si plus aucun agent n'a l'étiquette (supprimée ou renommée), le rapport est vide et l'indique. Il ne couvre jamais tous les agents à la place.</li>
+</ul>
 
 <h3>Rapports planifiés</h3>
 <p>Sous <i>Rapports planifiés</i>, créez des rapports envoyés automatiquement par e-mail à la fin d'une période :</p>
@@ -80,6 +86,6 @@
   <li><b>Hebdomadaire</b> — chaque lundi, sur la semaine précédente.</li>
   <li><b>Mensuel</b> — le 1er, sur le mois précédent (idéal pour les clients ou la direction).</li>
 </ul>
-<p>Choisissez l'heure, la portée (tous les agents, un agent ou une tâche) et les destinataires (vide = les destinataires des notifications). Le rapport PDF et le CSV de toutes les exécutions sont joints. L'e-mail doit être configuré dans <a href="/settings/email">Paramètres → Notifications par e-mail</a>. Envoyer un rapport par e-mail (<b>Envoyer ce rapport par e-mail</b>) ainsi que créer ou supprimer des rapports planifiés nécessitent le rôle Opérateur de sauvegarde ou Administrateur.</p>
+<p>Choisissez l'heure, la portée (tous les agents, un agent, une tâche ou les agents ayant une étiquette) et les destinataires (vide = les destinataires des notifications). Le rapport PDF et le CSV de toutes les exécutions sont joints. L'e-mail doit être configuré dans <a href="/settings/email">Paramètres → Notifications par e-mail</a>. Envoyer un rapport par e-mail (<b>Envoyer ce rapport par e-mail</b>) ainsi que créer ou supprimer des rapports planifiés nécessitent le rôle Opérateur de sauvegarde ou Administrateur.</p>
 {{template "docpager" .}}
 </article></div>{{end}}

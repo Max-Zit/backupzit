@@ -72,6 +72,12 @@
 <p><b>PDF</b> cria um relatório A4 pronto para enviar, no seu idioma — para um gestor ou um cliente: os totais, um gráfico de cópias de segurança por dia, uma tabela de todas as tarefas com a taxa de sucesso e a última cópia de segurança boa, e os problemas do período. Os relatórios enviados por e-mail (<b>Enviar este relatório por e-mail</b> e relatórios agendados) levam o PDF e o CSV como anexos.</p>
 <p>O PDF e o texto do e-mail de um relatório mostram, para cada tarefa, o tamanho protegido, os dados enviados no período e o tempo de execução das suas cópias de segurança.</p>
 <p id="vm-reports">O texto e o PDF também listam as VMs de cada tarefa de VMs com tamanho e tipo de consistência (ao nível das aplicações ou equivalente ao estado após um corte de energia) como a cópia de segurança mais recente do período as viu, e <b>CSV por VM</b> (também anexado aos relatórios por e-mail) tem uma linha por VM e execução: tamanho, dados armazenados e consistência.</p>
+<p id="report-tags">Escolha uma <b>Etiqueta</b> para limitar um relatório aos agentes que têm essa <a href="/docs/agents#names">etiqueta</a>, por exemplo um cliente ou local (0.81). Em conjunto com um agente ou uma tarefa, o relatório contém apenas o que corresponde a todas as escolhas. O título, o PDF, os nomes dos ficheiros e o e-mail indicam a etiqueta. Maiúsculas e minúsculas não fazem diferença, tal como na página Agentes.</p>
+<ul>
+  <li>Uma tarefa pertence ao agente a que está atribuída. Por isso, as tarefas de VMware, Microsoft 365 e NAS pertencem ao agente que faz as respetivas cópias de segurança: dê-lhe a etiqueta de um cliente apenas se tudo o que ele copia for desse cliente. O que outro agente faz para a tarefa (um agente proxy adicional, um restauro noutro computador) aparece sob o agente da tarefa.</li>
+  <li>Uma tarefa de cópia só aparece quando tanto o seu próprio agente como o agente cujas cópias de segurança ela copia têm a etiqueta.</li>
+  <li>A etiqueta é verificada sempre que um relatório é criado, pelo que um relatório agendado inclui os agentes que a receberem mais tarde. Quando já nenhum agente tem a etiqueta (removida ou com o nome alterado), o relatório fica vazio e indica-o. Nunca abrange todos os agentes em vez disso.</li>
+</ul>
 
 <h3>Relatórios agendados</h3>
 <p>Em <i>Relatórios agendados</i> crie relatórios enviados automaticamente por e-mail quando um período termina:</p>
@@ -80,6 +86,6 @@
   <li><b>Semanal</b> — toda segunda-feira, sobre a semana anterior.</li>
   <li><b>Mensal</b> — no dia 1º, sobre o mês anterior (ideal para clientes ou diretoria).</li>
 </ul>
-<p>Escolha a hora, o escopo (todos os agentes, um agente ou uma tarefa) e os destinatários (vazio = os destinatários das notificações). O relatório PDF e o CSV com todas as execuções vão em anexo. O e-mail precisa de estar configurado em <a href="/settings/email">Definições → Notificações por e-mail</a>. Enviar um relatório por e-mail (<b>Enviar este relatório por e-mail</b>) e criar ou remover relatórios agendados exigem a função Operador de cópia de segurança ou Administrador.</p>
+<p>Escolha a hora, o escopo (todos os agentes, um agente, uma tarefa ou os agentes com uma etiqueta) e os destinatários (vazio = os destinatários das notificações). O relatório PDF e o CSV com todas as execuções vão em anexo. O e-mail precisa de estar configurado em <a href="/settings/email">Definições → Notificações por e-mail</a>. Enviar um relatório por e-mail (<b>Enviar este relatório por e-mail</b>) e criar ou remover relatórios agendados exigem a função Operador de cópia de segurança ou Administrador.</p>
 {{template "docpager" .}}
 </article></div>{{end}}
