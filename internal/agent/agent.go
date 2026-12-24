@@ -828,6 +828,23 @@ func backendOptions(rs api.Repository) (opts backend.Options, cleanup func(), er
 	return opts, cleanup, nil
 }
 
+// initMu: the runs of this agent create repositories one at a time.
+var initMu sync.Mutex
+
+// initRepo creates the repository at be, or opens it when another run of
+// this agent has created it meanwhile: two first runs at the same time into
+// new storage would each write a master key and a configuration, and the
+// data of one of them could not be read again.
+func initRepo(ctx context.Context, be backend.Backend, password string) (*repo.Repository, error) {
+	initMu.Lock()
+	defer initMu.Unlock()
+	r, err := repo.Open(ctx, be, repo.Password(password))
+	if errors.Is(err, repo.ErrNotInitialized) {
+		return repo.Init(ctx, be, repo.Password(password))
+	}
+	return r, err
+}
+
 func (a *Agent) openRepo(ctx context.Context, rs api.Repository, create bool) (*repo.Repository, func(), error) {
 	opts, cleanup, err := backendOptions(rs)
 	if err != nil {
@@ -842,7 +859,7 @@ func (a *Agent) openRepo(ctx context.Context, rs api.Repository, create bool) (*
 	be = backend.Throttle(be)
 	r, err := repo.Open(ctx, be, repo.Password(rs.Password), repo.IndexProgress(a.indexProgress(be.Location())))
 	if errors.Is(err, repo.ErrNotInitialized) && create {
-		r, err = repo.Init(ctx, be, repo.Password(rs.Password))
+		r, err = initRepo(ctx, be, rs.Password)
 	}
 	if err != nil {
 		_ = be.Close()
