@@ -255,8 +255,14 @@ func (c *Client) backupVM(ctx context.Context, r *repo.Repository, v VM, sn *rep
 		nv = strings.TrimSuffix(path.Base(vmxPath.Path), ".vmx") + ".nvram"
 	}
 	if !strings.HasPrefix(nv, "/") {
-		if b, err := c.get(ctx, vmxPath.join(nv)); err == nil {
+		b, err := c.get(ctx, vmxPath.join(nv))
+		switch {
+		case err == nil:
 			cfg.NVRAM = b
+		case ctx.Err() != nil:
+			return nil, nil, ctx.Err()
+		case !strings.Contains(err.Error(), "404"): // a VM never started has none
+			warns = append(warns, "the firmware settings (NVRAM) could not be read and are not in this backup: "+err.Error())
 		}
 	}
 

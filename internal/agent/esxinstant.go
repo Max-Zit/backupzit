@@ -365,6 +365,12 @@ func (a *Agent) vmwareInstant(ctx context.Context, run api.Run) api.RunResult {
 		if run.Kind == api.KindVMInstantFinish {
 			id, err := c.InstantFinish(ctx, cfg.Datastore, cfg.Dir, cfg.MoID, o.Storage, logf)
 			if err != nil {
+				if id != "" { // registered again from the backup, with another ID
+					cfg.MoID = id
+					if serr := saveESXiInstant(*cfg); serr != nil {
+						a.log.Error("save the instant VM", "run", run.ID, "err", serr)
+					}
+				}
 				return failed(err)
 			}
 			msg = fmt.Sprintf("VM %q now runs from datastore %s (VM ID %s); the backup is no longer used", cfg.Name, o.Storage, id)

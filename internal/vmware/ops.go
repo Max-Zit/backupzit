@@ -78,6 +78,22 @@ func (c *Client) wait(ctx context.Context, t *object.Task, err error) error {
 	return t.Wait(ctx)
 }
 
+// waitOrCancel is wait for a long copy: when the run is cancelled, vSphere
+// goes on copying unless the task is cancelled too (for a large disk, for
+// hours).
+func (c *Client) waitOrCancel(ctx context.Context, t *object.Task, err error) error {
+	if err != nil {
+		return err
+	}
+	if err = t.Wait(ctx); err != nil && ctx.Err() != nil {
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+		defer cancel()
+		_ = t.Cancel(cctx)
+		_ = t.Wait(cctx)
+	}
+	return err
+}
+
 // mkdir creates a directory on a datastore.
 func (c *Client) mkdir(ctx context.Context, ds, dir string) error {
 	if c.useAPI {
@@ -221,21 +237,7 @@ func thinSpec(adapter string) *types.FileBackedVirtualDiskSpec {
 func (c *Client) copyDisk(ctx context.Context, src, dst dsPath) error {
 	if c.useAPI {
 		t, err := object.NewVirtualDiskManager(c.vim).CopyVirtualDisk(ctx, src.String(), c.dc, dst.String(), c.dc, thinSpec(""), false)
-		if err != nil {
-			return err
-		}
-		if err := t.Wait(ctx); err != nil {
-			if ctx.Err() != nil {
-				// The run was cancelled: vSphere goes on copying unless the
-				// task is cancelled too (for a large disk, for hours).
-				cctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-				defer cancel()
-				_ = t.Cancel(cctx)
-				_ = t.Wait(cctx)
-			}
-			return err
-		}
-		return nil
+		return c.waitOrCancel(ctx, t, err)
 	}
 	_, err := c.run(ctx, "vmkfstools -i "+sq(src.local())+" -d thin "+sq(dst.local()))
 	return err
@@ -506,16 +508,19 @@ func (c *Client) uploadDisk(ctx context.Context, upload func(dsPath) error, p ds
 	if t, err := fm.DeleteDatastoreFile(ctx, tmp.String(), c.dc); err == nil {
 		_ = t.Wait(ctx)
 	}
+	// Also a part of it, after a failed or cancelled upload.
+	defer func() {
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+		defer cancel()
+		if t, err := fm.DeleteDatastoreFile(bg, tmp.String(), c.dc); err == nil {
+			_ = t.Wait(bg)
+		}
+	}()
 	if err := upload(tmp); err != nil {
 		return err
 	}
-	defer func() {
-		if t, err := fm.DeleteDatastoreFile(context.Background(), tmp.String(), c.dc); err == nil {
-			_ = t.Wait(context.Background())
-		}
-	}()
 	t, err := object.NewVirtualDiskManager(c.vim).CopyVirtualDisk(ctx, tmp.String(), c.dc, p.String(), c.dc, thinSpec(adapter), false)
-	if err := c.wait(ctx, t, err); err != nil {
+	if err := c.waitOrCancel(ctx, t, err); err != nil {
 		return fmt.Errorf("convert the uploaded disk: %w", err)
 	}
 	return nil
