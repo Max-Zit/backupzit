@@ -186,6 +186,9 @@ func Init(ctx context.Context, be backend.Backend, opts ...Option) (*Repository,
 		f(&o)
 	}
 	if _, err := be.Size(ctx, "config"); err == nil {
+		if o.settle > 0 { // another computer was a moment faster
+			return Open(ctx, be, opts...)
+		}
 		return nil, errors.New("repository already initialized at " + be.Location())
 	} else if !errors.Is(err, backend.ErrNotFound) {
 		return nil, err
