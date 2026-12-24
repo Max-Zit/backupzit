@@ -875,6 +875,9 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 	if run.M365 != nil {
 		return a.m365Backup(ctx, run)
 	}
+	if run.GWS != nil {
+		return a.gwsBackup(ctx, run)
+	}
 	// A job saved before the console cleaned its lines may still hold the
 	// invisible characters of a copied path (#188).
 	run.Paths, run.Excludes = cleanSources(run.Paths), cleanExcludes(run.Excludes)
