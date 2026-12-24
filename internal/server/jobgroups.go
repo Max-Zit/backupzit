@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/pve"
@@ -247,6 +248,9 @@ func (s *Store) CreateJobGroup(ctx context.Context, g JobGroup) (int64, error) {
 	if _, err := s.GetTarget(ctx, g.TargetID); err != nil {
 		return 0, errors.New("unknown storage target")
 	}
+	if err := s.checkGroupSchedule(ctx, &g); err != nil {
+		return 0, err
+	}
 	var id int64
 	err := s.db.QueryRow(ctx, `INSERT INTO job_groups(name, scope, agent_ids, exclude_ids, target_id, paths, excludes, schedule, retention, options, enabled, kind)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,$11) RETURNING id`,
@@ -254,10 +258,23 @@ func (s *Store) CreateJobGroup(ctx context.Context, g JobGroup) (int64, error) {
 	return id, err
 }
 
+// checkGroupSchedule refuses a schedule no member job could take (C6).
+func (s *Store) checkGroupSchedule(ctx context.Context, g *JobGroup) error {
+	j := g.member(0)
+	if err := s.checkSchedule(ctx, &j); err != nil {
+		return err
+	}
+	g.Schedule = j.Schedule
+	return nil
+}
+
 // UpdateJobGroup saves the settings of a group (not its storage target);
 // the members follow with the next reconcileGroups.
 func (s *Store) UpdateJobGroup(ctx context.Context, g JobGroup) error {
 	if err := g.check(); err != nil {
+		return err
+	}
+	if err := s.checkGroupSchedule(ctx, &g); err != nil {
 		return err
 	}
 	_, err := s.db.Exec(ctx, `UPDATE job_groups SET name=$2, scope=$3, agent_ids=$4, exclude_ids=$5, paths=$6, excludes=$7, schedule=$8, retention=$9, options=$10 WHERE id=$1`,
@@ -293,7 +310,7 @@ func (s *Store) groupMembers(ctx context.Context, id int64) ([]Job, error) {
 // groupChange is what reconcileGroups did, for the audit log.
 type groupChange struct {
 	Group, Agent string
-	Added        bool
+	What         string // English, for the audit log
 }
 
 // reconcileGroups gives every matching agent its member job, brings the
@@ -315,22 +332,28 @@ func (s *Store) reconcileGroups(ctx context.Context) ([]groupChange, error) {
 		if err != nil {
 			return changes, err
 		}
-		have := map[int64]Job{}
+		members, extra, err := s.dropExtraMembers(ctx, members)
+		if err != nil {
+			return changes, err
+		}
+		for _, m := range extra {
+			changes = append(changes, groupChange{g.Name, m.Hostname, "second job without backups removed"})
+		}
+		have := map[int64]bool{}
 		for _, m := range members {
-			have[m.AgentID] = m
+			have[m.AgentID] = true
+			if i := slices.IndexFunc(agents, func(a Agent) bool { return a.ID == m.AgentID }); i >= 0 && g.Matches(agents[i]) && !g.sameSettings(m) {
+				u := g.member(m.AgentID)
+				u.ID, u.Enabled = m.ID, m.Enabled
+				_ = s.UpdateJob(ctx, u) // an agent that cannot run the new settings keeps the old ones (refusals)
+			}
 		}
 		for _, a := range agents {
-			m, ok := have[a.ID]
-			switch {
-			case !g.Matches(a):
-			case !ok:
-				if _, err := s.CreateJob(ctx, g.member(a.ID)); err == nil {
-					changes = append(changes, groupChange{g.Name, a.Hostname, true})
-				}
-			case !g.sameSettings(m):
-				u := g.member(a.ID)
-				u.ID, u.Enabled = m.ID, m.Enabled
-				_ = s.UpdateJob(ctx, u) // an agent that cannot run the new settings keeps the old ones
+			if have[a.ID] || !g.Matches(a) {
+				continue
+			}
+			if _, err := s.CreateJob(ctx, g.member(a.ID)); err == nil {
+				changes = append(changes, groupChange{g.Name, a.Hostname, "added"})
 			}
 		}
 		for _, m := range members {
@@ -342,11 +365,91 @@ func (s *Store) reconcileGroups(ctx context.Context) ([]groupChange, error) {
 				if err := s.DeleteJob(ctx, m.ID); err != nil {
 					return changes, err
 				}
-				changes = append(changes, groupChange{g.Name, m.Hostname, false})
+				changes = append(changes, groupChange{g.Name, m.Hostname, "removed (its backups stay)"})
 			}
 		}
 	}
 	return changes, nil
+}
+
+// dropExtraMembers deletes the second member jobs of an agent that never ran
+// (Connect after a reinstall made them before 0.81, C7) and returns the
+// members left. One with runs has backups of its own and stays.
+func (s *Store) dropExtraMembers(ctx context.Context, members []Job) (left, extra []Job, err error) {
+	count := map[int64]int{}
+	for _, m := range members {
+		count[m.AgentID]++
+	}
+	for _, m := range members {
+		if count[m.AgentID] > 1 {
+			gone, err := deleteUnusedJobs(ctx, s.db, `id=$1`, m.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			if gone {
+				count[m.AgentID]--
+				extra = append(extra, m)
+				continue
+			}
+		}
+		left = append(left, m)
+	}
+	return left, extra, nil
+}
+
+// execer is a pool or a transaction.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// deleteUnusedJobs deletes the jobs that match cond, never ran and are not
+// copied by another job, and tells whether there were any.
+func deleteUnusedJobs(ctx context.Context, q execer, cond string, args ...any) (bool, error) {
+	ct, err := q.Exec(ctx, `DELETE FROM jobs WHERE `+cond+` AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.job_id=jobs.id)
+		AND NOT EXISTS (SELECT 1 FROM jobs c WHERE c.source_job_id=jobs.id)`, args...) // #nosec G202 -- cond is a fixed text
+	return err == nil && ct.RowsAffected() > 0, err
+}
+
+// refusals tells why members of g keep their old settings: their agents
+// cannot run the job as it is now (C6). By agent.
+func (s *Store) refusals(ctx context.Context, g JobGroup, agents []Agent, members []Job) map[int64]error {
+	out := map[int64]error{}
+	for _, m := range members {
+		i := slices.IndexFunc(agents, func(a Agent) bool { return a.ID == m.AgentID })
+		if i < 0 || !g.Matches(agents[i]) || g.sameSettings(m) {
+			continue
+		}
+		j := g.member(m.AgentID)
+		j.ID = m.ID
+		if err := s.checkJob(ctx, &j); err != nil {
+			out[m.AgentID] = err
+		}
+	}
+	return out
+}
+
+// refusalText names the agents of a saved group that keep the old settings,
+// with the reasons ("" when all took the change).
+func (s *Store) refusalText(ctx context.Context, l *language, g JobGroup) (string, error) {
+	agents, err := s.ListAgents(ctx)
+	if err != nil {
+		return "", err
+	}
+	members, err := s.groupMembers(ctx, g.ID)
+	if err != nil {
+		return "", err
+	}
+	refused := s.refusals(ctx, g, agents, members)
+	var list []string
+	for _, a := range agents {
+		if err := refused[a.ID]; err != nil {
+			list = append(list, a.Label()+": "+l.T(err.Error()))
+		}
+	}
+	if n := len(list) - 5; n > 0 {
+		list = append(list[:5], fmt.Sprintf("+%d", n))
+	}
+	return strings.Join(list, "; "), nil
 }
 
 // syncGroups runs reconcileGroups and writes its changes to the audit log.
@@ -361,11 +464,7 @@ func (s *Store) syncGroups(ctx context.Context) error {
 	}
 	changes, err := s.reconcileGroups(ctx)
 	for _, c := range changes {
-		what := "added"
-		if !c.Added {
-			what = "removed (its backups stay)"
-		}
-		_, _ = s.AppendAudit(ctx, "", "group.member", fmt.Sprintf("group job %s: %s %s", c.Group, c.Agent, what), "")
+		_, _ = s.AppendAudit(ctx, "", "group.member", fmt.Sprintf("group job %s: %s %s", c.Group, c.Agent, c.What), "")
 	}
 	return err
 }
@@ -375,6 +474,8 @@ type groupMemberRow struct {
 	Agent Agent
 	Job   *Job
 	Issue string // why the agent has no member job
+	// Kept: why the member job keeps its old settings (C6).
+	Kept string
 	// WaitsOK: the agent reports the job's Hyper-V cluster but is not a
 	// trusted node of it yet; a user can confirm it (X1).
 	WaitsOK bool
@@ -391,6 +492,7 @@ func (s *Store) groupRows(ctx context.Context, g JobGroup) ([]groupMemberRow, er
 	if err != nil {
 		return nil, err
 	}
+	refused := s.refusals(ctx, g, agents, members)
 	var rows []groupMemberRow
 	for _, a := range agents {
 		if g.Scope == GroupHVCluster && a.HVClusterWaits() && strings.EqualFold(a.HVCluster(), g.Options.HVCluster) && !slices.Contains(g.ExcludeIDs, a.ID) {
@@ -412,6 +514,9 @@ func (s *Store) groupRows(ctx context.Context, g JobGroup) ([]groupMemberRow, er
 			continue
 		}
 		row := groupMemberRow{Agent: a}
+		if err := refused[a.ID]; err != nil {
+			row.Kept = err.Error()
+		}
 		if i := slices.IndexFunc(members, func(j Job) bool { return j.AgentID == a.ID }); i >= 0 {
 			row.Job = &members[i]
 		} else {
@@ -598,6 +703,10 @@ func (s *Server) handleGroupEdit(w http.ResponseWriter, r *http.Request, _ strin
 		redirectErr(w, r, back+"/edit", err)
 		return
 	}
+	if err := s.store.checkGroupSchedule(r.Context(), &g); err != nil {
+		redirectErr(w, r, back+"/edit", err)
+		return
+	}
 	// With four-eyes approval, an edit that stops backing up agents or
 	// weakens the job (shorter retention, a schedule that runs less, fewer
 	// folders, more excludes, B1) waits for a second user as a whole.
@@ -624,6 +733,13 @@ func (s *Server) handleGroupEdit(w http.ResponseWriter, r *http.Request, _ strin
 	s.audit(r, "group.update", "#%d %s (%s)", g.ID, g.Name, g.Scope)
 	if err := s.store.syncGroups(r.Context()); err != nil {
 		s.log.Error("group jobs", "err", err)
+	}
+	l := requestLanguage(r)
+	if kept, err := s.store.refusalText(r.Context(), l, g); err != nil {
+		s.log.Error("group jobs", "err", err)
+	} else if kept != "" {
+		redirectErr(w, r, back, errors.New(l.T("The job was saved, but these agents cannot take the change and keep their old settings: %s", kept)))
+		return
 	}
 	redirectMsg(w, r, back, "Job saved.")
 }

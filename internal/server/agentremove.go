@@ -262,6 +262,9 @@ func (s *Store) adoptBackups(ctx context.Context, agentID, removedID int64, rest
 type adoptedJobs struct {
 	Restored []Job
 	Skipped  []string
+	// Doubled: the agent has a job of the same group or template already,
+	// with runs of its own (C7).
+	Doubled []string
 }
 
 // removedJob is one saved job of a removed agent.
@@ -285,10 +288,12 @@ func restoreRemovedJobs(ctx context.Context, tx pgx.Tx, agentID, removedID int64
 		return nil // nothing usable saved
 	}
 	type head struct {
-		ID       int64  `json:"id"`
-		Name     string `json:"name"`
-		AgentID  int64  `json:"agent_id"`
-		SourceID *int64 `json:"source_job_id"`
+		ID         int64  `json:"id"`
+		Name       string `json:"name"`
+		AgentID    int64  `json:"agent_id"`
+		SourceID   *int64 `json:"source_job_id"`
+		GroupID    *int64 `json:"group_id"`
+		TemplateID *int64 `json:"template_id"`
 	}
 	done := map[int64]bool{}
 	// Jobs first, then the copy jobs of jobs already back (a copy of a copy
@@ -313,6 +318,22 @@ func restoreRemovedJobs(ctx context.Context, tx pgx.Tx, agentID, removedID int64
 			}
 			if _, err := tx.Exec(ctx, `SAVEPOINT restore_job`); err != nil {
 				return err
+			}
+			if h.GroupID != nil || h.TemplateID != nil {
+				// The agent enrolled again and got the job of its group (or one
+				// from the template) anew: that one makes way while it never ran.
+				const same = `agent_id=$1 AND id<>$2 AND (group_id=$3 OR template_id=$4)`
+				if _, err := deleteUnusedJobs(ctx, tx, same, owner, h.ID, h.GroupID, h.TemplateID); err != nil {
+					return err
+				}
+				var doubled bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs WHERE `+same+`)`, owner, h.ID, h.GroupID, h.TemplateID).Scan(&doubled); err != nil {
+					return err
+				}
+				if doubled {
+					out.Doubled = append(out.Doubled, h.Name)
+					continue
+				}
 			}
 			_, err := tx.Exec(ctx, `INSERT INTO jobs SELECT * FROM jsonb_populate_record(NULL::jobs, $1::jsonb)`, string(sj.Job))
 			if err == nil {
@@ -414,7 +435,7 @@ func (s *Server) handleAgentAdopt(w http.ResponseWriter, r *http.Request, user s
 	if a.Renamed() {
 		renamed = fmt.Sprintf(" (it enrolled as %s)", a.EnrollHostname)
 	}
-	s.audit(r, "agent.adopt", "%s (agent %d)%s took over the backups of removed agent %d; jobs back: %s; not back: %s", a.Hostname, a.ID, renamed, old.ID, strings.Join(names, ", "), strings.Join(jobs.Skipped, ", "))
+	s.audit(r, "agent.adopt", "%s (agent %d)%s took over the backups of removed agent %d; jobs back: %s; not back: %s", a.Hostname, a.ID, renamed, old.ID, strings.Join(names, ", "), strings.Join(append(jobs.Skipped, jobs.Doubled...), ", "))
 	msg := l.T("The backups of the removed agent %s are connected: they appear under it, and its jobs continue in the same repositories.", a.Hostname)
 	if !moved {
 		msg = l.T("The backups of the removed agent %s are connected: they appear under it. Its jobs keep their own repositories, as it already has backups.", a.Hostname)
@@ -424,6 +445,9 @@ func (s *Server) handleAgentAdopt(w http.ResponseWriter, r *http.Request, user s
 	}
 	if len(jobs.Skipped) > 0 {
 		msg += " " + l.T("Not brought back (their storage or source job was deleted since): %s.", listValue(jobs.Skipped))
+	}
+	if len(jobs.Doubled) > 0 {
+		msg += " " + l.T("Not brought back, because this agent already has the same job with backups of its own: %s. The older backups can still be restored.", listValue(jobs.Doubled))
 	}
 	// Jobs that depend on this computer: a disk image job whose disk the new
 	// agent does not have (#113) waits for a choice.
