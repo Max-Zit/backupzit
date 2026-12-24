@@ -8,6 +8,7 @@
     {{range .Data.Targets}}
     <tr>
       <td class="strong">{{.Name}}</td><td><span class="badge">{{.Kind}}</span>{{if .AgentsOnly}}{{$agentsOnly = true}} <span class="badge" title="{{T "The console does not connect to this storage: agents test it and search it for backups."}}">{{T "agents only"}}</span>{{end}}</td><td class="mono">{{.URL}}{{if or (eq .Kind "s3") (eq .Kind "azure")}}<div class="small muted">{{if $.Me.Can "storage"}}<form method="post" action="/targets/{{.ID}}/uploads" class="inline" title="{{T "How many parts of a backup go to this storage at once. More help on providers that limit each connection, such as Backblaze B2; each upload holds about 20 MiB of memory on the agent."}}">{{T "Uploads at once"}} <input name="uploads" type="number" min="2" max="16" value="{{.UploadCount}}" class="narrow" aria-label="{{T "Uploads at once"}}"> <button class="link">{{T "Save"}}</button></form>{{else}}{{T "Uploads at once"}}: {{.UploadCount}}{{end}}</div>{{end}}
+        <div class="small muted">{{if $.Me.Can "storage"}}<form method="post" action="/targets/{{.ID}}/warn-size" class="inline" title="{{T "Shows a warning on the dashboard and sends one notification when the backups on this storage take more. It never stops or deletes a backup. Empty: no warning."}}">{{T "Warn above"}} <input name="warn_size" inputmode="decimal" maxlength="12" value="{{.WarnNumber}}" class="narrow" aria-label="{{T "Warn above"}}"> <select name="warn_unit" class="narrow" aria-label="{{T "Unit"}}"><option {{if eq .WarnUnit "GiB"}}selected{{end}}>GiB</option><option {{if eq .WarnUnit "TiB"}}selected{{end}}>TiB</option></select> <button class="link">{{T "Save"}}</button></form>{{else if .WarnBytes}}{{T "Warn above"}}: {{.WarnText}}{{end}}</div>
 </td>
       <td>{{if .Encrypted}}{{T "AES-256"}} {{if $.Me.Can "storage"}}<form method="post" action="/targets/{{.ID}}/recovery-key" class="inline"><button class="link">{{T "Recovery key"}}</button></form>{{end}}{{else}}<span class="muted">{{T "none"}}</span>{{end}}</td>
       <td>{{if .S3LockDays}}{{days .S3LockDays}} {{T "(Object Lock)"}}{{else if eq .Kind "hardened"}}{{T "set on the repository server"}}{{else}}<span class="muted">{{T "none"}}</span>{{end}}</td>
@@ -36,6 +37,7 @@
       <span class="small">{{T "Storage %d %% full" .UsedPercent}} · {{bytes .Free}} {{T "free of"}} {{bytes .Total}}</span>
     </div>
     {{end}}
+    {{if .WarnBytes}}<p class="small">{{if .OverWarnSize}}<span class="badge warning"><i></i>{{T "above the size warning"}}</span> {{end}}{{T "%d %% of the size warning (%s)" .WarnPercent $t.WarnText}}</p>{{end}}
     {{usagechart .}}
     <p class="small usage-forecast">
     {{if .Trend}}
@@ -145,6 +147,7 @@
     <label data-kind="sftp">{{T "Private key (optional, instead of password)"}} <textarea name="sftp_key" placeholder="{{T "-----BEGIN OPENSSH PRIVATE KEY-----"}}"></textarea></label>
     <label data-kind="local" hidden>{{T "Path on the agent"}} <small>{{T "e.g. D:\\Backups or /mnt/backup"}}</small><input name="url" disabled></label>
     <label class="check" data-kind="sftp s3 azure hardened smb"><input type="checkbox" name="agents_only"> {{T "Reachable by agents only"}} <small>{{T "for storage the console cannot reach, e.g. a NAS on a customer's network: the console never connects to it, agents test it and search it for backups, the console backup cannot use it, and the files of its backups are browsed through an agent"}}</small></label>
+    <label>{{T "Warn when the backups take more than (optional)"}} <small>{{T "a warning on the dashboard and one notification; backups go on and nothing is deleted"}}</small><span class="inline"><input name="warn_size" inputmode="decimal" maxlength="12" class="narrow"> <select name="warn_unit" class="narrow" aria-label="{{T "Unit"}}"><option>GiB</option><option>TiB</option></select></span></label>
     <label data-kind="sftp s3 azure hardened smb">{{T "Test the connection from"}} <small>{{T "the console, or an agent that reaches the storage (agent 0.60.0 or newer)"}}</small>
       <select name="test_from">
         <option value="console">{{T "This console"}}</option>

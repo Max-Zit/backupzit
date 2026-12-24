@@ -509,6 +509,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("GET /targets/{id}/access", s.ui(PermStorage, s.handleTargetAccessPage))
 	mux.HandleFunc("POST /targets/{id}/access", s.ui(PermStorage, s.handleTargetAccess))
 	mux.HandleFunc("POST /targets/{id}/uploads", s.ui(PermStorage, s.handleTargetUploads))
+	mux.HandleFunc("POST /targets/{id}/warn-size", s.ui(PermStorage, s.handleTargetWarnSize))
 	mux.HandleFunc("POST /targets/{id}/agents-only", s.ui(PermStorage, s.handleTargetAgentsOnly))
 	mux.HandleFunc("GET /targets/{id}/backups", s.ui(PermView, s.handleTargetBackups))
 	mux.HandleFunc("POST /targets/{id}/backups/delete", s.ui(PermStorage, s.handleTargetBackupsDelete))
@@ -1207,6 +1208,11 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 				return
 			}
 		}
+	}
+	var err error
+	if t.WarnBytes, err = parseWarnSize(r.FormValue("warn_size"), r.FormValue("warn_unit")); err != nil {
+		redirectErr(w, r, "/targets", err)
+		return
 	}
 	if t.Kind == "usb" {
 		u, err := usbLocation(r.FormValue("usb_label"), r.FormValue("usb_path"))

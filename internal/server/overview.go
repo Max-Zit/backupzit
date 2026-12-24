@@ -391,6 +391,9 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 		targets, _ := s.store.ListTargets(ctx)
 		for _, t := range targets {
 			u := usage[t.ID]
+			if u.OverWarnSize() {
+				out = append(out, Attention{"warning", t.Name, sizeWarningText(l, t, u), "/targets#usage", "", "", "", ""})
+			}
 			if u == nil || u.Total == 0 {
 				continue
 			}

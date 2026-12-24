@@ -126,6 +126,9 @@ func (s *Server) registerAPIMore(mux *http.ServeMux) {
 		out := []map[string]any{}
 		for _, t := range targets {
 			x := map[string]any{"target_id": t.ID, "name": t.Name, "kind": t.Kind}
+			if t.WarnBytes > 0 {
+				x["warn_bytes"], x["over_warn_size"] = t.WarnBytes, usage[t.ID].OverWarnSize()
+			}
 			if u := usage[t.ID]; u != nil {
 				x["used_bytes"], x["repositories"] = u.Used, u.Repos
 				if u.Total > 0 {
@@ -277,6 +280,12 @@ func (s *Server) metricsText(ctx context.Context, now time.Time) (string, error)
 	for _, t := range targets {
 		if u := usage[t.ID]; u != nil && u.Total > 0 {
 			fmt.Fprintf(&b, "backupzit_storage_free_bytes{target_id=\"%d\",target=%q} %d\n", t.ID, t.Name, u.Free)
+		}
+	}
+	metric("backupzit_storage_warn_bytes", "Size warning of a storage target, when one is set.", "gauge")
+	for _, t := range targets {
+		if t.WarnBytes > 0 {
+			fmt.Fprintf(&b, "backupzit_storage_warn_bytes{target_id=\"%d\",target=%q} %d\n", t.ID, t.Name, t.WarnBytes)
 		}
 	}
 	return b.String(), nil

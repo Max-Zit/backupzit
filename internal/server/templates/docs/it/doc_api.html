@@ -93,6 +93,7 @@ if (-not $s.ok) { Write-Warning "BackupZit needs attention: $($s.failed_24h) fai
   <tr><td><code>backupzit_job_rpo_met</code></td><td>come sopra, <code>rpo_hours</code></td><td>1 entro l'RPO, 0 mancato (job con un RPO)</td></tr>
   <tr><td><code>backupzit_storage_used_bytes</code></td><td><code>target_id</code>, <code>target</code></td><td>spazio occupato dai repository</td></tr>
   <tr><td><code>backupzit_storage_free_bytes</code></td><td><code>target_id</code>, <code>target</code></td><td>spazio libero, quando lo storage lo comunica</td></tr>
+  <tr><td><code>backupzit_storage_warn_bytes</code></td><td><code>target_id</code>, <code>target</code></td><td>dimensione di avviso, quando è impostata</td></tr>
 </table>
 <p>Imposta un allarme, ad esempio, quando <code>time() - backupzit_job_last_success_timestamp_seconds &gt; 2*86400</code> (nessun backup valido da due giorni). L'etichetta <code>agent</code> è il nome host che il computer comunica in <code>backupzit_agent_online</code> e <code>backupzit_agent_last_seen_timestamp_seconds</code>; nelle metriche dei job è il <i>Nome mostrato nella console</i> dell'agente se è impostato, altrimenti il nome host.</p>
 {{template "docpager" .}}

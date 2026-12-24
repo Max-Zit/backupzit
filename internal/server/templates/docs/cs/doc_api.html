@@ -93,6 +93,7 @@ if (-not $s.ok) { Write-Warning "BackupZit needs attention: $($s.failed_24h) fai
   <tr><td><code>backupzit_job_rpo_met</code></td><td>jako výše, <code>rpo_hours</code></td><td>1 v rámci RPO, 0 nesplněno (úlohy s RPO)</td></tr>
   <tr><td><code>backupzit_storage_used_bytes</code></td><td><code>target_id</code>, <code>target</code></td><td>místo, které zabírají repozitáře</td></tr>
   <tr><td><code>backupzit_storage_free_bytes</code></td><td><code>target_id</code>, <code>target</code></td><td>volné místo, pokud ho úložiště hlásí</td></tr>
+  <tr><td><code>backupzit_storage_warn_bytes</code></td><td><code>target_id</code>, <code>target</code></td><td>velikost pro varování, je-li nastavena</td></tr>
 </table>
 <p>Upozorněte například, když <code>time() - backupzit_job_last_success_timestamp_seconds &gt; 2*86400</code> (dva dny bez dobré zálohy). Popisek <code>agent</code> je u <code>backupzit_agent_online</code> a <code>backupzit_agent_last_seen_timestamp_seconds</code> název hostitele, který počítač hlásí; u metrik úloh je to <i>Název zobrazený v konzoli</i> agenta, pokud je nastaven, jinak název hostitele.</p>
 {{template "docpager" .}}

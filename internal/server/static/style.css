@@ -126,7 +126,15 @@ tr:last-child td { border-bottom: 0; }
 /* ---- badges */
 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
 .badge i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.runprog { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; white-space: nowrap; }
+.runprog { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; flex-wrap: wrap; }
+.runprog .muted { min-width: 0; overflow-wrap: anywhere; }
+table .runprog { min-width: 180px; max-width: 420px; }
+@media (max-width: 1240px) { /* e.g. a screen in portrait orientation: all columns fit without scrolling */
+  .runs-table th, .runs-table td { padding-left: 8px; padding-right: 8px; }
+  .runs-table td.nowrap { white-space: normal; }
+  table .runprog { min-width: 140px; }
+}
+@media (max-width: 900px) { .runs-table th:last-child, .runs-table td:last-child { display: none; } } /* the snapshot is on the run's page */
 .runprog progress { width: 110px; height: 8px; border: 0; border-radius: 999px; background: var(--panel-2); accent-color: var(--accent); overflow: hidden; }
 .runprog progress::-webkit-progress-bar { background: var(--panel-2); border-radius: 999px; }
 .runprog progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; }
@@ -502,6 +510,7 @@ table.pick td .btn { padding: 6px 12px; }
 .usage-chart { width: 100%; height: auto; display: block; margin: 4px 0; }
 .usage-chart .uc-grid { stroke: var(--line); stroke-width: 1; }
 .usage-chart .uc-cap { stroke: var(--bad); stroke-width: 1; stroke-dasharray: 4 3; }
+.usage-chart .uc-warn { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 2 3; }
 .usage-chart .uc-area { fill: var(--accent-soft); }
 .usage-chart .uc-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
 .usage-chart .uc-proj { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; opacity: .7; }

@@ -766,6 +766,10 @@
           "name": {
             "type": "string"
           },
+          "over_warn_size": {
+            "description": "True when used_bytes is above warn_bytes; left out without a size warning.",
+            "type": "boolean"
+          },
           "repositories": {
             "description": "Number of repositories on the target that used_bytes sums up.",
             "type": "integer"
@@ -786,6 +790,11 @@
           },
           "used_percent": {
             "description": "Share of the whole storage in use, (total_bytes - free_bytes) / total_bytes, rounded to a whole percent. Counts all data on the storage, not only the repositories, so it does not follow from used_bytes. Only when the storage reports its capacity.",
+            "type": "integer"
+          },
+          "warn_bytes": {
+            "description": "Size warning of the target (0.82): used_bytes above it shows a warning. Left out when none is set.",
+            "format": "int64",
             "type": "integer"
           }
         },

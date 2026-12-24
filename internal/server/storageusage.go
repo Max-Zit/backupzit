@@ -34,6 +34,8 @@ type TargetUsage struct {
 	// unknown or not growing.
 	FullInDays int
 	In90       uint64 // projected use in 90 days
+	// WarnBytes is the target's size warning (0: none).
+	WarnBytes int64
 }
 
 const usageDays = 90
@@ -81,10 +83,18 @@ func (s *Store) storageUsage(ctx context.Context, now time.Time) (map[int64]*Tar
 	if err != nil {
 		return nil, err
 	}
+	targets, err := s.ListTargets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	warn := map[int64]int64{}
+	for _, t := range targets {
+		warn[t.ID] = t.WarnBytes
+	}
 	today := midnight(now.Local())
 	out := map[int64]*TargetUsage{}
 	for t, reps := range byTarget {
-		u := &TargetUsage{FullInDays: -1}
+		u := &TargetUsage{FullInDays: -1, WarnBytes: warn[t]}
 		latest := map[string]int64{}
 		start := midnight(reps[0].at.Local())
 		if earliest := today.AddDate(0, 0, -(usageDays - 1)); start.Before(earliest) {
@@ -195,6 +205,13 @@ func usageChart(l *language, u *TargetUsage) template.HTML {
 	if ymax == 0 {
 		return ""
 	}
+	// The warning size as a line, unless it is so far away that it would
+	// press the history flat.
+	warn := float64(u.WarnBytes)
+	if warn > ymax*3 {
+		warn = 0
+	}
+	ymax = math.Max(ymax, warn)
 	ymax *= 1.08
 	x := func(i int) float64 { return left + (w-left-4)*float64(i)/float64(n) }
 	y := func(b float64) float64 { return top + (h-top-bottom)*(1-b/ymax) }
@@ -207,6 +224,9 @@ func usageChart(l *language, u *TargetUsage) template.HTML {
 	}
 	if u.Total > 0 {
 		fmt.Fprintf(&b, `<line class="uc-cap" x1="%.1f" x2="%.1f" y1="%.1f" y2="%.1f"/>`, left, w-4, y(float64(u.Total)), y(float64(u.Total)))
+	}
+	if warn > 0 {
+		fmt.Fprintf(&b, `<line class="uc-warn" x1="%.1f" x2="%.1f" y1="%.1f" y2="%.1f"/>`, left, w-4, y(warn), y(warn))
 	}
 	var line strings.Builder
 	for i, d := range u.Days {
