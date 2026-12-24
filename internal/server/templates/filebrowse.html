@@ -82,7 +82,7 @@
     <label class="check"><input type="radio" name="gws_to" value="other"> {{T "To another account"}}</label>
     <label>{{T "Other account"}} <small>{{T "for items of one account or one shared drive, e.g. ana@example.com; files of shared drives always go into the Drive of the account entered here"}}</small><input name="gws_destination" autocomplete="off" spellcheck="false"></label>
     <label>{{T "Key of the restore service account (JSON)"}} <small>{{T "the whole file Google gave you; not the key of the backup"}}</small><textarea name="gws_restore_key" class="secret-text" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
-    <label data-keyfile="gws_restore_key" hidden>{{T "Or choose the key file"}} <small>{{T "it is read in the browser and fills the field above"}}</small><input type="file" accept=".json,application/json"></label>
+    <label data-keyfile="gws_restore_key" hidden>{{T "Or choose the key file"}} <small>{{T "it is read in the browser and fills the field above"}}</small><span class="filepick"><input type="file" aria-label="{{T "Or choose the key file"}}" accept=".json,application/json"><span class="btn" aria-hidden="true">{{T "Choose file"}}</span><span class="filepick-name muted small" data-none="{{T "No file chosen"}}">{{T "No file chosen"}}</span></span></label>
     {{template "reauth_gws" $}}
     <div><button formaction="/runs/{{.Data.Run.ID}}/files-gws-restore">{{T "Restore into Google Workspace"}}</button></div>
   </div>
