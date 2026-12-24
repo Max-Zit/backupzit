@@ -52,7 +52,7 @@ type spaceVol struct {
 	path string // an existing folder on it
 	// need is the size of the new files and the growth of the replaced
 	// ones; overlap the largest replaced part: a file is written next to
-	// the old one (.bzpart) before it replaces it.
+	// the old one (its part file) before it replaces it.
 	need, overlap uint64
 	replaced      bool // files of the restore replace existing ones
 	skip          bool // compressing file system: not checked

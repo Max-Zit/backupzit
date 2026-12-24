@@ -462,7 +462,8 @@ func Clone(ctx context.Context, opts CloneOptions) (*RestoreStats, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer windows.CloseHandle(dh)
+	f := diskFile(dh, target.Number)
+	defer f.Close()
 
 	// Take the disk offline while writing so Windows does not mount the
 	// new, still empty partitions.
@@ -479,7 +480,6 @@ func Clone(ctx context.Context, opts CloneOptions) (*RestoreStats, error) {
 	if err := writeLayout(dh, style, diskID, sig, plan, img.SectorSize, target.Size); err != nil {
 		return nil, fmt.Errorf("write partition table: %w", err)
 	}
-	f := os.NewFile(uintptr(dh), physicalDrivePath(target.Number))
 
 	if style == StyleMBR && img.Style == StyleMBR {
 		if err := restoreMBRBootCode(f, img, head); err != nil {

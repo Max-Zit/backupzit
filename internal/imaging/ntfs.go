@@ -714,7 +714,9 @@ func TempTarget(target string) string {
 	if runtime.GOOS == "windows" && strings.Contains(filepath.Base(target), ":") {
 		return target
 	}
-	return target + ".bzpart"
+	// Not the file's name with a suffix: that name may already be as long as
+	// the file system allows.
+	return filepath.Join(filepath.Dir(target), fsutil.PartName())
 }
 
 // OpenSnapshotVolume opens the NTFS volume of a partition of sn; ref is a

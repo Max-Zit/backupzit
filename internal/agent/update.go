@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/update"
@@ -43,14 +44,47 @@ func updateDir() string {
 	return filepath.Join(stateDir(), "updates")
 }
 
+// Limits of the download of an installer: it may take long on a slow line,
+// but not stand still. A limit on the whole download of 60 s, as for the
+// other calls to the console, kept agents behind slow lines from updating.
+var downloadIdle = 2 * time.Minute
+
+const downloadMax = 6 * time.Hour
+
+// activityReader calls active for every read that brought data.
+type activityReader struct {
+	r      io.Reader
+	active func()
+}
+
+func (a activityReader) Read(p []byte) (int, error) {
+	n, err := a.r.Read(p)
+	if n > 0 {
+		a.active()
+	}
+	return n, err
+}
+
 // download fetches an agent installer from the console.
-func (c *Client) download(ctx context.Context, name string, w io.Writer) error {
+func (c *Client) download(ctx context.Context, name string, w io.Writer) (err error) {
+	ctx, cancel := context.WithTimeoutCause(ctx, downloadMax, fmt.Errorf("not finished after %s", downloadMax))
+	defer cancel()
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	idle := time.AfterFunc(downloadIdle, func() { stop(fmt.Errorf("no data from the console for %s", downloadIdle)) })
+	defer idle.Stop()
+	defer func() {
+		if err != nil && ctx.Err() != nil {
+			err = context.Cause(ctx) // which limit, or that the run was cancelled
+		}
+	}()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.ServerURL+api.PathDownloadPrefix+url.PathEscape(name), nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.cfg.AgentUUID+":"+c.cfg.Secret)
-	resp, err := c.http.Do(req)
+	hc := &http.Client{Transport: c.http.Transport} // without the total timeout
+	resp, err := hc.Do(req)
 	if err != nil {
 		return err
 	}
@@ -58,7 +92,8 @@ func (c *Client) download(ctx context.Context, name string, w io.Writer) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("server: HTTP %d", resp.StatusCode)
 	}
-	_, err = io.Copy(w, io.LimitReader(resp.Body, 1<<30))
+	body := activityReader{resp.Body, func() { idle.Reset(downloadIdle) }}
+	_, err = io.Copy(w, io.LimitReader(body, 1<<30))
 	return err
 }
 

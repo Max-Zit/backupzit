@@ -207,7 +207,10 @@ func (s *Server) Restore(ctx context.Context, o RestoreOptions) (err error) {
 		return errors.New("invalid database name")
 	}
 	var exists int
-	_ = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sys.databases WHERE name = @p1`, o.Target).Scan(&exists)
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sys.databases WHERE name = @p1`, o.Target).Scan(&exists); err != nil {
+		// Not "it does not exist": the restore would go over it.
+		return fmt.Errorf("look for the database %s: %w", o.Target, permissionHint(err))
+	}
 	if exists > 0 && !o.Replace {
 		return fmt.Errorf("database %s exists; restore under another name or choose to replace it", o.Target)
 	}
@@ -304,7 +307,11 @@ func (s *Server) fileList(ctx context.Context, file string) ([]backupFile, strin
 		}
 		out = append(out, f)
 	}
+	err = rows.Err()
 	_ = rows.Close()
+	if err != nil {
+		return nil, "", err // a file missing in the list would not be moved
+	}
 	name, err := s.headerName(ctx, file)
 	if err != nil {
 		return nil, "", err

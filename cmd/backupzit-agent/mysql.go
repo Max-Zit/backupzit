@@ -106,6 +106,11 @@ func cmdMySQL(ctx context.Context, args []string) error {
 			return err
 		}
 		defer r.Close()
+		unlock, err := lockShared(ctx, rf, r, true)
+		if err != nil {
+			return err
+		}
+		defer unlock()
 		sns, err := r.ListSnapshots(ctx)
 		if err != nil {
 			return err

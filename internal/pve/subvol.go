@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -29,17 +30,22 @@ func isFilesVolume(st storage, vol string) bool {
 	return st.Type == "zfspool" && volumeFormat(vol) == "subvol"
 }
 
-// subvolDataset returns the ZFS dataset of a subvolume. Linked clones are
-// named basevol-<base>-disk-N/subvol-<vmid>-disk-M; the dataset is the last
-// component.
-func subvolDataset(st storage, vol string) string {
-	return st.Props["pool"] + "/" + filepath.Base(vol)
+// volumeName is the name of a volume on its storage. Linked clones on ZFS
+// and Ceph RBD are called base-<base>-disk-N/vm-<vmid>-disk-M (containers on
+// ZFS: basevol-…/subvol-…) in the guest's configuration; the dataset or
+// image is the last component (parse_volname of Proxmox VE's storage
+// plugins ZFSPoolPlugin and RBDPlugin).
+func volumeName(vol string) string { return path.Base(vol) }
+
+// zfsDataset returns the ZFS dataset of a volume.
+func zfsDataset(st storage, vol string) string {
+	return st.Props["pool"] + "/" + volumeName(vol)
 }
 
 // subvolDir returns the directory to read a subvolume from: the snapshot
 // below its mountpoint, or the mountpoint itself for snap "" (templates).
 func subvolDir(ctx context.Context, st storage, vol, snap string) (string, error) {
-	ds := subvolDataset(st, vol)
+	ds := zfsDataset(st, vol)
 	out, err := command(ctx, "zfs", "get", "-H", "-o", "property,value", "mountpoint,mounted", ds)
 	if err != nil {
 		return "", err

@@ -598,12 +598,11 @@ func validName(n string) bool {
 // of files it belongs to).
 func (rs *restorer) restoreFile(ctx context.Context, dir *fsutil.Dir, name, dst string, n *repo.Node, load func(i int) ([]byte, error)) (fsutil.FileID, error) {
 	dir.ClearReadOnly(name)
-	tmp := name + ".bzpart"
-	// Created exclusively in the opened folder: a file or link left at the
-	// temporary name (e.g. put there by root in a container) is removed,
-	// never written through.
+	// Created exclusively in the opened folder under a random name: a file
+	// or link there (e.g. put there by root in a container) is never
+	// written through.
 	var none fsutil.FileID
-	f, err := dir.CreateExcl(tmp)
+	f, tmp, err := dir.CreatePart()
 	if err != nil {
 		return none, err
 	}

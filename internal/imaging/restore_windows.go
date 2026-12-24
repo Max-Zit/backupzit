@@ -127,7 +127,8 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	if err != nil {
 		return nil, err
 	}
-	defer windows.CloseHandle(dh)
+	f := diskFile(dh, target.Number)
+	defer f.Close()
 
 	// Take the disk offline while writing so Windows does not mount the
 	// new, still empty partitions (raw writes to mounted volumes fail).
@@ -144,7 +145,6 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	if err := writeLayout(dh, style, diskID, sig, plan, img.SectorSize, target.Size); err != nil {
 		return nil, fmt.Errorf("write partition table: %w", err)
 	}
-	f := os.NewFile(uintptr(dh), physicalDrivePath(target.Number))
 
 	if style == StyleMBR && img.Style == StyleMBR {
 		if err := restoreMBRBootCode(f, img, head); err != nil {
@@ -207,6 +207,14 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	}
 	st.Duration = time.Since(start)
 	return st, nil
+}
+
+// diskFile is the file on the disk handle h. The file owns the handle: it
+// is closed through it, once. (Closed by itself, the handle was closed a
+// second time when the garbage collector found the file, and by then its
+// number could belong to another open file of the agent.)
+func diskFile(h windows.Handle, disk int) *os.File {
+	return os.NewFile(uintptr(h), physicalDrivePath(disk))
 }
 
 func lockVolume(guidPath string) (windows.Handle, error) {

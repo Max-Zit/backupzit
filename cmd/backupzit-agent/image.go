@@ -95,6 +95,11 @@ func cmdImageBackup(ctx context.Context, args []string) error {
 		return err
 	}
 	defer r.Close()
+	unlock, err := lockShared(ctx, rf, r, false)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	sn, err := imaging.Backup(ctx, r, imaging.BackupOptions{
 		Disk: *disk, Partitions: sel, VSS: !*noVSS, Version: version, Progress: progressPrinter("imaged"),
 	})
@@ -378,6 +383,11 @@ func cmdImageExtract(ctx context.Context, args []string) error {
 		return err
 	}
 	defer r.Close()
+	unlock, err := lockShared(ctx, rf, r, true)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	_, _, v, err := openImageVolume(ctx, r, fs.Arg(0), *disk, *part)
 	if err != nil {
 		return err

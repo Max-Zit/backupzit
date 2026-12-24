@@ -122,10 +122,7 @@ func cmdVMware(ctx context.Context, args []string) error {
 		printGuests(sn.Guests, sn.Images)
 		st := sn.Stats
 		fmt.Printf("  data: %s read, %s new (%s stored), %s\n", humanBytes(st.BytesRead), humanBytes(st.BytesAdded), humanBytes(st.BytesStored), st.Duration.Round(time.Second))
-		for _, e := range st.Errors {
-			fmt.Println("  warning:", e)
-		}
-		return nil
+		return printWarnings(st.Errors)
 	case "restore":
 		fs := flag.NewFlagSet("vmware restore", flag.ExitOnError)
 		vf := addVMwareFlags(fs)
