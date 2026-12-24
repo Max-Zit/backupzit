@@ -37,7 +37,7 @@ func TestCreatePartRemovesOldParts(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	if len(name) > 64 || PartName() == PartName() {
+	if other := PartName(); len(name) > 64 || other == name {
 		t.Errorf("part name %q is long or not random", name)
 	}
 }
