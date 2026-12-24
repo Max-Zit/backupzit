@@ -23,6 +23,8 @@ type Dir struct {
 	root *os.Root
 	path string
 	self *os.File // the folder itself, for calls relative to it (lazy)
+	// swept: part files left by an earlier restore were looked for.
+	swept bool
 }
 
 // maxLinks bounds the links followed while opening one path.
@@ -245,6 +247,19 @@ func (d *Dir) IsLink(name string) (bool, error) {
 func (d *Dir) CreateExcl(name string) (*os.File, error) {
 	_ = d.root.Remove(name)
 	return d.root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+}
+
+// CreatePart creates a part file (PartName) for a file restored into d and
+// returns its name. The first one also removes what an interrupted restore
+// left in the folder.
+func (d *Dir) CreatePart() (*os.File, string, error) {
+	if !d.swept {
+		d.swept = true
+		RemoveOldParts(d.root, ".")
+	}
+	name := PartName()
+	f, err := d.root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	return f, name, err
 }
 
 // Rename moves from to to within d; something at to (an older file, or a

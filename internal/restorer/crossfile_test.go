@@ -316,8 +316,8 @@ func TestRestoreReadErrorStaysWithItsFile(t *testing.T) {
 		t.Errorf("%d reads still running after the restore", n)
 	}
 	sf.check(t, target, "c")
-	if _, err := os.Stat(filepath.Join(target, "c.bzpart")); err == nil {
-		t.Error("the partial file of c was left behind")
+	if m, _ := filepath.Glob(filepath.Join(target, ".bz-*.bzpart")); len(m) != 0 {
+		t.Errorf("the partial file of c was left behind: %v", m)
 	}
 }
 

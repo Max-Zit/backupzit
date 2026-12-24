@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -96,5 +97,20 @@ func TestExtractDoesNotWriteThroughPartFileLink(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "etc", "hostname")); string(b) != "from the backup" {
 		t.Errorf("content %q", b)
+	}
+}
+
+// A file whose name is as long as the file system allows: its part file
+// has a name of its own.
+func TestExtractLongName(t *testing.T) {
+	name := strings.Repeat("n", 255)
+	f := &ioFS{fsys: fstest.MapFS{"etc/" + name: {Data: []byte("x"), Mode: 0o644}}}
+	dir := t.TempDir()
+	st, err := Extract(context.Background(), f, []string{"/etc/" + name}, dir)
+	if err != nil || len(st.Errors) > 0 {
+		t.Fatal(err, st.Errors)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "etc", name)); err != nil || string(b) != "x" {
+		t.Fatalf("%q, %v", b, err)
 	}
 }
