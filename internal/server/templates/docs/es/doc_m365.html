@@ -47,7 +47,7 @@
 </ul>
 
 <h2 id="restore-tenant">Restaurar de vuelta en Microsoft 365</h2>
-<p>El correo, los calendarios, los contactos, los archivos de OneDrive y las bibliotecas de SharePoint pueden volver directamente al inquilino (agente 0.80.0 o posterior), siempre a <b>lugares nuevos</b> llamados <i>Restored by BackupZit</i> con la fecha y la hora: una carpeta de correo, un calendario, una carpeta de contactos, una carpeta en OneDrive o en la biblioteca. Nada de lo existente se cambia, sustituye, mueve ni elimina, y no se envían invitaciones.</p>
+<p>El correo, los calendarios, los contactos, los archivos de OneDrive y las bibliotecas de SharePoint pueden volver directamente al inquilino (agente 0.80.0 o posterior), siempre a <b>lugares nuevos</b> llamados <i>Restored by BackupZit</i> con la fecha y la hora: una carpeta de correo, un calendario, una carpeta de contactos, una carpeta en OneDrive o en la biblioteca. Nada de lo existente se cambia, sustituye, mueve ni elimina, y no se envían invitaciones. Una copia vuelve al inquilino del que se hizo, también cuando su trabajo se eliminó o ahora respalda otro inquilino.</p>
 <p>La aplicación de la copia solo lee, y así se queda. Una restauración usa un segundo registro de aplicación sin secreto, y alguien inicia sesión en Microsoft para cada restauración. El inicio de sesión permanece en la memoria del agente y termina con la restauración: ni la consola ni la base de datos lo guardan nunca, así que una consola que alguien haya tomado no puede escribir por sí sola en el inquilino.</p>
 <h3>Registrar la aplicación de restauración (una vez por inquilino)</h3>
 <ol>

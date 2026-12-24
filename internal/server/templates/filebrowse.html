@@ -35,7 +35,7 @@
     </label>
     <label class="check"><input type="radio" name="mode" value="folder" checked> {{T "Restore into a folder"}}</label>
     <label>{{T "Folder"}} <small>{{T "the original path structure is recreated below it, e.g. D:\\Restore\\C\\Users\\..."}}</small><input name="target" autocomplete="off" placeholder="{{T "/srv/restore or D:\\Restore"}}"></label>
-    {{if not (or .Data.M365 .Data.Containers)}}<label class="check"><input type="radio" name="mode" value="original"> {{T "Restore to original location (overwrites existing files)"}}</label>{{end}}
+    {{if .Data.OriginalNote}}<p class="muted small">{{T "Not to the original location:"}} {{T .Data.OriginalNote}}</p>{{else if not (or .Data.M365 .Data.Containers)}}<label class="check"><input type="radio" name="mode" value="original"> {{T "Restore to original location (overwrites existing files)"}}</label>{{end}}
     <label class="check"><input type="checkbox" name="verify"> {{T "Verify restored files"}}</label>
     <div><button class="secondary" formaction="/runs/{{.Data.Run.ID}}/files-pick-restore">{{T "Start restore"}}</button></div>
   </div>
@@ -49,7 +49,8 @@
     <li>{{T "Sign in with a restore account: without an administrator role, and with access only to the mailboxes, OneDrives and sites being restored. Remove that access after the restore."}}</li>
     <li>{{T "It needs a second app registration with delegated permissions and no secret; the app of the backup only reads."}} <a href="/docs/m365#restore">{{T "How to set it up"}}</a></li>
   </ul>
-  {{if .Data.M365Agents}}
+  {{if .Data.M365NoTenant}}<p class="callout warn">{{T .Data.M365NoTenant}}</p>
+  {{else if .Data.M365Agents}}
   <div class="stack">
     <label>{{T "Agent that restores"}}
       <select name="m365_agent_id">{{range .Data.M365Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.RestoreAgent}}selected{{end}}>{{.Label}}</option>{{end}}</select>

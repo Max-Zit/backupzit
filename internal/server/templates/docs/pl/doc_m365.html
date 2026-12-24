@@ -47,7 +47,7 @@
 </ul>
 
 <h2 id="restore-tenant">Przywracanie z powrotem do Microsoft 365</h2>
-<p>Pocztę, kalendarze, kontakty, pliki OneDrive i biblioteki SharePoint można przywrócić bezpośrednio do dzierżawy (agent 0.80.0 lub nowszy), zawsze w <b>nowe miejsca</b> o nazwie <i>Restored by BackupZit</i> z datą i godziną: folder poczty, kalendarz, folder kontaktów, folder w OneDrive lub bibliotece. Nic istniejącego nie jest zmieniane, zastępowane, przenoszone ani usuwane i nie są wysyłane zaproszenia.</p>
+<p>Pocztę, kalendarze, kontakty, pliki OneDrive i biblioteki SharePoint można przywrócić bezpośrednio do dzierżawy (agent 0.80.0 lub nowszy), zawsze w <b>nowe miejsca</b> o nazwie <i>Restored by BackupZit</i> z datą i godziną: folder poczty, kalendarz, folder kontaktów, folder w OneDrive lub bibliotece. Nic istniejącego nie jest zmieniane, zastępowane, przenoszone ani usuwane i nie są wysyłane zaproszenia. Kopia wraca do dzierżawy, z której ją wykonano, także gdy jej zadanie usunięto lub zabezpiecza ono teraz inną dzierżawę.</p>
 <p>Aplikacja kopii tylko odczytuje i tak pozostaje. Przywracanie używa drugiej rejestracji aplikacji bez klucza tajnego, a przy każdym pojedynczym przywracaniu ktoś loguje się u Microsoftu. Logowanie pozostaje w pamięci agenta i kończy się wraz z przywracaniem: nie przechowuje go ani konsola, ani baza danych, więc przejęta przez kogoś konsola nie może sama zapisywać w dzierżawie.</p>
 <h3>Rejestracja aplikacji do przywracania (raz na dzierżawę)</h3>
 <ol>

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/max-zit/backupzit/internal/api"
 )
 
 // Missed schedules (B2, 0.62). A scheduled backup that is skipped because
@@ -55,12 +57,16 @@ func (s *Store) noteScheduleMiss(ctx context.Context, jobID int64, kind string, 
 	})
 }
 
+// scheduledKinds are the runs a job's schedule starts: its backups and
+// copies. A log backup between two full SQL backups is not one (S2), nor is
+// a restore or a restore test (C4).
+var scheduledKinds = []string{api.KindBackup, api.KindImageBackup, api.KindVMBackup, api.KindSystemBackup, api.KindSQLBackup, api.KindCopy}
+
 // lastSuccessAt is when the newest successful (or warning) backup of the
-// job finished, zero if none. A log backup between two full SQL backups is
-// not the scheduled backup (S2).
+// job finished, zero if none.
 func (s *Store) lastSuccessAt(ctx context.Context, jobID int64) time.Time {
 	var t *time.Time
-	_ = s.db.QueryRow(ctx, `SELECT max(finished_at) FROM runs WHERE job_id=$1 AND status IN ('success','warning') AND trigger<>'recovered' AND kind<>'sql-log'`, jobID).Scan(&t)
+	_ = s.db.QueryRow(ctx, `SELECT max(finished_at) FROM runs WHERE job_id=$1 AND status IN ('success','warning') AND trigger<>'recovered' AND kind = ANY($2)`, jobID, scheduledKinds).Scan(&t)
 	if t == nil {
 		return time.Time{}
 	}

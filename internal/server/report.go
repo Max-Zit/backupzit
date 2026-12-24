@@ -167,10 +167,11 @@ func isBackupKind(k string) bool {
 	return k == api.KindBackup || k == api.KindImageBackup || k == api.KindVMBackup || k == api.KindSystemBackup || k == api.KindSQLBackup || k == api.KindSQLLog
 }
 
-// ListRunsBetween returns runs queued in [from, to), newest first.
+// ListRunsBetween returns the runs that finished in [from, to), newest first:
+// each belongs to one period, also when it ran past the end of one (C9).
 func (s *Store) ListRunsBetween(ctx context.Context, from, to time.Time, agentID, jobID int64) ([]Run, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+runCols+runFrom+` WHERE r.queued_at >= $1 AND r.queued_at < $2 AND r.kind <> 'vmware-probe'
-		AND ($3::bigint=0 OR r.agent_id=$3) AND ($4::bigint=0 OR r.job_id=$4) ORDER BY r.queued_at DESC LIMIT 50000`, from, to, agentID, jobID)
+	rows, err := s.db.Query(ctx, `SELECT `+runCols+runFrom+` WHERE r.finished_at >= $1 AND r.finished_at < $2 AND r.kind <> 'vmware-probe'
+		AND ($3::bigint=0 OR r.agent_id=$3) AND ($4::bigint=0 OR r.job_id=$4) ORDER BY r.finished_at DESC, r.id DESC LIMIT 50000`, from, to, agentID, jobID)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +291,7 @@ func reportOf(p Period, runs []Run) *Report {
 			at = *r.FinishedAt
 		}
 		jr.LastRun = &at
-		dr := days[r.QueuedAt.Local().Format("2006-01-02")]
+		dr := days[at.Local().Format("2006-01-02")]
 		switch r.Status {
 		case api.StatusSuccess:
 			rep.Success++

@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -684,7 +686,7 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 	// retention, a schedule that runs less, fewer sources, more excludes)
 	// wait for a second user; the other changes are saved now (B1).
 	var change jobChange
-	held := false
+	held, wanted := false, j
 	if s.store.fourEyes(r.Context()) {
 		change, held = holdWeakenedIdle(old, &j, func(id int64) bool {
 			p, err := s.store.GetJob(r.Context(), id)
@@ -697,10 +699,19 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 		redirectErr(w, r, back+"/edit", errAlreadyRequested)
 		return
 	}
-	note, err := s.m365Precheck(r.Context(), requestLanguage(r), j)
+	// The app to check is the one asked for, also when it waits: a mistake
+	// shows now and not at the approval (K2).
+	check := j
+	if held && slices.Contains(change.Held, "m365_app") {
+		check = wanted
+	}
+	note, err := s.m365Precheck(r.Context(), requestLanguage(r), check)
 	if err != nil {
 		redirectErr(w, r, back+"/edit", err)
 		return
+	}
+	if held && slices.Contains(change.Held, "m365_app") {
+		change.M365Secret = s.store.seal(ctxM365Secret, wanted.Options.M365Secret)
 	}
 	if err := s.store.UpdateJob(r.Context(), j); err != nil {
 		redirectErr(w, r, back+"/edit", err)
@@ -722,7 +733,18 @@ func commandsAudit(old, cur JobOptions) string {
 	if old.PreCommand == cur.PreCommand && old.PostCommand == cur.PostCommand {
 		return ""
 	}
-	return fmt.Sprintf("; commands changed: before=%q after=%q", cur.PreCommand, cur.PostCommand)
+	return "; commands changed: before " + commandMark(cur.PreCommand) + ", after " + commandMark(cur.PostCommand)
+}
+
+// commandMark stands for a command in the audit log: enough to compare it
+// with the one on the job's page. The text may hold a password, and more
+// people read the log, its CSV, the syslog and the diagnostics (C15).
+func commandMark(c string) string {
+	if c == "" {
+		return "none"
+	}
+	h := sha256.Sum256([]byte(c))
+	return "sha256:" + hex.EncodeToString(h[:4])
 }
 
 func everyChoices() []int { return []int{15, 30, 60, 120, 180, 240, 360, 480, 720} }

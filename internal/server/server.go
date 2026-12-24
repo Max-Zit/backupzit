@@ -1519,6 +1519,13 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request, user string) 
 	data := map[string]any{"Job": j, "Runs": s.withProgress(r.Context(), runs), "Coverage": s.coverageMap(r.Context())[j.ID], "Protected": nil, "ProtectedSQL": nil, "ProtectedRun": nil,
 		"Replicas": s.jobReplicas(r.Context(), j), "Active": activeRuns(runs), "RPO": rpoState(j, s.coverageMap(r.Context())[j.ID], time.Now()), "AfterJob": s.afterJob(r.Context(), j),
 		"AfterJobGone": s.afterJobGone(r.Context(), j), "ChainedJobs": s.store.chainedAfterEnabled(r.Context(), j.ID), "MoreRuns": moreRuns}
+	if j.RetentionHold {
+		// The form names what the page showed (C2).
+		if data["Unreviewed"], err = unreviewedRuns(r.Context(), s.store.db, j.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
 	if v := s.jobDiskOf(r.Context(), j); v != nil {
 		data["JobDisk"] = v // #113
 	}
@@ -1790,6 +1797,7 @@ func (s *Server) restoreFormData(ctx context.Context, run Run) (map[string]any, 
 		"SQL": sqlDetails(run), "SQLPoints": s.store.sqlRestorePoints(ctx, run), "WindowsAgents": sqlRestoreAgents(agents, sqlDetails(run)),
 		"SQLInstance": s.store.jobSQLInstance(ctx, run), "SelectedDB": "", "SQLRestore": sqlRestoreOptions(run),
 		"M365": s.store.isM365Run(ctx, run), "Containers": containerFiles(run), "RestoreAgent": s.store.restoreAgent(ctx, run),
+		"OriginalNote": s.store.originalNote(ctx, run), "CopyUnclear": s.store.copyUnclear(ctx, run),
 		"Cross": s.crossRestoreFormData(ctx, vm, agents),
 	}, nil
 }

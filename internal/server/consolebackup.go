@@ -648,7 +648,7 @@ func dropPendingWork(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
 	for _, q := range []struct{ sql, note string }{
 		{`UPDATE runs SET status='cancelled', finished_at=now(), message=$1, notified=true, chat_notified=true WHERE status='queued'`, noteRestoredQueued},
 		{`UPDATE runs SET status='failed', stale_failed=true, finished_at=now(), message=$1, notified=true, chat_notified=true WHERE status='running'`, noteRestoredRunning},
-		{`UPDATE approvals SET status='cancelled', decided_at=now(), note=$1 WHERE status='pending'`, noteRestoredRequest},
+		{`UPDATE approvals SET status='cancelled', decided_at=now(), note=$1, payload=CASE WHEN action='job.update' THEN payload-'m365_secret' ELSE payload END WHERE status='pending'`, noteRestoredRequest},
 	} {
 		ct, err := pool.Exec(ctx, q.sql, q.note)
 		if err != nil {

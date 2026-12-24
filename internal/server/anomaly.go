@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -165,14 +167,54 @@ func (s *Store) noteRetentionHold(ctx context.Context, runID int64) error {
 	return err
 }
 
-// releaseRetentionHold resumes retention of a job and marks its
-// suspicious backups as reviewed.
-func (s *Store) releaseRetentionHold(ctx context.Context, id int64) error {
-	if _, err := s.db.Exec(ctx, `UPDATE jobs SET retention_hold=false WHERE id=$1`, id); err != nil {
+// holdRelease is what a request to resume retention covers: the suspicious
+// backups its page showed.
+type holdRelease struct {
+	Runs []int64 `json:"runs"`
+}
+
+// errNewerSuspicious: the release was asked for before a backup was flagged.
+var errNewerSuspicious = errors.New("another backup of this job was flagged as suspicious since then; check it too and resume retention again")
+
+// unreviewedRuns are the job's suspicious backups nobody has reviewed yet.
+func unreviewedRuns(ctx context.Context, q runQuerier, jobID int64) ([]int64, error) {
+	rows, err := q.Query(ctx, `SELECT id FROM runs WHERE job_id=$1 AND anomaly<>'' AND NOT anomaly_ack ORDER BY id`, jobID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
+// releaseRetentionHold resumes retention of a job and marks the suspicious
+// backups reviewed as such. It fails when there is one that is not among
+// them (C2): an approval may be days old.
+func (s *Store) releaseRetentionHold(ctx context.Context, id int64, reviewed []int64) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
 		return err
 	}
-	_, err := s.db.Exec(ctx, `UPDATE runs SET anomaly_ack=true WHERE job_id=$1 AND anomaly<>''`, id)
-	return err
+	defer func() { _ = tx.Rollback(ctx) }()
+	// flagAnomaly sets the pause after its flag: one that is not seen here
+	// waits for this lock and pauses the job again.
+	if err := lockJobRow(ctx, tx, id); err != nil {
+		return err
+	}
+	runs, err := unreviewedRuns(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	for _, r := range runs {
+		if !slices.Contains(reviewed, r) {
+			return errNewerSuspicious
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE jobs SET retention_hold=false WHERE id=$1`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE runs SET anomaly_ack=true WHERE id = ANY($1)`, runs); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ string) {
@@ -182,21 +224,40 @@ func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ 
 		http.NotFound(w, r)
 		return
 	}
-	if s.needsApproval(w, r, fmt.Sprintf("/jobs/%d", id), "job.release_hold", id, j.Name, nil) {
+	back := fmt.Sprintf("/jobs/%d", id)
+	var o holdRelease
+	for _, f := range strings.Fields(r.FormValue("reviewed")) {
+		if n, err := strconv.ParseInt(f, 10, 64); err == nil {
+			o.Runs = append(o.Runs, n)
+		}
+	}
+	runs, err := unreviewedRuns(r.Context(), s.store.db, id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if slices.ContainsFunc(runs, func(n int64) bool { return !slices.Contains(o.Runs, n) }) {
+		redirectErr(w, r, back, errNewerSuspicious)
+		return
+	}
+	if s.needsApproval(w, r, back, "job.release_hold", id, j.Name, o) {
 		return
 	}
 	// The next run may then delete backups, as after shortening the
 	// retention: the same confirmation (L2).
 	if err := s.confirmAdmin(r); err != nil {
-		redirectErr(w, r, fmt.Sprintf("/jobs/%d", id), err)
+		redirectErr(w, r, back, err)
 		return
 	}
-	if err := s.store.releaseRetentionHold(r.Context(), id); err != nil {
+	if err := s.store.releaseRetentionHold(r.Context(), id, o.Runs); errors.Is(err, errNewerSuspicious) {
+		redirectErr(w, r, back, err)
+		return
+	} else if err != nil {
 		s.serverError(w, err)
 		return
 	}
 	s.audit(r, "job.anomaly_ack", "job %d: suspicious backups reviewed, retention resumed", id)
-	redirectMsg(w, r, fmt.Sprintf("/jobs/%d", id), "Retention resumed.")
+	redirectMsg(w, r, back, "Retention resumed.")
 }
 
 // recentStats are the statistics of the job's last ten clean backups of

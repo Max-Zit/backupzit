@@ -332,6 +332,7 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 		ar.Includes = run.Paths
 		ar.Verify = run.RestoreVerify
 		ar.RestoreOtherAgent = s.store.restoreOnOtherAgent(ctx, run)
+		ar.FilesOnly = s.store.sourceKind(ctx, *run) == ""
 		if run.RestoreTarget == "" {
 			if err := s.addNAS(ctx, run, ar); err != nil {
 				return nil, err

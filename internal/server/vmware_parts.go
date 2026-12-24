@@ -421,8 +421,8 @@ func (s *Store) queueCopyParts(ctx context.Context, j Job, trigger, repo string,
 	for i, part := range parts {
 		var id int64
 		if i == 0 {
-			err = tx.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, source_target_id, source_repo_url, part)
-				SELECT $1,$2,'copy',$3,$4,$5,$6,$7,$8
+			err = tx.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, source_target_id, source_repo_url, part, source_kind)
+				SELECT $1,$2,'copy',$3,$4,$5,$6,$7,$8,'vm'
 				WHERE NOT EXISTS (SELECT 1 FROM runs WHERE job_id=$2 AND kind='copy' AND status IN ('queued','running'))
 				RETURNING id`, j.AgentID, j.ID, trigger, repo, targetID, srcTargetID, srcRepo, part).Scan(&id)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -430,8 +430,8 @@ func (s *Store) queueCopyParts(ctx context.Context, j Job, trigger, repo string,
 			}
 			first = id
 		} else {
-			err = tx.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, source_target_id, source_repo_url, part, batch)
-				VALUES($1,$2,'copy',$3,$4,$5,$6,$7,$8,$9) RETURNING id`, j.AgentID, j.ID, trigger, repo, targetID, srcTargetID, srcRepo, part, first).Scan(&id)
+			err = tx.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, source_target_id, source_repo_url, part, batch, source_kind)
+				VALUES($1,$2,'copy',$3,$4,$5,$6,$7,$8,$9,'vm') RETURNING id`, j.AgentID, j.ID, trigger, repo, targetID, srcTargetID, srcRepo, part, first).Scan(&id)
 		}
 		if err != nil {
 			return 0, err
