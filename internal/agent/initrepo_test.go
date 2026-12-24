@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
 )
@@ -13,6 +14,9 @@ import (
 // The first runs of two jobs at the same time into new storage end up with
 // one repository.
 func TestParallelFirstRunsShareOneRepository(t *testing.T) {
+	old := initSettle
+	initSettle = 50 * time.Millisecond
+	defer func() { initSettle = old }()
 	rs := api.Repository{URL: t.TempDir(), Password: "pw"}
 	a := &Agent{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	const runs = 3

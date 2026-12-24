@@ -48,6 +48,7 @@ type Option func(*options)
 type options struct {
 	password      string
 	indexProgress func(done, total int)
+	settle        time.Duration
 }
 
 // Password sets the repository password. With Init it creates an encrypted
@@ -144,44 +145,48 @@ func (r *Repository) open(c []byte) ([]byte, error) {
 func (r *Repository) Encrypted() bool { return r.aead != nil }
 
 // createKey generates a master key, stores it sealed under password and
-// returns it.
-func createKey(ctx context.Context, be backend.Backend, password string, pol string) (*masterKey, error) {
+// returns it with the name of its key file.
+func createKey(ctx context.Context, be backend.Backend, password string, pol string) (*masterKey, string, error) {
 	mk := &masterKey{Key: make([]byte, 32), ChunkerPolynomial: pol}
 	if _, err := rand.Read(mk.Key); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	if err := addKey(ctx, be, mk, password); err != nil {
-		return nil, err
+	name, err := addKey(ctx, be, mk, password)
+	if err != nil {
+		return nil, "", err
 	}
-	return mk, nil
+	return mk, name, nil
 }
 
-// addKey stores another key file that unlocks mk with password.
-func addKey(ctx context.Context, be backend.Backend, mk *masterKey, password string) error {
+// addKey stores another key file that unlocks mk with password and returns
+// its name.
+func addKey(ctx context.Context, be backend.Backend, mk *masterKey, password string) (string, error) {
 	kf := keyFile{KDF: "argon2id", Time: kdfTime, Memory: kdfMemory, Threads: kdfThreads,
 		Salt: make([]byte, 32), Created: time.Now().UTC()}
 	if _, err := rand.Read(kf.Salt); err != nil {
-		return err
+		return "", err
 	}
 	kek, err := newAEAD(argon2.IDKey([]byte(password), kf.Salt, kf.Time, kf.Memory, kf.Threads, 32))
 	if err != nil {
-		return err
+		return "", err
 	}
 	plain, err := json.Marshal(mk)
 	if err != nil {
-		return err
+		return "", err
 	}
 	kf.Data = sealWith(kek, plain)
 	b, err := json.MarshalIndent(kf, "", "  ")
 	if err != nil {
-		return err
+		return "", err
 	}
-	return be.Save(ctx, "keys/"+Hash(b).String(), b)
+	name := "keys/" + Hash(b).String()
+	return name, be.Save(ctx, name, b)
 }
 
-// unlock tries every key file with password.
-func unlock(ctx context.Context, be backend.Backend, password string) (*masterKey, error) {
-	mk, _, err := unlockFile(ctx, be, password)
+// unlock tries every key file with password, first the one the
+// configuration names ("": it names none).
+func unlock(ctx context.Context, be backend.Backend, password, first string) (*masterKey, error) {
+	mk, _, err := unlockFile(ctx, be, password, first)
 	return mk, err
 }
 
@@ -194,14 +199,14 @@ func ReplaceKey(ctx context.Context, be backend.Backend, oldPassword, newPasswor
 	if newPassword == "" || newPassword == oldPassword {
 		return errors.New("a different new key is needed")
 	}
-	mk, name, err := unlockFile(ctx, be, oldPassword)
+	mk, name, err := unlockFile(ctx, be, oldPassword, "")
 	if err != nil {
 		return err
 	}
-	if err := addKey(ctx, be, mk, newPassword); err != nil {
+	if _, err := addKey(ctx, be, mk, newPassword); err != nil {
 		return fmt.Errorf("add the new key: %w", err)
 	}
-	if _, _, err := unlockFile(ctx, be, newPassword); err != nil {
+	if _, _, err := unlockFile(ctx, be, newPassword, ""); err != nil {
 		return fmt.Errorf("check the new key: %w", err)
 	}
 	if err := be.Remove(ctx, name); err != nil {
@@ -216,7 +221,7 @@ func ReplaceKey(ctx context.Context, be backend.Backend, oldPassword, newPasswor
 // the repository, made at created: ReplaceKey added it to a master key that
 // another key opened before. Init writes both within moments.
 func KeyReplaced(ctx context.Context, be backend.Backend, password string, created time.Time) (bool, error) {
-	_, name, err := unlockFile(ctx, be, password)
+	_, name, err := unlockFile(ctx, be, password, "")
 	if err != nil {
 		return false, err
 	}
@@ -236,7 +241,7 @@ func KeyReplaced(ctx context.Context, be backend.Backend, password string, creat
 var ErrOldKeyKept = errors.New("the new key works, but the old key file could not be removed")
 
 // unlockFile is unlock that also names the key file that opened.
-func unlockFile(ctx context.Context, be backend.Backend, password string) (*masterKey, string, error) {
+func unlockFile(ctx context.Context, be backend.Backend, password, first string) (*masterKey, string, error) {
 	if password == "" {
 		return nil, "", ErrPasswordRequired
 	}
@@ -247,6 +252,7 @@ func unlockFile(ctx context.Context, be backend.Backend, password string) (*mast
 	if len(names) == 0 {
 		return nil, "", unreadable{errors.New("encrypted repository has no key files")}
 	}
+	names = preferKey(names, first)
 	var loadErr error
 	// A repository has a few key files; planted ones must not make every
 	// open read thousands of files or try many key derivations. Only valid

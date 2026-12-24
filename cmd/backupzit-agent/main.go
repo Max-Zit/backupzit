@@ -318,6 +318,10 @@ func run(ctx context.Context, args []string) error {
 	return fmt.Errorf("unknown command %q (see backupzit-agent help)", cmd)
 }
 
+// initSettle: an agent may create the same repository at this moment (a
+// variable for tests).
+var initSettle = 3 * time.Second
+
 func cmdInit(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("init", flag.ExitOnError)
 	rf := addRepoFlags(fs)
@@ -326,7 +330,7 @@ func cmdInit(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	r, err := repo.Init(ctx, be, repo.Password(rf.password))
+	r, err := repo.Init(ctx, be, repo.Password(rf.password), repo.Settle(initSettle))
 	if err != nil {
 		_ = be.Close()
 		return err
