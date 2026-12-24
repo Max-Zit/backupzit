@@ -81,6 +81,7 @@ backupzit-agent pg restore  --repo ... --db NAME|"(cluster)" [--as NEW] [--repla
 backupzit-agent mysql list
 backupzit-agent mysql backup  --repo ... [--db a,b] [--binlog]
 backupzit-agent mysql restore --repo ... --db NAME [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</pre>
+<p><b><code>latest</code></b> je najnoviji pun bekap koji sadrži bazu, i komanda ga ispisuje. Ako repozitorijum sadrži pune bekape baze tog imena sa više servera (drugi računar, druga SQL Server instanca, drugi PostgreSQL port), <code>latest</code> se odbija, a poruka navodi ID najnovijeg snapshota svakog od njih; navedite onaj koji želite. Primenjuju se samo bekapi loga sa istog servera; komanda javlja kada druge izostavi (agent 0.81 ili noviji).</p>
 
 <h2>Nije uključeno</h2>
 <ul>

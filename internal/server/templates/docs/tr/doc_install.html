@@ -109,6 +109,7 @@ sudo -u postgres psql -c "CREATE DATABASE backupzit OWNER backupzit"</pre>
 <pre>BACKUPZIT_DB=postgres://backupzit:choose-a-strong-password@localhost:5432/backupzit?sslmode=disable
 BACKUPZIT_PUBLIC_URL=https://backup.example.local:8443
 BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
+<p>Adresi <code>postgres://user:password@host:port/database</code> biçiminde yazın. Konsol <code>host=… password=…</code> biçimiyle de başlar, ancak parola işlem listesinde görüneceği için güncellemeleri bu biçimi reddeder (0.81 veya daha yenisi); satır sonu içeren bir parolayı da reddederler.</p>
 <pre>systemctl start backupzit-server</pre>
 
 <h2 id="docker">5. Docker</h2>

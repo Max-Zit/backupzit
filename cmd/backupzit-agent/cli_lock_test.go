@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/max-zit/backupzit/internal/backend"
+	"github.com/max-zit/backupzit/internal/mysqldb"
 	"github.com/max-zit/backupzit/internal/repo"
 )
 
@@ -174,6 +175,21 @@ func TestOtherCommandsRespectPruneLock(t *testing.T) {
 	} {
 		if err := run(); !errors.Is(err, repo.ErrLocked) {
 			t.Errorf("%s while a prune holds the repository: %v, want ErrLocked", name, err)
+		}
+	}
+}
+
+// Of the notes of a MySQL backup only the ones about the binary log settings
+// do not fail the command.
+func TestMySQLHints(t *testing.T) {
+	for p, hint := range map[string]bool{
+		"point-in-time recovery is not possible: the binary log is off (add log_bin)": true,
+		"the binary log format is MIXED: point-in-time restores replay statements":    true,
+		"database shop: mysqldump: exit status 2":                                     false,
+		"binary logs between a and b are missing":                                     false,
+	} {
+		if mysqldb.IsHint(p) != hint {
+			t.Errorf("%q: hint = %v", p, !hint)
 		}
 	}
 }

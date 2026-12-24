@@ -25,6 +25,7 @@ import (
 	"github.com/max-zit/backupzit/internal/archiver"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/restorer"
+	"github.com/max-zit/backupzit/internal/stagedir"
 )
 
 // Binlog is the entry name of stored binary logs in a backup.
@@ -297,6 +298,39 @@ type BackupOptions struct {
 	Progress func(path string, s *repo.SnapshotStats)
 }
 
+// The problems of a full backup that are about the server's settings for
+// point-in-time recovery only: the dumps are complete.
+const (
+	hintBinlogOff    = "point-in-time recovery is not possible: the binary log is off"
+	hintBinlogFormat = "the binary log format is "
+)
+
+// IsHint tells whether a problem BackupToRepo returned is one of those.
+func IsHint(problem string) bool {
+	return strings.HasPrefix(problem, hintBinlogOff) || strings.HasPrefix(problem, hintBinlogFormat)
+}
+
+var stageName = stagedir.Name("mysqlstage-", "mysql-restore-")
+
+// newStage creates the working folder of a run in WorkDir, after removing
+// those interrupted runs left; done removes it.
+func newStage(prefix string, log func(string, ...any)) (dir string, done func(), err error) {
+	for _, p := range stagedir.Clean(WorkDir, stageName) {
+		if log != nil {
+			log("removed the working folder an interrupted run left", "folder", p)
+		}
+	}
+	dir = filepath.Join(WorkDir, fmt.Sprintf("%s%d", prefix, time.Now().UnixNano()))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", nil, err
+	}
+	if done, err = stagedir.Hold(dir); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", nil, fmt.Errorf("lock the working folder: %w", err)
+	}
+	return dir, done, nil
+}
+
 // BackupToRepo stores dumps of the databases (full) or the binary logs
 // closed since Previous (log) in a snapshot of r. A snapshot that misses a
 // file it could not read comes back unsaved (Stats.Errors, zero ID).
@@ -308,11 +342,11 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 	if err != nil {
 		return nil, nil, err
 	}
-	stage := filepath.Join(WorkDir, fmt.Sprintf("mysqlstage-%d", time.Now().UnixNano()))
-	if err := os.MkdirAll(stage, 0o700); err != nil {
+	stage, done, err := newStage("mysqlstage-", o.Log)
+	if err != nil {
 		return nil, nil, err
 	}
-	defer os.RemoveAll(stage)
+	defer done()
 	meta := &repo.SQLBackup{Engine: "mysql", Instance: s.Version, Kind: o.Kind}
 	var problems []string
 	if o.Kind == "log" {
@@ -381,10 +415,10 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 		}
 		used := make([]bool, len(o.NoData))
 		if o.PITR && !s.LogBin {
-			problems = append(problems, "point-in-time recovery is not possible: the binary log is off (add log_bin and server_id to the server configuration and restart it)")
+			problems = append(problems, hintBinlogOff+" (add log_bin and server_id to the server configuration and restart it)")
 		} else if o.PITR && s.BinlogFormat != "" && s.BinlogFormat != "ROW" {
 			// A20: a warning only; the backup is complete.
-			problems = append(problems, "the binary log format is "+s.BinlogFormat+": point-in-time restores replay statements, which can give a different result than on the original server; set binlog_format=ROW")
+			problems = append(problems, hintBinlogFormat+s.BinlogFormat+": point-in-time restores replay statements, which can give a different result than on the original server; set binlog_format=ROW")
 		}
 		dbs, err := s.Databases(ctx)
 		if err != nil {
@@ -434,7 +468,7 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 			return nil, problems, errors.New("no database was backed up")
 		}
 	}
-	sn, err := archiver.Run(ctx, r, archiver.Options{Paths: []string{stage}, NoParent: true, Version: o.Version, Tags: o.Tags, SQL: meta, Progress: o.Progress, CompleteOnly: true})
+	sn, err := archiver.Run(ctx, r, archiver.Options{Paths: []string{stage}, Excludes: []string{stagedir.LockName}, NoParent: true, Version: o.Version, Tags: o.Tags, SQL: meta, Progress: o.Progress, CompleteOnly: true})
 	return sn, problems, err
 }
 
@@ -487,11 +521,11 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 	if err != nil {
 		return 0, err
 	}
-	work := filepath.Join(WorkDir, fmt.Sprintf("mysql-restore-%d", time.Now().UnixNano()))
-	if err := os.MkdirAll(work, 0o700); err != nil {
+	work, done, err := newStage("mysql-restore-", o.Log)
+	if err != nil {
 		return 0, err
 	}
-	defer os.RemoveAll(work)
+	defer done()
 	fetch := func(sn *repo.Snapshot, path, sub string) (string, error) {
 		t := filepath.Join(work, sub)
 		st, err := restorer.Run(ctx, r, sn, restorer.Options{Target: t, Include: []string{path}})

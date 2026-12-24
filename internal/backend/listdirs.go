@@ -52,10 +52,11 @@ func RepositoryDirs(ctx context.Context, be Backend) ([]string, error) {
 	return dirs, nil
 }
 
-func (s *SFTP) ListDirs(_ context.Context, dir string) ([]string, error) {
-	entries, err := s.client.ReadDir(s.p(dir))
+func (s *SFTP) ListDirs(ctx context.Context, dir string) ([]string, error) {
+	var entries []os.FileInfo
+	err := s.redial.do(ctx, func() (err error) { entries, err = s.cl().ReadDir(s.p(dir)); return wrapNotFound(dir, err) })
 	if err != nil {
-		return nil, wrapNotFound(dir, err)
+		return nil, err
 	}
 	var out []string
 	for _, e := range entries {
@@ -66,16 +67,17 @@ func (s *SFTP) ListDirs(_ context.Context, dir string) ([]string, error) {
 	return out, nil
 }
 
-func (s *SMB) ListDirs(_ context.Context, dir string) (out []string, err error) {
+func (s *SMB) ListDirs(ctx context.Context, dir string) (out []string, err error) {
 	// See List: a malformed listing must not crash the process.
 	defer func() {
 		if p := recover(); p != nil {
 			out, err = nil, fmt.Errorf("smb: invalid directory listing from server: %v", p)
 		}
 	}()
-	entries, err := s.share.ReadDir(s.p(dir))
+	var entries []os.FileInfo
+	err = s.redial.do(ctx, func() (err error) { entries, err = s.sh().ReadDir(s.p(dir)); return smbNotFound(dir, err) })
 	if err != nil {
-		return nil, smbNotFound(dir, err)
+		return nil, err
 	}
 	for _, e := range entries {
 		if e.IsDir() {

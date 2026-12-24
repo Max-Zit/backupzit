@@ -158,6 +158,16 @@ func cmdPVE(ctx context.Context, args []string) error {
 	return fmt.Errorf("unknown pve command %q", args[0])
 }
 
+// problemsErr is the error of a database backup whose problems were printed
+// already (see printWarnings); one that stored nothing but had problems is
+// no success either.
+func problemsErr(problems []string) error {
+	if len(problems) == 0 {
+		return nil
+	}
+	return fmt.Errorf("backup finished with %d warnings", len(problems))
+}
+
 // printWarnings lists the warnings of a saved backup and is the command's
 // error when there are any: VMs or files that could not be backed up are
 // among them, and with exit code 0 a script takes the backup for complete.
@@ -165,10 +175,7 @@ func printWarnings(warnings []string) error {
 	for _, w := range warnings {
 		fmt.Println("  warning:", w)
 	}
-	if len(warnings) > 0 {
-		return fmt.Errorf("backup finished with %d warnings", len(warnings))
-	}
-	return nil
+	return problemsErr(warnings)
 }
 
 func printGuests(gs []repo.Guest, imgs []repo.DiskImage) {

@@ -39,18 +39,18 @@ func (l *Local) ModTime(_ context.Context, name string) (time.Time, error) {
 	return fi.ModTime(), nil
 }
 
-func (s *SMB) ModTime(_ context.Context, name string) (time.Time, error) {
-	fi, err := s.share.Stat(s.p(name))
+func (s *SMB) ModTime(ctx context.Context, name string) (time.Time, error) {
+	fi, err := s.stat(ctx, name)
 	if err != nil {
-		return time.Time{}, smbNotFound(name, err)
+		return time.Time{}, err
 	}
 	return fi.ModTime(), nil
 }
 
-func (s *SFTP) ModTime(_ context.Context, name string) (time.Time, error) {
-	fi, err := s.client.Stat(s.p(name))
+func (s *SFTP) ModTime(ctx context.Context, name string) (time.Time, error) {
+	fi, err := s.stat(ctx, name)
 	if err != nil {
-		return time.Time{}, wrapNotFound(name, err)
+		return time.Time{}, err
 	}
 	return fi.ModTime(), nil
 }

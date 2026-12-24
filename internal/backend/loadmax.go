@@ -71,8 +71,13 @@ func (l *Local) LoadMax(ctx context.Context, name string, max int64) ([]byte, er
 }
 
 // LoadMax implements maxLoader.
-func (s *SFTP) LoadMax(_ context.Context, name string, max int64) ([]byte, error) {
-	f, err := s.client.Open(s.p(name))
+func (s *SFTP) LoadMax(ctx context.Context, name string, max int64) (b []byte, err error) {
+	err = s.redial.do(ctx, func() (err error) { b, err = s.loadMaxOnce(name, max); return err })
+	return b, err
+}
+
+func (s *SFTP) loadMaxOnce(name string, max int64) ([]byte, error) {
+	f, err := s.cl().Open(s.p(name))
 	if err != nil {
 		return nil, wrapNotFound(name, err)
 	}
@@ -81,7 +86,12 @@ func (s *SFTP) LoadMax(_ context.Context, name string, max int64) ([]byte, error
 }
 
 // LoadMax implements maxLoader.
-func (s *SMB) LoadMax(_ context.Context, name string, max int64) ([]byte, error) {
+func (s *SMB) LoadMax(ctx context.Context, name string, max int64) (b []byte, err error) {
+	err = s.redial.do(ctx, func() (err error) { b, err = s.loadMaxOnce(name, max); return err })
+	return b, err
+}
+
+func (s *SMB) loadMaxOnce(name string, max int64) ([]byte, error) {
 	f, err := s.openFile(name)
 	if err != nil {
 		return nil, smbNotFound(name, err)

@@ -134,9 +134,9 @@ func (l *Local) SweepTemp(ctx context.Context, before time.Time) (int, error) {
 
 func (s *SFTP) SweepTemp(ctx context.Context, before time.Time) (int, error) {
 	return sweepTree(ctx, before, func(rel string) ([]fs.FileInfo, error) {
-		return s.client.ReadDir(s.p(rel))
+		return s.cl().ReadDir(s.p(rel))
 	}, func(rel string) error {
-		return s.client.Remove(s.p(rel))
+		return s.cl().Remove(s.p(rel))
 	})
 }
 
@@ -147,8 +147,8 @@ func (s *SMB) SweepTemp(ctx context.Context, before time.Time) (n int, err error
 		}
 	}()
 	return sweepTree(ctx, before, func(rel string) ([]fs.FileInfo, error) {
-		return s.share.ReadDir(s.p(rel))
+		return s.sh().ReadDir(s.p(rel))
 	}, func(rel string) error {
-		return s.share.Remove(s.p(rel))
+		return s.sh().Remove(s.p(rel))
 	})
 }

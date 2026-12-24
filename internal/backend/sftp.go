@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -19,11 +20,59 @@ import (
 
 // SFTP stores the repository on a remote host over SFTP.
 type SFTP struct {
+	link    sync.RWMutex // guards conn, client and dead
 	conn    *ssh.Client
 	client  *sftp.Client
+	dead    chan struct{} // closed when the connection of client ended
 	root    string
 	loc     string
 	handles handleCache // open pack handles for LoadRange (like SMB's)
+	redial  reconnector
+}
+
+// cl is the client of the connection in use.
+func (s *SFTP) cl() *sftp.Client {
+	s.link.RLock()
+	defer s.link.RUnlock()
+	return s.client
+}
+
+// use puts a new connection in place of the one before, which is closed.
+func (s *SFTP) use(conn *ssh.Client, client *sftp.Client) {
+	dead := make(chan struct{})
+	go func() { _ = client.Wait(); close(dead) }()
+	s.link.Lock()
+	oldConn, oldClient := s.conn, s.client
+	s.conn, s.client, s.dead = conn, client, dead
+	s.link.Unlock()
+	if oldConn != nil {
+		_ = oldConn.Close() // first: closing handles must not wait for it
+	}
+	if oldClient != nil {
+		_ = oldClient.Close()
+		s.handles.reset()
+	}
+}
+
+// lostConn tells whether err came from the end of the connection. The
+// client reports some as a plain EOF, which the end of a file is too: then
+// the connection itself is asked, which notices a moment later.
+func (s *SFTP) lostConn(err error) bool {
+	if errors.Is(err, sftp.ErrSSHFxConnectionLost) || connDropped(err) || errors.Is(err, net.ErrClosed) {
+		return true
+	}
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrTooLarge) {
+		return false
+	}
+	s.link.RLock()
+	dead := s.dead
+	s.link.RUnlock()
+	select {
+	case <-dead:
+		return true
+	case <-time.After(100 * time.Millisecond):
+		return false
+	}
 }
 
 // ErrHostKeyUnknown is returned when no host key fingerprint was pinned.
@@ -105,11 +154,39 @@ func OpenSFTP(ctx context.Context, u *url.URL, opts Options) (*SFTP, error) {
 		},
 	}
 
-	d := net.Dialer{Timeout: cfg.Timeout}
+	root := u.Path
+	if root == "" {
+		root = "."
+	}
+	// sftp://host/~/repo means relative to the home directory.
+	root = strings.TrimPrefix(root, "/~/")
+	s := &SFTP{root: root, loc: fmt.Sprintf("sftp://%s@%s%s", user, host, u.Path)}
+	// Every connection is made with the same cfg: account, credentials and
+	// the check of the host key.
+	s.redial.loc, s.redial.lost = s.loc, s.lostConn
+	s.redial.dial = func(ctx context.Context) error {
+		conn, client, err := dialSFTP(ctx, host, cfg)
+		if err != nil {
+			return err
+		}
+		s.use(conn, client)
+		return nil
+	}
+	if err := s.redial.dial(ctx); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// dialSFTP connects to host and starts the SFTP subsystem.
+func dialSFTP(ctx context.Context, host string, cfg *ssh.ClientConfig) (*ssh.Client, *sftp.Client, error) {
+	d := net.Dialer{Timeout: cfg.Timeout, Control: giveUpOnSilence}
 	nc, err := d.DialContext(ctx, "tcp", host)
 	if err != nil {
-		return nil, fmt.Errorf("sftp: dial %s: %w", host, err)
+		return nil, nil, fmt.Errorf("sftp: dial %s: %w", host, err)
 	}
+	// A cancelled run does not wait for a server that says nothing.
+	defer context.AfterFunc(ctx, func() { _ = nc.SetDeadline(time.Now()) })()
 	// The SSH handshake and the start of the SFTP subsystem have a deadline
 	// too: a server that accepts the connection and then says nothing
 	// stalled the caller for good (0.71 S12).
@@ -121,7 +198,7 @@ func OpenSFTP(ctx context.Context, u *url.URL, opts Options) (*SFTP, error) {
 	c, chans, reqs, err := ssh.NewClientConn(nc, host, cfg)
 	if err != nil {
 		_ = nc.Close()
-		return nil, fmt.Errorf("sftp: ssh handshake: %w", err)
+		return nil, nil, fmt.Errorf("sftp: ssh handshake: %w", err)
 	}
 	conn := ssh.NewClient(c, chans, reqs)
 	client, err := sftp.NewClient(conn,
@@ -129,28 +206,16 @@ func OpenSFTP(ctx context.Context, u *url.URL, opts Options) (*SFTP, error) {
 		sftp.MaxConcurrentRequestsPerFile(64))
 	if err != nil {
 		_ = conn.Close()
-		return nil, fmt.Errorf("sftp: start subsystem: %w", err)
+		return nil, nil, fmt.Errorf("sftp: start subsystem: %w", err)
 	}
 	_ = nc.SetDeadline(time.Time{})
-
-	root := u.Path
-	if root == "" {
-		root = "."
-	}
-	// sftp://host/~/repo means relative to the home directory.
-	root = strings.TrimPrefix(root, "/~/")
-	return &SFTP{
-		conn:   conn,
-		client: client,
-		root:   root,
-		loc:    fmt.Sprintf("sftp://%s@%s%s", user, host, u.Path),
-	}, nil
+	return conn, client, nil
 }
 
 func (s *SFTP) p(name string) string { return path.Join(s.root, name) }
 
 // The handle cache behind the four entry points; SMB shares it.
-func (s *SFTP) openFile(name string) (cachedFile, error) { return s.client.Open(s.p(name)) }
+func (s *SFTP) openFile(name string) (cachedFile, error) { return s.cl().Open(s.p(name)) }
 func (s *SFTP) acquire(name string) (*cachedHandle, error) {
 	return s.handles.acquire(name, s.openFile)
 }
@@ -171,53 +236,61 @@ func wrapNotFound(name string, err error) error {
 	return err
 }
 
-func (s *SFTP) Save(_ context.Context, name string, data []byte) error {
+func (s *SFTP) Save(ctx context.Context, name string, data []byte) error {
+	if !strings.HasPrefix(name, "data/") {
+		return s.redial.single(func() error { return s.saveOnce(name, data) })
+	}
+	return s.redial.do(ctx, func() error { return s.saveOnce(name, data) })
+}
+
+func (s *SFTP) saveOnce(name string, data []byte) error {
+	client := s.cl() // one connection for the whole save
 	p := s.p(name)
-	if err := s.client.MkdirAll(path.Dir(p)); err != nil {
+	if err := client.MkdirAll(path.Dir(p)); err != nil {
 		return fmt.Errorf("sftp mkdir %s: %w", path.Dir(p), err)
 	}
 	tmp := p + ".tmp-" + randSuffix()
-	f, err := s.client.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY)
+	f, err := client.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY)
 	if err != nil {
 		return fmt.Errorf("sftp create %s: %w", tmp, err)
 	}
 	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
-		_ = s.client.Remove(tmp)
+		_ = client.Remove(tmp)
 		return fmt.Errorf("sftp write %s: %w", tmp, err)
 	}
 	// Best effort: on the disk before the rename makes the file visible
 	// (servers without the fsync extension skip it).
 	_ = f.Sync()
 	if err := f.Close(); err != nil {
-		_ = s.client.Remove(tmp)
+		_ = client.Remove(tmp)
 		return fmt.Errorf("sftp close %s: %w", tmp, err)
 	}
 	// A handle this backend keeps open would block the rename on servers
 	// that refuse to move an open file (Windows SFTP servers do).
 	s.forget(name)
-	if err := s.client.PosixRename(tmp, p); err != nil {
+	if err := client.PosixRename(tmp, p); err != nil {
 		// Server without posix-rename: plain rename fails if target exists.
-		if err2 := s.client.Rename(tmp, p); err2 != nil {
-			if st, statErr := s.client.Stat(p); statErr == nil {
+		if err2 := client.Rename(tmp, p); err2 != nil {
+			if st, statErr := client.Stat(p); statErr == nil {
 				if contentAddressed(name) && st.Size() == int64(len(data)) {
 					// The name is the hash of the content: the existing
 					// file holds the same data. One of another size is a
 					// cut-off copy (a crash on a server without atomic
 					// renames) and is replaced below.
-					_ = s.client.Remove(tmp)
+					_ = client.Remove(tmp)
 					return nil
 				}
 				// A file that is rewritten (a lock being refreshed): keeping
 				// the old one would let the lock go stale during a long
 				// backup, and another job's prune could take the storage.
-				if err3 := s.client.Remove(p); err3 == nil {
-					if err2 = s.client.Rename(tmp, p); err2 == nil {
+				if err3 := client.Remove(p); err3 == nil {
+					if err2 = client.Rename(tmp, p); err2 == nil {
 						return nil
 					}
 				}
 			}
-			_ = s.client.Remove(tmp)
+			_ = client.Remove(tmp)
 			return fmt.Errorf("sftp rename %s: %w", p, err2)
 		}
 	}
@@ -235,8 +308,13 @@ func contentAddressed(name string) bool {
 	return false
 }
 
-func (s *SFTP) Load(_ context.Context, name string) ([]byte, error) {
-	f, err := s.client.Open(s.p(name))
+func (s *SFTP) Load(ctx context.Context, name string) (b []byte, err error) {
+	err = s.redial.do(ctx, func() (err error) { b, err = s.loadOnce(name); return err })
+	return b, err
+}
+
+func (s *SFTP) loadOnce(name string) ([]byte, error) {
+	f, err := s.cl().Open(s.p(name))
 	if err != nil {
 		return nil, wrapNotFound(name, err)
 	}
@@ -244,7 +322,12 @@ func (s *SFTP) Load(_ context.Context, name string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-func (s *SFTP) LoadRange(_ context.Context, name string, offset int64, length int) ([]byte, error) {
+func (s *SFTP) LoadRange(ctx context.Context, name string, offset int64, length int) (b []byte, err error) {
+	err = s.redial.do(ctx, func() (err error) { b, err = s.loadRangeOnce(name, offset, length); return err })
+	return b, err
+}
+
+func (s *SFTP) loadRangeOnce(name string, offset int64, length int) ([]byte, error) {
 	h, err := s.acquire(name)
 	if err != nil {
 		return nil, wrapNotFound(name, err)
@@ -271,19 +354,32 @@ func (s *SFTP) LoadRange(_ context.Context, name string, offset int64, length in
 	return nil, fmt.Errorf("read %s@%d+%d: %w", name, offset, length, err)
 }
 
-func (s *SFTP) Size(_ context.Context, name string) (int64, error) {
-	fi, err := s.client.Stat(s.p(name))
+func (s *SFTP) Size(ctx context.Context, name string) (int64, error) {
+	fi, err := s.stat(ctx, name)
 	if err != nil {
-		return 0, wrapNotFound(name, err)
+		return 0, err
 	}
 	return fi.Size(), nil
 }
 
-func (s *SFTP) List(_ context.Context, dir string) ([]string, error) {
+func (s *SFTP) stat(ctx context.Context, name string) (fi fs.FileInfo, err error) {
+	err = s.redial.do(ctx, func() (err error) {
+		fi, err = s.cl().Stat(s.p(name))
+		return wrapNotFound(name, err)
+	})
+	return fi, err
+}
+
+func (s *SFTP) List(ctx context.Context, dir string) (out []string, err error) {
+	err = s.redial.do(ctx, func() (err error) { out, err = s.listOnce(dir); return err })
+	return out, err
+}
+
+func (s *SFTP) listOnce(dir string) ([]string, error) {
 	var out []string
 	var walk func(rel string) error
 	walk = func(rel string) error {
-		entries, err := s.client.ReadDir(s.p(rel))
+		entries, err := s.cl().ReadDir(s.p(rel))
 		if err != nil {
 			if errors.Is(wrapNotFound(rel, err), ErrNotFound) {
 				return nil
@@ -314,7 +410,7 @@ func (s *SFTP) List(_ context.Context, dir string) ([]string, error) {
 
 func (s *SFTP) Remove(_ context.Context, name string) error {
 	s.forget(name) // an open handle would keep the file
-	return wrapNotFound(name, s.client.Remove(s.p(name)))
+	return wrapNotFound(name, s.cl().Remove(s.p(name)))
 }
 
 // RemoveDirs removes the empty folders below the repository and the
@@ -322,7 +418,7 @@ func (s *SFTP) Remove(_ context.Context, name string) error {
 func (s *SFTP) RemoveDirs(_ context.Context) error {
 	var walk func(rel string)
 	walk = func(rel string) {
-		entries, err := s.client.ReadDir(s.p(rel))
+		entries, err := s.cl().ReadDir(s.p(rel))
 		if err != nil {
 			return
 		}
@@ -331,13 +427,16 @@ func (s *SFTP) RemoveDirs(_ context.Context) error {
 				walk(path.Join(rel, e.Name()))
 			}
 		}
-		_ = s.client.RemoveDirectory(s.p(rel))
+		_ = s.cl().RemoveDirectory(s.p(rel))
 	}
 	walk("")
 	return nil
 }
 
 func (s *SFTP) Close() error {
+	s.redial.shut()
+	s.redial.turn <- struct{}{} // an attempt to connect ends first
+	defer func() { <-s.redial.turn }()
 	s.closeHandles()
 	_ = s.client.Close()
 	return s.conn.Close()

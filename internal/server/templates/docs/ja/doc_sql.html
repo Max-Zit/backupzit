@@ -81,6 +81,7 @@ backupzit-agent pg restore  --repo ... --db NAME|"(cluster)" [--as NEW] [--repla
 backupzit-agent mysql list
 backupzit-agent mysql backup  --repo ... [--db a,b] [--binlog]
 backupzit-agent mysql restore --repo ... --db NAME [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</pre>
+<p><b><code>latest</code></b> は、そのデータベースを含む最新のフルバックアップを指し、コマンドはどれを選んだかを表示します。リポジトリに、同じ名前のデータベースのフルバックアップが複数のサーバー（別のコンピューター、別の SQL Server インスタンス、別の PostgreSQL ポート）から保存されている場合、<code>latest</code> は拒否され、それぞれの最新スナップショットの ID がメッセージに表示されます。目的の ID を指定してください。適用されるのは同じサーバーのログバックアップだけで、ほかのものを除外した場合はコマンドがその旨を表示します（エージェント 0.81 以降）。</p>
 
 <h2>対象外</h2>
 <ul>

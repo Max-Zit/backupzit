@@ -81,6 +81,7 @@ backupzit-agent pg restore  --repo ... --db NAME|"(cluster)" [--as NEW] [--repla
 backupzit-agent mysql list
 backupzit-agent mysql backup  --repo ... [--db a,b] [--binlog]
 backupzit-agent mysql restore --repo ... --db NAME [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</pre>
+<p><b><code>latest</code></b> is de nieuwste volledige back-up die de database bevat, en de opdracht noemt hem. Bevat de repository volledige back-ups van een database met die naam van meerdere servers (een andere computer, een andere SQL Server-instantie, een andere PostgreSQL-poort), dan wordt <code>latest</code> geweigerd en noemt de melding het ID van de nieuwste snapshot van elke server; geef het gewenste ID op. Alleen logback-ups van dezelfde server worden toegepast; de opdracht meldt het als er andere worden overgeslagen (agent 0.81 of nieuwer).</p>
 
 <h2>Niet inbegrepen</h2>
 <ul>

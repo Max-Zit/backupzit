@@ -77,7 +77,7 @@ func cmdPG(ctx context.Context, args []string) error {
 		}
 		if sn == nil {
 			fmt.Println("nothing to store")
-			return nil
+			return problemsErr(problems)
 		}
 		if err := incompleteSQL(sn); err != nil {
 			return err
@@ -86,7 +86,7 @@ func cmdPG(ctx context.Context, args []string) error {
 			fmt.Printf("  %-20s %10s  %s %s\n", d.Name, humanBytes(d.Size), d.FirstLSN, d.LastLSN)
 		}
 		fmt.Printf("snapshot %s\n", sn.ID.Short())
-		return nil
+		return problemsErr(problems)
 	case "restore":
 		fs := flag.NewFlagSet("pg restore", flag.ExitOnError)
 		rf := addRepoFlags(fs)

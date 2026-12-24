@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -66,12 +67,15 @@ func cmdMySQL(ctx context.Context, args []string) error {
 		for _, p := range problems {
 			fmt.Println("  note:", p)
 		}
+		// Without a binary log the dumps are complete all the same, and most
+		// servers have none or not in the best format: no failure each time.
+		problems = slices.DeleteFunc(problems, mysqldb.IsHint)
 		if err != nil {
 			return err
 		}
 		if sn == nil {
 			fmt.Println("nothing to store")
-			return nil
+			return problemsErr(problems)
 		}
 		if err := incompleteSQL(sn); err != nil {
 			return err
@@ -80,7 +84,7 @@ func cmdMySQL(ctx context.Context, args []string) error {
 			fmt.Printf("  %-20s %10s  %s %s\n", d.Name, humanBytes(d.Size), d.FirstLSN, d.LastLSN)
 		}
 		fmt.Printf("snapshot %s\n", sn.ID.Short())
-		return nil
+		return problemsErr(problems)
 	case "restore":
 		fs := flag.NewFlagSet("mysql restore", flag.ExitOnError)
 		rf := addRepoFlags(fs)

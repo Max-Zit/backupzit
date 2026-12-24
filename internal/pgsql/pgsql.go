@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/max-zit/backupzit/internal/stagedir"
 )
 
 // WALSpool is where PostgreSQL's archive_command copies finished WAL
@@ -25,6 +27,20 @@ const WALSpool = BaseDir + "/wal"
 // BaseDir holds the WAL spool and temporary files; the postgres account can
 // enter it but not list it.
 const BaseDir = "/var/lib/backupzit-pg"
+
+// stageName matches the working folders of backups. Those of restores
+// (restore-…) are not cleaned up: a cluster restored as an instance of its
+// own stays there and belongs to the user.
+var stageName = stagedir.Name("stage-")
+
+// cleanStages removes the working folders interrupted backups left.
+func cleanStages(log func(string, ...any)) {
+	for _, p := range stagedir.Clean(BaseDir, stageName) {
+		if log != nil {
+			log("removed the working folder an interrupted run left", "folder", p)
+		}
+	}
+}
 
 // workDir creates a new directory below BaseDir owned by root (0711, so
 // postgres can reach a folder of its own inside, see pgDir). It stays
