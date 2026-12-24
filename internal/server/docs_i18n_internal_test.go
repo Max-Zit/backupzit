@@ -45,6 +45,10 @@ func TestDocTranslationsMatchEnglish(t *testing.T) {
 	}
 }
 
+// untranslatedDocs are the pages that stay English for now: Google Workspace
+// is part of test builds only and is translated with its release.
+var untranslatedDocs = map[string]bool{"doc_gws.html": true}
+
 // Every console language has every guide page, so no language falls back
 // to English for a page.
 func TestDocTranslationsComplete(t *testing.T) {
@@ -55,6 +59,9 @@ func TestDocTranslationsComplete(t *testing.T) {
 	for _, l := range languages[1:] {
 		for _, p := range pages {
 			name := path.Base(p)
+			if untranslatedDocs[name] {
+				continue
+			}
 			if _, err := fs.Stat(templateFS, path.Join("templates/docs", l.Code, name)); err != nil {
 				t.Errorf("%s has no translation of %s", l.Code, name)
 			}

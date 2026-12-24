@@ -65,6 +65,7 @@ var approvalActions = map[string]approvalAction{
 	"storage.repo_delete":   {"Delete a repository without restore points", PermStorage},
 	"missing.forget":        {"Remove backups missing from immutable storage from the console", PermJobs},
 	"job.m365_ignore":       {"Ignore a Microsoft 365 item on later runs", PermJobs},
+	"job.gws_ignore":        {"Ignore a Google Workspace item on later runs", PermJobs},
 	"job.from_template":     {"Create backup job from template (API)", PermJobs},
 }
 
@@ -341,7 +342,7 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 		return s.executeFreeHidden(ctx, a)
 	case "storage.repo_delete":
 		return s.executeEmptyRepoDelete(ctx, a)
-	case "job.m365_ignore":
+	case "job.m365_ignore", "job.gws_ignore":
 		return s.executeM365Ignore(ctx, a)
 	case "job.from_template":
 		return s.executeJobFromTemplate(ctx, a)

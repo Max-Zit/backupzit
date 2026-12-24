@@ -166,7 +166,7 @@ func runCategory(kind string) string {
 		return "restore_test"
 	case api.KindRepoCheck:
 		return "check"
-	case api.KindRestore, api.KindImageRestore, api.KindImageFileRestore, api.KindVMRestore, api.KindVMFileRestore, api.KindSystemRestore, api.KindSQLRestore, api.KindM365Restore:
+	case api.KindRestore, api.KindImageRestore, api.KindImageFileRestore, api.KindVMRestore, api.KindVMFileRestore, api.KindSystemRestore, api.KindSQLRestore, api.KindM365Restore, api.KindGWSRestore:
 		return "restore"
 	}
 	return "other"

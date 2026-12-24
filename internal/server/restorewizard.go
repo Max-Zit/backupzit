@@ -33,6 +33,7 @@ var restoreTypes = []restoreType{
 	{Key: "vmfiles", Title: "Files from a VM or container", Desc: "Browse the disks of a VM backup (NTFS, ext4, XFS, btrfs, LVM) or the files of a Proxmox container, download files or restore them to an agent.", Icon: "folder"},
 	{Key: "files", Title: "Files and folders", Desc: "From file backups and Linux system backups, into a folder or to their original location.", Icon: "folder"},
 	{Key: "m365", Title: "Microsoft 365", Desc: "Mail (.eml), OneDrive and SharePoint files, events (.ics) and contacts (.vcf) from Microsoft 365 backups: browse and download them, restore them into a folder or put them back into Microsoft 365.", Icon: "folder"},
+	{Key: "gws", Title: "Google Workspace", Desc: "Mail (.eml), Drive and shared drive files, events (.ics) and contacts (.vcf) from Google Workspace backups: browse and download them, restore them into a folder or put mail, files and events back into Google Workspace.", Icon: "folder"},
 	{Key: "image", Title: "Disk image / bare metal", Desc: "A Windows disk or its partitions onto a disk, also on different hardware or as a VM, from the recovery ISO.", Icon: "disk"},
 	{Key: "imagefiles", Title: "Files from a disk image", Desc: "Browse the NTFS partitions of a disk image and restore single files.", Icon: "folder"},
 	{Key: "sql", Title: "Database", Desc: "A SQL Server, PostgreSQL or MySQL/MariaDB database (or a whole PostgreSQL cluster), under a new name or in place, to any point in time covered by log backups.", Icon: "storage"},
@@ -141,7 +142,7 @@ func (s *Server) wizardEntries(ctx context.Context) (map[string][]wizardEntry, e
 				// Copies of file, Linux system and VM backups are restore points
 				// of the source job.
 				srcJob, ok := jobByID[derefID(j.SourceJobID)]
-				if !ok || (srcJob.Kind != JobFiles && srcJob.Kind != JobNAS && srcJob.Kind != JobM365 && srcJob.Kind != JobSystem && srcJob.Kind != JobVM) {
+				if !ok || (srcJob.Kind != JobFiles && srcJob.Kind != JobNAS && srcJob.Kind != JobM365 && srcJob.Kind != JobGWS && srcJob.Kind != JobSystem && srcJob.Kind != JobVM) {
 					continue
 				}
 				if srcJob.Kind == JobVM && vmDetails(run) == nil {
@@ -169,8 +170,8 @@ func (s *Server) wizardEntries(ctx context.Context) (map[string][]wizardEntry, e
 		}
 		switch kind {
 		case api.KindBackup:
-			if j.Kind == JobM365 {
-				add("m365", src, p)
+			if j.Kind == JobM365 || j.Kind == JobGWS {
+				add(j.Kind, src, p)
 			} else {
 				add("files", src, p)
 			}

@@ -66,6 +66,9 @@ type protectSet struct {
 	// backed up (0.80 S9). M365App: the tenant of a Microsoft 365 job.
 	SQL     *sqlSource `json:"sql,omitempty"`
 	M365App *m365App   `json:"m365_app,omitempty"`
+	// GWS and GWSApp: the same for a Google Workspace job.
+	GWS    *gwsScope `json:"gws,omitempty"`
+	GWSApp *gwsApp   `json:"gws_app,omitempty"`
 	// Consistency: how open files and running guests are read (0.80 S9).
 	Consistency consistency `json:"consistency,omitzero"`
 	// Replica: the node and storage a Proxmox VM job keeps replicas on (nil:
@@ -377,6 +380,9 @@ func protectOf(j Job) protectSet {
 	case JobM365:
 		p.M365 = m365ScopeOf(j.Options)
 		p.M365App = &m365App{Tenant: j.Options.M365Tenant, Client: j.Options.M365Client}
+	case JobGWS:
+		p.GWS = gwsScopeOf(j.Options)
+		p.GWSApp = &gwsApp{Admin: j.Options.GWSAdmin, Client: j.Options.GWSClient}
 	case JobNAS:
 		p.NASURL = j.Options.NASURL
 	case JobSQL:
@@ -403,7 +409,7 @@ type weakenReason struct {
 // jobChange is the payload of a job.update request. Held names the
 // settings that wait ("schedule", "paths", "excludes", "retention",
 // "image_exclude", "exclude_disks", "image_disk", "max_hours", "limit",
-// "window", "m365", "m365_app", "nas_url", "sql_server", "sql_logs",
+// "window", "m365", "m365_app", "gws", "gws_app", "nas_url", "sql_server", "sql_logs",
 // "sql_system", "consistency", "replica");
 // Before has their values when it was requested, After the requested ones.
 type jobChange struct {
@@ -439,12 +445,13 @@ func scheduleRank(s string) int {
 }
 
 // allSources tells whether paths mean "everything" for a job of kind: all
-// VMs, databases, Microsoft 365 users, or the whole share.
+// VMs, databases, Microsoft 365 or Google Workspace accounts, or the whole
+// share.
 func allSources(kind string, paths []string) bool {
 	switch kind {
 	case JobVM:
 		return slices.Contains(paths, "*")
-	case JobSQL, JobM365, JobNAS:
+	case JobSQL, JobM365, JobGWS, JobNAS:
 		return len(paths) == 0
 	}
 	return false
@@ -550,6 +557,19 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 			reasons = append(reasons, weakenReason{Format: "After the approval the client secret of that app has to be entered in the job"})
 		}
 	}
+	c, d := old.GWSApp, cur.GWSApp
+	otherDomain := c != nil && d != nil && c.Admin != "" && gwsDomain(c.Admin) != gwsDomain(d.Admin)
+	if r := cur.GWS.weakens(old.GWS); len(r) > 0 || otherDomain && !sameGWSScope(old.GWS, cur.GWS) {
+		held = append(held, "gws")
+		reasons = append(reasons, r...)
+	}
+	if otherDomain {
+		held = append(held, "gws_app")
+		reasons = append(reasons, weakenReason{Format: "Backs up another Google Workspace domain from now on: %s", Value: gwsDomain(d.Admin)})
+		if c.Client != d.Client {
+			reasons = append(reasons, weakenReason{Format: "After the approval the key of that service account has to be entered in the job"})
+		}
+	}
 	otherShare := old.NASURL != "" && cur.NASURL != old.NASURL
 	if otherShare {
 		held = append(held, "nas_url")
@@ -608,7 +628,7 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 		held = append(held, "excludes")
 		reasons = append(reasons, weakenReason{Format: "Excluded from now on: %s", Value: listValue(added)})
 	}
-	if otherServer || otherTenant || otherShare {
+	if otherServer || otherTenant || otherDomain || otherShare {
 		// The databases, accounts or folders chosen there wait with it: the
 		// job would look for them in the place it keeps until then.
 		if !slices.Contains(held, "paths") && !slices.Equal(old.Paths, cur.Paths) {
@@ -711,6 +731,11 @@ func holdWeakenedIdle(old Job, cur *Job, idle func(jobID int64) bool) (jobChange
 			cur.Options.Window, cur.Options.WindowFrom, cur.Options.WindowTo = old.Options.Window, old.Options.WindowFrom, old.Options.WindowTo
 		case "m365":
 			setM365Scope(&cur.Options, m365ScopeOf(old.Options))
+		case "gws":
+			setGWSScope(&cur.Options, gwsScopeOf(old.Options))
+		case "gws_app":
+			// The key stays with the domain until the approval.
+			cur.Options.GWSAdmin, cur.Options.GWSClient, cur.Options.GWSKey = old.Options.GWSAdmin, old.Options.GWSClient, old.Options.GWSKey
 		case "nas_url":
 			// The share's account stays with the share until the approval
 			// (no secret goes into the request).
@@ -799,6 +824,23 @@ func applyHeld(j *Job, c jobChange) error {
 			if c.After.M365 != nil {
 				setM365Scope(&j.Options, c.After.M365)
 			}
+		case "gws":
+			same = sameGWSScope(cur.GWS, c.Before.GWS)
+			if c.After.GWS != nil {
+				setGWSScope(&j.Options, c.After.GWS)
+			}
+		case "gws_app":
+			a, b := cur.GWSApp, c.Before.GWSApp
+			same = a != nil && b != nil && *a == *b
+			if n := c.After.GWSApp; n != nil {
+				if n.Client != j.Options.GWSClient {
+					// The key of another service account; the request holds
+					// none. The job is saved without one and its runs fail
+					// until it is entered.
+					j.Options.GWSKey, j.Options.gwsKeyLater = "", true
+				}
+				j.Options.GWSAdmin, j.Options.GWSClient = n.Admin, n.Client
+			}
 		case "nas_url":
 			same = cur.NASURL == c.Before.NASURL
 			if !sameNASServer(j.Options.NASURL, c.After.NASURL) {
@@ -855,6 +897,84 @@ func applyHeld(j *Job, c jobChange) error {
 func setM365Scope(o *JobOptions, m *m365Scope) {
 	o.M365NoMail, o.M365NoOneDrive, o.M365Calendar, o.M365SharePoint = m.NoMail, m.NoOneDrive, m.Calendar, m.SharePoint
 	o.M365Sites, o.M365ExcludeUsers, o.M365ExcludeSites, o.M365ExcludeOneDrive = m.Sites, m.ExcludeUsers, m.ExcludeSites, m.ExcludeOneDrive
+}
+
+// gwsApp is the domain a Google Workspace job backs up (that of Admin) and
+// the client ID of its service account (its key stays out of the request).
+type gwsApp struct {
+	Admin  string `json:"admin"`
+	Client string `json:"client"`
+}
+
+// gwsScope is what a Google Workspace job backs up besides its accounts.
+type gwsScope struct {
+	NoGmail         bool     `json:"no_gmail,omitempty"`
+	NoDrive         bool     `json:"no_drive,omitempty"`
+	Calendar        bool     `json:"calendar,omitempty"`
+	SharedDrives    bool     `json:"shared_drives,omitempty"`
+	SpamTrash       bool     `json:"spam_trash,omitempty"`
+	DriveIDs        []string `json:"drive_ids,omitempty"`
+	ExcludeUsers    []string `json:"exclude_users,omitempty"`
+	ExcludeDrive    []string `json:"exclude_drive,omitempty"` // accounts whose Drive is left out
+	ExcludeDriveIDs []string `json:"exclude_drive_ids,omitempty"`
+}
+
+func gwsScopeOf(o JobOptions) *gwsScope {
+	return &gwsScope{NoGmail: o.GWSNoGmail, NoDrive: o.GWSNoDrive, Calendar: o.GWSCalendar, SharedDrives: o.GWSSharedDrives, SpamTrash: o.GWSSpamTrash,
+		DriveIDs: o.GWSDriveIDs, ExcludeUsers: o.GWSExcludeUsers, ExcludeDrive: o.GWSExcludeDrive, ExcludeDriveIDs: o.GWSExcludeDriveIDs}
+}
+
+func setGWSScope(o *JobOptions, g *gwsScope) {
+	o.GWSNoGmail, o.GWSNoDrive, o.GWSCalendar, o.GWSSharedDrives, o.GWSSpamTrash = g.NoGmail, g.NoDrive, g.Calendar, g.SharedDrives, g.SpamTrash
+	o.GWSDriveIDs, o.GWSExcludeUsers, o.GWSExcludeDrive, o.GWSExcludeDriveIDs = g.DriveIDs, g.ExcludeUsers, g.ExcludeDrive, g.ExcludeDriveIDs
+}
+
+func sameGWSScope(a, b *gwsScope) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.NoGmail == b.NoGmail && a.NoDrive == b.NoDrive && a.Calendar == b.Calendar && a.SharedDrives == b.SharedDrives && a.SpamTrash == b.SpamTrash &&
+		slices.Equal(a.DriveIDs, b.DriveIDs) && slices.Equal(a.ExcludeUsers, b.ExcludeUsers) && slices.Equal(a.ExcludeDrive, b.ExcludeDrive) &&
+		slices.Equal(a.ExcludeDriveIDs, b.ExcludeDriveIDs)
+}
+
+// weakens lists how cur backs up less Google Workspace data than old.
+func (cur *gwsScope) weakens(old *gwsScope) []weakenReason {
+	if cur == nil || old == nil {
+		return nil
+	}
+	var out []weakenReason
+	add := func(when bool, format string) {
+		if when {
+			out = append(out, weakenReason{Format: format})
+		}
+	}
+	list := func(format string, items []string) {
+		if len(items) > 0 {
+			out = append(out, weakenReason{Format: format, Value: listValue(items)})
+		}
+	}
+	add(cur.NoGmail && !old.NoGmail, "Gmail is no longer backed up")
+	add(old.SpamTrash && !cur.SpamTrash && !cur.NoGmail, "Spam and Trash are no longer backed up")
+	add(cur.NoDrive && !old.NoDrive, "Drive is no longer backed up")
+	add(old.Calendar && !cur.Calendar, "Calendars and contacts are no longer backed up")
+	add(old.SharedDrives && !cur.SharedDrives, "Shared drives are no longer backed up")
+	if cur.SharedDrives && old.SharedDrives {
+		// No IDs: every shared drive, except the excluded ones.
+		switch {
+		case len(cur.DriveIDs) == 0:
+			list("Excluded from now on: %s", missing(cur.ExcludeDriveIDs, old.ExcludeDriveIDs))
+		case len(old.DriveIDs) == 0:
+			list("Instead of everything, only: %s", cur.DriveIDs)
+		default:
+			list("No longer backed up: %s", missing(old.DriveIDs, cur.DriveIDs))
+		}
+	}
+	if !cur.NoDrive && !old.NoDrive {
+		list("Drive no longer backed up for: %s", missing(cur.ExcludeDrive, old.ExcludeDrive))
+	}
+	list("Excluded from now on: %s", missing(cur.ExcludeUsers, old.ExcludeUsers))
+	return out
 }
 
 func sameLimit(a, b *speedLimit) bool {

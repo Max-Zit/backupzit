@@ -22,6 +22,7 @@ const (
 	JobSQL    = "sql"    // Microsoft SQL Server databases
 	JobNAS    = "nas"    // SMB/NFS share read through an agent
 	JobM365   = "m365"   // Microsoft 365 mailboxes and OneDrive, read through an agent
+	JobGWS    = "gws"    // Google Workspace accounts and shared drives, read through an agent
 )
 
 // checkImageSelection validates a disk/partition choice against the

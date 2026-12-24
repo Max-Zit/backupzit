@@ -14,7 +14,7 @@ import (
 func TestUserModeJobsAndRuns(t *testing.T) {
 	user := Agent{Hostname: "seedbox", OS: "Ubuntu 24.04.1 LTS", UserMode: true}
 	root := Agent{Hostname: "server", OS: "Ubuntu 24.04.1 LTS"}
-	for _, k := range []string{JobFiles, JobM365, JobCopy} {
+	for _, k := range []string{JobFiles, JobM365, JobGWS, JobCopy} {
 		if err := userModeJobErr(user, k); err != nil {
 			t.Errorf("%s refused: %v", k, err)
 		}

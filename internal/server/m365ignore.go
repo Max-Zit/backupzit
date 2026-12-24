@@ -31,6 +31,12 @@ const (
 	m365IgnoreLabelMx = 300 // characters of the label kept
 )
 
+// Google Workspace jobs do the same with the same table and pages.
+
+// itemIgnoreKind tells whether jobs of kind back up single items of a cloud
+// service, which can be ignored when they fail on every run.
+func itemIgnoreKind(kind string) bool { return kind == JobM365 || kind == JobGWS }
+
 // M365Ignored is an item a Microsoft 365 job skips.
 type M365Ignored struct {
 	Key     string // the item's path in lower case
@@ -121,7 +127,7 @@ func (s *Store) addM365Ignored(ctx context.Context, jobID int64, path, by string
 	if err := tx.QueryRow(ctx, `SELECT kind FROM jobs WHERE id=$1 FOR UPDATE`, jobID).Scan(&kind); err != nil {
 		return false, err
 	}
-	if kind != JobM365 {
+	if !itemIgnoreKind(kind) {
 		return false, errM365NotIgnorable
 	}
 	var n int
@@ -147,16 +153,20 @@ func (s *Store) removeM365Ignored(ctx context.Context, jobID int64, key string) 
 	return tag.RowsAffected() > 0, err
 }
 
-// m365RunItems are the item paths a Microsoft 365 backup run reported.
+// m365RunItems are the item paths a Microsoft 365 or Google Workspace
+// backup run reported.
 func m365RunItems(run Run) []string {
 	if run.Kind != api.KindBackup || len(run.Details) == 0 {
 		return nil
 	}
-	var d api.M365Details
+	var d struct {
+		api.M365Details
+		GWS []string `json:"gws_item_errors"`
+	}
 	if json.Unmarshal(run.Details, &d) != nil {
 		return nil
 	}
-	return d.ItemErrors
+	return append(d.ItemErrors, d.GWS...)
 }
 
 // m365ErrorLine is an error line of a run; Item is set for a single item
@@ -168,15 +178,15 @@ type m365ErrorLine struct {
 }
 
 // m365ErrorLines splits the errors of a Microsoft 365 backup run into lines
-// with the item each names (nil for other runs). The run must be one of an
-// M365 job itself, not a copy.
+// with the item each names (nil for other runs), also of a Google Workspace
+// one. The run must be one of the job itself, not a copy.
 func (s *Server) m365ErrorLines(ctx context.Context, run Run) []m365ErrorLine {
 	items := m365RunItems(run)
 	if len(items) == 0 || run.JobID == nil || len(run.Errors) == 0 {
 		return nil
 	}
 	j, err := s.store.GetJob(ctx, *run.JobID)
-	if err != nil || j.Kind != JobM365 {
+	if err != nil || !itemIgnoreKind(j.Kind) {
 		return nil
 	}
 	ignored := map[string]bool{}
@@ -240,13 +250,13 @@ func (s *Server) handleM365Ignore(w http.ResponseWriter, r *http.Request, user s
 		return
 	}
 	j, err := s.store.GetJob(r.Context(), *run.JobID)
-	if err != nil || j.Kind != JobM365 {
+	if err != nil || !itemIgnoreKind(j.Kind) {
 		redirectErr(w, r, back, errM365NotIgnorable)
 		return
 	}
 	// Skipping an item backs up less: with four-eyes approval on, a second
 	// user approves it.
-	if s.needsApproval(w, r, back, "job.m365_ignore", j.ID, j.Name+": "+m365IgnoreLabel(item), m365IgnoreRequest{Item: item, By: user}) {
+	if s.needsApproval(w, r, back, "job."+j.Kind+"_ignore", j.ID, j.Name+": "+m365IgnoreLabel(item), m365IgnoreRequest{Item: item, By: user}) {
 		return
 	}
 	added, err := s.store.addM365Ignored(r.Context(), j.ID, item, user)
@@ -255,7 +265,7 @@ func (s *Server) handleM365Ignore(w http.ResponseWriter, r *http.Request, user s
 		return
 	}
 	if added {
-		s.audit(r, "job.m365_ignore", "job %d %s: %s ignored on later runs (from run %d)", j.ID, j.Name, m365IgnoreLabel(item), id)
+		s.audit(r, "job."+j.Kind+"_ignore", "job %d %s: %s ignored on later runs (from run %d)", j.ID, j.Name, m365IgnoreLabel(item), id)
 	}
 	redirectMsg(w, r, back, "Ignored: later runs of the job skip this item.")
 }
@@ -294,7 +304,11 @@ func (s *Server) handleM365IgnoreRemove(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	if removed {
-		s.audit(r, "job.m365_unignore", "job %d %s: %s backed up again", id, j.Name, m365IgnoreLabel(key))
+		action := "job.m365_unignore"
+		if j.Kind == JobGWS {
+			action = "job.gws_unignore"
+		}
+		s.audit(r, action, "job %d %s: %s backed up again", id, j.Name, m365IgnoreLabel(key))
 	}
 	redirectMsg(w, r, back, "Removed: later runs back up this item again.")
 }

@@ -323,6 +323,9 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 		if err := s.addM365(ctx, run, ar); err != nil {
 			return nil, err
 		}
+		if err := s.addGWS(ctx, run, ar); err != nil {
+			return nil, err
+		}
 		if err := s.addVSSMode(ctx, run, ar); err != nil {
 			return nil, err
 		}
@@ -339,6 +342,10 @@ func (s *Server) toAPIRun(ctx context.Context, run *Run) (*api.Run, error) {
 		}
 	case api.KindM365Restore:
 		if err := s.addM365Restore(ctx, run, ar); err != nil {
+			return nil, err
+		}
+	case api.KindGWSRestore:
+		if err := s.addGWSRestore(ctx, run, ar); err != nil {
 			return nil, err
 		}
 	case api.KindImageBackup:

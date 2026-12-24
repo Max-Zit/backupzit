@@ -48,6 +48,9 @@ func (s *Server) registerAPIRestore(mux *http.ServeMux) {
 		if req.Original && s.store.isM365Run(r.Context(), b) {
 			return nil, apiErr(http.StatusConflict, "a restore into Microsoft 365 needs somebody to sign in at Microsoft, so it is started in the console only (Browse files of the backup); this call restores Microsoft 365 backups into a folder: give target")
 		}
+		if req.Original && s.store.isGWSRun(r.Context(), b) {
+			return nil, apiErr(http.StatusConflict, "a restore into Google Workspace needs the key of a restore service account, so it is started in the console only (Browse files of the backup); this call restores Google Workspace backups into a folder: give target")
+		}
 		if req.AgentID == 0 {
 			// The agent the restore form preselects: for a copy made by
 			// another agent (#82), the computer the data came from.

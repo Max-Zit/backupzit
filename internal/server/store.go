@@ -755,6 +755,10 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 		if err := s.checkM365Job(j); err != nil {
 			return err
 		}
+	case JobGWS:
+		if err := s.checkGWSJob(j); err != nil {
+			return err
+		}
 	case JobNAS:
 		if err := checkNASShare(j.Options.NASURL); err != nil {
 			return err
@@ -850,6 +854,11 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 		j.Options.clearM365()
 	} else if min := m365MinVersion(j.Options); agentOlder(agent, min) {
 		return fmt.Errorf("the agent on %s (%s) cannot back up %s yet; update it to %s or newer, or choose another agent", agent.Hostname, agent.Version, m365Parts(j.Options), min)
+	}
+	if j.Kind != JobGWS {
+		j.Options.clearGWS()
+	} else if !gwsCapable(agent) {
+		return errGWSAgent(agent, "back up Google Workspace")
 	}
 	if err := checkSourcePatterns(agent, j); err != nil {
 		return err
@@ -1122,6 +1131,9 @@ func (s *Store) QueueRestore(ctx context.Context, backupRunID, agentID int64, ta
 	}
 	if target == "" && s.isM365Run(ctx, b) {
 		return 0, errors.New("Microsoft 365 backups are restored into a folder (as .eml messages and files) or downloaded; enter a folder. Putting them back into Microsoft 365 is started from the backup's files")
+	}
+	if target == "" && s.isGWSRun(ctx, b) {
+		return 0, errors.New("Google Workspace backups are restored into a folder (as .eml messages and files) or downloaded; enter a folder. Putting them back into Google Workspace is started from the backup's files")
 	}
 	for _, p := range includes {
 		if comps, err := fsutil.ParseSnapshotPath(p); err == nil && fsutil.IsAgentConfigPath(comps) {

@@ -46,14 +46,8 @@ func m365RestoreAgents(agents []Agent) []Agent {
 
 // m365RunJob is the Microsoft 365 job a backup, or the copy of one, is of.
 func (s *Store) m365RunJob(ctx context.Context, run Run) (Job, bool) {
-	if run.JobID == nil {
-		return Job{}, false
-	}
-	j, err := s.GetJob(ctx, *run.JobID)
-	if err == nil && j.Kind == JobCopy && j.SourceJobID != nil {
-		j, err = s.GetJob(ctx, *j.SourceJobID)
-	}
-	return j, err == nil && j.Kind == JobM365
+	j, ok := s.cloudJob(ctx, run)
+	return j, ok && j.Kind == JobM365
 }
 
 // m365RestoreClient is the restore app last used for a tenant.

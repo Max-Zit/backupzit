@@ -453,7 +453,7 @@ func (s *Server) protection(ctx context.Context) Protection {
 				shares[j.Options.NASURL] = true
 				continue
 			}
-			if j.Kind == JobM365 {
+			if j.Kind == JobM365 || j.Kind == JobGWS {
 				continue // the agent only downloads
 			}
 			machines[j.AgentID] = true
@@ -464,7 +464,7 @@ func (s *Server) protection(ctx context.Context) Protection {
 }
 
 func jobKindTitle(k string) string {
-	return map[string]string{JobFiles: "Files", JobImage: "Disk image", JobVM: "Virtual machines", JobSystem: "Linux system", JobCopy: "Backup copy", JobSQL: "Databases", JobNAS: "NAS shares", JobM365: "Microsoft 365"}[k]
+	return map[string]string{JobFiles: "Files", JobImage: "Disk image", JobVM: "Virtual machines", JobSystem: "Linux system", JobCopy: "Backup copy", JobSQL: "Databases", JobNAS: "NAS shares", JobM365: "Microsoft 365", JobGWS: "Google Workspace"}[k]
 }
 
 // jobKindCount is a filter chip of the job list.
@@ -475,7 +475,7 @@ type jobKindCount struct {
 
 func jobKindCounts(jobs []Job) []jobKindCount {
 	var out []jobKindCount
-	for _, k := range []string{JobFiles, JobNAS, JobM365, JobImage, JobVM, JobSQL, JobSystem, JobCopy} {
+	for _, k := range []string{JobFiles, JobNAS, JobM365, JobGWS, JobImage, JobVM, JobSQL, JobSystem, JobCopy} {
 		n := 0
 		for _, j := range jobs {
 			if j.Kind == k {

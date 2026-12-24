@@ -120,6 +120,8 @@ func (s *Store) jobRepoDir(ctx context.Context, j Job, a Agent) (string, error) 
 	switch {
 	case j.Kind == JobM365:
 		return m365RepoDir(j.Options.M365Tenant), nil
+	case j.Kind == JobGWS:
+		return gwsRepoDir(j.Options.GWSAdmin), nil
 	case j.Kind == JobVM && j.Options.HVCluster != "":
 		// All nodes of a Hyper-V cluster share one repository, so a VM's
 		// history and change tracking continue when it moves.
@@ -343,19 +345,8 @@ func (o JobOptions) M365Items() []string {
 // 365 data, which is restored into a folder or downloaded, not to an
 // original location.
 func (s *Store) isM365Run(ctx context.Context, run Run) bool {
-	if run.JobID == nil {
-		return false
-	}
-	j, err := s.GetJob(ctx, *run.JobID)
-	if err != nil {
-		return false
-	}
-	if j.Kind == JobCopy && j.SourceJobID != nil {
-		if j, err = s.GetJob(ctx, *j.SourceJobID); err != nil {
-			return false
-		}
-	}
-	return j.Kind == JobM365
+	j, ok := s.cloudJob(ctx, run)
+	return ok && j.Kind == JobM365
 }
 
 // M365Accounts reports whether a Microsoft 365 job backs up accounts

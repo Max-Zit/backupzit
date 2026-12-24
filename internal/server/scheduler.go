@@ -137,6 +137,9 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
 			}
 		}
 	}
+	if err := s.store.dropGWSRestoreKeys(ctx); err != nil {
+		s.log.Error("delete the keys of restores into Google Workspace", "err", err)
+	}
 	if err := s.store.pruneAgentLogs(ctx); err != nil {
 		s.log.Error("prune agent logs", "err", err)
 	}

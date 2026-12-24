@@ -20,6 +20,7 @@ var docPages = []struct{ Slug, Title string }{
 	{"vmware", "VMware ESXi virtual machines"},
 	{"sql", "Databases (SQL Server, PostgreSQL, MySQL)"},
 	{"m365", "Microsoft 365 (Exchange Online, OneDrive, SharePoint)"},
+	{"gws", "Google Workspace (Gmail, Drive, Calendar, shared drives)"},
 	{"ransomware", "Ransomware protection"},
 	{"monitoring", "Monitoring, reports & calendar"},
 	{"notifications", "Notifications"},

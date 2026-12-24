@@ -304,10 +304,10 @@ func (s *Server) progressFigures(ctx context.Context, run Run) (progressFigures,
 		f.Unit = progressUnitPacks
 	}
 	fileBackup := run.Kind == api.KindBackup || run.Kind == api.KindSystemBackup
-	if run.Kind == api.KindBackup && run.JobID != nil && s.store.jobKind(ctx, *run.JobID) == JobM365 {
+	if run.Kind == api.KindBackup && run.JobID != nil && itemIgnoreKind(s.store.jobKind(ctx, *run.JobID)) {
 		f.CountUnit = progressCountItems
 	}
-	if run.Kind == api.KindM365Restore {
+	if run.Kind == api.KindM365Restore || run.Kind == api.KindGWSRestore {
 		f.CountUnit = progressCountItems
 	}
 	if after, ok := stallAfter(run.Kind, x.Stage); ok {
@@ -370,7 +370,7 @@ func progressStage(kind string, x api.RunProgress) string {
 			return stageScanning
 		}
 		return stageReading
-	case api.KindRestore, api.KindImageRestore, api.KindImageFileRestore, api.KindVMRestore, api.KindSystemRestore, api.KindVMFileRestore, api.KindSQLRestore, api.KindM365Restore:
+	case api.KindRestore, api.KindImageRestore, api.KindImageFileRestore, api.KindVMRestore, api.KindSystemRestore, api.KindVMFileRestore, api.KindSQLRestore, api.KindM365Restore, api.KindGWSRestore:
 		if x.Total > 0 && x.Done >= x.Total {
 			return stageFinishing
 		}

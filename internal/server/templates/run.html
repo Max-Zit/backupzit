@@ -62,6 +62,11 @@
       <dt>{{T "Only"}}</dt><dd class="mono">{{join .Paths "\n"}}</dd>
       {{with $.Data.M365Restored}}<dt>{{T "Signed in as"}}</dt><dd>{{.Account}}</dd>
       {{if .Places}}<dt>{{T "New places"}}</dt><dd>{{join .Places "\n"}}</dd>{{end}}{{end}}
+    {{else if eq .Kind "gws-restore"}}
+      {{with $.Data.GWSRestore}}<dt>{{T "Restore to"}}</dt><dd>{{if .Destination}}{{.Destination}}{{else}}{{T "the original accounts"}}{{end}} <span class="muted small">{{T "service account (client ID)"}} {{.Client}}</span></dd>{{end}}
+      <dt>{{T "Only"}}</dt><dd class="mono">{{join .Paths "\n"}}</dd>
+      {{with $.Data.GWSRestored}}{{if .Total}}<dt>{{T "Items chosen"}}</dt><dd>{{.Total}}</dd>{{end}}
+      {{if .Places}}<dt>{{T "New places"}}</dt><dd>{{join .Places "\n"}}</dd>{{end}}{{end}}
     {{else if or (eq .Kind "agent-log") (eq .Kind "agent-update") (eq .Kind "repo-check") (eq .Kind "repo-repair") (eq .Kind "recover")}}
     {{else if eq .Kind "image-restore"}}
       <dt>{{T "Target disk"}}</dt><dd>{{if .TargetDisk}}{{T "Disk"}} {{deref2 .TargetDisk}}{{end}}{{if .KeepOffline}} {{T "(left offline)"}}{{end}}</dd>
@@ -235,10 +240,10 @@
 {{end}}
 {{with .Data.RestoreStats}}
 <div class="grid">
-  <div class="stat"><b>{{.Files}}</b><span>{{if eq $.Data.Run.Kind "m365-restore"}}{{T "items restored"}}{{else}}{{T "files restored"}}{{end}}</span></div>
+  <div class="stat"><b>{{.Files}}</b><span>{{if or (eq $.Data.Run.Kind "m365-restore") (eq $.Data.Run.Kind "gws-restore")}}{{T "items restored"}}{{else}}{{T "files restored"}}{{end}}</span></div>
   <div class="stat"><b>{{.Dirs}}</b><span>{{T "folders"}}</span></div>
   <div class="stat"><b>{{bytes .Bytes}}</b><span>{{T "restored"}}</span></div>
-  {{if ne $.Data.Run.Kind "m365-restore"}}<div class="stat"><b>{{.FilesVerified}}</b><span>{{T "files verified"}}</span></div>{{end}}
+  {{if not (or (eq $.Data.Run.Kind "m365-restore") (eq $.Data.Run.Kind "gws-restore"))}}<div class="stat"><b>{{.FilesVerified}}</b><span>{{T "files verified"}}</span></div>{{end}}
 </div>
 {{end}}
 
@@ -307,7 +312,7 @@
 {{if .Errors}}
 <div class="panel">
   <h2>{{T "Errors and warnings ("}}{{len .Errors}})</h2>
-  {{with $.Data.M365Errors}}<p class="muted small">{{T "A single item that fails on every run can be ignored: later runs of the job skip it and say how many items they skipped. The job's edit page lists the ignored items."}} <a href="/docs/m365#ignore">{{T "More"}}</a></p>
+  {{with $.Data.M365Errors}}<p class="muted small">{{T "A single item that fails on every run can be ignored: later runs of the job skip it and say how many items they skipped. The job's edit page lists the ignored items."}} <a href="/docs/{{$.Data.JobKind}}#ignore">{{T "More"}}</a></p>
   <div class="table-wrap"><table>{{range .}}<tr><td class="mono">{{.Text}}</td><td>{{if .Item}}{{if .Ignored}}<span class="muted small">{{T "ignored on later runs"}}</span>{{else if $.Me.Can "jobs"}}<form method="post" action="/runs/{{$.Data.Run.ID}}/m365-ignore" class="inline"><input type="hidden" name="item" value="{{.Item}}"><button class="link small" title="{{T "Later runs of the job skip this item and do not warn about it"}}">{{T "Ignore on later runs"}}</button></form>{{end}}{{end}}</td></tr>{{end}}</table></div>
   {{else}}<pre>{{join .Errors "\n"}}</pre>{{end}}
 </div>
