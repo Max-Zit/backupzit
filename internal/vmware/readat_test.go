@@ -14,6 +14,10 @@ import (
 
 	"github.com/vmware/govmomi/vim25"
 	"github.com/vmware/govmomi/vim25/soap"
+
+	"github.com/max-zit/backupzit/internal/backend"
+	"github.com/max-zit/backupzit/internal/diskimg"
+	"github.com/max-zit/backupzit/internal/repo"
 )
 
 // diskServer serves one file with range requests; hook may break an answer.
@@ -109,4 +113,54 @@ func TestReadDiskCutOff(t *testing.T) {
 	if _, total, ok := contentRange("bytes 0-9/*"); !ok || total != -1 {
 		t.Error("unknown size")
 	}
+}
+
+// A backup of changed blocks reads the end of the disk again: the one it
+// builds on may have lost it.
+func TestDiskEndReadAgain(t *testing.T) {
+	const mib = 1 << 20
+	r := newTestRepo(t)
+	ctx := context.Background()
+	old := make([]byte, 100*mib) // the end was lost: zeros
+	now := bytes.Repeat([]byte{7}, 100*mib)
+	copy(old, now[:70*mib])
+	base, err := diskimg.Store(ctx, r, bytes.NewReader(old), uint64(len(old)), 0, "d", "test", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now[5*mib] = 9
+	img, err := diskimg.StoreAreas(ctx, r, bytes.NewReader(now), uint64(len(now)), withDiskEnd([]diskimg.Area{{Offset: 5 * mib, Length: 65536}}, uint64(len(now))), &base, 0, "d", "test", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := r.LoadBlockMap(ctx, &img.Partitions[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, id := range ids {
+		b, err := r.LoadBlob(ctx, repo.DataBlob, id)
+		if err != nil || !bytes.Equal(b, now[i*mib:(i+1)*mib]) {
+			t.Fatalf("block %d: %v", i, err)
+		}
+	}
+	if a := withDiskEnd(nil, 5*mib); len(a) != 1 || a[0].Offset != 0 || a[0].Length != 5*mib {
+		t.Errorf("small disk %+v", a)
+	}
+}
+
+func newTestRepo(t *testing.T) *repo.Repository {
+	t.Helper()
+	be, err := backend.OpenLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := repo.Init(context.Background(), be)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close() })
+	return r
 }
