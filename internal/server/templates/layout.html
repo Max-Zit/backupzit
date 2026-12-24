@@ -84,7 +84,7 @@
 {{define "status"}}<span class="badge {{.}}"><i></i>{{T .}}</span>{{end}}
 {{define "runtable"}}
 {{if .}}
-<div class="table-wrap"><table>
+<div class="table-wrap"><table class="runs-table">
   <thead><tr><th>#</th><th>{{T "Type"}}</th><th>{{T "Agent"}}</th><th>{{T "Job"}}</th><th>{{T "Status"}}</th><th>{{T "Started"}}</th><th>{{T "Duration"}}</th><th>{{T "Snapshot"}}</th></tr></thead>
   <tbody>
   {{range .}}
