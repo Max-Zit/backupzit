@@ -552,13 +552,17 @@ func (c *Client) storeDisk(ctx context.Context, r *repo.Repository, v VM, p disk
 	if err != nil {
 		return repo.GuestDisk{}, err
 	}
-	read := src
 	if p.clone != nil {
-		read = *p.clone
-	} else if p.chain {
+		ra, err := c.openCopy(ctx, *p.clone)
+		if err != nil {
+			return repo.GuestDisk{}, err
+		}
+		return c.storeImage(ctx, r, v, p, sn, progress, ra, p.method)
+	}
+	if p.chain {
 		return repo.GuestDisk{}, fmt.Errorf("%s is a delta of the backup's snapshot and can only be read through hot-add or a copy on the datastore", p.disk.File)
 	}
-	flat, err := c.flatFile(ctx, read)
+	flat, err := c.flatFile(ctx, src)
 	if err != nil {
 		return repo.GuestDisk{}, err
 	}

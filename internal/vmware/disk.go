@@ -219,26 +219,60 @@ func contentRange(s string) (from, total int64, ok bool) {
 // extentRe matches "RW 16777216 VMFS "name-flat.vmdk"".
 var extentRe = regexp.MustCompile(`(?m)^(RW|RDONLY|NOACCESS)\s+(\d+)\s+(\w+)\s+"([^"]+)"`)
 
+var (
+	createTypeRe = regexp.MustCompile(`(?m)^createType="([^"]*)"`)
+	parentCIDRe  = regexp.MustCompile(`(?m)^parentCID=([0-9a-fA-F]+)`)
+)
+
+// extent is what a disk's descriptor says about its data.
+type extent struct {
+	createType string
+	kind       string // of the only extent, "" when there are several or none
+	file       string
+	sectors    int64
+	child      bool // the disk holds only the changes to another one
+}
+
+// diskExtent reads a disk's descriptor.
+func (c *Client) diskExtent(ctx context.Context, disk dsPath) (extent, error) {
+	desc, err := c.get(ctx, disk)
+	if err != nil {
+		return extent{}, err
+	}
+	if len(desc) > 0 && !bytes.Contains(desc[:min(len(desc), 4096)], []byte("Disk DescriptorFile")) {
+		return extent{}, fmt.Errorf("%s is not a VMDK descriptor", disk)
+	}
+	x := extent{createType: "unknown"}
+	if m := createTypeRe.FindSubmatch(desc); m != nil {
+		x.createType = string(m[1])
+	}
+	m := parentCIDRe.FindSubmatch(desc)
+	x.child = m == nil || !strings.EqualFold(string(m[1]), "ffffffff")
+	if ext := extentRe.FindAllSubmatch(desc, -1); len(ext) == 1 {
+		x.kind, x.file = strings.ToUpper(string(ext[0][3])), string(ext[0][4])
+		if x.sectors, err = strconv.ParseInt(string(ext[0][2]), 10, 64); err != nil {
+			return extent{}, fmt.Errorf("%s: the size in the descriptor cannot be read", disk)
+		}
+	}
+	return x, nil
+}
+
+// flat returns the data file of a thin or thick VMFS disk.
+func (x extent) flat(disk dsPath) (dsPath, error) {
+	if x.kind != "VMFS" {
+		return dsPath{}, fmt.Errorf("%s is a %q disk; only flat VMFS disks can be read (consolidate or remove the VM's snapshots, RDMs are not supported)", disk, x.createType)
+	}
+	return disk.join(x.file), nil
+}
+
 // flatFile reads a disk's descriptor and returns its data file, which must
 // be a single flat extent (thin or thick VMFS disks).
 func (c *Client) flatFile(ctx context.Context, disk dsPath) (dsPath, error) {
-	desc, err := c.get(ctx, disk)
+	x, err := c.diskExtent(ctx, disk)
 	if err != nil {
 		return dsPath{}, err
 	}
-	if len(desc) > 0 && !bytes.Contains(desc[:min(len(desc), 4096)], []byte("Disk DescriptorFile")) {
-		return dsPath{}, fmt.Errorf("%s is not a VMDK descriptor", disk)
-	}
-	ext := extentRe.FindAllSubmatch(desc, -1)
-	if len(ext) != 1 || !strings.EqualFold(string(ext[0][3]), "VMFS") {
-		ct := regexp.MustCompile(`createType="([^"]*)"`).FindSubmatch(desc)
-		kind := "unknown"
-		if ct != nil {
-			kind = string(ct[1])
-		}
-		return dsPath{}, fmt.Errorf("%s is a %q disk; only flat VMFS disks can be read (consolidate or remove the VM's snapshots, RDMs are not supported)", disk, kind)
-	}
-	return disk.join(string(ext[0][4])), nil
+	return x.flat(disk)
 }
 
 // diskWriter writes blocks into a disk file on the host through a small
