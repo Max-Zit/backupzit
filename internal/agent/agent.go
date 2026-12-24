@@ -580,6 +580,8 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 		res = a.restore(ctx, run)
 	case api.KindM365Restore:
 		res = a.m365Restore(ctx, run)
+	case api.KindGWSRestore:
+		res = a.gwsRestore(ctx, run)
 	case api.KindImageBackup:
 		res = a.imageBackup(ctx, run)
 	case api.KindImageFileRestore:
