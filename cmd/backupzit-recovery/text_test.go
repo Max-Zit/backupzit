@@ -351,6 +351,20 @@ func TestCloneSourceDiskText(t *testing.T) {
 }
 
 // #61: a disk that was never initialized is not listed as MBR.
+// A disk whose last steps failed is not reported as done, in any language.
+func TestResultText(t *testing.T) {
+	old := lang
+	defer func() { lang = old }()
+	for _, l := range uilang.Languages {
+		lang = l
+		msg, phase, ok := resultText(false)
+		badMsg, badPhase, badOK := resultText(true)
+		if !ok || badOK || badMsg == "" || badPhase == "" || msg == badMsg || phase == badPhase {
+			t.Errorf("%s: %q/%q and incomplete %q/%q", l, msg, phase, badMsg, badPhase)
+		}
+	}
+}
+
 func TestDiskStyleText(t *testing.T) {
 	withLang(t, "de")
 	if got := diskStyleText(imaging.StyleRaw); got != "nicht initialisiert" {

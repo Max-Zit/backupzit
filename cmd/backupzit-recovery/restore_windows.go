@@ -1482,7 +1482,7 @@ func (w *wizard) finishRun(res *recovery.Result, err error) {
 			errorBox(w.dlg, err)
 			return
 		}
-		msg := t("Fertig. Die Wiederherstellung ist abgeschlossen.", "Done. The restore has finished.")
+		msg, phase, complete := resultText(res.Incomplete)
 		if len(res.Warnings) > 0 {
 			notes := make([]string, len(res.Warnings))
 			for i, s := range res.Warnings {
@@ -1491,9 +1491,13 @@ func (w *wizard) finishRun(res *recovery.Result, err error) {
 			msg += "\r\n\r\n" + t("Hinweise:", "Notes:") + "\r\n- " + strings.Join(notes, "\r\n- ")
 		}
 		_ = w.percent.SetText(percentText(1, 1))
-		w.phase.SetTextColor(colOK)
-		_ = w.phase.SetText(t("Fertig", "Done"))
-		walk.MsgBox(w.dlg, "BackupZit", msg, walk.MsgBoxIconInformation)
+		color, icon := colOK, walk.MsgBoxIconInformation
+		if !complete {
+			color, icon = colWarn, walk.MsgBoxIconWarning
+		}
+		w.phase.SetTextColor(color)
+		_ = w.phase.SetText(phase)
+		walk.MsgBox(w.dlg, "BackupZit", msg, icon)
 	})
 }
 
