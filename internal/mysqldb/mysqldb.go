@@ -298,6 +298,18 @@ type BackupOptions struct {
 	Progress func(path string, s *repo.SnapshotStats)
 }
 
+// The problems of a full backup that are about the server's settings for
+// point-in-time recovery only: the dumps are complete.
+const (
+	hintBinlogOff    = "point-in-time recovery is not possible: the binary log is off"
+	hintBinlogFormat = "the binary log format is "
+)
+
+// IsHint tells whether a problem BackupToRepo returned is one of those.
+func IsHint(problem string) bool {
+	return strings.HasPrefix(problem, hintBinlogOff) || strings.HasPrefix(problem, hintBinlogFormat)
+}
+
 var stageName = stagedir.Name("mysqlstage-", "mysql-restore-")
 
 // newStage creates the working folder of a run in WorkDir, after removing
@@ -403,10 +415,10 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 		}
 		used := make([]bool, len(o.NoData))
 		if o.PITR && !s.LogBin {
-			problems = append(problems, "point-in-time recovery is not possible: the binary log is off (add log_bin and server_id to the server configuration and restart it)")
+			problems = append(problems, hintBinlogOff+" (add log_bin and server_id to the server configuration and restart it)")
 		} else if o.PITR && s.BinlogFormat != "" && s.BinlogFormat != "ROW" {
 			// A20: a warning only; the backup is complete.
-			problems = append(problems, "the binary log format is "+s.BinlogFormat+": point-in-time restores replay statements, which can give a different result than on the original server; set binlog_format=ROW")
+			problems = append(problems, hintBinlogFormat+s.BinlogFormat+": point-in-time restores replay statements, which can give a different result than on the original server; set binlog_format=ROW")
 		}
 		dbs, err := s.Databases(ctx)
 		if err != nil {

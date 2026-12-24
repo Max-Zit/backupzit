@@ -88,13 +88,13 @@ func cmdSQL(ctx context.Context, args []string) error {
 		}
 		if sn == nil {
 			fmt.Println("nothing to back up")
-			return nil
+			return problemsErr(problems)
 		}
 		if err := incompleteSQL(sn); err != nil {
 			return err
 		}
 		fmt.Printf("snapshot %s: %d databases (%s backup)\n", sn.ID.Short(), len(sn.SQL.Databases), kind)
-		return nil
+		return problemsErr(problems)
 	case "show":
 		fs := flag.NewFlagSet("sql show", flag.ExitOnError)
 		rf := addRepoFlags(fs)
