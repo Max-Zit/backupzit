@@ -51,7 +51,7 @@ func cmdStatus(ctx context.Context) error {
 	}
 	ts := func(t *time.Time) string {
 		if t == nil {
-			return "â€”"
+			return "—"
 		}
 		return t.Local().Format("2006-01-02 15:04")
 	}
@@ -65,10 +65,10 @@ func cmdStatus(ctx context.Context) error {
 		fmt.Println()
 	}
 	if l := st.Last; l != nil {
-		fmt.Printf("last run: %s %s â€” %s at %s: %s\n", l.Kind, l.Job, l.Status, ts(l.Finished), l.Message)
+		fmt.Printf("last run: %s %s — %s at %s: %s\n", l.Kind, l.Job, l.Status, ts(l.Finished), l.Message)
 	}
 	if st.JobsAt == nil {
-		fmt.Println("jobs:     not received yet â€” run the command again in a few seconds")
+		fmt.Println("jobs:     not received yet — run the command again in a few seconds")
 		return nil
 	}
 	for _, j := range st.Jobs {
