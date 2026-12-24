@@ -578,7 +578,7 @@ func openSnapshot(ctx context.Context, st storage, vol, volid, snap string) (*so
 		}
 		return s, nil
 	case "zfspool":
-		ds := st.Props["pool"] + "/" + vol
+		ds := zfsDataset(st, vol)
 		prev, _ := command(ctx, "zfs", "get", "-H", "-o", "value,source", "snapdev", ds)
 		if _, err := command(ctx, "zfs", "set", "snapdev=visible", ds); err != nil {
 			return nil, err
@@ -658,7 +658,9 @@ func volumePath(ctx context.Context, volid string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// rbdImage returns the Ceph RBD image of a volume.
 func rbdImage(st storage, vol string) string {
+	vol = volumeName(vol)
 	pool := st.Props["pool"]
 	if pool == "" {
 		pool = "rbd"
