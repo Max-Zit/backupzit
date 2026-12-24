@@ -47,7 +47,7 @@
 </ul>
 
 <h2 id="restore-tenant">Ripristinare di nuovo in Microsoft 365</h2>
-<p>Posta, calendari, contatti, file di OneDrive e raccolte di SharePoint possono tornare direttamente nel tenant (agente 0.80.0 o successivo), sempre in <b>nuove posizioni</b> chiamate <i>Restored by BackupZit</i> con data e ora: una cartella di posta, un calendario, una cartella di contatti, una cartella in OneDrive o nella raccolta. Nulla di quanto c’è viene modificato, sostituito, spostato o eliminato, e non vengono inviati inviti.</p>
+<p>Posta, calendari, contatti, file di OneDrive e raccolte di SharePoint possono tornare direttamente nel tenant (agente 0.80.0 o successivo), sempre in <b>nuove posizioni</b> chiamate <i>Restored by BackupZit</i> con data e ora: una cartella di posta, un calendario, una cartella di contatti, una cartella in OneDrive o nella raccolta. Nulla di quanto c’è viene modificato, sostituito, spostato o eliminato, e non vengono inviati inviti. Un backup torna nel tenant da cui proviene, anche quando il suo job è stato eliminato o ora salva un altro tenant.</p>
 <p>L’app del backup legge soltanto, e così rimane. Un ripristino usa una seconda registrazione di app senza segreto, e qualcuno accede a Microsoft per ogni singolo ripristino. L’accesso resta nella memoria dell’agente e termina con il ripristino: né la console né il database lo conservano mai, quindi una console di cui qualcuno si è impadronito non può scrivere da sola nel tenant.</p>
 <h3>Registrare l’app di ripristino (una volta per tenant)</h3>
 <ol>

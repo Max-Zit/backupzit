@@ -47,7 +47,7 @@
 </ul>
 
 <h2 id="restore-tenant">Vraćanje nazad u Microsoft 365</h2>
-<p>Pošta, kalendari, kontakti, OneDrive fajlovi i SharePoint biblioteke mogu da se vrate pravo u tenant (agent 0.80.0 ili noviji), uvek na <b>nova mesta</b> sa nazivom <i>Restored by BackupZit</i> sa datumom i vremenom: folder pošte, kalendar, folder kontakata, folder u OneDrive-u ili biblioteci. Ništa postojeće se ne menja, ne zamenjuje, ne premešta niti briše, i ne šalju se pozivnice.</p>
+<p>Pošta, kalendari, kontakti, OneDrive fajlovi i SharePoint biblioteke mogu da se vrate pravo u tenant (agent 0.80.0 ili noviji), uvek na <b>nova mesta</b> sa nazivom <i>Restored by BackupZit</i> sa datumom i vremenom: folder pošte, kalendar, folder kontakata, folder u OneDrive-u ili biblioteci. Ništa postojeće se ne menja, ne zamenjuje, ne premešta niti briše, i ne šalju se pozivnice. Bekap se vraća u tenant iz kog je napravljen, i kada je njegov posao obrisan ili sada čuva drugi tenant.</p>
 <p>Aplikacija bekapa samo čita, i tako ostaje. Vraćanje koristi drugu registraciju aplikacije bez tajne, i za svako pojedinačno vraćanje neko se prijavljuje kod Microsofta. Prijava ostaje u memoriji agenta i prestaje sa završetkom vraćanja: ni konzola ni baza je nikada ne čuvaju, pa konzola koju je neko preuzeo ne može sama da piše u tenant.</p>
 <h3>Registracija aplikacije za vraćanje (jednom po tenantu)</h3>
 <ol>

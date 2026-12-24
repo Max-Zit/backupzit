@@ -47,7 +47,7 @@
 </ul>
 
 <h2 id="restore-tenant">Restaurar de volta ao Microsoft 365</h2>
-<p>E-mails, calendários, contactos, ficheiros do OneDrive e bibliotecas do SharePoint podem voltar diretamente ao locatário (agente 0.80.0 ou mais recente), sempre em <b>locais novos</b> chamados <i>Restored by BackupZit</i> com a data e a hora: uma pasta de e-mail, um calendário, uma pasta de contactos, uma pasta no OneDrive ou na biblioteca. Nada do que existe é alterado, substituído, movido ou eliminado, e não são enviados convites.</p>
+<p>E-mails, calendários, contactos, ficheiros do OneDrive e bibliotecas do SharePoint podem voltar diretamente ao locatário (agente 0.80.0 ou mais recente), sempre em <b>locais novos</b> chamados <i>Restored by BackupZit</i> com a data e a hora: uma pasta de e-mail, um calendário, uma pasta de contactos, uma pasta no OneDrive ou na biblioteca. Nada do que existe é alterado, substituído, movido ou eliminado, e não são enviados convites. Uma cópia de segurança volta ao locatário de que foi feita, também quando a sua tarefa foi eliminada ou copia agora outro locatário.</p>
 <p>A aplicação da cópia de segurança apenas lê, e assim continua. Um restauro usa um segundo registo de aplicação sem segredo, e alguém inicia sessão na Microsoft em cada restauro. O início de sessão fica na memória do agente e termina com o restauro: nem a consola nem a base de dados alguma vez o guardam, pelo que uma consola de que alguém se apoderou não consegue escrever sozinha no locatário.</p>
 <h3>Registar a aplicação de restauro (uma vez por locatário)</h3>
 <ol>
