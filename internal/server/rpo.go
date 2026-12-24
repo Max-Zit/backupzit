@@ -105,6 +105,7 @@ func (n *Notifier) rpoAlerts(ctx context.Context, l *language, e EmailSettings, 
 	}
 	cov, err := n.store.jobCoverage(ctx)
 	if err != nil {
+		n.log.Error("RPO alerts: read the jobs' newest backups", "err", err)
 		return
 	}
 	// Email and chat are tracked apart: a failing mail server retries the
