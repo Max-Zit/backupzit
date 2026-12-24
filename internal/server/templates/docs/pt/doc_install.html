@@ -4,8 +4,8 @@
 
 <h2>Requisitos</h2>
 <ul>
-  <li>Uma VM ou um servidor Linux: 2 vCPU, 2–4 GB de RAM e 20 GB de disco chegam para centenas de agentes (os dados de backup não são guardados nele).</li>
-  <li>PostgreSQL 13 ou mais recente (local ou noutro servidor).</li>
+  <li>Uma VM ou um servidor Linux: 2 vCPU, 2–4 GB de RAM e 20 GB de disco chegam para centenas de agentes (os dados de backup não são armazenados nele).</li>
+  <li>PostgreSQL 13 ou mais recente (local ou em outro servidor).</li>
   <li>Rede: os agentes precisam alcançar a console por TCP <b>8443</b> (HTTPS). Os agentes também precisam alcançar diretamente o armazenamento.</li>
 </ul>
 
@@ -43,10 +43,10 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
 <table>
   <tr><th>Hipervisor</th><th>Como</th></tr>
   <tr><td>VMware ESXi</td><td>Host Client: <i>Create / Register VM → Deploy a virtual machine from an OVF or OVA file</i>, escolha <code>backupzit-appliance.ova</code>. vSphere: <i>Deploy OVF Template</i>. Workstation e VirtualBox: <i>File → Open / Import</i>.</td></tr>
-  <tr><td>Proxmox VE</td><td>Copie <code>backupzit-appliance.qcow2</code> para o nó, crie uma VM sem disco (2 vCPU, 2–4 GB de RAM, rede VirtIO), depois<br><code>qm importdisk &lt;vmid&gt; backupzit-appliance.qcow2 local-lvm</code><br>anexe o disco importado como SCSI, torne-o o disco de arranque e ative o agente convidado QEMU.</td></tr>
+  <tr><td>Proxmox VE</td><td>Copie <code>backupzit-appliance.qcow2</code> para o nó, crie uma VM sem disco (2 vCPU, 2–4 GB de RAM, rede VirtIO), depois<br><code>qm importdisk &lt;vmid&gt; backupzit-appliance.qcow2 local-lvm</code><br>anexe o disco importado como SCSI, torne-o o disco de inicialização e ative o agente convidado QEMU.</td></tr>
   <tr><td>Hyper-V</td><td>Descompacte <code>backupzit-appliance-vhdx.zip</code>, depois <i>Novo → Máquina Virtual</i>, <b>geração 1</b>, 2–4 GB de RAM, <i>Usar um disco rígido virtual existente</i>: o VHDX.</td></tr>
 </table>
-<p>Inicie a VM. A tela dela mostra o endereço da console web e a senha inicial de <b>admin</b> (veja <a href="#first">Primeiro login</a>). Dê à VM 2 vCPU e 2–4 GB de RAM; pode aumentar o disco de 16 GB a qualquer momento — o appliance passa a usar o novo espaço no arranque seguinte (o sistema de arquivos raiz cresce a quente). No primeiro arranque cada cópia cria as suas próprias chaves SSH, senha do banco de dados e chave de segredos, por isso a mesma imagem pode ser implantada muitas vezes. A placa de rede obtém o endereço por DHCP.</p>
+<p>Inicie a VM. A tela dela mostra o endereço da console web e a senha inicial de <b>admin</b> (veja <a href="#first">Primeiro login</a>). Dê à VM 2 vCPU e 2–4 GB de RAM; pode aumentar o disco de 16 GB a qualquer momento — o appliance passa a usar o novo espaço na próxima inicialização (o sistema de arquivos raiz cresce a quente). Na primeira inicialização cada cópia cria as suas próprias chaves SSH, senha do banco de dados e chave de segredos, por isso a mesma imagem pode ser implantada muitas vezes. A placa de rede obtém o endereço por DHCP.</p>
 
 <h2>2. ISO do appliance</h2>
 <p>A <b>ISO do appliance</b> instala tudo sem perguntas: Debian, PostgreSQL, a console e as atualizações de segurança automáticas.</p>
@@ -58,7 +58,7 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
 <h3>O appliance (imagem ou ISO)</h3>
 <p>O appliance tem duas contas separadas:</p>
 <ul>
-  <li><b>admin</b> na console web (<code>https://&lt;address&gt;:8443</code>) para o trabalho diário. A sua senha inicial aparece na tela do servidor após o primeiro arranque; altere-a em <b>Minha conta</b>.</li>
+  <li><b>admin</b> na console web (<code>https://&lt;address&gt;:8443</code>) para o trabalho diário. A sua senha inicial aparece na tela do servidor após a primeira inicialização; altere-a em <b>Minha conta</b>.</li>
   <li><b>bzadmin</b> no próprio servidor (a sua tela na console do hipervisor, ou SSH), senha inicial mostrada na tela do servidor (aleatória para cada appliance desde 0.56; antes, <code>backupzit</code>). Tem de alterá-la no primeiro login; o usuário pode usar <code>sudo</code>. O root não pode fazer login.</li>
 </ul>
 <p>As atualizações do BackupZit e do sistema operacional são geridas a partir da console (veja abaixo). O VMware Tools e o agente convidado QEMU estão incluídos, para que os hipervisores mostrem o endereço do appliance.</p>
@@ -69,8 +69,8 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
   <tr><td>1 Network</td><td>DHCP ou um endereço estático com comprimento de prefixo (p. ex. <code>192.168.1.20/24</code>), gateway e até três servidores DNS. Com DHCP, os servidores DNS vêm do servidor DHCP; para usar os seus com DHCP, defina-os depois em Configurações → Rede.</td></tr>
   <tr><td>2 Server name</td><td>O nome do host (letras, dígitos e -).</td></tr>
   <tr><td>3 SSH</td><td>Liga ou desliga o servidor SSH e altera a sua porta. As portas da console (80, 443, 8443), do PostgreSQL (5432) e da recuperação instantânea (111, 2049) não podem ser usadas.</td></tr>
-  <tr><td>4 Reset the password of "admin"</td><td>Para uma senha esquecida da console web; também remove bloqueios de login. Depois a tela deixa de mostrar a senha inicial gerada (o mesmo acontece a partir do arranque seguinte, depois de a senha de admin ser alterada na console web).</td></tr>
-  <tr><td>5 Lift sign-in blocks and web console limits</td><td>Quando demasiados logins falhados bloquearam um endereço, ou a console web está limitada a endereços que já não pode usar (veja <a href="/docs/security#web-access">Segurança</a>).</td></tr>
+  <tr><td>4 Reset the password of "admin"</td><td>Para uma senha esquecida da console web; também remove bloqueios de login. Depois a tela deixa de mostrar a senha inicial gerada (o mesmo acontece a partir da próxima inicialização, depois de a senha de admin ser alterada na console web).</td></tr>
+  <tr><td>5 Lift sign-in blocks and web console limits</td><td>Quando muitas tentativas de login com falha bloquearam um endereço, ou a console web está limitada a endereços que você não pode mais usar (veja <a href="/docs/security#web-access">Segurança</a>).</td></tr>
   <tr><td>6–8</td><td>Reiniciar a console web, reiniciar ou desligar o servidor.</td></tr>
   <tr><td>9 Time zone</td><td>O appliance começa em UTC. Defina o seu fuso, p. ex. <code>Europe/Belgrade</code>: a console mostra todas as horas, executa os agendamentos e lê os pontos de restauração (também o momento de uma restauração de banco de dados) nesse fuso. A console reinicia para o aplicar.</td></tr>
   <tr><td>0 Command line</td><td>Sai do menu. Abra-o de novo com <code>sudo backupzit-server --setup</code> (também por SSH).</td></tr>
@@ -117,19 +117,19 @@ BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
 docker compose exec backupzit backupzit-server --initial-password</pre>
 <p>Abra <code>https://&lt;host&gt;:8443</code> e entre como <code>admin</code> com essa senha. O banco e os dados do console (chave de segredos, certificado, instaladores dos agentes) ficam nos volumes <code>db</code> e <code>data</code>; faça backup de ambos ou use <a href="#console-backup">o backup do console</a>. Os agentes são instalados nos computadores como sempre e conectam-se à porta 8443 do host. O console mostra os horários e executa os agendamentos no fuso horário <code>TZ</code> do <code>.env</code> (padrão UTC): Configurações → Rede só é gerenciado no appliance. Para um certificado confiável em Configurações → Certificado, publique também as portas 80 e 443: descomente <code>80:80</code> e <code>443:443</code> em <code>docker-compose.yml</code>. Destinos <i>Caminho local / montado</i> são pastas na máquina do agente; o contêiner do console não precisa de acesso a eles.</p>
 <p><b>Atualizações:</b> o console verifica novas versões e as mostra em Configurações → Atualizações com os comandos a executar na pasta do arquivo: <code>docker compose pull</code> e <code>docker compose up -d</code> (a tag <code>latest</code> segue as versões oficiais, <code>testing</code> as candidatas; defina <code>BACKUPZIT_TAG</code> no <code>.env</code> para ficar em uma versão). Antes de uma nova versão alterar o banco, ela guarda uma cópia do console em <code>pre-upgrade</code> no volume de dados (as três últimas). Para voltar: defina <code>BACKUPZIT_TAG</code> na versão anterior, execute <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;pasta&gt;</code> com a pasta da cópia e depois <code>docker compose up -d</code>. Os agentes são atualizados pelo console como sempre. No contêiner, as configurações do appliance (rede, atualizações do sistema, SSH) não aparecem: pertencem ao host Docker. A página mostra a versão instalada e a disponível e o comando em uma linha, <code>docker compose pull &amp;&amp; docker compose up -d</code>, com <b>Copiar</b>; um contêiner não tem botão de instalar.</p>
-<p id="docker-logs"><b>Logs:</b> <code>docker compose logs -f backupzit</code> mostra o log do console. O mesmo log fica guardado como <code>logs/server.log</code> no volume de dados e faz parte do download em <a href="/settings/diagnostics">Configurações → Diagnóstico</a>. A imagem não tem shell; <code>docker compose run --rm backupzit --restore-pre-upgrade list</code> mostra as cópias feitas antes das atualizações, da mais recente para a mais antiga.</p>
+<p id="docker-logs"><b>Logs:</b> <code>docker compose logs -f backupzit</code> mostra o log do console. O mesmo log é salvo como <code>logs/server.log</code> no volume de dados e faz parte do download em <a href="/settings/diagnostics">Configurações → Diagnóstico</a>. A imagem não tem shell; <code>docker compose run --rm backupzit --restore-pre-upgrade list</code> mostra as cópias feitas antes das atualizações, da mais recente para a mais antiga.</p>
 
 <h2 id="truenas">6. TrueNAS SCALE</h2>
 <p>O BackupZit está no catálogo de apps da comunidade do TrueNAS: abra <i>Apps → Discover Apps</i>, procure <b>BackupZit</b> e instale-o. Defina uma senha do banco de dados e a senha do usuário <code>admin</code>; o app traz o próprio PostgreSQL e guarda os dados do console e o banco no armazenamento do app. O console escuta na porta <b>30646</b> e os agentes se conectam à mesma porta (alterável em <i>Network Configuration</i>). Em <i>Public URL</i> informe o endereço que os agentes usam, por exemplo <code>https://truenas.example.com:30646</code>.</p>
 <p>Abra <code>https://&lt;endereço do TrueNAS&gt;:30646</code> e entre como <code>admin</code>. A senha de admin da instalação só vale na primeira inicialização; altere-a depois no console. As atualizações chegam pelo TrueNAS (<i>Apps → Update</i>). Faça backup do armazenamento do app ou use <a href="#console-backup">o backup do console</a>.</p>
 
 <h2 id="first">Primeiro login</h2>
-<p>Abra <code>https://&lt;server&gt;:8443</code>. O administrador inicial é <b>admin</b>; a senha está em <code>/var/lib/backupzit/initial-admin-password.txt</code> (ou defina <code>BACKUPZIT_ADMIN_PASSWORD</code> antes do primeiro arranque). Altere-a depois de fazer login. Para redefinir uma senha esquecida no servidor:</p>
+<p>Abra <code>https://&lt;server&gt;:8443</code>. O administrador inicial é <b>admin</b>; a senha está em <code>/var/lib/backupzit/initial-admin-password.txt</code> (ou defina <code>BACKUPZIT_ADMIN_PASSWORD</code> antes da primeira inicialização). Altere-a depois de fazer login. Para redefinir uma senha esquecida no servidor:</p>
 <pre>set -a; . /etc/backupzit/server.env; set +a
 backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
 
 <h2>O certificado</h2>
-<p>No primeiro arranque a console cria um certificado autoassinado. O navegador avisará uma vez; os agentes não dependem de autoridades de certificação — eles <b>fixam a impressão digital do certificado</b> mostrada na página <a href="/agents">Agentes</a> quando se registram. Isso protege os agentes contra um servidor falso mesmo numa rede não confiável.</p>
+<p>Na primeira inicialização a console cria um certificado autoassinado. O navegador avisará uma vez; os agentes não dependem de autoridades de certificação — eles <b>fixam a impressão digital do certificado</b> mostrada na página <a href="/agents">Agentes</a> quando se registram. Isso protege os agentes contra um servidor falso mesmo numa rede não confiável.</p>
 <div class="callout warn"><p>Não substitua esse certificado (<code>cert.pem</code>/<code>key.pem</code> no diretório de dados): os agentes registrados antes recusariam a conexão até serem registrados de novo. Para os navegadores, adicione em vez disso um certificado confiável como descrito abaixo.</p></div>
 
 <h3>Um certificado confiável para os navegadores</h3>
@@ -177,14 +177,14 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>A console verifica a assinatura da versão e a soma de verificação do pacote, e se recusa a iniciar a atualização enquanto houver um backup ou uma restauração em curso; instale-a quando eles tiverem terminado.</li>
   <li>Um serviço do sistema (<code>backupzit-update</code>, executado como root) volta a verificar a assinatura com as chaves de publicação incorporadas no BackupZit. Nem mesmo uma console comprometida consegue fazer instalar outro pacote.</li>
   <li>Faz backup do banco de dados (<code>pg_dump</code>), mantém o programa atual, instala o pacote e reinicia a console.</li>
-  <li>Se a nova versão não responder em dois minutos, o programa anterior e o banco de dados como estava são restaurados automaticamente. O resultado, com o log do arranque falhado, aparece na página Atualizações, fica no log de auditoria e é enviado por e-mail.</li>
+  <li>Se a nova versão não responder em dois minutos, o programa anterior e o banco de dados como estava são restaurados automaticamente. O resultado, com o log da inicialização que falhou, aparece na página Atualizações, fica no log de auditoria e é enviado por e-mail.</li>
   <li>Após uma atualização bem-sucedida os agentes também são atualizados: cada um instala a nova versão quando está ocioso. Desative isso na mesma página se preferir atualizá-los você mesmo.</li>
 </ol>
 <p>A console fica indisponível durante cerca de um minuto. Os backups do banco de dados e os programas anteriores das últimas três atualizações são mantidos em <code>/var/lib/backupzit-update</code>.</p>
-<p id="update-rollback"><b>Reversão do pacote:</b> o pacote de cada atualização bem-sucedida é guardado — apenas o mais recente, em <code>/var/lib/backupzit-update/last-good</code>, que só o root pode ler. Quando a atualização seguinte falha, a reversão verifica de novo a assinatura da versão e o checksum desse pacote e reinstala-o antes de restaurar a base de dados, de modo que o gestor de pacotes (<code>dpkg</code> ou <code>rpm</code>) volta à versão em execução e não fica numa nova meio instalada. Os pacotes são guardados a partir das atualizações instaladas pela versão 0.72 ou mais recente; enquanto nenhum estiver guardado, uma reversão restaura o programa e a base de dados como antes, e o seu resultado indica que reinstale à mão o pacote da versão anterior se o gestor de pacotes ainda indicar a nova.</p>
-<p id="old-versions"><b>Pacotes antigos do agente:</b> cada versão da consola traz os pacotes do agente da sua versão para a pasta <code>dist</code> do diretório de dados. Os agentes só atualizam para a versão mais recente, por isso, quando uma nova versão da consola arranca, os pacotes de versões anteriores são removidos; por omissão ficam a versão atual e a anterior. Defina o número em <i>Versões do agente a manter</i>, em <a href="/settings/updates">Definições → Atualizações</a> (0 mantém todas). Só são removidos ficheiros com uma versão do agente no nome — uma ISO de recuperação ou outros ficheiros colocados à mão ficam, tal como a versão da consola e uma versão para a qual os agentes estão a ser atualizados. Num contentor, <i>Cópias antes de atualizações a manter</i> define quantas cópias ficam em <code>pre-upgrade</code> (3 por omissão). A página mostra quanto espaço ambos ocupam, e <i>Remover versões antigas agora</i> remove-os de imediato; cada limpeza fica registada no registo de auditoria.</p>
+<p id="update-rollback"><b>Reversão do pacote:</b> o pacote de cada atualização bem-sucedida é armazenado — apenas o mais recente, em <code>/var/lib/backupzit-update/last-good</code>, que só o root pode ler. Quando a próxima atualização falha, a reversão verifica de novo a assinatura da versão e o checksum desse pacote e o reinstala antes de restaurar o banco de dados, de modo que o gerenciador de pacotes (<code>dpkg</code> ou <code>rpm</code>) volta à versão em execução e não fica em uma nova instalada pela metade. Os pacotes são armazenados a partir das atualizações instaladas pela versão 0.72 ou mais recente; enquanto nenhum estiver armazenado, uma reversão restaura o programa e o banco de dados como antes, e o resultado dela pede que você reinstale manualmente o pacote da versão anterior se o gerenciador de pacotes ainda indicar a nova.</p>
+<p id="old-versions"><b>Pacotes antigos do agente:</b> cada versão do console traz os pacotes do agente da sua versão para a pasta <code>dist</code> do diretório de dados. Os agentes só atualizam para a versão mais recente, por isso, quando uma nova versão do console inicia, os pacotes de versões anteriores são removidos; por padrão ficam a versão atual e a anterior. Defina o número em <i>Versões do agente a manter</i>, em <a href="/settings/updates">Configurações → Atualizações</a> (0 mantém todas). Só são removidos arquivos com uma versão do agente no nome — uma ISO de recuperação ou outros arquivos colocados manualmente ficam, assim como a versão do console e uma versão para a qual os agentes estão sendo atualizados. Em um contêiner, <i>Cópias antes de atualizações a manter</i> define quantas cópias ficam em <code>pre-upgrade</code> (3 por padrão). A página mostra quanto espaço ambos ocupam, e <i>Remover versões antigas agora</i> os remove de imediato; cada limpeza fica registrada no log de auditoria.</p>
 <p id="update-banner"><b>Aviso no console:</b> os usuários que podem instalar atualizações (administradores) também veem uma nova versão no topo de cada página, com <i>Instalar</i> (abre esta página, Configurações → Atualizações) e <i>Notas da versão</i>. <b>×</b> o oculta para esse usuário por cinco dias, em todos os navegadores; uma versão ainda mais nova o mostra de novo imediatamente. As outras funções não o veem. Em um console Docker, o aviso aponta para os comandos de download da nova imagem.</p>
-<p><b>Sem acesso à internet:</b> baixe os arquivos da versão (<code>manifest.json</code>, <code>manifest.json.sig</code> e o pacote do servidor) noutro computador. Depois envie-os em <i>Instalar uma atualização a partir de arquivos</i>, ou copie-os para uma pasta no servidor e use essa pasta como origem de atualizações.</p>
+<p><b>Sem acesso à internet:</b> baixe os arquivos da versão (<code>manifest.json</code>, <code>manifest.json.sig</code> e o pacote do servidor) em outro computador. Depois envie-os em <i>Instalar uma atualização a partir de arquivos</i>, ou copie-os para uma pasta no servidor e use essa pasta como origem de atualizações.</p>
 <p>Ainda pode atualizar com o gerenciador de pacotes (<code>apt install ./backupzit-server_….deb</code>); o banco de dados é migrado quando a nova versão inicia.</p>
 
 <h2>Atualizações do sistema operacional</h2>
@@ -197,11 +197,11 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
 <p>Estas tarefas passam pelo mesmo serviço root que as atualizações da console. Ficam registradas no log de auditoria, e a saída da última tarefa aparece na página.</p>
 
 <h2 id="console-backup">Fazer backup da própria console</h2>
-<p>Os backups no seu armazenamento continuam legíveis sem a console, graças às fichas de recuperação. Para recuperar também a própria console depois de perder o seu servidor, ative <a href="/settings/console">Configurações → Backup do console</a>. Isso inclui tarefas, agendamentos, agentes, usuários, configurações, histórico de execuções e credenciais guardadas. A console passa então a fazer backup de si mesma diariamente para um destino de armazenamento de rede, na pasta <code>backupzit-console</code>.</p>
+<p>Os backups no seu armazenamento continuam legíveis sem a console, graças às folhas de recuperação. Para recuperar também a própria console depois de perder o seu servidor, ative <a href="/settings/console">Configurações → Backup do console</a>. Isso inclui tarefas, agendamentos, agentes, usuários, configurações, histórico de execuções e credenciais armazenadas. A console passa então a fazer backup de si mesma diariamente para um destino de armazenamento de rede, na pasta <code>backupzit-console</code>.</p>
 <p>Um backup da console contém:</p>
 <ul>
   <li>todo o banco de dados, exportado tabela a tabela, para não ser preciso nenhuma versão específica de <code>pg_dump</code>;</li>
-  <li>a chave de segredos que descriptografa as credenciais guardadas;</li>
+  <li>a chave de segredos que descriptografa as credenciais armazenadas;</li>
   <li>o certificado da console, que os agentes fixam.</li>
 </ul>
 <p>Um console restaurado não inicia nada antigo de novo: as execuções que estavam aguardando ou em andamento quando o backup foi feito são encerradas, e as solicitações de aprovação em aberto são canceladas. Inicie de novo o que ainda for necessário.</p>
@@ -210,7 +210,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
 <h3>Restaurar a console</h3>
 <ol>
   <li>Instale uma nova console com a mesma versão ou uma mais recente, por exemplo a partir da ISO do appliance.</li>
-  <li>No novo servidor, como root, execute o seguinte. As credenciais são as da ficha de recuperação do destino de armazenamento, e o endereço do repositório aparece na página Backup do console.
+  <li>No novo servidor, como root, execute o seguinte. As credenciais são as da folha de recuperação do destino de armazenamento, e o endereço do repositório aparece na página Backup do console.
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
 export BACKUPZIT_PASSWORD='&lt;chave do backup do console&gt;'
@@ -225,7 +225,7 @@ systemctl start backupzit-server</pre></li>
   <li>Dê ao novo servidor o endereço IP ou o nome DNS do antigo. Os agentes confiam no certificado restaurado e reconectam-se sozinhos.</li>
 </ol>
 <p>A restauração substitui o banco de dados da nova console pelo do backup e atualiza-o para a versão instalada. <code>--snapshot ID</code> restaura um backup mais antigo em vez do mais recente.</p>
-<p>Guarde também uma cópia das <b>fichas de recuperação</b> e de <code>secrets.key</code> fora do servidor, por exemplo no seu gerenciador de senhas.</p>
+<p>Guarde também uma cópia das <b>folhas de recuperação</b> e de <code>secrets.key</code> fora do servidor, por exemplo no seu gerenciador de senhas.</p>
 
 {{template "docpager" .}}
 </article></div>{{end}}
