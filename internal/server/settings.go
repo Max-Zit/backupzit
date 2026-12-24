@@ -51,7 +51,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, user str
 		"Tab": tab, "Chat": s.store.chatSettings(r.Context()), "Tests": s.store.restoreTestSettings(r.Context()), "SecretKeyID": s.store.SecretKeyID(), "Approvers": s.approvers(r.Context()), "SecretKeyFile": filepath.Join(filepath.Dir(s.DistDir), SecretKeyFile), "Email": e, "HasPassword": e.Password != "", "Sessions": s.sessionSettings(r.Context()),
 		"Protection": s.guard.settings(r.Context()), "Blocks": blocks, "ClientIP": s.guard.ClientIP(r), "ProxyHint": s.unsetProxyHint(r.Context()),
 		"LDAP": ldapForPage(r.Context(), s.store), "ADFilter": adUserFilter, "LDAPFilter": ldapUserFilter,
-		"Cert": certForPage(s.certSettings(r.Context())), "CertInfo": webInfo, "CertErr": webErr, "WebAddress": webAddr, "ConsoleFingerprint": s.CertFingerprint, "Updates": s.updatePageData(r.Context()), "OS": s.osPageData(), "ConsoleBackup": s.consoleBackupPage(r.Context()), "Network": s.networkPageData(r.Context()), "WebAccess": s.webAccess(r.Context()), "WebPort": s.webPortActive(), "SSO": s.ssoPage(r), "AuditSyslog": s.auditSyslogSettings(r.Context()), "Diag": s.diagnosticsPage(r.Context()), "Connections": connections,
+		"Cert": certForPage(s.certSettings(r.Context())), "CertInfo": webInfo, "CertErr": webErr, "WebAddress": webAddr, "ConsoleFingerprint": s.CertFingerprint, "Updates": s.updatePageData(r.Context()), "OS": s.osPageData(), "ConsoleBackup": s.consoleBackupPage(r.Context()), "Network": s.networkPageData(r.Context()), "WebAccess": s.webAccess(r.Context()), "WebPort": s.webPortActive(), "SSO": s.ssoPage(r), "AuditSyslog": s.auditSyslogSettings(r.Context()), "Diag": s.diagnosticsPage(r.Context()), "Connections": connections, "MailRefused": refusedRecipients(),
 	}})
 }
 
@@ -118,8 +118,14 @@ func (s *Server) handleSettingsEmail(w http.ResponseWriter, r *http.Request, _ s
 		defer cancel()
 		l := notifyLanguage(e)
 		body := l.T("This is a test message from BackupZit.") + "\n\n" + l.T("Email notifications are configured correctly.")
-		if err := sendMail(ctx, e, "[BackupZit] "+l.T("Test message"), body); err != nil {
+		refused, err := sendMailTo(ctx, e, "[BackupZit] "+l.T("Test message"), body, nil, nil)
+		if err != nil {
 			redirectErr(w, r, "/settings/email", errors.New("test email failed: "+err.Error()))
+			return
+		}
+		if len(refused) > 0 {
+			// The page lists them with the reasons.
+			redirectErr(w, r, "/settings/email", errors.New("The mail server took the test email, but refused some of the recipients. Settings were not saved yet."))
 			return
 		}
 		redirectMsg(w, r, "/settings/email", "Test email sent to "+strings.Join(e.To, ", ")+". Settings were not saved yet.")
@@ -129,6 +135,7 @@ func (s *Server) handleSettingsEmail(w http.ResponseWriter, r *http.Request, _ s
 		s.serverError(w, err)
 		return
 	}
+	forgetRefusedRecipients()
 	s.audit(r, "settings.email", "email notifications enabled=%v", e.Enabled)
 	redirectMsg(w, r, "/settings/email", "Settings saved.")
 }

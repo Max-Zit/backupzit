@@ -164,9 +164,14 @@ func TestHoldWeakenedServerAndLogs(t *testing.T) {
 		t.Errorf("saved now: %+v", cur.Options)
 	}
 	if b, _ := json.Marshal(c); strings.Contains(string(b), "topsecret") {
-		t.Error("the request holds the secret")
+		t.Error("the request holds the secret in clear text")
 	}
-	if err := applyHeld(&cur, c); err != nil || cur.Options.M365Tenant != "b" || cur.Options.M365Client != "d" || cur.Options.VSSMode != "" {
+	unsaved := cur
+	if err := applyHeld(&unsaved, c); err != errM365NoSecret {
+		t.Errorf("a request without the secret of its app: %v", err)
+	}
+	c.M365Secret = "sealed"
+	if err := applyHeld(&cur, c); err != nil || cur.Options.M365Tenant != "b" || cur.Options.M365Client != "d" || cur.Options.M365Secret != "sealed" || cur.Options.VSSMode != "" {
 		t.Errorf("approved: %+v %v", cur.Options, err)
 	}
 }

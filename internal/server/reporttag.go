@@ -46,8 +46,8 @@ const taggedRunsSQL = ` AND CASE WHEN j.id IS NOT NULL THEN
 
 // listTaggedRuns is ListRunsBetween for the agents of a tag.
 func (s *Store) listTaggedRuns(ctx context.Context, from, to time.Time, agentID, jobID int64, tagged []int64) ([]Run, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+runCols+runFrom+` WHERE r.queued_at >= $1 AND r.queued_at < $2 AND r.kind <> 'vmware-probe'
-		AND ($3::bigint=0 OR r.agent_id=$3) AND ($4::bigint=0 OR r.job_id=$4)`+taggedRunsSQL+` ORDER BY r.queued_at DESC LIMIT 50000`, from, to, agentID, jobID, tagged)
+	rows, err := s.db.Query(ctx, `SELECT `+runCols+runFrom+` WHERE r.finished_at >= $1 AND r.finished_at < $2 AND r.kind <> 'vmware-probe'
+		AND ($3::bigint=0 OR r.agent_id=$3) AND ($4::bigint=0 OR r.job_id=$4)`+taggedRunsSQL+` ORDER BY r.finished_at DESC, r.id DESC LIMIT 50000`, from, to, agentID, jobID, tagged)
 	if err != nil {
 		return nil, err
 	}

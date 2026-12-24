@@ -162,6 +162,14 @@ func (s *Server) addM365(ctx context.Context, run *Run, ar *api.Run) error {
 		return err
 	}
 	o := j.Options
+	// The repository is the one of the tenant the job had when the run was
+	// queued: another tenant's data must not go there (C14).
+	if repoFolder(run.RepoURL) != m365RepoDir(o.M365Tenant) {
+		return errors.New("the job was changed to another Microsoft 365 tenant after this backup was queued; start the backup again")
+	}
+	if err := s.store.setSourceRef(ctx, run, o.M365Tenant); err != nil {
+		return err
+	}
 	ar.M365 = &api.M365Source{Tenant: o.M365Tenant, Client: o.M365Client, Secret: secret, Mail: !o.M365NoMail, OneDrive: !o.M365NoOneDrive,
 		Calendar: o.M365Calendar, SharePoint: o.M365SharePoint, Sites: o.M365Sites, ExcludeUsers: o.M365ExcludeUsers, ExcludeSites: o.M365ExcludeSites,
 		ExcludeOneDrive: o.M365ExcludeOneDrive}
@@ -343,19 +351,7 @@ func (o JobOptions) M365Items() []string {
 // 365 data, which is restored into a folder or downloaded, not to an
 // original location.
 func (s *Store) isM365Run(ctx context.Context, run Run) bool {
-	if run.JobID == nil {
-		return false
-	}
-	j, err := s.GetJob(ctx, *run.JobID)
-	if err != nil {
-		return false
-	}
-	if j.Kind == JobCopy && j.SourceJobID != nil {
-		if j, err = s.GetJob(ctx, *j.SourceJobID); err != nil {
-			return false
-		}
-	}
-	return j.Kind == JobM365
+	return s.sourceKind(ctx, run) == JobM365
 }
 
 // M365Accounts reports whether a Microsoft 365 job backs up accounts

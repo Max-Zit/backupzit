@@ -47,7 +47,7 @@
 </ul>
 
 <h2 id="restore-tenant">Restoring back into Microsoft 365</h2>
-<p>Mail, calendars, contacts, OneDrive files and SharePoint libraries can go straight back into the tenant (agent 0.80.0 or newer), always into <b>new places</b> named <i>Restored by BackupZit</i> with the date and time: a mail folder, a calendar, a contact folder, a folder in the OneDrive or library. Nothing that is there is changed, replaced, moved or deleted, and no invitations are sent.</p>
+<p>Mail, calendars, contacts, OneDrive files and SharePoint libraries can go straight back into the tenant (agent 0.80.0 or newer), always into <b>new places</b> named <i>Restored by BackupZit</i> with the date and time: a mail folder, a calendar, a contact folder, a folder in the OneDrive or library. Nothing that is there is changed, replaced, moved or deleted, and no invitations are sent. A backup goes back into the tenant it was made of, also when its job was deleted or backs up another tenant now.</p>
 <p>The app of the backup only reads, and it stays that way. A restore uses a second app registration without a secret, and somebody signs in at Microsoft for every single restore. The sign-in stays in the memory of the agent and ends with the restore: neither the console nor the database ever holds it, so a console that somebody took over cannot write to the tenant by itself.</p>
 <h3>Register the restore app (once per tenant)</h3>
 <ol>

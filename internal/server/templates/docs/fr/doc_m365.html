@@ -47,7 +47,7 @@
 </ul>
 
 <h2 id="restore-tenant">Restaurer dans Microsoft 365</h2>
-<p>Les messages, calendriers, contacts, fichiers OneDrive et bibliothèques SharePoint peuvent retourner directement dans le locataire (agent 0.80.0 ou plus récent), toujours dans de <b>nouveaux emplacements</b> nommés <i>Restored by BackupZit</i> avec la date et l'heure : un dossier de courrier, un calendrier, un dossier de contacts, un dossier dans le OneDrive ou la bibliothèque. Rien de ce qui s'y trouve n'est modifié, remplacé, déplacé ou supprimé, et aucune invitation n'est envoyée.</p>
+<p>Les messages, calendriers, contacts, fichiers OneDrive et bibliothèques SharePoint peuvent retourner directement dans le locataire (agent 0.80.0 ou plus récent), toujours dans de <b>nouveaux emplacements</b> nommés <i>Restored by BackupZit</i> avec la date et l'heure : un dossier de courrier, un calendrier, un dossier de contacts, un dossier dans le OneDrive ou la bibliothèque. Rien de ce qui s'y trouve n'est modifié, remplacé, déplacé ou supprimé, et aucune invitation n'est envoyée. Une sauvegarde retourne dans le locataire dont elle provient, même si sa tâche a été supprimée ou sauvegarde maintenant un autre locataire.</p>
 <p>L'application de la sauvegarde ne fait que lire, et cela ne change pas. Une restauration utilise une seconde inscription d'application sans secret, et quelqu'un se connecte à Microsoft pour chaque restauration. La connexion reste dans la mémoire de l'agent et prend fin avec la restauration : ni la console ni la base de données ne la détiennent jamais, de sorte qu'une console dont quelqu'un aurait pris le contrôle ne peut pas écrire d'elle-même dans le locataire.</p>
 <h3>Inscrire l'application de restauration (une fois par locataire)</h3>
 <ol>

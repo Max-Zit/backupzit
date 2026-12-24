@@ -488,7 +488,8 @@ func (s *Store) importRepo(ctx context.Context, t Target, base, dir string, sns 
 
 // insertImportedRuns records the backups found on storage that add says
 // to add as runs of agentID (trigger imported) in the folder at url on
-// target targetID. Job names come from all of sns.
+// target targetID. Job names come from all of sns. The runs are history: no
+// notice goes out for them (C5).
 func insertImportedRuns(ctx context.Context, tx pgx.Tx, agentID, targetID int64, url string, sns []*repo.Snapshot, add func(*repo.Snapshot) bool) (added int, err error) {
 	if err := passJobTags(ctx, tx, sns); err != nil {
 		return 0, err
@@ -499,6 +500,7 @@ func insertImportedRuns(ctx context.Context, tx pgx.Tx, agentID, targetID int64,
 				continue
 			}
 			kind, details, msg := importedRun(sn)
+			srcKind, srcRef := importedSource(sn)
 			stats, _ := json.Marshal(sn.Stats)
 			status := api.StatusSuccess
 			if len(sn.Stats.Errors) > 0 {
@@ -517,9 +519,9 @@ func insertImportedRuns(ctx context.Context, tx pgx.Tx, agentID, targetID int64,
 				paths = []string{}
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO runs(agent_id, job_name, kind, status, trigger, repo_url, target_id, paths, snapshot_id,
-					queued_at, started_at, finished_at, stats, errors, message, details)
-				VALUES($1,$2,$3,$4,'imported',$5,$6,$7,$8,$9,$9,$10,$11,$12,$13,$14)`,
-				agentID, g.name, kind, status, url, targetID, paths, sn.ID.String(), sn.Time, sn.Time.Add(sn.Stats.Duration), stats, errs, msg, det); err != nil {
+					queued_at, started_at, finished_at, stats, errors, message, details, source_kind, source_ref, job_ref, notified, chat_notified)
+				VALUES($1,$2,$3,$4,'imported',$5,$6,$7,$8,$9,$9,$10,$11,$12,$13,$14,$15,$16,$17,true,true)`,
+				agentID, g.name, kind, status, url, targetID, paths, sn.ID.String(), sn.Time, sn.Time.Add(sn.Stats.Duration), stats, errs, msg, det, srcKind, srcRef, highestJobTag([]*repo.Snapshot{sn})); err != nil {
 				return 0, err
 			}
 			added++

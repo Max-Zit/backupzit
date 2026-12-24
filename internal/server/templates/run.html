@@ -318,9 +318,10 @@
 {{else}}<div class="panel"><p class="muted">{{T "This backup was removed by the job's retention policy and can no longer be restored."}}</p></div>{{end}}
 {{end}}
 
-{{if and (or (eq .Kind "backup") (eq .Kind "system-backup") $.Data.CopyOfFiles $.Data.CopyOfSystem) .SnapshotID (not .Expired)}}
+{{if and (or (eq .Kind "backup") (eq .Kind "system-backup") $.Data.CopyOfFiles $.Data.CopyOfSystem $.Data.CopyUnclear) .SnapshotID (not .Expired)}}
 {{if $.Me.Can "restore"}}<div class="panel">
   <h2>{{T "Restore files from this backup"}}</h2>
+  {{if $.Data.CopyUnclear}}<p class="muted">{{T "The job of this copy is gone, and the console does not know whether the copy holds files or disk images. The agent (0.81.0 or newer) looks into it first: files are restored, for disk images the restore fails with a message."}}</p>{{end}}
   {{if $.Data.Browsable}}<p><a class="btn secondary-link" href="/runs/{{.ID}}/files">{{template "icon" "folder"}} {{T "Browse files — download or restore selected ones"}}</a></p>{{end}}
   {{template "restore_files" $}}
 </div>{{end}}

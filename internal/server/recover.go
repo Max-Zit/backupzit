@@ -240,9 +240,9 @@ func (s *Store) finishRecover(ctx context.Context, run Run, res api.RunResult) e
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := tx.Exec(ctx, `INSERT INTO runs(agent_id, job_id, kind, status, trigger, repo_url, target_id, paths, snapshot_id,
-			queued_at, started_at, finished_at, stats, errors, message, recover_of, notified, chat_notified)
+			queued_at, started_at, finished_at, stats, errors, message, recover_of, notified, chat_notified, source_kind, source_ref)
 		SELECT f.agent_id, f.job_id, 'backup', 'warning', 'recovered', f.repo_url, f.target_id, f.paths, $2,
-			f.queued_at - interval '1 millisecond', f.started_at, f.finished_at, $3, $4, $5, f.id, true, true
+			f.queued_at - interval '1 millisecond', f.started_at, f.finished_at, $3, $4, $5, f.id, true, true, f.source_kind, f.source_ref
 		FROM runs f WHERE f.id=$1
 		AND NOT EXISTS (SELECT 1 FROM runs o WHERE o.snapshot_id=$2 AND o.repo_url=f.repo_url AND o.target_id IS NOT DISTINCT FROM f.target_id)`,
 		of, res.SnapshotID, stats, errs, msg); err != nil {

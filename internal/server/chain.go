@@ -22,7 +22,8 @@ var chainKinds = map[string]bool{api.KindBackup: true, api.KindImageBackup: true
 	api.KindSystemBackup: true, api.KindSQLBackup: true, api.KindCopy: true}
 
 // checkChain refuses a chain to a missing job, to the job itself or one that
-// would loop back to it.
+// would loop back to it, also through copy jobs that run after each backup
+// of their source job (C13).
 func (s *Store) checkChain(ctx context.Context, jobID, after int64) error {
 	if after == jobID && jobID != 0 {
 		return errors.New("a job cannot run after itself")
@@ -37,13 +38,17 @@ func (s *Store) checkChain(ctx context.Context, jobID, after int64) error {
 			return nil
 		}
 		sc, err := ParseSchedule(j.Schedule)
-		if err != nil || sc.Kind != SchedChain {
+		switch {
+		case err == nil && sc.Kind == SchedChain:
+			cur = sc.AfterJob
+		case err == nil && sc.Kind == SchedAfter && j.SourceJobID != nil:
+			cur = *j.SourceJobID
+		default:
 			return nil
 		}
-		if sc.AfterJob == jobID && jobID != 0 {
+		if cur == jobID && jobID != 0 {
 			return errors.New("the chain of jobs would run in a circle")
 		}
-		cur = sc.AfterJob
 	}
 	return errors.New("the chain of jobs is too long")
 }

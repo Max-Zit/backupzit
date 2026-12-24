@@ -18,7 +18,7 @@ import (
 
 // nasMountDir holds the mount points of NAS shares, one per share, so the
 // paths in the snapshots stay the same from backup to backup.
-const nasMountDir = "/mnt/backupzit-nas"
+const nasMountDir = api.NASMountDir
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 

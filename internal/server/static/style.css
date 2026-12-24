@@ -362,6 +362,8 @@ kbd { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line-2)
 .uname { display: grid; line-height: 1.2; }
 .uname small { font-weight: 500; font-size: 11.5px; color: var(--muted); }
 @media (max-width: 700px) { .uname { display: none; } .crumb { visibility: hidden; } .topbar { gap: 8px; } .langs { margin-right: 0; } .langs select { padding: 0 24px 0 8px; } }
+@media (max-width: 430px) { .topbar { padding: 0 10px; gap: 4px; } .crumb { min-width: 0; } .langs select { max-width: 104px; text-overflow: ellipsis; } .topbar .user { gap: 4px; } }
+table.conn td { white-space: normal; } table.conn td:nth-child(2) { min-width: 150px; }
 .avatar.lg { width: 40px; height: 40px; font-size: 17px; display: inline-grid; }
 .badge.active { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
 .badge.disabled { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
