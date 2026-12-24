@@ -20,6 +20,7 @@ import (
 	"github.com/max-zit/backupzit/internal/archiver"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/restorer"
+	"github.com/max-zit/backupzit/internal/stagedir"
 )
 
 // Entries of a PostgreSQL backup besides the single databases.
@@ -55,11 +56,17 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 	if err != nil {
 		return nil, nil, err
 	}
+	cleanStages(o.Log)
 	stage, err := workDir(fmt.Sprintf("stage-%d", time.Now().UnixNano()))
 	if err != nil {
 		return nil, nil, err
 	}
-	defer os.RemoveAll(stage)
+	done, err := stagedir.Hold(stage)
+	if err != nil {
+		_ = os.RemoveAll(stage)
+		return nil, nil, fmt.Errorf("lock the working folder: %w", err)
+	}
+	defer done()
 	meta := &repo.SQLBackup{Engine: "postgres", Instance: strconv.Itoa(s.Port), Kind: o.Kind}
 	var problems []string
 	var stored []string // spool files to delete once stored
@@ -235,7 +242,7 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 			}
 		}
 	}
-	sn, err := archiver.Run(ctx, r, archiver.Options{Paths: []string{stage}, NoParent: true, Version: o.Version, Tags: o.Tags, SQL: meta, Progress: o.Progress, CompleteOnly: true})
+	sn, err := archiver.Run(ctx, r, archiver.Options{Paths: []string{stage}, Excludes: []string{stagedir.LockName}, NoParent: true, Version: o.Version, Tags: o.Tags, SQL: meta, Progress: o.Progress, CompleteOnly: true})
 	if err != nil {
 		return nil, problems, err
 	}
@@ -439,6 +446,7 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 	}
 	// work stays root's: postgres gets only what it must use, once root has
 	// stopped writing there (startRecovered; the dump before pg_restore).
+	cleanStages(o.Log)
 	work, err := workDir("restore-" + time.Now().Format("20060102-150405"))
 	if err != nil {
 		return nil, err
