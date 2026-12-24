@@ -1,0 +1,133 @@
+{{define "content"}}<div class="docs">{{template "docnav" .}}<article class="doc">
+<h1>Google Workspace: Gmail, Drive, Calendar and shared drives</h1>
+<div class="callout warn"><p><b>Preview: part of a test build.</b> Google Workspace backup is being tested and is not in the regular releases yet. The console and the agent that does the work must both be of the test build (their version contains <code>+gws.</code>). Keep the backup you have today until this one has proved itself in your domain.</p></div>
+<p class="lead">BackupZit backs up the Gmail, Drive, calendars and contacts of the accounts of a Google Workspace domain, and its shared drives, through Google's APIs. Backups only read: nothing in the domain is changed or deleted. Any agent of the test build with internet access downloads the data and stores it like every backup: deduplicated, encrypted, with retention, copy jobs and restore tests.</p>
+<p>You set it up once, in three steps: a <b>service account</b> in Google Cloud (15 minutes), its <b>permission</b> in the Google Admin console, and the <b>job</b> here. You need a super administrator of the Google Workspace domain; the same person can do everything.</p>
+
+<h2 id="cloud">1. Create a service account in Google Cloud</h2>
+<p>A service account is an account for a program. Sign in to the <a href="https://console.cloud.google.com" rel="noopener">Google Cloud console</a> with an account of your domain.</p>
+<ol>
+  <li><b>Create a project</b>: open the project list at the top of the page and choose <b>New project</b>. Name it e.g. <i>BackupZit</i>, keep your domain as the organization, create it and select it. A project of its own keeps these accounts apart from everything else.</li>
+  <li><b>Enable the APIs</b>: <b>APIs &amp; Services → Library</b>. Search for each of these, open it and click <b>Enable</b>: <i>Admin SDK API</i>, <i>Gmail API</i>, <i>Google Drive API</i>, <i>Google Calendar API</i> and <i>People API</i> (contacts).</li>
+  <li><b>Create the service account</b>: <b>IAM &amp; Admin → Service Accounts → Create service account</b>. Name it e.g. <i>backupzit-backup</i> and click <b>Done</b>. Give it <b>no roles</b>: it needs none in Google Cloud.</li>
+  <li><b>Create its key</b>: click the service account, open the tab <b>Keys</b>, then <b>Add key → Create new key → JSON → Create</b>. The browser downloads a <code>.json</code> file. Google gives it to you only this once.</li>
+</ol>
+<div class="callout warn"><p><b>Handle the file like a master password.</b> Together with the permission of step 2 it reads the mail and files of the whole domain. Paste it into the job and then delete the file, also from the Downloads folder; if you lose it, create a new key.</p></div>
+<h3 id="key-blocked">"Service account key creation is disabled"</h3>
+<p>Organizations created on or after 3 May 2024 block such keys by default (the organization policy <code>iam.disableServiceAccountKeyCreation</code>). Allow them for this one project only:</p>
+<ol>
+  <li>You need the role <b>Organization Policy Administrator</b> (<code>roles/orgpolicy.policyAdmin</code>) on the organization. A super administrator can grant it under <b>IAM &amp; Admin → IAM</b> with the organization selected in the project list.</li>
+  <li>Select the BackupZit project, open <b>IAM &amp; Admin → Organization Policies</b> and find <code>iam.disableServiceAccountKeyCreation</code>. If the list has a second, newer policy with the same purpose (<code>iam.managed.disableServiceAccountKeyCreation</code>) that is enforced, treat it the same way.</li>
+  <li><b>Manage policy → Override parent's policy → Add a rule → Enforcement: Off → Set policy</b>. Wait a few minutes, then create the key.</li>
+</ol>
+<p>Afterwards you can enforce the policy again: it stops new keys, the existing one goes on working.</p>
+
+<h2 id="delegate">2. Allow it to read the domain</h2>
+<p>The service account cannot see anything yet. A <b>super administrator</b> now allows it exactly the read-only scopes the job needs ("domain-wide delegation"). It helps to open the job form (step 3) next to it and enter the key there first: the form then shows the client ID and the list of scopes to copy, for the parts you ticked.</p>
+<ol>
+  <li>Open the <a href="https://admin.google.com" rel="noopener">Google Admin console</a>: <b>Security → Access and data control → API controls → Manage Domain Wide Delegation → Add new</b>.</li>
+  <li><b>Client ID</b>: the numeric client ID of the service account. The job form shows it; it is also in the key file (<code>client_id</code>).</li>
+  <li><b>OAuth scopes</b>: paste the list from the job form, separated by commas. All of them only read:
+    <div class="table-wrap"><table>
+      <tr><th>Scope</th><th>For</th></tr>
+      <tr><td class="mono wrap-any">https://www.googleapis.com/auth/admin.directory.user.readonly</td><td>the list of accounts (always)</td></tr>
+      <tr><td class="mono wrap-any">https://www.googleapis.com/auth/gmail.readonly</td><td>Gmail</td></tr>
+      <tr><td class="mono wrap-any">https://www.googleapis.com/auth/drive.readonly</td><td>Drive and shared drives</td></tr>
+      <tr><td class="mono wrap-any">https://www.googleapis.com/auth/calendar.readonly</td><td>calendars</td></tr>
+      <tr><td class="mono wrap-any">https://www.googleapis.com/auth/contacts.readonly</td><td>contacts</td></tr>
+    </table></div>
+  </li>
+  <li>Click <b>Authorize</b>. Then open the new entry with <b>View details</b> and check that every scope is listed.</li>
+</ol>
+<p>Google says a change can take up to 24 hours; usually it works within minutes. If your domain uses multi-party approval, another super administrator has to approve it.</p>
+
+<h2 id="job">3. Create the job</h2>
+<p>Under <a href="/jobs">Backup jobs</a> create a job of the kind <b>Google Workspace</b>:</p>
+<ul>
+  <li><b>Agent</b>: an agent of the test build. It needs HTTPS access to <code>*.googleapis.com</code>, and for very large Google documents to <code>docs.google.com</code> and <code>*.googleusercontent.com</code>.</li>
+  <li><b>Key of the service account</b>: paste the whole JSON file or choose it. It is stored encrypted and never shown again. When you edit the job, leave the field empty to keep it.</li>
+  <li><b>Administrator account</b>: an account of the domain with an administrator role that may read users, e.g. a super administrator. The service account acts as it to list the accounts and shared drives, only reading. No password is needed.</li>
+  <li><b>What to back up</b>: <b>Gmail</b>, <b>Drive</b>, <b>Calendars and contacts</b>, <b>Shared drives</b>, in any combination. <b>Also Spam and Trash</b> adds these two Gmail folders.</li>
+  <li><b>Accounts</b>: <b>All accounts of the domain</b>, also those added later; suspended and archived accounts are left out. Accounts to leave out go under <b>Except</b>, and under <b>Without Drive</b> those whose Drive is not backed up while the rest is. Or <b>Only these accounts</b>.</li>
+  <li><b>Shared drives</b>: all, all except some, or only some. They are named by their ID, the last part of their address.</li>
+</ul>
+<p>Instead of typing, click <b>Choose from the list</b>: the console reads the accounts and shared drives with the key and lists them to tick.</p>
+<p>When the job is saved, the console signs in with each scope and says exactly which one is missing. A console without internet access skips this; the first backup then shows whether it works. Start with one or two accounts, look at the result, then switch to all.</p>
+<p>The backups of a domain are kept in their own repository on the storage target (folder <code>gws-&lt;domain&gt;</code>), so the agent can be replaced without starting over.</p>
+
+<h2 id="what">What is backed up</h2>
+<ul>
+  <li><b>Gmail</b>: every message, complete with its attachments, as an <code>.eml</code> file in a folder for each of its labels (Inbox, Sent, your own labels…). A message with several labels is in several folders but stored once. Messages that are only archived are in <i>Archived</i>.</li>
+  <li><b>Drive</b>: all files and folders the account <b>owns</b>. Google's own documents have no file of their own; they are saved as Office files: Docs as <code>.docx</code>, Sheets as <code>.xlsx</code>, Slides as <code>.pptx</code>, drawings as <code>.svg</code>.</li>
+  <li><b>Calendars</b> the account owns: each event as an <code>.ics</code> file, a series in one file with its changed occurrences.</li>
+  <li><b>Contacts</b>: each as a <code>.vcf</code> file, their labels as categories.</li>
+  <li><b>Shared drives</b>: all folders and files. Google lets only members read a shared drive, so the backup reads it as one of its members. A shared drive without a member in your domain cannot be read.</li>
+</ul>
+<p><b>Not included:</b></p>
+<ul>
+  <li>Google Forms, Sites, My Maps and other items Google offers no download for.</li>
+  <li>Files that others shared <b>with</b> an account: they are in the backup of their owner. Files owned by somebody outside your domain are in no backup.</li>
+  <li>Comments, suggestions, older versions and the sharing settings of files.</li>
+  <li>Google Photos, Chat, Tasks, Keep, Groups and Meet; settings and filters of Gmail.</li>
+</ul>
+<p>A backup holds one folder per account, <code>ana@example.com/Gmail/…</code>, <code>…/Drive/…</code>, <code>…/Calendar/…</code> and <code>…/Contacts/…</code>, and <code>Shared drives/&lt;name&gt;/…</code>.</p>
+
+<h2 id="speed">How long it takes</h2>
+<p>Google limits how fast a mailbox may be read: <b>about 100 messages a minute per account</b>. That is about 6,000 an hour, so the first backup of a mailbox with 100,000 messages takes the better part of a day. Several accounts are read at the same time, each with its own limit.</p>
+<p>This is expected and needs no attention. A run that reaches its time limit for mail saves what it has and ends with a warning that names how many messages are left; the next run goes on from there. Later backups fetch only new messages and changed files and are quick. Let the job run daily, and for the first days do not set a short time limit for the job.</p>
+
+<h2 id="restore">Restoring</h2>
+<ul>
+  <li><b>Browse files</b> on a backup run: open an account, tick messages, files, events or folders and <b>download</b> them (one file as is, several as a ZIP).</li>
+  <li><b>Restore into a folder</b> on any agent: mail as .eml files, events as .ics, contacts as .vcf and files as they were, below <code>&lt;folder&gt;/&lt;account&gt;/…</code>.</li>
+  <li><b>Contacts</b>: download the .vcf files, sign in to <a href="https://contacts.google.com" rel="noopener">Google Contacts</a> as the user and choose <b>Import</b>. Google has no permission that only adds contacts, so BackupZit does not ask for one.</li>
+  <li><b>Back into Google Workspace</b>: see the next section.</li>
+</ul>
+
+<h2 id="restore-domain">Restoring back into Google Workspace</h2>
+<p>Mail, files and events can go straight back into the domain, always as <b>new copies in new places</b> named <i>Restored by BackupZit</i> with the date and time: a Gmail label, a folder in My Drive, a calendar. Nothing that is there is changed, replaced, moved or deleted, and nobody gets an invitation.</p>
+<p>The service account of the backup only reads, and it stays that way: do not add write scopes to it. A restore uses a <b>second service account</b>, whose scopes only add or reach only what it made itself. You give its key for each restore. The console keeps the key encrypted while the restore waits and runs, and deletes it when the restore ends, after 24 hours at the latest.</p>
+<h3>Set up the restore account (when you need it)</h3>
+<ol>
+  <li>In the same Google Cloud project create a second service account, e.g. <i>backupzit-restore</i>, without roles, and a JSON key for it, as in <a href="#cloud">step 1</a>.</li>
+  <li>In the Google Admin console add its client ID as in <a href="#delegate">step 2</a>, with these scopes:
+    <div class="table-wrap"><table>
+      <tr><th>Scope</th><th>For</th></tr>
+      <tr><td class="mono wrap-any">https://www.googleapis.com/auth/gmail.insert</td><td>mail: adds messages</td></tr>
+      <tr><td class="mono wrap-any">https://www.googleapis.com/auth/gmail.labels</td><td>mail: creates the labels for them. Optional; without it the messages come back without the label <i>Restored by BackupZit</i> and without their own labels</td></tr>
+      <tr><td class="mono wrap-any">https://www.googleapis.com/auth/drive.file</td><td>files: reaches only files the restore made</td></tr>
+      <tr><td class="mono wrap-any">https://www.googleapis.com/auth/calendar.app.created</td><td>events: reaches only calendars the restore made</td></tr>
+    </table></div>
+  </li>
+</ol>
+<h3>Restore</h3>
+<ol>
+  <li>Open <b>Browse files</b> on a backup and tick folders or items.</li>
+  <li>Under <b>Back into Google Workspace</b> choose the original accounts or another account. Files of shared drives always go into the Drive of an account you enter; move them to the shared drive there.</li>
+  <li>Paste the key of the <b>restore</b> service account (the key of the backup is refused), confirm with your password or code and start.</li>
+  <li>The run lists the new places and every item that could not be restored. The audit log records who started it.</li>
+</ol>
+<p>Google documents come back as Office files; open them in Drive and choose <b>File → Save as Google Docs</b> (or Sheets, Slides) to convert them.</p>
+
+<h2 id="security">Security</h2>
+<ul>
+  <li><b>What a stolen backup key could do</b>: read the mail, files, calendars and contacts of every account in the domain, as far as the scopes of step 2 allow, and also of accounts the job does not name. It could not change, send or delete anything. That is why the key is never shown again, and why the form asks for it anew when the job is changed to another domain.</li>
+  <li><b>What a stolen restore key could do</b>: add messages, files and calendars to accounts, for example a forged mail in an inbox. With <code>gmail.labels</code> it could also rename or delete labels (not messages). So <b>delete its entry</b> under <b>Manage Domain Wide Delegation</b> after the restore, and its key in the Google Cloud console; both are made anew in a few minutes.</li>
+  <li><b>To revoke access at once</b>, delete the entry of the client ID under <b>Manage Domain Wide Delegation</b> in the Google Admin console: it stops working immediately. Or delete the key (or the whole service account) in the Google Cloud console.</li>
+  <li><b>To change the key</b>, create a second key for the service account, paste it into the job, run the job, then delete the old key.</li>
+  <li>Give access to the Google Cloud project to as few people as possible: whoever may create keys for the service account there can read the domain.</li>
+</ul>
+
+<h2 id="ignore">Items that fail on every run</h2>
+<p>Now and then a single message or file cannot be read on any run, for example a file whose owner does not allow downloading it. The run then ends with a warning that names it, every time. Once you have checked the item, click <b>Ignore on later runs</b> next to its line in the run's errors (users who may change jobs). Later runs skip the item and say once how many items were skipped as ignored. With four-eyes approval on, a second user approves it first. The job's edit page lists the ignored items; <b>Remove</b> one, and later runs back it up again.</p>
+
+<h2 id="troubleshooting">Troubleshooting</h2>
+<ul>
+  <li><b>The service account may not use these scopes</b> (<code>unauthorized_client</code>): the client ID or a scope is missing or misspelled in step 2, or Google has not applied the change yet. Compare the entry with the list in the job form, wait, and try again within 24 hours.</li>
+  <li><b>Enable this API in the Google Cloud project</b> (<code>accessNotConfigured</code>, <code>SERVICE_DISABLED</code>): one of the five APIs of step 1 is not enabled, or was enabled in another project.</li>
+  <li><b>Not authorized to access this resource</b>: the administrator account has no administrator role that may read users.</li>
+  <li><b>There is no such account in the domain</b>: the address is misspelled, an alias or a group. Enter the primary address of the account.</li>
+  <li><b>The key or its service account was deleted</b> (<code>Invalid JWT Signature</code>): create a new key and paste it into the job. The clock of the agent's computer must also be right.</li>
+</ul>
+{{template "docpager" .}}
+</article></div>{{end}}
