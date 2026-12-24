@@ -124,8 +124,8 @@ func TestOIDCGroupsFromUserInfo(t *testing.T) {
 	idp.nonce = q.Get("nonce")
 	idp.mu.Unlock()
 
-	_, loc, body = user.do("GET", "/login/sso/callback?code=c1&state="+url.QueryEscape(q.Get("state")), nil)
-	if loc != "/" {
+	status, loc, body = user.do("GET", "/login/sso/callback?code=c1&state="+url.QueryEscape(q.Get("state")), nil)
+	if ssoLanding(t, status, loc, body) != "/" {
 		t.Fatalf("callback did not sign in: %q %.400s", loc, body)
 	}
 	// alice got the administrator role from her userinfo groups.

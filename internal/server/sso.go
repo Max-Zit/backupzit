@@ -690,7 +690,7 @@ func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/login/sso", MaxAge: -1, HttpOnly: true, Secure: s.guard.Secure(r), SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure is set when the console is reached over HTTPS (guard.Secure); HttpOnly and SameSite are set
-	s.startSession(w, r, u, "single sign-on", s.takeNextCookie(w, r))
+	s.startSessionPage(w, r, u, "single sign-on", s.takeNextCookie(w, r))
 }
 
 func (s *Server) ssoFailed(w http.ResponseWriter, r *http.Request, err error) {

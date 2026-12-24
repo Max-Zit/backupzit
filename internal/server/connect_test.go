@@ -689,8 +689,8 @@ func TestConnectDirectoryAccounts(t *testing.T) {
 		idp.mu.Lock()
 		idp.nonce = au.Query().Get("nonce")
 		idp.mu.Unlock()
-		_, loc, _ := c.do("GET", "/login/sso/callback?code=c1&state="+url.QueryEscape(au.Query().Get("state")), nil)
-		return loc
+		status, loc, body := c.do("GET", "/login/sso/callback?code=c1&state="+url.QueryEscape(au.Query().Get("state")), nil)
+		return ssoLanding(t, status, loc, body)
 	}
 	alice := newClient(t, e)
 	link := fzLink(url.Values{"name": {strings.Repeat("\U0001F600", 60)}, "state": {strings.Repeat("s", 200)}})

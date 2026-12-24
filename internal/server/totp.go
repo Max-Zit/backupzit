@@ -12,6 +12,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"html"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -313,12 +315,38 @@ func (s *Server) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 // startSession signs the user in and redirects to next, the console page
 // the user came from (checked by safeNext), or to the dashboard.
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u User, how, next string) {
+	if to, ok := s.openSession(w, r, u, how, next); ok {
+		http.Redirect(w, r, to, http.StatusSeeOther) // #nosec G710 -- safeNext allows only paths on this console
+	}
+}
+
+// startSessionPage is startSession for a sign-in that another site sent the
+// browser back from (single sign-on). The session cookie is
+// SameSite=Strict, and a browser leaves such a cookie out of every request
+// of a redirect chain that began elsewhere: the page would show the sign-in
+// again although the user is signed in (#201). A page of this console ends
+// the chain, and opens the page itself.
+func (s *Server) startSessionPage(w http.ResponseWriter, r *http.Request, u User, how, next string) {
+	to, ok := s.openSession(w, r, u, how, next)
+	if !ok {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	s.render(w, r, "login_continue", pageData{Title: "Sign in",
+		Head: template.HTML(`<meta http-equiv="refresh" content="0;url=` + html.EscapeString(to) + `">`), // #nosec G203 -- a path on this console (safeNext), escaped
+		Data: map[string]any{"To": to}})
+}
+
+// openSession signs the user in and returns the page to go to. When it
+// fails it has answered the request.
+func (s *Server) openSession(w http.ResponseWriter, r *http.Request, u User, how, next string) (string, bool) {
 	s.guard.Success(r, u.Username)
 	sess := s.sessionSettings(r.Context())
 	tok, err := s.store.newSession(r.Context(), u.ID, sess.Lifetime())
 	if err != nil {
 		s.serverError(w, err)
-		return
+		return "", false
 	}
 	s.auditAs(r, u.Username, "login", u.Source+", role "+u.Role+", "+how)
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure is set when the console is reached over HTTPS (guard.Secure); HttpOnly and SameSite are set
@@ -329,7 +357,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u User, ho
 	if n := safeNext(next); n != "" {
 		to = n
 	}
-	http.Redirect(w, r, to, http.StatusSeeOther) // #nosec G710 -- safeNext allows only paths on this console
+	return to, true
 }
 
 func (s *Server) handleAccount2FA(w http.ResponseWriter, r *http.Request, user string) {
