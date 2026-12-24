@@ -123,6 +123,9 @@
         <option value="all" {{if eq .Require2FA "all"}}selected{{end}}>{{T "Required for all users"}}</option>
       </select>
     </label>
+    <label>{{T "API tokens of single sign-on users stop without a sign-in after"}} <small>{{T "days (7 to 365); 0 = never. They work again after the user's next sign-in. This way an account that was closed at the identity provider loses its tokens too."}}</small>
+      <input type="number" name="sso_token_days" min="0" max="365" value="{{.SSOTokenDays}}" required>
+    </label>
     {{template "reauth_admin" $.Me}}
     <div><button>{{T "Save sign-in settings"}}</button></div>
   </form>

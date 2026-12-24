@@ -57,6 +57,7 @@
 
 <h2>Tokeny API</h2>
 <p>Skripty a nástroje monitoringu používají místo hesel tokeny API. Každý uživatel vytváří a odvolává své tokeny v <a href="/account#tokens">Můj účet → Tokeny API</a>; role tokenu může být nižší než role uživatele. Správci vidí všechny tokeny na stránce <a href="/users">Uživatelé</a> a mohou je odvolat. Viz <a href="/docs/api">REST API</a>.</p>
+<p id="sso-tokens">Tokeny API uživatele s <b>jednotným přihlášením</b> se zastaví, když se 90 dní nepřihlásil. Poskytovatel identity je dotazován jen při přihlášení; takto skončí tokeny účtu, který tam byl zrušen. Další přihlášení je znovu zapne. Dokud se takový token používá, <b>Vyžaduje pozornost</b> varuje dva týdny předem. Počet dní změníte v <a href="/settings/security">Nastavení → Přihlášení a zabezpečení</a> (7 až 365, 0 = nikdy). Po aktualizaci na 0.82 se dny počítají od aktualizace. Pro skript, jehož uživatel se nikdy nepřihlašuje, použijte token místního účtu. Tokeny uživatelů adresáře (LDAP) se místo toho při použití ověřují v adresáři.</p>
 
 <h2>Schválení čtyř očí</h2>
 <p>Volitelné a ve výchozím stavu vypnuté. Zapnete ho v <a href="/settings/security#four-eyes">Nastavení → Přihlášení a zabezpečení → Schválení čtyř očí</a>; vyžaduje alespoň dva povolené správce. Pak tyto změny začnou platit až po schválení <b>druhým uživatelem</b>:</p>

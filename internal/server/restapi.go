@@ -35,6 +35,12 @@ type APIToken struct {
 	CreateJobs bool
 	// Scope narrows the role: "" or scopeActions (tokenscope.go).
 	Scope string
+	// OwnerSeen is the owner's last sign-in. StopsAt and Stopped: the token
+	// of a single sign-on user stops without a sign-in (tokenStops).
+	OwnerSeen   time.Time
+	ownerSource string
+	StopsAt     *time.Time
+	Stopped     bool
 }
 
 func (t APIToken) RoleName() string {
@@ -89,14 +95,14 @@ func (s *Store) createAPIToken(ctx context.Context, owner User, name, role strin
 }
 
 func (s *Store) ListAPITokens(ctx context.Context, userID int64) ([]APIToken, error) {
-	rows, err := s.db.Query(ctx, `SELECT t.id, t.user_id, u.username, t.name, t.role, t.created_at, t.last_used_at, t.expires_at, t.may_create_jobs, t.scope
+	rows, err := s.db.Query(ctx, `SELECT t.id, t.user_id, u.username, t.name, t.role, t.created_at, t.last_used_at, t.expires_at, t.may_create_jobs, t.scope, u.source, GREATEST(u.last_login_at, u.created_at)
 		FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE ($1::bigint=0 OR t.user_id=$1) ORDER BY t.created_at DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (APIToken, error) {
 		var t APIToken
-		err := r.Scan(&t.ID, &t.UserID, &t.Username, &t.Name, &t.Role, &t.CreatedAt, &t.LastUsed, &t.ExpiresAt, &t.CreateJobs, &t.Scope)
+		err := r.Scan(&t.ID, &t.UserID, &t.Username, &t.Name, &t.Role, &t.CreatedAt, &t.LastUsed, &t.ExpiresAt, &t.CreateJobs, &t.Scope, &t.ownerSource, &t.OwnerSeen)
 		return t, err
 	})
 }
@@ -210,6 +216,12 @@ func (s *Server) api(perm Perm, h apiHandler) http.HandlerFunc {
 			s.guard.Fail(r, "", "API token sign-ins")
 			time.Sleep(300 * time.Millisecond)
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing, invalid or expired API token"})
+			return
+		}
+		if s.ssoTokenStopped(r.Context(), u) {
+			// The token itself is right: not a failed sign-in, which would
+			// block the address of the tool that uses it.
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": errSSOTokenStopped.Error()})
 			return
 		}
 		if u.Source == "ldap" {

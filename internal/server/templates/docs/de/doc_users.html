@@ -57,6 +57,7 @@
 
 <h2>API-Token</h2>
 <p>Skripte und Überwachungswerkzeuge verwenden API-Token statt Passwörtern. Jeder Benutzer erstellt und widerruft seine eigenen Token unter <a href="/account#tokens">Mein Konto → API-Token</a>; die Rolle eines Tokens kann niedriger sein als die des Benutzers. Administratoren sehen alle Token auf der Seite <a href="/users">Benutzer</a> und können sie widerrufen. Siehe <a href="/docs/api">REST API</a>.</p>
+<p id="sso-tokens">Die API-Token eines <b>Single-Sign-on</b>-Benutzers enden, wenn er sich 90 Tage nicht angemeldet hat. Der Identitätsanbieter wird nur bei einer Anmeldung gefragt; so enden die Token eines Kontos, das dort geschlossen wurde. Mit der nächsten Anmeldung funktionieren sie wieder. Solange ein solches Token benutzt wird, warnt <b>Benötigt Aufmerksamkeit</b> zwei Wochen vorher. Die Zahl der Tage ändern Sie unter <a href="/settings/security">Einstellungen → Anmeldung &amp; Sicherheit</a> (7 bis 365, 0 = nie). Nach dem Update auf 0.82 zählen die Tage ab dem Update. Für ein Skript, dessen Benutzer sich nie anmeldet, nehmen Sie ein Token eines lokalen Kontos. Token von Verzeichnisbenutzern (LDAP) werden stattdessen bei der Benutzung im Verzeichnis geprüft.</p>
 
 <h2>Vier-Augen-Freigabe</h2>
 <p>Optional und standardmäßig aus. Schalten Sie sie unter <a href="/settings/security#four-eyes">Einstellungen → Anmeldung &amp; Sicherheit → Vier-Augen-Freigabe</a> ein; sie erfordert mindestens zwei aktivierte Administratoren. Dann werden diese Änderungen erst wirksam, wenn ein <b>zweiter Benutzer</b> sie freigibt:</p>

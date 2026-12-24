@@ -57,6 +57,7 @@
 
 <h2>Tokens de API</h2>
 <p>Scripts e ferramentas de monitoramento usam tokens de API em vez de senhas. Cada usuário cria e revoga os próprios tokens em <a href="/account#tokens">Minha conta → Tokens de API</a>; a função de um token pode ser inferior à do usuário. Administradores veem e podem revogar todos os tokens na página <a href="/users">Usuários</a>. Veja <a href="/docs/api">REST API</a>.</p>
+<p id="sso-tokens">Os tokens de API de um usuário com <b>logon único</b> param quando ele não faz login há 90 dias. O provedor de identidade só é consultado no login; assim terminam os tokens de uma conta que foi encerrada lá. O próximo login os reativa. Enquanto um token desses estiver em uso, <b>Requer atenção</b> avisa duas semanas antes. O número de dias é alterado em <a href="/settings/security">Configurações → Login e segurança</a> (7 a 365, 0 = nunca). Depois da atualização para a 0.82, os dias contam a partir da atualização. Para um script cujo usuário nunca faz login, use um token de uma conta local. Os tokens de usuários de diretório (LDAP), por sua vez, são verificados no diretório quando são usados.</p>
 
 <h2>Aprovação a quatro olhos</h2>
 <p>Opcional e desligada por padrão. Ligue-a em <a href="/settings/security#four-eyes">Configurações → Login e segurança → Aprovação a quatro olhos</a>; ela exige pelo menos dois administradores ativos. A partir daí, estas alterações só valem quando um <b>segundo usuário</b> as aprova:</p>

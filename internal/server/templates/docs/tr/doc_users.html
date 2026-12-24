@@ -57,6 +57,7 @@
 
 <h2>API belirteçleri</h2>
 <p>Betikler ve izleme araçları parolalar yerine API belirteçleri kullanır. Her kullanıcı kendi belirteçlerini <a href="/account#tokens">Hesabım → API belirteçleri</a> altında oluşturur ve iptal eder; bir belirtecin rolü kullanıcınınkinden düşük olabilir. Yöneticiler tüm belirteçleri <a href="/users">Kullanıcılar</a> sayfasında görür ve iptal edebilir. Bkz. <a href="/docs/api">REST API</a>.</p>
+<p id="sso-tokens"><b>Tek oturum açma</b> kullanıcısının API belirteçleri, kullanıcı 90 gün oturum açmadığında durur. Kimlik sağlayıcısına yalnızca oturum açılırken sorulur; böylece orada kapatılan bir hesabın belirteçleri sona erer. Bir sonraki oturum açma onları yeniden çalıştırır. Böyle bir belirteç kullanıldığı sürece <b>İlgi gerekiyor</b> iki hafta önceden uyarır. Gün sayısını <a href="/settings/security">Ayarlar → Oturum açma ve güvenlik</a> altında değiştirebilirsiniz (7 ile 365 arası, 0 = asla). 0.82 sürümüne güncellemeden sonra günler güncellemeden itibaren sayılır. Kullanıcısı hiç oturum açmayan bir betik için yerel bir hesabın belirtecini kullanın. Dizin (LDAP) kullanıcılarının belirteçleri ise kullanıldıklarında dizinde denetlenir.</p>
 
 <h2>Dört göz onayı</h2>
 <p>İsteğe bağlıdır ve varsayılan olarak kapalıdır. <a href="/settings/security#four-eyes">Ayarlar → Oturum açma ve güvenlik → Dört göz onayı</a> altında açın; en az iki etkin yönetici gerektirir. Bundan sonra bu değişiklikler yalnızca <b>ikinci bir kullanıcı</b> onayladığında geçerli olur:</p>

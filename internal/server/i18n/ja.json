@@ -1,4 +1,13 @@
 {
+  "API tokens of single sign-on users stop without a sign-in after": "シングル サインオン ユーザーの API トークンをサインインなしで停止するまでの期間",
+  "days (7 to 365); 0 = never. They work again after the user's next sign-in. This way an account that was closed at the identity provider loses its tokens too.": "日（7～365）。0 = 停止しない。ユーザーが次にサインインすると再び使えます。これにより、ID プロバイダーで閉鎖されたアカウントもトークンを失います。",
+  "The owner has not signed in for too long. The token works again after the next sign-in.": "所有者が長期間サインインしていません。次のサインイン後にトークンは再び使えます。",
+  "without a sign-in:": "サインインしない場合:",
+  "API token %s": "API トークン %s",
+  "stopped: its owner %s has not signed in since %s": "停止: 所有者 %s は %s 以降サインインしていません",
+  "stops in %d days unless its owner %s signs in (last sign-in: %s)": "%d 日後に停止します。所有者 %s がサインインすれば停止しません（最終サインイン: %s）",
+  "API tokens of single sign-on users stop after 7 to 365 days without a sign-in, or never (0)": "シングル サインオン ユーザーの API トークンは、サインインなしで 7～365 日後に停止するか、停止しません（0）",
+  "this token has stopped: its owner has not signed in for too long. It works again after the owner's next single sign-on": "このトークンは停止しています。所有者が長期間サインインしていません。所有者が次にシングル サインオンすると再び使えます",
   "%d %% of the size warning (%s)": "警告サイズの %d %%（%s）",
   "Shows a warning on the dashboard and sends one notification when the backups on this storage take more. It never stops or deletes a backup. Empty: no warning.": "このストレージのバックアップがこれより多くの容量を使用すると、ダッシュボードに警告を表示し、通知を 1 回送信します。バックアップを停止または削除することはありません。空欄: 警告なし。",
   "Unit": "単位",

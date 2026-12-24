@@ -1,4 +1,13 @@
 {
+  "API tokens of single sign-on users stop without a sign-in after": "单点登录用户的 API 令牌在未登录多少天后停止",
+  "days (7 to 365); 0 = never. They work again after the user's next sign-in. This way an account that was closed at the identity provider loses its tokens too.": "天（7 到 365）；0 = 从不。用户下次登录后令牌会重新生效。这样，在身份提供商处已关闭的帐户也会失去其令牌。",
+  "The owner has not signed in for too long. The token works again after the next sign-in.": "所有者太久没有登录。下次登录后该令牌会重新生效。",
+  "without a sign-in:": "未登录则停止于：",
+  "API token %s": "API 令牌 %s",
+  "stopped: its owner %s has not signed in since %s": "已停止：其所有者 %s 自 %s 起未登录",
+  "stops in %d days unless its owner %s signs in (last sign-in: %s)": "将在 %d 天后停止，除非其所有者 %s 登录（最近登录：%s）",
+  "API tokens of single sign-on users stop after 7 to 365 days without a sign-in, or never (0)": "单点登录用户的 API 令牌在 7 到 365 天未登录后停止，或从不停止（0）",
+  "this token has stopped: its owner has not signed in for too long. It works again after the owner's next single sign-on": "此令牌已停止：其所有者太久没有登录。所有者下次单点登录后会重新生效",
   "%d %% of the size warning (%s)": "警告大小的 %d %%（%s）",
   "Shows a warning on the dashboard and sends one notification when the backups on this storage take more. It never stops or deletes a backup. Empty: no warning.": "当此存储上的备份占用更多空间时，在仪表板上显示警告并发送一次通知。绝不会停止或删除备份。留空：不警告。",
   "Unit": "单位",

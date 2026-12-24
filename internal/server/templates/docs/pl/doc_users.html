@@ -57,6 +57,7 @@
 
 <h2>Tokeny API</h2>
 <p>Skrypty i narzędzia monitoringu używają tokenów API zamiast haseł. Każdy użytkownik tworzy i odwołuje własne tokeny w <a href="/account#tokens">Moje konto → Tokeny API</a>; rola tokenu może być niższa niż rola użytkownika. Administratorzy widzą wszystkie tokeny na stronie <a href="/users">Użytkownicy</a> i mogą je odwołać. Zobacz <a href="/docs/api">REST API</a>.</p>
+<p id="sso-tokens">Tokeny API użytkownika z <b>logowaniem jednokrotnym</b> przestają działać, gdy nie logował się on przez 90 dni. Dostawca tożsamości jest pytany tylko przy logowaniu, więc w ten sposób kończą się tokeny konta, które tam zamknięto. Następne logowanie włącza je znowu. Dopóki taki token jest używany, <b>Wymaga uwagi</b> ostrzega dwa tygodnie wcześniej. Liczbę dni zmienia się w <a href="/settings/security">Ustawienia → Logowanie i bezpieczeństwo</a> (7 do 365, 0 = nigdy). Po aktualizacji do 0.82 dni liczą się od aktualizacji. Dla skryptu, którego użytkownik nigdy się nie loguje, użyj tokenu konta lokalnego. Tokeny użytkowników katalogu (LDAP) są zamiast tego sprawdzane w katalogu przy użyciu.</p>
 
 <h2>Zatwierdzanie na cztery oczy</h2>
 <p>Opcjonalne i domyślnie wyłączone. Włącz je w <a href="/settings/security#four-eyes">Ustawienia → Logowanie i bezpieczeństwo → Zatwierdzanie na cztery oczy</a>; wymaga co najmniej dwóch włączonych administratorów. Wtedy te zmiany obowiązują dopiero po zatwierdzeniu przez <b>drugiego użytkownika</b>:</p>

@@ -1,4 +1,13 @@
 {
+  "API tokens of single sign-on users stop without a sign-in after": "API-токены пользователей единого входа останавливаются без входа через",
+  "days (7 to 365); 0 = never. They work again after the user's next sign-in. This way an account that was closed at the identity provider loses its tokens too.": "дней (от 7 до 365); 0 = никогда. После следующего входа пользователя они снова работают. Так теряет свои токены и учётная запись, закрытая у провайдера идентификации.",
+  "The owner has not signed in for too long. The token works again after the next sign-in.": "Владелец слишком давно не входил. Токен снова заработает после следующего входа.",
+  "without a sign-in:": "без входа:",
+  "API token %s": "API-токен %s",
+  "stopped: its owner %s has not signed in since %s": "остановлен: владелец %s не входил с %s",
+  "stops in %d days unless its owner %s signs in (last sign-in: %s)": "остановится через %d дн., если владелец %s не войдёт (последний вход: %s)",
+  "API tokens of single sign-on users stop after 7 to 365 days without a sign-in, or never (0)": "API-токены пользователей единого входа останавливаются через 7–365 дней без входа или никогда (0)",
+  "this token has stopped: its owner has not signed in for too long. It works again after the owner's next single sign-on": "этот токен остановлен: владелец слишком давно не входил. Он снова заработает после следующего единого входа владельца",
   "%d %% of the size warning (%s)": "%d %% от размера для предупреждения (%s)",
   "Shows a warning on the dashboard and sends one notification when the backups on this storage take more. It never stops or deletes a backup. Empty: no warning.": "Показывает предупреждение на панели и отправляет одно уведомление, когда резервные копии в этом хранилище занимают больше. Никогда не останавливает и не удаляет копии. Пусто: без предупреждения.",
   "Unit": "Единица",

@@ -477,6 +477,7 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request, user string
 		s.serverError(w, err)
 		return
 	}
+	s.tokenStops(r.Context(), tokens)
 	s.render(w, r, "users", pageData{Title: "Users", Nav: "users", User: user, Data: map[string]any{
 		"Users": users, "Roles": Roles, "Perms": AllPerms, "LDAP": ls.Enabled, "MinPassword": MinPasswordLength, "Tokens": tokens}})
 }
@@ -685,6 +686,7 @@ func (s *Server) renderAccount(w http.ResponseWriter, r *http.Request, user, new
 		s.serverError(w, err)
 		return
 	}
+	s.tokenStops(r.Context(), tokens)
 	var roles []Role
 	for _, x := range Roles {
 		if roleRank[x.Key] <= roleRank[me.Role] {

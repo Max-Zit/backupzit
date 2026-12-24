@@ -1,4 +1,13 @@
 {
+  "API tokens of single sign-on users stop without a sign-in after": "API-tokens van gebruikers met single sign-on stoppen zonder aanmelding na",
+  "days (7 to 365); 0 = never. They work again after the user's next sign-in. This way an account that was closed at the identity provider loses its tokens too.": "dagen (7 tot 365); 0 = nooit. Na de volgende aanmelding van de gebruiker werken ze weer. Zo verliest ook een account dat bij de identiteitsprovider is gesloten zijn tokens.",
+  "The owner has not signed in for too long. The token works again after the next sign-in.": "De eigenaar heeft zich te lang niet aangemeld. Het token werkt weer na de volgende aanmelding.",
+  "without a sign-in:": "zonder aanmelding:",
+  "API token %s": "API-token %s",
+  "stopped: its owner %s has not signed in since %s": "gestopt: eigenaar %s heeft zich niet aangemeld sinds %s",
+  "stops in %d days unless its owner %s signs in (last sign-in: %s)": "stopt over %d dagen als eigenaar %s zich niet aanmeldt (laatste aanmelding: %s)",
+  "API tokens of single sign-on users stop after 7 to 365 days without a sign-in, or never (0)": "API-tokens van gebruikers met single sign-on stoppen na 7 tot 365 dagen zonder aanmelding, of nooit (0)",
+  "this token has stopped: its owner has not signed in for too long. It works again after the owner's next single sign-on": "dit token is gestopt: de eigenaar heeft zich te lang niet aangemeld. Het werkt weer na de volgende single sign-on van de eigenaar",
   "%d %% of the size warning (%s)": "%d %% van de waarschuwingsgrootte (%s)",
   "Shows a warning on the dashboard and sends one notification when the backups on this storage take more. It never stops or deletes a backup. Empty: no warning.": "Toont een waarschuwing op het dashboard en stuurt één melding wanneer de back-ups op deze opslag meer innemen. Er wordt nooit een back-up gestopt of verwijderd. Leeg: geen waarschuwing.",
   "Unit": "Eenheid",

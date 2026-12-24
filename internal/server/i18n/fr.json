@@ -1,4 +1,13 @@
 {
+  "API tokens of single sign-on users stop without a sign-in after": "Les jetons API des utilisateurs en authentification unique s'arrêtent sans connexion après",
+  "days (7 to 365); 0 = never. They work again after the user's next sign-in. This way an account that was closed at the identity provider loses its tokens too.": "jours (7 à 365) ; 0 = jamais. Ils fonctionnent de nouveau après la prochaine connexion de l'utilisateur. Ainsi, un compte fermé chez le fournisseur d'identité perd aussi ses jetons.",
+  "The owner has not signed in for too long. The token works again after the next sign-in.": "Le propriétaire ne s'est pas connecté depuis trop longtemps. Le jeton fonctionnera de nouveau après la prochaine connexion.",
+  "without a sign-in:": "sans connexion :",
+  "API token %s": "Jeton API %s",
+  "stopped: its owner %s has not signed in since %s": "arrêté : son propriétaire %s ne s'est pas connecté depuis le %s",
+  "stops in %d days unless its owner %s signs in (last sign-in: %s)": "s'arrête dans %d jours si son propriétaire %s ne se connecte pas (dernière connexion : %s)",
+  "API tokens of single sign-on users stop after 7 to 365 days without a sign-in, or never (0)": "les jetons API des utilisateurs en authentification unique s'arrêtent après 7 à 365 jours sans connexion, ou jamais (0)",
+  "this token has stopped: its owner has not signed in for too long. It works again after the owner's next single sign-on": "ce jeton est arrêté : son propriétaire ne s'est pas connecté depuis trop longtemps. Il fonctionnera de nouveau après sa prochaine authentification unique",
   "%d %% of the size warning (%s)": "%d %% de la taille d'avertissement (%s)",
   "Shows a warning on the dashboard and sends one notification when the backups on this storage take more. It never stops or deletes a backup. Empty: no warning.": "Affiche un avertissement sur le tableau de bord et envoie une notification lorsque les sauvegardes de ce stockage occupent davantage. N'arrête et ne supprime jamais une sauvegarde. Vide : pas d'avertissement.",
   "Unit": "Unité",

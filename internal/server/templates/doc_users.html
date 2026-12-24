@@ -57,6 +57,7 @@
 
 <h2>API tokens</h2>
 <p>Scripts and monitoring tools use API tokens instead of passwords. Every user creates and revokes their own tokens under <a href="/account#tokens">My account → API tokens</a>; a token's role can be lower than the user's own. Administrators see and can revoke all tokens on the <a href="/users">Users</a> page. See <a href="/docs/api">REST API</a>.</p>
+<p id="sso-tokens">The API tokens of a <b>single sign-on</b> user stop when the user has not signed in for 90 days. The identity provider is asked only at a sign-in, so this ends the tokens of an account that was closed there. The next sign-in starts them again. While such a token is in use, <b>Needs attention</b> warns two weeks before. Change the number of days under <a href="/settings/security">Settings → Sign-in &amp; security</a> (7 to 365, 0 = never). After the update to 0.82 the days count from the update. For a script whose user never signs in, use a token of a local account. Tokens of directory (LDAP) users are checked against the directory when they are used instead.</p>
 
 <h2>Four-eyes approval</h2>
 <p>Optional and off by default. Turn it on under <a href="/settings/security#four-eyes">Settings → Sign-in &amp; security → Four-eyes approval</a>; it needs at least two enabled administrators. Then these changes only take effect when a <b>second user</b> approves them:</p>

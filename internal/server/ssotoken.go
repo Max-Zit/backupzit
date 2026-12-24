@@ -1,0 +1,104 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// API tokens of single sign-on users (0.82): the identity provider is only
+// asked at a sign-in, so an account that was closed there keeps its tokens
+// until they expire. They therefore stop when the owner has not signed in
+// for some days (SessionSettings.SSOTokenDays) and work again after the
+// next sign-in. Directory (LDAP) users are looked up instead when a token is
+// used (ldaptoken.go).
+
+// settingSSOTokenSince is when this rule came to the console (migration
+// 104): days before it do not count.
+const settingSSOTokenSince = "sso_token_since"
+
+const (
+	defaultSSOTokenDays = 90
+	minSSOTokenDays     = 7
+)
+
+var (
+	errSSOTokenDays    = errors.New("API tokens of single sign-on users stop after 7 to 365 days without a sign-in, or never (0)")
+	errSSOTokenStopped = errors.New("this token has stopped: its owner has not signed in for too long. It works again after the owner's next single sign-on")
+)
+
+// ssoTokenStop is when the tokens of a single sign-on user stop: days after
+// the last sign-in seen. The zero time: they do not.
+func ssoTokenStop(source string, seen, since time.Time, days int) time.Time {
+	if source != "sso" || days <= 0 {
+		return time.Time{}
+	}
+	if since.After(seen) {
+		seen = since
+	}
+	return seen.AddDate(0, 0, days)
+}
+
+// seen is the user's last sign-in, or the creation of the account.
+func (u User) seen() time.Time {
+	if u.LastLogin != nil && u.LastLogin.After(u.CreatedAt) {
+		return *u.LastLogin
+	}
+	return u.CreatedAt
+}
+
+func (s *Server) ssoTokenSince(ctx context.Context) time.Time {
+	var t time.Time
+	_ = s.store.GetSetting(ctx, settingSSOTokenSince, &t)
+	return t
+}
+
+// ssoTokenStopped reports whether the tokens of u have stopped.
+func (s *Server) ssoTokenStopped(ctx context.Context, u User) bool {
+	if u.Source != "sso" {
+		return false
+	}
+	stop := ssoTokenStop(u.Source, u.seen(), s.ssoTokenSince(ctx), s.sessionSettings(ctx).SSOTokenDays)
+	return !stop.IsZero() && !s.clock().Before(stop)
+}
+
+// tokenStops notes on the tokens of single sign-on users when they stop.
+func (s *Server) tokenStops(ctx context.Context, tokens []APIToken) {
+	days, since := s.sessionSettings(ctx).SSOTokenDays, s.ssoTokenSince(ctx)
+	now := s.clock()
+	for i := range tokens {
+		t := &tokens[i]
+		if stop := ssoTokenStop(t.ownerSource, t.OwnerSeen, since, days); !stop.IsZero() {
+			t.StopsAt, t.Stopped = &stop, !now.Before(stop)
+		}
+	}
+}
+
+// tokenStopAttention lists the tokens in use that stop within two weeks, or
+// did in the last month, because their owner does not sign in. A stopped
+// token that is still tried counts as in use.
+func (s *Server) tokenStopAttention(ctx context.Context, l *language, now time.Time) []Attention {
+	tokens, err := s.store.ListAPITokens(ctx, 0)
+	if err != nil {
+		s.log.Error("dashboard: read the API tokens", "err", err)
+		return nil
+	}
+	s.tokenStops(ctx, tokens)
+	var out []Attention
+	for _, t := range tokens {
+		if t.StopsAt == nil || t.Expired() || t.LastUsed == nil || now.Sub(*t.LastUsed) > 30*24*time.Hour {
+			continue
+		}
+		left := t.StopsAt.Sub(now)
+		if left > 14*24*time.Hour || left < -30*24*time.Hour {
+			continue
+		}
+		seen := dayMonthText(l, t.OwnerSeen, false)
+		text := l.T("stopped: its owner %s has not signed in since %s", t.Username, seen)
+		if left > 0 {
+			text = l.T("stops in %d days unless its owner %s signs in (last sign-in: %s)", int(left.Hours()/24)+1, t.Username, seen)
+		}
+		out = append(out, Attention{Severity: "warning", Title: l.T("API token %s", t.Name), Detail: text, Link: "/users"})
+	}
+	return out
+}

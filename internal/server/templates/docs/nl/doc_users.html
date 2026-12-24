@@ -57,6 +57,7 @@
 
 <h2>API-tokens</h2>
 <p>Scripts en monitoringtools gebruiken API-tokens in plaats van wachtwoorden. Elke gebruiker maakt en trekt zijn eigen tokens in onder <a href="/account#tokens">Mijn account → API-tokens</a>; de rol van een token kan lager zijn dan die van de gebruiker. Beheerders zien alle tokens op de pagina <a href="/users">Gebruikers</a> en kunnen ze intrekken. Zie <a href="/docs/api">REST API</a>.</p>
+<p id="sso-tokens">De API-tokens van een gebruiker met <b>single sign-on</b> stoppen wanneer die zich 90 dagen niet heeft aangemeld. De identiteitsprovider wordt alleen bij een aanmelding geraadpleegd; zo eindigen de tokens van een account dat daar is gesloten. Na de volgende aanmelding werken ze weer. Zolang zo'n token wordt gebruikt, waarschuwt <b>Vraagt aandacht</b> twee weken van tevoren. Het aantal dagen wijzigt u onder <a href="/settings/security">Instellingen → Aanmelden en beveiliging</a> (7 tot 365, 0 = nooit). Na de update naar 0.82 tellen de dagen vanaf de update. Gebruik voor een script waarvan de gebruiker zich nooit aanmeldt een token van een lokaal account. Tokens van directorygebruikers (LDAP) worden in plaats daarvan bij gebruik in de directory gecontroleerd.</p>
 
 <h2>Vier-ogengoedkeuring</h2>
 <p>Optioneel en standaard uit. Schakel het in onder <a href="/settings/security#four-eyes">Instellingen → Aanmelden en beveiliging → Vier-ogengoedkeuring</a>; het vereist minstens twee ingeschakelde beheerders. Dan worden deze wijzigingen pas van kracht als een <b>tweede gebruiker</b> ze goedkeurt:</p>

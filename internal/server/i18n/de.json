@@ -1,4 +1,13 @@
 {
+  "API tokens of single sign-on users stop without a sign-in after": "API-Token von Single-Sign-on-Benutzern enden ohne Anmeldung nach",
+  "days (7 to 365); 0 = never. They work again after the user's next sign-in. This way an account that was closed at the identity provider loses its tokens too.": "Tage (7 bis 365); 0 = nie. Nach der nächsten Anmeldung des Benutzers funktionieren sie wieder. So verliert auch ein beim Identitätsanbieter geschlossenes Konto seine Token.",
+  "The owner has not signed in for too long. The token works again after the next sign-in.": "Der Besitzer hat sich zu lange nicht angemeldet. Das Token funktioniert nach der nächsten Anmeldung wieder.",
+  "without a sign-in:": "ohne Anmeldung:",
+  "API token %s": "API-Token %s",
+  "stopped: its owner %s has not signed in since %s": "gestoppt: Besitzer %s hat sich seit %s nicht angemeldet",
+  "stops in %d days unless its owner %s signs in (last sign-in: %s)": "endet in %d Tagen, wenn sich Besitzer %s nicht anmeldet (letzte Anmeldung: %s)",
+  "API tokens of single sign-on users stop after 7 to 365 days without a sign-in, or never (0)": "API-Token von Single-Sign-on-Benutzern enden nach 7 bis 365 Tagen ohne Anmeldung oder nie (0)",
+  "this token has stopped: its owner has not signed in for too long. It works again after the owner's next single sign-on": "dieses Token wurde gestoppt: Der Besitzer hat sich zu lange nicht angemeldet. Nach seiner nächsten Anmeldung per Single Sign-on funktioniert es wieder",
   "%d %% of the size warning (%s)": "%d %% der Warngröße (%s)",
   "Shows a warning on the dashboard and sends one notification when the backups on this storage take more. It never stops or deletes a backup. Empty: no warning.": "Zeigt eine Warnung im Dashboard und sendet eine Benachrichtigung, wenn die Sicherungen auf diesem Speicher mehr belegen. Sie stoppt oder löscht nie eine Sicherung. Leer: keine Warnung.",
   "Unit": "Einheit",

@@ -67,7 +67,7 @@
     <tr>
       <td>{{.Username}}</td><td class="strong">{{.Name}}</td><td><span class="badge role-{{.Role}}">{{T .RoleName}}</span></td>
       <td class="nowrap">{{if .LastUsed}}{{when .LastUsed}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}</td>
-      <td class="nowrap">{{if .ExpiresAt}}{{if .Expired}}<span class="badge failed"><i></i>{{T "expired"}}</span>{{else}}{{when .ExpiresAt}}{{end}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}</td>
+      <td class="nowrap">{{if .ExpiresAt}}{{if .Expired}}<span class="badge failed"><i></i>{{T "expired"}}</span>{{else}}{{when .ExpiresAt}}{{end}}{{else}}<span class="muted">{{T "never"}}</span>{{end}}{{if and .StopsAt (not .Expired)}}{{if .Stopped}} <span class="badge failed" title="{{T "The owner has not signed in for too long. The token works again after the next sign-in."}}"><i></i>{{T "stopped"}}</span>{{else}}<div class="small muted">{{T "without a sign-in:"}} {{when .StopsAt}}</div>{{end}}{{end}}</td>
       <td>{{if .CreateJobs}}<span class="badge info-badge" title="{{T "may create jobs from job templates"}}">{{T "creates jobs"}}</span> <form method="post" action="/account/tokens/{{.ID}}/create-jobs-off" class="inline" data-confirm="{{T "Stop token %v from creating jobs? Only a new token can do it again." .Name}}"><input type="hidden" name="back" value="/users"><button class="link">{{T "Stop"}}</button></form>{{else}}<span class="muted">—</span>{{end}}</td>
       <td><form method="post" action="/account/tokens/{{.ID}}/delete" class="inline" data-confirm="{{T "Revoke token %v of %v?" .Name .Username}}"><input type="hidden" name="back" value="/users"><button class="link">{{T "Revoke"}}</button></form></td>
     </tr>

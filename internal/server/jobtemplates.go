@@ -530,6 +530,9 @@ func (s *Server) executeJobFromTemplate(ctx context.Context, a Approval) error {
 	if !ok {
 		return errors.New("the API token that asked for the job was revoked or may no longer create jobs")
 	}
+	if s.ssoTokenStopped(ctx, owner) {
+		return errSSOTokenStopped
+	}
 	// The same checks as the API's sign-in at request time (api()): the
 	// directory, not the last sign-in, decides an LDAP owner's role.
 	if owner.Source == "ldap" {

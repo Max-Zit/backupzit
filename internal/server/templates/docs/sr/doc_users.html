@@ -57,6 +57,7 @@
 
 <h2>API tokeni</h2>
 <p>Skripte i alati za nadzor koriste API tokene umesto lozinki. Svaki korisnik pravi i opoziva svoje tokene u <a href="/account#tokens">Moj nalog → API tokeni</a>; uloga tokena može da bude niža od uloge korisnika. Administratori vide i mogu da opozovu sve tokene na stranici <a href="/users">Korisnici</a>. Vidi <a href="/docs/api">REST API</a>.</p>
+<p id="sso-tokens">API tokeni korisnika sa <b>jedinstvenom prijavom</b> (SSO) prestaju da rade ako se korisnik nije prijavio 90 dana. Provajder identiteta se pita samo prilikom prijave, pa ovo gasi tokene naloga koji je tamo zatvoren. Sledeća prijava ih ponovo uključuje. Dok se takav token koristi, <b>Zahteva pažnju</b> upozorava dve nedelje ranije. Broj dana menjate u <a href="/settings/security">Podešavanja → Prijava i bezbednost</a> (7 do 365, 0 = nikad). Posle ažuriranja na 0.82 dani se računaju od ažuriranja. Za skriptu čiji se korisnik nikad ne prijavljuje koristite token lokalnog naloga. Tokeni korisnika iz direktorijuma (LDAP) se umesto toga proveravaju u direktorijumu kada se koriste.</p>
 
 <h2>Odobrenje „četiri oka”</h2>
 <p>Opciono i podrazumevano isključeno. Uključuje se u <a href="/settings/security#four-eyes">Podešavanja → Prijava i bezbednost → Odobrenje „četiri oka”</a>; traži bar dva omogućena administratora. Tada ove izmene važe tek kada ih odobri <b>drugi korisnik</b>:</p>

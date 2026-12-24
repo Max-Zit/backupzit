@@ -406,6 +406,7 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 		}
 	}
 	out = append(out, s.leftoverAttention(ctx, now, l, agents)...)
+	out = append(out, s.tokenStopAttention(ctx, l, now)...)
 	if n := s.store.PendingApprovals(ctx); n > 0 {
 		out = append(out, Attention{"warning", l.T("Approvals"), l.T("%d changes wait for a second user's approval", n), "/approvals", "", "", "", ""})
 	}

@@ -1,4 +1,13 @@
 {
+  "API tokens of single sign-on users stop without a sign-in after": "Tek oturum açma kullanıcılarının API belirteçleri, oturum açılmazsa şu süre sonunda durur",
+  "days (7 to 365); 0 = never. They work again after the user's next sign-in. This way an account that was closed at the identity provider loses its tokens too.": "gün (7 ile 365 arası); 0 = asla. Kullanıcının bir sonraki oturum açmasından sonra yeniden çalışırlar. Böylece kimlik sağlayıcısında kapatılan bir hesap da belirteçlerini kaybeder.",
+  "The owner has not signed in for too long. The token works again after the next sign-in.": "Sahibi çok uzun süredir oturum açmadı. Belirteç bir sonraki oturum açmadan sonra yeniden çalışır.",
+  "without a sign-in:": "oturum açılmazsa:",
+  "API token %s": "API belirteci %s",
+  "stopped: its owner %s has not signed in since %s": "durduruldu: sahibi %s şu tarihten beri oturum açmadı: %s",
+  "stops in %d days unless its owner %s signs in (last sign-in: %s)": "%d gün içinde durur; sahibi %s oturum açarsa durmaz (son oturum açma: %s)",
+  "API tokens of single sign-on users stop after 7 to 365 days without a sign-in, or never (0)": "tek oturum açma kullanıcılarının API belirteçleri oturum açılmadan geçen 7 ile 365 gün sonra durur ya da hiç durmaz (0)",
+  "this token has stopped: its owner has not signed in for too long. It works again after the owner's next single sign-on": "bu belirteç durduruldu: sahibi çok uzun süredir oturum açmadı. Sahibinin bir sonraki tek oturum açmasından sonra yeniden çalışır",
   "%d %% of the size warning (%s)": "Uyarı boyutunun %d %%'i (%s)",
   "Shows a warning on the dashboard and sends one notification when the backups on this storage take more. It never stops or deletes a backup. Empty: no warning.": "Bu depolamadaki yedekler daha fazla yer kapladığında panoda bir uyarı gösterir ve bir bildirim gönderir. Hiçbir yedeği durdurmaz veya silmez. Boş: uyarı yok.",
   "Unit": "Birim",
