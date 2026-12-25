@@ -269,7 +269,7 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 
 	say("reading the backups")
 	start := time.Now()
-	sns, err := r.ListSnapshots(ctx)
+	sns, err := r.listAllSnapshots(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +300,7 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 		st.RecoverHeld, st.HeldUntil = liveNotes, heldUntil
 		say("keeping the data of interrupted backups that can still be recovered (%d notes, until %s at the latest)", liveNotes, heldUntil.UTC().Format("2006-01-02 15:04 UTC"))
 	}
-	oldIndexes, err := r.be.List(ctx, "index")
+	oldIndexes, err := r.oldIndexFiles(ctx)
 	if err != nil {
 		return nil, err
 	}

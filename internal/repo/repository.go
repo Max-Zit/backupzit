@@ -68,10 +68,14 @@ type Repository struct {
 	snapMu    sync.Mutex
 	snapCache map[string]cachedSnapshotFile
 	snapBytes int
-	be        backend.Backend
-	cfg       Config
-	pol       chunker.Pol
-	idx       *Index
+	// snapSeen are the snapshot files seen or written so far, snapRemoved
+	// that this value removed some (snaplisting.go).
+	snapSeen    map[string]bool
+	snapRemoved bool
+	be          backend.Backend
+	cfg         Config
+	pol         chunker.Pol
+	idx         *Index
 	// indexFiles are the index files in idx (refreshIndex loads only those
 	// written since, or everything again when one is gone: a prune).
 	indexMu    sync.Mutex
@@ -1076,6 +1080,7 @@ func (r *Repository) SaveSnapshot(ctx context.Context, sn *Snapshot) (ID, error)
 	id, err := r.saveJSONFile(ctx, "snapshots", sn)
 	if err == nil {
 		sn.ID = id
+		r.noteSnapshots("snapshots/" + id.String())
 	}
 	return id, err
 }
@@ -1161,6 +1166,7 @@ func (r *Repository) ListReadableSnapshots(ctx context.Context) (sns []*Snapshot
 	if err != nil {
 		return nil, nil, err
 	}
+	r.noteSnapshots(names...)
 	for _, n := range names {
 		sn, err := r.loadSnapshotFile(ctx, n)
 		if err != nil {
@@ -1245,6 +1251,7 @@ func (r *Repository) ListSnapshots(ctx context.Context) ([]*Snapshot, error) {
 		return nil, err
 	}
 	r.keepCachedSnapshots(names)
+	r.noteSnapshots(names...)
 	out := make([]*Snapshot, len(names))
 	errs := make([]error, len(names))
 	var wg sync.WaitGroup

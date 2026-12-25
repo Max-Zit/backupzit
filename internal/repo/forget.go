@@ -2,9 +2,12 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
+
+	"github.com/max-zit/backupzit/internal/backend"
 )
 
 // RetentionPolicy says which snapshots of one backup job to keep. A
@@ -126,7 +129,12 @@ func applyPolicy(sns []*Snapshot, p RetentionPolicy, loc *time.Location) (keep, 
 
 // RemoveSnapshot deletes a snapshot. Its data is freed by Prune.
 func (r *Repository) RemoveSnapshot(ctx context.Context, id ID) error {
-	return r.be.Remove(ctx, "snapshots/"+id.String())
+	name := "snapshots/" + id.String()
+	err := r.be.Remove(ctx, name)
+	if err == nil || errors.Is(err, backend.ErrNotFound) {
+		r.snapshotGone(name)
+	}
+	return err
 }
 
 // RetentionRemove selects the snapshots a policy removes. For SQL Server

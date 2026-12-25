@@ -471,7 +471,7 @@ func (r *Repository) copyAside(ctx context.Context, name string) (bool, error) {
 // index-damaged/ first (their names are returned) and removed afterwards;
 // the others are removed. The damaged state ends here, and only here.
 func (r *Repository) rewriteIndex(ctx context.Context, keep map[ID][]PackedBlob) ([]string, error) {
-	oldIndexes, err := r.be.List(ctx, "index")
+	oldIndexes, err := r.oldIndexFiles(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list index: %w", err)
 	}
