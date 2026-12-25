@@ -28,6 +28,7 @@ type BackupOptions struct {
 	Hostname   string
 	Version    string
 	Tags       []string
+	Foreign    func(*repo.Snapshot) bool
 	Progress   func(done, total uint64)
 }
 

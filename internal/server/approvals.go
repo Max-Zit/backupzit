@@ -453,7 +453,12 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		// Always confirmed, like the change itself without four eyes: a
 		// second person's session alone (a stolen cookie, an unlocked
 		// computer) must not count as the second person (0.82).
-		if err := s.confirmIdentity(r); err != nil {
+		// Deleting backups keeps its stricter rule for single sign-on users.
+		confirm := s.confirmAdmin
+		if a.DeletesBackups() {
+			confirm = s.confirmIdentity
+		}
+		if err := confirm(r); err != nil {
 			redirectErr(w, r, "/approvals", err)
 			return
 		}

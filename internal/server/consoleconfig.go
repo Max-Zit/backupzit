@@ -934,6 +934,11 @@ func (m containerMounts) volumeHolds(ctx context.Context, r *repo.Repository, ro
 // which other hosts have too); a hook for tests.
 var consoleHostIdentity = func() (string, []string) {
 	host, _ := os.Hostname()
+	if h := strings.TrimSpace(os.Getenv("BACKUPZIT_CONSOLE_HOST")); h != "" {
+		// In a container the console sees only the container's name and
+		// address; this names the computer it runs on.
+		host = h
+	}
 	var ips []string
 	ifs, _ := net.Interfaces()
 	for _, ifc := range ifs {

@@ -47,3 +47,32 @@ func TestRetentionKeepsWhatIsMissing(t *testing.T) {
 		t.Errorf("held %v although nothing is missing", held)
 	}
 }
+
+// A split VMware backup: the part of the connection's proxy misses a VM
+// whose last backup another proxy made; and one that moved is not held.
+func TestMissingAcrossTheProxiesOfASplitBackup(t *testing.T) {
+	now := time.Now()
+	mk := func(day int, part string, vmid int, missing ...string) *Snapshot {
+		return &Snapshot{ID: Hash([]byte(fmt.Sprint(part, day))), Time: now.AddDate(0, 0, day-20), Tags: []string{part}, Guests: []Guest{{Platform: "vmware", VMID: vmid, Name: fmt.Sprint("vm", vmid)}}, Stats: SnapshotStats{Missing: missing}}
+	}
+	last := mk(1, "proxy:2", 11)
+	b := []*Snapshot{mk(0, "proxy:2", 11), last}
+	var a []*Snapshot
+	for i := 2; i < 8; i++ {
+		b = append(b, mk(i, "proxy:2", 12))
+		a = append(a, mk(i, "proxy:1", 10, MissingGuest(11)))
+	}
+	remove, held, _ := RetentionPlan(b, RetentionPolicy{KeepLast: 3}, nil, a...)
+	if len(held) != 1 || len(remove) != 4 {
+		t.Fatalf("held %v, %d removed", held, len(remove))
+	}
+	for _, sn := range remove {
+		if sn == last {
+			t.Error("the last backup of the missing VM is removed")
+		}
+	}
+	a = append(a, mk(9, "proxy:1", 11)) // back, on the other proxy
+	if _, held, _ := RetentionPlan(b, RetentionPolicy{KeepLast: 3}, nil, a...); len(held) != 0 {
+		t.Errorf("held %v although a newer backup has it", held)
+	}
+}

@@ -302,7 +302,20 @@ func (s *Store) setCopyAgent(ctx context.Context, j *Job, src Job) error {
 	if id < 0 {
 		return errors.New("unknown agent that copies")
 	}
+	// With four-eyes approval, not a change that quietly stops the copies
+	// (a new job has none yet).
+	offline := func(a Agent) error {
+		if j.ID != 0 && j.AgentID != a.ID && !a.Online() && s.fourEyes(ctx) {
+			return errors.New("the agent that copies is offline; with four-eyes approval choose one that is online")
+		}
+		return nil
+	}
 	if id == 0 || id == src.AgentID {
+		if a, err := s.GetAgent(ctx, src.AgentID); err == nil {
+			if err := offline(a); err != nil {
+				return err
+			}
+		}
 		j.Options.CopyAgentID = 0 // the source job's agent, also when it changes
 		j.AgentID = src.AgentID
 		return nil
@@ -314,9 +327,8 @@ func (s *Store) setCopyAgent(ctx context.Context, j *Job, src Job) error {
 	if a.Recovery {
 		return errors.New("a recovery system cannot copy backups: choose an installed agent")
 	}
-	// With four-eyes approval, not a change that quietly stops the copies.
-	if j.AgentID != id && !a.Online() && s.fourEyes(ctx) {
-		return errors.New("the agent that copies is offline; with four-eyes approval choose one that is online")
+	if err := offline(a); err != nil {
+		return err
 	}
 	st, err := s.GetTarget(ctx, src.TargetID)
 	if err != nil {

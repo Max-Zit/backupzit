@@ -647,8 +647,12 @@ func (a *Archiver) addError(path string, err error) {
 	a.stats.Errors = append(a.stats.Errors, fmt.Sprintf("%s: %v", path, err))
 }
 
-func (a *Archiver) excluded(p, name string) bool {
-	for _, pat := range a.opts.Excludes {
+func (a *Archiver) excluded(p, name string) bool { return Excluded(a.opts.Excludes, p, name) }
+
+// Excluded tells whether one of the patterns leaves out the file or folder p
+// with the given name.
+func Excluded(patterns []string, p, name string) bool {
+	for _, pat := range patterns {
 		if strings.ContainsAny(pat, `/\`) {
 			if matchPath(pat, p) {
 				return true
@@ -806,10 +810,10 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 			a.addError(p, fmt.Errorf("unsupported special file: %w", err))
 			return n, false, nil
 		}
-		if volumeMountTarget(target) {
+		if volumeMountTarget(target) && !clusterStorage(p) && !a.volumeIsSource(target) {
 			// Windows shows a volume mounted in a folder as a link to it:
 			// only the link is stored, so its files must not look backed up.
-			a.addError(p, errors.New("another volume is mounted in this folder: its files are not in this backup; back that volume up as a source of its own, for example by its drive letter"))
+			a.addError(p, errors.New("another volume is mounted in this folder: its files are not in this backup; back that volume up as a source of its own, for example by its drive letter, or exclude the folder to end this warning"))
 		}
 		n.Type = repo.NodeSymlink
 		n.LinkTarget = target
@@ -1157,4 +1161,30 @@ func volumeMountTarget(target string) bool {
 	t := strings.ToLower(strings.ReplaceAll(target, `/`, `\`))
 	t = strings.TrimPrefix(strings.TrimPrefix(t, `\\?\`), `\??\`)
 	return strings.HasPrefix(t, `volume{`) && strings.Contains(strings.TrimSuffix(t, `\`), `}`) && !strings.Contains(strings.TrimSuffix(t, `\`), `}\`)
+}
+
+// clusterStorage tells whether p is a shared volume of a Hyper-V cluster
+// (C:\ClusterStorage\Volume1): Windows mounts it there on every node, and it
+// holds VMs, which have their own backup.
+func clusterStorage(p string) bool {
+	_, rest, ok := strings.Cut(filepath.ToSlash(p), ":/")
+	return ok && len(rest) > 15 && strings.EqualFold(rest[:15], "ClusterStorage/")
+}
+
+// volumeIsSource tells whether a source of this backup is on the volume a
+// mount point leads to: then the volume is backed up through that source.
+func (a *Archiver) volumeIsSource(target string) bool {
+	guid := func(s string) string {
+		_, g, _ := strings.Cut(strings.ToLower(s), "volume{")
+		g, _, _ = strings.Cut(g, "}")
+		return g
+	}
+	for _, p := range a.opts.Paths {
+		if v := filepath.VolumeName(p); v != "" {
+			if g := guid(fsutil.VolumeGUID(v)); g != "" && g == guid(target) {
+				return true
+			}
+		}
+	}
+	return false
 }

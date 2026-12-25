@@ -45,12 +45,12 @@ func rpoState(j Job, c *JobCoverage, now time.Time) RPOState {
 	return st
 }
 
-// newestData is when the data of the job's newest good backup was backed
-// up. A copy is as old as the backup it copied: a copy job whose source job
-// has not succeeded for weeks finds nothing new and still ends well.
+// newestData is when the job last brought new data to its storage. A copy
+// job whose source job has not succeeded for weeks finds nothing new and
+// still ends well: only a copy of a newer backup counts.
 func (c *JobCoverage) newestData() *time.Time {
-	if c.LastOK != nil && c.SourceLastOK != nil && c.SourceLastOK.Before(*c.LastOK) {
-		return c.SourceLastOK
+	if c.Copy {
+		return c.CopiedAt
 	}
 	return c.LastOK
 }

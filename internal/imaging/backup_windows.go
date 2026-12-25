@@ -36,6 +36,9 @@ type BackupOptions struct {
 	Hostname   string
 	Version    string
 	Tags       []string
+	// Foreign tells the backups of another console, which may carry the
+	// job's tag too (nil: none).
+	Foreign func(*repo.Snapshot) bool
 	// Progress is called with bytes processed and total bytes to process.
 	Progress func(done, total uint64)
 }
@@ -63,13 +66,17 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 	}
 	var disks []*Disk
 	var gone []repo.DiskImage
+	var missing []string
 	if opts.Disk == AllDisks {
 		c := ChooseAllDisks(all, opts.Exclude)
 		disks = c.Disks
 		// A disk that failed, went offline or lost its partition table is
 		// simply not in the list: the job's previous backup tells.
 		if sns, _, err := r.ListReadableSnapshots(ctx); err == nil {
-			gone = GoneDisks(previousImage(sns, opts.Tags), c, opts.Exclude)
+			if l := jobImages(sns, opts.Tags, opts.Foreign); len(l) > 0 {
+				gone = GoneDisks(l[0], c, opts.Exclude)
+				missing = goneKeys(l, c, opts.Exclude, time.Now())
+			}
 		}
 		if opts.Notes != nil {
 			for _, n := range c.Notes() {
@@ -128,11 +135,9 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 	start := time.Now()
 	before := r.Stats()
 	var stats repo.SnapshotStats
+	stats.Missing = missing
 	addErr := func(item string, err error) { stats.Errors = append(stats.Errors, fmt.Sprintf("%s: %v", item, err)) }
 	for _, d := range gone {
-		if k := repo.MissingDisk(d); k != "" {
-			stats.Missing = append(stats.Missing, k)
-		}
 		addErr(fmt.Sprintf("disk %d (%s)", d.Number, strings.TrimSpace(d.Model+" "+d.Serial)), errors.New("was in the previous backup of this job and is not connected, offline or without a partition table now: it is not in this backup"))
 	}
 

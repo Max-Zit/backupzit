@@ -24,13 +24,17 @@ const testMountinfo = `22 1 8:2 / / rw - ext4 /dev/sda2 rw
 func TestLeftOutMounts(t *testing.T) {
 	paths := []string{"/", "/boot/efi"}
 	want := []string{"/data/win (ntfs3)", "/raid (ext4)", "/tank (zfs)", "/tank/vm disks (zfs)"}
-	if got := leftOutMounts(testMountinfo, paths, nil); !slices.Equal(got, want) {
+	if got := leftOutMounts(testMountinfo, paths, nil, ""); !slices.Equal(got, want) {
 		t.Errorf("left out %q, want %q", got, want)
 	}
-	if got := leftOutMounts(testMountinfo, paths, []string{"*.tmp", "/tank", "/data/*", "/raid/"}); len(got) != 0 {
+	if got := leftOutMounts(testMountinfo, paths, []string{"*.tmp", "/tank", "/data/*", "/raid/"}, ""); len(got) != 0 {
 		t.Errorf("excluded folders are listed: %q", got)
 	}
-	if got := leftOutMounts(testMountinfo, append(paths, "/raid"), []string{"/tank", "/data"}); len(got) != 0 {
+	// What the backup leaves out by name or pattern, and the backup disk.
+	if got := leftOutMounts(testMountinfo, paths, []string{"tank", "/dat*"}, "/raid/backups/pc_1"); len(got) != 0 {
+		t.Errorf("listed although excluded or the storage: %q", got)
+	}
+	if got := leftOutMounts(testMountinfo, append(paths, "/raid"), []string{"/tank", "/data"}, ""); len(got) != 0 {
 		t.Errorf("a covered file system is listed: %q", got)
 	}
 	if s := leftOutText(want); !strings.Contains(s, "/tank (zfs)") || leftOutText(nil) != "" {

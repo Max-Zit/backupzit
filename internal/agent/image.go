@@ -53,6 +53,7 @@ func (a *Agent) imageBackup(ctx context.Context, run api.Run) api.RunResult {
 		Key:        jobDiskFromAPI(run.ImageDiskKey),
 		Partitions: run.ImagePartitions,
 		Exclude:    exclude,
+		Foreign:    foreignFilter(run),
 		Notes:      func(s string) { notes = append(notes, s) },
 		VSS:        a.VSS,
 		Version:    a.version,

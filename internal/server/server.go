@@ -1815,7 +1815,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request, _ string)
 	if b := r.FormValue("back"); strings.HasPrefix(b, "/restore?") {
 		back = b
 	}
-	if k := r.FormValue("kind"); k != "vm" && k != "vm-cross" {
+	if k := r.FormValue("kind"); k != "vm" && k != "vm-cross" && k != "system" { // system: handleSystemRestore, for the agent it finds
 		if err := s.checkRestoreDestination(r, id, formID(r, "agent_id")); err != nil {
 			redirectErr(w, r, back, err)
 			return

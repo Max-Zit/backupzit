@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/max-zit/backupzit/internal/archiver"
 )
 
 // A system backup covers the file systems it can create again (localFS). A
@@ -22,8 +24,9 @@ var leftOutFS = map[string]bool{"zfs": true, "btrfs": true, "ntfs": true, "ntfs3
 // leftOutMounts lists the mount points in mountinfo (the content of
 // /proc/self/mountinfo) that hold data and are not among paths, what the
 // system backup covers. The job's excludes, removable media and the folders
-// of container engines are not listed.
-func leftOutMounts(mountinfo string, paths, excludes []string) []string {
+// of container engines are not listed, nor the disk that holds the
+// repository (a folder; "" when it is not on this computer).
+func leftOutMounts(mountinfo string, paths, excludes []string, repoDir string) []string {
 	type mount struct{ point, fs, dev, root, source string }
 	last := map[string]mount{} // the mount on top of each point
 	for _, line := range strings.Split(mountinfo, "\n") {
@@ -56,6 +59,11 @@ func leftOutMounts(mountinfo string, paths, excludes []string) []string {
 		for _, dir := range []string{"/media", "/run", "/proc", "/sys", "/dev", "/snap", "/var/lib/docker", "/var/lib/containers", "/var/lib/containerd", "/var/lib/kubelet"} {
 			skip = skip || below(p, dir)
 		}
+		skip = skip || strings.HasPrefix(repoDir, "/") && p != "/" && below(path.Clean(repoDir), p)
+		// Like the backup itself: a folder is left out with one above it.
+		for d := p; d != "/" && !skip; d = path.Dir(d) {
+			skip = archiver.Excluded(excludes, d, path.Base(d))
+		}
 		for _, e := range excludes {
 			e = strings.TrimSpace(e)
 			if strings.HasPrefix(e, "/") {
@@ -71,12 +79,12 @@ func leftOutMounts(mountinfo string, paths, excludes []string) []string {
 }
 
 // leftOutProblem is the warning for a run ("" when nothing is left out).
-func leftOutProblem(paths, excludes []string) string {
+func leftOutProblem(paths, excludes []string, repoDir string) string {
 	b, err := os.ReadFile("/proc/self/mountinfo")
 	if err != nil {
 		return ""
 	}
-	return leftOutText(leftOutMounts(string(b), paths, excludes))
+	return leftOutText(leftOutMounts(string(b), paths, excludes, repoDir))
 }
 
 func leftOutText(l []string) string {

@@ -87,8 +87,10 @@ func retentionRemoveComplete(sns []*Snapshot, p RetentionPolicy) []*Snapshot {
 // removes, with the failing VMs whose newest good restore point is held
 // and the newest clean image held (nil when none). Snapshots for which
 // pinned returns true (e.g. one a VM runs from) are never removed; pinned
-// may be nil.
-func RetentionPlan(mine []*Snapshot, p RetentionPolicy, pinned func(*Snapshot) bool) (remove []*Snapshot, held []string, clean *Snapshot) {
+// may be nil. others are backups of the same job the policy does not deal
+// with here (the other proxies of a split VMware backup): they tell which
+// VMs failed or were not found, and which moved to another proxy.
+func RetentionPlan(mine []*Snapshot, p RetentionPolicy, pinned func(*Snapshot) bool, others ...*Snapshot) (remove []*Snapshot, held []string, clean *Snapshot) {
 	for _, sn := range JobRetentionRemove(mine, p) {
 		if pinned == nil || !pinned(sn) {
 			remove = append(remove, sn)
@@ -98,7 +100,7 @@ func RetentionPlan(mine []*Snapshot, p RetentionPolicy, pinned func(*Snapshot) b
 	// point: the snapshots of those runs (kept because the other VMs were
 	// backed up) fill the policy's slots and would push it out while the
 	// VM keeps failing (0.70 review L4).
-	remove, held = KeepLastGoodOfFailing(mine, remove)
+	remove, held = KeepLastGoodOfFailing(mine, remove, others...)
 	// Image backups of a disk with bad sectors hold zeros where it could
 	// not be read: they must not push the newest complete image out (#141).
 	remove, clean = KeepNewestCleanImage(mine, remove)
@@ -142,12 +144,12 @@ func KeepNewestCleanImage(mine, remove []*Snapshot) ([]*Snapshot, *Snapshot) {
 // names those VMs. Snapshots record the VMs they hold (Guests) and those
 // whose backup failed (Stats.Failed). A VM that is simply gone (deleted,
 // renamed) is not "failed" and keeps the normal retention.
-func KeepLastGoodOfFailing(mine, remove []*Snapshot) ([]*Snapshot, []string) {
+func KeepLastGoodOfFailing(mine, remove []*Snapshot, others ...*Snapshot) ([]*Snapshot, []string) {
 	removing := map[ID]bool{}
 	for _, sn := range remove {
 		removing[sn.ID] = true
 	}
-	byTime := append([]*Snapshot(nil), mine...)
+	byTime := append(slices.Clone(mine), others...)
 	sort.Slice(byTime, func(i, j int) bool { return byTime[i].Time.After(byTime[j].Time) })
 	failedNewer := map[string]bool{}
 	seen := map[string]bool{}

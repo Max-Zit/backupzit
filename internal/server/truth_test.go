@@ -87,11 +87,28 @@ func TestCoverageTellsTheTruth(t *testing.T) {
 	if n := strings.Count(body, "RPO missed:"); n != 2 {
 		t.Errorf("%d jobs outside their RPO on the dashboard, want the copy and the database", n)
 	}
+	// The source is fine again, but nothing was copied since.
+	run(src, "backup", "success", "bc", 0.5)
+	if n := strings.Count(attention(), "RPO missed:"); n != 2 {
+		t.Errorf("%d missed RPOs before the new backup is copied, want 2", n)
+	}
 	run(src, "backup", "success", "bb", 2)
 	run(cp, "copy", "success", "bb", 1)
 	run(logs, "sql-log", "success", "cb", 1)
 	if strings.Contains(attention(), "RPO missed:") {
 		t.Error("new data, and the RPO is still missed")
+	}
+
+	// PostgreSQL without a change since the last log backup: nothing to store,
+	// and the backup is as good as new.
+	idle := mk(server.Job{Kind: server.JobSQL, Name: "idle-db", Paths: []string{"y"}})
+	if _, err := e.pool.Exec(ctx, `UPDATE jobs SET options = options || '{"rpo_hours":48,"sql_engine":"postgres"}' WHERE id=$1`, idle); err != nil {
+		t.Fatal(err)
+	}
+	run(idle, "sql-backup", "success", "ea", 24*20)
+	run(idle, "sql-log", "success", "", 1)
+	if strings.Contains(attention(), "RPO missed:") {
+		t.Error("an idle PostgreSQL server misses its RPO")
 	}
 
 	// A clock that was years ahead for a moment: the schedule goes on, and a

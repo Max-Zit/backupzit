@@ -91,6 +91,13 @@ func (r *Repository) listAllSnapshots(ctx context.Context) ([]*Snapshot, error) 
 			return nil, fmt.Errorf("backup %s is on the storage but was missing from its listing: the storage listed the backups incompletely; nothing was pruned (check the storage and try again)", shortName(n))
 		}
 	}
+	if len(sns) == 0 && len(before) > 0 {
+		// Backups that were there are gone, all of them, and this program did
+		// not remove the last ones: more likely the folder is not there at
+		// this moment (a share that dropped), and then every pack would look
+		// unused.
+		return nil, fmt.Errorf("the storage lists no backup any more, although it had %d a moment ago; nothing was pruned (check that the storage is connected and try again)", len(before))
+	}
 	return sns, nil
 }
 

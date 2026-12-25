@@ -24,10 +24,12 @@ type JobCoverage struct {
 	// LastScheduled is LastOK without the log backups between two full
 	// backups of a database: what the job's schedule starts.
 	LastScheduled *time.Time
-	// SourceLastOK is, for a copy job, LastOK of the job it copies.
-	SourceLastOK *time.Time
-	Points       int    // restore points (backups not removed by retention)
-	Size         uint64 // data in the newest backup
+	// Copy: a copy job; CopiedAt is then when it last brought over a new
+	// backup of the job it copies (nil: none).
+	Copy     bool
+	CopiedAt *time.Time
+	Points   int    // restore points (backups not removed by retention)
+	Size     uint64 // data in the newest backup
 }
 
 // Count is the number of protected VMs or databases.
@@ -153,7 +155,7 @@ func (s *Store) loadCoverage(ctx context.Context) (map[int64]*JobCoverage, error
 	if firstErr != nil {
 		return nil, firstErr
 	}
-	sources, err := s.copySources(ctx)
+	copied, err := s.newestCopied(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -196,9 +198,9 @@ func (s *Store) loadCoverage(ctx context.Context) (map[int64]*JobCoverage, error
 			c.Unit, c.Items = "VM", append(c.Items, g.Name)
 		}
 	}
-	for id, src := range sources {
-		if c, from := out[id], out[src]; c != nil && from != nil {
-			c.SourceLastOK = from.LastOK
+	for id, at := range copied {
+		if c := out[id]; c != nil {
+			c.Copy, c.CopiedAt = true, at
 		}
 	}
 	// SQL Server: the databases of the newest full backup.
@@ -216,15 +218,41 @@ func (s *Store) loadCoverage(ctx context.Context) (map[int64]*JobCoverage, error
 	return out, nil
 }
 
-// copySources maps each copy job to the job it copies.
-func (s *Store) copySources(ctx context.Context) (map[int64]int64, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, source_job_id FROM jobs WHERE kind='copy' AND source_job_id IS NOT NULL`)
+// goodRun is an SQL condition on the runs row t: a finished backup or copy
+// that counts as a good one. A log backup without a restore point counts
+// only where it means that nothing changed: SQL Server also answers so when
+// no database allows log backups (simple recovery model).
+func goodRun(t string) string {
+	return "(" + t + ".status IN ('success','warning') AND " + t + ".trigger<>'recovered' AND " + t + ".finished_at < now() + interval '10 minutes'" +
+		" AND (" + t + ".kind<>'sql-log' OR coalesce(" + t + ".snapshot_id,'')<>'' OR " + t + ".status='success' AND EXISTS (SELECT 1 FROM jobs gj WHERE gj.id=" + t + ".job_id AND gj.options->>'sql_engine' IN ('postgres','mysql')))" +
+		" AND " + batchOK(t) + ")"
+}
+
+// newestCopied tells for each copy job with a good run when it last brought
+// over a new backup: the end of its first good run that began after the
+// newest backup of the source job its last good run could see. While the
+// source job fails, the copies find nothing new and that time stays.
+func (s *Store) newestCopied(ctx context.Context) (map[int64]*time.Time, error) {
+	rows, err := s.db.Query(ctx, `SELECT j.id, (SELECT min(f.finished_at) FROM runs f WHERE f.job_id=j.id AND f.kind='copy' AND `+goodRun("f")+` AND coalesce(f.started_at, f.queued_at) >= src.at)
+		FROM jobs j
+		CROSS JOIN LATERAL (SELECT coalesce(c.started_at, c.queued_at) AS at FROM runs c WHERE c.job_id=j.id AND c.kind='copy' AND `+goodRun("c")+` ORDER BY c.finished_at DESC LIMIT 1) last
+		LEFT JOIN LATERAL (SELECT max(b.finished_at) AS at FROM runs b WHERE b.job_id=j.source_job_id AND b.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
+			AND b.finished_at <= last.at AND `+goodRun("b")+`) src ON true
+		WHERE j.kind='copy' AND j.source_job_id IS NOT NULL`)
 	if err != nil {
 		return nil, err
 	}
-	out := map[int64]int64{}
-	var id, src int64
-	_, err = pgx.ForEachRow(rows, []any{&id, &src}, func() error { out[id] = src; return nil })
+	out := map[int64]*time.Time{}
+	var id int64
+	var at *time.Time
+	_, err = pgx.ForEachRow(rows, []any{&id, &at}, func() error {
+		out[id] = nil
+		if at != nil {
+			t := *at
+			out[id] = &t
+		}
+		return nil
+	})
 	return out, err
 }
 
@@ -251,8 +279,7 @@ func (s *Store) coveragePoints(ctx context.Context) (map[int64]int, error) {
 func (s *Store) coverageLast(ctx context.Context) ([]lastCoverage, error) {
 	rows, err := s.db.Query(ctx, `WITH last AS (SELECT DISTINCT ON (job_id, kind='sql-log') job_id, id, batch, finished_at FROM runs
 		WHERE job_id IS NOT NULL AND kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
-		AND status IN ('success','warning') AND trigger<>'recovered' AND finished_at < now() + interval '10 minutes'
-		AND (kind<>'sql-log' OR coalesce(snapshot_id,'')<>'') AND `+batchOK("runs")+` ORDER BY job_id, kind='sql-log', finished_at DESC)
+		AND `+goodRun("runs")+` ORDER BY job_id, kind='sql-log', finished_at DESC)
 		SELECT l.job_id, r.kind, l.finished_at, r.details, r.stats FROM last l JOIN runs r ON r.id=l.id OR (l.batch IS NOT NULL AND r.batch=l.batch)
 		ORDER BY l.job_id, r.id`)
 	if err != nil {

@@ -138,6 +138,12 @@ func (s *Server) handleSystemRestore(w http.ResponseWriter, r *http.Request, run
 		o.NewHardware = true
 		agentID = formID(r, "pve_agent_id")
 	}
+	if o.Mode != "pve-vm" { // a new VM changes nothing on the node itself
+		if err := s.checkRestoreDestination(r, runID, agentID); err != nil {
+			redirectErr(w, r, back, err)
+			return
+		}
+	}
 	rid, err := s.store.QueueSystemRestore(r.Context(), runID, agentID, o)
 	if err != nil {
 		redirectErr(w, r, back, err)

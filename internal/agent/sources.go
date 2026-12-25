@@ -97,14 +97,8 @@ func (a *Agent) retentionDropsSources(ctx context.Context, r *repo.Repository, r
 	if err != nil {
 		return true
 	}
-	var mine []*repo.Snapshot
-	own := ownFilter(run)
-	for _, sn := range sns {
-		if own(sn) {
-			mine = append(mine, sn)
-		}
-	}
-	remove, _, _ := retentionPlan(mine, run)
+	mine, others := splitParts(sns, run)
+	remove, _, _ := retentionPlan(mine, run, others...)
 	for _, sn := range remove {
 		for _, p := range sn.Paths {
 			for _, s := range skipped {

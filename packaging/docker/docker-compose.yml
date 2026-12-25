@@ -38,6 +38,8 @@ services:
       BACKUPZIT_PUBLIC_URL: ${PUBLIC_URL:-}
       # Names and addresses for the console's own certificate, e.g. backup.example.com,192.168.1.20
       BACKUPZIT_TLS_HOSTS: ${TLS_HOSTS:-}
+      # The name of the computer this container runs on: only administrators may restore files onto it
+      BACKUPZIT_CONSOLE_HOST: ${CONSOLE_HOST:-}
       TZ: ${TZ:-UTC}
     ports:
       - "8443:8443"
