@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/max-zit/backupzit/internal/api"
 )
 
@@ -224,12 +225,6 @@ func (s *Store) QueueInstantEnd(ctx context.Context, instantRunID int64, finish 
 	if d.State != "running" {
 		return 0, fmt.Errorf("VM %d was already %s", d.InstantVMID, d.State)
 	}
-	var busy bool
-	_ = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM runs WHERE kind IN ('vm-instant-finish','vm-instant-discard')
-		AND status IN ('queued','running') AND (vm_restore->>'instant_run')::bigint=$1)`, instantRunID).Scan(&busy)
-	if busy {
-		return 0, errors.New("finishing or discarding this VM is already queued")
-	}
 	kind := api.KindVMInstantDiscard
 	if finish {
 		kind = api.KindVMInstantFinish
@@ -275,10 +270,17 @@ func (s *Store) QueueInstantEnd(ctx context.Context, instantRunID int64, finish 
 		hostID = &host.ID
 	}
 	opts, _ := json.Marshal(o)
-	var id int64
-	err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, snapshot_id, vm_restore, vmware_host_id)
-		VALUES($1,$2,$3,'manual',$4,$5,$6,$7,$8) RETURNING id`,
-		ir.AgentID, ir.JobID, kind, ir.RepoURL, ir.TargetID, ir.SnapshotID, opts, hostID).Scan(&id)
+	// One of the two, once: a discard queued next to a finish would delete
+	// the VM that was just moved to its storage.
+	id, err := s.insertRunOnce(ctx, fmt.Sprintf("instant-end:%d", instantRunID), `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, snapshot_id, vm_restore, vmware_host_id)
+		SELECT $1,$2,$3,'manual',$4,$5,$6,$7,$8
+		WHERE NOT EXISTS (SELECT 1 FROM runs WHERE kind IN ('vm-instant-finish','vm-instant-discard')
+			AND status IN ('queued','running') AND vm_restore->>'instant_run'=$9)
+		AND EXISTS (SELECT 1 FROM runs WHERE id=$10 AND details->>'state'='running') RETURNING id`,
+		ir.AgentID, ir.JobID, kind, ir.RepoURL, ir.TargetID, ir.SnapshotID, opts, hostID, strconv.FormatInt(instantRunID, 10), instantRunID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, errors.New("finishing or discarding this VM is already queued")
+	}
 	return id, err
 }
 
