@@ -730,10 +730,15 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 
 // commandsAudit notes changed commands in the audit log.
 func commandsAudit(old, cur JobOptions) string {
-	if old.PreCommand == cur.PreCommand && old.PostCommand == cur.PostCommand {
-		return ""
+	out := ""
+	if old.PreCommand != cur.PreCommand || old.PostCommand != cur.PostCommand {
+		out = "; commands changed: before " + commandMark(cur.PreCommand) + ", after " + commandMark(cur.PostCommand)
 	}
-	return "; commands changed: before " + commandMark(cur.PreCommand) + ", after " + commandMark(cur.PostCommand)
+	// The checks of a boot test are commands too, inside the VMs.
+	if !slices.Equal(old.BootChecks, cur.BootChecks) {
+		out += "; boot test checks changed: " + commandMark(strings.Join(cur.BootChecks, "\n"))
+	}
+	return out
 }
 
 // commandMark stands for a command in the audit log: enough to compare it

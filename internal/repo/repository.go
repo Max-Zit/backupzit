@@ -65,6 +65,8 @@ func (e unreadable) Unwrap() []error { return []error{e.error, ErrUnreadable} }
 
 // Repository stores deduplicated, compressed blobs in pack files.
 type Repository struct {
+	largeIndex sync.Mutex // loadIndexFile
+
 	snapMu    sync.Mutex
 	snapCache map[string]cachedSnapshotFile
 	snapBytes int
@@ -504,7 +506,14 @@ func (r *Repository) loadIndex(ctx context.Context, progress func(done, total in
 }
 
 func (r *Repository) loadIndexFile(ctx context.Context, n string) error {
-	sealed, err := backend.LoadMax(ctx, r.be, n, maxIndexSize)
+	sealed, err := backend.LoadMax(ctx, r.be, n, min(usualIndexSize, maxIndexSize))
+	if errors.Is(err, backend.ErrTooLarge) {
+		// Very large ones are read one at a time: several planted on the
+		// storage must not use up the memory of who opens the repository.
+		r.largeIndex.Lock()
+		defer r.largeIndex.Unlock()
+		sealed, err = backend.LoadMax(ctx, r.be, n, maxIndexSize)
+	}
 	if errors.Is(err, backend.ErrTooLarge) {
 		// Larger than any version ever wrote one (planted or damaged on the
 		// storage): damaged, its packs are recovered from their headers
@@ -1524,6 +1533,10 @@ const (
 // more memory than versions before 0.62 did. A variable so that tests can
 // lower it.
 var maxIndexSize int64 = 1 << 30
+
+// usualIndexSize is what an index file is read up to without waiting for
+// other large ones (loadIndexFile).
+const usualIndexSize int64 = 64 << 20
 
 // Every writer splits index files at maxIndexFilePacks packs or
 // maxIndexFileBlobs blob entries, whichever comes first: about 55 MiB at

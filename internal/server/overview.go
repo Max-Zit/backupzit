@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -20,8 +21,13 @@ type JobCoverage struct {
 	Unit   string   // "VM", "database" or "" (files, images, systems)
 	Items  []string // names of the VMs or databases
 	LastOK *time.Time
-	Points int    // restore points (backups not removed by retention)
-	Size   uint64 // data in the newest backup
+	// LastScheduled is LastOK without the log backups between two full
+	// backups of a database: what the job's schedule starts.
+	LastScheduled *time.Time
+	// SourceLastOK is, for a copy job, LastOK of the job it copies.
+	SourceLastOK *time.Time
+	Points       int    // restore points (backups not removed by retention)
+	Size         uint64 // data in the newest backup
 }
 
 // Count is the number of protected VMs or databases.
@@ -147,6 +153,10 @@ func (s *Store) loadCoverage(ctx context.Context) (map[int64]*JobCoverage, error
 	if firstErr != nil {
 		return nil, firstErr
 	}
+	sources, err := s.copySources(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := map[int64]*JobCoverage{}
 	get := func(id int64) *JobCoverage {
 		c := out[id]
@@ -163,7 +173,13 @@ func (s *Store) loadCoverage(ctx context.Context) (map[int64]*JobCoverage, error
 	// and VMs add up), and only once every part succeeded.
 	for _, l := range lasts {
 		c := get(l.jobID)
-		c.LastOK = &l.finishedAt
+		if c.LastOK == nil || l.finishedAt.After(*c.LastOK) {
+			c.LastOK = &l.finishedAt
+		}
+		if l.kind == api.KindSQLLog {
+			continue
+		}
+		c.LastScheduled = &l.finishedAt
 		var st struct {
 			Bytes     uint64 `json:"bytes"`
 			BytesRead uint64 `json:"bytes_read"`
@@ -180,6 +196,11 @@ func (s *Store) loadCoverage(ctx context.Context) (map[int64]*JobCoverage, error
 			c.Unit, c.Items = "VM", append(c.Items, g.Name)
 		}
 	}
+	for id, src := range sources {
+		if c, from := out[id], out[src]; c != nil && from != nil {
+			c.SourceLastOK = from.LastOK
+		}
+	}
 	// SQL Server: the databases of the newest full backup.
 	for id, b := range sqlByJob {
 		if d := sqlDetails(Run{Kind: api.KindSQLBackup, Details: b}); d != nil {
@@ -193,6 +214,18 @@ func (s *Store) loadCoverage(ctx context.Context) (map[int64]*JobCoverage, error
 		}
 	}
 	return out, nil
+}
+
+// copySources maps each copy job to the job it copies.
+func (s *Store) copySources(ctx context.Context) (map[int64]int64, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, source_job_id FROM jobs WHERE kind='copy' AND source_job_id IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]int64{}
+	var id, src int64
+	_, err = pgx.ForEachRow(rows, []any{&id, &src}, func() error { out[id] = src; return nil })
+	return out, err
 }
 
 func (s *Store) coveragePoints(ctx context.Context) (map[int64]int, error) {
@@ -216,9 +249,10 @@ func (s *Store) coveragePoints(ctx context.Context) (map[int64]int, error) {
 }
 
 func (s *Store) coverageLast(ctx context.Context) ([]lastCoverage, error) {
-	rows, err := s.db.Query(ctx, `WITH last AS (SELECT DISTINCT ON (job_id) job_id, id, batch, finished_at FROM runs
+	rows, err := s.db.Query(ctx, `WITH last AS (SELECT DISTINCT ON (job_id, kind='sql-log') job_id, id, batch, finished_at FROM runs
 		WHERE job_id IS NOT NULL AND kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
-		AND status IN ('success','warning') AND trigger<>'recovered' AND finished_at IS NOT NULL AND `+batchOK("runs")+` ORDER BY job_id, finished_at DESC)
+		AND status IN ('success','warning') AND trigger<>'recovered' AND finished_at < now() + interval '10 minutes'
+		AND (kind<>'sql-log' OR coalesce(snapshot_id,'')<>'') AND `+batchOK("runs")+` ORDER BY job_id, kind='sql-log', finished_at DESC)
 		SELECT l.job_id, r.kind, l.finished_at, r.details, r.stats FROM last l JOIN runs r ON r.id=l.id OR (l.batch IS NOT NULL AND r.batch=l.batch)
 		ORDER BY l.job_id, r.id`)
 	if err != nil {
@@ -267,6 +301,15 @@ type Attention struct {
 	// ActionLabel and ActionTitle name the button (default: Remove now);
 	// ActionPerm is the permission it needs (default: agents).
 	ActionLabel, ActionTitle, ActionPerm string
+	// ViewPerm is the permission to see the entry ("": everyone).
+	ViewPerm Perm
+}
+
+// visibleAttention leaves out the entries u may not see.
+func visibleAttention(att []Attention, u *User) []Attention {
+	return slices.DeleteFunc(slices.Clone(att), func(a Attention) bool {
+		return a.ViewPerm != "" && (u == nil || !u.Can(string(a.ViewPerm)))
+	})
 }
 
 // attentionFailed counts the entries of severity failed (the health
@@ -307,15 +350,15 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 		link := fmt.Sprintf("/jobs/%d", j.ID)
 		// A chain after a deleted job never starts again (LOW 2).
 		if sc, err := ParseSchedule(j.Schedule); err == nil && sc.Kind == SchedChain && !exists[sc.AfterJob] {
-			out = append(out, Attention{"warning", j.Name, l.T("runs after a job that was deleted, so it never starts: choose another job or a schedule"), link, "", "", "", ""})
+			out = append(out, Attention{"warning", j.Name, l.T("runs after a job that was deleted, so it never starts: choose another job or a schedule"), link, "", "", "", "", ""})
 			continue
 		}
 		if st := rpoState(j, cov[j.ID], now); covErr == nil && st.Missed {
-			out = append(out, Attention{"failed", j.Name, l.T("RPO missed: %s", rpoText(l, st)), link, "", "", "", ""})
+			out = append(out, Attention{"failed", j.Name, l.T("RPO missed: %s", rpoText(l, st)), link, "", "", "", "", ""})
 			continue
 		}
 		if j.LastStatus != nil && *j.LastStatus == api.StatusFailed {
-			out = append(out, Attention{"failed", j.Name, l.T("the last run failed"), link, "", "", "", ""})
+			out = append(out, Attention{"failed", j.Name, l.T("the last run failed"), link, "", "", "", "", ""})
 			continue
 		}
 		if covErr != nil {
@@ -333,16 +376,16 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 		}
 		c := cov[j.ID]
 		switch {
-		case c == nil || c.LastOK == nil:
+		case c == nil || c.LastScheduled == nil:
 			if j.CreatedAt.Before(prev) {
-				out = append(out, Attention{"warning", j.Name, l.T("no successful backup yet"), link, "", "", "", ""})
+				out = append(out, Attention{"warning", j.Name, l.T("no successful backup yet"), link, "", "", "", "", ""})
 			}
-		case c.LastOK.Before(prev.Add(-time.Hour)):
-			out = append(out, Attention{"warning", j.Name, l.T("last successful backup %s ago; scheduled runs since then did not succeed", humanAge(l, now.Sub(*c.LastOK))), link, "", "", "", ""})
+		case c.LastScheduled.Before(prev.Add(-time.Hour)):
+			out = append(out, Attention{"warning", j.Name, l.T("last successful backup %s ago; scheduled runs since then did not succeed", humanAge(l, now.Sub(*c.LastScheduled))), link, "", "", "", "", ""})
 		}
 	}
 	if s.InitialPasswordInUse() {
-		out = append(out, Attention{"warning", "admin", l.T("still has the generated initial password — change it under Account"), "/account", "", "", "", ""})
+		out = append(out, Attention{"warning", "admin", l.T("still has the generated initial password — change it under Account"), "/account", "", "", "", "", ""})
 	}
 	agents, _ := s.store.ListAgents(ctx)
 	out = append(out, s.missingBackupAttention(ctx, l)...)
@@ -361,7 +404,7 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 			shown = append(shown[:5:5], "…")
 		}
 		out = append(out, Attention{"warning", l.T("Agents without backup"),
-			l.T("%d agents are in no enabled backup job: %s", len(names), strings.Join(shown, ", ")), "/jobs", "", "", "", ""})
+			l.T("%d agents are in no enabled backup job: %s", len(names), strings.Join(shown, ", ")), "/jobs", "", "", "", "", ""})
 	}
 	dups := s.dups.current(s.clock())
 	skew := s.clocks.skewed(now)
@@ -370,21 +413,21 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 			continue
 		}
 		if d, ok := dups[a.ID]; ok {
-			out = append(out, Attention{"failed", a.Name(), l.T("two machines use this agent (%s); its backups and restores are held — stop the copy or enroll it as a new machine", strings.Join(d.Machines, ", ")), "/agents", "", "", "", ""})
+			out = append(out, Attention{"failed", a.Name(), l.T("two machines use this agent (%s); its backups and restores are held — stop the copy or enroll it as a new machine", strings.Join(d.Machines, ", ")), "/agents", "", "", "", "", ""})
 		}
 		if d, ok := skew[a.ID]; ok {
 			sev := "warning"
 			if d >= 10*time.Minute || d <= -10*time.Minute {
 				sev = "failed"
 			}
-			out = append(out, Attention{sev, a.Name(), skewText(l, d), "/agents", "", "", "", ""})
+			out = append(out, Attention{sev, a.Name(), skewText(l, d), "/agents", "", "", "", "", ""})
 		}
 		if a.Missing(now) { // the agent's own threshold, 15 minutes by default (#84)
 			seen := l.T("agent never connected")
 			if a.LastSeen != nil {
 				seen = l.T("agent offline for %s", humanAge(l, now.Sub(*a.LastSeen)))
 			}
-			out = append(out, Attention{"warning", a.Name(), seen, fmt.Sprintf("/agents/%d#missing", a.ID), "", "", "", ""}) // where its threshold is set
+			out = append(out, Attention{"warning", a.Name(), seen, fmt.Sprintf("/agents/%d#missing", a.ID), "", "", "", "", ""}) // where its threshold is set
 		}
 	}
 	if usage, err := s.store.storageUsage(ctx, now); err == nil && len(usage) > 0 {
@@ -392,23 +435,23 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 		for _, t := range targets {
 			u := usage[t.ID]
 			if u.OverWarnSize() {
-				out = append(out, Attention{"warning", t.Name, sizeWarningText(l, t, u), "/targets#usage", "", "", "", ""})
+				out = append(out, Attention{"warning", t.Name, sizeWarningText(l, t, u), "/targets#usage", "", "", "", "", ""})
 			}
 			if u == nil || u.Total == 0 {
 				continue
 			}
 			switch soon := u.FullInDays >= 0 && u.FullInDays <= 30; {
 			case u.UsedPercent() >= 90 || soon && u.FullInDays <= 7:
-				out = append(out, Attention{"failed", t.Name, storageWarning(l, u), "/targets#usage", "", "", "", ""})
+				out = append(out, Attention{"failed", t.Name, storageWarning(l, u), "/targets#usage", "", "", "", "", ""})
 			case soon:
-				out = append(out, Attention{"warning", t.Name, storageWarning(l, u), "/targets#usage", "", "", "", ""})
+				out = append(out, Attention{"warning", t.Name, storageWarning(l, u), "/targets#usage", "", "", "", "", ""})
 			}
 		}
 	}
 	out = append(out, s.leftoverAttention(ctx, now, l, agents)...)
 	out = append(out, s.tokenStopAttention(ctx, l, now)...)
 	if n := s.store.PendingApprovals(ctx); n > 0 {
-		out = append(out, Attention{"warning", l.T("Approvals"), l.T("%d changes wait for a second user's approval", n), "/approvals", "", "", "", ""})
+		out = append(out, Attention{"warning", l.T("Approvals"), l.T("%d changes wait for a second user's approval", n), "/approvals", "", "", "", "", ""})
 	}
 	sort.SliceStable(out, func(i, k int) bool { return out[i].Severity == "failed" && out[k].Severity != "failed" })
 	return out

@@ -122,7 +122,7 @@ func (s *Server) clusterWaitAttention(ctx context.Context, l *language, agents [
 		out = append(out, Attention{"warning", a.Name(),
 			l.T("reports itself as a node of the Hyper-V cluster %s; the cluster's jobs wait until a trusted node lists it or you confirm it", a.HVCluster()),
 			fmt.Sprintf("/agents/%d", a.ID), fmt.Sprintf("/agents/%d/hvcluster-ok", a.ID),
-			"Confirm as cluster node", "The agent then gets the cluster's jobs, with the storage access of the cluster's repository", "agents"})
+			"Confirm as cluster node", "The agent then gets the cluster's jobs, with the storage access of the cluster's repository", "agents", ""})
 	}
 	return out
 }

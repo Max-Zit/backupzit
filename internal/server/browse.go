@@ -359,6 +359,10 @@ func (s *Server) handleFilesRestore(w http.ResponseWriter, r *http.Request, _ st
 		redirectErr(w, r, back, errors.New("enter a folder to restore into, or choose original location"))
 		return
 	}
+	if err := s.checkRestoreDestination(r, id, formID(r, "agent_id")); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
 	// The ticked paths by the names the volume lists, when the console can
 	// read it: a short (8.3) name must not get past the agent
 	// configuration check (X2; agents 0.71 and newer check again).

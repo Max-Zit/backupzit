@@ -441,11 +441,12 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 			redirectErr(w, r, "/approvals", errRequesterGone)
 			return
 		}
-		if a.DeletesBackups() {
-			if err := s.confirmIdentity(r); err != nil {
-				redirectErr(w, r, "/approvals", err)
-				return
-			}
+		// Always confirmed, like the change itself without four eyes: a
+		// second person's session alone (a stolen cookie, an unlocked
+		// computer) must not count as the second person (0.82).
+		if err := s.confirmIdentity(r); err != nil {
+			redirectErr(w, r, "/approvals", err)
+			return
 		}
 		// Claim the request first so two approvers cannot run it twice.
 		if err := s.store.decideApproval(ctx, id, "approved", me.Username, ""); err != nil {

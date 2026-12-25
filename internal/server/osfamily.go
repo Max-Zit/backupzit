@@ -62,7 +62,7 @@ func osFamilyAttention(l *language, agents []Agent) []Attention {
 		first := familyName(a.OSFamily)
 		out = append(out, Attention{"warning", a.Name(),
 			l.T("reports %s now, but reported a %s system first: jobs for several agents keep treating it as %s. If the computer was set up again, remove the agent and enroll it anew.", a.OS, first, first),
-			fmt.Sprintf("/agents/%d", a.ID), "", "", "", ""})
+			fmt.Sprintf("/agents/%d", a.ID), "", "", "", "", ""})
 	}
 	return out
 }

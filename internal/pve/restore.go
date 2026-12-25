@@ -570,6 +570,12 @@ func restoreConfig(g *repo.Guest, newVol map[string]string, name string, clone, 
 				cloudInit[k] = sid
 				continue
 			} else if vol == "none" || strings.Contains(","+opts+",", ",media=cdrom,") {
+				// A volume of the storage that is no ISO image is some guest's
+				// disk: "media=cdrom" would hand it to this one (0.82).
+				if !cdromVolume(vol) {
+					notes = append(notes, fmt.Sprintf("%s (%s) is not an ISO image and was left out", k, vol))
+					continue
+				}
 				// CD/DVD drives are kept as they are; one that reads a file
 				// or device of the host by its path is the host's (S10).
 				if hostPath(v) {
@@ -647,6 +653,18 @@ func actsOnHost(typ, k, v string) bool {
 
 // hostPath reports whether the value of a drive names a file or device of
 // the host by its path instead of a volume of a storage.
+// cdromVolume tells whether vol, the first part of a CD/DVD drive's value,
+// is what such a drive may hold: nothing, the host's drive, an ISO image
+// (<storage>:iso/<file>), or a path of the host, which hostPath judges.
+func cdromVolume(vol string) bool {
+	vol = strings.TrimPrefix(strings.TrimSpace(vol), "file=")
+	if vol == "none" || vol == "cdrom" || strings.HasPrefix(vol, "/") {
+		return true
+	}
+	_, name, ok := strings.Cut(vol, ":")
+	return ok && strings.HasPrefix(name, "iso/") && !strings.Contains(name, "..")
+}
+
 func hostPath(v string) bool {
 	for _, o := range strings.Split(v, ",") {
 		if strings.HasPrefix(strings.TrimPrefix(strings.TrimSpace(o), "file="), "/") {

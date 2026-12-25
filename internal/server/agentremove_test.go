@@ -291,7 +291,7 @@ func TestAgentRemoveFourEyes(t *testing.T) {
 	x.e.pool.QueryRow(x.e.ctx, `SELECT id FROM approvals WHERE status='pending' ORDER BY id DESC LIMIT 1`).Scan(&id)
 	admin2 := newClient(t, x.e)
 	admin2.login("admin2", pw)
-	if _, loc, _ := admin2.do("POST", fmt.Sprintf("/approvals/%d/approve", id), url.Values{}); !strings.Contains(loc, "err=") || !x.agentExists() {
+	if _, loc, _ := admin2.do("POST", fmt.Sprintf("/approvals/%d/approve", id), url.Values{"unconfirmed": {"1"}}); !strings.Contains(loc, "err=") || !x.agentExists() {
 		t.Fatalf("approved without confirming the approver: %s", loc)
 	}
 	if _, loc, _ := admin2.do("POST", fmt.Sprintf("/approvals/%d/approve", id), url.Values{"reauth_password": {pw}}); !strings.Contains(loc, "msg=") {

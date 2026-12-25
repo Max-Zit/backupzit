@@ -26,6 +26,8 @@ import (
 // folder above it); a ZIP of the folder leaves it out. Administrators get
 // it as before.
 func TestFileBrowseConsoleConfigAdminOnly(t *testing.T) {
+	// Restores onto the console's own computer are refused before (U3).
+	defer server.UseConsoleHost("console-1")()
 	e := setup(t)
 	ctx := e.ctx
 	s3, err := testutil.StartS3Server("backups")

@@ -930,7 +930,7 @@ func keepNewestBackups(ctx context.Context, r *repo.Repository, location string,
 
 // executeAgentDelete carries out an approved removal.
 func (s *Server) executeAgentDelete(ctx context.Context, ap Approval, approver string) error {
-	a, err := s.store.GetAgent(ctx, ap.ObjectID)
+	a, err := s.store.agentAny(ctx, ap.ObjectID) // also one removed before, for its backups
 	if err != nil {
 		return err
 	}
@@ -942,6 +942,9 @@ func (s *Server) executeAgentDelete(ctx context.Context, ap Approval, approver s
 	}
 	if !o.valid() {
 		o.Backups = removeKeepBackups
+	}
+	if a.RemovedAt != nil && o.Backups == removeKeepBackups {
+		return errors.New("the agent was removed already")
 	}
 	by := ap.RequestedBy
 	if approver != "" {

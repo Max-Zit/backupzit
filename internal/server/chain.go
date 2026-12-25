@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -79,6 +80,9 @@ func (s *Store) queueChain(ctx context.Context, jobID int64, want func(Schedule)
 		cands = append(cands, c)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil { // a list cut short would lose the rest of the chain
+		return nil, err
+	}
 	// The chain is decided once (chained=true): one job that cannot be
 	// queued does not keep the others from running; each error is
 	// reported (0.71 S15).
@@ -89,17 +93,37 @@ func (s *Store) queueChain(ctx context.Context, jobID int64, want func(Schedule)
 		if err != nil || sc.Kind != SchedChain || sc.AfterJob != jobID || !want(sc) {
 			continue
 		}
+		if v, _ := ctx.Value(agentStartedKey{}).(bool); v && s.startedLately(ctx, c.id) {
+			slog.Info("chained job not started again: the job before it was started by its agent, and this one ran within the last hour", "job", c.id)
+			continue
+		}
 		rid, err := s.QueueBackup(ctx, c.id, "after-job")
 		if errors.Is(err, ErrRunActive) {
+			s.noteStuckFollower(ctx, c.id)
 			continue
 		}
 		if err != nil {
+			s.noteFollowerMiss(ctx, c.id, missQueue)
 			errs = append(errs, fmt.Errorf("chained job %d: %w", c.id, err))
 			continue
 		}
 		queued = append(queued, rid)
 	}
 	return queued, errors.Join(errs...)
+}
+
+// agentStartedKey marks the chain of a backup its agent started itself
+// ("Back up now" in the tray). An agent may do that as often as it likes for
+// its own jobs; a chained job of another agent must not run each time, or
+// its retention would soon hold only backups of the last minutes (0.82).
+type agentStartedKey struct{}
+
+// startedLately tells whether a job was started within the last hour.
+func (s *Store) startedLately(ctx context.Context, jobID int64) bool {
+	var lately bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM runs WHERE job_id=$1 AND kind = ANY($2) AND queued_at > now() - interval '1 hour')`,
+		jobID, scheduledKinds).Scan(&lately)
+	return lately || err != nil
 }
 
 // noChainKey marks a context whose queued backup does not start the jobs
@@ -185,6 +209,9 @@ func (s *Store) chainAfterRun(ctx context.Context, runID int64) ([]int64, error)
 	run, err := s.GetRun(ctx, runID)
 	if err != nil || run.JobID == nil || !chainKinds[run.Kind] || run.Status == api.StatusCancelled {
 		return nil, nil
+	}
+	if run.Trigger == "agent" {
+		ctx = context.WithValue(ctx, agentStartedKey{}, true)
 	}
 	ok := run.Status == api.StatusSuccess || run.Status == api.StatusWarning
 	if run.Batch == nil {

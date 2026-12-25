@@ -331,6 +331,9 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request, user
 			if n.Subtree == nil {
 				return nil
 			}
+			if len(comps) > repo.MaxTreeDepth {
+				return repo.ErrTreeTooDeep
+			}
 			t, err := repoR.LoadTree(ctx, *n.Subtree)
 			if err != nil {
 				return err // a cut archive fails in the browser instead of looking complete
@@ -403,6 +406,10 @@ func (s *Server) handleFilePickRestore(w http.ResponseWriter, r *http.Request, _
 		target = ""
 	} else if target == "" {
 		redirectErr(w, r, back, errors.New("enter a folder to restore into, or choose original location"))
+		return
+	}
+	if err := s.checkRestoreDestination(r, run.ID, formID(r, "agent_id")); err != nil {
+		redirectErr(w, r, back, err)
 		return
 	}
 	win := s.runIsWindows(r.Context(), run)

@@ -2,9 +2,18 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 )
+
+// MaxTreeDepth is how many folders deep a walk through a backup goes. No
+// system makes paths that deep; a tree that is comes from a damaged or
+// hostile backup, and each level keeps its whole path in memory.
+const MaxTreeDepth = 4096
+
+// ErrTreeTooDeep: a backup has more than MaxTreeDepth folders in each other.
+var ErrTreeTooDeep = errors.New("the backup has thousands of folders inside each other (damaged or manipulated); not read any further")
 
 // blobReaders is how many trees and block maps BlobsOf reads at once from
 // an object store. Each is a small ranged read, so latency dominates: the
@@ -88,6 +97,9 @@ func (r *Repository) WalkTree(ctx context.Context, root ID, fn func(dir []string
 		var next []folder
 		err := forEach(ctx, workers, len(level), func(ctx context.Context, i int) error {
 			f := level[i]
+			if len(f.comps) > MaxTreeDepth {
+				return ErrTreeTooDeep
+			}
 			t, err := r.LoadTree(ctx, f.id)
 			if err != nil {
 				return err

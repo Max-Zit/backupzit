@@ -167,6 +167,9 @@ func (sc *spaceCheck) walk(ctx context.Context, t *repo.Tree, prefix []string, v
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if len(prefix) > repo.MaxTreeDepth {
+		return repo.ErrTreeTooDeep
+	}
 	rs := sc.rs
 	// The restore has no folder above the volumes at the original location
 	// on Windows: files there are not restored.

@@ -109,9 +109,11 @@ func (s *Store) QueueCopiesAfter(ctx context.Context, jobID int64) ([]int64, err
 	for _, id := range ids {
 		rid, err := s.QueueBackup(ctx, id, "after-backup")
 		if errors.Is(err, ErrRunActive) {
+			s.noteStuckFollower(ctx, id)
 			continue
 		}
 		if err != nil {
+			s.noteFollowerMiss(ctx, id, missQueue)
 			errs = append(errs, fmt.Errorf("copy job %d: %w", id, err))
 			continue
 		}
@@ -311,6 +313,10 @@ func (s *Store) setCopyAgent(ctx context.Context, j *Job, src Job) error {
 	}
 	if a.Recovery {
 		return errors.New("a recovery system cannot copy backups: choose an installed agent")
+	}
+	// With four-eyes approval, not a change that quietly stops the copies.
+	if j.AgentID != id && !a.Online() && s.fourEyes(ctx) {
+		return errors.New("the agent that copies is offline; with four-eyes approval choose one that is online")
 	}
 	st, err := s.GetTarget(ctx, src.TargetID)
 	if err != nil {

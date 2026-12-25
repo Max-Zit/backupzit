@@ -584,7 +584,7 @@ func (s *Server) handleGroupCreate(w http.ResponseWriter, r *http.Request, sched
 		redirectErr(w, r, "/jobs", err)
 		return
 	}
-	s.audit(r, "group.create", "#%d %s (%s)", id, g.Name, g.Scope)
+	s.audit(r, "group.create", "#%d %s (%s)%s", id, g.Name, g.Scope, commandsAudit(JobOptions{}, g.Options))
 	if err := s.store.syncGroups(r.Context()); err != nil {
 		s.log.Error("group jobs", "err", err)
 	}
@@ -730,7 +730,7 @@ func (s *Server) handleGroupEdit(w http.ResponseWriter, r *http.Request, _ strin
 		redirectErr(w, r, back+"/edit", err)
 		return
 	}
-	s.audit(r, "group.update", "#%d %s (%s)", g.ID, g.Name, g.Scope)
+	s.audit(r, "group.update", "#%d %s (%s)%s", g.ID, g.Name, g.Scope, commandsAudit(old.Options, g.Options))
 	if err := s.store.syncGroups(r.Context()); err != nil {
 		s.log.Error("group jobs", "err", err)
 	}

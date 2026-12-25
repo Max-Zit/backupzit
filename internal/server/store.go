@@ -1409,7 +1409,9 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 	// below have written what the run's notification must say (missing
 	// VMs, a suspicious backup): a notification pass in between saw a plain
 	// success before and marked the run sent (0.70 review L3). The flags
-	// the run should have are put back at the end, whatever happens.
+	// the run should have are put back at the end, whatever happens. A failed
+	// run keeps its flags: no step changes what it says, and a console that
+	// stops in between must not lose the alert.
 	var notified, chatNotified bool
 	err = s.db.QueryRow(ctx, `WITH old AS (SELECT id AS old_id, stale_failed AS was_stale, chained AS was_chained,
 			notified AS was_notified, chat_notified AS was_chat FROM runs
@@ -1417,9 +1419,9 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 		UPDATE runs SET status=CASE WHEN cancel_reason IS NOT NULL AND $3='failed' AND cancel_by<>'' THEN 'cancelled' ELSE $3 END,
 		finished_at=now(), stats=$4, errors=$5,
 		message=CASE WHEN cancel_reason IS NOT NULL AND $3='failed' THEN cancel_reason ELSE $6 END,
-		notified=true,
+		notified=CASE WHEN $3='failed' THEN notified ELSE true END,
 		snapshot_id=CASE WHEN kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log') THEN $7 ELSE snapshot_id END, details=$8, commands=$9,
-		chat_notified=true, stale_failed=false
+		chat_notified=CASE WHEN $3='failed' THEN chat_notified ELSE true END, stale_failed=false
 		FROM old WHERE id=old.old_id AND agent_id=$1 AND (status='running' OR (status='failed' AND stale_failed))
 		RETURNING old.was_stale AND old.was_chained,
 			CASE WHEN cancel_reason IS NOT NULL AND $3='failed' THEN cancel_by<>'' ELSE old.was_notified AND NOT old.was_stale END,

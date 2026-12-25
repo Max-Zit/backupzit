@@ -1011,17 +1011,48 @@ func (s *Server) runOnConsoleHost(ctx context.Context, run Run, snapHost string)
 	if err != nil {
 		return true
 	}
+	return agentOnHost(a, host, ips)
+}
+
+// agentOnHost tells whether agent a runs on the computer with that name (as
+// shortHost gives it) or one of its addresses.
+func agentOnHost(a Agent, host string, ips []string) bool {
 	if host != "" && (shortHost(a.Hostname) == host || shortHost(a.EnrollHostname) == host) {
 		return true
 	}
-	for _, ip := range a.LocalIPs {
-		for _, own := range ips {
-			if ip == own {
-				return true
-			}
-		}
+	return slices.ContainsFunc(a.LocalIPs, func(ip string) bool { return slices.Contains(ips, ip) })
+}
+
+var errConsoleHostRestore = errors.New("restores onto the computer the console runs on are for administrators: a file written there can take over the console")
+
+// checkRestoreDestination refuses a restore that writes files or databases
+// on the console's own computer by a user who is no administrator. The agent
+// writes as root: a backup can hold a file somebody else put into a share,
+// and restored there it would hand out the console and with it every
+// computer it backs up (0.82). agentID 0 is the agent that made the backup.
+func (s *Server) checkRestoreDestination(r *http.Request, runID, agentID int64) error {
+	if mayGetConsoleConfig(r) {
+		return nil
 	}
-	return false
+	if agentID == 0 {
+		run, err := s.store.GetRun(r.Context(), runID)
+		if err != nil {
+			return err
+		}
+		agentID = s.store.restoreAgent(r.Context(), run)
+	}
+	a, err := s.store.agentAny(r.Context(), agentID)
+	if errors.Is(err, ErrNotFound) {
+		return nil // refused where the restore is queued
+	}
+	if err != nil {
+		return err
+	}
+	host, ips := consoleHostIdentity()
+	if agentOnHost(a, shortHost(host), ips) {
+		return errConsoleHostRestore
+	}
+	return nil
 }
 
 // copySourceAgent is the agent of the source job of a copy run (0 when it

@@ -373,7 +373,7 @@ func (s *Server) consoleBackupLoop(ctx context.Context) {
 		cfg := s.consoleBackupSettings(ctx)
 		now := time.Now()
 		due := time.Date(now.Year(), now.Month(), now.Day(), cfg.Hour, 0, 0, 0, now.Location())
-		if !cfg.Enabled || now.Before(due) || cfg.LastAt.After(due) {
+		if !cfg.Enabled || now.Before(due) || cfg.LastAt.After(due) && cfg.LastAt.Before(now.Add(clockSlack)) {
 			continue
 		}
 		if err := s.BackupConsole(ctx); err != nil {
@@ -835,11 +835,14 @@ func (c ConsoleBackupSettings) choice() consoleBackupChoice {
 }
 
 // consoleBackupWeaker names what a change takes from the console backup: it
-// is turned off, or fewer backups are kept (the next one deletes the
-// others). Empty for everything else, also for the first set-up.
+// is turned off, goes to another storage, or fewer backups are kept (the
+// next one deletes the others). Empty for everything else, also for the first set-up.
 func consoleBackupWeaker(old, cur ConsoleBackupSettings) string {
 	off := old.Enabled && !cur.Enabled
-	if !off && !(cur.Keep < old.Keep && (old.Enabled || old.LastSnapshot != "")) {
+	// Another target: the backups go elsewhere from now on, and the ones
+	// there are no longer looked after.
+	moved := old.Enabled && cur.Enabled && old.TargetID != 0 && cur.TargetID != old.TargetID
+	if !off && !moved && !(cur.Keep < old.Keep && (old.Enabled || old.LastSnapshot != "")) {
 		return ""
 	}
 	// Everything that is saved with the approval is named, not only the part

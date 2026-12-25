@@ -800,6 +800,11 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 			a.addError(p, fmt.Errorf("unsupported special file: %w", err))
 			return n, false, nil
 		}
+		if volumeMountTarget(target) {
+			// Windows shows a volume mounted in a folder as a link to it:
+			// only the link is stored, so its files must not look backed up.
+			a.addError(p, errors.New("another volume is mounted in this folder: its files are not in this backup; back that volume up as a source of its own, for example by its drive letter"))
+		}
 		n.Type = repo.NodeSymlink
 		n.LinkTarget = target
 		return n, true, nil
@@ -1138,4 +1143,12 @@ func writeWorkers(readers int) int {
 // chunks every reader holds.
 func hashAhead(workers, readers int) int {
 	return min(workers, max(repo.DefaultWriteWorkers(), readers))
+}
+
+// volumeMountTarget tells whether a link's target is a whole Windows volume
+// (a mount point), not a folder.
+func volumeMountTarget(target string) bool {
+	t := strings.ToLower(strings.ReplaceAll(target, `/`, `\`))
+	t = strings.TrimPrefix(strings.TrimPrefix(t, `\\?\`), `\??\`)
+	return strings.HasPrefix(t, `volume{`) && strings.Contains(strings.TrimSuffix(t, `\`), `}`) && !strings.Contains(strings.TrimSuffix(t, `\`), `}\`)
 }

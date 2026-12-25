@@ -1036,7 +1036,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user st
 	runType, showUpdates, runFilter := dashboardRunFilter(r.URL.Query())
 	spawn(func() { runs, runErr = s.store.ListRuns(ctx, runFilter) })
 	spawn(func() { instant, _ = s.store.RunningInstantVMs(ctx) })
-	spawn(func() { att = s.attention(ctx, now, lang) })
+	spawn(func() { att = visibleAttention(s.attention(ctx, now, lang), currentUser(r)) })
 	spawn(func() { prot = s.protection(ctx) })
 	spawn(func() { rpo = s.rpoSummary(ctx, now) })
 	wg.Wait()
@@ -1814,6 +1814,12 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request, _ string)
 	// The restore wizard returns to its own page on errors.
 	if b := r.FormValue("back"); strings.HasPrefix(b, "/restore?") {
 		back = b
+	}
+	if k := r.FormValue("kind"); k != "vm" && k != "vm-cross" {
+		if err := s.checkRestoreDestination(r, id, formID(r, "agent_id")); err != nil {
+			redirectErr(w, r, back, err)
+			return
+		}
 	}
 	if r.FormValue("kind") == "sql" {
 		s.handleSQLRestore(w, r, id, back)

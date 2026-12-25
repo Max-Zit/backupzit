@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -55,6 +56,34 @@ func (s *Store) noteScheduleMiss(ctx context.Context, jobID int64, kind string, 
 		m[key] = x
 		return true
 	})
+}
+
+// followerStuck is how long a run of a job that follows another one may wait
+// in the queue before the starts skipped meanwhile are reported.
+const followerStuck = 12 * time.Hour
+
+// noteFollowerMiss is noteScheduleMiss for a job that runs after another
+// job (a copy after each backup, a chained job): nothing else tells that it
+// no longer starts, as it has no times of its own to be overdue.
+func (s *Store) noteFollowerMiss(ctx context.Context, jobID int64, kind string) {
+	if err := s.noteScheduleMiss(ctx, jobID, kind, time.Now()); err != nil {
+		slog.Error("note a job that could not follow another one", "job", jobID, "err", err)
+	}
+}
+
+// noteStuckFollower notes a skipped start when the run in the way has been
+// waiting for its agent for long (an agent switched off for good), not when
+// it is only still busy.
+func (s *Store) noteStuckFollower(ctx context.Context, jobID int64) {
+	var stuck bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM runs WHERE job_id=$1 AND status='queued' AND queued_at < now() - make_interval(secs => $2))`,
+		jobID, followerStuck.Seconds()).Scan(&stuck); err != nil {
+		slog.Error("look for a waiting run", "job", jobID, "err", err)
+		return
+	}
+	if stuck {
+		s.noteFollowerMiss(ctx, jobID, missSkipped)
+	}
 }
 
 // scheduledKinds are the runs a job's schedule starts: its backups and

@@ -61,7 +61,7 @@ func TestStorageFreeVersionsAndRepoDeleteNeedApproval(t *testing.T) {
 	if id == 0 || f.versions(t) != before {
 		t.Fatalf("approval %d; versions %d, want %d", id, f.versions(t), before)
 	}
-	if loc := post(admin2, fmt.Sprintf("/approvals/%d/approve", id), url.Values{}); !strings.Contains(loc, "err=") || f.versions(t) != before {
+	if loc := post(admin2, fmt.Sprintf("/approvals/%d/approve", id), url.Values{"unconfirmed": {"1"}}); !strings.Contains(loc, "err=") || f.versions(t) != before {
 		t.Fatalf("approved without the approver's password: %s", loc)
 	}
 	if loc := post(admin2, fmt.Sprintf("/approvals/%d/approve", id), url.Values{"reauth_password": {pw}}); !strings.Contains(loc, "msg=Approved") {

@@ -28,7 +28,7 @@ type RPOState struct {
 func rpoState(j Job, c *JobCoverage, now time.Time) RPOState {
 	st := RPOState{Hours: j.Options.RPOHours}
 	if c != nil {
-		st.LastGood = c.LastOK
+		st.LastGood = c.newestData()
 	}
 	if st.LastGood != nil {
 		st.Age = now.Sub(*st.LastGood)
@@ -43,6 +43,16 @@ func rpoState(j Job, c *JobCoverage, now time.Time) RPOState {
 		st.Missed = st.Age > limit
 	}
 	return st
+}
+
+// newestData is when the data of the job's newest good backup was backed
+// up. A copy is as old as the backup it copied: a copy job whose source job
+// has not succeeded for weeks finds nothing new and still ends well.
+func (c *JobCoverage) newestData() *time.Time {
+	if c.LastOK != nil && c.SourceLastOK != nil && c.SourceLastOK.Before(*c.LastOK) {
+		return c.SourceLastOK
+	}
+	return c.LastOK
 }
 
 // RPOSummary counts the enabled jobs with an RPO.
@@ -101,6 +111,7 @@ const settingRPOChatAlerts = "rpo_chat_alerts"
 func (n *Notifier) rpoAlerts(ctx context.Context, l *language, e EmailSettings, chat ChatSettings, now time.Time) {
 	jobs, err := n.store.ListJobs(ctx)
 	if err != nil {
+		n.log.Error("RPO alerts: read the jobs", "err", err)
 		return
 	}
 	cov, err := n.store.jobCoverage(ctx)

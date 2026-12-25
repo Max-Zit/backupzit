@@ -109,7 +109,7 @@ func (s *Server) tokenStopAttention(ctx context.Context, l *language, now time.T
 		if left > 0 {
 			text = l.T("stops in %d days unless its owner %s signs in (last sign-in: %s)", int(left.Hours()/24)+1, t.Username, seen)
 		}
-		out = append(out, Attention{Severity: "warning", Title: l.T("API token %s", t.Name), Detail: text, Link: "/users"})
+		out = append(out, Attention{Severity: "warning", Title: l.T("API token %s", t.Name), Detail: text, Link: "/users", ViewPerm: PermUsers})
 	}
 	return out
 }

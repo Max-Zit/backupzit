@@ -62,6 +62,9 @@ type Scheduler struct {
 	started time.Time
 }
 
+// clockSlack is how far a noted time may be ahead of the clock.
+const clockSlack = 10 * time.Minute
+
 func NewScheduler(store *Store, log *slog.Logger) *Scheduler {
 	return &Scheduler{store: store, log: log, interval: 20 * time.Second, StaleAfter: 10 * time.Minute, started: time.Now()}
 }
@@ -177,6 +180,15 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
 		from := j.CreatedAt
 		if j.LastSched != nil {
 			from = *j.LastSched
+		}
+		// The clock was ahead once and has been set back: a start noted in
+		// the future would keep the job from running until then.
+		if from.After(now.Add(clockSlack)) {
+			s.log.Warn("the last start of a job is in the future (the clock was changed); its schedule goes on from now", "job", j.Name, "was", from)
+			if _, err := s.store.db.Exec(ctx, `UPDATE jobs SET last_scheduled_at=$2, created_at=LEAST(created_at, $2) WHERE id=$1`, j.ID, now); err != nil {
+				s.log.Error("update job schedule", "job", j.ID, "err", err)
+			}
+			continue
 		}
 		next := NextRun(j.Schedule, from)
 		if next.IsZero() || next.After(now) {

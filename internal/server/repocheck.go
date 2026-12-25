@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -107,6 +108,8 @@ func (s *Store) queueDueRepoChecks(ctx context.Context, now time.Time) ([]int64,
 	for _, d := range list {
 		if id, err := s.queueRepoCheckOf(ctx, d.Job, d.Agent, d.Target, d.URL, "schedule"); err == nil {
 			queued = append(queued, id)
+		} else {
+			slog.Warn("scheduled data check not started", "job", d.Job, "err", err)
 		}
 	}
 	return queued, nil
