@@ -48,25 +48,40 @@ func agentPath(p string) bool {
 }
 
 type webAccessCache struct {
-	mu sync.Mutex
-	at time.Time
-	v  WebAccess
+	mu    sync.Mutex
+	at    time.Time
+	v     WebAccess
+	known bool // v was read from the database
 }
 
 func (s *Server) webAccess(ctx context.Context) WebAccess {
+	a, _ := s.webAccessKnown(ctx)
+	return a
+}
+
+// webAccessKnown is webAccess that says whether the setting is known. When it
+// cannot be read the last one read stays in force; before there is one, the
+// caller must not take the zero value for "everyone may".
+func (s *Server) webAccessKnown(ctx context.Context) (WebAccess, bool) {
 	s.access.mu.Lock()
 	defer s.access.mu.Unlock()
+	if s.store == nil {
+		return WebAccess{}, true
+	}
 	if time.Since(s.access.at) < 15*time.Second {
-		return s.access.v
+		return s.access.v, s.access.known
 	}
 	var a WebAccess
-	if s.store != nil {
-		if err := s.store.GetSetting(ctx, settingWebAccess, &a); err != nil || a.Validate() != nil {
-			a = WebAccess{}
-		}
+	if err := s.store.protectionSetting(ctx, settingWebAccess, &a); err != nil {
+		s.log.Error("read who may use the web console", "err", err)
+		s.access.at = time.Now().Add(settingRetry - 15*time.Second)
+		return s.access.v, s.access.known
 	}
-	s.access.v, s.access.at = a, time.Now()
-	return a
+	if a.Validate() != nil {
+		a = WebAccess{}
+	}
+	s.access.v, s.access.at, s.access.known = a, time.Now(), true
+	return a, true
 }
 
 func (s *Server) reloadWebAccess() {
@@ -99,7 +114,11 @@ func (s *Server) limitAccess(h http.Handler, main bool) http.Handler {
 			s.noteUnsetProxy(r)
 		}
 		if !loopback(ip) {
-			a := s.webAccess(r.Context())
+			a, known := s.webAccessKnown(r.Context())
+			if !known {
+				http.Error(w, "the console is not ready yet, try again in a moment", http.StatusServiceUnavailable)
+				return
+			}
 			if (main && a.AgentPortOnly && s.webPortActive()) || (len(a.Allow) > 0 && !inPrefixes(ip, a.Allow)) {
 				http.NotFound(w, r)
 				return

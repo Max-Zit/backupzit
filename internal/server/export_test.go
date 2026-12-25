@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -307,4 +308,25 @@ func (s *Store) SoftRemoveAgent(ctx context.Context, id int64) error {
 // SQLRestorePoints is sqlRestorePoints for tests.
 func (s *Store) SQLRestorePoints(ctx context.Context, full Run) []SQLRestorePoint {
 	return s.sqlRestorePoints(ctx, full)
+}
+
+// ForgetProtectionForTest empties the caches of the protection settings.
+func (s *Server) ForgetProtectionForTest() {
+	s.reloadWebAccess()
+	s.guard.reload()
+	s.sessCache.mu.Lock()
+	s.sessCache.at = time.Time{}
+	s.sessCache.mu.Unlock()
+}
+
+func (s *Server) SessionSettingsForTest(ctx context.Context) SessionSettings {
+	return s.sessionSettings(ctx)
+}
+
+func (s *Store) SaveLeftoversForTest(ctx context.Context, agentID int64, raw string) error {
+	return s.saveLeftovers(ctx, agentID, json.RawMessage(raw))
+}
+
+func (s *Store) CountLeftoversForTest(ctx context.Context) int {
+	return len(s.listLeftovers(ctx, time.Now()))
 }

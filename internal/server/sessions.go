@@ -48,9 +48,24 @@ func (x SessionSettings) Idle() time.Duration     { return time.Duration(x.IdleM
 
 // sessionCache avoids a settings query on every request.
 type sessionCache struct {
-	mu  sync.Mutex
-	val SessionSettings
-	at  time.Time
+	mu    sync.Mutex
+	val   SessionSettings
+	at    time.Time
+	known bool // val was read from the database
+}
+
+// settingRetry is the wait before a protection setting that could not be
+// read is read again.
+const settingRetry = 2 * time.Second
+
+// protectionSetting reads a setting that protects the console, for a cache
+// all requests share. Not with the request's own context: a client that
+// hangs up at once would otherwise make the read fail, and the defaults
+// (nobody blocked, no second factor required) would hold for everybody.
+func (s *Store) protectionSetting(ctx context.Context, key string, v any) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return s.GetSetting(ctx, key, v)
 }
 
 func (s *Server) sessionSettings(ctx context.Context) SessionSettings {
@@ -61,10 +76,22 @@ func (s *Server) sessionSettings(ctx context.Context) SessionSettings {
 		return c.val
 	}
 	x := defaultSessions
-	if err := s.store.GetSetting(ctx, settingSessions, &x); err != nil || x.Validate() != nil {
+	if err := s.store.protectionSetting(ctx, settingSessions, &x); err != nil {
+		// The last rules read stay in force; before there are any, the
+		// strictest ones hold for this request.
+		s.log.Error("read the session settings", "err", err)
+		if !c.known {
+			x = defaultSessions
+			x.Require2FA = "all"
+			return x
+		}
+		c.at = time.Now().Add(settingRetry - 30*time.Second)
+		return c.val
+	}
+	if x.Validate() != nil {
 		x = defaultSessions
 	}
-	c.val, c.at = x, time.Now()
+	c.val, c.at, c.known = x, time.Now(), true
 	return x
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -137,6 +138,8 @@ type loginGuard struct {
 	// cached settings
 	cfg   LoginProtection
 	cfgAt time.Time
+	// cfgKnown: cfg was read from the database.
+	cfgKnown bool
 
 	// onBlock is called (asynchronously) when an address is blocked.
 	onBlock func(ip string, until time.Time, strikes int, reason string)
@@ -160,10 +163,19 @@ func (g *loginGuard) settingsLocked(ctx context.Context) LoginProtection {
 		return defaultLoginProtection
 	}
 	x := defaultLoginProtection
-	if err := g.store.GetSetting(ctx, settingLoginProtection, &x); err != nil || x.Validate() != nil {
+	if err := g.store.protectionSetting(ctx, settingLoginProtection, &x); err != nil {
+		// The last limits and trusted proxies stay in force.
+		slog.Error("read the sign-in protection settings", "err", err)
+		if !g.cfgKnown {
+			return defaultLoginProtection
+		}
+		g.cfgAt = time.Now().Add(settingRetry - 30*time.Second)
+		return g.cfg
+	}
+	if x.Validate() != nil {
 		x = defaultLoginProtection
 	}
-	g.cfg, g.cfgAt = x, time.Now()
+	g.cfg, g.cfgAt, g.cfgKnown = x, time.Now(), true
 	return x
 }
 
