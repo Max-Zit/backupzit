@@ -73,6 +73,9 @@ func (s *Store) storageUsage(ctx context.Context, now time.Time) (map[int64]*Tar
 			rows.Close()
 			return nil, err
 		}
+		if r.bytes < 0 {
+			continue // recorded before 0.82 refused such sizes
+		}
 		byTarget[t] = append(byTarget[t], r)
 	}
 	rows.Close()
@@ -105,7 +108,7 @@ func (s *Store) storageUsage(ctx context.Context, now time.Time) (map[int64]*Tar
 			end := day.AddDate(0, 0, 1)
 			for ; i < len(reps) && reps[i].at.Before(end); i++ {
 				latest[reps[i].repo] = reps[i].bytes
-				if reps[i].total != nil && *reps[i].total > 0 {
+				if reps[i].total != nil && reps[i].free != nil && *reps[i].total > 0 && *reps[i].free >= 0 {
 					u.Total, u.Free = uint64(*reps[i].total), uint64(*reps[i].free) // #nosec G115 -- sizes and counts for display and statistics, not negative
 				}
 			}

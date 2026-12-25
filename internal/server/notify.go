@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"slices"
 	"strconv"
 	"strings"
@@ -327,6 +328,10 @@ func deliverMail(ctx context.Context, e EmailSettings, to []string, subject, bod
 		return nil, refused, err
 	}
 	if err := w.Close(); err != nil {
+		var te *textproto.Error
+		if errors.As(err, &te) && te.Code >= 500 {
+			err = messageRefusedError{err}
+		}
 		return nil, refused, err
 	}
 	// The server accepted the message with the end of DATA: a failing QUIT
@@ -359,6 +364,8 @@ type Notifier struct {
 	// sendRun sends a run alert with its X-BackupZit headers and, when its
 	// job asks for it, the report of the run (runAttachments).
 	sendRun func(ctx context.Context, e EmailSettings, subject, body string, atts []attachment, hdr []mailHeader) error
+	// refusedRuns are the runs whose mail the server refused (runAlerts).
+	refusedRuns map[int64]refusedRun
 }
 
 func NewNotifier(store *Store, log *slog.Logger, publicURL func() string) *Notifier {
@@ -415,11 +422,46 @@ func (n *Notifier) Pass(ctx context.Context, now time.Time) {
 	}
 }
 
+// messageRefusedError: the mail server took the connection, the sender and a
+// recipient, but not this message (too large, taken for spam). Others may
+// still go out.
+type messageRefusedError struct{ error }
+
+func (e messageRefusedError) Unwrap() error { return e.error }
+
+// refusedRun is a run whose mail the server refused: it is tried again
+// after a growing pause and does not hold up the others.
+type refusedRun struct {
+	tries int
+	next  time.Time
+}
+
+// waitingRuns are the runs whose mail is not to be tried yet.
+func (n *Notifier) waitingRuns(now time.Time) []int64 {
+	out := []int64{}
+	for id, r := range n.refusedRuns {
+		if now.Before(r.next) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func (n *Notifier) noteRefusedRun(id int64, now time.Time) {
+	if n.refusedRuns == nil {
+		n.refusedRuns = map[int64]refusedRun{}
+	}
+	r := n.refusedRuns[id]
+	r.tries++
+	r.next = now.Add(min(time.Minute<<min(r.tries, 10), 12*time.Hour))
+	n.refusedRuns[id] = r
+}
+
 func (n *Notifier) runAlerts(ctx context.Context, l *language, e EmailSettings, chat ChatSettings) {
 	// Runs whose chat alerts are still due come first: a backlog of emails
 	// waiting for a broken mail server must not hold them back.
 	rows, err := n.store.db.Query(ctx, `SELECT id, chat_notified FROM runs WHERE NOT notified AND finished_at IS NOT NULL
-		ORDER BY chat_notified, finished_at LIMIT 100`)
+		AND NOT (chat_notified AND id = ANY($1)) ORDER BY chat_notified, finished_at LIMIT 100`, n.waitingRuns(time.Now()))
 	if err != nil {
 		n.log.Error("pending notifications", "err", err)
 		return
@@ -451,7 +493,12 @@ func (n *Notifier) runAlerts(ctx context.Context, l *language, e EmailSettings, 
 					// Retried on the next pass; no more mail this pass, so a
 					// broken mail server is not hammered. Chat goes on.
 					n.log.Warn("send run notification", "run", p.ID, "err", err)
-					mailBroken, mailDone = true, false
+					mailDone = false
+					if errors.As(err, new(messageRefusedError)) {
+						n.noteRefusedRun(p.ID, time.Now()) // only this message
+					} else {
+						mailBroken = true
+					}
 				} else {
 					n.log.Info("notification sent", "run", p.ID, "status", run.Status)
 				}
@@ -471,6 +518,7 @@ func (n *Notifier) runAlerts(ctx context.Context, l *language, e EmailSettings, 
 			_, _ = n.store.db.Exec(ctx, `UPDATE runs SET chat_notified=true WHERE id=$1`, p.ID)
 		}
 		if mailDone {
+			delete(n.refusedRuns, p.ID)
 			_, _ = n.store.db.Exec(ctx, `UPDATE runs SET notified=true WHERE id=$1`, p.ID)
 		}
 	}
@@ -482,6 +530,20 @@ func kindName(k string) string {
 		api.KindImageRestore: "Image restore", api.KindImageFileRestore: "File restore from image", api.KindVMBackup: "VM backup", api.KindVMRestore: "VM restore", api.KindAgentUpdate: "Agent update", api.KindAgentLog: "Agent log", api.KindAgentUninstall: "Agent uninstall", api.KindRepoCheck: "Data check", api.KindRepoRepair: "Data repair", api.KindRepoScan: "Find backups", api.KindTargetTest: "Connection test", api.KindSystemBackup: "System backup", api.KindSystemRestore: "System restore", api.KindVMFileRestore: "File restore from VM", api.KindVMInstant: "Instant VM recovery", api.KindVMInstantFinish: "Instant recovery finish", api.KindVMInstantDiscard: "Instant recovery discard", api.KindVMReplica: "Replication", api.KindVMReplicaStart: "Replica start", api.KindSQLBackup: "Database backup", api.KindSQLLog: "Database log backup", api.KindSQLRestore: "Database restore", api.KindM365Restore: "Restore into Microsoft 365",
 		api.KindCopy: "Backup copy", api.KindVerify: "Restore test", api.KindLeftoverCleanup: "Leftover clean-up", api.KindRecover: "Recovery of an interrupted backup",
 	}[k]
+}
+
+// maxDailyProblems is how many problems the daily report lists, and
+// maxMailLine how long each message in it may be: the console shows all.
+const (
+	maxDailyProblems = 200
+	maxMailLine      = 2 << 10
+)
+
+func clipMail(s string) string {
+	if len(s) > maxMailLine {
+		return clip(s, maxMailLine) + "…"
+	}
+	return s
 }
 
 // maxMailGuests is how many guests of a VM backup a run email lists; the
@@ -510,7 +572,7 @@ func (n *Notifier) runMessage(l *language, r Run) (string, string) {
 		fmt.Fprintf(&b, "%s %s (%s)\n", l.T("Finished:"), r.FinishedAt.Local().Format("2006-01-02 15:04:05"), r.Duration())
 	}
 	if r.Message != "" {
-		fmt.Fprintf(&b, "%s %s\n", l.T("Message:"), r.Message)
+		fmt.Fprintf(&b, "%s %s\n", l.T("Message:"), clip(r.Message, maxResultMessage))
 	}
 	if errs := r.notifiedErrors(l.T(commandOutputNote)); len(errs) > 0 {
 		b.WriteString("\n" + l.T("Errors (%d):", len(errs)) + "\n")
@@ -609,12 +671,16 @@ func (n *Notifier) dailyReport(ctx context.Context, l *language, e EmailSettings
 	}
 	if len(problems) > 0 {
 		b.WriteString("\n" + l.T("Problems:") + "\n")
-		for _, r := range problems {
+		for i, r := range problems {
+			if i == maxDailyProblems {
+				b.WriteString("  " + l.T("... and %d more", len(problems)-i) + "\n")
+				break
+			}
 			job := ""
 			if r.JobName != nil {
 				job = " \"" + *r.JobName + "\""
 			}
-			fmt.Fprintf(&b, "  %-7s %s\n", strings.ToUpper(l.T(r.Status)), l.T("%s%s on %s: %s", l.T(kindName(r.Kind)), job, r.Hostname, r.Message))
+			fmt.Fprintf(&b, "  %-7s %s\n", strings.ToUpper(l.T(r.Status)), l.T("%s%s on %s: %s", l.T(kindName(r.Kind)), job, r.Hostname, clipMail(r.Message)))
 		}
 	}
 	if len(missing) > 0 {

@@ -137,19 +137,19 @@ func (s *Store) softRemoveAgent(ctx context.Context, id int64) ([]int64, error) 
 // as the copies on the other storage are kept.
 func (s *Store) hasCopyPoints(ctx context.Context, agentID int64) bool {
 	var ok bool
-	_ = s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE agent_id=$1 AND kind='copy'
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE agent_id=$1 AND kind='copy'
 		AND status IN ('success','warning') AND snapshot_id<>'' AND NOT expired)`, agentID).Scan(&ok)
-	return ok
+	return ok || err != nil // not known: keep the agent and its backups
 }
 
 // hasConnectionParts tells whether the agent backed up parts of a split
 // VMware start for a connection it is not (or no longer) the proxy of.
 func (s *Store) hasConnectionParts(ctx context.Context, agentID int64) bool {
 	var ok bool
-	_ = s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs r LEFT JOIN jobs j ON j.id=r.job_id
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs r LEFT JOIN jobs j ON j.id=r.job_id
 		WHERE r.agent_id=$1 AND r.vmware_host_id IS NOT NULL AND r.snapshot_id<>''
 		AND (j.agent_id IS NULL OR j.agent_id<>r.agent_id))`, agentID).Scan(&ok)
-	return ok
+	return ok || err != nil // not known: keep the agent and its backups
 }
 
 // expireRepository marks every restore point of a deleted repository, of

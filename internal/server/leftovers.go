@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -59,6 +60,9 @@ func (s *Store) saveLeftovers(ctx context.Context, agentID int64, raw json.RawMe
 	if len(raw) > 1<<20 || json.Unmarshal(raw, &items) != nil {
 		return nil // not stored: an old list is better than a broken one
 	}
+	if items == nil { // "null": an empty list, not a value the list below cannot read
+		items = []leftover.Item{}
+	}
 	if len(items) > 200 {
 		items = items[len(items)-200:]
 	}
@@ -101,7 +105,10 @@ func (s *Store) listLeftovers(ctx context.Context, now time.Time) []Leftover {
 	var out []Leftover
 	seen := map[string]bool{}
 	rows, err := s.db.Query(ctx, `SELECT id, COALESCE(NULLIF(display_name,''), hostname), leftovers FROM agents
-		WHERE removed_at IS NULL AND leftovers IS NOT NULL AND jsonb_array_length(leftovers) > 0`)
+		WHERE removed_at IS NULL AND CASE WHEN jsonb_typeof(leftovers)='array' THEN jsonb_array_length(leftovers) > 0 ELSE false END`)
+	if err != nil {
+		slog.Error("read the leftovers the agents reported", "err", err)
+	}
 	if err == nil {
 		type row struct {
 			id    int64

@@ -174,12 +174,13 @@ func (s *Store) missingBackups(ctx context.Context, targetID int64, repoURL stri
 func (s *Server) missingBackupAttention(ctx context.Context, l *language) []Attention {
 	rows, err := s.store.db.Query(ctx, `SELECT c.id, COALESCE(j.name, t.name), c.n FROM (
 			SELECT DISTINCT ON (r.target_id, r.repo_url) r.id, r.job_id, r.target_id,
-				(SELECT count(*) FROM runs m WHERE m.id IN (SELECT jsonb_array_elements_text(COALESCE(r.details->'missing_runs','[]'::jsonb))::bigint) AND NOT m.expired) AS n
+				(SELECT count(*) FROM runs m WHERE m.id::text IN (SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(r.details->'missing_runs')='array' THEN r.details->'missing_runs' ELSE '[]'::jsonb END)) AND NOT m.expired) AS n
 			FROM runs r WHERE r.kind='repo-check' AND r.finished_at IS NOT NULL AND r.details->'missing_snapshots' IS NOT NULL
 			ORDER BY r.target_id, r.repo_url, r.finished_at DESC) c
 		JOIN storage_targets t ON t.id=c.target_id LEFT JOIN jobs j ON j.id=c.job_id
 		WHERE c.n > 0 ORDER BY c.id`)
 	if err != nil {
+		s.log.Error("dashboard: read the data checks", "err", err)
 		return nil
 	}
 	type found struct {
@@ -192,6 +193,7 @@ func (s *Server) missingBackupAttention(ctx context.Context, l *language) []Atte
 		return f, r.Scan(&f.Run, &f.Name, &f.N)
 	})
 	if err != nil {
+		s.log.Error("dashboard: read the data checks", "err", err)
 		return nil
 	}
 	var out []Attention

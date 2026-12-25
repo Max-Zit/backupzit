@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/max-zit/backupzit/internal/api"
 )
@@ -15,10 +16,29 @@ import (
 const (
 	maxResultField   = 256 << 10
 	maxDiskInventory = 1 << 20
+	// maxResultMessage bounds a run's message: it goes into every list,
+	// mail and report. One of several MiB made mail servers refuse the daily
+	// report of all agents.
+	maxResultMessage = 16 << 10
+	// maxStorageBytes is the largest size of a repository or a storage an
+	// agent can report (1 EiB); more is a mistake or an attempt to upset the
+	// sums of a storage target other agents use too.
+	maxStorageBytes = 1 << 60
 )
 
 // capResult bounds the stored fields of a run result.
 func capResult(res *api.RunResult) {
+	res.Message = strings.ReplaceAll(strings.ToValidUTF8(res.Message, "?"), "\x00", "")
+	if len(res.Message) > maxResultMessage {
+		res.Message = clip(res.Message, maxResultMessage) + "…"
+	}
+	res.SnapshotID = clip(res.SnapshotID, 128)
+	if res.RepoBytes > maxStorageBytes {
+		res.RepoBytes = 0 // not recorded
+	}
+	if res.StorageTotal > maxStorageBytes || res.StorageFree > res.StorageTotal {
+		res.StorageTotal, res.StorageFree = 0, 0
+	}
 	defer func() { // after the errors are bounded, so the note is kept
 		if len(res.Stats) > maxResultField {
 			res.Stats = nil

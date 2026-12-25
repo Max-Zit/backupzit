@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -51,7 +52,7 @@ type InstantVM struct {
 
 // RunningInstantVMs lists the VMs that still run from a backup.
 func (s *Store) RunningInstantVMs(ctx context.Context) ([]InstantVM, error) {
-	rows, err := s.db.Query(ctx, `SELECT r.id, r.agent_id, `+agentNameSQL+`, (r.details->>'instant_vmid')::int, coalesce(r.details->>'name',''), coalesce(r.finished_at, r.queued_at)
+	rows, err := s.db.Query(ctx, `SELECT r.id, r.agent_id, `+agentNameSQL+`, coalesce(r.details->>'instant_vmid',''), coalesce(r.details->>'name',''), coalesce(r.finished_at, r.queued_at)
 		FROM runs r JOIN agents a ON a.id=r.agent_id
 		WHERE r.kind='vm-instant' AND r.status='success' AND r.details->>'state'='running' ORDER BY r.id`)
 	if err != nil {
@@ -61,9 +62,11 @@ func (s *Store) RunningInstantVMs(ctx context.Context) ([]InstantVM, error) {
 	var out []InstantVM
 	for rows.Next() {
 		var v InstantVM
-		if err := rows.Scan(&v.RunID, &v.AgentID, &v.Hostname, &v.VMID, &v.Name, &v.StartedAt); err != nil {
+		var vmid string // as the agent reported it: one that is no number must not hide the others
+		if err := rows.Scan(&v.RunID, &v.AgentID, &v.Hostname, &vmid, &v.Name, &v.StartedAt); err != nil {
 			return nil, err
 		}
+		v.VMID, _ = strconv.Atoi(vmid)
 		out = append(out, v)
 	}
 	return out, rows.Err()
