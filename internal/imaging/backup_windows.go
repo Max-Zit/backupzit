@@ -62,9 +62,15 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 		return nil, err
 	}
 	var disks []*Disk
+	var gone []repo.DiskImage
 	if opts.Disk == AllDisks {
 		c := ChooseAllDisks(all, opts.Exclude)
 		disks = c.Disks
+		// A disk that failed, went offline or lost its partition table is
+		// simply not in the list: the job's previous backup tells.
+		if sns, _, err := r.ListReadableSnapshots(ctx); err == nil {
+			gone = GoneDisks(previousImage(sns, opts.Tags), c, opts.Exclude)
+		}
 		if opts.Notes != nil {
 			for _, n := range c.Notes() {
 				opts.Notes(n)
@@ -123,6 +129,12 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 	before := r.Stats()
 	var stats repo.SnapshotStats
 	addErr := func(item string, err error) { stats.Errors = append(stats.Errors, fmt.Sprintf("%s: %v", item, err)) }
+	for _, d := range gone {
+		if k := repo.MissingDisk(d); k != "" {
+			stats.Missing = append(stats.Missing, k)
+		}
+		addErr(fmt.Sprintf("disk %d (%s)", d.Number, strings.TrimSpace(d.Model+" "+d.Serial)), errors.New("was in the previous backup of this job and is not connected, offline or without a partition table now: it is not in this backup"))
+	}
 
 	// Snapshot every included volume that VSS supports, of all disks at once.
 	var snaps *vss.Set
@@ -130,6 +142,9 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 		var vols []string
 		for _, disk := range disks {
 			for _, p := range disk.Partitions {
+				if included(opts.Partitions, p.Number) && p.VolumeGUIDPath == "" && dataPartition(p) {
+					addErr(fmt.Sprintf("disk %d partition %d", disk.Number, p.Number), errors.New("no Windows volume was found for it (a dynamic disk, or a volume that could not be opened), so it is read live, without a snapshot: files that change meanwhile may be damaged in this backup"))
+				}
 				if included(opts.Partitions, p.Number) && p.VolumeGUIDPath != "" && vssCapable(p.FileSystem) {
 					vols = append(vols, p.VolumeGUIDPath)
 				}

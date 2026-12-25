@@ -93,6 +93,7 @@ func (c *Client) Backup(ctx context.Context, r *repo.Repository, opts BackupOpti
 		for _, id := range opts.VMIDs {
 			v, ok := byID[id]
 			if !ok {
+				stats.Missing = append(stats.Missing, repo.MissingGuest(id))
 				addErr(fmt.Sprintf("VM %d", id), errors.New("does not exist on this host (any more)"))
 				continue
 			}

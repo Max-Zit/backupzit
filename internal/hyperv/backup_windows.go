@@ -69,6 +69,7 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 	}
 	ids, missing := pick(here, opts.VMIDs, opts.Exclude, opts.Cluster)
 	for _, id := range missing {
+		stats.Missing = append(stats.Missing, repo.MissingGuest(id))
 		addErr(fmt.Sprintf("VM %d", id), errors.New("does not exist on this host (any more)"))
 	}
 	var sel []vmInfo

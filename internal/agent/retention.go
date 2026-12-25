@@ -106,7 +106,7 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 	}
 	remove, held, clean := retentionPlan(mine, run)
 	if len(held) > 0 {
-		note = "kept the newest restore point of " + strings.Join(held, ", ") + ": its newer backups failed"
+		note = "kept the newest restore point of " + strings.Join(held, ", ") + ": its newer backups failed or do not have it"
 	}
 	if clean != nil {
 		n := "kept the newest image backup read without errors (" + clean.Time.Local().Format("2006-01-02 15:04") + "): newer ones have places the disk could not read"

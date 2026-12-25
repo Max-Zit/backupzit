@@ -114,6 +114,9 @@ type SnapshotStats struct {
 	// Failed names the guests of a VM backup that could not be backed up in
 	// this run: they have no restore point in it.
 	Failed []string `json:"failed,omitempty"`
+	// Missing names what the job should have backed up and did not find
+	// (MissingGuest, MissingDisk).
+	Missing []string `json:"missing,omitempty"`
 	// CloudOnlyFiles and CloudOnlyBytes count the files whose content is
 	// only in the cloud (iCloud Drive with Optimize Mac Storage, OneDrive
 	// Files On-Demand) and was not in the previous backup: they were not

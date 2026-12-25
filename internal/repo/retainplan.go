@@ -154,18 +154,22 @@ func KeepLastGoodOfFailing(mine, remove []*Snapshot) ([]*Snapshot, []string) {
 	protect := map[ID]bool{}
 	var held []string
 	for _, sn := range byTime {
-		for _, g := range sn.Guests {
-			k := FailKey(g)
-			if k == "" || seen[k] {
+		for _, p := range sn.parts() {
+			// sn is the newest snapshot that holds it, unless one was seen; the
+			// last key tells two VMs of one name apart.
+			if seen[p.keys[len(p.keys)-1]] {
 				continue
 			}
-			seen[k] = true // sn is the newest snapshot that holds g
-			if failedNewer[k] && removing[sn.ID] {
+			failed := slices.ContainsFunc(p.keys, func(k string) bool { return failedNewer[k] })
+			for _, k := range p.keys {
+				seen[k] = true
+			}
+			if failed && removing[sn.ID] {
 				protect[sn.ID] = true
-				held = append(held, k)
+				held = append(held, p.name)
 			}
 		}
-		for _, f := range sn.Stats.Failed {
+		for _, f := range append(slices.Clone(sn.Stats.Failed), sn.Stats.Missing...) {
 			if !seen[f] {
 				failedNewer[f] = true
 			}

@@ -77,8 +77,10 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 			g, ok := byID[id]
 			switch {
 			case !ok:
+				stats.Missing = append(stats.Missing, repo.MissingGuest(id))
 				addErr(fmt.Sprintf("guest %d", id), errors.New("does not exist (any more)"))
 			case g.Node != inv.Node:
+				stats.Missing = append(stats.Missing, repo.MissingGuest(id))
 				addErr(guestLabel(g), fmt.Errorf("runs on node %s; this agent is on %s — install the BackupZit agent on %s", g.Node, inv.Node, g.Node))
 			default:
 				guests = append(guests, g)
