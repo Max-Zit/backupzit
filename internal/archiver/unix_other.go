@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/user"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 
@@ -52,10 +53,10 @@ func groupName(gid uint32) string {
 
 // unixMeta reads owner, device number, hard link identity, extended
 // attributes and, on macOS, file flags and creation time of p.
-func unixMeta(p string, fi fs.FileInfo) *repo.UnixMeta {
+func unixMeta(p string, fi fs.FileInfo) (*repo.UnixMeta, error) {
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	m := &repo.UnixMeta{UID: st.Uid, GID: st.Gid, User: userName(st.Uid), Group: groupName(st.Gid)}
 	if fi.Mode()&fs.ModeDevice != 0 {
@@ -65,48 +66,70 @@ func unixMeta(p string, fi fs.FileInfo) *repo.UnixMeta {
 	if fi.Mode().IsRegular() && st.Nlink > 1 {
 		m.LinkKey = fmt.Sprintf("%d:%d", st.Dev, st.Ino)
 	}
-	m.Xattrs = readXattrs(p)
+	var err error
+	m.Xattrs, err = readXattrs(p)
 	statExtra(m, st)
-	return m
+	return m, err
 }
 
-func readXattrs(p string) map[string][]byte {
-	size, err := unix.Llistxattr(p, nil)
-	if err != nil || size <= 0 {
-		return nil
-	}
-	buf := make([]byte, size)
-	size, err = unix.Llistxattr(p, buf)
+// readXattrs reads the extended attributes of p (also its ACLs). The error
+// tells that the system could not read one it has (a disk error, one that
+// keeps changing); what the file system does not support, what is gone and
+// what this user may not see is no error.
+func readXattrs(p string) (map[string][]byte, error) {
+	list, err := readXattr(func(buf []byte) (int, error) { return unix.Llistxattr(p, buf) })
 	if err != nil {
-		return nil
+		return nil, xattrProblem("list", err)
 	}
 	out := map[string][]byte{}
-	start := 0
-	for i := 0; i < size; i++ {
-		if buf[i] != 0 {
-			continue
-		}
-		name := string(buf[start:i])
-		start = i + 1
+	var first error
+	for _, name := range strings.Split(string(list), "\x00") {
 		if name == "" {
 			continue
 		}
-		vs, err := unix.Lgetxattr(p, name, nil)
-		if err != nil || vs < 0 {
+		val, err := readXattr(func(buf []byte) (int, error) { return unix.Lgetxattr(p, name, buf) })
+		if err != nil {
+			if err = xattrProblem(name, err); first == nil {
+				first = err
+			}
 			continue
 		}
-		val := make([]byte, vs)
-		if vs > 0 {
-			if vs, err = unix.Lgetxattr(p, name, val); err != nil {
-				continue
-			}
-		}
-		out[name] = val[:vs]
+		out[name] = val
 	}
 	if len(out) == 0 {
-		return nil
+		return nil, first
 	}
-	return out
+	return out, first
+}
+
+// readXattr calls get for the size, then for the value; again when the
+// value grew in between.
+func readXattr(get func([]byte) (int, error)) ([]byte, error) {
+	for try := 0; ; try++ {
+		size, err := get(nil)
+		if err != nil || size <= 0 {
+			return []byte{}, err
+		}
+		buf := make([]byte, size)
+		n, err := get(buf)
+		if errors.Is(err, unix.ERANGE) && try < 3 {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return buf[:n], nil
+	}
+}
+
+// xattrProblem is nil for the errors that are normal.
+func xattrProblem(name string, err error) error {
+	for _, e := range []error{unix.ENOTSUP, unix.EOPNOTSUPP, unix.ENODATA, errNoAttr, unix.ENOENT, unix.ENOTDIR, unix.ENOSYS, unix.EINVAL, unix.EPERM, unix.EACCES} {
+		if errors.Is(err, e) {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s: %w", name, err)
 }
 
 // deviceOf returns the file system device of fi.

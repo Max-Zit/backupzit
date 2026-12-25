@@ -88,3 +88,61 @@ func TestApprovalNeedsTheApprover(t *testing.T) {
 		t.Error("the audit log does not name the new recipients")
 	}
 }
+
+// 0.82: an operator removes an agent but does not delete its backups, nor
+// approves that.
+func TestOperatorKeepsBackupsOfARemovedAgent(t *testing.T) {
+	x := newRemoveEnv(t, "test")
+	const pw = "correct-horse-9"
+	for name, role := range map[string]string{"olga": "operator", "admin2": "admin"} {
+		x.admin.do("POST", "/users", url.Values{"reauth_password": {"admin-pass-123"}, "username": {name}, "role": {role}, "password": {pw}, "password2": {pw}})
+	}
+	op := newClient(t, x.e)
+	op.login("olga", pw)
+	page := fmt.Sprintf("/agents/remove/%d", x.agentID)
+	del := fmt.Sprintf("/agents/%d/delete", x.agentID)
+	if _, _, body := op.do("GET", page, nil); !strings.Contains(body, `value="keep"`) || strings.Contains(body, `value="all"`) {
+		t.Error("the operator's page offers to delete backups, or not to keep them")
+	}
+	if _, _, body := x.admin.do("GET", page, nil); !strings.Contains(body, `value="all"`) {
+		t.Error("the administrator's page lacks the choice")
+	}
+	for _, b := range []string{"last", "all"} {
+		_, loc, _ := op.do("POST", del, url.Values{"backups": {b}, "confirm": {x.host}, "reauth_password": {pw}})
+		if !strings.Contains(loc, "err=") || !x.agentExists() || x.snapshots(t) != 3 {
+			t.Fatalf("%s: %s", b, loc)
+		}
+	}
+	// The second user needs the right too.
+	x.admin.do("POST", "/settings/four-eyes", url.Values{"four_eyes": {"on"}})
+	if _, loc, _ := x.admin.do("POST", del, url.Values{"backups": {"all"}, "confirm": {x.host}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=Waiting") {
+		t.Fatalf("not held: %s", loc)
+	}
+	var id int64
+	if err := x.e.pool.QueryRow(x.e.ctx, `SELECT id FROM approvals WHERE status='pending'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	op.do("POST", fmt.Sprintf("/approvals/%d/approve", id), url.Values{"reauth_password": {pw}})
+	if !x.agentExists() || x.snapshots(t) != 3 {
+		t.Fatal("an operator approved deleting the backups")
+	}
+	x.admin.do("POST", fmt.Sprintf("/approvals/%d/cancel", id), nil)
+	// Keeping them is the operator's to do; the administrator approves.
+	if _, loc, _ := op.do("POST", del, url.Values{"backups": {"keep"}}); !strings.Contains(loc, "msg=Waiting") {
+		t.Fatalf("operator, keep: %s", loc)
+	}
+	if err := x.e.pool.QueryRow(x.e.ctx, `SELECT max(id) FROM approvals`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	a2 := newClient(t, x.e)
+	a2.login("admin2", pw)
+	if _, loc, _ := a2.do("POST", fmt.Sprintf("/approvals/%d/approve", id), url.Values{"reauth_password": {pw}}); !strings.Contains(loc, "msg=") || x.agentExists() {
+		t.Fatalf("approve: %s", loc)
+	}
+	if x.snapshots(t) != 3 {
+		t.Error("the backups are gone")
+	}
+	if _, loc, _ := op.do("POST", del, url.Values{"backups": {"all"}, "confirm": {x.host}, "reauth_password": {pw}}); !strings.Contains(loc, "err=") {
+		t.Errorf("deleted later by the operator: %s", loc)
+	}
+}

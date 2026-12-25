@@ -97,6 +97,15 @@ type Approval struct {
 	Note        string
 }
 
+// perm is what who approves the request may do too: who deletes an agent's
+// backups with it manages storage, not only agents (0.82).
+func (a Approval) perm() Perm {
+	if a.Action == "agent.delete" && a.DeletesBackups() {
+		return PermStorage
+	}
+	return approvalActions[a.Action].Perm
+}
+
 // Title is the action's English title.
 func (a Approval) Title() string { return approvalActions[a.Action].Title }
 
@@ -385,7 +394,7 @@ func canDecide(u *User, a Approval) bool {
 	if u != nil && strings.HasPrefix(a.Action, "user.") && a.ObjectID == u.ID {
 		return false
 	}
-	return u != nil && u.Username != a.RequestedBy && u.Can(string(approvalActions[a.Action].Perm)) && u.CreatedAt.Before(a.RequestedAt)
+	return u != nil && u.Username != a.RequestedBy && u.Can(string(a.perm())) && u.CreatedAt.Before(a.RequestedAt)
 }
 
 func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request, user string) {

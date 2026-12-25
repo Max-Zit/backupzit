@@ -125,6 +125,8 @@ func TestVMwareParts(t *testing.T) {
 	e.pool.QueryRow(ctx, `SELECT count(*) FROM runs WHERE job_id=$1`, jobID).Scan(&n)
 	if r := poll(pa, "1.0.0", uuidA); n != 1 || r == nil || r.ID != init || r.Part != fmt.Sprintf("proxy:%d", pa.id) {
 		t.Fatalf("first backup: %d runs, %+v", n, r)
+	} else if !r.OnlyPart || r.RepoHasBackups {
+		t.Errorf("first backup: only part %v, repository has backups %v", r.OnlyPart, r.RepoHasBackups)
 	}
 	e.store.FinishRun(ctx, pa.id, init, api.RunResult{Status: api.StatusSuccess, SnapshotID: snap('0'), Stats: json.RawMessage(`{}`)})
 
@@ -159,6 +161,9 @@ func TestVMwareParts(t *testing.T) {
 	ra := poll(pa, "1.0.0", uuidA)
 	if ra == nil || ra.ID != first || ra.Part != got[0].part || ra.VMware == nil {
 		t.Fatalf("part of the connection's proxy: %+v", ra)
+	}
+	if ra.OnlyPart || !ra.RepoHasBackups {
+		t.Errorf("split backup: only part %v, repository has backups %v", ra.OnlyPart, ra.RepoHasBackups)
 	}
 	rb := poll(pb, "1.0.0", uuidB)
 	if rb == nil || rb.ID != got[1].id || rb.Part != got[1].part || !slices.Equal(rb.VMs, []string{"2", "11", "12"}) {

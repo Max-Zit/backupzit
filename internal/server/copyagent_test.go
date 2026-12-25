@@ -24,6 +24,7 @@ import (
 // job and keeps the copies' history.
 func TestCopyJobAgentThatCopies(t *testing.T) {
 	e := setup(t)
+	defer server.UseConsoleHost("console-elsewhere")()
 	ctx := e.ctx
 	s3, err := testutil.StartS3Server("backups")
 	if err != nil {

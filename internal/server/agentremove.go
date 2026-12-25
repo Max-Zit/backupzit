@@ -558,6 +558,10 @@ func (s *Server) handleAgentDelete(w http.ResponseWriter, r *http.Request, user 
 		redirectErr(w, r, back, errors.New(l.T("Choose what happens to the backups.")))
 		return
 	}
+	if o.Backups != removeKeepBackups && !currentUser(r).Can(string(PermStorage)) {
+		redirectErr(w, r, back, errors.New(l.T("Deleting an agent's backups needs the right to manage storage targets (administrators).")))
+		return
+	}
 	if o.Backups != removeKeepBackups && !strings.EqualFold(strings.TrimSpace(r.FormValue("confirm")), a.Hostname) {
 		redirectErr(w, r, back, errors.New(l.T("Type the name of the computer, %s, to delete its backups.", a.Hostname)))
 		return

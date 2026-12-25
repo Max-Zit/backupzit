@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func unixMeta(string, fs.FileInfo) *repo.UnixMeta { return nil }
+func unixMeta(string, fs.FileInfo) (*repo.UnixMeta, error) { return nil, nil }
 
 func deviceOf(fs.FileInfo) (uint64, bool) { return 0, false }
 

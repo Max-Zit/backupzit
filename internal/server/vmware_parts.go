@@ -248,6 +248,12 @@ func (s *Server) addPart(ctx context.Context, run *Run, ar *api.Run) error {
 		return fmt.Errorf("the agent on %s (%s) cannot take part in a backup over several proxies yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, minPartsVersion)
 	}
 	ar.Part = run.Part
+	if run.Kind == api.KindVMBackup {
+		// When unsure the agent takes it as before: other parts exist.
+		if err := s.store.db.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM runs o JOIN runs r ON o.batch=r.batch WHERE r.id=$1 AND o.id<>r.id)`, run.ID).Scan(&ar.OnlyPart); err != nil {
+			s.log.Warn("other parts of a split backup", "run", run.ID, "err", err)
+		}
+	}
 	return nil
 }
 

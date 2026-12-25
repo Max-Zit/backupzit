@@ -14,6 +14,7 @@
 <p>De eigen configuratie van de agent (<code>/etc/backupzit/agent.json</code>, met het geheim van de agent) blijft in systeemback-ups, zodat een herstel van het hele systeem terugkomt als dezelfde geregistreerde agent. De console geeft het bestand nooit los uit: niet vanuit de bestandsbrowser en niet bij downloads en bestandsherstel van schijfimage- en VM-back-ups (zie <a href="/docs/agents#config-not-in-backups">Agents</a>).</p>
 <h3>Nog niet ondersteund</h3>
 <p>Versleutelde schijven (LUKS), software-RAID (mdadm) en btrfs: de taak meldt dit duidelijk in plaats van een onvolledige back-up te maken. Systemen verspreid over meerdere schijven worden geback-upt, maar het herstel van het hele systeem bouwt één schijf opnieuw op (op de opdrachtregel kiest u die met <code>--disk</code>); MBR-schijven met logische partities kunnen niet als geheel worden hersteld. Het veld <b>Uitsluiten</b> van de taak laat paden weg, zoals <code>--exclude</code> op de opdrachtregel.</p>
+<p>Ook gegevensschijven met andere bestandssystemen, bijvoorbeeld ZFS of NTFS, horen niet bij een systeemback-up. De uitvoering eindigt dan met een waarschuwing die ze noemt. Maak met een bestandstaak een back-up van hun mappen, of zet ze in het veld <b>Exclude</b> van de taak om de waarschuwing te beëindigen.</p>
 
 <h2>Het hele systeem herstellen</h2>
 <p>Open de run van de systeemback-up (taakpagina of <a href="/runs">Activiteit</a>) en gebruik <b>Het hele systeem herstellen</b>:</p>

@@ -14,6 +14,7 @@
 <p>Własna konfiguracja agenta (<code>/etc/backupzit/agent.json</code>, z sekretem agenta) pozostaje w kopiach systemu, więc przywrócenie całego systemu wraca jako ten sam zarejestrowany agent. Konsola nigdy nie wydaje tego pliku osobno: ani z przeglądarki plików, ani przy pobieraniu i przywracaniu plików z kopii obrazów dysków i maszyn wirtualnych (zob. <a href="/docs/agents#config-not-in-backups">Agenci</a>).</p>
 <h3>Jeszcze nieobsługiwane</h3>
 <p>Szyfrowane dyski (LUKS), programowy RAID (mdadm) i btrfs: zadanie wyraźnie to zgłasza, zamiast tworzyć niepełną kopię. Systemy rozłożone na kilka dysków są kopiowane, ale przywracanie całego systemu odtwarza jeden dysk (w wierszu poleceń wybiera się go opcją <code>--disk</code>); dysków MBR z partycjami logicznymi nie da się przywrócić w całości. Pole <b>Wyklucz</b> zadania pomija ścieżki, podobnie jak <code>--exclude</code> w wierszu poleceń.</p>
+<p>Dyski z danymi w innych systemach plików, na przykład ZFS lub NTFS, również nie wchodzą w skład kopii systemu. Uruchomienie kończy się wtedy ostrzeżeniem, które je wymienia. Ich foldery kopiuj zadaniem plikowym albo wpisz je w pole <b>Exclude</b> zadania, aby ostrzeżenie zniknęło.</p>
 
 <h2>Przywracanie całego systemu</h2>
 <p>Otwórz uruchomienie kopii systemu (strona zadania lub <a href="/runs">Aktywność</a>) i użyj <b>Przywróć cały system</b>:</p>

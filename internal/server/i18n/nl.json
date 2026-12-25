@@ -1,4 +1,7 @@
 {
+  "Deleting an agent's backups needs the right to manage storage targets (administrators).": "Voor het verwijderen van de back-ups van een agent is het recht nodig om opslagdoelen te beheren (beheerders).",
+  "restores onto the computer the console runs on are for administrators: a file written there can take over the console": "terugzetten op de computer waarop de console draait is alleen voor beheerders: een bestand dat daar wordt geschreven kan de console overnemen",
+  "the agent that copies is offline; with four-eyes approval choose one that is online": "de agent die kopieert is offline; kies bij vierogengoedkeuring een agent die online is",
   "API tokens of single sign-on users stop without a sign-in after": "API-tokens van gebruikers met single sign-on stoppen zonder aanmelding na",
   "days (7 to 365); 0 = never. They work again after the user's next sign-in. This way an account that was closed at the identity provider loses its tokens too.": "dagen (7 tot 365); 0 = nooit. Na de volgende aanmelding van de gebruiker werken ze weer. Zo verliest ook een account dat bij de identiteitsprovider is gesloten zijn tokens.",
   "The owner has not signed in for too long. The token works again after the next sign-in.": "De eigenaar heeft zich te lang niet aangemeld. Het token werkt weer na de volgende aanmelding.",

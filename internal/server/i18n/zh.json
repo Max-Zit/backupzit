@@ -1,4 +1,7 @@
 {
+  "Deleting an agent's backups needs the right to manage storage targets (administrators).": "删除代理的备份需要管理存储目标的权限（管理员）。",
+  "restores onto the computer the console runs on are for administrators: a file written there can take over the console": "只有管理员可以还原到控制台所在的计算机：写入那里的文件可能会接管控制台",
+  "the agent that copies is offline; with four-eyes approval choose one that is online": "执行复制的代理处于离线状态；启用四眼审批时请选择在线的代理",
   "API tokens of single sign-on users stop without a sign-in after": "单点登录用户的 API 令牌在未登录多少天后停止",
   "days (7 to 365); 0 = never. They work again after the user's next sign-in. This way an account that was closed at the identity provider loses its tokens too.": "天（7 到 365）；0 = 从不。用户下次登录后令牌会重新生效。这样，在身份提供商处已关闭的帐户也会失去其令牌。",
   "The owner has not signed in for too long. The token works again after the next sign-in.": "所有者太久没有登录。下次登录后该令牌会重新生效。",

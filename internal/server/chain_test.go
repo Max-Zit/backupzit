@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/max-zit/backupzit/internal/agent"
+	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/server"
 )
 
@@ -161,5 +163,73 @@ func TestJobChainsAndWindow(t *testing.T) {
 	runAgent(t, ag)
 	if r, _ := e.store.GetRun(ctx, rid); r.Status != "success" {
 		t.Errorf("scheduled run inside the window: %s", r.Status)
+	}
+}
+
+// An agent that starts its own job again and again does not start the job
+// chained after it (maybe another agent's) each time (0.82, H2).
+func TestChainNotStartedOverAndOverByAnAgent(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	target, err := e.store.CreateTarget(ctx, server.Target{Name: "nas", Kind: "local", URL: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids [2]int64
+	for i := range ids {
+		token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+		if _, err := agent.Enroll(ctx, e.ts.URL, token, e.fp, fmt.Sprint("a", i)); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.pool.QueryRow(ctx, `SELECT max(id) FROM agents`).Scan(&ids[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := e.store.CreateJob(ctx, server.Job{Kind: server.JobFiles, Name: "first", AgentID: ids[0], TargetID: target, Paths: []string{"/a"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := e.store.CreateJob(ctx, server.Job{Kind: server.JobFiles, Name: "next", AgentID: ids[1], TargetID: target, Paths: []string{"/b"}, Enabled: true,
+		Schedule: fmt.Sprintf(`{"kind":"chain","after_job":%d}`, first)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(trigger string) int {
+		t.Helper()
+		id, err := e.store.QueueBackup(ctx, first, trigger)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(ctx, `UPDATE runs SET status='running', started_at=now() WHERE id=$1`, id); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.store.FinishRun(ctx, ids[0], id, api.RunResult{Status: api.StatusSuccess, SnapshotID: strings.Repeat("a", 64), Stats: json.RawMessage(`{}`)}); err != nil {
+			t.Fatal(err)
+		}
+		queued, err := e.store.ChainAfterRun(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(ctx, `UPDATE runs SET status='success', finished_at=now() WHERE job_id=$1`, next); err != nil {
+			t.Fatal(err)
+		}
+		return len(queued)
+	}
+	if n := run("agent"); n != 1 {
+		t.Fatalf("the first start by the agent chained %d jobs", n)
+	}
+	for range 3 {
+		if n := run("agent"); n != 0 {
+			t.Error("started again within the hour")
+		}
+	}
+	if n := run("manual"); n != 1 {
+		t.Error("a start in the console does not chain")
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE runs SET queued_at=now()-interval '2 hours' WHERE job_id=$1`, next); err != nil {
+		t.Fatal(err)
+	}
+	if n := run("agent"); n != 1 {
+		t.Error("not started although the last run was two hours ago")
 	}
 }

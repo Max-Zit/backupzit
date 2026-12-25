@@ -453,9 +453,16 @@ type Run struct {
 	// Part: a VMware backup split over several proxies (0.55) tags its
 	// snapshot with Part; retention (and a copy) deals with that part only,
 	// and every policy applies to each part on its own.
-	Part       string     `json:"part,omitempty"`
-	JobName    string     `json:"job_name,omitempty"`
-	Repository Repository `json:"repository"`
+	Part string `json:"part,omitempty"`
+	// OnlyPart: this start of a split backup has no other part, so "none of
+	// the job's VMs is here" means that nothing was backed up (0.82).
+	OnlyPart bool `json:"only_part,omitempty"`
+	// RepoHasBackups: the console knows backups in the run's repository. An
+	// agent that finds no repository there (a share that is not mounted, an
+	// exchanged disk) says so instead of quietly starting a new one (0.82).
+	RepoHasBackups bool       `json:"repo_has_backups,omitempty"`
+	JobName        string     `json:"job_name,omitempty"`
+	Repository     Repository `json:"repository"`
 
 	// Backup
 	Paths    []string `json:"paths,omitempty"`

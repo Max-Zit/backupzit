@@ -14,6 +14,7 @@
 <p>Konfiguracija samog agenta (<code>/etc/backupzit/agent.json</code>, sa tajnom agenta) ostaje u sistemskim backupima, pa se posle vraćanja celog sistema agent vraća kao isti, registrovan. Konzola taj fajl nikad ne izdaje fajl po fajl: ni iz pregleda fajlova, ni pri preuzimanju i vraćanju fajlova iz disk image i VM backupa (vidi <a href="/docs/agents#config-not-in-backups">Agenti</a>).</p>
 <h3>Još nije podržano</h3>
 <p>Šifrovani diskovi (LUKS), softverski RAID (mdadm) i btrfs: posao ih jasno javlja umesto da napravi nepotpun bekap. Sistemi raspoređeni na više diskova se bekapuju, ali vraćanje celog sistema ponovo pravi jedan disk (komandna linija ga bira sa <code>--disk</code>); MBR diskovi sa logičkim particijama ne mogu da se vrate u celini. Polje <b>Izuzmi</b> u poslu izostavlja putanje, kao <code>--exclude</code> u komandnoj liniji.</p>
+<p>Ni diskovi sa podacima na drugim fajl sistemima, na primer ZFS ili NTFS, nisu deo sistemskog bekapa. Pokretanje se tada završava upozorenjem koje ih navodi. Njihove foldere bekapujte poslom za fajlove ili ih unesite u polje <b>Exclude</b> posla da upozorenje prestane.</p>
 
 <h2>Vraćanje celog sistema</h2>
 <p>Otvorite pokretanje bekapa sistema (stranica posla ili <a href="/runs">Aktivnost</a>) i koristite <b>Vrati ceo sistem</b>:</p>

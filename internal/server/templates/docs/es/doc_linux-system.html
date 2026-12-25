@@ -14,6 +14,7 @@
 <p>La configuración propia del agente (<code>/etc/backupzit/agent.json</code>, con el secreto del agente) se conserva en las copias del sistema, para que una restauración del sistema completo vuelva como el mismo agente registrado. La consola nunca entrega el archivo por separado: ni desde el explorador de archivos ni en las descargas y restauraciones de archivos de copias de imagen de disco y de VM (consulte <a href="/docs/agents#config-not-in-backups">Agentes</a>).</p>
 <h3>Aún no compatible</h3>
 <p>Discos cifrados (LUKS), RAID por software (mdadm) y btrfs: el trabajo lo indica claramente en lugar de crear una copia incompleta. Los sistemas repartidos en varios discos sí se copian, pero la restauración de todo el sistema recrea un solo disco (en la línea de comandos se elige con <code>--disk</code>); los discos MBR con particiones lógicas no se pueden restaurar completos. El campo <b>Excluir</b> del trabajo deja fuera rutas, como <code>--exclude</code> en la línea de comandos.</p>
+<p>Los discos de datos con otros sistemas de archivos, por ejemplo ZFS o NTFS, tampoco forman parte de una copia del sistema. La ejecución termina entonces con un aviso que los nombra. Haga copia de sus carpetas con un trabajo de archivos, o indíquelas en el campo <b>Exclude</b> del trabajo para que cese el aviso.</p>
 
 <h2>Restaurar el sistema completo</h2>
 <p>Abra la ejecución de la copia del sistema (página del trabajo o <a href="/runs">Actividad</a>) y use <b>Restaurar todo el sistema</b>:</p>

@@ -177,7 +177,7 @@ func TestRepoCheck(t *testing.T) {
 	e.pool.QueryRow(ctx, `SELECT id FROM approvals WHERE status='pending' AND action='repair.forget'`).Scan(&appr)
 	admin2 := newClient(t, e)
 	admin2.login("admin2", "correct-horse-9")
-	if _, loc, _ := admin2.do("POST", fmt.Sprintf("/approvals/%d/approve", appr), url.Values{}); !strings.Contains(loc, "err=") {
+	if _, loc, _ := admin2.do("POST", fmt.Sprintf("/approvals/%d/approve", appr), url.Values{"unconfirmed": {"1"}}); !strings.Contains(loc, "err=") {
 		t.Fatalf("approval removing backups without the approver's password: %s", loc)
 	}
 	if _, loc, _ := admin2.do("POST", fmt.Sprintf("/approvals/%d/approve", appr), url.Values{"reauth_password": {"correct-horse-9"}}); !strings.Contains(loc, "msg=") {

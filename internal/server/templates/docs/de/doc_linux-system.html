@@ -14,6 +14,7 @@
 <p>Die eigene Konfiguration des Agenten (<code>/etc/backupzit/agent.json</code>, mit dem Geheimnis des Agenten) bleibt in Systemsicherungen, damit eine Wiederherstellung des ganzen Systems als derselbe registrierte Agent zurückkommt. Die Konsole gibt die Datei nie einzeln heraus: weder im Dateibrowser noch bei Downloads und Dateiwiederherstellungen aus Disk-Image- und VM-Sicherungen (siehe <a href="/docs/agents#config-not-in-backups">Agenten</a>).</p>
 <h3>Noch nicht unterstützt</h3>
 <p>Verschlüsselte Festplatten (LUKS), Software-RAID (mdadm) und btrfs: Der Auftrag meldet diese klar, statt eine unvollständige Sicherung zu erstellen. Systeme, die über mehrere Festplatten verteilt sind, werden gesichert, aber die Wiederherstellung des ganzen Systems erstellt eine einzige Festplatte neu (in der Befehlszeile wird sie mit <code>--disk</code> gewählt); MBR-Festplatten mit logischen Partitionen lassen sich nicht als Ganzes wiederherstellen. Das Feld <b>Ausschließen</b> des Auftrags lässt Pfade aus, wie <code>--exclude</code> in der Befehlszeile.</p>
+<p>Auch Datenträger mit anderen Dateisystemen, zum Beispiel ZFS oder NTFS, gehören nicht zu einer Systemsicherung. Der Lauf endet dann mit einer Warnung, die sie nennt. Sichern Sie deren Ordner mit einem Dateiauftrag oder tragen Sie sie im Feld <b>Exclude</b> des Auftrags ein, damit die Warnung endet.</p>
 
 <h2>Das ganze System wiederherstellen</h2>
 <p>Öffnen Sie den Lauf der Systemsicherung (Auftragsseite oder <a href="/runs">Aktivität</a>) und verwenden Sie <b>Gesamtes System wiederherstellen</b>:</p>

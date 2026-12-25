@@ -620,6 +620,11 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 	j.Options.apply(ar, run.Kind)
 	// Backups found on storage that may carry this job's tag (G3).
 	foreignErr := s.addForeign(ctx, run, ar)
+	if has, err := s.store.repoHasBackups(ctx, run); err != nil {
+		s.log.Warn("look for earlier backups in the repository", "run", run.ID, "err", err)
+	} else {
+		ar.RepoHasBackups = has
+	}
 	if p := j.Retention; run.Kind == api.KindCopy && !p.Empty() {
 		// While it removes nothing (below), it must not copy every old backup
 		// either; with ar.Retention this is not used.

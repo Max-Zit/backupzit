@@ -1,4 +1,7 @@
 {
+  "Deleting an agent's backups needs the right to manage storage targets (administrators).": "Za brisanje bekapa agenta potrebno je pravo upravljanja skladištima (administratori).",
+  "restores onto the computer the console runs on are for administrators: a file written there can take over the console": "vraćanje na računar na kome radi konzola je samo za administratore: fajl upisan tamo može da preuzme konzolu",
+  "the agent that copies is offline; with four-eyes approval choose one that is online": "agent koji kopira nije na mreži; uz odobrenje „četiri oka” izaberite agenta koji jeste",
   "API tokens of single sign-on users stop without a sign-in after": "API tokeni korisnika sa jedinstvenom prijavom (SSO) prestaju da rade bez prijave posle",
   "days (7 to 365); 0 = never. They work again after the user's next sign-in. This way an account that was closed at the identity provider loses its tokens too.": "dana (7 do 365); 0 = nikad. Ponovo rade posle sledeće prijave korisnika. Tako i nalog koji je zatvoren kod provajdera identiteta gubi svoje tokene.",
   "The owner has not signed in for too long. The token works again after the next sign-in.": "Vlasnik se predugo nije prijavio. Token ponovo radi posle sledeće prijave.",

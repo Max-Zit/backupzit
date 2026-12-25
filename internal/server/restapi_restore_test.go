@@ -34,6 +34,7 @@ func apiPost(t *testing.T, e *env, tok, p, body string) (int, string) {
 // TestAPIRestore restores files of a backup through the REST API.
 func TestAPIRestore(t *testing.T) {
 	e := setup(t)
+	defer server.UseConsoleHost("console-elsewhere")()
 	ctx := e.ctx
 	admin := newClient(t, e)
 	admin.login("admin", "admin-pass-123")

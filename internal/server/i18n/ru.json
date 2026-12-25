@@ -1,4 +1,7 @@
 {
+  "Deleting an agent's backups needs the right to manage storage targets (administrators).": "Для удаления резервных копий агента нужно право управлять хранилищами (администраторы).",
+  "restores onto the computer the console runs on are for administrators: a file written there can take over the console": "восстановление на компьютер, где работает консоль, доступно только администраторам: записанный туда файл может захватить консоль",
+  "the agent that copies is offline; with four-eyes approval choose one that is online": "агент, который копирует, не в сети; при подтверждении вторым пользователем выберите агента в сети",
   "API tokens of single sign-on users stop without a sign-in after": "API-токены пользователей единого входа останавливаются без входа через",
   "days (7 to 365); 0 = never. They work again after the user's next sign-in. This way an account that was closed at the identity provider loses its tokens too.": "дней (от 7 до 365); 0 = никогда. После следующего входа пользователя они снова работают. Так теряет свои токены и учётная запись, закрытая у провайдера идентификации.",
   "The owner has not signed in for too long. The token works again after the next sign-in.": "Владелец слишком давно не входил. Токен снова заработает после следующего входа.",

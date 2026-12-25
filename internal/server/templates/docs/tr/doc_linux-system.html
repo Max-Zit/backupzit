@@ -14,6 +14,7 @@
 <p>Ajanın kendi yapılandırması (<code>/etc/backupzit/agent.json</code>, ajanın gizli anahtarıyla) sistem yedeklerinde kalır; böylece sistemin tamamı geri yüklendiğinde aynı kayıtlı ajan olarak geri gelir. Konsol bu dosyayı hiçbir zaman tek başına vermez: ne dosya tarayıcısından ne de disk görüntüsü ve VM yedeklerinden indirmelerde ve dosya geri yüklemelerinde (bkz. <a href="/docs/agents#config-not-in-backups">Ajanlar</a>).</p>
 <h3>Henüz desteklenmeyenler</h3>
 <p>Şifreli diskler (LUKS), yazılım RAID'i (mdadm) ve btrfs: iş eksik bir yedek oluşturmak yerine bunları açıkça bildirir. Birden fazla diske yayılmış sistemler yedeklenir, ancak tüm sistemin geri yüklenmesi tek bir disk yeniden oluşturur (komut satırında bu disk <code>--disk</code> ile seçilir); mantıksal bölümler içeren MBR diskleri bütün olarak geri yüklenemez. İşin <b>Hariç tut</b> alanı, komut satırındaki <code>--exclude</code> gibi yolları dışarıda bırakır.</p>
+<p>ZFS veya NTFS gibi başka dosya sistemlerine sahip veri diskleri de sistem yedeğine dahil değildir. Çalıştırma bu durumda onları adlandıran bir uyarıyla biter. Klasörlerini bir dosya işiyle yedekleyin veya uyarının bitmesi için işin <b>Exclude</b> alanına yazın.</p>
 
 <h2>Tüm sistemi geri yükleme</h2>
 <p>Sistem yedeği çalıştırmasını açın (iş sayfası veya <a href="/runs">Etkinlik</a>) ve <b>Tüm sistemi geri yükle</b>'yi kullanın:</p>

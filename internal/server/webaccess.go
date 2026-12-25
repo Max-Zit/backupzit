@@ -65,8 +65,8 @@ func (s *Server) webAccess(ctx context.Context) WebAccess {
 func (s *Server) webAccessKnown(ctx context.Context) (WebAccess, bool) {
 	s.access.mu.Lock()
 	defer s.access.mu.Unlock()
-	if s.store == nil {
-		return WebAccess{}, true
+	if s.store == nil { // tests without a database
+		return s.access.v, true
 	}
 	if time.Since(s.access.at) < 15*time.Second {
 		return s.access.v, s.access.known

@@ -14,6 +14,7 @@
 <p>A configuração própria do agente (<code>/etc/backupzit/agent.json</code>, com o segredo do agente) permanece nos backups de sistema, para que uma restauração do sistema inteiro volte como o mesmo agente registrado. O console nunca entrega o arquivo isoladamente: nem pelo navegador de arquivos, nem pelos downloads e restaurações de arquivos de backups de imagem de disco e de VM (veja <a href="/docs/agents#config-not-in-backups">Agentes</a>).</p>
 <h3>Ainda não suportado</h3>
 <p>Discos criptografados (LUKS), RAID por software (mdadm) e btrfs: a tarefa informa isso claramente em vez de criar um backup incompleto. Sistemas espalhados por vários discos são copiados, mas a restauração do sistema inteiro recria um único disco (na linha de comando ele é escolhido com <code>--disk</code>); discos MBR com partições lógicas não podem ser restaurados por inteiro. O campo <b>Excluir</b> da tarefa deixa caminhos de fora, como <code>--exclude</code> na linha de comando.</p>
+<p>Discos de dados com outros sistemas de arquivos, por exemplo ZFS ou NTFS, também não fazem parte de um backup de sistema. A execução termina então com um aviso que os cita. Faça backup das pastas deles com uma tarefa de arquivos, ou coloque-as no campo <b>Exclude</b> da tarefa para o aviso acabar.</p>
 
 <h2>Restaurar o sistema inteiro</h2>
 <p>Abra a execução do backup do sistema (página da tarefa ou <a href="/runs">Atividade</a>) e use <b>Restaurar o sistema inteiro</b>:</p>

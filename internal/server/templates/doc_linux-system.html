@@ -14,6 +14,7 @@
 <p>The agent's own configuration (<code>/etc/backupzit/agent.json</code>, with the agent's secret) stays in system backups, so a whole-system restore comes back as the same enrolled agent. The console never hands the file out file by file: not from the file browser, nor from the downloads and file restores of disk image and VM backups (see <a href="/docs/agents#config-not-in-backups">Agents</a>).</p>
 <h3>Not supported yet</h3>
 <p>Encrypted disks (LUKS), software RAID (mdadm) and btrfs: the job reports these clearly instead of creating an incomplete backup. Systems spread over several disks are backed up, but the whole-system restore recreates one disk (the command line chooses it with <code>--disk</code>); MBR disks with logical partitions cannot be restored as a whole. The job's <b>Exclude</b> field leaves out paths, like <code>--exclude</code> on the command line.</p>
+<p>Data disks with other file systems, for example ZFS or NTFS, are not part of a system backup either. The run then ends with a warning that names them. Back up their folders with a files job, or put them into the job's <b>Exclude</b> field to end the warning.</p>
 
 <h2>Restoring the whole system</h2>
 <p>Open the system backup run (job page or <a href="/runs">Activity</a>) and use <b>Restore the whole system</b>:</p>

@@ -362,14 +362,14 @@ func TestFileBrowseSystemPostgreSQLOnlyOnConsoleHost(t *testing.T) {
 	} {
 		undo := own()
 		for _, inc := range []string{"/var/lib/postgresql", "/var/lib/postgresql/17/main/PG_VERSION"} {
-			if loc := restore(pgServer, inc); !strings.Contains(loc, "only by an administrator") {
+			if loc := restore(pgServer, inc); !strings.Contains(loc, "the console runs on are for administrators") {
 				t.Errorf("restore of %q of the console's own computer: %s", inc, loc)
 			}
 		}
-		if loc := restore(pgServer, "/var/lib"); !strings.Contains(loc, "only an administrator restores") {
+		if loc := restore(pgServer, "/var/lib"); !strings.Contains(loc, "the console runs on are for administrators") {
 			t.Errorf("restore of /var/lib of the console's own computer: %s", loc)
 		}
-		if loc := restore(pgServer, "/var/lib/misc"); !strings.Contains(loc, "Restore queued") {
+		if loc := restore(pgServer, "/var/lib/misc"); !strings.Contains(loc, "the console runs on are for administrators") {
 			t.Errorf("restore of another folder of the console's own computer: %s", loc)
 		}
 		if resp, _ := download(pgServer, "var/lib/postgresql/17/main/PG_VERSION"); resp.StatusCode != http.StatusSeeOther {

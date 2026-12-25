@@ -115,7 +115,8 @@ type Archiver struct {
 	roots []string
 	// sources are the paths of the sources as the walk sees them, for
 	// Options.SourceUnreadable.
-	sources map[string]bool
+	sources     map[string]bool
+	xattrWarned bool // archivePath (the walk only)
 	// links maps hard link keys to the first stored node (used by the walk
 	// only: hard-linked files are read in the walk, not by the readers).
 	links map[string]*repo.Node
@@ -692,7 +693,12 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 		WinAttrs: fsutil.WinAttrs(fi),
 	}
 	if runtime.GOOS != "windows" {
-		n.Unix = unixMeta(a.src(p), fi)
+		var xerr error
+		if n.Unix, xerr = unixMeta(a.src(p), fi); xerr != nil && !a.xattrWarned {
+			// Once per run: a failing disk has this on many files.
+			a.xattrWarned = true
+			a.addError(p, fmt.Errorf("access rights (ACLs) or other extended attributes could not be read, here and maybe on more files; their contents are backed up: %w", xerr))
+		}
 	}
 	switch {
 	case fi.Mode().IsRegular():

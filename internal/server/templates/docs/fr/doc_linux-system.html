@@ -14,6 +14,7 @@
 <p>La configuration propre de l’agent (<code>/etc/backupzit/agent.json</code>, avec le secret de l’agent) reste dans les sauvegardes système, pour qu’une restauration du système entier revienne comme le même agent enregistré. La console ne remet jamais ce fichier isolément : ni depuis l’explorateur de fichiers, ni par les téléchargements et restaurations de fichiers des sauvegardes d’image disque et de VM (voir <a href="/docs/agents#config-not-in-backups">Agents</a>).</p>
 <h3>Pas encore pris en charge</h3>
 <p>Disques chiffrés (LUKS), RAID logiciel (mdadm) et btrfs : la tâche les signale clairement au lieu de créer une sauvegarde incomplète. Les systèmes répartis sur plusieurs disques sont sauvegardés, mais la restauration du système entier recrée un seul disque (la ligne de commande le choisit avec <code>--disk</code>) ; les disques MBR avec des partitions logiques ne peuvent pas être restaurés en entier. Le champ <b>Exclure</b> de la tâche exclut des chemins, comme <code>--exclude</code> en ligne de commande.</p>
+<p>Les disques de données avec d'autres systèmes de fichiers, par exemple ZFS ou NTFS, ne font pas non plus partie d'une sauvegarde système. L'exécution se termine alors par un avertissement qui les nomme. Sauvegardez leurs dossiers avec une tâche de fichiers, ou indiquez-les dans le champ <b>Exclude</b> de la tâche pour faire cesser l'avertissement.</p>
 
 <h2>Restaurer le système entier</h2>
 <p>Ouvrez l'exécution de la sauvegarde système (page de la tâche ou <a href="/runs">Activité</a>) et utilisez <b>Restaurer tout le système</b> :</p>

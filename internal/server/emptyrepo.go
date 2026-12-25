@@ -274,3 +274,17 @@ func (s *Server) deleteEmptyRepo(ctx context.Context, t Target, url string) (det
 	}
 	return detail, true
 }
+
+// repoHasBackups tells whether the console still keeps backups in the
+// repository a run writes to (api.Run.RepoHasBackups). Rotating USB disks
+// are left out: a new disk is empty on purpose.
+func (s *Store) repoHasBackups(ctx context.Context, run *Run) (bool, error) {
+	if run.TargetID == nil || run.RepoURL == "" || strings.HasPrefix(run.RepoURL, "usb://") {
+		return false, nil
+	}
+	var has bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE target_id=$1 AND repo_url=$2 AND id<>$3
+		AND kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
+		AND status IN ('success','warning') AND snapshot_id<>'' AND NOT expired)`, *run.TargetID, run.RepoURL, run.ID).Scan(&has)
+	return has, err
+}

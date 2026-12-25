@@ -1,4 +1,7 @@
 {
+  "Deleting an agent's backups needs the right to manage storage targets (administrators).": "Supprimer les sauvegardes d'un agent exige le droit de gérer les cibles de stockage (administrateurs).",
+  "restores onto the computer the console runs on are for administrators: a file written there can take over the console": "les restaurations sur l'ordinateur où tourne la console sont réservées aux administrateurs : un fichier écrit là peut prendre le contrôle de la console",
+  "the agent that copies is offline; with four-eyes approval choose one that is online": "l'agent qui copie est hors ligne ; avec l'approbation à quatre yeux, choisissez-en un qui est en ligne",
   "API tokens of single sign-on users stop without a sign-in after": "Les jetons API des utilisateurs en authentification unique s'arrêtent sans connexion après",
   "days (7 to 365); 0 = never. They work again after the user's next sign-in. This way an account that was closed at the identity provider loses its tokens too.": "jours (7 à 365) ; 0 = jamais. Ils fonctionnent de nouveau après la prochaine connexion de l'utilisateur. Ainsi, un compte fermé chez le fournisseur d'identité perd aussi ses jetons.",
   "The owner has not signed in for too long. The token works again after the next sign-in.": "Le propriétaire ne s'est pas connecté depuis trop longtemps. Le jeton fonctionnera de nouveau après la prochaine connexion.",

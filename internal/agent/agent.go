@@ -512,6 +512,7 @@ func (a *Agent) Run(ctx context.Context) {
 
 func (a *Agent) execute(ctx context.Context, run api.Run) {
 	ctx = withRunID(ctx, run.ID)
+	ctx, repoCreated := watchRepoCreated(ctx)
 	ctx = leftover.WithRun(ctx, run.ID) // what the run creates on a hypervisor is recorded with it
 	a.log.Info("run started", "run", run.ID, "kind", run.Kind, "job", run.JobName)
 	if run.ForeignCapped {
@@ -660,6 +661,9 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 		}
 	}
 	res.Commands = commands
+	if run.RepoHasBackups && repoCreated.Load() {
+		noteNewRepo(&res)
+	}
 	if strings.HasPrefix(run.Repository.URL, "usb://") && res.Status != api.StatusFailed && (run.Kind == api.KindBackup || run.Kind == api.KindImageBackup || run.Kind == api.KindVMBackup || run.Kind == api.KindSystemBackup || run.Kind == api.KindCopy) {
 		// Record which of the rotating disks holds this backup.
 		if _, loc, err := backend.ResolveUSB(run.Repository.URL); err == nil {
@@ -863,7 +867,9 @@ func (a *Agent) openRepo(ctx context.Context, rs api.Repository, create bool) (*
 	be = backend.Throttle(be)
 	r, err := repo.Open(ctx, be, repo.Password(rs.Password), repo.IndexProgress(a.indexProgress(be.Location())))
 	if errors.Is(err, repo.ErrNotInitialized) && create {
-		r, err = initRepo(ctx, be, rs.Password)
+		if r, err = initRepo(ctx, be, rs.Password); err == nil {
+			noteRepoCreated(ctx)
+		}
 	}
 	if err != nil {
 		_ = be.Close()
