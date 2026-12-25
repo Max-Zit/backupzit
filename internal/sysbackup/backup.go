@@ -21,6 +21,9 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 	if err != nil {
 		return nil, err
 	}
+	if s := leftOutProblem(paths, opts.Excludes); s != "" {
+		lay.Problems = append(lay.Problems, s)
+	}
 	var extra []string
 	for _, p := range paths {
 		if p != "/" {

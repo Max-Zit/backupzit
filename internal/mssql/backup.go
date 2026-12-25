@@ -116,7 +116,12 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 			Start: info.Start, Finish: info.Finish})
 	}
 	if len(meta.Databases) == 0 {
-		if len(problems) > 0 && o.Kind == "full" {
+		if o.Kind == "full" {
+			if len(problems) == 0 {
+				// Not a success: the databases may be there and hidden from the
+				// account the agent uses.
+				return nil, nil, errors.New("no database was backed up: the instance lists none that this job selects (there are none, or the account the agent signs in with may not see them)")
+			}
 			return nil, problems, errors.New("no database was backed up")
 		}
 		return nil, problems, nil
