@@ -241,8 +241,6 @@ func TestStorageFaultsDuringRetention(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "src")
 	pw := repo.Password("")
 
-	// phase runs f with a fresh connection and process.
-	type outcome struct{ err error }
 	backup := func(ctx context.Context, c *simClient, v string) (*repo.Snapshot, error) {
 		writeSrc(t, dir, versions[v])
 		r, err := repo.Open(ctx, c, pw)
