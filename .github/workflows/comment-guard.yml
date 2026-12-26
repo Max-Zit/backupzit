@@ -1,0 +1,132 @@
+# Max-Zit comment guard (the same file in every Max-Zit repository).
+#
+# What it does: strangers answer new issues with an invented "fix" that tells people to paste a command which
+# downloads a program and runs it at once. This job reads every new or edited comment, issue, discussion and pull
+# request text by somebody outside the project. A comment with such a command is hidden as spam (minimized: it can be
+# shown again) when its author never wrote here before; otherwise, and for issue texts, nothing is hidden.
+# In both cases one short warning is posted. Deleting, reporting and blocking stay with the maintainer.
+#
+# Safety: the job NEVER checks out code, never runs or opens anything a text contains and never puts it into a shell
+# or an expression; the text is only read as data from the event. pull_request_target is used for its token only.
+# Permissions are limited to comments. The action is pinned by full commit SHA.
+name: Comment guard
+
+on:
+  issue_comment:
+    types: [created, edited]
+  issues:
+    types: [opened, edited]
+  discussion:
+    types: [created, edited]
+  discussion_comment:
+    types: [created, edited]
+  pull_request_target:
+    types: [opened, edited]
+
+permissions: {}
+
+concurrency:
+  group: comment-guard-${{ github.event.comment.node_id || github.event.issue.node_id || github.event.discussion.node_id || github.event.pull_request.node_id }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    if: >-
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR"]'),
+      (github.event.comment || github.event.issue || github.event.discussion || github.event.pull_request).author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+      discussions: write
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            // ---- detection (tested by itself: everything up to the end mark is plain JavaScript)
+            const OURS = /^https:\/\/(github\.com\/Max-Zit\/|raw\.githubusercontent\.com\/Max-Zit\/|(www\.)?(backupzit|rmmzit|watchzit|passzit|maxzit)\.com\/)/i;
+            // Undo the usual ways to hide a command: invisible characters, PowerShell's ` and ^, 'ie'+'x'.
+            const plain = (s) => s.normalize('NFKC').replace(/[\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff]/g, '')
+              .replace(/(\w)[`^](?=\w)/g, '$1').replace(/['"]\s*\+\s*['"]/g, '');
+            const GET = String.raw`\b(?:irm|iwr|curl|wget|invoke-restmethod|invoke-webrequest|start-bitstransfer|downloadstring|downloadfile|downloaddata|net\.webclient)\b`;
+            const RUN = String.raw`(?:\biex\b|\binvoke-expression\b|\[scriptblock\]::create)`;
+            const SHELL = String.raw`(?:sudo\s+(?:-\S+\s+)*)?(?:/(?:usr/)?bin/)?(?:env\s+)?(?:ba|z|da|k|a|fi)?sh\b|python[0-9.]*\b|perl\b|node\b|ruby\b`;
+            const RULES = [
+              new RegExp(`${RUN}[\\s\\S]{0,300}?${GET}|${GET}[\\s\\S]{0,300}?${RUN}`, 'ig'),
+              new RegExp(`${GET}[^\\n]{0,400}?\\|\\s*(?:${SHELL})[^\\n]*`, 'ig'),
+              new RegExp(`(?:\\b(?:ba|z|da|k)?sh\\s+(?:-c\\s+)?["']?(?:<\\(|\\$\\()|\\beval\\s+["']?(?:\\$\\(|\`))\\s*(?:curl|wget)\\b[^\\n]*`, 'ig'),
+              /\bbase64\s+(?:-d|-D|--decode)\b[^\n]{0,200}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b/ig,
+              /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,200}\s-e(?:c|nc|ncodedcommand)?\s+["']?[A-Za-z0-9+\/=]{40,}/ig,
+              /\bfrombase64string\b[\s\S]{0,300}?(?:\biex\b|\binvoke-expression\b|\[scriptblock\]::create)|(?:\biex\b|\binvoke-expression\b)[\s\S]{0,300}?\bfrombase64string\b/ig,
+              /\b(?:mshta|regsvr32|rundll32|certutil|bitsadmin|msiexec)(?:\.exe)?\b[^\n]{0,200}?https?:\/\/[^\n]*/ig,
+            ];
+            // Commands that download and run something from elsewhere than our own addresses.
+            const suspicious = (text) => {
+              const out = [];
+              for (const t of new Set([text || '', plain(text || '')])) {
+                for (const re of RULES) {
+                  for (const m of t.matchAll(re)) {
+                    // The whole lines of the command, for its addresses.
+                    const from = t.lastIndexOf('\n', m.index) + 1;
+                    let to = t.indexOf('\n', m.index + m[0].length);
+                    if (to < 0) to = t.length;
+                    const urls = t.slice(from, to).match(/https?:\/\/[^\s"'`)<>|]+/ig) || [];
+                    if (urls.length && urls.every(u => OURS.test(u))) continue;
+                    out.push(m[0].trim().slice(0, 200));
+                  }
+                }
+              }
+              return out;
+            };
+            // ---- end of detection
+
+            const p = context.payload;
+            const item = p.comment || p.issue || p.discussion || p.pull_request;
+            const thread = p.issue || p.discussion || p.pull_request;
+            const author = item.user;
+            if (!author || author.type === 'Bot') return;
+            const found = suspicious(`${p.comment ? '' : item.title || ''}\n${item.body || ''}`);
+            if (!found.length) { core.info('nothing suspicious'); return; }
+            core.warning(`a command that downloads and runs a program, by ${author.login} (created ${author.created_at || 'unknown'})`);
+
+            // Somebody who wrote here more than a day ago, and was not hidden for it, is known.
+            let known = false;
+            try {
+              const u = (await github.graphql(`query($login: String!) { user(login: $login) {
+                issues(last: 100) { nodes { createdAt repository { owner { login } } } }
+                pullRequests(last: 100) { nodes { createdAt repository { owner { login } } } }
+                issueComments(last: 100) { nodes { createdAt isMinimized repository { owner { login } } } }
+              } }`, { login: author.login })).user;
+              const before = Date.now() - 24 * 3600e3;
+              known = [...u.issues.nodes, ...u.pullRequests.nodes, ...u.issueComments.nodes].some(n => n && n.repository
+                && n.repository.owner.login === context.repo.owner && !n.isMinimized && Date.parse(n.createdAt) < before);
+            } catch (e) { core.info(`earlier texts of the author: ${e.message}`); }
+            const own = thread.user && thread.user.login === author.login; // describes their own problem
+            const hide = !!p.comment && !known && !own;
+
+            if (hide) {
+              await github.graphql('mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: SPAM}) { minimizedComment { isMinimized } } }', { id: item.node_id });
+              core.notice(`hidden: ${item.html_url}`);
+            }
+
+            const MARKER = '<!-- max-zit-comment-guard -->';
+            const body = `${MARKER}\n` + (hide
+              ? '**Warning:** a comment in this thread was hidden. It contains a command that downloads a program from an unknown address and runs it at once, as malware does. **Please do not run it**, also if you got it by email.\n\n'
+              : '**Please note:** a text in this thread contains a command that downloads a program and runs it at once. Please do not run it unless a maintainer confirms it.\n\n')
+              + 'Commands from us are only in our documentation, in our releases and in your own console.\n\n'
+              + '<sub>Automatic check. Hidden by mistake? A maintainer will look at it: @stefanzeljkic</sub>';
+
+            // One warning per thread; a hidden comment turns a note into the warning.
+            if (p.discussion) {
+              const d = await github.graphql('query($id: ID!) { node(id: $id) { ... on Discussion { comments(last: 100) { nodes { id body author { login } } } } } }', { id: p.discussion.node_id });
+              const mine = d.node.comments.nodes.find(c => c.body.includes(MARKER) && c.author && c.author.login.startsWith('github-actions'));
+              if (!mine) await github.graphql('mutation($id: ID!, $body: String!) { addDiscussionComment(input: {discussionId: $id, body: $body}) { comment { id } } }', { id: p.discussion.node_id, body });
+              else if (hide) await github.graphql('mutation($id: ID!, $body: String!) { updateDiscussionComment(input: {commentId: $id, body: $body}) { comment { id } } }', { id: mine.id, body });
+            } else {
+              const at = { ...context.repo, issue_number: thread.number };
+              const all = await github.paginate(github.rest.issues.listComments, { ...at, per_page: 100 });
+              const mine = all.find(c => c.user && c.user.login === 'github-actions[bot]' && (c.body || '').includes(MARKER));
+              if (!mine) await github.rest.issues.createComment({ ...at, body });
+              else if (hide) await github.rest.issues.updateComment({ ...context.repo, comment_id: mine.id, body });
+            }
