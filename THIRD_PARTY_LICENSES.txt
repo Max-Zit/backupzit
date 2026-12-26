@@ -4885,7 +4885,7 @@ freely, subject to the following restrictions:
    distribution.
 
 ==============================================================================
-github.com/klauspost/compress v1.20.5 — Apache License 2.0
+github.com/klauspost/compress v1.21.0 — Apache License 2.0
 ==============================================================================
 
 Copyright (c) 2012 The Go Authors. All rights reserved.
@@ -8806,7 +8806,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-github.com/klauspost/compress v1.20.5, internal/snapref — BSD License
+github.com/klauspost/compress v1.21.0, internal/snapref — BSD License
 ==============================================================================
 
 Copyright (c) 2011 The Snappy-Go Authors. All rights reserved.
@@ -8838,7 +8838,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-github.com/klauspost/compress v1.20.5, s2 — BSD License
+github.com/klauspost/compress v1.21.0, s2 — BSD License
 ==============================================================================
 
 Copyright (c) 2011 The Snappy-Go Authors. All rights reserved.
@@ -8871,7 +8871,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-github.com/klauspost/compress v1.20.5, zstd/internal/xxhash — MIT License
+github.com/klauspost/compress v1.21.0, zstd/internal/xxhash — MIT License
 ==============================================================================
 
 Copyright (c) 2016 Caleb Spare
