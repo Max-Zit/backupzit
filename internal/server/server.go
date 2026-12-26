@@ -1075,6 +1075,7 @@ type enrollInfo struct {
 	Expires     time.Time
 	ServerURL   string
 	Fingerprint string
+	Scripts     installScripts
 }
 
 func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request, user string, enroll *enrollInfo) {
@@ -1141,8 +1142,13 @@ func (s *Server) handleAgentToken(w http.ResponseWriter, r *http.Request, user s
 		return
 	}
 	pub := s.publicURL(r)
-	s.agentsPage(w, r, user, &enrollInfo{Token: tok, Expires: exp, ServerURL: pub, Fingerprint: s.CertFingerprint,
-		Code: api.EncodeEnrollCode(pub, tok, s.CertFingerprint)})
+	code := api.EncodeEnrollCode(pub, tok, s.CertFingerprint)
+	scripts, err := s.installScripts(r.Context(), tok, code, pub)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.agentsPage(w, r, user, &enrollInfo{Token: tok, Expires: exp, ServerURL: pub, Fingerprint: s.CertFingerprint, Code: code, Scripts: scripts})
 }
 
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request, _ string) {

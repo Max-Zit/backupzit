@@ -565,7 +565,7 @@ func (s *Server) handleFactorKeyAdd(w http.ResponseWriter, r *http.Request, _ st
 	challenge := s.keyQuestions.take(s.sessionKey(r), s.clock())
 	rp, origin := s.relyingParty(r)
 	if rp == "" || challenge == nil || !me.TwoFactor || json.Unmarshal([]byte(r.FormValue("registration")), &reg) != nil {
-		redirectErr(w, r, back, errors.New("the security key did not answer; try again"))
+		redirectErr(w, r, back, errors.New("the security key could not be registered; try again"))
 		return
 	}
 	cred, err := webauthn.VerifyRegistration(reg, challenge, rp, []string{origin})

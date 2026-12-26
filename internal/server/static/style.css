@@ -634,3 +634,4 @@ li.grouphead { display: block; padding: 0; background: var(--panel-2); border-ra
 .grouphead small { color: var(--muted); font-weight: 400; }
 .factor-name { display: flex; align-items: center; gap: 8px; min-width: 220px; }
 .factor-name input { padding: 6px 8px; }
+.script-box { max-height: 260px; overflow: auto; white-space: pre; }

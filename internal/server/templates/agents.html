@@ -11,6 +11,17 @@
     <li><b>{{T "Windows:"}}</b> {{T "download the"}} <i>{{T "Windows agent"}}</i> {{T "MSI below, run it and paste the enrollment code when asked."}}</li>
     <li>{{T "The machine appears in the list below within a minute."}}</li>
   </ol>
+  {{if or .Scripts.Linux .Scripts.Windows}}<details class="mt" id="install-scripts">
+    <summary>{{T "Install with a script (SSH, PowerShell, RMM)"}}</summary>
+    <p>{{T "Paste the whole script. It downloads the agent from this console, checks it, installs it and enrolls the computer; running it again does no harm."}}</p>
+    <p class="callout warn">{{T "The script holds the enrollment code: treat it like a password. It works as long as the code, and until the console offers a newer agent."}}</p>
+    {{if .Scripts.Windows}}<h3>{{T "Windows, in PowerShell as administrator"}}</h3>
+    <pre id="script-win" class="script-box">{{.Scripts.Windows}}</pre>
+    <button class="secondary" data-copy="#script-win" type="button">{{T "Copy"}}</button>{{end}}
+    {{if .Scripts.Linux}}<h3 class="mt">{{T "Linux, as root or with sudo"}}</h3>
+    <pre id="script-linux" class="script-box">{{.Scripts.Linux}}</pre>
+    <button class="secondary" data-copy="#script-linux" type="button">{{T "Copy"}}</button>{{end}}
+  </details>{{end}}
   <details class="mt">
     <summary>{{T "Silent installation, Linux and other options"}}</summary>
     <h3>{{T "Windows, silent (GPO, Intune, RMM)"}}</h3>

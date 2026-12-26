@@ -198,7 +198,7 @@ func (s *Server) handleDeployDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	dp.mu.Unlock()
 	if !ok {
-		http.NotFound(w, r)
+		s.servePackage(w, r) // the key of an installation script (installscript.go)
 		return
 	}
 	http.ServeFile(w, r, f.path)
