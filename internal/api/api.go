@@ -428,6 +428,14 @@ type Run struct {
 	// may count as the job's own if their tag matches (0.78 X7). The agent
 	// logs it.
 	ForeignCapped bool `json:"foreign_capped,omitempty"`
+	// Origins are the console's records of the job's backups (0.83; of the
+	// source job for a copy), at most MaxOrigins, the newest: retention tells by
+	// them which backups are real and which were started on the computer
+	// (repo.JobRetentionRemoveBy). Older agents ignore them and apply the
+	// rules of before.
+	Origins []repo.Origin `json:"origins,omitempty"`
+	// StartedLocally: this backup was started on the computer itself.
+	StartedLocally bool `json:"started_locally,omitempty"`
 	// RecentStats are the statistics of the job's last clean backups (newest
 	// first, 0.62): the agent compares the new backup with them before it
 	// applies Retention and skips retention when the backup looks like
@@ -772,6 +780,10 @@ type RunResult struct {
 	CheckedSnapshots []string `json:"checked_snapshots,omitempty"`
 	SnapshotsListed  bool     `json:"snapshots_listed,omitempty"`
 }
+
+// MaxOrigins bounds Run.Origins (about 110 bytes each). Older backups count as
+// not known.
+const MaxOrigins = 10000
 
 // CheckedSnapshotDigits is how many hex digits of a snapshot ID a data
 // check reports (RunResult.CheckedSnapshots).

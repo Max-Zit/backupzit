@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/repo"
 )
 
 // Missed schedules (B2, 0.62). A scheduled backup that is skipped because
@@ -112,7 +113,7 @@ func (n *Notifier) scheduleMissAlerts(ctx context.Context, l *language, e EmailS
 	var drop, notified, mailPending []string
 	mailBroken := false // the mail server failed in this pass: no further tries
 	for key, x := range m {
-		id, err := strconv.ParseInt(key, 10, 64)
+		id, err := strconv.ParseInt(strings.TrimPrefix(key, missLocalPrefix), 10, 64)
 		if err != nil {
 			drop = append(drop, key)
 			continue
@@ -130,7 +131,13 @@ func (n *Notifier) scheduleMissAlerts(ctx context.Context, l *language, e EmailS
 		}
 		var subject, text, event string
 		since := x.Since.Local().Format("2006-01-02 15:04")
+		check := l.T("Check the job's running backup and the agent; until a backup succeeds, no further notice is sent for this job.")
 		switch x.Kind {
+		case missLocal:
+			subject = "[BackupZit] " + l.T("Many backups started on the computer: %s", j.Name)
+			text = l.T("%d backups of %s in a row were started on %s itself; further ones are refused since %s.", repo.LocalKept, j.Name, j.Hostname, since)
+			check = l.T("If nobody there did that, check the computer: someone may be trying to push out the older backups. They are kept.")
+			event = "job.local_limit"
 		case missWindow:
 			subject = "[BackupZit] " + l.T("Backup not started in its window: %s", j.Name)
 			text = l.T("The backup of %s on %s did not start within its backup window (first missed at %s).", j.Name, j.Hostname, since)
@@ -146,7 +153,7 @@ func (n *Notifier) scheduleMissAlerts(ctx context.Context, l *language, e EmailS
 		}
 		var b strings.Builder
 		b.WriteString(text + "\n\n")
-		b.WriteString(l.T("Check the job's running backup and the agent; until a backup succeeds, no further notice is sent for this job.") + "\n")
+		b.WriteString(check + "\n")
 		if u := n.publicURL(); u != "" {
 			fmt.Fprintf(&b, "\n%s %s/jobs/%d\n", l.T("Details:"), u, j.ID)
 		}

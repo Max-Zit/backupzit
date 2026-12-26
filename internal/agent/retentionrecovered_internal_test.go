@@ -68,7 +68,7 @@ func TestRetentionRecoveredPointsTakeNoSlot(t *testing.T) {
 	if got, want := names(remove), []int{1, 4, 5}; !slices.Equal(got, want) {
 		t.Fatalf("retentionPlan removes days %v, want %v", got, want)
 	}
-	if keep, _ := copySelection(mine, &policy); !slices.Contains(keep, sun) || slices.Contains(keep, thu) {
+	if keep, _ := copySelection(mine, &policy, nil); !slices.Contains(keep, sun) || slices.Contains(keep, thu) {
 		t.Fatalf("copy selection: %v", names(keep))
 	}
 }

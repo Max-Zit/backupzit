@@ -620,6 +620,10 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 	j.Options.apply(ar, run.Kind)
 	// Backups found on storage that may carry this job's tag (G3).
 	foreignErr := s.addForeign(ctx, run, ar)
+	originErr := s.addOrigins(ctx, run, j, ar)
+	if originErr != nil {
+		s.log.Warn("list the job's earlier backups", "run", run.ID, "err", originErr)
+	}
 	if has, err := s.store.repoHasBackups(ctx, run); err != nil {
 		s.log.Warn("look for earlier backups in the repository", "run", run.ID, "err", err)
 	} else {
@@ -657,7 +661,7 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 			s.skipRetention(run, ar, clockErr)
 			return
 		}
-		if foreignErr != nil { // L4
+		if foreignErr != nil || originErr != nil { // L4
 			s.skipRetention(run, ar, errRetentionUnsure)
 			return
 		}

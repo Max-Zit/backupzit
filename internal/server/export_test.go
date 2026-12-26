@@ -330,3 +330,9 @@ func (s *Store) SaveLeftoversForTest(ctx context.Context, agentID int64, raw str
 func (s *Store) CountLeftoversForTest(ctx context.Context) int {
 	return len(s.listLeftovers(ctx, time.Now()))
 }
+
+// ExecForTest runs one SQL statement.
+func (s *Store) ExecForTest(ctx context.Context, sql string, args ...any) error {
+	_, err := s.db.Exec(ctx, sql, args...)
+	return err
+}

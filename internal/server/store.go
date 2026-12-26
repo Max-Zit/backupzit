@@ -1069,6 +1069,11 @@ func (s *Store) QueueBackup(ctx context.Context, jobID int64, trigger string) (i
 	if err := lockJobRow(ctx, tx, j.ID); err != nil {
 		return 0, err
 	}
+	if trigger == localTrigger {
+		if err := checkLocalLimit(ctx, tx, j, time.Now()); err != nil {
+			return 0, err
+		}
+	}
 	// A log backup of the job in the queue or at work does not count: a full
 	// SQL backup due in that minute waits behind it (claimRunIdle) instead
 	// of being skipped until its next date (S2).

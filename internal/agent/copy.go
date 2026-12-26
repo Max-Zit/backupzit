@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -21,12 +23,12 @@ import (
 // and pruning for nothing). The policy picks the same backups in the
 // source as in the copy: those only in the copy are older than all of the
 // source's. It returns the backups to copy and the number left out.
-func copySelection(sns []*repo.Snapshot, p *repo.RetentionPolicy) ([]*repo.Snapshot, int) {
+func copySelection(sns []*repo.Snapshot, p *repo.RetentionPolicy, o *repo.Origins) ([]*repo.Snapshot, int) {
 	if p == nil || p.Empty() {
 		return sns, 0
 	}
 	drop := map[*repo.Snapshot]bool{}
-	for _, sn := range retentionRemove(sns, *p) {
+	for _, sn := range repo.JobRetentionRemoveBy(sns, *p, o) {
 		drop[sn] = true
 	}
 	var keep []*repo.Snapshot
@@ -82,7 +84,11 @@ func (a *Agent) copyRun(ctx context.Context, run api.Run) api.RunResult {
 	if policy == nil {
 		policy = run.CopyRetention
 	}
-	sns, older := copySelection(sns, policy)
+	var origins *repo.Origins
+	if len(run.Origins) > 0 {
+		origins = repo.NewOrigins(run.Origins)
+	}
+	sns, older := copySelection(sns, policy, origins)
 	// Each copy keeps the part tag of its source (split VMware backups), so
 	// the copy job's retention also keeps every part on its own.
 	base := []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)}
@@ -159,6 +165,11 @@ func (a *Agent) copyRun(ctx context.Context, run api.Run) api.RunResult {
 		noteUnreadable(&res, st.Unreadable)
 		a.log.Warn("copy: source backups not readable, left out", "run", run.ID, "backups", len(st.Unreadable))
 	}
+	if note := oddCopies(sns, copied, origins, len(run.Origins) >= api.MaxOrigins || st.First, time.Now()); note != "" {
+		res.Status = api.StatusWarning
+		res.Message += ". " + note
+		a.log.Warn("copy: "+note, "run", run.ID)
+	}
 	if source == 0 {
 		res.Message = "The source job has no backups yet"
 	}
@@ -167,6 +178,54 @@ func (a *Agent) copyRun(ctx context.Context, run api.Run) api.RunResult {
 	// withRetention extends the locks of every copy the job keeps, the ones
 	// just copied included (they carry the job's tag).
 	return a.withRetention(ctx, dst, run, res)
+}
+
+// oddCopies tells which of the backups copied now the console's records do not
+// confirm: their date does not fit the run that made them, or no run made them
+// (only when they are older than a day: a backup that has just ended may not be
+// reported yet; and not when old backups may be missing from the records,
+// incomplete). Each backup is copied, and so named, once.
+func oddCopies(sns, copied []*repo.Snapshot, o *repo.Origins, incomplete bool, now time.Time) string {
+	if o == nil {
+		return ""
+	}
+	fresh := map[string]bool{}
+	for _, c := range copied {
+		for _, t := range c.Tags {
+			if id, ok := strings.CutPrefix(t, repo.CopyOfTag); ok {
+				fresh[id] = true
+			}
+		}
+	}
+	var date, unknown []string
+	for _, sn := range sns {
+		if !fresh[sn.ID.String()] {
+			continue
+		}
+		name := sn.ID.Short() + " (" + sn.Time.Local().Format("2006-01-02 15:04") + ")"
+		switch o.Class(sn) {
+		case repo.OriginOddDate:
+			date = append(date, name)
+		case repo.OriginUnknown:
+			if !incomplete && sn.Time.Before(now.Add(-24*time.Hour)) {
+				unknown = append(unknown, name)
+			}
+		}
+	}
+	var out []string
+	list := func(names []string) string {
+		if n := len(names) - 5; n > 0 {
+			names = append(slices.Clone(names[:5]), fmt.Sprintf("%d more", n))
+		}
+		return strings.Join(names, ", ")
+	}
+	if len(date) > 0 {
+		out = append(out, "The date of "+list(date)+" does not fit the time of the run that made it: check the clock of that computer, or whether someone changed its backups. No other backup is removed because of it")
+	}
+	if len(unknown) > 0 {
+		out = append(out, "The console has no record of "+list(unknown)+": check who made it. No other backup is removed because of it")
+	}
+	return strings.Join(out, ". ")
 }
 
 // noteUnreadable turns a copy that left out unreadable source backups (the

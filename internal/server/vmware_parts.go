@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -181,6 +182,11 @@ func (s *Store) queueVMwareParts(ctx context.Context, j Job, repoURL string, tar
 	defer func() { _ = tx.Rollback(ctx) }()
 	if err := lockJobRow(ctx, tx, j.ID); err != nil {
 		return 0, err
+	}
+	if trigger == localTrigger {
+		if err := checkLocalLimit(ctx, tx, j, time.Now()); err != nil {
+			return 0, err
+		}
 	}
 	var first int64
 	for i, p := range parts {

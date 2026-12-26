@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -206,6 +207,7 @@ func (a *Agent) withRetention(ctx context.Context, r *repo.Repository, run api.R
 			}
 		}
 	}
+	run = withOwnOrigin(run, res.SnapshotID)
 	if err := a.keepImmutable(ctx, r, run, res.SnapshotID); err != nil {
 		a.log.Warn("extend immutability", "run", run.ID, "err", err)
 		res.Status = api.StatusWarning
@@ -354,7 +356,30 @@ func retentionPlan(mine []*repo.Snapshot, run api.Run, others ...*repo.Snapshot)
 	for _, id := range run.KeepSnapshots {
 		keep[id] = true
 	}
-	return repo.RetentionPlan(mine, *run.Retention, func(sn *repo.Snapshot) bool { return keep[sn.ID.String()] }, others...)
+	return repo.RetentionPlanBy(mine, *run.Retention, runOrigins(run), func(sn *repo.Snapshot) bool { return keep[sn.ID.String()] }, others...)
+}
+
+// runOrigins is what the console knows about the backups in the repository the
+// run writes; nil when it sent nothing (an older console, the first backup).
+func runOrigins(run api.Run) *repo.Origins {
+	if len(run.Origins) == 0 {
+		return nil
+	}
+	o := repo.NewOrigins(run.Origins)
+	if run.Kind == api.KindCopy {
+		return o.Copies()
+	}
+	return o
+}
+
+// withOwnOrigin adds the backup the run just wrote: the console records it
+// only when the run ends.
+func withOwnOrigin(run api.Run, snapshotID string) api.Run {
+	if len(run.Origins) == 0 || snapshotID == "" || run.Kind == api.KindCopy {
+		return run
+	}
+	run.Origins = append(slices.Clip(run.Origins), repo.Origin{ID: snapshotID, To: math.MaxInt32, Local: run.StartedLocally})
+	return run
 }
 
 // retentionRemove selects the snapshots a policy removes, each part of a

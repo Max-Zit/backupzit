@@ -45,9 +45,11 @@ func TestAgentRemovalKeepsNewestCompleteBesideRecovered(t *testing.T) {
 		}
 		sns = append(sns, sn)
 	}
-	msg, ids := keepNewestBackups(ctx, r, repoDir, 0)
+	msg, ids := keepNewestBackups(ctx, r, repoDir, 0, noOrigins)
 	if !slices.Equal(ids, []string{sns[0].ID.String()}) {
 		t.Fatalf("removed %v (%s), want only the oldest complete backup %s", ids, msg, sns[0].ID.Short())
 	}
 	requireBackupsKept(t, repoDir, sns[1:])
 }
+
+func noOrigins(context.Context, string) (*repo.Origins, error) { return nil, nil }

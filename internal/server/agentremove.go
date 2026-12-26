@@ -767,7 +767,7 @@ func (s *Server) cleanupRepo(ctx context.Context, x agentRepo, mode string) (det
 	if err != nil {
 		return "not deleted: " + err.Error(), nil, false
 	}
-	detail, removed = keepNewestBackups(ctx, r, x.URL, t.S3LockDays)
+	detail, removed = keepNewestBackups(ctx, r, x.URL, t.S3LockDays, s.store.tagOrigins)
 	return detail, removed, false
 }
 
@@ -871,7 +871,7 @@ func deleteRepository(ctx context.Context, be backend.Backend, lock *repo.Lock) 
 // keepNewestBackups keeps the newest backup of each job (of each part of a
 // split VMware job; with the database logs it needs), frees the space of the others and returns their IDs.
 // location and lockDays tell how the storage frees space (backend.FreedText).
-func keepNewestBackups(ctx context.Context, r *repo.Repository, location string, lockDays int) (string, []string) {
+func keepNewestBackups(ctx context.Context, r *repo.Repository, location string, lockDays int, origins func(ctx context.Context, tag string) (*repo.Origins, error)) (string, []string) {
 	lock, err := r.Lock(ctx, true, 2*time.Minute)
 	if err != nil {
 		return "not deleted: " + err.Error(), nil
@@ -913,7 +913,14 @@ func keepNewestBackups(ctx context.Context, r *repo.Repository, location string,
 		// point recovered from an interrupted backup never counts as the
 		// newest one, the newest complete image of a disk with bad sectors
 		// and the newest good point of a VM that kept failing stay too.
-		remove, _, _ := repo.RetentionPlan(g, repo.RetentionPolicy{KeepLast: 1}, nil)
+		// A backup with a false date is not the newest one either (0.83).
+		var o *repo.Origins
+		if i := slices.IndexFunc(g[0].Tags, func(t string) bool { return strings.HasPrefix(t, "job:") }); i >= 0 {
+			if o, err = origins(ctx, g[0].Tags[i]); err != nil {
+				return fmt.Sprintf("stopped after %d backups: %v", removed, err), ids
+			}
+		}
+		remove, _, _ := repo.RetentionPlanBy(g, repo.RetentionPolicy{KeepLast: 1}, o, nil)
 		for _, sn := range remove {
 			if err := r.RemoveSnapshot(ctx, sn.ID); err != nil {
 				return fmt.Sprintf("stopped after %d backups: %v", removed, err), ids

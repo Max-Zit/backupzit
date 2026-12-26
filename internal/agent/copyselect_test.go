@@ -16,7 +16,7 @@ func TestCopySelectionFollowsTheCopyRetention(t *testing.T) {
 		sns = append(sns, &repo.Snapshot{Time: now.AddDate(0, 0, -i)})
 	}
 	for _, p := range []repo.RetentionPolicy{{KeepLast: 7}, {KeepDaily: 7, KeepWeekly: 4}, {KeepMonthly: 12}} {
-		got, older := copySelection(sns, &p)
+		got, older := copySelection(sns, &p, nil)
 		if older == 0 || len(got)+older != len(sns) {
 			t.Errorf("%v: %d to copy, %d left out", p, len(got), older)
 		}
@@ -28,10 +28,10 @@ func TestCopySelectionFollowsTheCopyRetention(t *testing.T) {
 			t.Errorf("%v: the newest backup is not copied", p)
 		}
 	}
-	if got, older := copySelection(sns, nil); len(got) != len(sns) || older != 0 {
+	if got, older := copySelection(sns, nil, nil); len(got) != len(sns) || older != 0 {
 		t.Error("without retention not everything is copied")
 	}
-	if got, older := copySelection(sns, &repo.RetentionPolicy{}); len(got) != len(sns) || older != 0 {
+	if got, older := copySelection(sns, &repo.RetentionPolicy{}, nil); len(got) != len(sns) || older != 0 {
 		t.Error("an empty policy left backups out")
 	}
 }

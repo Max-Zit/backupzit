@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/repo"
 )
 
 // JobCoverage summarises what a job protects, from its newest successful
@@ -409,6 +410,13 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 			}
 		case c.LastScheduled.Before(prev.Add(-time.Hour)):
 			out = append(out, Attention{"warning", j.Name, l.T("last successful backup %s ago; scheduled runs since then did not succeed", humanAge(l, now.Sub(*c.LastScheduled))), link, "", "", "", "", ""})
+		}
+	}
+	if refused := s.store.localRefusals(ctx); len(refused) > 0 {
+		for _, j := range jobs {
+			if at, ok := refused[j.ID]; ok {
+				out = append(out, Attention{"warning", j.Name, l.T("%d backups in a row were started on %s itself; further ones are refused since %s. If nobody there did that, check the computer", repo.LocalKept, j.Hostname, at.Local().Format("2006-01-02 15:04")), fmt.Sprintf("/jobs/%d", j.ID), "", "", "", "", ""})
+			}
 		}
 	}
 	if s.InitialPasswordInUse() {
