@@ -248,3 +248,26 @@ func TestOriginsModel(t *testing.T) {
 		}
 	}
 }
+
+// Four of them stay whatever the policy says, also with a daily rule and
+// several on one day; the regular ones are not counted with them.
+func TestLocalBackupsKeepFour(t *testing.T) {
+	now := time.Now().Add(-time.Hour)
+	for _, p := range []RetentionPolicy{{KeepLast: 3}, {KeepLast: 1}, {KeepDaily: 7}, {KeepMonthly: 2}} {
+		var s originSet
+		for d := range 7 {
+			s.run(now.Add(-time.Duration(d)*24*time.Hour), false)
+		}
+		var local []*Snapshot
+		for i := range 6 {
+			local = append(local, s.run(now.Add(-time.Duration(i+1)*time.Minute), true))
+		}
+		rm := JobRetentionRemoveBy(s.sns, p, NewOrigins(s.list))
+		for i, sn := range local {
+			// Keep last 1: the regular backup it keeps is newer than all of them.
+			if got, want := slices.Contains(rm, sn), i >= LocalKept || p.KeepLast == 1; got != want {
+				t.Errorf("%v: local backup %d removed %v, want %v", p, i, got, want)
+			}
+		}
+	}
+}

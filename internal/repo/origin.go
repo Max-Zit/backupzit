@@ -163,19 +163,19 @@ func JobRetentionRemoveBy(sns []*Snapshot, p RetentionPolicy, o *Origins) []*Sna
 	return out
 }
 
-// localRemove selects the backups started on the computer that go. The policy
-// counts them on their own. Of those older than the newest regular backup only
-// the LocalKept newest stay, and none that is older than the regular backups
-// the policy's shortest rule keeps. Without a regular backup after them they
-// are what protects the computer, and only the policy counts. Each part of a
+// localRemove selects the backups started on the computer that go. Of those
+// older than the newest regular backup the LocalKept newest stay, and none that
+// is older than the regular backups the policy's shortest rule keeps. Without a
+// regular backup after them they are what protects the computer: then the policy
+// counts them on their own. Each part of a
 // split VMware backup is on its own.
 func localRemove(local, regular []*Snapshot, p RetentionPolicy) []*Snapshot {
 	if len(local) == 0 {
 		return nil
 	}
-	gone := map[*Snapshot]bool{}
+	byPolicy, gone := map[*Snapshot]bool{}, map[*Snapshot]bool{}
 	for _, sn := range JobRetentionRemove(local, p) {
-		gone[sn] = true
+		byPolicy[sn] = true
 	}
 	parts := map[string][]*Snapshot{}
 	for _, sn := range regular {
@@ -191,6 +191,7 @@ func localRemove(local, regular []*Snapshot, p RetentionPolicy) []*Snapshot {
 		rank[k]++
 		reg := parts[k]
 		if !slices.ContainsFunc(reg, func(r *Snapshot) bool { return r.Time.After(sn.Time) }) {
+			gone[sn] = byPolicy[sn]
 			continue
 		}
 		if rank[k] > LocalKept || sn.Time.Before(shortestReach(reg, p)) {
