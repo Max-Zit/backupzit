@@ -113,21 +113,6 @@ func (s *Store) getTwoFactor(ctx context.Context, userID int64) (TwoFactor, erro
 	return t, notFound(err)
 }
 
-// pendingSecret is the secret of the app the user is setting up; fresh makes a
-// new one. It works for nothing until a code of it confirmed it (addApp).
-func (s *Store) pendingSecret(ctx context.Context, userID int64, fresh bool) (string, error) {
-	var sealed string
-	if err := s.db.QueryRow(ctx, `SELECT totp_pending FROM users WHERE id=$1`, userID).Scan(&sealed); err != nil {
-		return "", notFound(err)
-	}
-	if sealed != "" && !fresh {
-		return s.box.open(totpSeal, sealed)
-	}
-	secret := newTOTPSecret()
-	_, err := s.db.Exec(ctx, `UPDATE users SET totp_pending=$2 WHERE id=$1`, userID, s.box.seal(totpSeal, secret))
-	return secret, err
-}
-
 func hashCode(c string) string {
 	// Dashes and spaces are only for reading: "K7QM-2XRD-5P3F-AB9W",
 	// "k7qm 2xrd 5p3f ab9w" and the 8-character codes of versions before
@@ -155,12 +140,20 @@ func newRecoveryCodes() (plain, hashed []string) {
 // DisableTwoFactor turns two-factor sign-in off and removes every app, key and
 // recovery code of the user.
 func (s *Store) DisableTwoFactor(ctx context.Context, userID int64) error {
-	return s.changeFactors(ctx, userID, "", func(tx pgx.Tx, _ []Factor) error {
+	return s.disableTwoFactor(ctx, userID, "")
+}
+
+// disableTwoFactor is DisableTwoFactor for a request of session (changeFactors),
+// whose other sessions end.
+func (s *Store) disableTwoFactor(ctx context.Context, userID int64, session string) error {
+	return s.changeFactors(ctx, userID, session, func(tx pgx.Tx, _ []Factor) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM user_factors WHERE user_id=$1`, userID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE users SET totp_enabled=false, totp_pending='', totp_recovery='{}' WHERE id=$1`, userID)
-		return err
+		if _, err := tx.Exec(ctx, `UPDATE users SET totp_enabled=false, totp_recovery='{}' WHERE id=$1`, userID); err != nil {
+			return err
+		}
+		return endOthers(ctx, tx, userID, session)
 	})
 }
 
@@ -367,18 +360,9 @@ func (s *Server) handleAccount2FA(w http.ResponseWriter, r *http.Request, user s
 			s.serverError(w, err)
 			return
 		}
-	} else {
-		secret, err := s.store.pendingSecret(r.Context(), me.ID, r.URL.Query().Get("new") == "1")
-		if err != nil {
-			s.serverError(w, err)
-			return
-		}
-		q, err := qrFor(totpURI(secret, me.Username))
-		if err != nil {
-			s.serverError(w, err)
-			return
-		}
-		data["QR"], data["Secret"] = q, groupSecret(secret)
+	} else if err := setupData(r, me.Username, newTOTPSecret(), s.clock(), data); err != nil {
+		s.serverError(w, err)
+		return
 	}
 	s.render(w, r, "account2fa", pageData{Title: "Two-factor authentication", Nav: "account", User: user, Data: data})
 }
@@ -396,57 +380,74 @@ func groupSecret(s string) string {
 
 func (s *Server) handleAccount2FAEnable(w http.ResponseWriter, r *http.Request, user string) {
 	me := currentUser(r)
-	if err := s.confirmEnrollment(r); err != nil {
-		redirectErr(w, r, "/account/2fa", err)
-		return
-	}
-	if me.TwoFactor {
+	if me.TwoFactor { // before anything is confirmed: M2 of the 0.83 review
 		redirectErr(w, r, "/account/2fa", errors.New("two-factor sign-in is on already"))
 		return
 	}
-	secret, err := s.store.pendingSecret(r.Context(), me.ID, false)
-	if err != nil {
-		redirectErr(w, r, "/account/2fa", errors.New("start the setup again"))
+	secret, ok := setupSecret(r, s.clock())
+	if !ok {
+		redirectErr(w, r, "/account/2fa", errSetupAgain)
+		return
+	}
+	// A mistake shows the same key again: the phone has it already.
+	again := func(err error) {
+		data := map[string]any{"Enabled": false, "Required": s.sessionSettings(r.Context()).mustUse2FA(me)}
+		if e := setupData(r, me.Username, secret, s.clock(), data); e != nil {
+			s.serverError(w, e)
+			return
+		}
+		s.render(w, r, "account2fa", pageData{Title: "Two-factor authentication", Nav: "account", User: user, Error: err.Error(), Data: data})
+	}
+	if err := s.confirmEnrollment(r); err != nil {
+		again(err)
 		return
 	}
 	step, ok := totpVerify(secret, r.FormValue("code"), s.clock(), 0)
 	if !ok {
-		redirectErr(w, r, "/account/2fa", errors.New("the code does not match — check the time on your phone and try the current code"))
+		again(errNewCode)
 		return
 	}
 	plain, hashed := newRecoveryCodes()
 	if err := s.store.addApp(r.Context(), me.ID, sessionToken(r), factorName(r, "Authenticator app"), secret, step, hashed); err != nil {
-		s.serverError(w, err)
+		redirectErr(w, r, "/account/2fa", s.factorErr(err))
 		return
 	}
-	s.audit(r, "account.2fa_enabled", "")
-	data := map[string]any{"Enabled": true, "NewCodes": plain, "CodesLeft": len(plain), "Required": s.sessionSettings(r.Context()).mustUse2FA(me)}
+	s.auditDone(r, "account.2fa_enabled", "")
+	s.showNewCodes(w, r, user, plain, "Two-factor authentication is on.")
+}
+
+// showNewCodes shows the account page with recovery codes, the only time.
+func (s *Server) showNewCodes(w http.ResponseWriter, r *http.Request, user string, plain []string, flash string) {
+	data := map[string]any{"Enabled": true, "NewCodes": plain, "CodesLeft": len(plain), "Required": s.sessionSettings(r.Context()).mustUse2FA(currentUser(r))}
 	if err := s.factorData(r, data); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	s.render(w, r, "account2fa", pageData{Title: "Two-factor authentication", Nav: "account", User: user,
-		Flash: "Two-factor authentication is on.", Data: data})
+	s.render(w, r, "account2fa", pageData{Title: "Two-factor authentication", Nav: "account", User: user, Flash: flash, Data: data})
 }
 
+// handleAccount2FACodes makes new recovery codes. Each of them passes every
+// confirmation, so it takes what adding an app takes (M4): with a code alone a
+// stolen session that saw one code had ten lasting ones.
 func (s *Server) handleAccount2FACodes(w http.ResponseWriter, r *http.Request, user string) {
 	me := currentUser(r)
-	if err := s.checkOwnCode(r, "enter a current code from your app to create new recovery codes"); err != nil {
+	release, err := s.confirmFactorChange(r)
+	defer release()
+	if err != nil {
 		redirectErr(w, r, "/account/2fa", err)
 		return
 	}
 	plain, hashed := newRecoveryCodes()
-	if _, err := s.store.db.Exec(r.Context(), `UPDATE users SET totp_recovery=$2 WHERE id=$1`, me.ID, hashed); err != nil {
-		s.serverError(w, err)
+	if err := s.store.changeFactors(r.Context(), me.ID, sessionToken(r), func(tx pgx.Tx, _ []Factor) error {
+		_, err := tx.Exec(r.Context(), `UPDATE users SET totp_recovery=$2 WHERE id=$1 AND totp_enabled`, me.ID, hashed)
+		return err
+	}); err != nil {
+		redirectErr(w, r, "/account/2fa", s.factorErr(err))
 		return
 	}
-	s.audit(r, "account.2fa_codes", "new recovery codes")
-	data := map[string]any{"Enabled": true, "NewCodes": plain, "CodesLeft": len(plain), "Required": s.sessionSettings(r.Context()).mustUse2FA(me)}
-	if err := s.factorData(r, data); err != nil {
-		s.serverError(w, err)
-		return
-	}
-	s.render(w, r, "account2fa", pageData{Title: "Two-factor authentication", Nav: "account", User: user, Data: data})
+	s.auditDone(r, "account.2fa_codes", "new recovery codes")
+	s.mailFactorNotice(r, noticeCodes, "")
+	s.showNewCodes(w, r, user, plain, "")
 }
 
 func (s *Server) handleAccount2FADisable(w http.ResponseWriter, r *http.Request, _ string) {
@@ -455,23 +456,18 @@ func (s *Server) handleAccount2FADisable(w http.ResponseWriter, r *http.Request,
 		redirectErr(w, r, "/account/2fa", errors.New("two-factor authentication is required for your account"))
 		return
 	}
-	if err := s.checkOwnCode(r, "enter a current code from your app to turn two-factor authentication off"); err != nil {
+	release, err := s.confirmFactorChange(r)
+	defer release()
+	if err != nil {
 		redirectErr(w, r, "/account/2fa", err)
 		return
 	}
-	if err := s.store.DisableTwoFactor(r.Context(), me.ID); err != nil {
-		s.serverError(w, err)
+	if err := s.store.disableTwoFactor(r.Context(), me.ID, sessionToken(r)); err != nil {
+		redirectErr(w, r, "/account/2fa", s.factorErr(err))
 		return
 	}
-	keep := ""
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		keep = c.Value
-	}
-	if err := s.store.endOtherSessions(r.Context(), me.ID, keep); err != nil {
-		s.serverError(w, err)
-		return
-	}
-	s.audit(r, "account.2fa_disabled", "")
+	s.auditDone(r, "account.2fa_disabled", "")
+	s.mailFactorNotice(r, noticeRemoved, "Two-factor authentication")
 	redirectMsg(w, r, "/account/2fa", "Two-factor authentication is off.")
 }
 

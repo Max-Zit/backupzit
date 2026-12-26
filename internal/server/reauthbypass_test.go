@@ -54,7 +54,8 @@ func TestReauthCannotBeBypassedWithASession(t *testing.T) {
 		t.Error("the two-factor setup does not ask for the password")
 	}
 	for _, v := range []url.Values{{"code": {"123456"}}, {"code": {"123456"}, "password": {"wrong-pass-1"}}} {
-		if _, loc, _ := ana.do("POST", "/account/2fa/enable", v); !strings.Contains(loc, "err=") || !strings.Contains(loc, "password") {
+		v.Set("setup", setupOf(page))
+		if _, loc, body := ana.do("POST", "/account/2fa/enable", v); !strings.Contains(body, "Enter your current password") {
 			t.Errorf("two-factor setup without the right password: %s", loc)
 		}
 	}
@@ -113,10 +114,11 @@ func TestReauthCannotBeBypassedWithASession(t *testing.T) {
 
 	// M-20: wrong codes on the account pages count like failed sign-ins.
 	ana.login("ana", "new-horse-99")
+	_, _, page = ana.do("GET", "/account/2fa", nil)
 	blocked := false
 	for i := 0; i < 30 && !blocked; i++ {
-		_, loc, _ := ana.do("POST", "/account/2fa/enable", url.Values{"code": {"123456"}, "password": {"wrong-pass-1"}})
-		blocked = strings.Contains(loc, "Too+many")
+		_, _, body := ana.do("POST", "/account/2fa/enable", url.Values{"setup": {setupOf(page)}, "code": {"123456"}, "password": {"wrong-pass-1"}})
+		blocked = strings.Contains(body, "Too many")
 	}
 	if !blocked {
 		t.Error("no attempt limit on the password check of the two-factor setup")

@@ -1453,10 +1453,10 @@ func TestTwoFactor(t *testing.T) {
 		t.Fatal("setup page lacks secret or QR code")
 	}
 	secret := strings.ReplaceAll(m[1], " ", "")
-	if _, loc, _ := ana.do("POST", "/account/2fa/enable", url.Values{"code": {"000000"}, "password": {"correct-horse-9"}}); !strings.Contains(loc, "err=") {
+	if _, _, b := ana.do("POST", "/account/2fa/enable", url.Values{"setup": {setupOf(page)}, "code": {"000000"}, "password": {"correct-horse-9"}}); !strings.Contains(b, "code does not match") || !strings.Contains(b, m[1]) {
 		t.Error("wrong code enabled 2FA")
 	}
-	code, _, body := ana.do("POST", "/account/2fa/enable", url.Values{"code": {server.TOTPCodeForTest(secret, now)}, "password": {"correct-horse-9"}})
+	code, _, body := ana.do("POST", "/account/2fa/enable", url.Values{"setup": {setupOf(page)}, "code": {server.TOTPCodeForTest(secret, now)}, "password": {"correct-horse-9"}})
 	recovery := regexp.MustCompile(`<li class="mono">([A-Z2-7]{4}(?:-[A-Z2-7]{4}){3})</li>`).FindAllStringSubmatch(body, -1)
 	if code != 200 || len(recovery) != 10 {
 		t.Fatalf("enable: %d, %d recovery codes", code, len(recovery))

@@ -3179,5 +3179,9 @@
   "Paste the whole script. It downloads the agent from this console, checks it, installs it and enrolls the computer; running it again does no harm.": "粘贴整个脚本。它从此控制台下载代理，进行校验、安装并注册计算机；重复运行没有影响。",
   "The script holds the enrollment code: treat it like a password. It works as long as the code, and until the console offers a newer agent.": "脚本包含注册代码：请像密码一样保管。它在代码有效期内且控制台未提供更新的代理之前有效。",
   "Windows, in PowerShell as administrator": "Windows，在以管理员身份运行的 PowerShell 中",
-  "Linux, as root or with sudo": "Linux，以 root 身份或使用 sudo"
+  "Linux, as root or with sudo": "Linux，以 root 身份或使用 sudo",
+  "New recovery codes were made for your account": "已为您的帐户生成新的恢复代码",
+  "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "已为帐户 %s 生成新的恢复代码，时间 %s，来自地址 %s。旧代码不再有效。",
+  "the setup took too long; start again with the new key": "设置用时过长；请使用新密钥重新开始",
+  "the change could not be saved; try again": "无法保存更改；请重试"
 }

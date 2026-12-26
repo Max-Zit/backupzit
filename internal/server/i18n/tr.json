@@ -3179,5 +3179,9 @@
   "Paste the whole script. It downloads the agent from this console, checks it, installs it and enrolls the computer; running it again does no harm.": "Betiğin tamamını yapıştırın. Aracıyı bu konsoldan indirir, denetler, kurar ve bilgisayarı kaydeder; yeniden çalıştırmak zarar vermez.",
   "The script holds the enrollment code: treat it like a password. It works as long as the code, and until the console offers a newer agent.": "Betik kayıt kodunu içerir: bir parola gibi koruyun. Kod geçerli olduğu ve konsol daha yeni bir aracı sunmadığı sürece çalışır.",
   "Windows, in PowerShell as administrator": "Windows, yönetici olarak PowerShell'de",
-  "Linux, as root or with sudo": "Linux, root olarak veya sudo ile"
+  "Linux, as root or with sudo": "Linux, root olarak veya sudo ile",
+  "New recovery codes were made for your account": "Hesabınız için yeni kurtarma kodları oluşturuldu",
+  "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "%s hesabı için yeni kurtarma kodları oluşturuldu. Zaman: %s, adres: %s. Eskileri artık çalışmaz.",
+  "the setup took too long; start again with the new key": "kurulum çok uzun sürdü; yeni anahtarla baştan başlayın",
+  "the change could not be saved; try again": "değişiklik kaydedilemedi; yeniden deneyin"
 }

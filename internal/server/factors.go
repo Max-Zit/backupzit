@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/max-zit/backupzit/internal/webauthn"
 )
 
@@ -57,6 +60,11 @@ var (
 	errTooManyFactors = errors.New("an account can have at most 5 authenticator apps and 5 security keys; remove one first")
 	errLastApp        = errors.New("the last authenticator app cannot be removed: add another one first, or turn two-factor sign-in off")
 	errKeyKnown       = errors.New("this security key is registered already")
+	errOnAlready      = errors.New("two-factor sign-in is on already")
+	errNoApp          = errors.New("turn on two-factor sign-in with an authenticator app first")
+	errSessionOver    = errors.New("your session has ended; sign in again")
+	errSetupAgain     = errors.New("the setup took too long; start again with the new key")
+	errNewCode        = errors.New("the code does not match — check the time on your phone and try the current code")
 )
 
 func (s *Store) userFactors(ctx context.Context, q runQuerier, userID int64) ([]Factor, error) {
@@ -99,7 +107,7 @@ func (s *Store) changeFactors(ctx context.Context, userID int64, session string,
 	if session != "" {
 		var one int
 		if err := tx.QueryRow(ctx, `SELECT 1 FROM sessions WHERE token_hash=$1 AND user_id=$2 FOR SHARE`, hashToken(session), userID).Scan(&one); errors.Is(err, pgx.ErrNoRows) {
-			return errors.New("your session has ended; sign in again")
+			return errSessionOver
 		} else if err != nil {
 			return err
 		}
@@ -140,6 +148,15 @@ func (s *Store) addApp(ctx context.Context, userID int64, session, name, secret 
 			return errTooManyFactors
 		}
 		if codes != nil {
+			// Under the lock: a request that waited must not replace what was set
+			// up meanwhile (L1).
+			var on bool
+			if err := tx.QueryRow(ctx, `SELECT totp_enabled FROM users WHERE id=$1`, userID).Scan(&on); err != nil {
+				return err
+			}
+			if on {
+				return errOnAlready
+			}
 			if _, err := tx.Exec(ctx, `DELETE FROM user_factors WHERE user_id=$1`, userID); err != nil {
 				return err
 			}
@@ -151,8 +168,7 @@ func (s *Store) addApp(ctx context.Context, userID int64, session, name, secret 
 			userID, name, s.box.seal(totpSeal, secret), step); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE users SET totp_pending='' WHERE id=$1`, userID)
-		return err
+		return nil
 	})
 }
 
@@ -162,7 +178,7 @@ func (s *Store) addKey(ctx context.Context, userID int64, session, name, rpID st
 			return errTooManyFactors
 		}
 		if countKind(have, factorApp) == 0 {
-			return errors.New("turn on two-factor sign-in with an authenticator app first")
+			return errNoApp
 		}
 		ct, err := tx.Exec(ctx, `INSERT INTO user_factors(user_id, kind, name, rp_id, cred_id, public_key, alg, sign_count)
 			VALUES($1,'key',$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
@@ -189,8 +205,11 @@ func (s *Store) removeFactor(ctx context.Context, userID int64, session string, 
 		if gone.Kind == factorApp && countKind(have, factorApp) == 1 {
 			return errLastApp
 		}
-		_, err := tx.Exec(ctx, `DELETE FROM user_factors WHERE id=$1 AND user_id=$2`, id, userID)
-		return err
+		if _, err := tx.Exec(ctx, `DELETE FROM user_factors WHERE id=$1 AND user_id=$2`, id, userID); err != nil {
+			return err
+		}
+		// Whoever holds the lost phone or key may be signed in with it.
+		return endOthers(ctx, tx, userID, session)
 	})
 	return gone, err
 }
@@ -416,62 +435,174 @@ func factorName(r *http.Request, def string) string {
 
 // confirmFactorChange asks for the password (single sign-on: a fresh sign-in)
 // and a code of an app in use: neither an open browser nor a stolen password
-// alone may add or remove a factor.
-func (s *Server) confirmFactorChange(r *http.Request) error {
+// alone may add or remove a factor. The caller calls release after the change:
+// until then no sign-in of this user goes on (L2).
+func (s *Server) confirmFactorChange(r *http.Request) (release func(), err error) {
 	me := currentUser(r)
 	release, wait := s.guard.Begin(r, me.Username)
-	defer release()
 	if wait > 0 {
-		return fmt.Errorf("Too many failed sign-ins. Try again in %d minutes.", int(wait.Minutes())+1)
+		return release, fmt.Errorf("Too many failed sign-ins. Try again in %d minutes.", int(wait.Minutes())+1)
 	}
 	if me.Source == "sso" {
 		if age, ok := s.sessionAge(r); !ok || age > ssoFreshSignIn {
-			return errors.New("Sign in again through single sign-on, then do this within 10 minutes.")
+			return release, errors.New("Sign in again through single sign-on, then do this within 10 minutes.")
 		}
 	} else if _, err := s.authenticate(r.Context(), me.Username, r.FormValue("password")); err != nil {
 		s.guard.Fail(r, me.Username, "confirmations")
-		return errors.New("The password is wrong. Enter your password to confirm.")
+		return release, errors.New("The password is wrong. Enter your password to confirm.")
 	}
 	// The failures are forgotten only after both: a right password must not
 	// give another series of guesses at the code.
 	if _, err := s.store.checkSecondFactor(r.Context(), me.ID, strings.TrimSpace(r.FormValue("code")), s.clock()); err != nil {
 		s.guard.Fail(r, me.Username, "confirmations")
-		return errors.New("enter a current code of an authenticator app you already use, or a recovery code")
+		return release, errors.New("enter a current code of an authenticator app you already use, or a recovery code")
 	}
 	s.guard.Success(r, me.Username)
+	return release, nil
+}
+
+// endOthers signs the user out everywhere but in session, in the transaction
+// of the change (L3); "" is no session: they all end elsewhere.
+func endOthers(ctx context.Context, tx pgx.Tx, userID int64, session string) error {
+	if session == "" {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2`, userID, hashToken(session))
+	return err
+}
+
+// reconcileFactors brings user_factors in line with the users at every start.
+// A console set back to an older version and updated again worked on the
+// columns of users meanwhile: what was turned off, reset or set up there
+// counts, not what the table still holds (M3).
+func reconcileFactors(ctx context.Context, db runExecer) error {
+	for _, q := range []string{
+		`DELETE FROM user_factors f USING users u WHERE u.id=f.user_id AND NOT u.totp_enabled`,
+		`DELETE FROM user_factors f USING users u WHERE u.id=f.user_id AND u.totp_enabled AND u.totp_secret<>''
+			AND NOT EXISTS (SELECT 1 FROM user_factors a WHERE a.user_id=u.id AND a.kind='app' AND a.secret=u.totp_secret)`,
+		`INSERT INTO user_factors(user_id, kind, name, secret, last_step) SELECT id, 'app', '', totp_secret, totp_last_step FROM users u
+			WHERE totp_enabled AND totp_secret<>'' AND NOT EXISTS (SELECT 1 FROM user_factors a WHERE a.user_id=u.id AND a.kind='app')`,
+	} {
+		if _, err := db.Exec(ctx, q); err != nil {
+			return fmt.Errorf("second factors: %w", err)
+		}
+	}
 	return nil
 }
 
-// factorChanged records a change and tells the user by email, in case it was
-// not them.
+// runExecer is a pool or a transaction.
+type runExecer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// factorErr is what the user sees of an error of a change: the known ones as
+// they are, anything else only in the log.
+func (s *Server) factorErr(err error) error {
+	for _, known := range []error{errTooManyFactors, errLastApp, errKeyKnown, errOnAlready, errNoApp, errSessionOver, ErrNotFound} {
+		if errors.Is(err, known) {
+			return known
+		}
+	}
+	s.log.Error("change a second factor", "err", err)
+	return errors.New("the change could not be saved; try again")
+}
+
+// auditDone records what is done already: also when the browser went away.
+func (s *Server) auditDone(r *http.Request, action, format string, args ...any) {
+	s.audit(r.WithContext(context.WithoutCancel(r.Context())), action, format, args...)
+}
+
+// ---- setting up an app
+//
+// The new key goes from page to page in the form, signed for this session and
+// a quarter of an hour. It is never kept: a stored one was shown to whoever
+// opened the page, so a stolen session knew the app its owner set up later
+// (M1 of the 0.83 review).
+
+const setupTime = 15 * time.Minute
+
+func setupMAC(r *http.Request, payload string) string {
+	m := hmac.New(sha256.New, flashKey)
+	m.Write([]byte("2fa-setup:" + payload + ":"))
+	m.Write(hashToken(sessionToken(r)))
+	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
+}
+
+// setupData adds what the set-up page shows of secret.
+func setupData(r *http.Request, user, secret string, now time.Time, data map[string]any) error {
+	q, err := qrFor(totpURI(secret, user))
+	if err != nil {
+		return err
+	}
+	payload := secret + "." + strconv.FormatInt(now.Add(setupTime).Unix(), 10)
+	data["QR"], data["Secret"], data["Setup"] = q, groupSecret(secret), payload+"."+setupMAC(r, payload)
+	return nil
+}
+
+// setupSecret is the key in the form of the set-up page, when this session got
+// it and in time.
+func setupSecret(r *http.Request, now time.Time) (string, bool) {
+	p := strings.Split(r.FormValue("setup"), ".")
+	if len(p) != 3 || !hmac.Equal([]byte(p[2]), []byte(setupMAC(r, p[0]+"."+p[1]))) {
+		return "", false
+	}
+	exp, err := strconv.ParseInt(p[1], 10, 64)
+	return p[0], err == nil && now.Unix() <= exp
+}
+
+// ---- notices
+
+const (
+	noticeAdded = iota
+	noticeRemoved
+	noticeCodes
+)
+
+// factorChanged records a change of f and tells the user.
 func (s *Server) factorChanged(r *http.Request, action string, f Factor) {
-	what := "authenticator app"
+	what, kind := "authenticator app", noticeAdded
 	if f.IsKey() {
 		what = "security key"
 	}
-	s.audit(r, action, "%s %q", what, f.Name)
+	if action == "account.factor_removed" {
+		kind = noticeRemoved
+	}
+	s.auditDone(r, action, "%s %q", what, f.Name)
+	s.mailFactorNotice(r, kind, f.Name)
+}
+
+// mailFactorNotice tells the user of a change by email, in case it was not
+// them. Nothing is sent when the console sends no mail.
+func (s *Server) mailFactorNotice(r *http.Request, kind int, name string) {
 	me := currentUser(r)
 	if s.Notifier == nil || me == nil || me.Email == "" {
 		return
 	}
-	from, to, at := s.guard.ClientIP(r), me.Email, s.clock()
+	from, at := s.guard.ClientIP(r), s.clock()
 	go func() { // #nosec G118 -- outlives the request on purpose
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		s.Notifier.factorNotice(ctx, to, me.Username, action == "account.factor_added", f, from, at)
+		s.Notifier.factorNotice(ctx, me.Email, me.Username, kind, name, from, at)
 	}()
 }
 
-// factorNotice is the mail of factorChanged, when the console sends mail.
-func (n *Notifier) factorNotice(ctx context.Context, to, user string, added bool, f Factor, from string, at time.Time) {
+func (n *Notifier) factorNotice(ctx context.Context, to, user string, kind int, name, from string, at time.Time) {
 	var e EmailSettings
 	if err := n.store.GetSetting(ctx, settingEmail, &e); err != nil || !e.Enabled || e.Host == "" {
 		return
 	}
-	l := notifyLanguage(e)
-	subject, text := l.T("An authenticator app or security key was removed from your account"), l.T("%s was removed from the account %s on %s, from the address %s.", f.Name, user, at.Local().Format("2006-01-02 15:04"), from)
-	if added {
-		subject, text = l.T("An authenticator app or security key was added to your account"), l.T("%s was added to the account %s on %s, from the address %s.", f.Name, user, at.Local().Format("2006-01-02 15:04"), from)
+	l, when := notifyLanguage(e), at.Local().Format("2006-01-02 15:04")
+	var subject, text string
+	switch kind {
+	case noticeAdded:
+		subject = l.T("An authenticator app or security key was added to your account")
+		text = l.T("%s was added to the account %s on %s, from the address %s.", name, user, when, from)
+	case noticeRemoved:
+		subject = l.T("An authenticator app or security key was removed from your account")
+		text = l.T("%s was removed from the account %s on %s, from the address %s.", name, user, when, from)
+	default:
+		subject = l.T("New recovery codes were made for your account")
+		text = l.T("New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.", user, when, from)
 	}
 	text += "\n\n" + l.T("If this was not you, change your password and tell your administrator.") + "\n"
 	e.To = []string{to}
@@ -487,33 +618,38 @@ func (s *Server) handleFactorAppAdd(w http.ResponseWriter, r *http.Request, user
 		http.Redirect(w, r, "/account/2fa", http.StatusSeeOther)
 		return
 	}
-	secret, err := s.store.pendingSecret(r.Context(), me.ID, r.Method == http.MethodGet && r.URL.Query().Get("new") == "1")
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	if r.Method == http.MethodGet {
-		q, err := qrFor(totpURI(secret, me.Username))
-		if err != nil {
+	show := func(secret, msg string) {
+		data := map[string]any{"Name": r.FormValue("name")}
+		if err := setupData(r, me.Username, secret, s.clock(), data); err != nil {
 			s.serverError(w, err)
 			return
 		}
-		s.render(w, r, "factor_app", pageData{Title: "Add an authenticator app", Nav: "account", User: user, Data: map[string]any{"QR": q, "Secret": groupSecret(secret)}})
+		s.render(w, r, "factor_app", pageData{Title: "Add an authenticator app", Nav: "account", User: user, Error: msg, Data: data})
+	}
+	if r.Method == http.MethodGet {
+		show(newTOTPSecret(), "")
+		return
+	}
+	secret, ok := setupSecret(r, s.clock())
+	if !ok {
+		redirectErr(w, r, back, errSetupAgain)
 		return
 	}
 	// The new app first: a typing mistake there costs no code of the other.
 	step, ok := totpVerify(secret, r.FormValue("new_code"), s.clock(), 0)
 	if !ok {
-		redirectErr(w, r, back, errors.New("the code does not match — check the time on your phone and try the current code"))
+		show(secret, errNewCode.Error())
 		return
 	}
-	if err := s.confirmFactorChange(r); err != nil {
-		redirectErr(w, r, back, err)
+	release, err := s.confirmFactorChange(r)
+	defer release()
+	if err != nil {
+		show(secret, err.Error())
 		return
 	}
 	f := Factor{Kind: factorApp, Name: factorName(r, "Authenticator app")}
 	if err := s.store.addApp(r.Context(), me.ID, sessionToken(r), f.Name, secret, step, nil); err != nil {
-		redirectErr(w, r, "/account/2fa", err)
+		redirectErr(w, r, "/account/2fa", s.factorErr(err))
 		return
 	}
 	s.factorChanged(r, "account.factor_added", f)
@@ -574,13 +710,15 @@ func (s *Server) handleFactorKeyAdd(w http.ResponseWriter, r *http.Request, _ st
 		redirectErr(w, r, back, errors.New("the security key could not be registered; try again"))
 		return
 	}
-	if err := s.confirmFactorChange(r); err != nil {
+	release, err := s.confirmFactorChange(r)
+	defer release()
+	if err != nil {
 		redirectErr(w, r, back, err)
 		return
 	}
 	f := Factor{Kind: factorKey, Name: factorName(r, "Security key")}
 	if err := s.store.addKey(r.Context(), me.ID, sessionToken(r), f.Name, rp, cred); err != nil {
-		redirectErr(w, r, back, err)
+		redirectErr(w, r, back, s.factorErr(err))
 		return
 	}
 	s.factorChanged(r, "account.factor_added", f)
@@ -590,7 +728,7 @@ func (s *Server) handleFactorKeyAdd(w http.ResponseWriter, r *http.Request, _ st
 func (s *Server) handleFactorRename(w http.ResponseWriter, r *http.Request, _ string) {
 	id, _ := pathID(r)
 	if err := s.store.renameFactor(r.Context(), currentUser(r).ID, id, factorName(r, "Authenticator app")); err != nil {
-		redirectErr(w, r, "/account/2fa", err)
+		redirectErr(w, r, "/account/2fa", s.factorErr(err))
 		return
 	}
 	s.audit(r, "account.factor_renamed", "factor %s", strconv.FormatInt(id, 10))
@@ -601,18 +739,15 @@ func (s *Server) handleFactorRemove(w http.ResponseWriter, r *http.Request, _ st
 	const back = "/account/2fa"
 	me := currentUser(r)
 	id, _ := pathID(r)
-	if err := s.confirmFactorChange(r); err != nil {
+	release, err := s.confirmFactorChange(r)
+	defer release()
+	if err != nil {
 		redirectErr(w, r, back, err)
 		return
 	}
 	f, err := s.store.removeFactor(r.Context(), me.ID, sessionToken(r), id)
 	if err != nil {
-		redirectErr(w, r, back, err)
-		return
-	}
-	// Whoever holds the lost phone or key may be signed in with it.
-	if err := s.store.endOtherSessions(r.Context(), me.ID, sessionToken(r)); err != nil {
-		s.serverError(w, err)
+		redirectErr(w, r, back, s.factorErr(err))
 		return
 	}
 	s.factorChanged(r, "account.factor_removed", f)

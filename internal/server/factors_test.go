@@ -19,11 +19,12 @@ const keyHost = "backup.example.com"
 
 type factorEnv struct {
 	*env
-	now  atomic.Int64
-	ana  *client
-	pw   string
-	uid  int64
-	app1 string
+	now   atomic.Int64
+	ana   *client
+	pw    string
+	uid   int64
+	app1  string
+	setup string // of the last set-up page (newSecret)
 }
 
 func newFactorEnv(t *testing.T) *factorEnv {
@@ -79,7 +80,18 @@ func (x *factorEnv) newSecret(t *testing.T) string {
 	if m == nil {
 		t.Fatalf("no key on the page: %d %s", code, unflash(loc))
 	}
+	x.setup = setupOf(page)
 	return strings.ReplaceAll(m[1], " ", "")
+}
+
+var setupField = regexp.MustCompile(`name="setup" value="([^"]+)"`)
+
+// setupOf is the signed key in the form of a set-up page.
+func setupOf(page string) string {
+	if m := setupField.FindStringSubmatch(page); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 // signIn tries a sign-in with a code.
@@ -109,7 +121,8 @@ func TestSeveralAuthenticatorApps(t *testing.T) {
 		t.Fatal("an app that was never confirmed signs in")
 	}
 	add := func(pw, code string) string {
-		return x.post(t, "/account/2fa/app", url.Values{"name": {"Work phone"}, "new_code": {server.TOTPCodeForTest(second, x.at())}, "password": {pw}, "code": {code}})
+		_, loc, body := x.ana.do("POST", "/account/2fa/app", url.Values{"name": {"Work phone"}, "setup": {x.setup}, "new_code": {server.TOTPCodeForTest(second, x.at())}, "password": {pw}, "code": {code}})
+		return loc + body
 	}
 	x.now.Add(60)
 	for what, loc := range map[string]string{
@@ -118,11 +131,12 @@ func TestSeveralAuthenticatorApps(t *testing.T) {
 		"without a code":     add(x.pw, ""),
 		"its own code":       add(x.pw, server.TOTPCodeForTest(second, x.at())),
 	} {
-		if !strings.Contains(loc, "err=") || len(x.factors(t)) != 1 {
-			t.Errorf("%s: %s", what, loc)
+		if strings.Contains(loc, "msg=") || !strings.Contains(loc, second+".") || len(x.factors(t)) != 1 {
+			t.Errorf("%s: added, or the page lost the key", what)
 		}
 	}
 	x.now.Add(3600) // the failures above are forgotten
+	second = x.newSecret(t)
 	if loc := add(x.pw, x.code(x.app1)); !strings.Contains(loc, "msg=") {
 		t.Fatalf("add: %s", loc)
 	}
@@ -174,7 +188,7 @@ func TestSeveralAuthenticatorApps(t *testing.T) {
 	for i := range 5 {
 		s := x.newSecret(t)
 		code := x.code(x.app1)
-		loc := x.post(t, "/account/2fa/app", url.Values{"name": {fmt.Sprint("p", i)}, "new_code": {server.TOTPCodeForTest(s, x.at())}, "password": {x.pw}, "code": {code}})
+		loc := x.post(t, "/account/2fa/app", url.Values{"name": {fmt.Sprint("p", i)}, "setup": {x.setup}, "new_code": {server.TOTPCodeForTest(s, x.at())}, "password": {x.pw}, "code": {code}})
 		if ok := strings.Contains(loc, "msg="); ok != (i < 4) {
 			t.Errorf("app %d: %s", i+2, loc)
 		}
@@ -310,7 +324,7 @@ func TestFactorColumnFollows(t *testing.T) {
 	x := newFactorEnv(t)
 	s := x.newSecret(t)
 	code := x.code(x.app1)
-	x.post(t, "/account/2fa/app", url.Values{"name": {"new"}, "new_code": {server.TOTPCodeForTest(s, x.at())}, "password": {x.pw}, "code": {code}})
+	x.post(t, "/account/2fa/app", url.Values{"name": {"new"}, "setup": {x.setup}, "new_code": {server.TOTPCodeForTest(s, x.at())}, "password": {x.pw}, "code": {code}})
 	have := x.factors(t)
 	if loc := x.post(t, "/account/2fa/factors/"+have["Authenticator app"]+"/remove", url.Values{"password": {x.pw}, "code": {x.code(s)}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("remove the first app: %s", loc)
@@ -330,5 +344,94 @@ func TestFactorNeedsLiveSession(t *testing.T) {
 	}
 	if n := len(x.factors(t)); n != 1 {
 		t.Errorf("%d apps", n)
+	}
+}
+
+// A session sees only the keys it asked for, and they work for it alone: a
+// thief who opened the page first does not know the app the owner adds (M1).
+func TestSetupKeyIsNotShared(t *testing.T) {
+	x := newFactorEnv(t)
+	first := x.newSecret(t)
+	seen := x.setup
+	if second := x.newSecret(t); second == first {
+		t.Error("the page shows the same key twice")
+	}
+	thief, ok := x.signIn(t, x.code(x.app1))
+	if !ok {
+		t.Fatal("sign in")
+	}
+	x.now.Add(60)
+	v := url.Values{"name": {"thief"}, "setup": {seen}, "new_code": {server.TOTPCodeForTest(first, x.at())}, "password": {x.pw}, "code": {server.TOTPCodeForTest(x.app1, x.at())}}
+	if _, loc, _ := thief.do("POST", "/account/2fa/app", v); !strings.Contains(unflash(loc), "start again") {
+		t.Errorf("the key of one session was accepted in another: %s", unflash(loc))
+	}
+	x.newSecret(t)
+	x.now.Add(16 * 60)
+	if loc := x.post(t, "/account/2fa/app", url.Values{"setup": {x.setup}}); !strings.Contains(loc, "start again") {
+		t.Errorf("an old key was accepted: %s", loc)
+	}
+	if n := len(x.factors(t)); n != 1 {
+		t.Errorf("%d apps", n)
+	}
+}
+
+// The right password forgives no wrong codes on any page (M2), and neither
+// recovery codes nor turning two-factor sign-in off go with a code alone (M4).
+func TestCodeAloneIsNotEnough(t *testing.T) {
+	x := newFactorEnv(t)
+	for _, p := range []string{"/account/2fa/codes", "/account/2fa/disable"} {
+		if loc := x.post(t, p, url.Values{"code": {x.code(x.app1)}}); !strings.Contains(loc, "password is wrong") {
+			t.Errorf("%s without the password: %s", p, loc)
+		}
+	}
+	x.now.Add(3600)
+	id := x.factors(t)["Authenticator app"]
+	for i := range 30 {
+		loc := x.post(t, "/account/2fa/factors/"+id+"/remove", url.Values{"password": {x.pw}, "code": {fmt.Sprintf("%06d", i)}})
+		if strings.Contains(loc, "Too many") {
+			return
+		}
+		x.post(t, "/account/2fa/enable", url.Values{"password": {x.pw}, "code": {"000000"}})
+		x.post(t, "/account/password", url.Values{"current": {x.pw}, "password": {"a-new-pass-1"}, "password2": {"a-new-pass-2"}})
+	}
+	t.Error("the right password on another page starts the guesses at the code anew")
+}
+
+// A console that went back to an older version and forward again: what was
+// changed there in the columns of users counts (M3).
+func TestFactorsAfterDowngrade(t *testing.T) {
+	x := newFactorEnv(t)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if err := x.store.ExecForTest(x.ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	again := func() {
+		t.Helper()
+		if err := x.store.ReconcileFactorsForTest(x.ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	again()
+	if len(x.factors(t)) != 1 {
+		t.Fatal("a normal start changed the factors")
+	}
+	// Another phone was set up there; the lost one must stay out.
+	other := "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+	exec(`UPDATE users SET totp_secret=$2, totp_last_step=0 WHERE id=$1`, x.uid, x.store.SealTOTPForTest(other))
+	again()
+	if _, ok := x.signIn(t, x.code(x.app1)); ok {
+		t.Error("the lost phone works again")
+	}
+	if _, ok := x.signIn(t, x.code(other)); !ok {
+		t.Error("the phone set up in the older version does not work")
+	}
+	// Turned off there.
+	exec(`UPDATE users SET totp_enabled=false, totp_secret='' WHERE id=$1`, x.uid)
+	again()
+	var n int
+	if err := x.store.CountFactorsForTest(x.ctx, x.uid, &n); err != nil || n != 0 {
+		t.Errorf("%d factors left (%v)", n, err)
 	}
 }

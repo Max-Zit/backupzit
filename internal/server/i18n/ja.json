@@ -3179,5 +3179,9 @@
   "Paste the whole script. It downloads the agent from this console, checks it, installs it and enrolls the computer; running it again does no harm.": "スクリプト全体を貼り付けてください。このコンソールからエージェントをダウンロードして検証し、インストールしてコンピューターを登録します。もう一度実行しても問題ありません。",
   "The script holds the enrollment code: treat it like a password. It works as long as the code, and until the console offers a newer agent.": "スクリプトには登録コードが含まれています。パスワードと同じように扱ってください。コードが有効で、コンソールがより新しいエージェントを提供するまで使えます。",
   "Windows, in PowerShell as administrator": "Windows (管理者として実行した PowerShell)",
-  "Linux, as root or with sudo": "Linux (root または sudo)"
+  "Linux, as root or with sudo": "Linux (root または sudo)",
+  "New recovery codes were made for your account": "アカウントの新しい回復コードが作成されました",
+  "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "アカウント %s の新しい回復コードが作成されました。日時: %s、アドレス: %s。古いコードは使えなくなりました。",
+  "the setup took too long; start again with the new key": "設定に時間がかかりすぎました。新しいキーでもう一度始めてください",
+  "the change could not be saved; try again": "変更を保存できませんでした。もう一度お試しください"
 }

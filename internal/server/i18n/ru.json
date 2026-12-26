@@ -3179,5 +3179,9 @@
   "Paste the whole script. It downloads the agent from this console, checks it, installs it and enrolls the computer; running it again does no harm.": "Вставьте скрипт целиком. Он скачивает агент с этой консоли, проверяет и устанавливает его и регистрирует компьютер; повторный запуск не навредит.",
   "The script holds the enrollment code: treat it like a password. It works as long as the code, and until the console offers a newer agent.": "Скрипт содержит код регистрации: храните его как пароль. Он работает, пока действует код и пока консоль не предлагает более новый агент.",
   "Windows, in PowerShell as administrator": "Windows, в PowerShell от имени администратора",
-  "Linux, as root or with sudo": "Linux, от root или через sudo"
+  "Linux, as root or with sudo": "Linux, от root или через sudo",
+  "New recovery codes were made for your account": "Для вашей учётной записи созданы новые коды восстановления",
+  "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "Для учётной записи %s созданы новые коды восстановления, %s, с адреса %s. Старые больше не действуют.",
+  "the setup took too long; start again with the new key": "настройка заняла слишком много времени; начните заново с новым ключом",
+  "the change could not be saved; try again": "не удалось сохранить изменение; попробуйте ещё раз"
 }

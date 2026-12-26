@@ -3179,5 +3179,9 @@
   "Paste the whole script. It downloads the agent from this console, checks it, installs it and enrolls the computer; running it again does no harm.": "Nalepite celu skriptu. Ona preuzima agenta sa ove konzole, proverava ga, instalira i prijavljuje računar; ponovno pokretanje ne pravi štetu.",
   "The script holds the enrollment code: treat it like a password. It works as long as the code, and until the console offers a newer agent.": "Skripta sadrži kod za prijavu: čuvajte je kao lozinku. Radi dok važi kod i dok konzola ne ponudi noviji agent.",
   "Windows, in PowerShell as administrator": "Windows, u PowerShellu kao administrator",
-  "Linux, as root or with sudo": "Linux, kao root ili sa sudo"
+  "Linux, as root or with sudo": "Linux, kao root ili sa sudo",
+  "New recovery codes were made for your account": "Napravljeni su novi rezervni kodovi za vaš nalog",
+  "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "Za nalog %s napravljeni su novi rezervni kodovi, %s, sa adrese %s. Stari više ne važe.",
+  "the setup took too long; start again with the new key": "podešavanje je predugo trajalo; počnite ponovo sa novim ključem",
+  "the change could not be saved; try again": "izmena nije mogla da se sačuva; pokušajte ponovo"
 }

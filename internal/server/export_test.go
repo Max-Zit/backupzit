@@ -356,3 +356,16 @@ func (s *Store) OldTOTPColumnForTest(ctx context.Context, userID int64) (string,
 func (s *Store) AddAppForTest(ctx context.Context, userID int64, session string) error {
 	return s.addApp(ctx, userID, session, "late", newTOTPSecret(), 1, nil)
 }
+
+// ReconcileFactorsForTest is what every start does with the second factors.
+func (s *Store) ReconcileFactorsForTest(ctx context.Context) error {
+	return reconcileFactors(ctx, s.db)
+}
+
+// SealTOTPForTest seals a secret as the console stores it.
+func (s *Store) SealTOTPForTest(secret string) string { return s.box.seal(totpSeal, secret) }
+
+// CountFactorsForTest counts the apps and keys of a user.
+func (s *Store) CountFactorsForTest(ctx context.Context, userID int64, n *int) error {
+	return s.db.QueryRow(ctx, `SELECT count(*) FROM user_factors WHERE user_id=$1`, userID).Scan(n)
+}

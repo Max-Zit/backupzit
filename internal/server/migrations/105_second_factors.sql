@@ -23,6 +23,5 @@ CREATE INDEX user_factors_user ON user_factors (user_id, id);
 CREATE UNIQUE INDEX user_factors_cred ON user_factors (cred_id) WHERE kind = 'key';
 INSERT INTO user_factors (user_id, kind, name, created_at, secret, last_step)
     SELECT id, 'app', '', now(), totp_secret, totp_last_step FROM users WHERE totp_enabled AND totp_secret <> '';
--- An app that is being set up, not confirmed yet.
-ALTER TABLE users ADD COLUMN totp_pending TEXT NOT NULL DEFAULT '';
-UPDATE users SET totp_pending = totp_secret, totp_secret = '' WHERE NOT totp_enabled;
+-- A secret that was shown and never confirmed is worth nothing any more.
+UPDATE users SET totp_secret = '' WHERE NOT totp_enabled;

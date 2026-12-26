@@ -285,6 +285,9 @@ func (g *loginGuard) unref(key string, s *slot) {
 // or Success); calling it again does nothing. Addresses in the trusted
 // networks only wait per username.
 func (g *loginGuard) Begin(r *http.Request, username string) (release func(), wait time.Duration) {
+	// The form is read before the place in the queue is taken: a body that
+	// trickles in must not hold up the others of the address (L5).
+	_ = r.ParseForm()
 	ctx, cancel := context.WithTimeout(r.Context(), beginWait)
 	defer cancel()
 	ip := g.ClientIP(r)

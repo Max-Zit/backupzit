@@ -1143,10 +1143,12 @@ func (s *Server) handleAgentToken(w http.ResponseWriter, r *http.Request, user s
 	}
 	pub := s.publicURL(r)
 	code := api.EncodeEnrollCode(pub, tok, s.CertFingerprint)
-	scripts, err := s.installScripts(r.Context(), tok, code, pub)
-	if err != nil {
-		s.serverError(w, err)
-		return
+	var scripts installScripts
+	if pub != "" { // without the console's address they could download nothing
+		if scripts, err = s.installScripts(r.Context(), tok, code, pub); err != nil {
+			s.serverError(w, err)
+			return
+		}
 	}
 	s.agentsPage(w, r, user, &enrollInfo{Token: tok, Expires: exp, ServerURL: pub, Fingerprint: s.CertFingerprint, Code: code, Scripts: scripts})
 }

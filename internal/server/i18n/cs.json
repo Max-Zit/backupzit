@@ -3179,5 +3179,9 @@
   "Paste the whole script. It downloads the agent from this console, checks it, installs it and enrolls the computer; running it again does no harm.": "Vložte celý skript. Stáhne agenta z této konzole, zkontroluje ho, nainstaluje a zaregistruje počítač; opakované spuštění neškodí.",
   "The script holds the enrollment code: treat it like a password. It works as long as the code, and until the console offers a newer agent.": "Skript obsahuje registrační kód: zacházejte s ním jako s heslem. Funguje, dokud platí kód a dokud konzole nenabídne novějšího agenta.",
   "Windows, in PowerShell as administrator": "Windows, v PowerShellu jako správce",
-  "Linux, as root or with sudo": "Linux, jako root nebo se sudo"
+  "Linux, as root or with sudo": "Linux, jako root nebo se sudo",
+  "New recovery codes were made for your account": "Pro váš účet byly vytvořeny nové záložní kódy",
+  "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "Pro účet %s byly dne %s z adresy %s vytvořeny nové záložní kódy. Staré už neplatí.",
+  "the setup took too long; start again with the new key": "nastavení trvalo příliš dlouho; začněte znovu s novým klíčem",
+  "the change could not be saved; try again": "změnu se nepodařilo uložit; zkuste to znovu"
 }

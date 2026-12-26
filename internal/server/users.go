@@ -711,7 +711,9 @@ func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request, _
 		redirectErr(w, r, "/account", errors.New("the current password is wrong"))
 		return
 	}
-	s.guard.Success(r, me.Username)
+	if !me.TwoFactor { // a password alone forgives no wrong codes (M2)
+		s.guard.Success(r, me.Username)
+	}
 	if r.FormValue("password") != r.FormValue("password2") {
 		redirectErr(w, r, "/account", errors.New("the new passwords do not match"))
 		return

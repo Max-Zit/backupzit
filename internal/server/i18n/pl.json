@@ -3179,5 +3179,9 @@
   "Paste the whole script. It downloads the agent from this console, checks it, installs it and enrolls the computer; running it again does no harm.": "Wklej cały skrypt. Pobiera agenta z tej konsoli, sprawdza go, instaluje i rejestruje komputer; ponowne uruchomienie nie szkodzi.",
   "The script holds the enrollment code: treat it like a password. It works as long as the code, and until the console offers a newer agent.": "Skrypt zawiera kod rejestracji: traktuj go jak hasło. Działa, dopóki kod jest ważny i dopóki konsola nie oferuje nowszego agenta.",
   "Windows, in PowerShell as administrator": "Windows, w PowerShell jako administrator",
-  "Linux, as root or with sudo": "Linux, jako root lub z sudo"
+  "Linux, as root or with sudo": "Linux, jako root lub z sudo",
+  "New recovery codes were made for your account": "Utworzono nowe kody odzyskiwania dla Twojego konta",
+  "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "Dla konta %s utworzono nowe kody odzyskiwania dnia %s z adresu %s. Stare już nie działają.",
+  "the setup took too long; start again with the new key": "konfiguracja trwała zbyt długo; zacznij od nowa z nowym kluczem",
+  "the change could not be saved; try again": "nie udało się zapisać zmiany; spróbuj ponownie"
 }

@@ -62,7 +62,7 @@ func TestDownloadConfirmationEndsWith2FAChange(t *testing.T) {
 		t.Fatal("no two-factor secret")
 	}
 	secret := strings.ReplaceAll(m[1], " ", "")
-	if code, _, _ := admin.do("POST", "/account/2fa/enable", url.Values{"code": {server.TOTPCodeForTest(secret, now)}, "password": {"admin-pass-123"}}); code != 200 {
+	if code, _, _ := admin.do("POST", "/account/2fa/enable", url.Values{"setup": {setupOf(page)}, "code": {server.TOTPCodeForTest(secret, now)}, "password": {"admin-pass-123"}}); code != 200 {
 		t.Fatalf("enable 2FA: %d", code)
 	}
 	for name, c := range map[string]*client{"this session": admin, "the other session": other} {
@@ -78,7 +78,7 @@ func TestDownloadConfirmationEndsWith2FAChange(t *testing.T) {
 		t.Fatalf("download with the code: %s", unflash(loc))
 	}
 	now = now.Add(time.Minute)
-	if _, loc, _ := admin.do("POST", "/account/2fa/disable", url.Values{"code": {server.TOTPCodeForTest(secret, now)}}); !strings.Contains(loc, "msg=") {
+	if _, loc, _ := admin.do("POST", "/account/2fa/disable", url.Values{"password": {"admin-pass-123"}, "code": {server.TOTPCodeForTest(secret, now)}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("disable 2FA: %s", unflash(loc))
 	}
 	if _, loc, _ := admin.do("POST", sysDL, form()); !asks(loc) {

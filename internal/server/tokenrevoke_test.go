@@ -54,7 +54,7 @@ func TestPasswordAnd2FAChangesRevoke(t *testing.T) {
 	now := time.Now()
 	clock := now
 	server.SetClock(e.srv, func() time.Time { return clock })
-	if code, _, _ := op.do("POST", "/account/2fa/enable", url.Values{"code": {server.TOTPCodeForTest(secret, now)}, "password": {"operator-pass-456"}}); code != 200 {
+	if code, _, _ := op.do("POST", "/account/2fa/enable", url.Values{"setup": {setupOf(page)}, "code": {server.TOTPCodeForTest(secret, now)}, "password": {"operator-pass-456"}}); code != 200 {
 		t.Fatalf("enable 2FA: %d", code)
 	}
 	clock = now.Add(30 * time.Second)
@@ -65,7 +65,7 @@ func TestPasswordAnd2FAChangesRevoke(t *testing.T) {
 		t.Fatalf("second session: %d", code)
 	}
 	clock = now.Add(60 * time.Second)
-	op.do("POST", "/account/2fa/disable", url.Values{"code": {server.TOTPCodeForTest(secret, now.Add(60*time.Second))}})
+	op.do("POST", "/account/2fa/disable", url.Values{"password": {"operator-pass-456"}, "code": {server.TOTPCodeForTest(secret, now.Add(60*time.Second))}})
 	if code, _, _ := op.do("GET", "/account", nil); code != 200 {
 		t.Errorf("own session after turning 2FA off: %d", code)
 	}
@@ -81,7 +81,7 @@ func TestPasswordAnd2FAChangesRevoke(t *testing.T) {
 	}
 	secret = strings.ReplaceAll(m[1], " ", "")
 	clock = now.Add(90 * time.Second)
-	if code, _, _ := op.do("POST", "/account/2fa/enable", url.Values{"code": {server.TOTPCodeForTest(secret, clock)}, "password": {"operator-pass-456"}}); code != 200 {
+	if code, _, _ := op.do("POST", "/account/2fa/enable", url.Values{"setup": {setupOf(page)}, "code": {server.TOTPCodeForTest(secret, clock)}, "password": {"operator-pass-456"}}); code != 200 {
 		t.Fatalf("enable 2FA again: %d", code)
 	}
 	clock = now.Add(120 * time.Second)

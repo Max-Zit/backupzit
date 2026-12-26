@@ -42,7 +42,10 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 			names = append(names, e.Name())
 		}
 	}
-	return migrateNames(ctx, pool, names)
+	if err := migrateNames(ctx, pool, names); err != nil {
+		return err
+	}
+	return reconcileFactors(ctx, pool)
 }
 
 // migrateNames applies the given migrations that are not applied yet, in

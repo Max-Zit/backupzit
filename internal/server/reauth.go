@@ -129,27 +129,9 @@ func (s *Server) confirmEnrollment(r *http.Request) error {
 		s.guard.Fail(r, me.Username, "confirmations")
 		return errors.New("Enter your current password to turn on two-factor sign-in.")
 	}
-	s.guard.Success(r, me.Username)
-	return nil
-}
-
-// checkOwnCode checks a current two-factor code (or a recovery code) of the
-// signed-in user on the account pages, counted like failed sign-ins.
-func (s *Server) checkOwnCode(r *http.Request, msg string) error {
-	me := currentUser(r)
-	if me == nil {
-		return errors.New("sign in again")
+	if !me.TwoFactor { // a password alone forgives no wrong codes (M2)
+		s.guard.Success(r, me.Username)
 	}
-	release, wait := s.guard.Begin(r, me.Username)
-	defer release()
-	if wait > 0 {
-		return fmt.Errorf("Too many failed sign-ins. Try again in %d minutes.", int(wait.Minutes())+1)
-	}
-	if _, err := s.store.checkSecondFactor(r.Context(), me.ID, strings.TrimSpace(r.FormValue("code")), s.clock()); err != nil {
-		s.guard.Fail(r, me.Username, "confirmations")
-		return errors.New(msg)
-	}
-	s.guard.Success(r, me.Username)
 	return nil
 }
 
@@ -178,13 +160,6 @@ var (
 // someone else: whoever knew the old password may have created them).
 func (s *Store) revokeTokens(ctx context.Context, userID int64) (int64, error) {
 	return s.deleteTokens(ctx, `user_id=$1`, userID)
-}
-
-// endOtherSessions signs a user out everywhere except the session with
-// the given token (after turning off their own two-factor sign-in).
-func (s *Store) endOtherSessions(ctx context.Context, userID int64, keepToken string) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2`, userID, hashToken(keepToken))
-	return err
 }
 
 // resetTwoFactorFor turns off the two-factor sign-in of a user for an

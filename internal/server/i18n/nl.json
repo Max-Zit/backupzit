@@ -3179,5 +3179,9 @@
   "Paste the whole script. It downloads the agent from this console, checks it, installs it and enrolls the computer; running it again does no harm.": "Plak het hele script. Het downloadt de agent van deze console, controleert en installeert hem en meldt de computer aan; opnieuw uitvoeren kan geen kwaad.",
   "The script holds the enrollment code: treat it like a password. It works as long as the code, and until the console offers a newer agent.": "Het script bevat de inschrijvingscode: behandel het als een wachtwoord. Het werkt zolang de code geldig is en tot de console een nieuwere agent aanbiedt.",
   "Windows, in PowerShell as administrator": "Windows, in PowerShell als administrator",
-  "Linux, as root or with sudo": "Linux, als root of met sudo"
+  "Linux, as root or with sudo": "Linux, als root of met sudo",
+  "New recovery codes were made for your account": "Er zijn nieuwe herstelcodes voor uw account gemaakt",
+  "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "Voor het account %s zijn op %s vanaf het adres %s nieuwe herstelcodes gemaakt. De oude werken niet meer.",
+  "the setup took too long; start again with the new key": "het instellen duurde te lang; begin opnieuw met de nieuwe sleutel",
+  "the change could not be saved; try again": "de wijziging kon niet worden opgeslagen; probeer het opnieuw"
 }
