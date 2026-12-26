@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/jchv/go-webview2"
@@ -20,8 +21,8 @@ var uiHTML string
 var appIcon []byte
 
 // statusWindow is the "Open BackupZit Agent" window. It is rendered with
-// WebView2 (present on Windows 10/11); without it the console opens in the
-// browser instead.
+// WebView2, which is part of Windows 11 and current Windows 10, but not of older
+// systems and many servers; without it the console opens in the browser instead.
 type statusWindow struct {
 	mu   sync.Mutex
 	w    webview2.WebView
@@ -44,6 +45,8 @@ var (
 	procLoadImage     = user32.NewProc("LoadImageW")
 	procPostMessage   = user32.NewProc("PostMessageW")
 	procIsIconic      = user32.NewProc("IsIconic")
+	procEnumThread    = user32.NewProc("EnumThreadWindows")
+	procDestroyWindow = user32.NewProc("DestroyWindow")
 )
 
 func (s *statusWindow) show(t *tray) {
@@ -58,16 +61,39 @@ func (s *statusWindow) show(t *tray) {
 		return
 	}
 	s.mu.Unlock()
-	ready := make(chan bool)
+	ready := make(chan bool, 1)
 	go s.run(t, ready)
 	if !<-ready {
-		t.openConsole() // no WebView2 runtime
+		t.withoutWindow()
 	}
 }
 
 func (s *statusWindow) run(t *tray, ready chan<- bool) {
+	// Never unlocked: the thread ends with this function, and with it whatever is
+	// left in its message queue (a quit message would end the next window).
 	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	// The library shows its window first and starts WebView2 then. When that
+	// fails, or never answers, the empty window stayed on the screen with
+	// nobody to serve it: Windows showed it as hanging (#208).
+	thread := windows.GetCurrentThreadId()
+	started, up := make(chan struct{}), false
+	defer func() {
+		if up {
+			return
+		}
+		close(started)
+		// Closed while it waited, the library goes on without a browser and fails.
+		_ = recover()
+		destroyWindows(thread)
+		ready <- false
+	}()
+	go func() {
+		select {
+		case <-started:
+		case <-time.After(webViewWait):
+			closeWindows(thread)
+		}
+	}()
 	dataDir := filepath.Join(os.Getenv("LOCALAPPDATA"), "BackupZit", "TrayWebView")
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		DataPath:  dataDir,
@@ -77,9 +103,10 @@ func (s *statusWindow) run(t *tray, ready chan<- bool) {
 		},
 	})
 	if w == nil {
-		ready <- false
 		return
 	}
+	up = true
+	close(started)
 	hwnd := uintptr(w.Window())
 	setWindowIcon(hwnd)
 	w.SetSize(720, 480, webview2.HintMin)
@@ -137,4 +164,47 @@ func setWindowIcon(hwnd uintptr) {
 			_, _, _ = procSendMessage.Call(hwnd, wmSetIcon, uintptr(i), h) // ICON_SMALL for 16, ICON_BIG for 32
 		}
 	}
+}
+
+// withoutWindow opens the console in the browser, or tells the state in a message
+// when there is no console to open: a click must never do nothing.
+func (t *tray) withoutWindow() {
+	s := t.summary()
+	if s.Status == nil { // just started
+		s = t.refresh()
+	}
+	if consoleAddress(s.Status) != "" {
+		t.openConsole()
+		return
+	}
+	text := s.Headline + "\n\nThis computer has no WebView2 runtime, which the status window needs."
+	_, _ = windows.MessageBox(0, windows.StringToUTF16Ptr(text), windows.StringToUTF16Ptr("BackupZit Agent"), windows.MB_OK|windows.MB_ICONINFORMATION|windows.MB_SETFOREGROUND)
+}
+
+// webViewWait is how long WebView2 may take to start; it needs a second or
+// two, the first time on a busy computer more.
+const webViewWait = 45 * time.Second
+
+// eachWindow calls f for the top-level windows of a thread.
+func eachWindow(thread uint32, f func(hwnd uintptr)) {
+	var found []uintptr
+	cb := windows.NewCallback(func(hwnd, _ uintptr) uintptr {
+		found = append(found, hwnd)
+		return 1
+	})
+	_, _, _ = procEnumThread.Call(uintptr(thread), cb, 0)
+	for _, h := range found {
+		f(h)
+	}
+}
+
+// closeWindows asks the windows of another thread to close, which ends the wait
+// for WebView2 there.
+func closeWindows(thread uint32) {
+	eachWindow(thread, func(h uintptr) { _, _, _ = procPostMessage.Call(h, 0x0010, 0, 0) }) // WM_CLOSE
+}
+
+// destroyWindows removes the windows of the calling thread.
+func destroyWindows(thread uint32) {
+	eachWindow(thread, func(h uintptr) { _, _, _ = procDestroyWindow.Call(h) })
 }
