@@ -610,3 +610,25 @@ form.stack > .stack-in { display: grid; gap: 16px; }
 .sidetabs a.off { color: var(--muted); font-weight: 500; }
 .sidetabs a.off.on { background: var(--panel-2); color: var(--muted); }
 .sidetabs a.off.on .ic { color: var(--muted); }
+
+/* 0.83 (#206) ---- fields side by side: a field without a description is not
+   stretched to the height of its neighbour with one, and both line up */
+.row > label:not(.check) { display: flex; flex-direction: column; }
+.row > label:not(.check) > :is(input, select, textarea):last-child { margin-top: auto; }
+.mb { margin-bottom: 14px; }
+/* A form around a table of files is as wide as the page; its fields are not. */
+form.stack.wide { max-width: none; }
+form.wide .stack { display: grid; gap: 16px; max-width: 720px; }
+/* Data moves, but how much there is in all is not known (a first backup). */
+.busybar { display: inline-block; vertical-align: middle; width: 110px; height: 8px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
+.busybar::before { content: ""; display: block; width: 40%; height: 100%; border-radius: 999px; background: var(--accent); animation: busybar 1.6s ease-in-out infinite alternate; }
+@keyframes busybar { from { transform: translateX(0); } to { transform: translateX(150%); } }
+@media (prefers-reduced-motion: reduce) { .busybar::before { animation: none; width: 100%; opacity: .4; } }
+/* Rows grouped by agent (app.js) */
+.grouphead > td { background: var(--panel-2); padding: 0; }
+li.grouphead { display: block; padding: 0; background: var(--panel-2); border-radius: var(--radius-sm); }
+.grouphead button { width: 100%; justify-content: flex-start; background: none; color: var(--text); border: 0; box-shadow: none; padding: 8px 12px; text-align: left; overflow-wrap: anywhere; }
+.grouphead button:hover { background: var(--accent-soft); }
+.grouphead button::before { content: "▸"; color: var(--muted); }
+.grouphead button[aria-expanded=true]::before { content: "▾"; }
+.grouphead small { color: var(--muted); font-weight: 400; }

@@ -35,9 +35,10 @@
   <div class="panel agenda">
     <h2>{{template "icon" "clock"}} {{T "Next 7 days"}}</h2>
     {{if .Upcoming}}
-    <ul class="agenda-list">
+    <div class="chips mb"><button type="button" class="chip" data-group-toggle="agenda" data-group-min="1" data-group-many="15" aria-pressed="false" hidden>{{T "Group by agent"}}</button></div>
+    <ul class="agenda-list" id="agenda">
       {{range .Upcoming}}
-      <li><div class="when"><b>{{daymonth .First}}</b><span>{{.First.Format "15:04"}}</span></div>
+      <li data-group="{{.Hostname}}"><div class="when"><b>{{daymonth .First}}</b><span>{{.First.Format "15:04"}}</span></div>
         <div><a href="/jobs/{{.JobID}}" class="strong">{{.JobName}}</a><div class="muted small">{{.Hostname}} · {{T .KindLabel}}</div></div></li>
       {{end}}
     </ul>

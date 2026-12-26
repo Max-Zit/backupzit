@@ -9,7 +9,7 @@
   {{if $t.AgentsOnly}}<p>{{T "This storage is reachable by agents only, so the console does not connect to it. Choose an agent that reaches it (agent 0.60.0 or newer). It writes a small file, reads it back and removes it; on immutable storage it only signs in and lists."}}</p>
   {{else}}<p>{{T "Choose where the test runs: on the console, or on an agent, for example one at the site of the storage (agent 0.60.0 or newer). It writes a small file, reads it back and removes it; on immutable storage it only signs in and lists."}}</p>{{end}}
   {{if or (not $t.AgentsOnly) .Data.Agents}}
-  <form method="post" action="/targets/{{$t.ID}}/test" class="row">
+  <form method="post" action="/targets/{{$t.ID}}/test" class="stack">
     <label>{{T "Test from"}}
       <select name="from">
         {{if not $t.AgentsOnly}}<option value="console"{{if not .Data.Last}} selected{{end}}>{{T "This console"}}</option>{{end}}

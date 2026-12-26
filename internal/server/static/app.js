@@ -521,10 +521,12 @@ document.addEventListener("DOMContentLoaded", function () { document.querySelect
     table.querySelectorAll("tr[data-kind]").forEach(function (tr) {
       var kinds = tr.getAttribute("data-kind").split(" ");
       var ok = (!kind || kinds.indexOf(kind) >= 0) && (!q || tr.textContent.toLowerCase().indexOf(q) >= 0);
+      tr.toggleAttribute("data-filtered", !ok);
       tr.hidden = !ok;
       if (ok) shown++;
     });
     if (empty) empty.hidden = shown > 0;
+    table.dispatchEvent(new CustomEvent("bz-filtered", { detail: { active: !!(kind || q) } }));
   }
   bar.querySelectorAll("[data-filter-kind]").forEach(function (b) {
     b.addEventListener("click", function () {
@@ -1049,3 +1051,79 @@ document.addEventListener("DOMContentLoaded", function () {
     if (f.querySelector("[data-showfor]")) syncShowFor(f);
   });
 });
+
+// Long lists grouped by agent (#206): <button data-group-toggle="ID"> for a
+// table or list whose rows carry data-group. On from data-group-many rows on
+// until somebody chooses; the choice and the closed groups are remembered in
+// this browser. Without scripts the plain list stays.
+document.addEventListener("DOMContentLoaded", function () { document.querySelectorAll("[data-group-toggle]").forEach(function (btn) {
+  var id = btn.getAttribute("data-group-toggle");
+  var box = document.getElementById(id);
+  if (!box) return;
+  var rows = Array.prototype.slice.call(box.querySelectorAll("[data-group]"));
+  var names = [];
+  rows.forEach(function (r) { var n = r.getAttribute("data-group"); if (names.indexOf(n) < 0) names.push(n); });
+  if (names.length < Number(btn.getAttribute("data-group-min") || 2)) return; // nothing to group
+  names.sort(function (a, b) { return a.localeCompare(b); });
+  var parent = rows[0].parentNode;
+  function load(k) { try { return JSON.parse(localStorage.getItem("bz-group-" + id + k)); } catch (e) { return null; } }
+  function save(k, v) { try { localStorage.setItem("bz-group-" + id + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
+  var on = load("");
+  if (typeof on !== "boolean") on = rows.length >= Number(btn.getAttribute("data-group-many"));
+  var closed = load("-closed");
+  if (!Array.isArray(closed)) closed = [];
+  var searching = false;
+  var heads = {};
+  names.forEach(function (n) {
+    var table = parent.tagName !== "UL";
+    var h = document.createElement(table ? "tr" : "li");
+    h.className = "grouphead";
+    var b = document.createElement("button");
+    b.type = "button";
+    b.append(n + " ", document.createElement("small"));
+    if (table) {
+      var td = document.createElement("td");
+      td.colSpan = rows[0].cells.length;
+      td.append(b);
+      h.append(td);
+    } else h.append(b);
+    b.addEventListener("click", function () {
+      var i = closed.indexOf(n);
+      if (i < 0) closed.push(n); else closed.splice(i, 1);
+      save("-closed", closed);
+      show();
+    });
+    heads[n] = h;
+  });
+  function show() {
+    names.forEach(function (n) {
+      // A search opens every group: a hit must not stay hidden.
+      var open = !on || searching || closed.indexOf(n) < 0, hits = 0;
+      rows.forEach(function (r) {
+        if (r.getAttribute("data-group") !== n) return;
+        var hit = !r.hasAttribute("data-filtered");
+        if (hit) hits++;
+        r.hidden = !hit || !open;
+      });
+      heads[n].hidden = !hits;
+      heads[n].querySelector("button").setAttribute("aria-expanded", String(open));
+      heads[n].querySelector("small").textContent = "(" + hits + ")";
+    });
+  }
+  function arrange() {
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", String(on));
+    if (on) names.forEach(function (n) {
+      parent.append(heads[n]);
+      rows.forEach(function (r) { if (r.getAttribute("data-group") === n) parent.append(r); });
+    }); else {
+      names.forEach(function (n) { heads[n].remove(); });
+      rows.forEach(function (r) { parent.append(r); });
+    }
+    show();
+  }
+  btn.addEventListener("click", function () { on = !on; save("", on); arrange(); });
+  box.addEventListener("bz-filtered", function (e) { searching = e.detail.active; show(); });
+  btn.hidden = false;
+  if (on) arrange();
+}); });

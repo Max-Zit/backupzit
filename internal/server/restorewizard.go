@@ -45,9 +45,11 @@ var restoreTypes = []restoreType{
 type restoreSource struct {
 	Key string
 	// Alias is the key of the source before 0.81, still in links with a run.
-	Alias    string
-	Title    string
-	Detail   string
+	Alias  string
+	Title  string
+	Detail string
+	// Machine groups the list where Detail says more ("": Detail).
+	Machine  string
 	Platform string
 	Latest   time.Time
 	Count    int
@@ -248,7 +250,7 @@ func (s *Server) wizardEntries(ctx context.Context, before int64) (out map[strin
 				gp.Guest, gp.Size = title, db.Size
 				old := run.Hostname + ":" + d.Instance + ":" + db.Name
 				add("sql", restoreSource{Key: "sql:" + cmp.Or(d.Engine, "mssql") + ":" + old, Alias: "sql:" + old, Title: title,
-					Detail: server + " on " + run.Hostname, DB: db.Name}, gp)
+					Detail: server + " on " + run.Hostname, Machine: run.Hostname, DB: db.Name}, gp)
 			}
 		case api.KindSystemBackup:
 			add("files", src, p)
@@ -289,7 +291,7 @@ func (s *Server) wizardEntries(ctx context.Context, before int64) (out map[strin
 				// of Proxmox VE repeat from one host or cluster to the next (C3).
 				key := fmt.Sprintf("vm:%s:%d", platform, g.VMID)
 				vs := restoreSource{Key: key, Alias: key, Title: title,
-					Detail: fmt.Sprintf("%s on %s", kind, host), Platform: platformLabel(platform), VMID: g.VMID}
+					Detail: fmt.Sprintf("%s on %s", kind, host), Machine: host, Platform: platformLabel(platform), VMID: g.VMID}
 				if platform == "proxmox" {
 					vs.Key = fmt.Sprintf("vm:%s:%d:%d", platform, hosts.scope(dataAgent), g.VMID)
 				}

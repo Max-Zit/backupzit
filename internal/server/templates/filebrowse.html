@@ -3,7 +3,7 @@
 <h1>{{T "Files of backup #"}}{{.ID}}</h1>
 <p class="muted">{{.Hostname}} · {{ts .FinishedAt}}{{with .JobName}} · {{.}}{{end}} · <a href="/runs/{{.ID}}">{{T "back to the backup"}}</a></p>
 {{end}}
-<form method="post" action="/runs/{{.Data.Run.ID}}/files-download" class="stack" id="files">
+<form method="post" action="/runs/{{.Data.Run.ID}}/files-download" class="stack wide" id="files">
 <input type="hidden" name="path" value="{{.Data.Path}}">
 <div class="panel">
   <div class="crumbs">{{range $i, $c := .Data.Crumbs}}{{if eq $i 0}}<a class="crumb-top" href="/runs/{{$.Data.Run.ID}}/files?path=">{{T "Top of the backup"}}</a>{{else}} {{if or (gt $i 1) (not $.Data.Windows)}}{{if $.Data.Windows}}\{{else}}/{{end}}{{end}} <a href="/runs/{{$.Data.Run.ID}}/files?path={{$c.Path}}">{{$c.Name}}</a>{{end}}{{end}}</div>

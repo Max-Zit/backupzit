@@ -21,7 +21,7 @@
 </div>
 {{end}}
 
-<form method="post" action="/runs/{{.Data.Run.ID}}/vmdownload" class="stack" id="vmfiles">
+<form method="post" action="/runs/{{.Data.Run.ID}}/vmdownload" class="stack wide" id="vmfiles">
 <input type="hidden" name="vmid" value="{{.Data.VMID}}"><input type="hidden" name="disk" value="{{.Data.Disk}}">
 <input type="hidden" name="vol" value="{{.Data.Volume.ID}}"><input type="hidden" name="path" value="{{.Data.Path}}">
 <div class="panel">

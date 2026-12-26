@@ -308,7 +308,7 @@
     <p>{{T "Update the container on its host, in the folder with docker-compose.yml:"}}</p>
     <pre class="mono" id="compose-cmd">docker compose pull &amp;&amp; docker compose up -d</pre>
     <button type="button" class="secondary" data-copy="#compose-cmd">{{T "Copy"}}</button>
-    <p class="muted small">{{T "Let running backups finish first. The new version makes a copy of the console before it changes the database, so the previous image can be used again."}} <a href="/docs/install#docker">{{T "help"}}</a></p>
+    <p class="muted small mt">{{T "Let running backups finish first. The new version makes a copy of the console before it changes the database, so the previous image can be used again."}} <a href="/docs/install#docker">{{T "help"}}</a></p>
   </div>
   {{end}}
   {{if .Container}}<p class="muted small mt">{{T "This console runs in a container: it is updated by pulling the new image (docker compose pull), not from here. The console still checks for new versions and tells you."}}</p>{{else if not .Helper}}<p class="muted small mt">{{T "Updates from the console need the Linux package of the console. This installation is updated with its package manager."}}</p>{{end}}

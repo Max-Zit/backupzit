@@ -31,10 +31,11 @@
 <div class="panel">
   <h2>{{if or (eq $d.Type.Key "vm") (eq $d.Type.Key "vmfiles")}}{{T "Which VM or container?"}}{{else}}{{T "Which machine or backup job?"}}{{end}}</h2>
   {{if $d.Sources}}
-  <div class="table-wrap"><table class="pick">
+  <div class="chips mb"><button type="button" class="chip" data-group-toggle="restore-sources" data-group-many="12" aria-pressed="false" hidden>{{T "Group by machine"}}</button></div>
+  <div class="table-wrap"><table class="pick" id="restore-sources">
     <tr><th>{{if or (eq $d.Type.Key "vm") (eq $d.Type.Key "vmfiles")}}{{T "Guest"}}{{else}}{{T "Backup job"}}{{end}}</th><th>{{if or (eq $d.Type.Key "vm") (eq $d.Type.Key "vmfiles")}}{{T "Hypervisor"}}{{else}}{{T "Machine"}}{{end}}</th><th>{{T "Latest backup"}}</th><th>{{T "Restore points"}}</th><th></th></tr>
     {{range $d.Sources}}
-    <tr><td class="nowrap"><a href="/restore?type={{$d.Type.Key}}&amp;src={{.Key}}{{with $d.Before}}&amp;before={{.}}{{end}}"><b>{{.Title}}</b></a></td>
+    <tr data-group="{{or .Machine .Detail}}"><td class="nowrap"><a href="/restore?type={{$d.Type.Key}}&amp;src={{.Key}}{{with $d.Before}}&amp;before={{.}}{{end}}"><b>{{.Title}}</b></a></td>
       <td>{{with .Platform}}<span class="badge info-badge">{{.}}</span> {{end}}{{.Detail}}</td>
       <td class="nowrap">{{ts .Latest}} <span class="muted small">{{ago .Latest}}</span></td>
       <td>{{.Count}}</td>

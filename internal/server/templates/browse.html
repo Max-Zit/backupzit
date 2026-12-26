@@ -5,7 +5,7 @@
 {{end}}
 {{with .Data.Partition}}{{with .UnreadableBytes}}<div class="flash err">{{template "icon" "warn"}}<span>{{T "This partition has %v the disk could not read when it was backed up (bad sectors), stored as zeros: files there may be damaged." (bytes .)}}</span></div>{{end}}{{end}}
 
-<form method="post" action="/runs/{{.Data.Run.ID}}/files-restore" class="stack" id="imgfiles">
+<form method="post" action="/runs/{{.Data.Run.ID}}/files-restore" class="stack wide" id="imgfiles">
 <input type="hidden" name="part" value="{{.Data.Part}}">
 <input type="hidden" name="path" value="{{.Data.Path}}">
 <div class="panel">
