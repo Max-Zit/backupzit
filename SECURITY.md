@@ -64,6 +64,6 @@ The release branch accepts only commits that pass the build, tests, race detecto
 | Role probes and a crawl of every page as administrator, operator, restore operator and viewer | every write or admin route refuses roles that may not use it; forms and saved values work in every role and language |
 | Appliance image: Trivy over its operating-system packages, a [Lynis](https://cisofy.com/lynis/) hardening audit, [testssl.sh](https://testssl.sh/) on the console port and [Nuclei](https://github.com/projectdiscovery/nuclei) | outdated packages, weak OS settings, TLS problems, known exposures |
 | [OpenVAS / Greenbone](https://www.greenbone.net/) and nmap, when the network side of the appliance changes | network-level vulnerabilities and open ports |
-| End-to-end QA on real systems | backups and restores of every supported source (Windows, Linux, Proxmox VE, Hyper-V and Hyper-V clusters, VMware ESXi and vCenter, SQL Server, PostgreSQL, MariaDB, NAS, Microsoft 365) to every storage type, roles, LDAP/SSO, API |
+| End-to-end QA on real systems | backups and restores of every supported source (Windows, Linux, Proxmox VE, Hyper-V and Hyper-V clusters, VMware ESXi and vCenter, SQL Server, PostgreSQL, MariaDB, NAS, Microsoft 365) to every storage type, roles, LDAP/SSO, API. Restoring into a Microsoft 365 tenant has been tested only against simulated Microsoft servers so far |
 
 Findings are fixed before the release; accepted risks are documented in the release notes.
