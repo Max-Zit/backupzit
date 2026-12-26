@@ -447,6 +447,10 @@ type Run struct {
 	// does not count the new data and new files (anomaly.Options).
 	ScopeGrew   bool     `json:"scope_grew,omitempty"`
 	KnownGuests []string `json:"known_guests,omitempty"`
+	// UsualBytes: the amount of new data an administrator accepted as usual
+	// for this job (0.83, #204; anomaly.Options). Older agents do not know it:
+	// the console raises the amounts in RecentStats for them.
+	UsualBytes uint64 `json:"usual_bytes,omitempty"`
 	// CopyRetention is the job's retention when the console withholds it
 	// from a copy run (0.80): it only chooses what is copied, nothing is
 	// removed. Older agents ignore it and copy every backup.

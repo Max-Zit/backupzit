@@ -275,7 +275,7 @@ func (s *Store) ReleaseRetentionHold(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	return s.releaseRetentionHold(ctx, id, runs)
+	return s.releaseRetentionHold(ctx, id, holdRelease{Runs: runs})
 }
 
 // AddForeign is addForeign for tests.
@@ -334,5 +334,11 @@ func (s *Store) CountLeftoversForTest(ctx context.Context) int {
 // ExecForTest runs one SQL statement.
 func (s *Store) ExecForTest(ctx context.Context, sql string, args ...any) error {
 	_, err := s.db.Exec(ctx, sql, args...)
+	return err
+}
+
+// CheckAnomalyForTest compares a finished backup with the earlier ones.
+func (s *Store) CheckAnomalyForTest(ctx context.Context, id int64) error {
+	_, err := s.checkAnomaly(ctx, id)
 	return err
 }

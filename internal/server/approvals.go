@@ -38,34 +38,35 @@ type approvalAction struct {
 }
 
 var approvalActions = map[string]approvalAction{
-	"job.delete":            {"Delete backup job", PermJobs},
-	"job.retention":         {"Shorten retention", PermJobs},
-	"job.update":            {"Change backup job so that it protects less", PermJobs},
-	"job.release_hold":      {"Resume retention after a suspicious backup", PermJobs},
-	"agent.delete":          {"Remove agent", PermAgents},
-	"vmware.delete":         {"Remove ESXi host", PermAgents},
-	"storage.delete":        {"Remove storage target", PermStorage},
-	"user.delete":           {"Delete user", PermUsers},
-	"four_eyes.off":         {"Turn off four-eyes approval", PermSettings},
-	"user.create":           {"Create a user who can approve", PermUsers},
-	"user.role":             {"Give a user more rights", PermUsers},
-	"user.password":         {"Reset the password of a user who can approve", PermUsers},
-	"user.2fa_reset":        {"Reset the two-factor sign-in of a user who can approve", PermUsers},
-	"settings.ldap":         {"Change LDAP sign-in", PermSettings},
-	"settings.sso":          {"Change single sign-on", PermSettings},
-	"settings.console":      {"Turn off or reduce the backup of the console", PermSettings},
-	"job.disable":           {"Disable backup job", PermJobs},
-	"group.delete":          {"Delete backup job for several agents", PermJobs},
-	"group.disable":         {"Disable backup job for several agents", PermJobs},
-	"group.update":          {"Change backup job for several agents so that it protects less", PermJobs},
-	"repair.forget":         {"Repair and remove the backups that need the lost data", PermJobs},
-	"storage.vm_delete":     {"Delete restore points of a VM", PermStorage},
-	"storage.backup_delete": {"Delete restore points of a backup job", PermStorage},
-	"storage.free_versions": {"Free hidden versions", PermStorage},
-	"storage.repo_delete":   {"Delete a repository without restore points", PermStorage},
-	"missing.forget":        {"Remove backups missing from immutable storage from the console", PermJobs},
-	"job.m365_ignore":       {"Ignore a Microsoft 365 item on later runs", PermJobs},
-	"job.from_template":     {"Create backup job from template (API)", PermJobs},
+	"job.delete":              {"Delete backup job", PermJobs},
+	"job.retention":           {"Shorten retention", PermJobs},
+	"job.update":              {"Change backup job so that it protects less", PermJobs},
+	"job.release_hold":        {"Resume retention after a suspicious backup", PermJobs},
+	"job.release_hold_volume": {"Resume retention after a suspicious backup and accept its amount of new data as usual", PermJobs},
+	"agent.delete":            {"Remove agent", PermAgents},
+	"vmware.delete":           {"Remove ESXi host", PermAgents},
+	"storage.delete":          {"Remove storage target", PermStorage},
+	"user.delete":             {"Delete user", PermUsers},
+	"four_eyes.off":           {"Turn off four-eyes approval", PermSettings},
+	"user.create":             {"Create a user who can approve", PermUsers},
+	"user.role":               {"Give a user more rights", PermUsers},
+	"user.password":           {"Reset the password of a user who can approve", PermUsers},
+	"user.2fa_reset":          {"Reset the two-factor sign-in of a user who can approve", PermUsers},
+	"settings.ldap":           {"Change LDAP sign-in", PermSettings},
+	"settings.sso":            {"Change single sign-on", PermSettings},
+	"settings.console":        {"Turn off or reduce the backup of the console", PermSettings},
+	"job.disable":             {"Disable backup job", PermJobs},
+	"group.delete":            {"Delete backup job for several agents", PermJobs},
+	"group.disable":           {"Disable backup job for several agents", PermJobs},
+	"group.update":            {"Change backup job for several agents so that it protects less", PermJobs},
+	"repair.forget":           {"Repair and remove the backups that need the lost data", PermJobs},
+	"storage.vm_delete":       {"Delete restore points of a VM", PermStorage},
+	"storage.backup_delete":   {"Delete restore points of a backup job", PermStorage},
+	"storage.free_versions":   {"Free hidden versions", PermStorage},
+	"storage.repo_delete":     {"Delete a repository without restore points", PermStorage},
+	"missing.forget":          {"Remove backups missing from immutable storage from the console", PermJobs},
+	"job.m365_ignore":         {"Ignore a Microsoft 365 item on later runs", PermJobs},
+	"job.from_template":       {"Create backup job from template (API)", PermJobs},
 }
 
 // Approval is a change waiting for (or decided by) a second user.
@@ -304,12 +305,12 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 			return err
 		}
 		return s.store.applyJobChange(ctx, id, c)
-	case "job.release_hold":
+	case "job.release_hold", "job.release_hold_volume":
 		var o holdRelease // a request from before 0.81 names no backups
 		if err := json.Unmarshal(a.Payload, &o); err != nil {
 			return err
 		}
-		return s.store.releaseRetentionHold(ctx, id, o.Runs)
+		return s.store.releaseRetentionHold(ctx, id, o)
 	case "group.delete":
 		return s.store.DeleteJobGroup(ctx, id)
 	case "group.disable":

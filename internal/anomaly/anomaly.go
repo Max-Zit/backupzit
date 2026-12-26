@@ -51,6 +51,9 @@ type Options struct {
 	// are not counted; changed files, data that no longer compresses and a
 	// drop of the file count still are.
 	ScopeGrew bool
+	// UsualBytes: an administrator accepted this much new data as usual (#204):
+	// up to twice of it is not suspicious. The other checks stay.
+	UsualBytes uint64
 }
 
 // Detect returns human-readable reasons why cur looks suspicious
@@ -117,7 +120,7 @@ func DetectWith(kind string, cur repo.SnapshotStats, hist []repo.SnapshotStats, 
 	for _, h := range hist {
 		added = append(added, float64(h.BytesAdded))
 	}
-	if b := median(added); !o.ScopeGrew && cur.BytesAdded >= 1<<30 && float64(cur.BytesAdded) >= 10*b {
+	if b := median(added); !o.ScopeGrew && cur.BytesAdded >= 1<<30 && float64(cur.BytesAdded) >= 10*b && cur.BytesAdded > 2*o.UsualBytes {
 		reasons = append(reasons, fmt.Sprintf("%s of new data — usually %s", humanBytes(cur.BytesAdded), humanBytes(uint64(b))))
 	}
 	return reasons

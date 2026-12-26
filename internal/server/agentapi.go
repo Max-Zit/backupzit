@@ -692,6 +692,14 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 				s.skipRetention(run, ar, errRetentionUnsure)
 			} else if len(hist) >= anomaly.MinHistory {
 				ar.RecentStats = hist
+				if usual, err := s.store.usualBytes(ctx, j.ID, run.Kind, run.Part); err != nil {
+					s.log.Warn("read the accepted amount of new data", "run", run.ID, "err", err)
+				} else if usual > 0 {
+					ar.UsualBytes = usual
+					if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && agentOlder(a, "0.83.0") {
+						ar.RecentStats = raiseVolume(hist, usual)
+					}
+				}
 				// A job that backs up more than before expects new data (#111).
 				ar.ScopeGrew, _ = s.store.scopeGrewSinceEdit(ctx, j.ID, run.ID, run.Kind, run.Part)
 				if run.Kind == api.KindVMBackup {

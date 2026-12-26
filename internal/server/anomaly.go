@@ -55,7 +55,11 @@ func (s *Store) checkAnomaly(ctx context.Context, runID int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	reasons := anomaly.DetectWith(r.Kind, cur, hist, anomaly.Options{ScopeGrew: grew})
+	usual, err := s.usualBytes(ctx, *r.JobID, r.Kind, r.Part)
+	if err != nil {
+		return "", err
+	}
+	reasons := anomaly.DetectWith(r.Kind, cur, hist, anomaly.Options{ScopeGrew: grew, UsualBytes: usual})
 	if len(reasons) == 0 {
 		// Say why a backup that would have been flagged was not.
 		if grew && len(detectAnomaly(r.Kind, cur, hist)) > 0 {
@@ -171,6 +175,9 @@ func (s *Store) noteRetentionHold(ctx context.Context, runID int64) error {
 // backups its page showed.
 type holdRelease struct {
 	Runs []int64 `json:"runs"`
+	// AcceptVolume: the amount of new data of these backups is usual from now
+	// on (#204).
+	AcceptVolume bool `json:"accept_volume,omitempty"`
 }
 
 // errNewerSuspicious: the release was asked for before a backup was flagged.
@@ -185,10 +192,17 @@ func unreviewedRuns(ctx context.Context, q runQuerier, jobID int64) ([]int64, er
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
+// volumeFlagged tells whether one of runs was flagged for its amount of new
+// data (the text of anomaly.DetectWith): only then can that be accepted.
+func (s *Store) volumeFlagged(ctx context.Context, runs []int64) (yes bool, err error) {
+	err = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM runs WHERE id = ANY($1) AND anomaly LIKE '% of new data — usually %')`, runs).Scan(&yes)
+	return yes, err
+}
+
 // releaseRetentionHold resumes retention of a job and marks the suspicious
 // backups reviewed as such. It fails when there is one that is not among
 // them (C2): an approval may be days old.
-func (s *Store) releaseRetentionHold(ctx context.Context, id int64, reviewed []int64) error {
+func (s *Store) releaseRetentionHold(ctx context.Context, id int64, o holdRelease) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -204,14 +218,14 @@ func (s *Store) releaseRetentionHold(ctx context.Context, id int64, reviewed []i
 		return err
 	}
 	for _, r := range runs {
-		if !slices.Contains(reviewed, r) {
+		if !slices.Contains(o.Runs, r) {
 			return errNewerSuspicious
 		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE jobs SET retention_hold=false WHERE id=$1`, id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE runs SET anomaly_ack=true WHERE id = ANY($1)`, runs); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE runs SET anomaly_ack=true, volume_accepted=$2 WHERE id = ANY($1)`, runs, o.AcceptVolume); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -225,7 +239,7 @@ func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ 
 		return
 	}
 	back := fmt.Sprintf("/jobs/%d", id)
-	var o holdRelease
+	o := holdRelease{AcceptVolume: r.FormValue("accept_volume") == "1"}
 	for _, f := range strings.Fields(r.FormValue("reviewed")) {
 		if n, err := strconv.ParseInt(f, 10, 64); err == nil {
 			o.Runs = append(o.Runs, n)
@@ -240,7 +254,11 @@ func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ 
 		redirectErr(w, r, back, errNewerSuspicious)
 		return
 	}
-	if s.needsApproval(w, r, back, "job.release_hold", id, j.Name, o) {
+	action := "job.release_hold"
+	if o.AcceptVolume {
+		action = "job.release_hold_volume" // the second user sees what is accepted
+	}
+	if s.needsApproval(w, r, back, action, id, j.Name, o) {
 		return
 	}
 	// The next run may then delete backups, as after shortening the
@@ -249,7 +267,7 @@ func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ 
 		redirectErr(w, r, back, err)
 		return
 	}
-	if err := s.store.releaseRetentionHold(r.Context(), id, o.Runs); errors.Is(err, errNewerSuspicious) {
+	if err := s.store.releaseRetentionHold(r.Context(), id, o); errors.Is(err, errNewerSuspicious) {
 		redirectErr(w, r, back, err)
 		return
 	} else if err != nil {
@@ -257,6 +275,9 @@ func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ 
 		return
 	}
 	s.audit(r, "job.anomaly_ack", "job %d: suspicious backups reviewed, retention resumed", id)
+	if o.AcceptVolume {
+		s.audit(r, "job.volume_accepted", "job %d: the amount of new data of the reviewed backups %v is usual from now on", id, o.Runs)
+	}
 	redirectMsg(w, r, back, "Retention resumed.")
 }
 
@@ -307,6 +328,31 @@ func (s *Store) recentStats(ctx context.Context, jobID, except int64, kind, part
 		hist[0] = withFileCount(hist[0], reviewed.Files)
 	}
 	return hist, nil
+}
+
+// usualBytes is the most new data of a backup of the job (of kind and part) that
+// an administrator accepted as usual (#204); 0 when there is none.
+func (s *Store) usualBytes(ctx context.Context, jobID int64, kind, part string) (uint64, error) {
+	var n int64
+	err := s.db.QueryRow(ctx, `SELECT COALESCE(max((stats->>'bytes_added')::numeric), 0)::bigint FROM runs
+		WHERE job_id=$1 AND kind=$2 AND part=$3 AND volume_accepted AND stats IS NOT NULL`, jobID, kind, part).Scan(&n)
+	return uint64(max(n, 0)), err // #nosec G115 -- not negative
+}
+
+// raiseVolume gives an agent before 0.83 the accepted amount of new data in the
+// statistics it compares with: twice of it passes its check too. The share that
+// was stored stays, so the check for encrypted data still works.
+func raiseVolume(hist []repo.SnapshotStats, usual uint64) []repo.SnapshotStats {
+	out := slices.Clone(hist)
+	for i, h := range out {
+		want := usual/5 + 1
+		if h.BytesAdded >= want {
+			continue
+		}
+		out[i].BytesAdded = want
+		out[i].BytesStored = uint64(float64(h.BytesStored) / float64(max(h.BytesAdded, 1)) * float64(want))
+	}
+	return out
 }
 
 // withFileCount is st as of a backup of files files, with the same share of

@@ -199,7 +199,7 @@ func (a *Agent) withRetention(ctx context.Context, r *repo.Repository, run api.R
 		if json.Unmarshal(res.Stats, &cur) == nil {
 			// A job that backs up more than before (#111) expects new data.
 			grew := run.ScopeGrew || anomaly.NewGuests(run.KnownGuests, runinfo.GuestKeys(res.Details))
-			if reasons := anomaly.DetectWith(run.Kind, cur, run.RecentStats, anomaly.Options{ScopeGrew: grew}); len(reasons) > 0 {
+			if reasons := anomaly.DetectWith(run.Kind, cur, run.RecentStats, anomaly.Options{ScopeGrew: grew, UsualBytes: run.UsualBytes}); len(reasons) > 0 {
 				a.log.Warn("suspicious backup: retention skipped", "run", run.ID, "why", strings.Join(reasons, "; "))
 				run.Retention = nil
 				run.AutoPrune = false // nothing is deleted after it

@@ -1527,7 +1527,13 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request, user string) 
 		"AfterJobGone": s.afterJobGone(r.Context(), j), "ChainedJobs": s.store.chainedAfterEnabled(r.Context(), j.ID), "MoreRuns": moreRuns}
 	if j.RetentionHold {
 		// The form names what the page showed (C2).
-		if data["Unreviewed"], err = unreviewedRuns(r.Context(), s.store.db, j.ID); err != nil {
+		runs, err := unreviewedRuns(r.Context(), s.store.db, j.ID)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		data["Unreviewed"] = runs
+		if data["VolumeFlagged"], err = s.store.volumeFlagged(r.Context(), runs); err != nil {
 			s.serverError(w, err)
 			return
 		}
