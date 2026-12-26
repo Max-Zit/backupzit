@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -183,4 +184,102 @@ func TestFindESXiInstant(t *testing.T) {
 	if findESXiInstant(append(list, esxiInstant{Dir: "old2", MoID: "7"}), 0, "7") != nil {
 		t.Error("an ID that two entries share must not decide")
 	}
+}
+
+// While the console cannot be reached the inventory stays due. That must not
+// make every failed poll start a scan whose end asks for the next poll: agents
+// polled 400 times a second (#205).
+func TestFailedPollsDoNotLoop(t *testing.T) {
+	var scans atomic.Int32
+	setReadHypervisor(t, func(context.Context) (json.RawMessage, error) {
+		scans.Add(1)
+		return nil, nil
+	})
+	a, rec := inventoryAgent(t)
+	rec.fail = true
+	ctx := context.Background()
+	for i := 0; i < 5; i++ {
+		if _, err := a.PollOnce(ctx); err == nil {
+			t.Fatal("the failing console was not noticed")
+		}
+		waitScan(t, a)
+	}
+	if n := scans.Load(); n != 1 {
+		t.Fatalf("%d scans for five failed polls", n)
+	}
+	// Something changed meanwhile: read again although nothing was sent yet.
+	a.inventoryChanged()
+	_, _ = a.PollOnce(ctx)
+	waitScan(t, a)
+	if n := scans.Load(); n != 2 {
+		t.Fatalf("%d scans after a change", n)
+	}
+	// A long outage: the list that waits is not older than the interval.
+	a.mu.Lock()
+	a.hv.startedAt = time.Now().Add(-inventoryInterval - time.Second)
+	a.mu.Unlock()
+	_, _ = a.PollOnce(ctx)
+	waitScan(t, a)
+	if n := scans.Load(); n != 3 {
+		t.Fatalf("%d scans after the interval", n)
+	}
+	rec.mu.Lock()
+	rec.fail = false
+	rec.mu.Unlock()
+	if _, err := a.PollOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if p := rec.last(t); p.HypervisorError == nil {
+		t.Fatal("the inventory was not sent once the console was back")
+	}
+}
+
+// Whatever asks for an early poll, a failed one is followed by a pause; the
+// agent is back soon after the console is.
+func TestPauseAfterFailedPoll(t *testing.T) {
+	old := failedPollPause
+	failedPollPause = 100 * time.Millisecond
+	t.Cleanup(func() { failedPollPause = old })
+	setReadHypervisor(t, func(context.Context) (json.RawMessage, error) { return nil, nil })
+	var polls atomic.Int32
+	var up atomic.Bool
+	a, rec := inventoryAgent(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		polls.Add(1)
+		if !up.Load() {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		rec.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	a.client.cfg.ServerURL = srv.URL
+	ctx, cancel := context.WithCancel(context.Background())
+	done, asking := make(chan struct{}), make(chan struct{})
+	go func() { defer close(done); a.Run(ctx) }()
+	go func() {
+		defer close(asking)
+		for ctx.Err() == nil {
+			a.pollSoon()
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	time.Sleep(time.Second)
+	if n := polls.Load(); n < 2 || n > 11 {
+		t.Errorf("%d polls in a second with a pause of 100 ms", n)
+	}
+	up.Store(true)
+	for i := 0; i < 200; i++ {
+		rec.mu.Lock()
+		n := len(rec.polls)
+		rec.mu.Unlock()
+		if n > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	<-asking
+	rec.last(t)
 }

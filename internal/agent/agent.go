@@ -376,7 +376,7 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 	a.janitor(ctx)
 	if sendInventory {
 		req.Disks = a.diskInventory()
-		if !userMode {
+		if !userMode && a.scanWanted(invEvery) {
 			a.scanHypervisor(ctx)
 		}
 	}
@@ -393,7 +393,7 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 	hypervisorSent()
 	if sendInventory {
 		a.mu.Lock()
-		a.inventoryAt = time.Now()
+		a.inventoryAt, a.hv.asked = time.Now(), false
 		a.mu.Unlock()
 	}
 	if req.Leftovers != nil {
@@ -411,9 +411,7 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 	}
 	a.applyHideTray(resp.HideTray)
 	if resp.SendInventory {
-		a.mu.Lock()
-		a.inventoryAt = time.Time{}
-		a.mu.Unlock()
+		a.inventoryChanged()
 		a.pollSoon()
 	}
 	a.cancelRuns(resp.Cancel, resp.CancelledByUser)
@@ -435,7 +433,7 @@ func (a *Agent) PollOnce(ctx context.Context) (time.Duration, error) {
 			if strings.HasPrefix(run.Kind, "vm-") {
 				// Guests may have come or gone: the console sees them at
 				// the next idle poll, not after up to 15 minutes.
-				a.inventoryAt = time.Time{}
+				a.inventoryAt, a.hv.asked = time.Time{}, false
 			}
 			a.mu.Unlock()
 		}(*resp.Run)
@@ -473,6 +471,10 @@ func (a *Agent) cancelRuns(ids, byUser []int64) {
 // Wait blocks until running work has finished.
 func (a *Agent) Wait() { a.wg.Wait() }
 
+// failedPollPause is the shortest wait after a failed poll. A variable for
+// tests.
+var failedPollPause = 5 * time.Second
+
 // Run polls until ctx is cancelled. While a run is in progress, polling
 // continues as a heartbeat.
 func (a *Agent) Run(ctx context.Context) {
@@ -500,6 +502,15 @@ func (a *Agent) Run(ctx context.Context) {
 			iv = 15 * time.Second
 		}
 		a.mu.Unlock()
+		if err != nil {
+			// Whatever asks for an early poll: a console or DNS server that is
+			// down must not be asked again without a pause (#205).
+			select {
+			case <-ctx.Done():
+			case <-time.After(failedPollPause):
+				iv -= failedPollPause
+			}
+		}
 		select {
 		case <-ctx.Done():
 			a.Wait()
@@ -619,28 +630,20 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 		res = a.vmBackup(ctx, run)
 	case api.KindVMRestore:
 		res = a.vmRestore(ctx, run)
-		a.mu.Lock()
-		a.inventoryAt = time.Time{} // guest list changed
-		a.mu.Unlock()
+		a.inventoryChanged() // guest list changed
 	case api.KindSQLBackup, api.KindSQLLog:
 		res = a.sqlBackup(ctx, run)
 	case api.KindSQLRestore:
 		res = a.sqlRestore(ctx, run)
 	case api.KindVMReplica, api.KindVMReplicaStart:
 		res = a.vmReplica(ctx, run)
-		a.mu.Lock()
-		a.inventoryAt = time.Time{}
-		a.mu.Unlock()
+		a.inventoryChanged()
 	case api.KindVMInstant, api.KindVMInstantFinish, api.KindVMInstantDiscard:
 		res = a.vmInstant(ctx, run)
-		a.mu.Lock()
-		a.inventoryAt = time.Time{}
-		a.mu.Unlock()
+		a.inventoryChanged()
 	case api.KindImageRestore:
 		res = a.imageRestore(ctx, run)
-		a.mu.Lock()
-		a.inventoryAt = time.Time{} // disk layout changed
-		a.mu.Unlock()
+		a.inventoryChanged() // disk layout changed
 	default:
 		res = api.RunResult{Status: api.StatusFailed, Message: "unsupported run kind " + run.Kind}
 	}

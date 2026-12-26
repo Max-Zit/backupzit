@@ -27,6 +27,11 @@ type hypervisorScan struct {
 	gen     int  // counts the results, so a poll only clears the one it sent
 	result  json.RawMessage
 	err     string
+	// asked: the scan for the inventory that is due now was started, at
+	// startedAt. It stays due until a poll succeeds, and a failing one must
+	// not start the scan again and again (#205).
+	asked     bool
+	startedAt time.Time
 }
 
 // readHypervisor reads the guest list when the agent runs on a Proxmox VE
@@ -46,6 +51,26 @@ var readHypervisor = func(ctx context.Context) (json.RawMessage, error) {
 		return nil, err
 	}
 	return json.Marshal(inv)
+}
+
+// inventoryChanged makes the inventory due at the next idle poll: what was read
+// before is old.
+func (a *Agent) inventoryChanged() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.inventoryAt, a.hv.asked = time.Time{}, false
+}
+
+// scanWanted reports whether a due inventory needs a new scan, and notes that
+// it is started. While no poll gets through, that is once per interval.
+func (a *Agent) scanWanted(every time.Duration) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.hv.asked && time.Since(a.hv.startedAt) < every {
+		return false
+	}
+	a.hv.asked, a.hv.startedAt = true, time.Now()
+	return true
 }
 
 // scanHypervisor starts reading the hypervisor inventory, one at a time. The
