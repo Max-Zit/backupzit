@@ -91,7 +91,13 @@ func retentionRemoveComplete(sns []*Snapshot, p RetentionPolicy) []*Snapshot {
 // with here (the other proxies of a split VMware backup): they tell which
 // VMs failed or were not found, and which moved to another proxy.
 func RetentionPlan(mine []*Snapshot, p RetentionPolicy, pinned func(*Snapshot) bool, others ...*Snapshot) (remove []*Snapshot, held []string, clean *Snapshot) {
-	for _, sn := range JobRetentionRemove(mine, p) {
+	return RetentionPlanBy(mine, p, nil, pinned, others...)
+}
+
+// RetentionPlanBy is RetentionPlan with what the console knows about the
+// backups (JobRetentionRemoveBy); o may be nil.
+func RetentionPlanBy(mine []*Snapshot, p RetentionPolicy, o *Origins, pinned func(*Snapshot) bool, others ...*Snapshot) (remove []*Snapshot, held []string, clean *Snapshot) {
+	for _, sn := range JobRetentionRemoveBy(mine, p, o) {
 		if pinned == nil || !pinned(sn) {
 			remove = append(remove, sn)
 		}
@@ -104,6 +110,30 @@ func RetentionPlan(mine []*Snapshot, p RetentionPolicy, pinned func(*Snapshot) b
 	// Image backups of a disk with bad sectors hold zeros where it could
 	// not be read: they must not push the newest complete image out (#141).
 	remove, clean = KeepNewestCleanImage(mine, remove)
+	if o != nil {
+		// The same among the confirmed backups alone: a forged one that claims to
+		// hold a VM or a clean image must not end the protection of a real one.
+		var real, realOthers []*Snapshot
+		for _, sn := range mine {
+			if o.confirmed(sn) {
+				real = append(real, sn)
+			}
+		}
+		for _, sn := range others {
+			if o.confirmed(sn) {
+				realOthers = append(realOthers, sn)
+			}
+		}
+		var more []string
+		remove, more = KeepLastGoodOfFailing(real, remove, realOthers...)
+		held = append(held, more...)
+		sort.Strings(held)
+		held = slices.Compact(held)
+		var c *Snapshot
+		if remove, c = KeepNewestCleanImage(real, remove); clean == nil {
+			clean = c
+		}
+	}
 	return remove, held, clean
 }
 
