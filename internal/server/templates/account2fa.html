@@ -16,17 +16,15 @@
 <div class="panel" id="factors">
   <h2>{{T "Authenticator apps and security keys"}}</h2>
   <p class="muted">{{T "Any of them completes the sign-in. If you lose a phone or a key, remove only that one."}}</p>
-  <div class="table-wrap"><table>
-    <tr><th>{{T "Name"}}</th><th>{{T "Kind"}}</th><th>{{T "Added"}}</th><th>{{T "Last used"}}</th><th></th></tr>
-    {{range .Data.Factors}}<tr>
-      <td><form method="post" action="/account/2fa/factors/{{.ID}}/rename" class="factor-name"><input name="name" value="{{if .Name}}{{.Name}}{{else}}{{T "Authenticator app"}}{{end}}" maxlength="60" required aria-label="{{T "Name"}}"><button class="link small">{{T "Rename"}}</button></form></td>
-      <td class="nowrap">{{if .IsKey}}{{template "icon" "key"}} {{T "Security key"}}{{if ne .RPID $.Data.Host}}<br><span class="muted small">{{T "works at %s" .RPID}}</span>{{end}}{{else}}{{template "icon" "phone"}} {{T "Authenticator app"}}{{end}}</td>
-      <td class="nowrap">{{ts .CreatedAt}}</td>
-      <td class="nowrap">{{if .LastUsed}}{{ts .LastUsed}}{{else}}<span class="muted">—</span>{{end}}</td>
-      <td>{{if and (not .IsKey) $.Data.OneApp}}<span class="muted small">{{T "the last app stays while two-factor sign-in is on"}}</span>{{else}}<details><summary>{{T "Remove"}}</summary>
-        <form method="post" action="/account/2fa/factors/{{.ID}}/remove" class="stack">{{template "factor_confirm" $}}<div><button class="danger">{{T "Remove"}}</button></div><p class="muted small">{{T "Your other sessions are signed out."}}</p></form></details>{{end}}</td>
-    </tr>{{end}}
-  </table></div>
+  <ul class="factors">
+    {{range .Data.Factors}}<li>
+      <div class="factor-kind">{{if .IsKey}}{{template "icon" "key"}} {{T "Security key"}}{{else}}{{template "icon" "phone"}} {{T "Authenticator app"}}{{end}}</div>
+      <form method="post" action="/account/2fa/factors/{{.ID}}/rename" class="factor-name"><input name="name" value="{{if .Name}}{{.Name}}{{else}}{{T "Authenticator app"}}{{end}}" maxlength="60" required aria-label="{{T "Name"}}"><button class="link small">{{T "Rename"}}</button></form>
+      <div class="muted small">{{T "Added"}} {{ts .CreatedAt}}{{if .LastUsed}} · {{T "Last used"}} {{ts .LastUsed}}{{end}}{{if and .IsKey (ne .RPID $.Data.Host)}} · {{T "works at %s" .RPID}}{{end}}{{if and (not .IsKey) $.Data.OneApp}} · {{T "the last app stays while two-factor sign-in is on"}}{{end}}</div>
+      {{if or .IsKey (not $.Data.OneApp)}}<details><summary>{{T "Remove"}}</summary>
+        <form method="post" action="/account/2fa/factors/{{.ID}}/remove" class="stack">{{template "factor_confirm" $}}<div><button class="danger">{{T "Remove"}}</button></div><p class="muted small">{{T "Your other sessions are signed out."}}</p></form></details>{{end}}
+    </li>{{end}}
+  </ul>
   <div class="actions mt">{{if .Data.MoreApps}}<a class="btn secondary-link" href="/account/2fa/app">{{template "icon" "phone"}}{{T "Add an authenticator app"}}</a>{{end}}</div>
   {{if .Data.MoreKeys}}<details class="mt"><summary>{{T "Add a security key or passkey"}}</summary>
     <p class="muted">{{T "A YubiKey or another FIDO2 key, Windows Hello, or the passkey of a phone. It completes the sign-in after the password; confirmations inside the console still ask for a code from an app."}}</p>

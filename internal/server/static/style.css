@@ -428,7 +428,7 @@ label.indent { margin-left: 26px; }
 /* ---- two-factor */
 input.otp { font-family: var(--mono); font-size: 20px; letter-spacing: .2em; max-width: 220px; text-align: center; }
 input.narrow-otp { font-size: 16px; max-width: 180px; }
-.setup2fa { display: grid; grid-template-columns: auto 1fr; gap: 36px; align-items: start; }
+.setup2fa { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 36px; align-items: start; }
 svg.qr { width: 220px; height: 220px; display: block; border-radius: 10px; border: 1px solid var(--line); margin: 6px 0 12px; }
 code.secret { display: inline-block; margin-top: 4px; font-size: 13px; letter-spacing: .05em; }
 ul.codes { list-style: none; padding: 0; margin: 12px 0 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
@@ -632,6 +632,10 @@ li.grouphead { display: block; padding: 0; background: var(--panel-2); border-ra
 .grouphead button::before { content: "▸"; color: var(--muted); }
 .grouphead button[aria-expanded=true]::before { content: "▾"; }
 .grouphead small { color: var(--muted); font-weight: 400; }
-.factor-name { display: flex; align-items: center; gap: 8px; min-width: 220px; }
+.factors { list-style: none; margin: 0; padding: 0; }
+.factors li { display: grid; gap: 8px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.factors details { justify-self: start; max-width: 100%; }
+.factor-kind { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.factor-name { display: flex; align-items: center; gap: 8px; max-width: 420px; }
 .factor-name input { padding: 6px 8px; }
 .script-box { max-height: 260px; overflow: auto; white-space: pre; }
