@@ -32,6 +32,7 @@ systemctl enable --now backupzit-agent</pre>
 <pre>sudo /Library/BackupZit/bin/backupzit-agent enroll --code "BZ1-..."</pre>
 <p>在安装 <code>.pkg</code> 后运行，或将注册码粘贴到 BackupZit 菜单栏 App 中，该 App 会在安装后要求输入注册码（以后：在其菜单中选择 <b>Enroll this Mac…</b>）。使用 MDM 时，则改为在安装安装包之前将注册码写入 <code>/Library/Application Support/BackupZit/enroll-code</code>。之后必须由 Mac 的用户授予完全磁盘访问权限；参见 <a href="/docs/macos">macOS 代理</a>。</p>
 
+<p id="script"><b>使用脚本安装</b>（0.83）。创建注册代码后，页面还会显示 Windows 和 Linux 的脚本，可粘贴到 SSH、以管理员身份运行的 PowerShell，或 NinjaOne、Tactical RMM、ConnectWise 等 RMM 中。脚本从您自己的控制台下载代理软件包，与脚本中写明的校验和进行比较，然后安装并注册计算机；在 Windows 上还只接受您控制台的证书。已注册的计算机保留其注册。脚本包含注册代码，请像密码一样保管。只使用您自己控制台的脚本，切勿使用他人发布的脚本。</p>
 <h2 id="usermode">没有 root 权限的 Linux 代理</h2>
 <p>在无法使用 root 的地方，例如共享服务器上，Linux 代理也可以作为普通用户运行，作为 systemd 用户服务（代理 0.76 及更高版本）。这时它在<b>用户模式</b>下工作：“代理”页面和代理自己的页面显示 <i>Linux — 用户模式</i>。代理把工作文件保存在 <code>~/.local/state/backupzit</code>，把状态套接字放在 <code>$XDG_RUNTIME_DIR</code>（否则放在该文件夹中），因此同一用户可以使用 <code>backupzit-agent status</code>。已经以用户身份运行的代理，在其程序被替换为更新版本后会切换到用户模式；配置、注册、作业和历史记录都保留。</p>
 <p><b>可用的功能：</b>用户可读取的所有内容的文件作业、Microsoft 365 作业、备份副本（也可作为执行复制的代理）、文件和文件夹的恢复（恢复后归该用户所有；不设置所有者）、恢复测试、从磁盘映像和 VM 备份中取出文件到文件夹、数据检查以及在存储上查找备份。备份前后的命令照常以该用户身份运行，带有相同的 <code>BACKUPZIT_*</code> 变量；备份前的命令失败时仍会跳过备份。<b>不可用的功能：</b>需要 root 的磁盘映像、Linux 系统、虚拟机、数据库和 NAS 共享。控制台不会为这样的代理提供这些功能，通过多代理作业和 REST API 也会拒绝，代理自身也会拒绝。控制台不会更新该代理，也无法卸载它。恢复测试只针对代理在用户模式下能运行的作业，且从不进行启动测试：对于需要 root 的旧作业（切换到用户模式的代理），按计划会跳过，手动启动会被拒绝并说明原因。这样的代理也不能作为 VMware 备份代理。</p>
