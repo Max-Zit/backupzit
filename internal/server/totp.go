@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"rsc.io/qr"
 )
 
@@ -102,32 +103,29 @@ func qrFor(text string) (*QR, error) {
 
 // TwoFactor is a user's second factor state.
 type TwoFactor struct {
-	Enabled  bool
-	Secret   string // decrypted
-	LastStep int64
-	Codes    []string // hashes of unused recovery codes
+	Enabled bool
+	Codes   []string // hashes of unused recovery codes
 }
 
 func (s *Store) getTwoFactor(ctx context.Context, userID int64) (TwoFactor, error) {
 	var t TwoFactor
-	var secret string
-	err := s.db.QueryRow(ctx, `SELECT totp_enabled, totp_secret, totp_last_step, totp_recovery FROM users WHERE id=$1`, userID).
-		Scan(&t.Enabled, &secret, &t.LastStep, &t.Codes)
-	if err != nil {
-		return t, notFound(err)
-	}
-	t.Secret, err = s.box.open("users.totp_secret", secret)
-	return t, err
+	err := s.db.QueryRow(ctx, `SELECT totp_enabled, totp_recovery FROM users WHERE id=$1`, userID).Scan(&t.Enabled, &t.Codes)
+	return t, notFound(err)
 }
 
-// setPendingSecret stores a new, not yet confirmed secret.
-func (s *Store) setPendingSecret(ctx context.Context, userID int64, secret string) error {
-	_, err := s.db.Exec(ctx, `UPDATE users SET totp_secret=$2, totp_enabled=false, totp_last_step=0 WHERE id=$1`,
-		userID, s.box.seal("users.totp_secret", secret))
-	if err != nil {
-		return err
+// pendingSecret is the secret of the app the user is setting up; fresh makes a
+// new one. It works for nothing until a code of it confirmed it (addApp).
+func (s *Store) pendingSecret(ctx context.Context, userID int64, fresh bool) (string, error) {
+	var sealed string
+	if err := s.db.QueryRow(ctx, `SELECT totp_pending FROM users WHERE id=$1`, userID).Scan(&sealed); err != nil {
+		return "", notFound(err)
 	}
-	return s.forgetDownloadConfirmations(ctx, userID)
+	if sealed != "" && !fresh {
+		return s.box.open(totpSeal, sealed)
+	}
+	secret := newTOTPSecret()
+	_, err := s.db.Exec(ctx, `UPDATE users SET totp_pending=$2 WHERE id=$1`, userID, s.box.seal(totpSeal, secret))
+	return secret, err
 }
 
 func hashCode(c string) string {
@@ -154,29 +152,16 @@ func newRecoveryCodes() (plain, hashed []string) {
 	return
 }
 
-func (s *Store) enableTwoFactor(ctx context.Context, userID, step int64, codes []string) error {
-	_, err := s.db.Exec(ctx, `UPDATE users SET totp_enabled=true, totp_last_step=$2, totp_recovery=$3 WHERE id=$1`, userID, step, codes)
-	if err != nil {
-		return err
-	}
-	return s.forgetDownloadConfirmations(ctx, userID)
-}
-
+// DisableTwoFactor turns two-factor sign-in off and removes every app, key and
+// recovery code of the user.
 func (s *Store) DisableTwoFactor(ctx context.Context, userID int64) error {
-	_, err := s.db.Exec(ctx, `UPDATE users SET totp_enabled=false, totp_secret='', totp_last_step=0, totp_recovery='{}' WHERE id=$1`, userID)
-	if err != nil {
+	return s.changeFactors(ctx, userID, "", func(tx pgx.Tx, _ []Factor) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM user_factors WHERE user_id=$1`, userID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE users SET totp_enabled=false, totp_pending='', totp_recovery='{}' WHERE id=$1`, userID)
 		return err
-	}
-	return s.forgetDownloadConfirmations(ctx, userID)
-}
-
-// forgetDownloadConfirmations ends the download confirmations the user's
-// sessions hold (confirmDownload): after the two-factor sign-in changed, a
-// download asks again (0.73 second review R73-6). A password change ends
-// all the user's sessions anyway.
-func (s *Store) forgetDownloadConfirmations(ctx context.Context, userID int64) error {
-	_, err := s.db.Exec(ctx, `UPDATE sessions SET download_ok_until=NULL WHERE user_id=$1 AND download_ok_until IS NOT NULL`, userID)
-	return err
+	})
 }
 
 // checkSecondFactor verifies a TOTP or recovery code and records its use.
@@ -188,15 +173,8 @@ func (s *Store) checkSecondFactor(ctx context.Context, userID int64, code string
 	if !t.Enabled {
 		return false, errors.New("two-factor authentication is not enabled")
 	}
-	if step, ok := totpVerify(t.Secret, code, now, t.LastStep); ok {
-		ct, err := s.db.Exec(ctx, `UPDATE users SET totp_last_step=$2 WHERE id=$1 AND totp_last_step < $2`, userID, step)
-		if err != nil {
-			return false, err
-		}
-		if ct.RowsAffected() == 0 {
-			return false, errBadCode
-		}
-		return false, nil
+	if ok, err := s.checkApps(ctx, userID, code, now); err != nil || ok {
+		return false, err
 	}
 	h := hashCode(code)
 	for _, c := range t.Codes {
@@ -220,9 +198,14 @@ var errBadCode = errors.New("invalid code")
 
 const mfaCookie = "bz_mfa"
 
-// mfaToken binds a user and an expiry, signed with the per-process key.
+// mfaToken binds a user and an expiry, signed with the per-process key. The
+// random part keeps two sign-ins of one second apart (keyChallenges).
 func mfaToken(userID int64, exp time.Time) string {
-	payload := strconv.FormatInt(userID, 10) + "." + strconv.FormatInt(exp.Unix(), 10)
+	nonce := make([]byte, 12)
+	if _, err := rand.Read(nonce); err != nil {
+		panic(err)
+	}
+	payload := strconv.FormatInt(userID, 10) + "." + strconv.FormatInt(exp.Unix(), 10) + "." + base64.RawURLEncoding.EncodeToString(nonce)
 	m := hmac.New(sha256.New, flashKey)
 	m.Write([]byte("mfa:" + payload))
 	return payload + "." + base64.RawURLEncoding.EncodeToString(m.Sum(nil))
@@ -230,12 +213,12 @@ func mfaToken(userID int64, exp time.Time) string {
 
 func parseMFAToken(tok string, now time.Time) (int64, bool) {
 	parts := strings.Split(tok, ".")
-	if len(parts) != 3 {
+	if len(parts) != 4 {
 		return 0, false
 	}
 	m := hmac.New(sha256.New, flashKey)
-	m.Write([]byte("mfa:" + parts[0] + "." + parts[1]))
-	if !hmac.Equal([]byte(parts[2]), []byte(base64.RawURLEncoding.EncodeToString(m.Sum(nil)))) {
+	m.Write([]byte("mfa:" + parts[0] + "." + parts[1] + "." + parts[2]))
+	if !hmac.Equal([]byte(parts[3]), []byte(base64.RawURLEncoding.EncodeToString(m.Sum(nil)))) {
 		return 0, false
 	}
 	id, err1 := strconv.ParseInt(parts[0], 10, 64)
@@ -265,27 +248,20 @@ func (x SessionSettings) mustUse2FA(u *User) bool {
 // ---- handlers
 
 func (s *Server) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie(mfaCookie)
-	var uid int64
-	ok := false
-	if err == nil {
-		uid, ok = parseMFAToken(c.Value, s.clock())
-	}
+	u, who, ok := s.mfaUser(r)
 	if !ok {
 		http.Redirect(w, r, loginNext(r.FormValue("next")), http.StatusSeeOther)
 		return
 	}
+	page := func(msg string) {
+		s.render(w, r, "login2fa", pageData{Title: "Two-factor authentication", Error: msg, Data: map[string]any{"Keys": s.loginKeys(r, u.ID)}})
+	}
 	if r.Method == http.MethodGet {
-		s.render(w, r, "login2fa", pageData{Title: "Two-factor authentication"})
+		page("")
 		return
 	}
 	if !sameOrigin(r) {
 		http.Error(w, "cross-site request rejected", http.StatusForbidden)
-		return
-	}
-	u, err := s.store.GetUser(r.Context(), uid)
-	if err != nil || u.Disabled {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
 	release, wait := s.guard.Begin(r, u.Username)
@@ -293,23 +269,40 @@ func (s *Server) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 	if wait > 0 {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusTooManyRequests)
-		s.render(w, r, "login2fa", pageData{Title: "Two-factor authentication",
-			Error: fmt.Sprintf("Too many failed attempts. Try again in %d minutes.", int(wait.Minutes())+1)})
+		page(fmt.Sprintf("Too many failed attempts. Try again in %d minutes.", int(wait.Minutes())+1))
 		return
 	}
-	usedRecovery, err := s.store.checkSecondFactor(r.Context(), uid, r.FormValue("code"), s.clock())
+	if r.FormValue("assertion") != "" {
+		name, err := s.checkLoginKey(r, u, who)
+		if err != nil {
+			s.guard.Fail(r, u.Username, "two-factor codes")
+			s.auditAs(r, u.Username, "login.2fa_failed", "security key")
+			s.log.Info("security key refused at the sign-in", "user", u.Username, "err", err)
+			page("The security key was not accepted. Try again or enter a code.")
+			return
+		}
+		s.endMFA(w, r)
+		s.startSession(w, r, u, fmt.Sprintf("two-factor with the security key %q", name), r.FormValue("next"))
+		return
+	}
+	usedRecovery, err := s.store.checkSecondFactor(r.Context(), u.ID, r.FormValue("code"), s.clock())
 	if err != nil {
 		s.guard.Fail(r, u.Username, "two-factor codes")
 		s.auditAs(r, u.Username, "login.2fa_failed", "")
-		s.render(w, r, "login2fa", pageData{Title: "Two-factor authentication", Error: "Invalid code. Try the current code from your app."})
+		page("Invalid code. Try the current code from your app.")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: mfaCookie, Value: "", Path: "/login", MaxAge: -1, HttpOnly: true, Secure: s.guard.Secure(r), SameSite: http.SameSiteStrictMode}) // #nosec G124 -- Secure is set when the console is reached over HTTPS (guard.Secure); HttpOnly and SameSite are set
+	s.endMFA(w, r)
 	detail := "two-factor"
 	if usedRecovery {
 		detail = "two-factor with a recovery code"
 	}
 	s.startSession(w, r, u, detail, r.FormValue("next"))
+}
+
+// endMFA deletes the cookie of the sign-in that waited for its second factor.
+func (s *Server) endMFA(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{Name: mfaCookie, Value: "", Path: "/login", MaxAge: -1, HttpOnly: true, Secure: s.guard.Secure(r), SameSite: http.SameSiteStrictMode}) // #nosec G124 -- Secure is set when the console is reached over HTTPS (guard.Secure); HttpOnly and SameSite are set
 }
 
 // startSession signs the user in and redirects to next, the console page
@@ -369,20 +362,23 @@ func (s *Server) handleAccount2FA(w http.ResponseWriter, r *http.Request, user s
 	}
 	data := map[string]any{"Enabled": t.Enabled, "CodesLeft": len(t.Codes),
 		"Required": s.sessionSettings(r.Context()).mustUse2FA(me)}
-	if !t.Enabled {
-		if t.Secret == "" || r.URL.Query().Get("new") == "1" {
-			t.Secret = newTOTPSecret()
-			if err := s.store.setPendingSecret(r.Context(), me.ID, t.Secret); err != nil {
-				s.serverError(w, err)
-				return
-			}
+	if t.Enabled {
+		if err := s.factorData(r, data); err != nil {
+			s.serverError(w, err)
+			return
 		}
-		q, err := qrFor(totpURI(t.Secret, me.Username))
+	} else {
+		secret, err := s.store.pendingSecret(r.Context(), me.ID, r.URL.Query().Get("new") == "1")
 		if err != nil {
 			s.serverError(w, err)
 			return
 		}
-		data["QR"], data["Secret"] = q, groupSecret(t.Secret)
+		q, err := qrFor(totpURI(secret, me.Username))
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		data["QR"], data["Secret"] = q, groupSecret(secret)
 	}
 	s.render(w, r, "account2fa", pageData{Title: "Two-factor authentication", Nav: "account", User: user, Data: data})
 }
@@ -404,24 +400,33 @@ func (s *Server) handleAccount2FAEnable(w http.ResponseWriter, r *http.Request, 
 		redirectErr(w, r, "/account/2fa", err)
 		return
 	}
-	t, err := s.store.getTwoFactor(r.Context(), me.ID)
-	if err != nil || t.Secret == "" {
+	if me.TwoFactor {
+		redirectErr(w, r, "/account/2fa", errors.New("two-factor sign-in is on already"))
+		return
+	}
+	secret, err := s.store.pendingSecret(r.Context(), me.ID, false)
+	if err != nil {
 		redirectErr(w, r, "/account/2fa", errors.New("start the setup again"))
 		return
 	}
-	step, ok := totpVerify(t.Secret, r.FormValue("code"), s.clock(), 0)
+	step, ok := totpVerify(secret, r.FormValue("code"), s.clock(), 0)
 	if !ok {
 		redirectErr(w, r, "/account/2fa", errors.New("the code does not match — check the time on your phone and try the current code"))
 		return
 	}
 	plain, hashed := newRecoveryCodes()
-	if err := s.store.enableTwoFactor(r.Context(), me.ID, step, hashed); err != nil {
+	if err := s.store.addApp(r.Context(), me.ID, sessionToken(r), factorName(r, "Authenticator app"), secret, step, hashed); err != nil {
 		s.serverError(w, err)
 		return
 	}
 	s.audit(r, "account.2fa_enabled", "")
+	data := map[string]any{"Enabled": true, "NewCodes": plain, "CodesLeft": len(plain), "Required": s.sessionSettings(r.Context()).mustUse2FA(me)}
+	if err := s.factorData(r, data); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	s.render(w, r, "account2fa", pageData{Title: "Two-factor authentication", Nav: "account", User: user,
-		Flash: "Two-factor authentication is on.", Data: map[string]any{"Enabled": true, "NewCodes": plain, "CodesLeft": len(plain)}})
+		Flash: "Two-factor authentication is on.", Data: data})
 }
 
 func (s *Server) handleAccount2FACodes(w http.ResponseWriter, r *http.Request, user string) {
@@ -436,8 +441,12 @@ func (s *Server) handleAccount2FACodes(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 	s.audit(r, "account.2fa_codes", "new recovery codes")
-	s.render(w, r, "account2fa", pageData{Title: "Two-factor authentication", Nav: "account", User: user,
-		Data: map[string]any{"Enabled": true, "NewCodes": plain, "CodesLeft": len(plain)}})
+	data := map[string]any{"Enabled": true, "NewCodes": plain, "CodesLeft": len(plain), "Required": s.sessionSettings(r.Context()).mustUse2FA(me)}
+	if err := s.factorData(r, data); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.render(w, r, "account2fa", pageData{Title: "Two-factor authentication", Nav: "account", User: user, Data: data})
 }
 
 func (s *Server) handleAccount2FADisable(w http.ResponseWriter, r *http.Request, _ string) {

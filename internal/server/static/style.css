@@ -632,3 +632,5 @@ li.grouphead { display: block; padding: 0; background: var(--panel-2); border-ra
 .grouphead button::before { content: "▸"; color: var(--muted); }
 .grouphead button[aria-expanded=true]::before { content: "▾"; }
 .grouphead small { color: var(--muted); font-weight: 400; }
+.factor-name { display: flex; align-items: center; gap: 8px; min-width: 220px; }
+.factor-name input { padding: 6px 8px; }

@@ -1,0 +1,30 @@
+{{define "content"}}
+<div class="pagehead"><h1>{{template "icon" "phone"}} {{T "Add an authenticator app"}}</h1>
+  <div class="actions"><a class="btn secondary-link" href="/account/2fa">{{template "icon" "chevl"}}{{T "Two-factor authentication"}}</a></div>
+</div>
+<div class="panel">
+  <div class="setup2fa">
+    <div>
+      <h2>{{T "1. Scan the QR code"}}</h2>
+      <p class="muted">{{T "With the additional phone or app. It gets a key of its own; the apps you already use keep working."}}</p>
+      {{with .Data.QR}}
+      <svg class="qr" viewBox="0 0 {{.Size}} {{.Size}}" role="img" aria-label="{{T "QR code for your authenticator app"}}" shape-rendering="crispEdges">
+        <rect width="{{.Size}}" height="{{.Size}}" fill="#fff"/>
+        {{range .Cells}}<rect x="{{.X}}" y="{{.Y}}" width="1" height="1" fill="#000"/>{{end}}
+      </svg>
+      {{end}}
+      <p class="muted small">{{T "Can't scan? Enter this key manually:"}}<br><code class="secret">{{.Data.Secret}}</code></p>
+    </div>
+    <div>
+      <h2>{{T "2. Enter the codes"}}</h2>
+      <form method="post" action="/account/2fa/app" class="stack">
+        <label>{{T "Name"}} <small>{{T "to tell your apps apart, e.g. Work phone"}}</small> <input name="name" maxlength="60" required></label>
+        <label>{{T "6-digit code from the new app"}} <input name="new_code" inputmode="numeric" autocomplete="off" pattern="[0-9 ]{6,7}" required class="otp" placeholder="123 456"></label>
+        {{template "factor_confirm" .}}
+        <div><button>{{T "Add the app"}}</button></div>
+      </form>
+      <p class="muted small mt"><a href="/account/2fa/app?new=1">{{T "Generate a new key"}}</a></p>
+    </div>
+  </div>
+</div>
+{{end}}

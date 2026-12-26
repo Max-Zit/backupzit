@@ -7,6 +7,12 @@
     <label>{{T "Code"}} <input name="code" id="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9A-Za-z -]{6,19}" required autofocus class="otp" placeholder="123 456"></label>
     <button>{{T "Verify"}}</button>
   </form>
+  {{if .Data.Keys}}<form method="post" action="/login/2fa" class="stack mt" data-key-login data-failed="{{T "The security key did not answer or the request was cancelled. Try again."}}" data-unsupported="{{T "This browser does not support security keys here."}}">
+    {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+    <input type="hidden" name="assertion">
+    <button class="secondary">{{template "icon" "key"}}{{T "Use a security key"}}</button>
+    <p class="flash err" data-key-error hidden></p>
+  </form>{{end}}
   <p class="muted small mt">{{T "Lost your phone? Enter one of your recovery codes instead (e.g."}} <code>K7QM-2XRD-5P3F-AB9W</code>{{T "), or ask an administrator to reset two-factor authentication for your account."}}</p>
 </div>
 <p class="login-foot"><a href="/login{{with .Next}}?next={{.}}{{end}}">{{T "Back to sign-in"}}</a></p>

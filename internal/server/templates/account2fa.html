@@ -13,6 +13,34 @@
 {{end}}
 
 {{if .Data.Enabled}}
+<div class="panel" id="factors">
+  <h2>{{T "Authenticator apps and security keys"}}</h2>
+  <p class="muted">{{T "Any of them completes the sign-in. If you lose a phone or a key, remove only that one."}}</p>
+  <div class="table-wrap"><table>
+    <tr><th>{{T "Name"}}</th><th>{{T "Kind"}}</th><th>{{T "Added"}}</th><th>{{T "Last used"}}</th><th></th></tr>
+    {{range .Data.Factors}}<tr>
+      <td><form method="post" action="/account/2fa/factors/{{.ID}}/rename" class="factor-name"><input name="name" value="{{if .Name}}{{.Name}}{{else}}{{T "Authenticator app"}}{{end}}" maxlength="60" required aria-label="{{T "Name"}}"><button class="link small">{{T "Rename"}}</button></form></td>
+      <td class="nowrap">{{if .IsKey}}{{template "icon" "key"}} {{T "Security key"}}{{if ne .RPID $.Data.Host}}<br><span class="muted small">{{T "works at %s" .RPID}}</span>{{end}}{{else}}{{template "icon" "phone"}} {{T "Authenticator app"}}{{end}}</td>
+      <td class="nowrap">{{ts .CreatedAt}}</td>
+      <td class="nowrap">{{if .LastUsed}}{{ts .LastUsed}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{if and (not .IsKey) $.Data.OneApp}}<span class="muted small">{{T "the last app stays while two-factor sign-in is on"}}</span>{{else}}<details><summary>{{T "Remove"}}</summary>
+        <form method="post" action="/account/2fa/factors/{{.ID}}/remove" class="stack">{{template "factor_confirm" $}}<div><button class="danger">{{T "Remove"}}</button></div><p class="muted small">{{T "Your other sessions are signed out."}}</p></form></details>{{end}}</td>
+    </tr>{{end}}
+  </table></div>
+  <div class="actions mt">{{if .Data.MoreApps}}<a class="btn secondary-link" href="/account/2fa/app">{{template "icon" "phone"}}{{T "Add an authenticator app"}}</a>{{end}}</div>
+  {{if .Data.MoreKeys}}<details class="mt"><summary>{{T "Add a security key or passkey"}}</summary>
+    <p class="muted">{{T "A YubiKey or another FIDO2 key, Windows Hello, or the passkey of a phone. It completes the sign-in after the password; confirmations inside the console still ask for a code from an app."}}</p>
+    {{if .Data.KeysHere}}<p class="muted small">{{T "The key will work only when the console is opened as %s." .Data.Host}}</p>
+    <form method="post" action="/account/2fa/key" class="stack" data-key-add data-failed="{{T "The security key did not answer or the request was cancelled. Try again."}}" data-unsupported="{{T "This browser does not support security keys here."}}">
+      <input type="hidden" name="registration">
+      <label>{{T "Name"}} <input name="name" maxlength="60" required placeholder="YubiKey"></label>
+      {{template "factor_confirm" .}}
+      <p class="flash err" data-key-error hidden></p>
+      <div><button>{{template "icon" "key"}}{{T "Add the security key"}}</button></div>
+    </form>
+    {{else}}<p class="callout warn">{{T "Browsers offer security keys only over HTTPS and with a host name. Open the console by its name, for example https://backup.example.com, not by an IP address."}}</p>{{end}}
+  </details>{{end}}
+</div>
 <div class="row">
   <div class="panel">
     <h2><span class="badge success"><i></i>{{T "on"}}</span> {{T "Your account is protected"}}</h2>

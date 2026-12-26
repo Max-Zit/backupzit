@@ -1127,3 +1127,58 @@ document.addEventListener("DOMContentLoaded", function () { document.querySelect
   btn.hidden = false;
   if (on) arrange();
 }); });
+
+// Security keys and passkeys (WebAuthn): the page's form carries the key's
+// answer in a hidden field; the console checks it.
+(function () {
+  function b64(buf) {
+    var s = "";
+    new Uint8Array(buf).forEach(function (c) { s += String.fromCharCode(c); });
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function bytes(s) {
+    var bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(bin, function (c) { return c.charCodeAt(0); });
+  }
+  function ids(list) { return list.map(function (c) { return { type: c.type, id: bytes(c.id) }; }); }
+  function ask(form, url, run) {
+    form.addEventListener("submit", function (e) {
+      if (form.hasAttribute("data-key-done")) return;
+      e.preventDefault();
+      var error = form.querySelector("[data-key-error]");
+      var btn = form.querySelector("button");
+      function fail(text) { btn.disabled = false; error.textContent = text; error.hidden = false; }
+      error.hidden = true;
+      if (!window.PublicKeyCredential || !navigator.credentials) { fail(form.getAttribute("data-unsupported")); return; }
+      btn.disabled = true;
+      fetch(url, { method: "POST", credentials: "same-origin" }).then(function (r) {
+        if (r.status === 401) { location.href = "/login"; }
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+      }).then(run).then(function () {
+        form.setAttribute("data-key-done", "");
+        form.submit();
+      }).catch(function () { fail(form.getAttribute("data-failed")); });
+    });
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll("[data-key-login]").forEach(function (form) {
+      ask(form, "/login/2fa/key/start", function (o) {
+        return navigator.credentials.get({ publicKey: { challenge: bytes(o.challenge), rpId: o.rp_id, allowCredentials: ids(o.allow), userVerification: "discouraged", timeout: 120000 } }).then(function (c) {
+          form.elements.assertion.value = JSON.stringify({ id: b64(c.rawId), client_data: b64(c.response.clientDataJSON),
+            authenticator_data: b64(c.response.authenticatorData), signature: b64(c.response.signature) });
+        });
+      });
+    });
+    document.querySelectorAll("[data-key-add]").forEach(function (form) {
+      ask(form, "/account/2fa/key/start", function (o) {
+        return navigator.credentials.create({ publicKey: { challenge: bytes(o.challenge), rp: { id: o.rp_id, name: o.rp_name },
+          user: { id: bytes(o.user_id), name: o.user_name, displayName: o.user_name },
+          pubKeyCredParams: o.algs.map(function (a) { return { type: "public-key", alg: a }; }), excludeCredentials: ids(o.exclude),
+          authenticatorSelection: { residentKey: "discouraged", userVerification: "discouraged" }, attestation: "none", timeout: 120000 } }).then(function (c) {
+          form.elements.registration.value = JSON.stringify({ id: b64(c.rawId), client_data: b64(c.response.clientDataJSON), attestation: b64(c.response.attestationObject) });
+        });
+      });
+    });
+  });
+})();

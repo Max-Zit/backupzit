@@ -121,6 +121,8 @@ type Server struct {
 	live liveProgress
 	// relay holds the storage reads waiting for agents (relay.go, #63).
 	relay relayHub
+	// keyQuestions are the open challenges to security keys (factors.go).
+	keyQuestions keyChallenges
 	// retentionSkips says why a run was handed out without its retention
 	// (run ID → text, see skipRetention).
 	retentionSkips sync.Map
@@ -460,6 +462,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /lang", s.handleLanguage)
 	mux.HandleFunc("GET /login/2fa", s.handleLogin2FA)
 	mux.HandleFunc("POST /login/2fa", s.handleLogin2FA)
+	mux.HandleFunc("POST /login/2fa/key/start", s.handleLoginKeyStart)
 	mux.HandleFunc("GET /login/sso", s.handleSSOStart)
 	mux.HandleFunc("GET /login/sso/callback", s.handleOIDCCallback)
 	mux.HandleFunc("POST /login/sso/acs", s.handleSAMLACS)
@@ -604,6 +607,12 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /account/2fa/enable", s.ui("", s.handleAccount2FAEnable))
 	mux.HandleFunc("POST /account/2fa/codes", s.ui("", s.handleAccount2FACodes))
 	mux.HandleFunc("POST /account/2fa/disable", s.ui("", s.handleAccount2FADisable))
+	mux.HandleFunc("GET /account/2fa/app", s.ui("", s.handleFactorAppAdd))
+	mux.HandleFunc("POST /account/2fa/app", s.ui("", s.handleFactorAppAdd))
+	mux.HandleFunc("POST /account/2fa/key/start", s.ui("", s.handleFactorKeyStart))
+	mux.HandleFunc("POST /account/2fa/key", s.ui("", s.handleFactorKeyAdd))
+	mux.HandleFunc("POST /account/2fa/factors/{id}/rename", s.ui("", s.handleFactorRename))
+	mux.HandleFunc("POST /account/2fa/factors/{id}/remove", s.ui("", s.handleFactorRemove))
 	mux.HandleFunc("POST /users/{id}/2fa-reset", s.ui(PermUsers, s.handleUser2FAReset))
 	mux.HandleFunc("GET /recovery", s.ui(PermView, s.handleRecovery))
 	// CONNECT v1: FullZit gets its tokens by one click (connect.go).
@@ -676,7 +685,7 @@ func bodyLimit(r *http.Request) int64 {
 		return maxUploadBody
 	case p == "/login/sso/acs":
 		return maxSAMLBody
-	case p == "/login" || p == "/login/2fa" || p == "/lang" || p == "/connect" || p == "/api/v1/connect/token":
+	case p == "/login" || p == "/login/2fa" || p == "/login/2fa/key/start" || p == "/lang" || p == "/connect" || p == "/api/v1/connect/token":
 		return maxLoginBody
 	}
 	return maxFormBody

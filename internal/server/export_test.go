@@ -342,3 +342,17 @@ func (s *Store) CheckAnomalyForTest(ctx context.Context, id int64) error {
 	_, err := s.checkAnomaly(ctx, id)
 	return err
 }
+
+// OldTOTPColumnForTest is the secret a console before 0.83 would use.
+func (s *Store) OldTOTPColumnForTest(ctx context.Context, userID int64) (string, error) {
+	var sealed string
+	if err := s.db.QueryRow(ctx, `SELECT totp_secret FROM users WHERE id=$1`, userID).Scan(&sealed); err != nil {
+		return "", err
+	}
+	return s.box.open(totpSeal, sealed)
+}
+
+// AddAppForTest adds an app as the request of session would.
+func (s *Store) AddAppForTest(ctx context.Context, userID int64, session string) error {
+	return s.addApp(ctx, userID, session, "late", newTOTPSecret(), 1, nil)
+}

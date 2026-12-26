@@ -1,0 +1,2 @@
+{{define "factor_confirm"}}{{if eq .Me.Source "sso"}}<p class="muted small">{{T "Sign in again through single sign-on, then do this within 10 minutes."}}</p>{{else}}<label>{{T "Current password"}} <input name="password" type="password" required autocomplete="current-password"></label>{{end}}
+<label>{{T "Code from an app you already use"}} <small>{{T "or a recovery code"}}</small> <input name="code" inputmode="numeric" autocomplete="one-time-code" required class="otp narrow-otp"></label>{{end}}
