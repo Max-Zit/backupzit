@@ -3125,5 +3125,14 @@
   "tag %s": "标签 %s",
   "No computer has the tag %s, so this report is empty.": "没有计算机带有标签 %s，因此此报告为空。",
   "The chosen agent or job does not belong to the tag %s, so this report is empty.": "所选代理或作业不属于标签 %s，因此此报告为空。",
-  "looked up each time the report is made: agents that get the tag later are included": "每次生成报告时都会重新查找：之后获得该标签的代理也会包含在内"
+  "looked up each time the report is made: agents that get the tag later are included": "每次生成报告时都会重新查找：之后获得该标签的代理也会包含在内",
+  "Group by agent": "按代理分组",
+  "Group by machine": "按计算机分组",
+  "This amount of new data is normal for this job from now on": "从现在起，这一新数据量对此作业属于正常",
+  "Backups with up to twice this amount are then no longer flagged for it. Changed files, deleted files and data that no longer compresses are still checked.": "新数据量不超过该数量两倍的备份将不再因此被标记。仍会检查已更改的文件、已删除的文件以及不再能压缩的数据。",
+  "Resume retention after a suspicious backup and accept its amount of new data as usual": "在可疑备份后恢复保留，并将其新数据量视为正常",
+  "Many backups started on the computer: %s": "在计算机上启动了多次备份：%s",
+  "%d backups of %s in a row were started on %s itself; further ones are refused since %s.": "连续 %d 次备份（%s）是在 %s 本机上启动的；自 %s 起拒绝后续备份。",
+  "If nobody there did that, check the computer: someone may be trying to push out the older backups. They are kept.": "如果那里没有人这样做，请检查该计算机：可能有人试图挤掉较旧的备份。这些备份会被保留。",
+  "%d backups in a row were started on %s itself; further ones are refused since %s. If nobody there did that, check the computer": "连续 %d 次备份是在 %s 本机上启动的；自 %s 起拒绝后续备份。如果那里没有人这样做，请检查该计算机"
 }

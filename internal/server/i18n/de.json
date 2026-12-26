@@ -3125,5 +3125,14 @@
   "tag %s": "Tag %s",
   "No computer has the tag %s, so this report is empty.": "Kein Computer hat das Tag %s, deshalb ist dieser Bericht leer.",
   "The chosen agent or job does not belong to the tag %s, so this report is empty.": "Der gewählte Agent oder Auftrag gehört nicht zum Tag %s, deshalb ist dieser Bericht leer.",
-  "looked up each time the report is made: agents that get the tag later are included": "wird bei jedem Erstellen des Berichts neu ermittelt: Agenten, die das Tag später bekommen, sind enthalten"
+  "looked up each time the report is made: agents that get the tag later are included": "wird bei jedem Erstellen des Berichts neu ermittelt: Agenten, die das Tag später bekommen, sind enthalten",
+  "Group by agent": "Nach Agent gruppieren",
+  "Group by machine": "Nach Computer gruppieren",
+  "This amount of new data is normal for this job from now on": "Diese Menge neuer Daten ist für diesen Auftrag ab jetzt normal",
+  "Backups with up to twice this amount are then no longer flagged for it. Changed files, deleted files and data that no longer compresses are still checked.": "Backups mit bis zur doppelten Menge werden dann nicht mehr deswegen markiert. Geänderte Dateien, gelöschte Dateien und Daten, die sich nicht mehr komprimieren lassen, werden weiterhin geprüft.",
+  "Resume retention after a suspicious backup and accept its amount of new data as usual": "Aufbewahrung nach einem verdächtigen Backup fortsetzen und dessen Menge neuer Daten als üblich annehmen",
+  "Many backups started on the computer: %s": "Viele am Computer gestartete Backups: %s",
+  "%d backups of %s in a row were started on %s itself; further ones are refused since %s.": "%d Backups von %s in Folge wurden direkt an %s gestartet; weitere werden seit %s abgelehnt.",
+  "If nobody there did that, check the computer: someone may be trying to push out the older backups. They are kept.": "Wenn das dort niemand war, prüfen Sie den Computer: Jemand versucht vielleicht, die älteren Backups zu verdrängen. Sie bleiben erhalten.",
+  "%d backups in a row were started on %s itself; further ones are refused since %s. If nobody there did that, check the computer": "%d Backups in Folge wurden direkt an %s gestartet; weitere werden seit %s abgelehnt. Wenn das dort niemand war, prüfen Sie den Computer"
 }

@@ -3125,5 +3125,14 @@
   "tag %s": "tag %s",
   "No computer has the tag %s, so this report is empty.": "Żaden komputer nie ma tagu %s, dlatego ten raport jest pusty.",
   "The chosen agent or job does not belong to the tag %s, so this report is empty.": "Wybrany agent lub zadanie nie należy do tagu %s, dlatego ten raport jest pusty.",
-  "looked up each time the report is made: agents that get the tag later are included": "sprawdzany przy każdym tworzeniu raportu: agenci, którzy otrzymają tag później, są uwzględniani"
+  "looked up each time the report is made: agents that get the tag later are included": "sprawdzany przy każdym tworzeniu raportu: agenci, którzy otrzymają tag później, są uwzględniani",
+  "Group by agent": "Grupuj według agenta",
+  "Group by machine": "Grupuj według komputera",
+  "This amount of new data is normal for this job from now on": "Ta ilość nowych danych jest od teraz normalna dla tego zadania",
+  "Backups with up to twice this amount are then no longer flagged for it. Changed files, deleted files and data that no longer compresses are still checked.": "Kopie z ilością do dwukrotności tej wartości nie są już z tego powodu oznaczane. Zmienione pliki, usunięte pliki i dane, które przestały się kompresować, są nadal sprawdzane.",
+  "Resume retention after a suspicious backup and accept its amount of new data as usual": "Wznów retencję po podejrzanej kopii i uznaj jej ilość nowych danych za zwykłą",
+  "Many backups started on the computer: %s": "Wiele kopii uruchomionych na komputerze: %s",
+  "%d backups of %s in a row were started on %s itself; further ones are refused since %s.": "%d kopii zadania %s z rzędu uruchomiono na samym komputerze %s; kolejne są odrzucane od %s.",
+  "If nobody there did that, check the computer: someone may be trying to push out the older backups. They are kept.": "Jeśli nikt tam tego nie zrobił, sprawdź komputer: ktoś może próbować wyprzeć starsze kopie. Są one zachowywane.",
+  "%d backups in a row were started on %s itself; further ones are refused since %s. If nobody there did that, check the computer": "%d kopii z rzędu uruchomiono na samym komputerze %s; kolejne są odrzucane od %s. Jeśli nikt tam tego nie zrobił, sprawdź komputer"
 }

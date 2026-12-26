@@ -3125,5 +3125,14 @@
   "tag %s": "tag %s",
   "No computer has the tag %s, so this report is empty.": "Geen enkele computer heeft de tag %s, daarom is dit rapport leeg.",
   "The chosen agent or job does not belong to the tag %s, so this report is empty.": "De gekozen agent of taak hoort niet bij de tag %s, daarom is dit rapport leeg.",
-  "looked up each time the report is made: agents that get the tag later are included": "wordt bij elk maken van het rapport opgezocht: agents die de tag later krijgen, tellen mee"
+  "looked up each time the report is made: agents that get the tag later are included": "wordt bij elk maken van het rapport opgezocht: agents die de tag later krijgen, tellen mee",
+  "Group by agent": "Groeperen per agent",
+  "Group by machine": "Groeperen per computer",
+  "This amount of new data is normal for this job from now on": "Deze hoeveelheid nieuwe gegevens is vanaf nu normaal voor deze taak",
+  "Backups with up to twice this amount are then no longer flagged for it. Changed files, deleted files and data that no longer compresses are still checked.": "Back-ups tot het dubbele van deze hoeveelheid worden daarvoor niet meer gemarkeerd. Gewijzigde bestanden, verwijderde bestanden en gegevens die niet meer comprimeren worden nog steeds gecontroleerd.",
+  "Resume retention after a suspicious backup and accept its amount of new data as usual": "Bewaarbeleid hervatten na een verdachte back-up en de hoeveelheid nieuwe gegevens als gebruikelijk accepteren",
+  "Many backups started on the computer: %s": "Veel back-ups gestart op de computer: %s",
+  "%d backups of %s in a row were started on %s itself; further ones are refused since %s.": "%d back-ups van %s achter elkaar zijn op %s zelf gestart; volgende worden geweigerd sinds %s.",
+  "If nobody there did that, check the computer: someone may be trying to push out the older backups. They are kept.": "Als niemand daar dat deed, controleer de computer: iemand probeert misschien de oudere back-ups te verdringen. Ze blijven bewaard.",
+  "%d backups in a row were started on %s itself; further ones are refused since %s. If nobody there did that, check the computer": "%d back-ups achter elkaar zijn op %s zelf gestart; volgende worden geweigerd sinds %s. Als niemand daar dat deed, controleer de computer"
 }

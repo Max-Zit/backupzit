@@ -3125,5 +3125,14 @@
   "tag %s": "štítek %s",
   "No computer has the tag %s, so this report is empty.": "Žádný počítač nemá štítek %s, proto je tato sestava prázdná.",
   "The chosen agent or job does not belong to the tag %s, so this report is empty.": "Zvolený agent nebo úloha nepatří ke štítku %s, proto je tato sestava prázdná.",
-  "looked up each time the report is made: agents that get the tag later are included": "zjišťuje se při každém vytvoření sestavy: agenti, kteří štítek dostanou později, jsou zahrnuti"
+  "looked up each time the report is made: agents that get the tag later are included": "zjišťuje se při každém vytvoření sestavy: agenti, kteří štítek dostanou později, jsou zahrnuti",
+  "Group by agent": "Seskupit podle agenta",
+  "Group by machine": "Seskupit podle počítače",
+  "This amount of new data is normal for this job from now on": "Toto množství nových dat je pro tuto úlohu odteď normální",
+  "Backups with up to twice this amount are then no longer flagged for it. Changed files, deleted files and data that no longer compresses are still checked.": "Zálohy až do dvojnásobku tohoto množství se pak kvůli němu už neoznačují. Změněné soubory, smazané soubory a data, která už nejdou komprimovat, se kontrolují dál.",
+  "Resume retention after a suspicious backup and accept its amount of new data as usual": "Obnovit uchovávání po podezřelé záloze a přijmout její množství nových dat jako obvyklé",
+  "Many backups started on the computer: %s": "Mnoho záloh spuštěných na počítači: %s",
+  "%d backups of %s in a row were started on %s itself; further ones are refused since %s.": "%d záloh úlohy %s za sebou bylo spuštěno přímo na počítači %s; další se odmítají od %s.",
+  "If nobody there did that, check the computer: someone may be trying to push out the older backups. They are kept.": "Pokud to tam nikdo neudělal, zkontrolujte počítač: někdo se možná snaží vytlačit starší zálohy. Ty zůstávají zachovány.",
+  "%d backups in a row were started on %s itself; further ones are refused since %s. If nobody there did that, check the computer": "%d záloh za sebou bylo spuštěno přímo na počítači %s; další se odmítají od %s. Pokud to tam nikdo neudělal, zkontrolujte počítač"
 }

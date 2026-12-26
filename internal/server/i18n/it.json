@@ -3125,5 +3125,14 @@
   "tag %s": "tag %s",
   "No computer has the tag %s, so this report is empty.": "Nessun computer ha il tag %s, quindi questo report è vuoto.",
   "The chosen agent or job does not belong to the tag %s, so this report is empty.": "L'agente o il job scelto non appartiene al tag %s, quindi questo report è vuoto.",
-  "looked up each time the report is made: agents that get the tag later are included": "cercato ogni volta che si crea il report: sono inclusi gli agenti che ricevono il tag in seguito"
+  "looked up each time the report is made: agents that get the tag later are included": "cercato ogni volta che si crea il report: sono inclusi gli agenti che ricevono il tag in seguito",
+  "Group by agent": "Raggruppa per agente",
+  "Group by machine": "Raggruppa per computer",
+  "This amount of new data is normal for this job from now on": "Questa quantità di nuovi dati è normale per questo processo da ora in poi",
+  "Backups with up to twice this amount are then no longer flagged for it. Changed files, deleted files and data that no longer compresses are still checked.": "I backup fino al doppio di questa quantità non vengono più segnalati per questo. I file modificati, i file eliminati e i dati che non si comprimono più vengono ancora controllati.",
+  "Resume retention after a suspicious backup and accept its amount of new data as usual": "Riprendi la conservazione dopo un backup sospetto e accetta la sua quantità di nuovi dati come abituale",
+  "Many backups started on the computer: %s": "Molti backup avviati sul computer: %s",
+  "%d backups of %s in a row were started on %s itself; further ones are refused since %s.": "%d backup di %s di seguito sono stati avviati direttamente su %s; i successivi sono rifiutati dal %s.",
+  "If nobody there did that, check the computer: someone may be trying to push out the older backups. They are kept.": "Se lì non è stato nessuno, controllate il computer: qualcuno potrebbe cercare di far eliminare i backup più vecchi. Vengono conservati.",
+  "%d backups in a row were started on %s itself; further ones are refused since %s. If nobody there did that, check the computer": "%d backup di seguito sono stati avviati direttamente su %s; i successivi sono rifiutati dal %s. Se lì non è stato nessuno, controllate il computer"
 }

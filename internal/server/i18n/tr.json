@@ -3125,5 +3125,14 @@
   "tag %s": "etiket %s",
   "No computer has the tag %s, so this report is empty.": "Hiçbir bilgisayarda %s etiketi yok, bu yüzden bu rapor boş.",
   "The chosen agent or job does not belong to the tag %s, so this report is empty.": "Seçilen aracı veya iş %s etiketine ait değil, bu yüzden bu rapor boş.",
-  "looked up each time the report is made: agents that get the tag later are included": "rapor her oluşturulduğunda yeniden bakılır: etiketi sonradan alan aracılar da dahil edilir"
+  "looked up each time the report is made: agents that get the tag later are included": "rapor her oluşturulduğunda yeniden bakılır: etiketi sonradan alan aracılar da dahil edilir",
+  "Group by agent": "Aracıya göre grupla",
+  "Group by machine": "Bilgisayara göre grupla",
+  "This amount of new data is normal for this job from now on": "Bu yeni veri miktarı bundan sonra bu iş için normaldir",
+  "Backups with up to twice this amount are then no longer flagged for it. Changed files, deleted files and data that no longer compresses are still checked.": "Bu miktarın iki katına kadar olan yedekler artık bu nedenle işaretlenmez. Değişen dosyalar, silinen dosyalar ve artık sıkıştırılamayan veriler denetlenmeye devam eder.",
+  "Resume retention after a suspicious backup and accept its amount of new data as usual": "Şüpheli bir yedekten sonra saklamayı sürdür ve yeni veri miktarını olağan kabul et",
+  "Many backups started on the computer: %s": "Bilgisayarda başlatılan çok sayıda yedek: %s",
+  "%d backups of %s in a row were started on %s itself; further ones are refused since %s.": "Art arda %d yedek (%s) doğrudan %s üzerinde başlatıldı; sonrakiler %s tarihinden beri reddediliyor.",
+  "If nobody there did that, check the computer: someone may be trying to push out the older backups. They are kept.": "Orada bunu kimse yapmadıysa bilgisayarı kontrol edin: biri eski yedekleri dışarı itmeye çalışıyor olabilir. Eski yedekler korunur.",
+  "%d backups in a row were started on %s itself; further ones are refused since %s. If nobody there did that, check the computer": "Art arda %d yedek doğrudan %s üzerinde başlatıldı; sonrakiler %s tarihinden beri reddediliyor. Orada bunu kimse yapmadıysa bilgisayarı kontrol edin"
 }

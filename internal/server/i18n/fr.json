@@ -3125,5 +3125,14 @@
   "tag %s": "étiquette %s",
   "No computer has the tag %s, so this report is empty.": "Aucun ordinateur n'a l'étiquette %s, ce rapport est donc vide.",
   "The chosen agent or job does not belong to the tag %s, so this report is empty.": "L'agent ou la tâche choisis n'appartiennent pas à l'étiquette %s, ce rapport est donc vide.",
-  "looked up each time the report is made: agents that get the tag later are included": "recherchée à chaque création du rapport : les agents qui reçoivent l'étiquette plus tard sont inclus"
+  "looked up each time the report is made: agents that get the tag later are included": "recherchée à chaque création du rapport : les agents qui reçoivent l'étiquette plus tard sont inclus",
+  "Group by agent": "Grouper par agent",
+  "Group by machine": "Grouper par machine",
+  "This amount of new data is normal for this job from now on": "Cette quantité de nouvelles données est désormais normale pour cette tâche",
+  "Backups with up to twice this amount are then no longer flagged for it. Changed files, deleted files and data that no longer compresses are still checked.": "Les sauvegardes allant jusqu'au double de cette quantité ne sont alors plus signalées pour cela. Les fichiers modifiés, les fichiers supprimés et les données qui ne se compressent plus restent contrôlés.",
+  "Resume retention after a suspicious backup and accept its amount of new data as usual": "Reprendre la rétention après une sauvegarde suspecte et accepter sa quantité de nouvelles données comme habituelle",
+  "Many backups started on the computer: %s": "Nombreuses sauvegardes lancées sur l'ordinateur : %s",
+  "%d backups of %s in a row were started on %s itself; further ones are refused since %s.": "%d sauvegardes de %s de suite ont été lancées directement sur %s ; les suivantes sont refusées depuis le %s.",
+  "If nobody there did that, check the computer: someone may be trying to push out the older backups. They are kept.": "Si personne ne l'a fait là-bas, vérifiez l'ordinateur : quelqu'un essaie peut-être d'évincer les anciennes sauvegardes. Elles sont conservées.",
+  "%d backups in a row were started on %s itself; further ones are refused since %s. If nobody there did that, check the computer": "%d sauvegardes de suite ont été lancées directement sur %s ; les suivantes sont refusées depuis le %s. Si personne ne l'a fait là-bas, vérifiez l'ordinateur"
 }

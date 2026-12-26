@@ -3125,5 +3125,14 @@
   "tag %s": "タグ %s",
   "No computer has the tag %s, so this report is empty.": "タグ %s を持つコンピューターがないため、このレポートは空です。",
   "The chosen agent or job does not belong to the tag %s, so this report is empty.": "選択したエージェントまたはジョブはタグ %s に属していないため、このレポートは空です。",
-  "looked up each time the report is made: agents that get the tag later are included": "レポートを作成するたびに確認します。後からタグを付けたエージェントも含まれます"
+  "looked up each time the report is made: agents that get the tag later are included": "レポートを作成するたびに確認します。後からタグを付けたエージェントも含まれます",
+  "Group by agent": "エージェント別にグループ化",
+  "Group by machine": "コンピューター別にグループ化",
+  "This amount of new data is normal for this job from now on": "この新しいデータ量は、今後このジョブでは通常です",
+  "Backups with up to twice this amount are then no longer flagged for it. Changed files, deleted files and data that no longer compresses are still checked.": "この量の 2 倍までのバックアップは、今後それを理由に警告されません。変更されたファイル、削除されたファイル、圧縮できなくなったデータは引き続き確認されます。",
+  "Resume retention after a suspicious backup and accept its amount of new data as usual": "不審なバックアップの後に保持を再開し、その新しいデータ量を通常として承認する",
+  "Many backups started on the computer: %s": "コンピューターで開始された多数のバックアップ: %s",
+  "%d backups of %s in a row were started on %s itself; further ones are refused since %s.": "連続 %d 回のバックアップ (%s) が %s 自体で開始されました。%s 以降の開始は拒否されています。",
+  "If nobody there did that, check the computer: someone may be trying to push out the older backups. They are kept.": "そこで誰も行っていない場合は、コンピューターを確認してください。誰かが古いバックアップを押し出そうとしている可能性があります。古いバックアップは保持されています。",
+  "%d backups in a row were started on %s itself; further ones are refused since %s. If nobody there did that, check the computer": "連続 %d 回のバックアップが %s 自体で開始されました。%s 以降の開始は拒否されています。そこで誰も行っていない場合は、コンピューターを確認してください"
 }

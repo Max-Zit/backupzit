@@ -3125,5 +3125,14 @@
   "tag %s": "метка %s",
   "No computer has the tag %s, so this report is empty.": "Ни у одного компьютера нет метки %s, поэтому этот отчёт пуст.",
   "The chosen agent or job does not belong to the tag %s, so this report is empty.": "Выбранный агент или задание не относится к метке %s, поэтому этот отчёт пуст.",
-  "looked up each time the report is made: agents that get the tag later are included": "проверяется при каждом создании отчёта: агенты, получившие метку позже, тоже включаются"
+  "looked up each time the report is made: agents that get the tag later are included": "проверяется при каждом создании отчёта: агенты, получившие метку позже, тоже включаются",
+  "Group by agent": "Группировать по агенту",
+  "Group by machine": "Группировать по компьютеру",
+  "This amount of new data is normal for this job from now on": "Такой объём новых данных теперь нормален для этого задания",
+  "Backups with up to twice this amount are then no longer flagged for it. Changed files, deleted files and data that no longer compresses are still checked.": "Копии с объёмом до двукратного больше не помечаются из-за него. Изменённые файлы, удалённые файлы и данные, которые перестали сжиматься, по-прежнему проверяются.",
+  "Resume retention after a suspicious backup and accept its amount of new data as usual": "Возобновить хранение после подозрительной копии и принять её объём новых данных как обычный",
+  "Many backups started on the computer: %s": "Много копий запущено на компьютере: %s",
+  "%d backups of %s in a row were started on %s itself; further ones are refused since %s.": "%d копий задания %s подряд запущены на самом компьютере %s; следующие отклоняются с %s.",
+  "If nobody there did that, check the computer: someone may be trying to push out the older backups. They are kept.": "Если там этого никто не делал, проверьте компьютер: возможно, кто-то пытается вытеснить старые копии. Они сохраняются.",
+  "%d backups in a row were started on %s itself; further ones are refused since %s. If nobody there did that, check the computer": "%d копий подряд запущены на самом компьютере %s; следующие отклоняются с %s. Если там этого никто не делал, проверьте компьютер"
 }

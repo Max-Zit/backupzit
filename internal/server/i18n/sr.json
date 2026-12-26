@@ -3125,5 +3125,14 @@
   "tag %s": "oznaka %s",
   "No computer has the tag %s, so this report is empty.": "Nijedan računar nema oznaku %s, zato je ovaj izveštaj prazan.",
   "The chosen agent or job does not belong to the tag %s, so this report is empty.": "Izabrani agent ili posao ne pripada oznaci %s, zato je ovaj izveštaj prazan.",
-  "looked up each time the report is made: agents that get the tag later are included": "proverava se svaki put kada se izveštaj pravi: uključeni su i agenti koji oznaku dobiju kasnije"
+  "looked up each time the report is made: agents that get the tag later are included": "proverava se svaki put kada se izveštaj pravi: uključeni su i agenti koji oznaku dobiju kasnije",
+  "Group by agent": "Grupiši po agentu",
+  "Group by machine": "Grupiši po računaru",
+  "This amount of new data is normal for this job from now on": "Ova količina novih podataka je od sada normalna za ovaj posao",
+  "Backups with up to twice this amount are then no longer flagged for it. Changed files, deleted files and data that no longer compresses are still checked.": "Bekapi sa najviše dvostruko većom količinom tada se zbog nje više ne označavaju. Izmenjeni fajlovi, obrisani fajlovi i podaci koji se više ne kompresuju i dalje se proveravaju.",
+  "Resume retention after a suspicious backup and accept its amount of new data as usual": "Nastavi zadržavanje posle sumnjivog bekapa i prihvati njegovu količinu novih podataka kao uobičajenu",
+  "Many backups started on the computer: %s": "Mnogo bekapa pokrenutih na računaru: %s",
+  "%d backups of %s in a row were started on %s itself; further ones are refused since %s.": "%d bekapa posla %s zaredom pokrenuto je na samom računaru %s; sledeći se odbijaju od %s.",
+  "If nobody there did that, check the computer: someone may be trying to push out the older backups. They are kept.": "Ako to niko tamo nije uradio, proverite računar: neko možda pokušava da istisne starije bekape. Oni se čuvaju.",
+  "%d backups in a row were started on %s itself; further ones are refused since %s. If nobody there did that, check the computer": "%d bekapa zaredom pokrenuto je na samom računaru %s; sledeći se odbijaju od %s. Ako to niko tamo nije uradio, proverite računar"
 }
