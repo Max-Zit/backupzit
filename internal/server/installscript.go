@@ -150,7 +150,9 @@ if (-not (Test-Path "$env:SystemRoot\SysWOW64")) { throw 'The agent needs 64-bit
 if ([Environment]::OSVersion.Version.Major -ge 10) { ` + choose(msi) + ` }
 else { ` + choose(legacy) + ` }
 $code = '` + code + `'
-$exe = "$env:ProgramFiles\backupzit Agent\backupzit-agent.exe"
+$pf = $env:ProgramW6432 # also from a 32-bit PowerShell
+if (-not $pf) { $pf = $env:ProgramFiles }
+$exe = "$pf\backupzit Agent\backupzit-agent.exe"
 $have = ''
 if (Test-Path $exe) { $have = [string](& $exe version) }
 if ($v -and ($have -eq "backupzit-agent $v")) { "version $v is installed already" } else {

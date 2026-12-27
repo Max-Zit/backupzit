@@ -38,11 +38,21 @@ func ldmType(gpt string, mbr uint8) bool {
 	return mbr == mbrTypeLDM
 }
 
+// dynamicFits refuses a target smaller than the disk of a dynamic image: the
+// description of the volumes lies at a fixed place near its end.
+func dynamicFits(img *repo.DiskImage, targetSize uint64) error {
+	if dynamicDisk(img) && targetSize < img.Size {
+		return fmt.Errorf("%w: %d bytes, the image is of a dynamic disk of %d bytes and needs at least as much", ErrTargetTooSmall, targetSize, img.Size)
+	}
+	return nil
+}
+
 // restoreLDM writes back what makes an MBR disk a dynamic one: the sectors
 // between the partition table and the first partition, where the header
 // that points to the description lies, and the description itself, at the
 // place it had (the header names it by its sector). head is the disk head of
-// the image, its last img.HeadTail bytes the end of the disk.
+// the image, its last img.HeadTail bytes the end of the disk. A partition that
+// reaches to the end of the disk is written afterwards and holds the same there.
 func restoreLDM(f io.WriterAt, img *repo.DiskImage, head []byte, diskSize uint64) error {
 	if img.HeadTail == 0 || diskSize < img.Size {
 		return nil
@@ -52,9 +62,6 @@ func restoreLDM(f io.WriterAt, img *repo.DiskImage, head []byte, diskSize uint64
 	gap := first
 	for _, p := range img.Partitions {
 		gap = min(gap, p.Offset)
-		if p.Offset+p.Length > tailAt {
-			return fmt.Errorf("partition %d of the image reaches into the description of the dynamic disk", p.Number)
-		}
 	}
 	if sec := uint64(img.SectorSize); gap > sec {
 		if _, err := f.WriteAt(head[sec:gap], int64(sec)); err != nil { // #nosec G115 -- a sector size

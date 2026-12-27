@@ -299,6 +299,9 @@ func SuggestLayout(img *repo.DiskImage, diskSize uint64, limits map[int]Partitio
 		if opts.Style != "" && opts.Style != img.Style {
 			return nil, errDynamicLayout
 		}
+		if err := dynamicFits(img, diskSize); err != nil {
+			return nil, err
+		}
 		opts.Mode = LayoutAsSource
 	}
 	l := &Layout{Style: img.Style, DiskSize: diskSize, SectorSize: img.SectorSize}

@@ -227,6 +227,7 @@ func Copy(ctx context.Context, src, dst *Repository, sns []*Snapshot, tags []str
 				}
 			}
 		}
+		began := p.Done
 		if err := copyBlobs(ctx, src, dst, plan[i], st, &p, reads, report); err != nil {
 			if ctx.Err() != nil || !errors.Is(err, errDamagedData) {
 				return finish(fmt.Errorf("snapshot %s: %w", sn.ID.Short(), err))
@@ -238,9 +239,12 @@ func Copy(ctx context.Context, src, dst *Repository, sns []*Snapshot, tags []str
 			}
 			st.Unreadable = append(st.Unreadable, fmt.Sprintf("backup %s of %s not copied, it cannot be read: %v",
 				sn.ID.Short(), sn.Time.Local().Format("2006-01-02 15:04"), err))
+			var planned uint64
 			for _, b := range plan[i] {
 				carry[b.h] = b
+				planned += uint64(b.loc.Length)
 			}
+			p.Total -= planned - (p.Done - began) // the rest is not copied
 			plan[i] = nil
 			continue
 		}
@@ -277,7 +281,9 @@ var errDamagedData = errors.New("damaged data")
 // shorter than the index says.
 func (r *Repository) packCut(ctx context.Context, c *copyRange) bool {
 	if errors.Is(c.err, backend.ErrNotFound) {
-		return true
+		// Only the pack, not the whole repository (a share that went away).
+		_, err := r.be.Size(ctx, "config")
+		return err == nil
 	}
 	size, err := r.be.Size(ctx, packName(c.pack))
 	return err == nil && size >= 0 && uint64(size) < c.off+c.n

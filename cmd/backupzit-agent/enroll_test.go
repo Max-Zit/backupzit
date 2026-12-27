@@ -15,7 +15,7 @@ import (
 // (the console's push-install) need not put it on the command line.
 func TestReadEnrollCode(t *testing.T) {
 	code := api.EncodeEnrollCode("https://console:8443", "token-1", "SHA256:abc")
-	got, err := readEnrollCode(strings.NewReader(code + "\r\n"))
+	got, err := readEnrollCode(strings.NewReader("\ufeff\ufeff" + code + "\r\n"))
 	if err != nil || got != code {
 		t.Fatalf("read %q, %v", got, err)
 	}

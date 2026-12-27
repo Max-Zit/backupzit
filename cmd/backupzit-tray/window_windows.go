@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 	"unsafe"
@@ -87,7 +88,12 @@ func (s *statusWindow) show(t *tray) {
 // reports an error while it starts. The console opens before that.
 type webViewLog struct{ t *tray }
 
+// Everything else is dropped before the tray's lock is asked for: the library of
+// the icon logs while the lock is held.
 func (l webViewLog) Write(b []byte) (int, error) {
+	if s := string(b); !strings.Contains(s, "Creating environment failed") && !strings.Contains(s, "Creating controller failed") {
+		return len(b), nil
+	}
 	if consoleAddress(l.t.summary().Status) != "" {
 		l.t.openConsole()
 	}

@@ -71,12 +71,14 @@ func TestRestoreLDM(t *testing.T) {
 			t.Errorf("target of %d bytes: wrong places written", target)
 		}
 	}
-	// An image that says a partition lies there writes nothing.
-	img.Partitions[0].Length = size - 63*512
-	d := memDisk(make([]byte, size))
-	if err := restoreLDM(d, img, head, size); err == nil || !bytes.Equal(d, make([]byte, size)) {
-		t.Errorf("overlap accepted: %v", err)
+	// A smaller disk is refused before anything is written.
+	for _, style := range []string{StyleGPT, StyleMBR} {
+		img := ldmImage(style, size)
+		if _, err := SuggestLayout(img, size-1<<20, nil, LayoutOptions{}); !errors.Is(err, ErrTargetTooSmall) {
+			t.Errorf("%s: smaller disk: %v", style, err)
+		}
 	}
+	d := memDisk(make([]byte, size))
 	// An older image has no description: nothing to do.
 	img.HeadTail = 0
 	if err := restoreLDM(d, img, head[:1<<20], size); err != nil || !bytes.Equal(d, make([]byte, size)) {

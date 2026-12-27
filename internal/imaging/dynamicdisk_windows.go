@@ -1,6 +1,9 @@
 package imaging
 
-import "strings"
+import (
+	"io"
+	"strings"
+)
 
 const mbrTypeNTFS = 0x07
 
@@ -24,4 +27,16 @@ func hasLDM(d *Disk) bool {
 		}
 	}
 	return false
+}
+
+// withLDMTail adds the end of an MBR disk to its head when it is a dynamic disk.
+func withLDMTail(f io.ReaderAt, d *Disk, head []byte) ([]byte, uint32, error) {
+	if d.Style != StyleMBR || !hasLDM(d) || d.Size < 2*ldmTailSize {
+		return head, 0, nil
+	}
+	tail := make([]byte, ldmTailSize)
+	if _, err := f.ReadAt(tail, int64(d.Size-ldmTailSize)); err != nil { // #nosec G115 -- the size of a disk
+		return head, 0, err
+	}
+	return append(head, tail...), ldmTailSize, nil
 }

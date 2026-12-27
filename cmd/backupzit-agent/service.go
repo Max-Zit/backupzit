@@ -131,7 +131,8 @@ func readEnrollCode(in io.Reader) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read the enrollment code: %w", err)
 	}
-	c := strings.TrimSpace(string(b))
+	// PowerShell with a UTF-8 console puts a byte order mark before it, or two.
+	c := strings.TrimSpace(strings.TrimLeft(string(b), "\ufeff"))
 	if c == "" {
 		return "", errors.New("--code -: no enrollment code in the input")
 	}

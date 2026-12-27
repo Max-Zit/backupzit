@@ -255,13 +255,8 @@ func imageDisk(ctx context.Context, r *repo.Repository, disk *Disk, parts []int,
 	if _, err := diskF.ReadAt(head, 0); err != nil {
 		return img, fmt.Errorf("disk %d: read disk head: %w", disk.Number, err)
 	}
-	if disk.Style == StyleMBR && hasLDM(disk) && disk.Size >= 2*ldmTailSize {
-		tail := make([]byte, ldmTailSize)
-		if _, err := diskF.ReadAt(tail, int64(disk.Size-ldmTailSize)); err != nil { // #nosec G115 -- the size of a disk
-			addErr(fmt.Sprintf("disk %d", disk.Number), fmt.Errorf("the description of the dynamic disk could not be read (%w): the disk can only be restored as files or single partitions", err))
-		} else {
-			head, img.HeadTail = append(head, tail...), ldmTailSize
-		}
+	if head, img.HeadTail, err = withLDMTail(diskF, disk, head); err != nil {
+		addErr(fmt.Sprintf("disk %d", disk.Number), fmt.Errorf("the description of the dynamic disk could not be read (%w): Windows will not show its volumes after a restore of the whole disk", err))
 	}
 	if img.Head, _, err = r.SaveBlob(ctx, repo.DataBlob, head); err != nil {
 		return img, err

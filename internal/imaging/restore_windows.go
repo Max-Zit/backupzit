@@ -55,6 +55,9 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	if _, end := UsableRange(style, target.Size, target.SectorSize); end < last {
 		return nil, fmt.Errorf("target disk %d is too small: %d bytes, the partitions need %d", opts.TargetDisk, target.Size, last+(target.Size-end))
 	}
+	if err := dynamicFits(img, target.Size); err != nil {
+		return nil, err
+	}
 	if target.SectorSize != img.SectorSize {
 		return nil, fmt.Errorf("target disk has %d byte sectors, image was taken from %d byte sectors", target.SectorSize, img.SectorSize)
 	}
