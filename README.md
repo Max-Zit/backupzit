@@ -102,7 +102,7 @@ Single files and folders are restored straight from the disks of VM backups of a
 - A diagnostics zip for support requests (without passwords or keys), and a light and dark theme.
 - Roles (Administrator, Backup operator, Restore operator, Viewer).
 - LDAP / Active Directory and single sign-on (SAML, OpenID Connect).
-- Two-factor sign-in and a REST API with an OpenAPI specification ([openapi.json](internal/server/openapi.json)): status, agents, jobs, runs, restores (also starting a file restore), reports, storage and Prometheus metrics, and jobs created from templates an administrator made (for a central console; the caller chooses only the template, the agent and the name); webhooks for finished runs.
+- Two-factor sign-in with several authenticator apps and security keys (WebAuthn) per account, and a REST API with an OpenAPI specification ([openapi.json](internal/server/openapi.json)): status, agents, jobs, runs, restores (also starting a file restore), reports, storage and Prometheus metrics, and jobs created from templates an administrator made (for a central console; the caller chooses only the template, the agent and the name); webhooks for finished runs.
 - Signed self-updates of the console and of the agents.
 - A backup of the console itself, encrypted with its own key (no agent has it).
 
@@ -304,7 +304,7 @@ The complete guide (all job kinds, restores, bare-metal recovery, security, trou
 
 ## Installing agents
 
-On the console's *Agents* page, *Create enrollment token* shows an **enrollment code** (`BZ1-…`). One code is valid for 7 days and works for any number of machines.
+On the console's *Agents* page, *Create enrollment token* shows an **enrollment code** (`BZ1-…`). One code is valid for 7 days and works for any number of machines. Next to it the console shows a ready script for Windows and one for Linux (for SSH, PowerShell or an RMM): it downloads the agent from your own console, checks it and enrolls the computer.
 
 **Windows** (10, 11, Server 2016 and newer; Windows 7 / 2008 R2 / 2012 R2 use the `-legacy.msi`):
 - Run the MSI and paste the code when the installer asks for it.
