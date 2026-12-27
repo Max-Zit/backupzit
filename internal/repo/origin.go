@@ -140,7 +140,7 @@ func JobRetentionRemoveBy(sns []*Snapshot, p RetentionPolicy, o *Origins) []*Sna
 	for _, sn := range JobRetentionRemove(regular, p) {
 		remove[sn] = before[sn]
 	}
-	for _, sn := range localRemove(local, regular, p) {
+	for _, sn := range localRemove(local, regular, before, p) {
 		remove[sn] = true
 	}
 	if len(logs) > 0 {
@@ -164,12 +164,15 @@ func JobRetentionRemoveBy(sns []*Snapshot, p RetentionPolicy, o *Origins) []*Sna
 }
 
 // localRemove selects the backups started on the computer that go. Of those
-// older than the newest regular backup the LocalKept newest stay, and none that
-// is older than the regular backups the policy's shortest rule keeps. Without a
-// regular backup after them they are what protects the computer: then the policy
-// counts them on their own. Each part of a
-// split VMware backup is on its own.
-func localRemove(local, regular []*Snapshot, p RetentionPolicy) []*Snapshot {
+// older than the newest regular backup the LocalKept newest stay, unless the
+// policy (before: what it removes among all backups) does not want them and they
+// are older than what its shortest rule keeps. More than LocalKept stay only
+// while the regular backups do not fill the policy yet and it wants them: a job
+// that was mostly started on the computer must not lose its history with the
+// first regular backup. Without a regular backup after them they are what
+// protects the computer: then the policy counts them on their own. Each part of
+// a split VMware backup is on its own.
+func localRemove(local, regular []*Snapshot, before map[*Snapshot]bool, p RetentionPolicy) []*Snapshot {
 	if len(local) == 0 {
 		return nil
 	}
@@ -188,14 +191,16 @@ func localRemove(local, regular []*Snapshot, p RetentionPolicy) []*Snapshot {
 	rank := map[string]int{}
 	for _, sn := range sorted {
 		k := partTag(sn)
-		rank[k]++
 		reg := parts[k]
 		if !slices.ContainsFunc(reg, func(r *Snapshot) bool { return r.Time.After(sn.Time) }) {
 			gone[sn] = byPolicy[sn]
 			continue
 		}
-		if rank[k] > LocalKept || sn.Time.Before(shortestReach(reg, p)) {
-			gone[sn] = true
+		rank[k]++
+		if rank[k] > LocalKept {
+			gone[sn] = before[sn] || policyFull(reg, p)
+		} else {
+			gone[sn] = before[sn] && sn.Time.Before(shortestReach(reg, p))
 		}
 	}
 	var out []*Snapshot
@@ -205,6 +210,28 @@ func localRemove(local, regular []*Snapshot, p RetentionPolicy) []*Snapshot {
 		}
 	}
 	return out
+}
+
+// policyFull tells whether sns take every place that every rule of p has.
+func policyFull(sns []*Snapshot, p RetentionPolicy) bool {
+	for _, r := range []struct {
+		n   int
+		one RetentionPolicy
+	}{
+		{p.KeepLast, RetentionPolicy{KeepLast: p.KeepLast}},
+		{p.KeepDaily, RetentionPolicy{KeepDaily: p.KeepDaily}},
+		{p.KeepWeekly, RetentionPolicy{KeepWeekly: p.KeepWeekly}},
+		{p.KeepMonthly, RetentionPolicy{KeepMonthly: p.KeepMonthly}},
+		{p.KeepYearly, RetentionPolicy{KeepYearly: p.KeepYearly}},
+	} {
+		if r.n <= 0 {
+			continue
+		}
+		if keep, _ := applyPolicy(sns, r.one, time.Local); len(keep) < r.n {
+			return false
+		}
+	}
+	return true
 }
 
 // shortestReach is the time of the oldest backup the policy's shortest rule

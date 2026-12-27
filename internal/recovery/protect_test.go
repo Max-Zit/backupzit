@@ -67,3 +67,12 @@ func TestJobCheckKeepOfflineConversion(t *testing.T) {
 		t.Errorf("online conversion refused for being offline: %v", err)
 	}
 }
+
+// A repository on a local disk, as the console names it.
+func TestProtectedDisksLocalLocation(t *testing.T) {
+	for _, loc := range []string{`E:\backups\pc1`, `local:E:\backups\pc1`} {
+		if p := ProtectedDisks(testDisks(), []string{loc}); len(p) != 1 || p[1] != loc {
+			t.Errorf("%s: protected = %v", loc, p)
+		}
+	}
+}

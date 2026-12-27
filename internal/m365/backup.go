@@ -333,7 +333,7 @@ func (b *backup) mailbox(ctx context.Context, u User, ptree *repo.Tree) (repo.No
 	folders, err := b.c.mailFolders(ctx, u.ID, "")
 	if err != nil {
 		if IsNotFound(err) {
-			return repo.Node{}, false, nil
+			return b.goneService(ctx, u, MailDir, ptree)
 		}
 		if isDenied(err) {
 			return repo.Node{}, false, fmt.Errorf("read the mailbox of %s: %w (grant the application permission Mail.Read with admin consent)", u.UserPrincipalName, err)
@@ -462,6 +462,17 @@ func (b *backup) keepMissing(ctx context.Context, t, ptree *repo.Tree, typ strin
 // locked.
 var errDriveLocked = errors.New("locked in Microsoft 365")
 
+// goneService is for a mailbox, calendar, address book or OneDrive that
+// Microsoft 365 does not have (ok false: nothing to back up). When the previous
+// backup holds it, the account lost its license: its state is kept and the
+// account named, or retention would delete the last copy without a word.
+func (b *backup) goneService(ctx context.Context, u User, name string, ptree *repo.Tree) (repo.Node, bool, error) {
+	if ptree == nil || len(ptree.Nodes) == 0 {
+		return repo.Node{}, false, nil
+	}
+	return b.lockedDrive(ctx, u.UserPrincipalName, u.UserPrincipalName+"/"+name, name, ptree, false)
+}
+
 // lockedDrive notes a locked OneDrive or library and returns the state of
 // the previous backup to keep (ok false: there is none). what is the account
 // or site; explicit makes it an error, because the job names it.
@@ -520,7 +531,7 @@ func (b *backup) drive(ctx context.Context, u User, ptree *repo.Tree, explicit b
 	}
 	if err != nil {
 		if IsNotFound(err) {
-			return repo.Node{}, false, nil
+			return b.goneService(ctx, u, OneDriveDir, ptree)
 		}
 		if isDenied(err) {
 			return repo.Node{}, false, fmt.Errorf("read the OneDrive of %s: %w (grant the application permission Files.Read.All with admin consent)", u.UserPrincipalName, err)

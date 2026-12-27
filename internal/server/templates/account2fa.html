@@ -28,7 +28,7 @@
   <div class="actions mt">{{if .Data.MoreApps}}<a class="btn secondary-link" href="/account/2fa/app">{{template "icon" "phone"}}{{T "Add an authenticator app"}}</a>{{end}}</div>
   {{if .Data.MoreKeys}}<details class="mt"><summary>{{T "Add a security key or passkey"}}</summary>
     <p class="muted">{{T "A YubiKey or another FIDO2 key, Windows Hello, or the passkey of a phone. It completes the sign-in after the password; confirmations inside the console still ask for a code from an app."}}</p>
-    {{if .Data.KeysHere}}<p class="muted small">{{T "The key will work only when the console is opened as %s." .Data.Host}}</p>
+    {{if .Data.KeysHere}}<p class="muted small">{{T "The key will work only when the console is opened as %s." .Data.Host}} {{T "The browser must trust the certificate of the console: while it shows a certificate warning, it refuses security keys."}}</p>
     <form method="post" action="/account/2fa/key" class="stack" data-key-add data-failed="{{T "The security key did not answer or the request was cancelled. Try again."}}" data-unsupported="{{T "This browser does not support security keys here."}}">
       <input type="hidden" name="registration">
       <label>{{T "Name"}} <input name="name" maxlength="60" required placeholder="YubiKey"></label>

@@ -271,3 +271,73 @@ func TestLocalBackupsKeepFour(t *testing.T) {
 		}
 	}
 }
+
+// A job mostly started on the computer keeps its history when a regular backup
+// comes along: more than LocalKept go only once the regular ones fill the policy
+// (review of 0.83).
+func TestLocalHistoryStaysUntilRegularFill(t *testing.T) {
+	now, day := time.Now().Add(-time.Hour), 24*time.Hour
+	p := RetentionPolicy{KeepDaily: 30, KeepMonthly: 12}
+	var s originSet
+	for d := range 40 {
+		s.run(now.Add(-time.Duration(d+1)*day), true)
+	}
+	s.run(now, false)
+	o := NewOrigins(s.list)
+	if got, old := len(JobRetentionRemoveBy(s.sns, p, o)), len(JobRetentionRemove(s.sns, p)); got > old {
+		t.Errorf("%d backups removed, the rules without origins remove %d", got, old)
+	}
+	// The regular ones fill it: four stay.
+	p = RetentionPolicy{KeepLast: 5}
+	for d := range 5 {
+		s.run(now.Add(time.Duration(d+1)*time.Minute), false)
+	}
+	rm := JobRetentionRemoveBy(s.sns, p, NewOrigins(s.list))
+	local := 0
+	for _, x := range s.list {
+		if x.Local && !slices.ContainsFunc(rm, func(sn *Snapshot) bool { return sn.ID.String() == x.ID }) {
+			local++
+		}
+	}
+	if local > LocalKept {
+		t.Errorf("%d backups started on the computer stay", local)
+	}
+}
+
+// The only backup of a day stays for the daily rule, also when it was started
+// on the computer and the rule for the last ones is full.
+func TestLocalOnlyOneOfItsDay(t *testing.T) {
+	day := 24 * time.Hour
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.Local)
+	var s originSet
+	for _, d := range []int{0, 1, 2, 3, 5, 6} {
+		s.run(now.Add(-time.Duration(d)*day), false)
+	}
+	one := s.run(now.Add(-4*day), true)
+	if slices.Contains(JobRetentionRemoveBy(s.sns, RetentionPolicy{KeepLast: 3, KeepDaily: 30}, NewOrigins(s.list)), one) {
+		t.Error("removed although the daily rule keeps it")
+	}
+}
+
+// Backups started on the computer after the newest regular one do not push out
+// the four before it.
+func TestNewLocalBackupsPushNoneOut(t *testing.T) {
+	now, day := time.Now().Add(-time.Hour), 24*time.Hour
+	var s originSet
+	var old []*Snapshot
+	for i := range 4 {
+		old = append(old, s.run(now.Add(-time.Duration(i+1)*time.Hour), true))
+	}
+	for d := range 7 {
+		s.run(now.Add(-time.Duration(d)*day), false)
+	}
+	for i := range 4 {
+		s.run(now.Add(time.Duration(i+1)*time.Minute), true)
+	}
+	rm := JobRetentionRemoveBy(s.sns, RetentionPolicy{KeepLast: 7}, NewOrigins(s.list))
+	for i, sn := range old {
+		if slices.Contains(rm, sn) {
+			t.Errorf("older local backup %d removed", i)
+		}
+	}
+}

@@ -175,6 +175,7 @@ var funcs = template.FuncMap{
 	"canDecide": canDecide,
 	"ts":        func(t any) string { return tsText(languages[0], t) },
 	"bytes":     humanBytes,
+	"twice":     func(n uint64) uint64 { return 2 * n },
 	"ratio":     compressionRatio,
 	"saved":     dedupSaved,
 	"signedbytes": func(f float64) string {
@@ -553,6 +554,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /runs/{id}/m365-ignore", s.ui(PermJobs, s.handleM365Ignore))
 	mux.HandleFunc("POST /jobs/{id}/m365-ignore-remove", s.ui(PermJobs, s.handleM365IgnoreRemove))
 	mux.HandleFunc("POST /jobs/{id}/release-hold", s.ui(PermJobs, s.handleJobReleaseHold))
+	mux.HandleFunc("POST /jobs/{id}/volume-reset", s.ui(PermJobs, s.handleJobVolumeReset))
 	mux.HandleFunc("POST /jobs/{id}/enable", s.ui(PermJobs, s.handleJobEnable(true)))
 	mux.HandleFunc("POST /jobs/{id}/disable", s.ui(PermJobs, s.handleJobEnable(false)))
 	mux.HandleFunc("POST /jobs/{id}/delete", s.ui(PermJobs, s.handleJobDelete))
@@ -1554,6 +1556,10 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request, user string) 
 			s.serverError(w, err)
 			return
 		}
+	}
+	if data["AcceptedVolume"], err = s.store.acceptedVolume(r.Context(), j.ID); err != nil {
+		s.serverError(w, err)
+		return
 	}
 	if v := s.jobDiskOf(r.Context(), j); v != nil {
 		data["JobDisk"] = v // #113

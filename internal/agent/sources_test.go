@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -156,5 +157,36 @@ func TestElsewhereMessage(t *testing.T) {
 	}
 	if m := elsewhereMessage(&restorer.Stats{PrivilegesRemoved: 1}); !strings.HasPrefix(m, "1 program was restored without") {
 		t.Errorf("message %q", m)
+	}
+}
+
+// The console's records change nothing about it: the backup just made counts as
+// a regular one already when it is decided whether retention would remove the
+// last backup with the missing source (review of 0.83).
+func TestMissingSourceKeptWithOrigins(t *testing.T) {
+	ctx := context.Background()
+	l := newAutoPruneLab(t)
+	l.run.Repository.Password = "auto-prune"
+	missing := filepath.Join(l.dir, "drive")
+	if err := os.MkdirAll(missing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(missing, "a.txt"), []byte("held"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := l.run
+	run.Retention = &repo.RetentionPolicy{KeepLast: 1}
+	run.Paths = []string{l.src, missing}
+	first := l.a.backup(ctx, run)
+	if first.SnapshotID == "" {
+		t.Fatal(first.Message)
+	}
+	if err := os.RemoveAll(missing); err != nil {
+		t.Fatal(err)
+	}
+	run.Origins = []repo.Origin{{ID: first.SnapshotID, From: 0, To: math.MaxInt32}}
+	res := l.a.backup(ctx, run)
+	if len(res.Forgotten) != 0 || !strings.Contains(res.Message, "Older backups were kept") {
+		t.Fatalf("the last backup with the source went: %v: %s", res.Forgotten, res.Message)
 	}
 }

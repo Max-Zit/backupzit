@@ -80,6 +80,12 @@ func (s *Server) agentAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		a, err := s.store.AuthenticateAgent(r.Context(), uuid, secret)
+		if err != nil && !errors.Is(err, errUnknownAgent) && !errors.Is(err, errAgentCredentials) {
+			// The database did not answer: that says nothing about the agent.
+			s.log.Error("authenticate an agent", "err", err)
+			writeAPIError(w, http.StatusServiceUnavailable, "the console cannot check the agent now")
+			return
+		}
 		if err != nil {
 			writeAPIError(w, http.StatusUnauthorized, err.Error())
 			return

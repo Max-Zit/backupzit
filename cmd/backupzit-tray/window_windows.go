@@ -24,9 +24,10 @@ var appIcon []byte
 // WebView2, which is part of Windows 11 and current Windows 10, but not of older
 // systems and many servers; without it the console opens in the browser instead.
 type statusWindow struct {
-	mu   sync.Mutex
-	w    webview2.WebView
-	hwnd uintptr
+	mu      sync.Mutex
+	w       webview2.WebView
+	hwnd    uintptr
+	opening bool
 }
 
 func newStatusWindow() *statusWindow { return &statusWindow{} }
@@ -60,12 +61,37 @@ func (s *statusWindow) show(t *tray) {
 		_, _, _ = procSetForeground.Call(h)
 		return
 	}
+	busy := s.opening
+	s.opening = true
 	s.mu.Unlock()
-	ready := make(chan bool, 1)
-	go s.run(t, ready)
-	if !<-ready {
-		t.withoutWindow()
+	if busy {
+		return
 	}
+	// Not here: this is the thread of the tray icon, and WebView2 can take its
+	// time.
+	go func() {
+		ready := make(chan bool, 1)
+		go s.run(t, ready)
+		ok := <-ready
+		s.mu.Lock()
+		s.opening = false
+		s.mu.Unlock()
+		if !ok {
+			t.withoutWindow()
+		}
+	}()
+}
+
+// webViewLog receives what the WebView2 library writes to the standard log:
+// only the reason why it is about to end the whole program, when WebView2
+// reports an error while it starts. The console opens before that.
+type webViewLog struct{ t *tray }
+
+func (l webViewLog) Write(b []byte) (int, error) {
+	if consoleAddress(l.t.summary().Status) != "" {
+		l.t.openConsole()
+	}
+	return len(b), nil
 }
 
 func (s *statusWindow) run(t *tray, ready chan<- bool) {

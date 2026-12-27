@@ -270,6 +270,9 @@ func (r *Repository) DropDamagedPacks(ctx context.Context, packs []ID) (*RepairR
 		if written[n] {
 			continue
 		}
+		if err := r.lockErr(); err != nil {
+			return nil, err
+		}
 		if err := r.be.Remove(ctx, n); err != nil && !errors.Is(err, backend.ErrNotFound) {
 			return nil, fmt.Errorf("remove %s: %w", n, err)
 		}

@@ -77,7 +77,7 @@ func TestLocalBackupLimit(t *testing.T) {
 			if code, out := click(); code != 200 {
 				t.Fatalf("click %d: %d %s", i+1, code, out)
 			}
-			if i == 1 { // a failed one does not count
+			if i == 1 { // a failed one does not count, and is not repeated as the console's own
 				finish(api.StatusFailed)
 				if code, out := click(); code != 200 {
 					t.Fatalf("click after a failure: %d %s", code, out)

@@ -91,7 +91,9 @@ func (s ImageSnapshot) Time() time.Time { return s.Snapshot.Time }
 
 // ImageSnapshots lists the snapshots that hold disk images, newest first.
 func (s *Session) ImageSnapshots(ctx context.Context) ([]ImageSnapshot, error) {
-	sns, err := s.Repo.ListSnapshots(ctx)
+	// A damaged file among the snapshots must not hide the others here, where
+	// a computer is waiting to be restored.
+	sns, _, err := s.Repo.ListReadableSnapshots(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -3183,5 +3183,16 @@
   "New recovery codes were made for your account": "Napravljeni su novi rezervni kodovi za vaš nalog",
   "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "Za nalog %s napravljeni su novi rezervni kodovi, %s, sa adrese %s. Stari više ne važe.",
   "the setup took too long; start again with the new key": "podešavanje je predugo trajalo; počnite ponovo sa novim ključem",
-  "the change could not be saved; try again": "izmena nije mogla da se sačuva; pokušajte ponovo"
+  "the change could not be saved; try again": "izmena nije mogla da se sačuva; pokušajte ponovo",
+  "Backups of this job with up to %s of new data are not flagged for their amount: an administrator marked that as normal.": "Bekapi ovog posla sa do %s novih podataka ne označavaju se zbog količine: administrator je to označio kao uobičajeno.",
+  "Flag large amounts again": "Ponovo označavaj velike količine",
+  "The browser must trust the certificate of the console: while it shows a certificate warning, it refuses security keys.": "Pregledač mora da veruje sertifikatu konzole: dok prikazuje upozorenje o sertifikatu, odbija bezbednosne ključeve.",
+  "Two-factor sign-in was turned on for your account": "Dvofaktorska prijava je uključena za vaš nalog",
+  "Two-factor sign-in was turned on for the account %s on %s, from the address %s.": "Dvofaktorska prijava je uključena za nalog %s, %s, sa adrese %s.",
+  "Two-factor sign-in was turned off for your account": "Dvofaktorska prijava je isključena za vaš nalog",
+  "Two-factor sign-in was turned off for the account %s on %s, from the address %s.": "Dvofaktorska prijava je isključena za nalog %s, %s, sa adrese %s.",
+  "two-factor sign-in is on already; if you have not saved your recovery codes, create new ones": "dvofaktorska prijava je već uključena; ako niste sačuvali rezervne kodove, napravite nove",
+  "this authenticator app is added already": "ova aplikacija za kodove je već dodata",
+  "the code does not match — check the time on your phone and try the current code": "kod se ne poklapa — proverite vreme na telefonu i pokušajte sa trenutnim kodom",
+  "turn on two-factor sign-in with an authenticator app first": "prvo uključite dvofaktorsku prijavu pomoću aplikacije za kodove"
 }

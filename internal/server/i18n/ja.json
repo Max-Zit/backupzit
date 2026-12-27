@@ -3183,5 +3183,16 @@
   "New recovery codes were made for your account": "アカウントの新しい回復コードが作成されました",
   "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "アカウント %s の新しい回復コードが作成されました。日時: %s、アドレス: %s。古いコードは使えなくなりました。",
   "the setup took too long; start again with the new key": "設定に時間がかかりすぎました。新しいキーでもう一度始めてください",
-  "the change could not be saved; try again": "変更を保存できませんでした。もう一度お試しください"
+  "the change could not be saved; try again": "変更を保存できませんでした。もう一度お試しください",
+  "Backups of this job with up to %s of new data are not flagged for their amount: an administrator marked that as normal.": "新しいデータが %s までのこのジョブのバックアップは、量を理由に警告されません。管理者が通常の量として設定しました。",
+  "Flag large amounts again": "大きな量を再び警告する",
+  "The browser must trust the certificate of the console: while it shows a certificate warning, it refuses security keys.": "ブラウザーがコンソールの証明書を信頼している必要があります。証明書の警告が表示されている間は、セキュリティキーは拒否されます。",
+  "Two-factor sign-in was turned on for your account": "アカウントの二要素サインインが有効になりました",
+  "Two-factor sign-in was turned on for the account %s on %s, from the address %s.": "アカウント %s の二要素サインインが有効になりました。日時: %s、アドレス: %s。",
+  "Two-factor sign-in was turned off for your account": "アカウントの二要素サインインが無効になりました",
+  "Two-factor sign-in was turned off for the account %s on %s, from the address %s.": "アカウント %s の二要素サインインが無効になりました。日時: %s、アドレス: %s。",
+  "two-factor sign-in is on already; if you have not saved your recovery codes, create new ones": "二要素サインインはすでに有効です。回復コードを保存していない場合は、新しいコードを作成してください",
+  "this authenticator app is added already": "この認証アプリはすでに追加されています",
+  "the code does not match — check the time on your phone and try the current code": "コードが一致しません — 携帯電話の時刻を確認し、現在のコードを試してください",
+  "turn on two-factor sign-in with an authenticator app first": "先に認証アプリで二要素サインインを有効にしてください"
 }

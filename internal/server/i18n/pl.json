@@ -3183,5 +3183,16 @@
   "New recovery codes were made for your account": "Utworzono nowe kody odzyskiwania dla Twojego konta",
   "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "Dla konta %s utworzono nowe kody odzyskiwania dnia %s z adresu %s. Stare już nie działają.",
   "the setup took too long; start again with the new key": "konfiguracja trwała zbyt długo; zacznij od nowa z nowym kluczem",
-  "the change could not be saved; try again": "nie udało się zapisać zmiany; spróbuj ponownie"
+  "the change could not be saved; try again": "nie udało się zapisać zmiany; spróbuj ponownie",
+  "Backups of this job with up to %s of new data are not flagged for their amount: an administrator marked that as normal.": "Kopie tego zadania z maksymalnie %s nowych danych nie są oznaczane z powodu ilości: administrator uznał to za normalne.",
+  "Flag large amounts again": "Ponownie oznaczaj duże ilości",
+  "The browser must trust the certificate of the console: while it shows a certificate warning, it refuses security keys.": "Przeglądarka musi ufać certyfikatowi konsoli: dopóki pokazuje ostrzeżenie o certyfikacie, odrzuca klucze bezpieczeństwa.",
+  "Two-factor sign-in was turned on for your account": "Włączono logowanie dwuskładnikowe na Twoim koncie",
+  "Two-factor sign-in was turned on for the account %s on %s, from the address %s.": "Włączono logowanie dwuskładnikowe na koncie %s dnia %s z adresu %s.",
+  "Two-factor sign-in was turned off for your account": "Wyłączono logowanie dwuskładnikowe na Twoim koncie",
+  "Two-factor sign-in was turned off for the account %s on %s, from the address %s.": "Wyłączono logowanie dwuskładnikowe na koncie %s dnia %s z adresu %s.",
+  "two-factor sign-in is on already; if you have not saved your recovery codes, create new ones": "logowanie dwuskładnikowe jest już włączone; jeśli nie zapisano kodów odzyskiwania, utwórz nowe",
+  "this authenticator app is added already": "ta aplikacja uwierzytelniająca jest już dodana",
+  "the code does not match — check the time on your phone and try the current code": "kod się nie zgadza — sprawdź godzinę w telefonie i spróbuj bieżącego kodu",
+  "turn on two-factor sign-in with an authenticator app first": "najpierw włącz logowanie dwuskładnikowe za pomocą aplikacji uwierzytelniającej"
 }

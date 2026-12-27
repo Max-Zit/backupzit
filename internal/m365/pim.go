@@ -440,7 +440,7 @@ func (b *backup) calendars(ctx context.Context, u User, ptree *repo.Tree) (repo.
 	cals, err := b.c.calendars(ctx, u.ID)
 	if err != nil {
 		if IsNotFound(err) {
-			return repo.Node{}, false, nil
+			return b.goneService(ctx, u, CalendarDir, ptree)
 		}
 		if isDenied(err) {
 			return repo.Node{}, false, fmt.Errorf("read the calendars of %s: %w (grant the application permission Calendars.Read with admin consent)", u.UserPrincipalName, err)
@@ -510,7 +510,7 @@ func (b *backup) contactBook(ctx context.Context, u User, ptree *repo.Tree) (rep
 	t, err := b.contactFolder(ctx, u, at, "", ptree)
 	if err != nil {
 		if IsNotFound(err) {
-			return repo.Node{}, false, nil
+			return b.goneService(ctx, u, ContactsDir, ptree)
 		}
 		if isDenied(err) {
 			return repo.Node{}, false, fmt.Errorf("read the contacts of %s: %w (grant the application permission Contacts.Read with admin consent)", u.UserPrincipalName, err)

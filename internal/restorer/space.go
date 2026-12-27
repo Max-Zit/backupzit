@@ -199,7 +199,10 @@ func (sc *spaceCheck) walk(ctx context.Context, t *repo.Tree, prefix []string, v
 			}
 			st, err := rs.r.LoadTree(ctx, *n.Subtree)
 			if err != nil {
-				return fmt.Errorf("load tree for %s: %w", rs.dest(comps), err)
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				continue // the restore reports the folder and goes on
 			}
 			if err := sc.walk(ctx, st, comps, subVol, subExists); err != nil {
 				return err

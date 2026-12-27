@@ -81,7 +81,7 @@ func ProtectedDisks(disks []imaging.Disk, paths []string) map[int]string {
 			}
 			local = dir
 		}
-		if n, ok := imaging.DiskOfPath(disks, local); ok {
+		if n, ok := imaging.DiskOfPath(disks, strings.TrimPrefix(local, "local:")); ok {
 			out[n] = p
 		}
 	}

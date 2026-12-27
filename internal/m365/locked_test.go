@@ -21,6 +21,15 @@ func lockGraph(t *testing.T, paths ...string) {
 	t.Cleanup(lockedPaths.Clear)
 }
 
+// gonePaths are what it answers with 404, as for a mailbox without a license.
+var gonePaths sync.Map
+
+func goneGraph(t *testing.T, path string) {
+	t.Helper()
+	gonePaths.Store(path, true)
+	t.Cleanup(gonePaths.Clear)
+}
+
 func hasPath(t *testing.T, r *repo.Repository, sn *repo.Snapshot, path string) bool {
 	t.Helper()
 	id := sn.Tree
@@ -103,5 +112,37 @@ func TestBackupWithoutOneDrive(t *testing.T) {
 	}
 	if hasPath(t, r, res.Snapshot, "ana@contoso.test/OneDrive") || !hasPath(t, r, res.Snapshot, "ana@contoso.test/"+MailDir) {
 		t.Error("wrong parts in the backup")
+	}
+}
+
+// A mailbox Microsoft 365 no longer has (the license was removed) keeps the
+// state of the last backup, and the account is named; without an earlier
+// backup it is only skipped, as before.
+func TestBackupMailboxGone(t *testing.T) {
+	newFakeGraph(t)
+	ctx := context.Background()
+	r := newRepo(t)
+	c := NewClient(Credentials{Tenant: "contoso.test", Client: "app", Secret: "s3cret"})
+	all := Options{Mail: true, OneDrive: true}
+	first, err := Backup(ctx, r, c, all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const mail = "ana@contoso.test/" + MailDir
+	if !hasPath(t, r, first.Snapshot, mail) {
+		t.Fatal("no mail in the first backup")
+	}
+	goneGraph(t, "/users/u-ana/mailFolders")
+	all.Parent = first.Snapshot
+	res, err := Backup(ctx, r, c, all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasPath(t, r, res.Snapshot, mail) || !listed(res.Locked, "ana@contoso.test") {
+		t.Errorf("kept %v, named %v", hasPath(t, r, res.Snapshot, mail), res.Locked)
+	}
+	all.Parent = nil
+	if res, err = Backup(ctx, r, c, all); err != nil || listed(res.Locked, "ana@contoso.test") || hasPath(t, r, res.Snapshot, mail) {
+		t.Errorf("first backup without a mailbox: %v %v", res, err)
 	}
 }

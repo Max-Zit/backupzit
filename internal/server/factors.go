@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -60,7 +61,8 @@ var (
 	errTooManyFactors = errors.New("an account can have at most 5 authenticator apps and 5 security keys; remove one first")
 	errLastApp        = errors.New("the last authenticator app cannot be removed: add another one first, or turn two-factor sign-in off")
 	errKeyKnown       = errors.New("this security key is registered already")
-	errOnAlready      = errors.New("two-factor sign-in is on already")
+	errOnAlready      = errors.New("two-factor sign-in is on already; if you have not saved your recovery codes, create new ones")
+	errAppKnown       = errors.New("this authenticator app is added already")
 	errNoApp          = errors.New("turn on two-factor sign-in with an authenticator app first")
 	errSessionOver    = errors.New("your session has ended; sign in again")
 	errSetupAgain     = errors.New("the setup took too long; start again with the new key")
@@ -140,12 +142,19 @@ func countKind(fs []Factor, kind string) int {
 	return n
 }
 
+func hasApp(fs []Factor, secret string) bool {
+	return slices.ContainsFunc(fs, func(f Factor) bool { return f.Kind == factorApp && f.Secret == secret })
+}
+
 // addApp stores the pending app of the user as one in use. With codes it is
 // the first one: two-factor sign-in is turned on with these recovery codes.
 func (s *Store) addApp(ctx context.Context, userID int64, session, name, secret string, step int64, codes []string) error {
 	return s.changeFactors(ctx, userID, session, func(tx pgx.Tx, have []Factor) error {
 		if countKind(have, factorApp) >= maxFactors {
 			return errTooManyFactors
+		}
+		if codes == nil && hasApp(have, secret) {
+			return errAppKnown // twice, removing one would not lock the phone out
 		}
 		if codes != nil {
 			// Under the lock: a request that waited must not replace what was set
@@ -498,7 +507,7 @@ type runExecer interface {
 // factorErr is what the user sees of an error of a change: the known ones as
 // they are, anything else only in the log.
 func (s *Server) factorErr(err error) error {
-	for _, known := range []error{errTooManyFactors, errLastApp, errKeyKnown, errOnAlready, errNoApp, errSessionOver, ErrNotFound} {
+	for _, known := range []error{errTooManyFactors, errLastApp, errKeyKnown, errAppKnown, errOnAlready, errNoApp, errSessionOver, ErrNotFound} {
 		if errors.Is(err, known) {
 			return known
 		}
@@ -556,6 +565,8 @@ const (
 	noticeAdded = iota
 	noticeRemoved
 	noticeCodes
+	noticeOn  // two-factor sign-in as a whole
+	noticeOff // also a reset by an administrator
 )
 
 // factorChanged records a change of f and tells the user.
@@ -574,11 +585,16 @@ func (s *Server) factorChanged(r *http.Request, action string, f Factor) {
 // mailFactorNotice tells the user of a change by email, in case it was not
 // them. Nothing is sent when the console sends no mail.
 func (s *Server) mailFactorNotice(r *http.Request, kind int, name string) {
-	me := currentUser(r)
+	s.mailFactorNoticeTo(currentUser(r), s.guard.ClientIP(r), kind, name)
+}
+
+// mailFactorNoticeTo is mailFactorNotice for a change that came from the address
+// from, also by somebody else (a reset by an administrator).
+func (s *Server) mailFactorNoticeTo(me *User, from string, kind int, name string) {
 	if s.Notifier == nil || me == nil || me.Email == "" {
 		return
 	}
-	from, at := s.guard.ClientIP(r), s.clock()
+	at := s.clock()
 	go func() { // #nosec G118 -- outlives the request on purpose
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
@@ -600,6 +616,12 @@ func (n *Notifier) factorNotice(ctx context.Context, to, user string, kind int, 
 	case noticeRemoved:
 		subject = l.T("An authenticator app or security key was removed from your account")
 		text = l.T("%s was removed from the account %s on %s, from the address %s.", name, user, when, from)
+	case noticeOn:
+		subject = l.T("Two-factor sign-in was turned on for your account")
+		text = l.T("Two-factor sign-in was turned on for the account %s on %s, from the address %s.", user, when, from)
+	case noticeOff:
+		subject = l.T("Two-factor sign-in was turned off for your account")
+		text = l.T("Two-factor sign-in was turned off for the account %s on %s, from the address %s.", user, when, from)
 	default:
 		subject = l.T("New recovery codes were made for your account")
 		text = l.T("New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.", user, when, from)
@@ -633,6 +655,20 @@ func (s *Server) handleFactorAppAdd(w http.ResponseWriter, r *http.Request, user
 	secret, ok := setupSecret(r, s.clock())
 	if !ok {
 		redirectErr(w, r, back, errSetupAgain)
+		return
+	}
+	// Before the confirmation, which uses up a code.
+	have, err := s.store.userFactors(r.Context(), s.store.db, me.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if hasApp(have, secret) { // the button clicked twice: it is added
+		redirectMsg(w, r, "/account/2fa", "The authenticator app was added.")
+		return
+	}
+	if countKind(have, factorApp) >= maxFactors {
+		redirectErr(w, r, "/account/2fa", errTooManyFactors)
 		return
 	}
 	// The new app first: a typing mistake there costs no code of the other.
@@ -710,6 +746,13 @@ func (s *Server) handleFactorKeyAdd(w http.ResponseWriter, r *http.Request, _ st
 		redirectErr(w, r, back, errors.New("the security key could not be registered; try again"))
 		return
 	}
+	if have, err := s.store.userFactors(r.Context(), s.store.db, me.ID); err != nil {
+		s.serverError(w, err)
+		return
+	} else if countKind(have, factorKey) >= maxFactors {
+		redirectErr(w, r, back, errTooManyFactors)
+		return
+	}
 	release, err := s.confirmFactorChange(r)
 	defer release()
 	if err != nil {
@@ -739,6 +782,15 @@ func (s *Server) handleFactorRemove(w http.ResponseWriter, r *http.Request, _ st
 	const back = "/account/2fa"
 	me := currentUser(r)
 	id, _ := pathID(r)
+	have, err := s.store.userFactors(r.Context(), s.store.db, me.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if countKind(have, factorApp) == 1 && slices.ContainsFunc(have, func(f Factor) bool { return f.ID == id && f.Kind == factorApp }) {
+		redirectErr(w, r, back, errLastApp)
+		return
+	}
 	release, err := s.confirmFactorChange(r)
 	defer release()
 	if err != nil {

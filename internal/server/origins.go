@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/repo"
 )
@@ -16,14 +18,30 @@ import (
 const localTrigger = "agent"
 
 // jobOrigins are the console's records of a job's backups, the newest first
-// and at most api.MaxOrigins, also of those removed from this storage already:
+// and at most api.MaxOrigins (and api.MaxLogOrigins), also of those removed from this storage already:
 // a copy job may still hold them. Backups found on storage are not the job's.
+//
+// Log backups, which can come every few minutes, have places of their own: they
+// must not push out the full backups of a year.
 func (s *Store) jobOrigins(ctx context.Context, jobID int64) ([]repo.Origin, error) {
-	rows, err := s.db.Query(ctx, `SELECT snapshot_id, floor(extract(epoch FROM COALESCE(started_at, queued_at)))::bigint,
-			ceil(extract(epoch FROM COALESCE(finished_at, now())))::bigint, trigger=$2, trigger='recovered'
-		FROM runs WHERE job_id=$1 AND snapshot_id<>'' AND trigger<>'imported'
-			AND kind IN ('backup','image-backup','vm-backup','system-backup','sql-backup','sql-log')
-		ORDER BY id DESC LIMIT $3`, jobID, localTrigger, api.MaxOrigins)
+	return s.originsWhere(ctx, "job_id=$1", jobID)
+}
+
+// goneJobOrigins is jobOrigins for a job that was deleted, also with its agent:
+// its runs keep its number.
+func (s *Store) goneJobOrigins(ctx context.Context, jobID int64) ([]repo.Origin, error) {
+	return s.originsWhere(ctx, "job_id IS NULL AND job_ref=$1", jobID)
+}
+
+func (s *Store) originsWhere(ctx context.Context, where string, jobID int64) ([]repo.Origin, error) {
+	const sel = `(SELECT id, snapshot_id, floor(extract(epoch FROM COALESCE(started_at, queued_at)))::bigint AS from_s,
+			ceil(extract(epoch FROM COALESCE(finished_at, now())))::bigint AS to_s, trigger=$2 AS local, trigger='recovered' AS recovered
+		FROM runs WHERE `
+	rows, err := s.db.Query(ctx, `SELECT snapshot_id, from_s, to_s, local, recovered FROM (`+ // #nosec G202 -- where is one of two constants
+		sel+where+` AND snapshot_id<>'' AND trigger<>'imported'
+			AND kind IN ('backup','image-backup','vm-backup','system-backup','sql-backup') ORDER BY id DESC LIMIT $3)
+		UNION ALL `+sel+where+` AND snapshot_id<>'' AND trigger<>'imported'
+			AND kind='sql-log' ORDER BY id DESC LIMIT $4)) o ORDER BY id DESC`, jobID, localTrigger, api.MaxOrigins, api.MaxLogOrigins)
 	if err != nil {
 		return nil, err
 	}
@@ -65,17 +83,30 @@ func (s *Store) tagOrigins(ctx context.Context, tag string) (*repo.Origins, erro
 	if err != nil {
 		return nil, nil
 	}
+	var source *int64
 	j, err := s.GetJob(ctx, id)
 	if errors.Is(err, ErrNotFound) {
-		return nil, nil
-	} else if err != nil {
+		// Removed with its agent, whose backups are being cleaned up now.
+		err = s.db.QueryRow(ctx, `SELECT (j->'job'->>'source_job_id')::bigint FROM agents,
+				jsonb_array_elements(CASE WHEN jsonb_typeof(removed_jobs)='array' THEN removed_jobs ELSE '[]'::jsonb END) j
+			WHERE removed_jobs IS NOT NULL AND (j->'job'->>'id')::bigint=$1 ORDER BY agents.id DESC LIMIT 1`, id).Scan(&source)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = nil
+		}
+	} else if err == nil && j.Kind == JobCopy {
+		source = j.SourceJobID
+	}
+	if err != nil {
 		return nil, err
 	}
-	isCopy := j.Kind == JobCopy && j.SourceJobID != nil
+	isCopy := source != nil
 	if isCopy {
-		id = *j.SourceJobID
+		id = *source
 	}
 	list, err := s.jobOrigins(ctx, id)
+	if err == nil && len(list) == 0 {
+		list, err = s.goneJobOrigins(ctx, id)
+	}
 	if err != nil || len(list) == 0 {
 		return nil, err
 	}

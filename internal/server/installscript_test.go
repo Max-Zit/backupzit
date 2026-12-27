@@ -75,12 +75,13 @@ func TestInstallScripts(t *testing.T) {
 	}
 
 	if runtime.GOOS == "linux" {
+		installed, answer := "", "enrolled as agent x"
 		run := func() (string, string, error) {
 			dir := t.TempDir()
 			log := filepath.Join(dir, "log")
 			for name, body := range map[string]string{
 				"dpkg":            `echo "dpkg $1 $(cat "$2")" >>` + log,
-				"backupzit-agent": `echo "agent $* code=$(cat)" >>` + log,
+				"backupzit-agent": `if [ "$1" = version ]; then echo "backupzit-agent ` + installed + `"; exit; fi; echo "agent $* code=$(cat)" >>` + log + `; echo "` + answer + `"`,
 				"systemctl":       `echo "systemctl $*" >>` + log,
 				"sudo":            `exec "$@"`,
 				"uname":           `echo x86_64`,
@@ -100,10 +101,25 @@ func TestInstallScripts(t *testing.T) {
 		if err != nil || !strings.Contains(out, "installed and enrolled") {
 			t.Fatalf("%v\n%s", err, out)
 		}
-		for _, want := range []string{"dpkg -i package backupzit-agent_0.83.0_amd64.deb", "agent enroll --if-not-enrolled --code - code=" + code, "systemctl restart backupzit-agent"} {
+		for _, want := range []string{"dpkg -i package backupzit-agent_0.83.0_amd64.deb", "agent enroll --if-not-enrolled --replace-removed --code - code=" + code, "systemctl restart backupzit-agent"} {
 			if !strings.Contains(log, want) {
 				t.Errorf("not done: %s\n%s", want, log)
 			}
+		}
+		// The same version is there and enrolled: nothing is installed again and
+		// the agent, which may be backing up, is not restarted.
+		installed, answer = "0.83.0", "agent is already enrolled with this console, keeping existing enrollment"
+		if out, log, err = run(); err != nil || strings.Contains(log, "dpkg") || strings.Contains(log, "restart") || !strings.Contains(log, "systemctl start backupzit-agent") {
+			t.Errorf("second run: %v\n%s\n%s", err, out, log)
+		}
+		// Removed in the console: enrolled again, and restarted for it.
+		answer = "the console no longer knows this computer; enrolling again"
+		if _, log, err = run(); err != nil || !strings.Contains(log, "systemctl restart backupzit-agent") {
+			t.Errorf("after a removal: %v\n%s", err, log)
+		}
+		installed = "0.82.0"
+		if _, log, err = run(); err != nil || !strings.Contains(log, "dpkg -i") {
+			t.Errorf("an older version is not updated: %v\n%s", err, log)
 		}
 		// Another package under the same name, as somebody between the
 		// computer and the console could send.

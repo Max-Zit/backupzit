@@ -39,6 +39,7 @@
 
 <h3 id="locked">OneDrive y sitios bloqueados</h3>
 <p>Microsoft 365 bloquea el OneDrive de una cuenta que lleva un tiempo sin licencia, y un administrador puede bloquear un sitio. Entonces no se puede leer nada de ellos (<i>Access to this site has been blocked</i>, HTTP 423). Cuando se copian todas las cuentas o todos los sitios, esto no es un error: el mensaje de la ejecución nombra los bloqueados, y el estado de la última copia se conserva en la nueva, de modo que la retención no elimina la última copia. Una cuenta o un sitio que el trabajo nombra se notifica como error. Para volver a obtener los datos, quite el bloqueo o asigne una licencia en Microsoft 365. Requiere el agente 0.80.0 o posterior.</p>
+<p id="license-lost">Si una cuenta pierde su licencia, tampoco se pueden leer ya su buzón ni su OneDrive. El estado de la última copia se conserva entonces del mismo modo, y el mensaje nombra la cuenta.</p>
 
 <h2 id="restore">Restaurar</h2>
 <ul>

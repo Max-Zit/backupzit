@@ -207,7 +207,8 @@ func oddCopies(sns, copied []*repo.Snapshot, o *repo.Origins, incomplete bool, n
 		case repo.OriginOddDate:
 			date = append(date, name)
 		case repo.OriginUnknown:
-			if !incomplete && sn.Time.Before(now.Add(-24*time.Hour)) {
+			// The records of log backups go back less far (api.MaxLogOrigins).
+			if !incomplete && sn.Time.Before(now.Add(-24*time.Hour)) && (sn.SQL == nil || sn.SQL.Kind != "log") {
 				unknown = append(unknown, name)
 			}
 		}

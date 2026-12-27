@@ -381,7 +381,7 @@ func groupSecret(s string) string {
 func (s *Server) handleAccount2FAEnable(w http.ResponseWriter, r *http.Request, user string) {
 	me := currentUser(r)
 	if me.TwoFactor { // before anything is confirmed: M2 of the 0.83 review
-		redirectErr(w, r, "/account/2fa", errors.New("two-factor sign-in is on already"))
+		redirectErr(w, r, "/account/2fa", errOnAlready)
 		return
 	}
 	secret, ok := setupSecret(r, s.clock())
@@ -413,6 +413,7 @@ func (s *Server) handleAccount2FAEnable(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	s.auditDone(r, "account.2fa_enabled", "")
+	s.mailFactorNotice(r, noticeOn, "")
 	s.showNewCodes(w, r, user, plain, "Two-factor authentication is on.")
 }
 
@@ -467,7 +468,7 @@ func (s *Server) handleAccount2FADisable(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	s.auditDone(r, "account.2fa_disabled", "")
-	s.mailFactorNotice(r, noticeRemoved, "Two-factor authentication")
+	s.mailFactorNotice(r, noticeOff, "")
 	redirectMsg(w, r, "/account/2fa", "Two-factor authentication is off.")
 }
 
@@ -490,6 +491,9 @@ func (s *Server) handleUser2FAReset(w http.ResponseWriter, r *http.Request, _ st
 		return
 	}
 	s.audit(r, "user.2fa_reset", "%s", u.Username)
+	if u.TwoFactor {
+		s.mailFactorNoticeTo(&u, s.guard.ClientIP(r), noticeOff, "")
+	}
 	redirectMsg(w, r, fmt.Sprintf("/users/%d", u.ID), "Two-factor authentication reset; the user sets it up again at the next sign-in if required.")
 }
 

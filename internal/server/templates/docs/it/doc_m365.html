@@ -39,6 +39,7 @@
 
 <h3 id="locked">OneDrive e siti bloccati</h3>
 <p>Microsoft 365 blocca il OneDrive di un account che da un po’ di tempo non ha una licenza, e un amministratore può bloccare un sito. In tal caso non si può leggere nulla (<i>Access to this site has been blocked</i>, HTTP 423). Quando si esegue il backup di tutti gli account o di tutti i siti, non è un errore: il messaggio dell’esecuzione nomina quelli bloccati, e lo stato dell’ultimo backup viene mantenuto in quello nuovo, così la conservazione non elimina l’ultima copia. Un account o un sito nominato nel job viene segnalato come errore. Per riottenere i dati, rimuovi il blocco o assegna una licenza in Microsoft 365. Serve l’agente 0.80.0 o successivo.</p>
+<p id="license-lost">Se un account perde la licenza, nemmeno la sua casella di posta o il suo OneDrive si possono più leggere. Lo stato dell'ultimo backup viene allora conservato allo stesso modo e il messaggio indica l'account.</p>
 
 <h2 id="restore">Ripristino</h2>
 <ul>

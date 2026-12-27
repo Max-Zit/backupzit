@@ -3183,5 +3183,16 @@
   "New recovery codes were made for your account": "Hesabınız için yeni kurtarma kodları oluşturuldu",
   "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "%s hesabı için yeni kurtarma kodları oluşturuldu. Zaman: %s, adres: %s. Eskileri artık çalışmaz.",
   "the setup took too long; start again with the new key": "kurulum çok uzun sürdü; yeni anahtarla baştan başlayın",
-  "the change could not be saved; try again": "değişiklik kaydedilemedi; yeniden deneyin"
+  "the change could not be saved; try again": "değişiklik kaydedilemedi; yeniden deneyin",
+  "Backups of this job with up to %s of new data are not flagged for their amount: an administrator marked that as normal.": "Bu işin en çok %s yeni veri içeren yedekleri miktarı nedeniyle işaretlenmez: bir yönetici bunu normal olarak belirledi.",
+  "Flag large amounts again": "Büyük miktarları yeniden işaretle",
+  "The browser must trust the certificate of the console: while it shows a certificate warning, it refuses security keys.": "Tarayıcı konsolun sertifikasına güvenmelidir: sertifika uyarısı gösterdiği sürece güvenlik anahtarlarını reddeder.",
+  "Two-factor sign-in was turned on for your account": "Hesabınız için iki adımlı oturum açma etkinleştirildi",
+  "Two-factor sign-in was turned on for the account %s on %s, from the address %s.": "%s hesabı için iki adımlı oturum açma etkinleştirildi. Zaman: %s, adres: %s.",
+  "Two-factor sign-in was turned off for your account": "Hesabınız için iki adımlı oturum açma kapatıldı",
+  "Two-factor sign-in was turned off for the account %s on %s, from the address %s.": "%s hesabı için iki adımlı oturum açma kapatıldı. Zaman: %s, adres: %s.",
+  "two-factor sign-in is on already; if you have not saved your recovery codes, create new ones": "iki adımlı oturum açma zaten etkin; kurtarma kodlarınızı kaydetmediyseniz yenilerini oluşturun",
+  "this authenticator app is added already": "bu kimlik doğrulama uygulaması zaten eklenmiş",
+  "the code does not match — check the time on your phone and try the current code": "kod eşleşmiyor — telefonunuzun saatini kontrol edin ve geçerli kodu deneyin",
+  "turn on two-factor sign-in with an authenticator app first": "önce bir kimlik doğrulama uygulamasıyla iki adımlı oturum açmayı etkinleştirin"
 }

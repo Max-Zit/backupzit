@@ -49,7 +49,9 @@ func (a *Agent) sqlBackup(ctx context.Context, run api.Run) api.RunResult {
 		mo := mysqldb.BackupOptions{Databases: o.Databases, Kind: kind, PITR: o.Logs, NoData: o.NoData, Version: a.version, Tags: tags, Log: logf, Progress: prog}
 		if kind == "log" {
 			// Where the stored binary logs of this job end.
-			all, lerr := r.ListSnapshots(ctx)
+			// One that cannot be read only means that some logs are stored
+			// once more.
+			all, _, lerr := r.ListReadableSnapshots(ctx)
 			if lerr != nil {
 				return failed(lerr)
 			}

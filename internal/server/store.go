@@ -536,14 +536,21 @@ func scanAgent(r pgx.Row, extra ...any) (Agent, error) {
 func (s *Store) AuthenticateAgent(ctx context.Context, uuid, secret string) (Agent, error) {
 	var hash []byte
 	a, err := scanAgent(s.db.QueryRow(ctx, `SELECT `+agentCols+`, secret_hash FROM agents WHERE uuid=$1 AND removed_at IS NULL`, uuid), &hash)
-	if err != nil {
-		return Agent{}, errors.New("unknown agent")
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrNotFound) {
+		return Agent{}, errUnknownAgent
+	} else if err != nil {
+		return Agent{}, err
 	}
 	if subtleEqual(hash, hashToken(secret)) {
 		return a, nil
 	}
-	return Agent{}, errors.New("invalid agent credentials")
+	return Agent{}, errAgentCredentials
 }
+
+var (
+	errUnknownAgent     = errors.New("unknown agent")
+	errAgentCredentials = errors.New("invalid agent credentials")
+)
 
 func (s *Store) TouchAgent(ctx context.Context, id int64, req api.PollRequest, remote string) error {
 	_, err := s.touchAgent(ctx, id, req, remote)

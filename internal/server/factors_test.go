@@ -198,10 +198,9 @@ func TestSeveralAuthenticatorApps(t *testing.T) {
 // A right password does not start a new series of guesses at the code.
 func TestFactorChangeGuessing(t *testing.T) {
 	x := newFactorEnv(t)
-	id := x.factors(t)["Authenticator app"]
 	blocked := false
 	for i := range 30 {
-		loc := x.post(t, "/account/2fa/factors/"+id+"/remove", url.Values{"password": {x.pw}, "code": {fmt.Sprintf("%06d", i)}})
+		loc := x.post(t, "/account/2fa/codes", url.Values{"password": {x.pw}, "code": {fmt.Sprintf("%06d", i)}})
 		if strings.Contains(loc, "Too many") {
 			blocked = true
 			break
@@ -385,9 +384,8 @@ func TestCodeAloneIsNotEnough(t *testing.T) {
 		}
 	}
 	x.now.Add(3600)
-	id := x.factors(t)["Authenticator app"]
 	for i := range 30 {
-		loc := x.post(t, "/account/2fa/factors/"+id+"/remove", url.Values{"password": {x.pw}, "code": {fmt.Sprintf("%06d", i)}})
+		loc := x.post(t, "/account/2fa/codes", url.Values{"password": {x.pw}, "code": {fmt.Sprintf("%06d", i)}})
 		if strings.Contains(loc, "Too many") {
 			return
 		}

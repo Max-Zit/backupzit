@@ -207,7 +207,17 @@ func (s *Server) executeUserApproval(ctx context.Context, a Approval) (ok bool, 
 		s.initialPasswordUsed(a.ObjectName)
 		return true, nil
 	case "user.2fa_reset":
-		return true, s.store.resetTwoFactorFor(ctx, a.ObjectID)
+		u, err := s.store.GetUser(ctx, a.ObjectID)
+		if err != nil {
+			return true, err
+		}
+		if err := s.store.resetTwoFactorFor(ctx, a.ObjectID); err != nil {
+			return true, err
+		}
+		if u.TwoFactor {
+			s.mailFactorNoticeTo(&u, "-", noticeOff, "")
+		}
+		return true, nil
 	case "settings.ldap":
 		var l LDAPSettings
 		if err := s.store.openPayload(a.Payload, &l); err != nil {

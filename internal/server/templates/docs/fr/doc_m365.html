@@ -39,6 +39,7 @@
 
 <h3 id="locked">OneDrive et sites verrouillés</h3>
 <p>Microsoft 365 verrouille le OneDrive d'un compte resté sans licence pendant un certain temps, et un administrateur peut verrouiller un site. Rien ne peut alors y être lu (<i>Access to this site has been blocked</i>, HTTP 423). Lorsque tous les comptes ou tous les sites sont sauvegardés, ce n'est pas une erreur : le message de l'exécution nomme ceux qui sont verrouillés, et l'état de la dernière sauvegarde est conservé dans la nouvelle, afin que la rétention ne supprime pas la dernière copie. Un compte ou un site que la tâche désigne nommément est signalé comme une erreur. Pour récupérer les données, levez le verrou ou attribuez une licence dans Microsoft 365. Il faut l'agent 0.80.0 ou plus récent.</p>
+<p id="license-lost">Si un compte perd sa licence, sa boîte aux lettres ou son OneDrive ne peuvent plus être lus non plus. L'état de la dernière sauvegarde est alors conservé de la même façon, et le message nomme le compte.</p>
 
 <h2 id="restore">Restauration</h2>
 <ul>

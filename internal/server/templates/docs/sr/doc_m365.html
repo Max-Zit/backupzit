@@ -39,6 +39,7 @@
 
 <h3 id="locked">Zaključani OneDrive-ovi i sajtovi</h3>
 <p>Microsoft 365 zaključava OneDrive naloga koji neko vreme nema licencu, a administrator može da zaključa sajt. Tada se iz njega ništa ne može pročitati (<i>Access to this site has been blocked</i>, HTTP 423). Kada se bekapuju svi nalozi ili svi sajtovi, to nije greška: poruka pokretanja navodi zaključane, a stanje iz poslednjeg bekapa čuva se u novom, tako da retencija ne obriše poslednju kopiju. Nalog ili sajt koji posao izričito navodi prijavljuje se kao greška. Da biste ponovo dobili podatke, uklonite zaključavanje ili dodelite licencu u Microsoft 365. Za ovo je potreban agent 0.80.0 ili noviji.</p>
+<p id="license-lost">Ako nalog izgubi licencu, ni njegovo sanduče ni OneDrive više ne mogu da se čitaju. Stanje poslednjeg bekapa tada se čuva na isti način, a poruka navodi nalog.</p>
 
 <h2 id="restore">Vraćanje</h2>
 <ul>

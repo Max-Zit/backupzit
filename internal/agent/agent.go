@@ -255,6 +255,27 @@ func (c *Client) post(ctx context.Context, path string, in, out any, auth bool) 
 	return nil
 }
 
+// UnknownToConsole tells whether the console answers that it does not know the
+// agent of cfg (it was removed there). No answer, or any other one, is no.
+func UnknownToConsole(ctx context.Context, cfg *Config) bool {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	// A download that does not exist: the console checks the agent first.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cfg.ServerURL+api.PathDownloadPrefix+"none", nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Authorization", "Bearer "+cfg.AgentUUID+":"+cfg.Secret)
+	resp, err := httpClient(cfg.Fingerprint).Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	var e api.Error
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	return resp.StatusCode == http.StatusUnauthorized && json.Unmarshal(b, &e) == nil && e.Error != ""
+}
+
 // Agent runs the poll loop.
 type Agent struct {
 	client  *Client
@@ -1089,7 +1110,7 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 	}
 	res.Message = strings.TrimSpace(res.Message + " " + note)
 	if (len(skipped) > 0 || len(unreadable) > 0) && run.Retention != nil && !run.Retention.Empty() &&
-		a.retentionDropsSources(ctx, r, run, skipped, unreadable) {
+		a.retentionDropsSources(ctx, r, withOwnOrigin(run, sn.ID.String()), skipped, unreadable) {
 		// A source of the job is missing from this backup: with a drive gone
 		// for longer than the job keeps backups, retention would remove
 		// every backup that holds it (G1). The older backups stay, as after

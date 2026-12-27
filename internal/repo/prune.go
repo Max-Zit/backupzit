@@ -589,6 +589,9 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 		if written[n] || r.wroteObject(n) {
 			continue
 		}
+		if err := r.lockErr(); err != nil { // e.g. the computer slept meanwhile
+			return nil, err
+		}
 		if err := r.be.Remove(ctx, n); err != nil && !errors.Is(err, backend.ErrNotFound) {
 			return nil, fmt.Errorf("remove %s: %w", n, err)
 		}
@@ -602,6 +605,9 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 		// wrote it again.
 		if r.wroteObject(packName(p)) {
 			continue
+		}
+		if err := r.lockErr(); err != nil {
+			return nil, err
 		}
 		if err := r.be.Remove(ctx, packName(p)); err != nil && !errors.Is(err, backend.ErrNotFound) {
 			return nil, fmt.Errorf("remove pack %s: %w", p.Short(), err)

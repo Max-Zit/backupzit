@@ -3,6 +3,7 @@ package repo_test
 import (
 	"bytes"
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -78,5 +79,103 @@ func TestCopySkipsUnreadableSnapshot(t *testing.T) {
 	defer dst2.Close()
 	if _, copied, err := repo.Copy(ctx, src, dst2, []*repo.Snapshot{&missingTree}, nil, nil); err == nil || len(copied) != 0 {
 		t.Fatalf("only unreadable backups: %v, %d copied", err, len(copied))
+	}
+}
+
+// One damaged data block in the source leaves out the backups that need it,
+// and only those; blocks planned with such a backup reach the later ones.
+func TestCopyGoesOnAfterDamagedData(t *testing.T) {
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "src")
+	be, err := backend.OpenLocal(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := repo.Init(ctx, be)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	save := func(day int, blocks ...string) *repo.Snapshot {
+		t.Helper()
+		node := repo.Node{Name: "f", Type: repo.NodeFile}
+		for _, b := range blocks {
+			id, _, err := src.SaveBlob(ctx, repo.DataBlob, []byte(strings.Repeat(b, 500)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			node.Content = append(node.Content, id)
+			node.Size += uint64(500 * len(b))
+		}
+		// Each backup's data in packs of its own.
+		if err := src.Flush(ctx); err != nil {
+			t.Fatal(err)
+		}
+		tree, err := src.SaveTree(ctx, &repo.Tree{Nodes: []repo.Node{node}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := src.Flush(ctx); err != nil {
+			t.Fatal(err)
+		}
+		sn := &repo.Snapshot{Time: time.Date(2026, 12, day, 3, 0, 0, 0, time.UTC), Hostname: "h", Tree: tree}
+		if _, err := src.SaveSnapshot(ctx, sn); err != nil {
+			t.Fatal(err)
+		}
+		return sn
+	}
+	bad := save(1, "damaged-later ")
+	badID := repo.Hash([]byte(strings.Repeat("damaged-later ", 500)))
+	loc, ok := src.Index().Lookup(repo.BlobHandle{Type: repo.DataBlob, ID: badID})
+	if !ok {
+		t.Fatal("not indexed")
+	}
+	first := save(2, "shared-one ", "damaged-later ") // planned with the shared block
+	second := save(3, "shared-one ", "own ")
+	third := save(4, "last ")
+
+	var pack string
+	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, _ error) error {
+		if d != nil && d.Name() == loc.Pack.String() {
+			pack = p
+		}
+		return nil
+	})
+	b, err := os.ReadFile(pack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b[int(loc.Offset)+int(loc.Length)/2] ^= 0xff
+	if err := os.Chmod(pack, 0o600); err != nil { // #nosec G302 -- a test file
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pack, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	dbe, err := backend.OpenLocal(filepath.Join(t.TempDir(), "dst"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst, err := repo.Init(ctx, dbe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	st, copied, err := repo.Copy(ctx, src, dst, []*repo.Snapshot{bad, first, second, third}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Unreadable) != 2 || len(copied) != 2 {
+		t.Fatalf("unreadable %q, %d copied", st.Unreadable, len(copied))
+	}
+	for i, want := range []string{strings.Repeat("shared-one ", 500) + strings.Repeat("own ", 500), strings.Repeat("last ", 500)} {
+		if got := readFile(t, dst, copied[i]); string(got) != want {
+			t.Errorf("copy %d reads back wrong (%d bytes)", i, len(got))
+		}
+	}
+	// Alone, it is an error, not a copy of nothing.
+	if _, _, err := repo.Copy(ctx, src, dst, []*repo.Snapshot{bad}, nil, nil); err == nil {
+		t.Error("only a damaged backup: no error")
 	}
 }

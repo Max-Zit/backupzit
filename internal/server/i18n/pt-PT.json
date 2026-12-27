@@ -3183,5 +3183,16 @@
   "New recovery codes were made for your account": "Foram criados novos códigos de recuperação para a sua conta",
   "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "Foram criados novos códigos de recuperação para a conta %s em %s, a partir do endereço %s. Os antigos já não funcionam.",
   "the setup took too long; start again with the new key": "a configuração demorou demasiado; comece de novo com a nova chave",
-  "the change could not be saved; try again": "não foi possível guardar a alteração; tente novamente"
+  "the change could not be saved; try again": "não foi possível guardar a alteração; tente novamente",
+  "Backups of this job with up to %s of new data are not flagged for their amount: an administrator marked that as normal.": "As cópias de segurança desta tarefa com até %s de dados novos não são assinaladas pela quantidade: um administrador marcou isso como normal.",
+  "Flag large amounts again": "Voltar a assinalar grandes quantidades",
+  "The browser must trust the certificate of the console: while it shows a certificate warning, it refuses security keys.": "O navegador tem de confiar no certificado da consola: enquanto mostrar um aviso de certificado, recusa chaves de segurança.",
+  "Two-factor sign-in was turned on for your account": "O início de sessão em dois passos foi ativado na sua conta",
+  "Two-factor sign-in was turned on for the account %s on %s, from the address %s.": "O início de sessão em dois passos foi ativado na conta %s em %s, a partir do endereço %s.",
+  "Two-factor sign-in was turned off for your account": "O início de sessão em dois passos foi desativado na sua conta",
+  "Two-factor sign-in was turned off for the account %s on %s, from the address %s.": "O início de sessão em dois passos foi desativado na conta %s em %s, a partir do endereço %s.",
+  "two-factor sign-in is on already; if you have not saved your recovery codes, create new ones": "o início de sessão em dois passos já está ativado; se não guardou os códigos de recuperação, crie novos",
+  "this authenticator app is added already": "esta aplicação de autenticação já foi adicionada",
+  "the code does not match — check the time on your phone and try the current code": "o código não corresponde — verifique a hora do seu telemóvel e tente o código atual",
+  "turn on two-factor sign-in with an authenticator app first": "ative primeiro o início de sessão em dois passos com uma aplicação de autenticação"
 }

@@ -36,6 +36,12 @@ func (s *Store) catchUpInterrupted(ctx context.Context, runID int64, now time.Ti
 	if r.Status != api.StatusFailed || r.CancelReason != nil {
 		return 0, nil
 	}
+	// Nor one started on the computer: its repeat would count as the console's
+	// own backup, and a computer that keeps "breaking off" would get past the
+	// limit for such backups (locallimit.go).
+	if r.Trigger == localTrigger {
+		return 0, nil
+	}
 	switch r.Kind {
 	case api.KindBackup, api.KindImageBackup, api.KindVMBackup, api.KindSystemBackup, api.KindSQLBackup, api.KindCopy:
 	default:

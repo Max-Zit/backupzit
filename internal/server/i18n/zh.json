@@ -3183,5 +3183,16 @@
   "New recovery codes were made for your account": "已为您的帐户生成新的恢复代码",
   "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "已为帐户 %s 生成新的恢复代码，时间 %s，来自地址 %s。旧代码不再有效。",
   "the setup took too long; start again with the new key": "设置用时过长；请使用新密钥重新开始",
-  "the change could not be saved; try again": "无法保存更改；请重试"
+  "the change could not be saved; try again": "无法保存更改；请重试",
+  "Backups of this job with up to %s of new data are not flagged for their amount: an administrator marked that as normal.": "此作业的备份在新数据不超过 %s 时不会因数据量而被标记：管理员已将其标为正常。",
+  "Flag large amounts again": "重新标记大量数据",
+  "The browser must trust the certificate of the console: while it shows a certificate warning, it refuses security keys.": "浏览器必须信任控制台的证书：只要显示证书警告，它就会拒绝安全密钥。",
+  "Two-factor sign-in was turned on for your account": "您的帐户已启用双重登录验证",
+  "Two-factor sign-in was turned on for the account %s on %s, from the address %s.": "帐户 %s 已启用双重登录验证，时间 %s，来自地址 %s。",
+  "Two-factor sign-in was turned off for your account": "您的帐户已关闭双重登录验证",
+  "Two-factor sign-in was turned off for the account %s on %s, from the address %s.": "帐户 %s 已关闭双重登录验证，时间 %s，来自地址 %s。",
+  "two-factor sign-in is on already; if you have not saved your recovery codes, create new ones": "双重登录验证已启用；如果您没有保存恢复代码，请创建新的代码",
+  "this authenticator app is added already": "此身份验证器应用已添加",
+  "the code does not match — check the time on your phone and try the current code": "代码不匹配 — 请检查手机时间并尝试当前代码",
+  "turn on two-factor sign-in with an authenticator app first": "请先使用身份验证器应用启用双重登录验证"
 }

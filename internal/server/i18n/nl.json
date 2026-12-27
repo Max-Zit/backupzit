@@ -3183,5 +3183,16 @@
   "New recovery codes were made for your account": "Er zijn nieuwe herstelcodes voor uw account gemaakt",
   "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "Voor het account %s zijn op %s vanaf het adres %s nieuwe herstelcodes gemaakt. De oude werken niet meer.",
   "the setup took too long; start again with the new key": "het instellen duurde te lang; begin opnieuw met de nieuwe sleutel",
-  "the change could not be saved; try again": "de wijziging kon niet worden opgeslagen; probeer het opnieuw"
+  "the change could not be saved; try again": "de wijziging kon niet worden opgeslagen; probeer het opnieuw",
+  "Backups of this job with up to %s of new data are not flagged for their amount: an administrator marked that as normal.": "Back-ups van deze taak met maximaal %s nieuwe gegevens worden niet gemarkeerd vanwege hun hoeveelheid: een beheerder heeft dat als normaal aangemerkt.",
+  "Flag large amounts again": "Grote hoeveelheden weer markeren",
+  "The browser must trust the certificate of the console: while it shows a certificate warning, it refuses security keys.": "De browser moet het certificaat van de console vertrouwen: zolang hij een certificaatwaarschuwing toont, weigert hij beveiligingssleutels.",
+  "Two-factor sign-in was turned on for your account": "Tweestapsaanmelding is voor uw account ingeschakeld",
+  "Two-factor sign-in was turned on for the account %s on %s, from the address %s.": "Tweestapsaanmelding is voor het account %s ingeschakeld op %s, vanaf het adres %s.",
+  "Two-factor sign-in was turned off for your account": "Tweestapsaanmelding is voor uw account uitgeschakeld",
+  "Two-factor sign-in was turned off for the account %s on %s, from the address %s.": "Tweestapsaanmelding is voor het account %s uitgeschakeld op %s, vanaf het adres %s.",
+  "two-factor sign-in is on already; if you have not saved your recovery codes, create new ones": "tweestapsaanmelding is al ingeschakeld; maak nieuwe herstelcodes als u ze niet hebt bewaard",
+  "this authenticator app is added already": "deze authenticator-app is al toegevoegd",
+  "the code does not match — check the time on your phone and try the current code": "de code klopt niet — controleer de tijd op uw telefoon en probeer de huidige code",
+  "turn on two-factor sign-in with an authenticator app first": "schakel eerst tweestapsaanmelding in met een authenticator-app"
 }

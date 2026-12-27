@@ -3183,5 +3183,16 @@
   "New recovery codes were made for your account": "Pro váš účet byly vytvořeny nové záložní kódy",
   "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "Pro účet %s byly dne %s z adresy %s vytvořeny nové záložní kódy. Staré už neplatí.",
   "the setup took too long; start again with the new key": "nastavení trvalo příliš dlouho; začněte znovu s novým klíčem",
-  "the change could not be saved; try again": "změnu se nepodařilo uložit; zkuste to znovu"
+  "the change could not be saved; try again": "změnu se nepodařilo uložit; zkuste to znovu",
+  "Backups of this job with up to %s of new data are not flagged for their amount: an administrator marked that as normal.": "Zálohy této úlohy s nejvýše %s nových dat se kvůli množství neoznačují: správce to označil jako běžné.",
+  "Flag large amounts again": "Znovu označovat velká množství",
+  "The browser must trust the certificate of the console: while it shows a certificate warning, it refuses security keys.": "Prohlížeč musí důvěřovat certifikátu konzole: dokud zobrazuje varování o certifikátu, bezpečnostní klíče odmítá.",
+  "Two-factor sign-in was turned on for your account": "Dvoufázové přihlášení bylo pro váš účet zapnuto",
+  "Two-factor sign-in was turned on for the account %s on %s, from the address %s.": "Dvoufázové přihlášení bylo pro účet %s zapnuto dne %s z adresy %s.",
+  "Two-factor sign-in was turned off for your account": "Dvoufázové přihlášení bylo pro váš účet vypnuto",
+  "Two-factor sign-in was turned off for the account %s on %s, from the address %s.": "Dvoufázové přihlášení bylo pro účet %s vypnuto dne %s z adresy %s.",
+  "two-factor sign-in is on already; if you have not saved your recovery codes, create new ones": "dvoufázové přihlášení je již zapnuto; pokud jste si neuložili záložní kódy, vytvořte nové",
+  "this authenticator app is added already": "tato ověřovací aplikace je již přidána",
+  "the code does not match — check the time on your phone and try the current code": "kód nesouhlasí — zkontrolujte čas v telefonu a zkuste aktuální kód",
+  "turn on two-factor sign-in with an authenticator app first": "nejprve zapněte dvoufázové přihlášení pomocí ověřovací aplikace"
 }

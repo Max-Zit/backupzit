@@ -429,7 +429,7 @@ type Run struct {
 	// logs it.
 	ForeignCapped bool `json:"foreign_capped,omitempty"`
 	// Origins are the console's records of the job's backups (0.83; of the
-	// source job for a copy), at most MaxOrigins, the newest: retention tells by
+	// source job for a copy), at most MaxOrigins (and MaxLogOrigins log backups), the newest: retention tells by
 	// them which backups are real and which were started on the computer
 	// (repo.JobRetentionRemoveBy). Older agents ignore them and apply the
 	// rules of before.
@@ -788,6 +788,9 @@ type RunResult struct {
 // MaxOrigins bounds Run.Origins (about 110 bytes each). Older backups count as
 // not known.
 const MaxOrigins = 10000
+
+// MaxLogOrigins bounds the log backups of a database job among them, on top.
+const MaxLogOrigins = 5000
 
 // CheckedSnapshotDigits is how many hex digits of a snapshot ID a data
 // check reports (RunResult.CheckedSnapshots).

@@ -210,7 +210,7 @@ func (s *Store) chainAfterRun(ctx context.Context, runID int64) ([]int64, error)
 	if err != nil || run.JobID == nil || !chainKinds[run.Kind] || run.Status == api.StatusCancelled {
 		return nil, nil
 	}
-	if run.Trigger == "agent" {
+	if run.Trigger == localTrigger {
 		ctx = context.WithValue(ctx, agentStartedKey{}, true)
 	}
 	ok := run.Status == api.StatusSuccess || run.Status == api.StatusWarning
@@ -273,6 +273,11 @@ func (s *Store) chainAfterRun(ctx context.Context, runID int64) ([]int64, error)
 		return nil, s.noteChainUndecided(ctx, run.ID, err)
 	} else if noChain {
 		return nil, nil // "Run this job only" (#165)
+	}
+	if !ok && run.Trigger == localTrigger {
+		// The limit for backups started on the computer counts the good ones
+		// only: with failed ones it could start other jobs without end.
+		return nil, nil
 	}
 	return s.QueueChainAfter(ctx, *run.JobID, ok)
 }

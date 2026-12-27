@@ -8,6 +8,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"log"
 	"os"
 	"strings"
 	"sync"
@@ -72,6 +73,7 @@ func main() {
 	defer windows.CloseHandle(m)
 
 	t := &tray{win: newStatusWindow()}
+	log.SetOutput(webViewLog{t})
 	systray.Run(func() { t.ready(showEvent, show) }, func() {})
 }
 

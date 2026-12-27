@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/max-zit/backupzit/internal/backend"
 )
 
 // CopyOfTag marks a snapshot copied from another repository:
@@ -203,14 +206,43 @@ func Copy(ctx context.Context, src, dst *Repository, sns []*Snapshot, tags []str
 		return st, copied, err
 	}
 	p.Phase = CopyTransfer
+	// Blobs planned with a backup that then could not be read: a later one that
+	// needs them too brings them itself.
+	carry := map[BlobHandle]copyBlob{}
 	for i, sn := range todo {
 		if err := ctx.Err(); err != nil {
 			return finish(err)
 		}
 		p.Snapshot, p.Time = i+1, sn.Time
 		report()
+		if len(carry) > 0 {
+			blobs, err := src.BlobsOf(ctx, []*Snapshot{sn})
+			if err != nil {
+				return finish(fmt.Errorf("snapshot %s: %w", sn.ID.Short(), err))
+			}
+			for h := range blobs {
+				if b, ok := carry[h]; ok && !dst.hasBlob(h) {
+					plan[i] = append(plan[i], b)
+					p.Total += uint64(b.loc.Length)
+				}
+			}
+		}
 		if err := copyBlobs(ctx, src, dst, plan[i], st, &p, reads, report); err != nil {
-			return finish(fmt.Errorf("snapshot %s: %w", sn.ID.Short(), err))
+			if ctx.Err() != nil || !errors.Is(err, errDamagedData) {
+				return finish(fmt.Errorf("snapshot %s: %w", sn.ID.Short(), err))
+			}
+			// One damaged block must not keep every newer backup from being
+			// copied: like a backup whose lists cannot be read, above.
+			if planErr == nil {
+				planErr = fmt.Errorf("snapshot %s: %w", sn.ID.Short(), err)
+			}
+			st.Unreadable = append(st.Unreadable, fmt.Sprintf("backup %s of %s not copied, it cannot be read: %v",
+				sn.ID.Short(), sn.Time.Local().Format("2006-01-02 15:04"), err))
+			for _, b := range plan[i] {
+				carry[b.h] = b
+			}
+			plan[i] = nil
+			continue
 		}
 		plan[i] = nil
 		// Snapshots reference only blobs that are already stored.
@@ -231,7 +263,24 @@ func Copy(ctx context.Context, src, dst *Repository, sns []*Snapshot, tags []str
 		copied = append(copied, &c)
 		st.Snapshots++
 	}
+	if st.Snapshots > 0 {
+		planErr = nil // the others are copied; the caller reports Unreadable
+	}
 	return finish(planErr)
+}
+
+// errDamagedData: the source's data itself is damaged or missing, not the
+// connection to it: reading it again does not help.
+var errDamagedData = errors.New("damaged data")
+
+// packCut tells whether a range could not be read because the pack is gone or
+// shorter than the index says.
+func (r *Repository) packCut(ctx context.Context, c *copyRange) bool {
+	if errors.Is(c.err, backend.ErrNotFound) {
+		return true
+	}
+	size, err := r.be.Size(ctx, packName(c.pack))
+	return err == nil && size >= 0 && uint64(size) < c.off+c.n
 }
 
 type copyBlob struct {
@@ -336,13 +385,16 @@ func copyBlobs(ctx context.Context, src, dst *Repository, blobs []copyBlob, st *
 			return ctx.Err()
 		}
 		if r.err != nil {
+			if ctx.Err() == nil && src.packCut(ctx, r) {
+				return fmt.Errorf("read pack %s: %w (%w)", r.pack.Short(), r.err, errDamagedData)
+			}
 			return fmt.Errorf("read pack %s: %w", r.pack.Short(), r.err)
 		}
 		for _, b := range r.blobs {
 			rel := uint64(b.loc.Offset) - r.off
 			data, err := src.decodeBlob(b.h.ID, b.h.Type, r.data[rel:rel+uint64(b.loc.Length)], b.loc.Raw)
 			if err != nil {
-				return fmt.Errorf("read blob %s: %w", b.h.ID.Short(), err)
+				return fmt.Errorf("read blob %s: %w (%w)", b.h.ID.Short(), err, errDamagedData)
 			}
 			_, added, err := bw.SaveHashed(ctx, b.h.Type, b.h.ID, data)
 			if err != nil {

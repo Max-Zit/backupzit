@@ -3183,5 +3183,16 @@
   "New recovery codes were made for your account": "Для вашей учётной записи созданы новые коды восстановления",
   "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "Для учётной записи %s созданы новые коды восстановления, %s, с адреса %s. Старые больше не действуют.",
   "the setup took too long; start again with the new key": "настройка заняла слишком много времени; начните заново с новым ключом",
-  "the change could not be saved; try again": "не удалось сохранить изменение; попробуйте ещё раз"
+  "the change could not be saved; try again": "не удалось сохранить изменение; попробуйте ещё раз",
+  "Backups of this job with up to %s of new data are not flagged for their amount: an administrator marked that as normal.": "Резервные копии этого задания с объёмом новых данных до %s не помечаются из-за объёма: администратор отметил это как обычное.",
+  "Flag large amounts again": "Снова помечать большие объёмы",
+  "The browser must trust the certificate of the console: while it shows a certificate warning, it refuses security keys.": "Браузер должен доверять сертификату консоли: пока он показывает предупреждение о сертификате, он отклоняет ключи безопасности.",
+  "Two-factor sign-in was turned on for your account": "Для вашей учётной записи включён двухфакторный вход",
+  "Two-factor sign-in was turned on for the account %s on %s, from the address %s.": "Для учётной записи %s включён двухфакторный вход, %s, с адреса %s.",
+  "Two-factor sign-in was turned off for your account": "Для вашей учётной записи отключён двухфакторный вход",
+  "Two-factor sign-in was turned off for the account %s on %s, from the address %s.": "Для учётной записи %s отключён двухфакторный вход, %s, с адреса %s.",
+  "two-factor sign-in is on already; if you have not saved your recovery codes, create new ones": "двухфакторный вход уже включён; если вы не сохранили коды восстановления, создайте новые",
+  "this authenticator app is added already": "это приложение для проверки кода уже добавлено",
+  "the code does not match — check the time on your phone and try the current code": "код не совпадает — проверьте время на телефоне и попробуйте текущий код",
+  "turn on two-factor sign-in with an authenticator app first": "сначала включите двухфакторный вход с помощью приложения для проверки кода"
 }

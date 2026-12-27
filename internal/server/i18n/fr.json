@@ -3183,5 +3183,16 @@
   "New recovery codes were made for your account": "De nouveaux codes de récupération ont été créés pour votre compte",
   "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "De nouveaux codes de récupération ont été créés pour le compte %s le %s, depuis l'adresse %s. Les anciens ne sont plus valables.",
   "the setup took too long; start again with the new key": "la configuration a pris trop de temps ; recommencez avec la nouvelle clé",
-  "the change could not be saved; try again": "la modification n'a pas pu être enregistrée ; réessayez"
+  "the change could not be saved; try again": "la modification n'a pas pu être enregistrée ; réessayez",
+  "Backups of this job with up to %s of new data are not flagged for their amount: an administrator marked that as normal.": "Les sauvegardes de cette tâche avec jusqu'à %s de nouvelles données ne sont pas signalées pour leur volume : un administrateur a indiqué que c'est normal.",
+  "Flag large amounts again": "Signaler à nouveau les gros volumes",
+  "The browser must trust the certificate of the console: while it shows a certificate warning, it refuses security keys.": "Le navigateur doit faire confiance au certificat de la console : tant qu'il affiche un avertissement de certificat, il refuse les clés de sécurité.",
+  "Two-factor sign-in was turned on for your account": "La connexion à deux facteurs a été activée pour votre compte",
+  "Two-factor sign-in was turned on for the account %s on %s, from the address %s.": "La connexion à deux facteurs a été activée pour le compte %s le %s, depuis l'adresse %s.",
+  "Two-factor sign-in was turned off for your account": "La connexion à deux facteurs a été désactivée pour votre compte",
+  "Two-factor sign-in was turned off for the account %s on %s, from the address %s.": "La connexion à deux facteurs a été désactivée pour le compte %s le %s, depuis l'adresse %s.",
+  "two-factor sign-in is on already; if you have not saved your recovery codes, create new ones": "la connexion à deux facteurs est déjà activée ; si vous n'avez pas enregistré vos codes de récupération, créez-en de nouveaux",
+  "this authenticator app is added already": "cette application d'authentification est déjà ajoutée",
+  "the code does not match — check the time on your phone and try the current code": "le code ne correspond pas — vérifiez l'heure de votre téléphone et essayez le code actuel",
+  "turn on two-factor sign-in with an authenticator app first": "activez d'abord la connexion à deux facteurs avec une application d'authentification"
 }

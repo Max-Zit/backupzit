@@ -387,9 +387,12 @@ func (s *Server) consoleBackupLoop(ctx context.Context) {
 // RestoreConsole restores the latest (or the given) console backup of r
 // into the database and the data directory. The database is emptied first.
 func RestoreConsole(ctx context.Context, dbURL, dataDir string, r *repo.Repository, snapshot string, logf func(string, ...any)) (*repo.Snapshot, error) {
-	sns, err := r.ListSnapshots(ctx)
+	sns, skipped, err := r.ListReadableSnapshots(ctx)
 	if err != nil {
 		return nil, err
+	}
+	for _, x := range skipped {
+		logf("a snapshot cannot be read and is left out: %s", x)
 	}
 	var sn *repo.Snapshot
 	for _, x := range sns {

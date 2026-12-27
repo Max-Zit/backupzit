@@ -39,6 +39,7 @@
 
 <h3 id="locked">Locked OneDrives and sites</h3>
 <p>Microsoft 365 locks the OneDrive of an account that has had no license for a while, and an administrator can lock a site. Nothing can be read from it then (<i>Access to this site has been blocked</i>, HTTP 423). When all accounts or all sites are backed up, this is no error: the run's message names the locked ones, and the state of the last backup is kept in the new one, so retention does not delete the last copy. An account or site that the job names is reported as an error. To get the data again, remove the lock or assign a license in Microsoft 365. This needs agent 0.80.0 or newer.</p>
+<p id="license-lost">If an account loses its license, its mailbox or OneDrive can no longer be read either. The state of the last backup is then kept in the same way, and the run names the account.</p>
 
 <h2 id="restore">Restoring</h2>
 <ul>

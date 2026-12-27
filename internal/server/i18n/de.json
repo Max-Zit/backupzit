@@ -3183,5 +3183,16 @@
   "New recovery codes were made for your account": "Für Ihr Konto wurden neue Wiederherstellungscodes erstellt",
   "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "Für das Konto %s wurden am %s von der Adresse %s neue Wiederherstellungscodes erstellt. Die alten gelten nicht mehr.",
   "the setup took too long; start again with the new key": "die Einrichtung hat zu lange gedauert; beginnen Sie mit dem neuen Schlüssel von vorn",
-  "the change could not be saved; try again": "die Änderung konnte nicht gespeichert werden; versuchen Sie es erneut"
+  "the change could not be saved; try again": "die Änderung konnte nicht gespeichert werden; versuchen Sie es erneut",
+  "Backups of this job with up to %s of new data are not flagged for their amount: an administrator marked that as normal.": "Sicherungen dieses Jobs mit bis zu %s neuen Daten werden wegen ihrer Menge nicht markiert: Ein Administrator hat das als normal eingestuft.",
+  "Flag large amounts again": "Große Mengen wieder markieren",
+  "The browser must trust the certificate of the console: while it shows a certificate warning, it refuses security keys.": "Der Browser muss dem Zertifikat der Konsole vertrauen: Solange er eine Zertifikatswarnung zeigt, lehnt er Sicherheitsschlüssel ab.",
+  "Two-factor sign-in was turned on for your account": "Die Zwei-Faktor-Anmeldung wurde für Ihr Konto eingeschaltet",
+  "Two-factor sign-in was turned on for the account %s on %s, from the address %s.": "Die Zwei-Faktor-Anmeldung wurde für das Konto %s am %s von der Adresse %s eingeschaltet.",
+  "Two-factor sign-in was turned off for your account": "Die Zwei-Faktor-Anmeldung wurde für Ihr Konto ausgeschaltet",
+  "Two-factor sign-in was turned off for the account %s on %s, from the address %s.": "Die Zwei-Faktor-Anmeldung wurde für das Konto %s am %s von der Adresse %s ausgeschaltet.",
+  "two-factor sign-in is on already; if you have not saved your recovery codes, create new ones": "die Zwei-Faktor-Anmeldung ist bereits eingeschaltet; wenn Sie Ihre Wiederherstellungscodes nicht gespeichert haben, erstellen Sie neue",
+  "this authenticator app is added already": "diese Authenticator-App ist bereits hinzugefügt",
+  "the code does not match — check the time on your phone and try the current code": "der Code stimmt nicht — prüfen Sie die Uhrzeit auf Ihrem Telefon und versuchen Sie den aktuellen Code",
+  "turn on two-factor sign-in with an authenticator app first": "schalten Sie zuerst die Zwei-Faktor-Anmeldung mit einer Authenticator-App ein"
 }

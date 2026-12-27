@@ -3183,5 +3183,16 @@
   "New recovery codes were made for your account": "Sono stati creati nuovi codici di recupero per il vostro account",
   "New recovery codes were made for the account %s on %s, from the address %s. The old ones no longer work.": "Sono stati creati nuovi codici di recupero per l'account %s il %s, dall'indirizzo %s. Quelli vecchi non valgono più.",
   "the setup took too long; start again with the new key": "la configurazione ha richiesto troppo tempo; ricominciate con la nuova chiave",
-  "the change could not be saved; try again": "non è stato possibile salvare la modifica; riprovate"
+  "the change could not be saved; try again": "non è stato possibile salvare la modifica; riprovate",
+  "Backups of this job with up to %s of new data are not flagged for their amount: an administrator marked that as normal.": "I backup di questo processo con fino a %s di nuovi dati non vengono segnalati per la quantità: un amministratore l'ha indicata come normale.",
+  "Flag large amounts again": "Segnala di nuovo le grandi quantità",
+  "The browser must trust the certificate of the console: while it shows a certificate warning, it refuses security keys.": "Il browser deve considerare attendibile il certificato della console: finché mostra un avviso sul certificato, rifiuta le chiavi di sicurezza.",
+  "Two-factor sign-in was turned on for your account": "L'accesso a due fattori è stato attivato per il vostro account",
+  "Two-factor sign-in was turned on for the account %s on %s, from the address %s.": "L'accesso a due fattori è stato attivato per l'account %s il %s, dall'indirizzo %s.",
+  "Two-factor sign-in was turned off for your account": "L'accesso a due fattori è stato disattivato per il vostro account",
+  "Two-factor sign-in was turned off for the account %s on %s, from the address %s.": "L'accesso a due fattori è stato disattivato per l'account %s il %s, dall'indirizzo %s.",
+  "two-factor sign-in is on already; if you have not saved your recovery codes, create new ones": "l'accesso a due fattori è già attivo; se non avete salvato i codici di recupero, createne di nuovi",
+  "this authenticator app is added already": "questa app di autenticazione è già stata aggiunta",
+  "the code does not match — check the time on your phone and try the current code": "il codice non corrisponde — controllate l'ora del telefono e provate il codice attuale",
+  "turn on two-factor sign-in with an authenticator app first": "attivate prima l'accesso a due fattori con un'app di autenticazione"
 }

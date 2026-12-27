@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -83,7 +84,7 @@ func linuxScript(base, code string, deb, rpm agentPkg) string {
 		if p.name == "" {
 			return "echo 'The console offers no package for this system.' >&2; exit 1"
 		}
-		return "f=" + shellQuote(p.name) + "; sum=" + p.sum
+		return "f=" + shellQuote(p.name) + "; sum=" + p.sum + "; v=" + shellQuote(pkgVersion(p.name))
 	}
 	return `S=; [ "$(id -u)" = 0 ] || S=sudo
 $S sh -s <<'BACKUPZIT'
@@ -93,6 +94,9 @@ set -eu
 if command -v dpkg >/dev/null 2>&1; then ` + choose(deb) + `
 elif command -v rpm >/dev/null 2>&1; then ` + choose(rpm) + `
 else echo "Neither dpkg nor rpm found." >&2; exit 1; fi
+have=$(backupzit-agent version </dev/null 2>/dev/null) || have=
+if [ -n "$v" ] && [ "$have" = "backupzit-agent $v" ]; then echo "version $v is installed already"
+else
 url=` + shellQuote(base) + `$f
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
@@ -104,15 +108,27 @@ case "$f" in
 *.deb) dpkg -i "$t/$f" </dev/null || { DEBIAN_FRONTEND=noninteractive apt-get install -f -y </dev/null; dpkg -i "$t/$f" </dev/null; } ;;
 *) if command -v dnf >/dev/null 2>&1; then dnf install -y "$t/$f" </dev/null; else rpm -U --replacepkgs "$t/$f" </dev/null; fi ;;
 esac
-backupzit-agent enroll --if-not-enrolled --code - <<'BZCODE'
+fi
+out=$(backupzit-agent enroll --if-not-enrolled --replace-removed --code - <<'BZCODE'
 ` + code + `
 BZCODE
+)
+echo "$out"
 systemctl enable backupzit-agent </dev/null
-systemctl restart backupzit-agent </dev/null
+# A running backup goes on when nothing changed.
+case "$out" in
+*"keeping existing enrollment"*) systemctl start backupzit-agent </dev/null ;;
+*) systemctl restart backupzit-agent </dev/null ;;
+esac
 echo "BackupZit agent installed and enrolled"
 BACKUPZIT
 `
 }
+
+// pkgVersion is the version in the name of a package; "" when there is none.
+func pkgVersion(name string) string { return pkgVersionRE.FindString(name) }
+
+var pkgVersionRE = regexp.MustCompile(`\d+\.\d+\.\d+`)
 
 // windowsScript installs the package for the Windows version. One block, so
 // that an error ends all of it when it is pasted; "throw" gives an RMM a
@@ -123,7 +139,7 @@ func windowsScript(base, code, fingerprint string, msi, legacy agentPkg) string 
 		if p.name == "" {
 			return "throw 'The console offers no package for this Windows version.'"
 		}
-		return "$name = " + psq(p.name) + "; $sum = '" + strings.ToUpper(p.sum) + "'"
+		return "$name = " + psq(p.name) + "; $sum = '" + strings.ToUpper(p.sum) + "'; $v = " + psq(pkgVersion(p.name))
 	}
 	return `& {
 # BackupZit agent: download from your console, check, install, enroll.
@@ -133,6 +149,11 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
 if (-not (Test-Path "$env:SystemRoot\SysWOW64")) { throw 'The agent needs 64-bit Windows.' }
 if ([Environment]::OSVersion.Version.Major -ge 10) { ` + choose(msi) + ` }
 else { ` + choose(legacy) + ` }
+$code = '` + code + `'
+$exe = "$env:ProgramFiles\backupzit Agent\backupzit-agent.exe"
+$have = ''
+if (Test-Path $exe) { $have = [string](& $exe version) }
+if ($v -and ($have -eq "backupzit-agent $v")) { "version $v is installed already" } else {
 $dir = Join-Path "$env:SystemRoot\Temp" ('backupzit-' + [Guid]::NewGuid())
 [void](New-Item -ItemType Directory $dir)
 $file = Join-Path $dir $name
@@ -147,14 +168,20 @@ try { $got = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().C
 if ($got -ne $sum) { throw 'The package is not the one of this script: create a new script in the console.' }
 'package verified'
 $log = "$env:SystemRoot\Temp\backupzit-agent-install.log"
-$p = Start-Process msiexec.exe -ArgumentList @('/i', ('"' + $file + '"'), '/qn', '/norestart', 'ENROLLCODE="` + code + `"', '/l*v', ('"' + $log + '"')) -Wait -PassThru
+$p = Start-Process msiexec.exe -ArgumentList @('/i', ('"' + $file + '"'), '/qn', '/norestart', ('ENROLLCODE="' + $code + '"'), '/l*v', ('"' + $log + '"')) -Wait -PassThru
 if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw ('msiexec exit code ' + $p.ExitCode + ', see ' + $log) }
-'BackupZit agent installed and enrolled'
 } finally {
 [Net.ServicePointManager]::ServerCertificateValidationCallback = $oldCheck
 [Net.ServicePointManager]::SecurityProtocol = $oldTls
 Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
 }
+}
+$out = [string]($code | & $exe enroll --if-not-enrolled --replace-removed --code -)
+if ($LASTEXITCODE -ne 0) { throw 'The agent is installed, but could not enroll.' }
+$out
+# A running backup goes on when nothing changed.
+if ($out -notmatch 'keeping existing enrollment') { Restart-Service backupzit-agent }
+'BackupZit agent installed and enrolled'
 }
 `
 }

@@ -390,8 +390,10 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 				st, err := rs.r.LoadTree(ctx, *n.Subtree)
 				if err == nil {
 					err = rs.restoreTree(ctx, st, comps, sub)
-				} else {
-					err = fmt.Errorf("load tree for %s: %w", dst, err)
+				} else if ctx.Err() == nil {
+					// What is in this folder is lost; the rest is restored.
+					rs.addError(dst, fmt.Errorf("the list of this folder cannot be read, nothing in it is restored: %w", err))
+					err = nil
 				}
 				if err != nil {
 					if sub != nil {

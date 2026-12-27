@@ -369,3 +369,13 @@ func (s *Store) SealTOTPForTest(secret string) string { return s.box.seal(totpSe
 func (s *Store) CountFactorsForTest(ctx context.Context, userID int64, n *int) error {
 	return s.db.QueryRow(ctx, `SELECT count(*) FROM user_factors WHERE user_id=$1`, userID).Scan(n)
 }
+
+// CatchUpForTest repeats a run that was cut off, when its job asks for it.
+func (s *Store) CatchUpForTest(ctx context.Context, runID int64) (int64, error) {
+	return s.catchUpInterrupted(ctx, runID, time.Now())
+}
+
+// TagOriginsForTest is tagOrigins for tests.
+func (s *Store) TagOriginsForTest(ctx context.Context, tag string) (*repo.Origins, error) {
+	return s.tagOrigins(ctx, tag)
+}

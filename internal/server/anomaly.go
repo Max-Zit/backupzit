@@ -339,18 +339,62 @@ func (s *Store) usualBytes(ctx context.Context, jobID int64, kind, part string) 
 	return uint64(max(n, 0)), err // #nosec G115 -- not negative
 }
 
+// acceptedVolume is the most new data accepted for any part of the job, for its page.
+func (s *Store) acceptedVolume(ctx context.Context, jobID int64) (uint64, error) {
+	var n int64
+	err := s.db.QueryRow(ctx, `SELECT COALESCE(max((stats->>'bytes_added')::numeric), 0)::bigint FROM runs
+		WHERE job_id=$1 AND volume_accepted AND stats IS NOT NULL`, jobID).Scan(&n)
+	return uint64(max(n, 0)), err // #nosec G115 -- not negative
+}
+
+// handleJobVolumeReset takes back "This amount of new data is normal": large
+// backups of the job are flagged again.
+func (s *Server) handleJobVolumeReset(w http.ResponseWriter, r *http.Request, _ string) {
+	id, _ := pathID(r)
+	j, err := s.store.GetJob(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if _, err := s.store.db.Exec(r.Context(), `UPDATE runs SET volume_accepted=false WHERE job_id=$1 AND volume_accepted`, id); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.audit(r, "job.volume_reset", "job %d (%s): large amounts of new data are flagged again", id, j.Name)
+	redirectMsg(w, r, fmt.Sprintf("/jobs/%d", id), "Saved.")
+}
+
 // raiseVolume gives an agent before 0.83 the accepted amount of new data in the
 // statistics it compares with: twice of it passes its check too. The share that
 // was stored stays, so the check for encrypted data still works.
 func raiseVolume(hist []repo.SnapshotStats, usual uint64) []repo.SnapshotStats {
+	// Agents look at the share only of backups with at least 10 MiB of new
+	// data. The small ones raised here get the usual share of those, or one that
+	// says nothing: their own says nothing about large ones.
+	const small = 10 << 20
+	var shares []float64
+	for _, h := range hist {
+		if h.BytesAdded >= small {
+			shares = append(shares, float64(h.BytesStored)/float64(h.BytesAdded))
+		}
+	}
+	share := 1.0
+	if len(shares) >= 2 {
+		slices.Sort(shares)
+		share = shares[len(shares)/2]
+	}
 	out := slices.Clone(hist)
 	for i, h := range out {
 		want := usual/5 + 1
 		if h.BytesAdded >= want {
 			continue
 		}
+		sh := share
+		if h.BytesAdded >= small {
+			sh = float64(h.BytesStored) / float64(h.BytesAdded)
+		}
 		out[i].BytesAdded = want
-		out[i].BytesStored = uint64(float64(h.BytesStored) / float64(max(h.BytesAdded, 1)) * float64(want))
+		out[i].BytesStored = uint64(sh * float64(want))
 	}
 	return out
 }

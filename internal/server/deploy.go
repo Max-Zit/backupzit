@@ -844,9 +844,9 @@ func psCertPin(fingerprint string) string {
 	}
 	return `$fp = '` + base64.StdEncoding.EncodeToString(sum) + `'
 [Net.ServicePointManager]::ServerCertificateValidationCallback = {
-	param($sender, $cert, $chain, $errors)
-	$sha = [System.Security.Cryptography.SHA256]::Create()
-	[Convert]::ToBase64String($sha.ComputeHash($cert.GetRawCertData())) -ceq $fp
+  param($sender, $cert, $chain, $errors)
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  [Convert]::ToBase64String($sha.ComputeHash($cert.GetRawCertData())) -ceq $fp
 }
 `
 }

@@ -471,6 +471,11 @@ func (r *Repository) copyAside(ctx context.Context, name string) (bool, error) {
 // index-damaged/ first (their names are returned) and removed afterwards;
 // the others are removed. The damaged state ends here, and only here.
 func (r *Repository) rewriteIndex(ctx context.Context, keep map[ID][]PackedBlob) ([]string, error) {
+	// Reading the packs can take hours: once the exclusive lock was lost, a
+	// backup may have written an index file that would be removed here.
+	if err := r.lockErr(); err != nil {
+		return nil, err
+	}
 	oldIndexes, err := r.oldIndexFiles(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list index: %w", err)
@@ -502,6 +507,9 @@ func (r *Repository) rewriteIndex(ctx context.Context, keep map[ID][]PackedBlob)
 	for _, n := range oldIndexes {
 		if written[n] {
 			continue
+		}
+		if err := r.lockErr(); err != nil {
+			return nil, err
 		}
 		if err := r.be.Remove(ctx, n); err != nil && !strings.Contains(err.Error(), "not found") {
 			return nil, fmt.Errorf("remove %s: %w", n, err)
