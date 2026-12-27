@@ -255,6 +255,14 @@ func imageDisk(ctx context.Context, r *repo.Repository, disk *Disk, parts []int,
 	if _, err := diskF.ReadAt(head, 0); err != nil {
 		return img, fmt.Errorf("disk %d: read disk head: %w", disk.Number, err)
 	}
+	if disk.Style == StyleMBR && hasLDM(disk) && disk.Size >= 2*ldmTailSize {
+		tail := make([]byte, ldmTailSize)
+		if _, err := diskF.ReadAt(tail, int64(disk.Size-ldmTailSize)); err != nil { // #nosec G115 -- the size of a disk
+			addErr(fmt.Sprintf("disk %d", disk.Number), fmt.Errorf("the description of the dynamic disk could not be read (%w): the disk can only be restored as files or single partitions", err))
+		} else {
+			head, img.HeadTail = append(head, tail...), ldmTailSize
+		}
+	}
 	if img.Head, _, err = r.SaveBlob(ctx, repo.DataBlob, head); err != nil {
 		return img, err
 	}
@@ -321,7 +329,14 @@ func imagePartition(ctx context.Context, r *repo.Repository, disk *os.File, p Pa
 		_, _ = ioctl(volH, fsctlAllowExtendedDasdIO, nil, 0)
 		f := os.NewFile(uintptr(volH), "volume")
 		defer f.Close()
-		src = f
+		if n, err := deviceLength(volH); err == nil && n < p.Length {
+			src = &volumeThenDisk{vol: f, volLen: int64(n), disk: src} // #nosec G115 -- smaller than the partition
+		} else {
+			src = f
+		}
+		if len(p.behind) > 0 {
+			addErr(partitionLabel(*pi), fmt.Errorf("this partition of a dynamic disk holds more volumes (%s): they are in this backup, but read live, without a snapshot: files that change meanwhile may be damaged there", strings.Join(p.behind, ", ")))
+		}
 	}
 
 	// Find allocated blocks for NTFS; read everything otherwise.
@@ -375,6 +390,18 @@ func imagePartition(ctx context.Context, r *repo.Repository, disk *os.File, p Pa
 	}
 	pi.Maps, err = r.SaveBlockMap(ctx, ids)
 	return err
+}
+
+// deviceLength returns the size of a disk or volume in bytes.
+func deviceLength(h windows.Handle) (uint64, error) {
+	out, err := ioctl(h, ioctlDiskGetLengthInfo, nil, 8)
+	if err != nil {
+		return 0, err
+	}
+	if len(out) < 8 {
+		return 0, io.ErrUnexpectedEOF
+	}
+	return binary.LittleEndian.Uint64(out), nil
 }
 
 // usedBlocks returns which BlockSize blocks of an NTFS volume contain

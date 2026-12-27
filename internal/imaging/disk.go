@@ -54,6 +54,10 @@ type Partition struct {
 	MountPoints    []string `json:"mount_points,omitempty"`
 	FileSystem     string   `json:"file_system,omitempty"`
 	Label          string   `json:"label,omitempty"`
+
+	// behind names the other volumes in this partition, of a dynamic disk.
+	//lint:ignore U1000 set and read on Windows only
+	behind []string
 }
 
 // Kind returns a short human description of the partition's role.

@@ -95,6 +95,9 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		if head, err = r.LoadBlob(ctx, repo.DataBlob, img.Head); err != nil {
 			return nil, fmt.Errorf("disk head: %w", err)
 		}
+		if img.HeadTail > 0 && (uint64(len(head)) <= uint64(img.HeadTail) || img.Size < uint64(img.HeadTail)) {
+			return nil, fmt.Errorf("disk head: %d bytes, too short for the end of the disk (%d) it should hold", len(head), img.HeadTail)
+		}
 		if len(head) < 440 {
 			return nil, fmt.Errorf("disk head: %d bytes, too short for MBR boot code", len(head))
 		}
@@ -148,6 +151,9 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 
 	if style == StyleMBR && img.Style == StyleMBR {
 		if err := restoreMBRBootCode(f, img, head); err != nil {
+			return nil, err
+		}
+		if err := restoreLDM(f, img, head, target.Size); err != nil {
 			return nil, err
 		}
 	}

@@ -143,6 +143,11 @@ func ListDisks() ([]Disk, error) {
 					p.FileSystem = v.fs
 					p.Label = v.label
 				}
+				for _, e := range v.extents {
+					if e.disk == n && e.offset > p.Offset && e.offset < p.Offset+p.Length {
+						p.behind = append(p.behind, v.name())
+					}
+				}
 			}
 		}
 		d.System = systemDisk(d) || holdsVolume(d, sysVol)
@@ -355,13 +360,29 @@ func storageInfo(h windows.Handle) (model, bus, serial string) {
 	return model, bus, str(binary.LittleEndian.Uint32(out[24:28]))
 }
 
+type diskExtent struct {
+	disk   int
+	offset uint64
+}
+
 type volumeInfo struct {
 	guidPath string // \\?\Volume{...}\
-	disk     int
-	offset   uint64
-	mounts   []string
-	fs       string
-	label    string
+	// extents are the places of the volume; disk and offset are set only
+	// for a volume in one piece.
+	extents []diskExtent
+	disk    int
+	offset  uint64
+	mounts  []string
+	fs      string
+	label   string
+}
+
+// name is how the volume is called in a message.
+func (v volumeInfo) name() string {
+	if len(v.mounts) > 0 {
+		return strings.TrimRight(v.mounts[0], `\`)
+	}
+	return strings.TrimSuffix(v.guidPath, `\`)
 }
 
 func listVolumes() ([]volumeInfo, error) {
@@ -397,11 +418,17 @@ func describeVolume(guidPath string) (volumeInfo, bool) {
 	}
 	ext, err := ioctl(h, ioctlVolumeGetVolumeDiskExtents, nil, 256)
 	_ = windows.CloseHandle(h)
-	if err != nil || len(ext) < 32 || binary.LittleEndian.Uint32(ext[0:4]) != 1 {
-		return v, false // spanned/dynamic volumes are not supported
+	if err != nil || len(ext) < 32 {
+		return v, false
 	}
-	v.disk = int(binary.LittleEndian.Uint32(ext[8:12]))
-	v.offset = binary.LittleEndian.Uint64(ext[16:24])
+	for e := ext[8:]; len(e) >= 24 && uint64(len(v.extents)) < uint64(binary.LittleEndian.Uint32(ext[0:4])); e = e[24:] {
+		v.extents = append(v.extents, diskExtent{int(binary.LittleEndian.Uint32(e[0:4])), binary.LittleEndian.Uint64(e[8:16])})
+	}
+	// A volume in several pieces (spanned, striped, mirrored) is no single
+	// partition: its pieces are read from the disks, without a snapshot.
+	if len(v.extents) == 1 {
+		v.disk, v.offset = v.extents[0].disk, v.extents[0].offset
+	}
 
 	names := make([]uint16, 1024)
 	var n uint32

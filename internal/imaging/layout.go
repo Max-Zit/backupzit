@@ -200,14 +200,14 @@ func (l *Layout) held(limits map[int]PartitionLimits) []HeldPartition {
 }
 
 // FixedSizeKind tells whether a partition keeps its size by its type
-// (EFI, MSR, recovery, GPT protective, extended).
+// (EFI, MSR, recovery, GPT protective, extended, dynamic disk).
 func FixedSizeKind(p *repo.PartitionImage) bool {
 	switch strings.ToUpper(p.GPTType) {
-	case GPTTypeEFI, GPTTypeMSR, GPTTypeRecovery:
+	case GPTTypeEFI, GPTTypeMSR, GPTTypeRecovery, gptTypeLDMData, gptTypeLDMMeta:
 		return true
 	}
 	switch p.MBRType {
-	case 0x27, 0xEE, 0xEF, 0x05, 0x0F:
+	case 0x27, 0xEE, 0xEF, 0x05, 0x0F, mbrTypeLDM:
 		return true
 	}
 	return false
@@ -293,6 +293,13 @@ func SuggestLayout(img *repo.DiskImage, diskSize uint64, limits map[int]Partitio
 			return nil, fmt.Errorf("partition %d was not backed up", n)
 		}
 		restore[n] = true
+	}
+	if dynamicDisk(img) {
+		// Its own description says where the volumes are: nothing may move.
+		if opts.Style != "" && opts.Style != img.Style {
+			return nil, errDynamicLayout
+		}
+		opts.Mode = LayoutAsSource
 	}
 	l := &Layout{Style: img.Style, DiskSize: diskSize, SectorSize: img.SectorSize}
 	for _, p := range sortedPartitions(img) {

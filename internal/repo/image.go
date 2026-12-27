@@ -28,7 +28,10 @@ type DiskImage struct {
 	MBRSignature uint32 `json:"mbr_signature,omitempty"`
 	// Head is a data blob with the first MiB of the disk (MBR boot code,
 	// GPT header and entries), used to restore boot code on MBR disks.
-	Head       ID               `json:"head"`
+	Head ID `json:"head"`
+	// HeadTail: so many bytes at the end of Head are the end of the disk, not
+	// its start: the description of the volumes of a dynamic MBR disk (#210).
+	HeadTail   uint32           `json:"head_tail,omitempty"`
 	Partitions []PartitionImage `json:"partitions"`
 }
 

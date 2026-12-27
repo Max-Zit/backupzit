@@ -92,6 +92,9 @@ func restorePlan(img *repo.DiskImage, opts RestoreOptions) ([]partitionWrite, er
 		return nil, errors.New("give the partitions to restore either in the layout or as a list, not both")
 	}
 	l := opts.Layout
+	if dynamicDisk(img) && (l.Style != img.Style || l.Moved(img)) {
+		return nil, errDynamicLayout
+	}
 	// The shape is checked here too, not only by the callers: nothing
 	// malformed may reach the disk.
 	if err := l.Validate(img, ShapeLimits(img)); err != nil {
