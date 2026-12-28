@@ -16,6 +16,7 @@
 <p>Şifreli diskler (LUKS), yazılım RAID'i (mdadm) ve btrfs: iş eksik bir yedek oluşturmak yerine bunları açıkça bildirir. Birden fazla diske yayılmış sistemler yedeklenir, ancak tüm sistemin geri yüklenmesi tek bir disk yeniden oluşturur (komut satırında bu disk <code>--disk</code> ile seçilir); mantıksal bölümler içeren MBR diskleri bütün olarak geri yüklenemez. İşin <b>Hariç tut</b> alanı, komut satırındaki <code>--exclude</code> gibi yolları dışarıda bırakır.</p>
 <p>ZFS veya NTFS gibi başka dosya sistemlerine sahip veri diskleri de sistem yedeğine dahil değildir. Çalıştırma bu durumda onları adlandıran bir uyarıyla biter. Klasörlerini bir dosya işiyle yedekleyin veya uyarının bitmesi için işin <b>Exclude</b> alanına yazın.</p>
 
+<p id="proxmox-host"><b>Bir Proxmox VE sunucusu.</b> Sunucunun kendi sistemi de bu şekilde yedeklenip geri yüklenebilir (0.84). LVM thin havuzundaki VM ve konteyner diskleri buna dahil değildir: onları bir <a href="/docs/proxmox">Proxmox işi</a> ile yedekleyin. Geri yükleme havuzu boş olarak yeniden oluşturur. Yeni diske <a href="/docs/restore#recovery-iso">Linux kurtarma ISO'su</a> ile geri yükleyin; boş bir VM'de deneme yaparken de böyle yapın: aynı adda bir birim grubu (<code>pve</code>) bulunan sunucu geri yüklemeyi reddeder.</p>
 <h2>Tüm sistemi geri yükleme</h2>
 <p>Sistem yedeği çalıştırmasını açın (iş sayfası veya <a href="/runs">Etkinlik</a>) ve <b>Tüm sistemi geri yükle</b>'yi kullanın:</p>
 <h3>Yeni bir Proxmox VM olarak</h3>

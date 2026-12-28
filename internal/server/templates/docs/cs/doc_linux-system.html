@@ -16,6 +16,7 @@
 <p>Šifrované disky (LUKS), softwarový RAID (mdadm) a btrfs: úloha to jasně ohlásí, místo aby vytvořila neúplnou zálohu. Systémy rozložené na více disků se zálohují, ale obnova celého systému znovu vytvoří jeden disk (na příkazovém řádku se volí pomocí <code>--disk</code>); disky MBR s logickými oddíly nelze obnovit jako celek. Pole <b>Vyloučit</b> v úloze vynechá cesty, stejně jako <code>--exclude</code> na příkazovém řádku.</p>
 <p>Datové disky s jinými souborovými systémy, například ZFS nebo NTFS, také nejsou součástí zálohy systému. Běh pak skončí varováním, které je vyjmenuje. Zálohujte jejich složky úlohou souborů, nebo je zapište do pole <b>Exclude</b> úlohy, aby varování skončilo.</p>
 
+<p id="proxmox-host"><b>Hostitel Proxmox VE.</b> Takto lze zálohovat a obnovit i jeho vlastní systém (0.84). Disky jeho virtuálních počítačů a kontejnerů v LVM thin poolu k němu nepatří: zálohujte je <a href="/docs/proxmox">úlohou Proxmox</a>. Obnovení vytvoří pool znovu, prázdný. Na nový disk obnovujte pomocí <a href="/docs/restore#recovery-iso">linuxového ISO pro obnovu</a>, také při zkoušce v prázdném virtuálním počítači: hostitel, který už má skupinu svazků stejného jména (<code>pve</code>), obnovení odmítne.</p>
 <h2>Obnova celého systému</h2>
 <p>Otevřete běh zálohy systému (stránka úlohy nebo <a href="/runs">Aktivita</a>) a použijte <b>Obnovit celý systém</b>:</p>
 <h3>Jako nový VM v Proxmoxu</h3>

@@ -16,6 +16,7 @@
 <p>Dischi cifrati (LUKS), RAID software (mdadm) e btrfs: il job li segnala chiaramente invece di creare un backup incompleto. I sistemi distribuiti su più dischi vengono salvati, ma il ripristino dell'intero sistema ricrea un solo disco (da riga di comando lo si sceglie con <code>--disk</code>); i dischi MBR con partizioni logiche non si possono ripristinare per intero. Il campo <b>Escludi</b> del job tralascia dei percorsi, come <code>--exclude</code> da riga di comando.</p>
 <p>Neanche i dischi dati con altri file system, ad esempio ZFS o NTFS, fanno parte di un backup di sistema. L'esecuzione termina allora con un avviso che li nomina. Eseguite il backup delle loro cartelle con un processo di file, oppure indicatele nel campo <b>Exclude</b> del processo per far cessare l'avviso.</p>
 
+<p id="proxmox-host"><b>Un host Proxmox VE.</b> Anche il suo sistema si può salvare e ripristinare così (0.84). I dischi delle sue VM e dei container in un thin pool LVM non ne fanno parte: esegui il backup con un <a href="/docs/proxmox">job Proxmox</a>. Il ripristino ricrea il pool, vuoto. Ripristina sul nuovo disco con la <a href="/docs/restore#recovery-iso">ISO di ripristino Linux</a>, anche per una prova in una VM vuota: un host che ha già un gruppo di volumi con lo stesso nome (<code>pve</code>) rifiuta il ripristino.</p>
 <h2>Ripristinare l'intero sistema</h2>
 <p>Apri l'esecuzione del backup di sistema (pagina del job o <a href="/runs">Attività</a>) e usa <b>Ripristina l’intero sistema</b>:</p>
 <h3>Come nuova VM Proxmox</h3>

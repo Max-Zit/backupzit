@@ -16,6 +16,7 @@
 <p>Encrypted disks (LUKS), software RAID (mdadm) and btrfs: the job reports these clearly instead of creating an incomplete backup. Systems spread over several disks are backed up, but the whole-system restore recreates one disk (the command line chooses it with <code>--disk</code>); MBR disks with logical partitions cannot be restored as a whole. The job's <b>Exclude</b> field leaves out paths, like <code>--exclude</code> on the command line.</p>
 <p>Data disks with other file systems, for example ZFS or NTFS, are not part of a system backup either. The run then ends with a warning that names them. Back up their folders with a files job, or put them into the job's <b>Exclude</b> field to end the warning.</p>
 
+<p id="proxmox-host"><b>A Proxmox VE host.</b> Its own system can be backed up and restored like this (0.84). The disks of its VMs and containers in an LVM thin pool are not part of it: back them up with a <a href="/docs/proxmox">Proxmox job</a>. The restore creates the pool again, empty. Restore onto the new disk with the <a href="/docs/restore#recovery-iso">Linux recovery ISO</a>, also for a test in an empty VM: a host that has a volume group of the same name (<code>pve</code>) refuses the restore.</p>
 <h2>Restoring the whole system</h2>
 <p>Open the system backup run (job page or <a href="/runs">Activity</a>) and use <b>Restore the whole system</b>:</p>
 <h3>As a new Proxmox VM</h3>
