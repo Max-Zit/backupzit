@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/max-zit/backupzit/internal/backend"
+	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/restorer"
 )
@@ -92,6 +93,19 @@ func TestRestoreSkipsAgentConfig(t *testing.T) {
 	}
 	if !exists(all, "etc/backupzit/agent.json") || len(st.Errors) != 0 {
 		t.Errorf("without SkipAgentConfig agent.json should be restored (errors %q)", st.Errors)
+	}
+
+	// Into a new folder beside the original, below a folder that was named.
+	beside, err := fsutil.OpenFolder(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer beside.Close()
+	if _, err := restorer.Run(ctx, r, sn, restorer.Options{Into: beside, From: []string{"etc"}, Include: []string{"/etc/backupzit"}, SkipAgentConfig: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(beside.Path(), "backupzit/server.env") || exists(beside.Path(), "backupzit/agent.json") || exists(beside.Path(), "backupzit/pending-enrollment.json") {
+		t.Error("beside the original: the agent's secret was restored, or nothing")
 	}
 
 	// Ticked on its own, nothing is restored.

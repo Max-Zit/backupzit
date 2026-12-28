@@ -309,6 +309,9 @@ func (s *Store) backupDeletePoints(ctx context.Context, targetID int64, d backup
 				return nil, "", err
 			}
 		}
+		if err := s.lockedIn(ctx, targetID, p.Repo, []string{p.SnapshotID}); err != nil {
+			return nil, "", err
+		}
 		out[p.Repo] = append(out[p.Repo], p.SnapshotID)
 		if !slices.Contains(names, p.name) {
 			names = append(names, p.name)

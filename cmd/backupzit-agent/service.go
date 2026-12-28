@@ -100,6 +100,12 @@ func cmdEnroll(ctx context.Context, args []string) error {
 			_ = f.Close()
 		}
 		if *pending && !strings.Contains(err.Error(), "invalid or expired enrollment token") {
+			if old, lerr := agent.LoadConfig(*cfgPath); lerr == nil {
+				// The service works with the enrollment it has and would never
+				// try the new one.
+				fmt.Printf("%s cannot be reached now (%v): the agent stays enrolled with %s; run enroll again later\n", *server, err, old.ServerURL)
+				return nil
+			}
 			if perr := agent.SavePendingEnrollment(*cfgPath, *server, *token, *fp); perr == nil {
 				fmt.Printf("console not reachable now (%v); the service keeps trying to enroll\n", err)
 				return nil
@@ -420,6 +426,9 @@ func cmdForget(args []string) error {
 	_ = fs.Parse(args)
 	agent.UnmarkEnrolled()
 	trayhide.Clear() // a new installation shows the tray icon unless told otherwise (#146)
+	if err := agent.ForgetPendingEnrollment(*cfgPath); err != nil {
+		return err
+	}
 	if _, err := os.Stat(*cfgPath); err != nil {
 		return nil
 	}

@@ -3,8 +3,10 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -136,6 +138,17 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 		return nil, "retention skipped: " + err.Error(), true
 	}
 	defer lock.Unlock()
+	// A VM may have been started from one of them, or somebody may have locked
+	// one, since this run was handed out.
+	now, err := a.keepNow(ctx, run)
+	if err != nil {
+		return nil, "retention skipped: " + err.Error(), true
+	}
+	run.KeepSnapshots = append(slices.Clip(run.KeepSnapshots), now.KeepSnapshots...)
+	run.LockedSnapshots = append(slices.Clip(run.LockedSnapshots), now.LockedSnapshots...)
+	if remove, _, _ = retentionPlan(mine, run, others...); len(remove) == 0 {
+		return nil, note, false
+	}
 	// The lock refreshed the index: while a file of it is damaged, which
 	// backups lost data is not known until repair has read every pack, so
 	// older restore points are kept (and prune refuses anyway).
@@ -170,6 +183,36 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 	}
 	return forgotten, msg, false
 }
+
+// keepNow asks the console, with the repository locked, which backups must
+// stay now. Without an answer nothing may be removed. A console from before
+// 0.84 does not know the question; what it said with the run counts then.
+func (a *Agent) keepNow(ctx context.Context, run api.Run) (out api.KeepReply, err error) {
+	if a.client == nil || a.client.http == nil { // tests
+		return out, nil
+	}
+	for try := range 3 {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return out, ctx.Err()
+			case <-time.After(keepRetry):
+			}
+		}
+		if err = a.client.post(ctx, fmt.Sprintf("%s%d%s", api.PathRunsPrefix, run.ID, api.PathRunKeep), struct{}{}, &out, true); err == nil {
+			if out.Hold {
+				return out, errors.New("the console paused it while this backup ran")
+			}
+			return out, nil
+		}
+		if e := httpStatusError(0); errors.As(err, &e) && (e == http.StatusNotFound || e == http.StatusMethodNotAllowed) {
+			return out, nil
+		}
+	}
+	return out, fmt.Errorf("the console did not say which backups must stay: %w", err)
+}
+
+var keepRetry = 10 * time.Second // a variable for the tests
 
 func humanSize(b uint64) string {
 	const unit = 1024
@@ -356,7 +399,12 @@ func retentionPlan(mine []*repo.Snapshot, run api.Run, others ...*repo.Snapshot)
 	for _, id := range run.KeepSnapshots {
 		keep[id] = true
 	}
-	return repo.RetentionPlanBy(mine, *run.Retention, runOrigins(run), func(sn *repo.Snapshot) bool { return keep[sn.ID.String()] }, others...)
+	locked := map[string]bool{}
+	for _, id := range run.LockedSnapshots {
+		locked[id] = true
+	}
+	return repo.RetentionPlanLocked(mine, *run.Retention, runOrigins(run), func(sn *repo.Snapshot) bool { return keep[sn.ID.String()] },
+		func(sn *repo.Snapshot) bool { return locked[sn.ID.String()] }, others...)
 }
 
 // runOrigins is what the console knows about the backups in the repository the

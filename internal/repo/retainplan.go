@@ -97,7 +97,17 @@ func RetentionPlan(mine []*Snapshot, p RetentionPolicy, pinned func(*Snapshot) b
 // RetentionPlanBy is RetentionPlan with what the console knows about the
 // backups (JobRetentionRemoveBy); o may be nil.
 func RetentionPlanBy(mine []*Snapshot, p RetentionPolicy, o *Origins, pinned func(*Snapshot) bool, others ...*Snapshot) (remove []*Snapshot, held []string, clean *Snapshot) {
-	for _, sn := range JobRetentionRemoveBy(mine, p, o) {
+	return RetentionPlanLocked(mine, p, o, pinned, nil, others...)
+}
+
+// RetentionPlanLocked is RetentionPlanBy with locked restore points (locked,
+// may be nil): they stay and take no place of the policy.
+func RetentionPlanLocked(mine []*Snapshot, p RetentionPolicy, o *Origins, pinned, locked func(*Snapshot) bool, others ...*Snapshot) (remove []*Snapshot, held []string, clean *Snapshot) {
+	free := mine
+	if locked != nil {
+		free = slices.DeleteFunc(slices.Clone(mine), locked)
+	}
+	for _, sn := range JobRetentionRemoveBy(free, p, o) {
 		if pinned == nil || !pinned(sn) {
 			remove = append(remove, sn)
 		}

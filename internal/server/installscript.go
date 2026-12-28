@@ -96,6 +96,7 @@ elif command -v rpm >/dev/null 2>&1; then ` + choose(rpm) + `
 else echo "Neither dpkg nor rpm found." >&2; exit 1; fi
 have=$(backupzit-agent version </dev/null 2>/dev/null) || have=
 if [ -n "$v" ] && [ "$have" = "backupzit-agent $v" ]; then echo "version $v is installed already"
+` + strings.Replace(olderCheck("$have", "$v"), "if ", "elif ", 1) + `then echo "a newer version is installed and stays: $have"
 else
 url=` + shellQuote(base) + `$f
 t=$(mktemp -d)
@@ -123,6 +124,14 @@ esac
 echo "BackupZit agent installed and enrolled"
 BACKUPZIT
 `
+}
+
+// olderCheck is the beginning of a shell condition ("if ...; "): the agent
+// installed, as "backupzit-agent version" names it in have, is newer than
+// version v.
+func olderCheck(have, v string) string {
+	return `if [ -n ` + v + ` ] && printf '%s' "` + have + `" | grep -Eq '^backupzit-agent [0-9]+\.[0-9]+\.[0-9]+' && [ "` + have + `" != "backupzit-agent "` + v + ` ] &&
+  [ "$(printf '%s\n%s\n' "` + have + `" "backupzit-agent "` + v + ` | sort -V | tail -n 1)" = "` + have + `" ]; `
 }
 
 // pkgVersion is the version in the name of a package; "" when there is none.
@@ -155,7 +164,9 @@ if (-not $pf) { $pf = $env:ProgramFiles }
 $exe = "$pf\backupzit Agent\backupzit-agent.exe"
 $have = ''
 if (Test-Path $exe) { $have = [string](& $exe version) }
-if ($v -and ($have -eq "backupzit-agent $v")) { "version $v is installed already" } else {
+$newer = $v -and ($have -match '^backupzit-agent (\d+\.\d+\.\d+)') -and ([version]$matches[1] -gt [version]$v)
+if ($v -and ($have -eq "backupzit-agent $v")) { "version $v is installed already" }
+elseif ($newer) { "a newer version is installed and stays: $have" } else {
 $dir = Join-Path "$env:SystemRoot\Temp" ('backupzit-' + [Guid]::NewGuid())
 [void](New-Item -ItemType Directory $dir)
 $file = Join-Path $dir $name

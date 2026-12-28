@@ -29,11 +29,15 @@ var actionRoutes = []string{
 	"POST /api/v1/jobs",
 }
 
+// fileRestoreRoute needs a right of its own (filerestoreapi.go).
+const fileRestoreRoute = "POST /api/v1/runs/{id}/files/restore"
+
 // scopedUser applies the scope of a token to a request that needs perm: the
 // user it acts as, or false when the scope does not allow the call. It is
 // asked in one place (api) and denies what it does not know: a route added
 // later, or a scope of a newer console.
-func scopedUser(u User, scope string, perm Perm, r *http.Request) (User, bool) {
+func scopedUser(u User, c apiCaller, perm Perm, r *http.Request) (User, bool) {
+	scope := c.Scope
 	switch {
 	case scope == "":
 		return u, true
@@ -44,6 +48,9 @@ func scopedUser(u User, scope string, perm Perm, r *http.Request) (User, bool) {
 		// higher roles.
 		u.Role = "viewer"
 		return u, true
+	}
+	if r.Pattern == fileRestoreRoute {
+		return u, c.RestoreFiles
 	}
 	return u, slices.Contains(actionRoutes, r.Pattern)
 }

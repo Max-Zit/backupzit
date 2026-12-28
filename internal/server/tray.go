@@ -72,14 +72,18 @@ func (s *Server) handleAgentJobRun(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusConflict, "this job is already queued or running")
 		return
 	} else if errors.Is(err, errLocalLimit) {
+		limit := fmt.Sprintf("%d backups in a row", repo.LocalKept)
+		if errors.Is(err, errLocalTries) {
+			limit = fmt.Sprintf("%d backups within a day", maxLocalTries)
+		}
 		if s.store.noteLocalRefused(r.Context(), id, time.Now()) {
 			s.log.Warn("backup started on the computer refused: too many in a row", "job", id, "agent", a.Hostname)
 			if _, err := s.store.AppendAudit(r.Context(), "", "job.local_limit",
-				fmt.Sprintf("job %d (%s): %d backups in a row started on the computer %s; further ones are refused", id, j.Name, repo.LocalKept, a.Hostname), remoteIP(r)); err != nil {
+				fmt.Sprintf("job %d (%s): %s started on the computer %s; further ones are refused", id, j.Name, limit, a.Hostname), remoteIP(r)); err != nil {
 				s.log.Error("audit a refused start", "job", id, "err", err)
 			}
 		}
-		writeAPIError(w, http.StatusConflict, errLocalLimit.Error())
+		writeAPIError(w, http.StatusConflict, err.Error())
 		return
 	} else if err != nil {
 		writeAPIError(w, http.StatusInternalServerError, "could not queue the backup")

@@ -406,6 +406,9 @@ func (s *Store) vmDeletePoints(ctx context.Context, targetID int64, d vmDelete) 
 				return nil, "", err
 			}
 		}
+		if err := s.lockedIn(ctx, targetID, p.Repo, []string{p.SnapshotID}); err != nil {
+			return nil, "", err
+		}
 		out[p.Repo] = append(out[p.Repo], p.SnapshotID)
 		for _, n := range append([]string{p.vm}, p.OtherVMs...) {
 			if !slices.Contains(names, n) {
@@ -436,8 +439,10 @@ func (s *Server) startVMDelete(ctx context.Context, t Target, d vmDelete, by, re
 // links: vms or backups).
 func (s *Server) deleteInBackground(t Target, repos map[string][]string, what, by, remote, action, page string) {
 	s.cleanups.Add(1)
+	s.background.Add(1)
 	go func() { // #nosec G118 -- background work that outlives the request on purpose
 		defer s.cleanups.Done()
+		defer s.background.Add(-1)
 		cctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
 		defer cancel()
 		for url, ids := range repos {
@@ -506,6 +511,10 @@ func (s *Server) deleteSnapshots(ctx context.Context, t Target, url string, ids 
 	defer lock.Unlock()
 	if bad := r.DamagedIndexFiles(); len(bad) > 0 {
 		return fmt.Sprintf("not deleted: the repository has %d damaged index files; run repair first", len(bad)), nil, false
+	}
+	// With the repository locked: somebody may have locked one since.
+	if err := s.store.lockedIn(ctx, t.ID, url, ids); err != nil {
+		return "not deleted: " + err.Error(), nil, false
 	}
 	var removed []string
 	for _, id := range ids {

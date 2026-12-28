@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"time"
@@ -20,6 +21,14 @@ import (
 // errLocalLimit refuses one more backup started on the computer.
 var errLocalLimit = errors.New("this job was started on this computer " + strconv.Itoa(repo.LocalKept) +
 	" times in a row; the next backup has to come from its schedule or be started in the console")
+
+// maxLocalTries is how often a job may be started on its computer within a
+// day, whatever comes of it: a computer somebody took over can also report
+// every start as failed, each with a record the console keeps.
+const maxLocalTries = 20
+
+// errLocalTries refuses one more start on the computer that day.
+var errLocalTries = fmt.Errorf("%w: started "+strconv.Itoa(maxLocalTries)+" times within a day", errLocalLimit)
 
 // localLimitReset ends the count of a job that no schedule starts.
 const localLimitReset = 24 * time.Hour
@@ -47,6 +56,13 @@ func checkLocalLimit(ctx context.Context, tx pgx.Tx, j Job, now time.Time) error
 	}
 	if n >= repo.LocalKept {
 		return errLocalLimit
+	}
+	if err := tx.QueryRow(ctx, `SELECT count(DISTINCT COALESCE(batch, id)) FROM runs WHERE job_id=$1 AND trigger=$2 AND queued_at > $3`,
+		j.ID, localTrigger, now.Add(-24*time.Hour)).Scan(&n); err != nil {
+		return err
+	}
+	if n >= maxLocalTries {
+		return errLocalTries
 	}
 	return nil
 }

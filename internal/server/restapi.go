@@ -141,6 +141,8 @@ type apiCaller struct {
 	Actions bool
 	// ConnectionID: the token belongs to a FullZit connection (connect.go).
 	ConnectionID *int64
+	// RestoreFiles, RestoreOther and RestoreAsk: filerestoreapi.go.
+	RestoreFiles, RestoreOther, RestoreAsk bool
 }
 
 // tokenUser authenticates an API token; the returned user carries the
@@ -154,7 +156,8 @@ func (s *Store) tokenUser(ctx context.Context, token string) (User, string, apiC
 	u, err := scanUserWith(s.db.QueryRow(ctx, `UPDATE api_tokens t SET last_used_at=now() FROM users u
 		WHERE u.id=t.user_id AND t.token_hash=$1 AND NOT u.disabled AND (t.expires_at IS NULL OR t.expires_at > now())
 		AND (t.connection_id IS NULL OR u.role='admin' AND EXISTS (SELECT 1 FROM fullzit_connections c WHERE c.id=t.connection_id))
-		RETURNING `+prefixed("u.", userCols)+`, t.role, t.name, t.id, t.may_create_jobs, t.scope, t.connection_id`, hashToken(token)), &role, &name, &c.TokenID, &c.CreateJobs, &c.Scope, &c.ConnectionID)
+		RETURNING `+prefixed("u.", userCols)+`, t.role, t.name, t.id, t.may_create_jobs, t.scope, t.connection_id, t.restore_files, t.restore_other, t.restore_ask`, hashToken(token)),
+		&role, &name, &c.TokenID, &c.CreateJobs, &c.Scope, &c.ConnectionID, &c.RestoreFiles, &c.RestoreOther, &c.RestoreAsk)
 	if err != nil {
 		return User{}, "", apiCaller{}, err
 	}
@@ -162,6 +165,8 @@ func (s *Store) tokenUser(ctx context.Context, token string) (User, string, apiC
 	// Letting a token create jobs is an administrator's choice: it holds
 	// only while the owner still is one.
 	c.CreateJobs = c.CreateJobs && roleCan(u.Role, PermUsers)
+	c.RestoreFiles = c.RestoreFiles && c.ConnectionID != nil && roleCan(u.Role, PermUsers)
+	c.RestoreOther = c.RestoreOther && c.RestoreFiles
 	// The token's role, but never more than the user currently has.
 	if roleRank[role] < roleRank[u.Role] {
 		u.Role = role
@@ -218,16 +223,16 @@ func (s *Server) api(perm Perm, h apiHandler) http.HandlerFunc {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing, invalid or expired API token"})
 			return
 		}
-		if s.ssoTokenStopped(r.Context(), u) {
+		if err := s.ssoTokenStopped(r.Context(), u); err != nil {
 			// The token itself is right: not a failed sign-in, which would
 			// block the address of the tool that uses it.
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": errSSOTokenStopped.Error()})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 			return
 		}
 		if u.Source == "ldap" {
 			// Not a sign-in: the directory decides whether the account
 			// still exists and which role it has now (B8).
-			role, err := s.checkLDAPToken(r.Context(), u.Username)
+			role, err := s.checkLDAPToken(r.Context(), u)
 			if err != nil {
 				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 				return
@@ -243,13 +248,14 @@ func (s *Server) api(perm Perm, h apiHandler) http.HandlerFunc {
 			// The directory's role, not the last sign-in's, decides
 			// whether the owner still is an administrator.
 			caller.CreateJobs = caller.CreateJobs && roleCan(role, PermUsers)
+			caller.RestoreFiles = caller.RestoreFiles && roleCan(role, PermUsers)
 		}
 		if s.tokenNeeds2FA(r.Context(), u) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "two-factor authentication is required for this account: set it up in the console first"})
 			return
 		}
 		caller.Actions = caller.Scope == scopeActions && roleCan(u.Role, PermJobs)
-		u, ok := scopedUser(u, caller.Scope, perm, r)
+		u, ok := scopedUser(u, caller, perm, r)
 		if !ok {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "this token may only read, and run, test, check, enable and disable jobs"})
 			return
@@ -281,6 +287,9 @@ func (s *Server) api(perm Perm, h apiHandler) http.HandlerFunc {
 				s.log.Error("api", "path", r.URL.Path, "err", err)
 				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 			}
+			return
+		}
+		if _, done := v.(answered); done {
 			return
 		}
 		code := http.StatusOK
@@ -370,6 +379,8 @@ type apiRun struct {
 	Expired    bool            `json:"expired"`
 	// Commands: outcome and output of the commands before and after a backup.
 	Commands json.RawMessage `json:"commands,omitempty"`
+	// RestoredTo is the folder a restore over the API made (0.84).
+	RestoredTo string `json:"restored_to,omitempty"`
 	// Progress of a running run, once its agent reports it (0.72).
 	Progress *apiProgress `json:"progress,omitempty"`
 }
@@ -461,7 +472,7 @@ func toAPIRunJSON(r Run, withCommands bool) apiRun {
 	if !withCommands {
 		r = r.withoutCommandOutput()
 	}
-	return apiRun{ID: r.ID, Kind: r.Kind, Category: runCategory(r.Kind), Status: r.Status, Trigger: r.Trigger, AgentID: r.AgentID, Agent: r.Hostname,
+	return apiRun{ID: r.ID, Kind: r.Kind, RestoredTo: r.RestoredTo(), Category: runCategory(r.Kind), Status: r.Status, Trigger: r.Trigger, AgentID: r.AgentID, Agent: r.Hostname,
 		JobID: r.JobID, Job: deref(r.JobName), QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 		DurationS: int(r.Duration().Seconds()), Snapshot: r.SnapshotID, Message: r.Message, Errors: r.Errors,
 		Stats: r.Stats, Suspicious: r.Anomaly, Expired: r.Expired, Commands: r.Commands}

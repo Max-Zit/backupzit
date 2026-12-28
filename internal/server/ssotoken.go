@@ -25,6 +25,7 @@ const (
 
 var (
 	errSSOTokenDays    = errors.New("API tokens of single sign-on users stop after 7 to 365 days without a sign-in, or never (0)")
+	errSSOTokenOff     = errors.New("this token has stopped: single sign-on is turned off")
 	errSSOTokenStopped = errors.New("this token has stopped: its owner has not signed in for too long. It works again after the owner's next single sign-on")
 )
 
@@ -64,21 +65,31 @@ func (s *Server) ssoTokenSince(ctx context.Context) time.Time {
 	return now
 }
 
-// ssoTokenStopped reports whether the tokens of u have stopped.
-func (s *Server) ssoTokenStopped(ctx context.Context, u User) bool {
+// ssoTokenStopped tells why the tokens of u have stopped; nil: they work.
+func (s *Server) ssoTokenStopped(ctx context.Context, u User) error {
 	if u.Source != "sso" {
-		return false
+		return nil
+	}
+	if s.ssoSettings(ctx).Protocol == "" {
+		return errSSOTokenOff // single sign-on was turned off: nobody vouches for the account
 	}
 	stop := ssoTokenStop(u.Source, u.seen(), s.ssoTokenSince(ctx), s.sessionSettings(ctx).SSOTokenDays)
-	return !stop.IsZero() && !s.clock().Before(stop)
+	if stop.IsZero() || s.clock().Before(stop) {
+		return nil
+	}
+	return errSSOTokenStopped
 }
 
 // tokenStops notes on the tokens of single sign-on users when they stop.
 func (s *Server) tokenStops(ctx context.Context, tokens []APIToken) {
 	days, since := s.sessionSettings(ctx).SSOTokenDays, s.ssoTokenSince(ctx)
-	now := s.clock()
+	now, off := s.clock(), s.ssoSettings(ctx).Protocol == ""
 	for i := range tokens {
 		t := &tokens[i]
+		if t.ownerSource == "sso" && off {
+			t.StopsAt, t.Stopped = &now, true
+			continue
+		}
 		if stop := ssoTokenStop(t.ownerSource, t.OwnerSeen, since, days); !stop.IsZero() {
 			t.StopsAt, t.Stopped = &stop, !now.Before(stop)
 		}

@@ -29,14 +29,14 @@ func TestTOTP(t *testing.T) {
 	if _, ok := totpVerify(secret, "000000", now, 0); ok && code != "000000" {
 		t.Error("wrong code accepted")
 	}
-	id, ok := parseMFAToken(mfaToken(42, now.Add(time.Minute)), now)
+	id, ok := parseMFAToken(mfaToken(42, "h", now.Add(time.Minute)), now)
 	if !ok || id != 42 {
 		t.Error("mfa token")
 	}
-	if _, ok := parseMFAToken(mfaToken(42, now.Add(-time.Second)), now); ok {
+	if _, ok := parseMFAToken(mfaToken(42, "h", now.Add(-time.Second)), now); ok {
 		t.Error("expired mfa token accepted")
 	}
-	if _, ok := parseMFAToken("43"+mfaToken(42, now.Add(time.Minute))[2:], now); ok {
+	if _, ok := parseMFAToken("43"+mfaToken(42, "h", now.Add(time.Minute))[2:], now); ok {
 		t.Error("tampered mfa token accepted")
 	}
 }

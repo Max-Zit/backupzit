@@ -51,14 +51,14 @@
     <div class="panel">
       <h2>{{T "Two-factor authentication"}}</h2>
       <p class="muted">{{T "If the user lost their phone and recovery codes, reset it; they can sign in with the password and set it up again."}}</p>
-      <form method="post" action="/users/{{.ID}}/2fa-reset" data-confirm="{{T "Reset two-factor authentication of %v?" .Username}}"><button class="secondary">{{T "Reset two-factor"}}</button></form>
+      <form method="post" action="/users/{{.ID}}/2fa-reset" data-confirm="{{T "Reset two-factor authentication of %v?" .Username}}" class="stack">{{template "reauth_admin" $.Me}}<div><button class="secondary">{{T "Reset two-factor"}}</button></div></form>
     </div>
     {{end}}
     {{if not $.Data.Self}}
     <div class="panel">
       <h2>{{T "Delete user"}}</h2>
       <p class="muted">{{T "Backups, jobs and history are not affected."}}{{if ne .Source "local"}} {{T "A directory user is added again at the next sign-in — disable the account instead to block access."}}{{end}}</p>
-      <form method="post" action="/users/{{.ID}}/delete" data-confirm="{{T "Delete user %v?" .Username}}"><button class="danger">{{T "Delete user"}}</button></form>
+      <form method="post" action="/users/{{.ID}}/delete" data-confirm="{{T "Delete user %v?" .Username}}" class="stack">{{template "reauth_admin" $.Me}}<div><button class="danger">{{T "Delete user"}}</button></div></form>
     </div>
     {{end}}
   </div>

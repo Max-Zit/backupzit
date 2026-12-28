@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"sort"
@@ -661,8 +662,10 @@ func (s *Server) completeAgentRemoval(ctx context.Context, a Agent, backups, by,
 		return nil
 	}
 	s.cleanups.Add(1)
+	s.background.Add(1)
 	go func() { // #nosec G118 -- background work that outlives the request on purpose
 		defer s.cleanups.Done()
+		defer s.background.Add(-1)
 		cctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
 		defer cancel()
 		for _, x := range repos {
@@ -696,6 +699,9 @@ func (s *Server) removalBlocked(ctx context.Context, agentID int64) error {
 			continue // the console deletes nothing there
 		}
 		if err := s.store.deleteBlocked(ctx, x.TargetID, x.URL); err != nil {
+			return err
+		}
+		if err := s.store.lockedIn(ctx, x.TargetID, x.URL, nil); err != nil {
 			return err
 		}
 	}
@@ -740,6 +746,9 @@ func (s *Server) cleanupRepo(ctx context.Context, x agentRepo, mode string) (det
 	if err := s.store.deleteBlocked(ctx, x.TargetID, x.URL); err != nil {
 		return "not deleted: " + err.Error(), nil, false
 	}
+	if err := s.store.lockedIn(ctx, x.TargetID, x.URL, nil); err != nil {
+		return "not deleted: " + err.Error(), nil, false
+	}
 	if err := s.writerClockOff(ctx, x.URL); err != nil { // S29
 		return "not deleted: " + err.Error(), nil, false
 	}
@@ -755,8 +764,11 @@ func (s *Server) cleanupRepo(ctx context.Context, x agentRepo, mode string) (det
 		return "not deleted: " + err.Error(), nil, false
 	}
 	defer be.Close()
+	// Looked at again once nobody else works in the repository: a restore
+	// point may have been locked while it waited.
+	locked := func() error { return s.store.lockedIn(ctx, x.TargetID, x.URL, nil) }
 	if mode == removeAllBackups {
-		detail, gone = deleteAllBackups(ctx, be, t.RecoveryKey, 2*time.Minute)
+		detail, gone = deleteAllBackups(ctx, be, t.RecoveryKey, 2*time.Minute, locked)
 		if gone && backend.ImmutableLocation(x.URL, t.S3LockDays) {
 			// Deleting there only hides the files (#86).
 			detail += "; the storage frees the space when the locks end"
@@ -767,7 +779,14 @@ func (s *Server) cleanupRepo(ctx context.Context, x agentRepo, mode string) (det
 	if err != nil {
 		return "not deleted: " + err.Error(), nil, false
 	}
-	detail, removed = keepNewestBackups(ctx, r, x.URL, t.S3LockDays, s.store.tagOrigins)
+	// Backups of another console, found on this storage, can carry the number
+	// of a job here: they are no backups of that job. All of them, or none is
+	// deleted.
+	foreign, err := s.store.importedSnapshots(ctx, x.TargetID, x.URL, math.MaxInt32)
+	if err != nil {
+		return "not deleted: " + err.Error(), nil, false
+	}
+	detail, removed = keepNewestBackups(ctx, r, x.URL, t.S3LockDays, foreign, s.store.tagOrigins, locked)
 	return detail, removed, false
 }
 
@@ -778,7 +797,7 @@ func (s *Server) cleanupRepo(ctx context.Context, x agentRepo, mode string) (det
 // else can work in either: it is deleted without the lock, as before. Any
 // other failure to open it (the storage not reachable, a timeout,
 // throttling) refuses the deletion: another client may be working in it.
-func deleteAllBackups(ctx context.Context, be backend.Backend, recoveryKey string, wait time.Duration) (detail string, gone bool) {
+func deleteAllBackups(ctx context.Context, be backend.Backend, recoveryKey string, wait time.Duration, locked func() error) (detail string, gone bool) {
 	var lock *repo.Lock
 	r, err := repo.Open(ctx, keepOpen{be}, repo.Password(recoveryKey))
 	switch {
@@ -788,6 +807,12 @@ func deleteAllBackups(ctx context.Context, be backend.Backend, recoveryKey strin
 			return "not deleted: " + err.Error(), false
 		}
 	case !unusableRepo(err) || ctx.Err() != nil:
+		return "not deleted: " + err.Error(), false
+	}
+	if err := locked(); err != nil {
+		if lock != nil {
+			_ = lock.Unlock()
+		}
 		return "not deleted: " + err.Error(), false
 	}
 	return deleteRepository(ctx, be, lock)
@@ -871,12 +896,15 @@ func deleteRepository(ctx context.Context, be backend.Backend, lock *repo.Lock) 
 // keepNewestBackups keeps the newest backup of each job (of each part of a
 // split VMware job; with the database logs it needs), frees the space of the others and returns their IDs.
 // location and lockDays tell how the storage frees space (backend.FreedText).
-func keepNewestBackups(ctx context.Context, r *repo.Repository, location string, lockDays int, origins func(ctx context.Context, tag string) (*repo.Origins, error)) (string, []string) {
+func keepNewestBackups(ctx context.Context, r *repo.Repository, location string, lockDays int, foreign []string, origins func(ctx context.Context, tag string) (*repo.Origins, error), locked func() error) (string, []string) {
 	lock, err := r.Lock(ctx, true, 2*time.Minute)
 	if err != nil {
 		return "not deleted: " + err.Error(), nil
 	}
 	defer lock.Unlock()
+	if err := locked(); err != nil {
+		return "not deleted: " + err.Error(), nil
+	}
 	// The lock refreshed the index. While a file of it is damaged, prune
 	// refuses and nobody knows which backups lost data: the older backups
 	// stay until repair has run.
@@ -886,6 +914,10 @@ func keepNewestBackups(ctx context.Context, r *repo.Repository, location string,
 	sns, err := r.ListSnapshots(ctx)
 	if err != nil {
 		return "not deleted: " + err.Error(), nil
+	}
+	imported := make(map[string]bool, len(foreign))
+	for _, id := range foreign {
+		imported[id] = true
 	}
 	groups := map[string][]*repo.Snapshot{}
 	for _, sn := range sns {
@@ -904,6 +936,9 @@ func keepNewestBackups(ctx context.Context, r *repo.Repository, location string,
 		if key == "" { // made without a job (command line)
 			key = sn.Hostname + "\x00" + strings.Join(sn.Paths, "\x00")
 		}
+		if imported[sn.ID.String()] {
+			key = "imported|" + sn.Hostname + "|" + key
+		}
 		groups[key] = append(groups[key], sn)
 	}
 	var removed int
@@ -915,7 +950,7 @@ func keepNewestBackups(ctx context.Context, r *repo.Repository, location string,
 		// and the newest good point of a VM that kept failing stay too.
 		// A backup with a false date is not the newest one either (0.83).
 		var o *repo.Origins
-		if i := slices.IndexFunc(g[0].Tags, func(t string) bool { return strings.HasPrefix(t, "job:") }); i >= 0 {
+		if i := slices.IndexFunc(g[0].Tags, func(t string) bool { return strings.HasPrefix(t, "job:") }); i >= 0 && !imported[g[0].ID.String()] {
 			if o, err = origins(ctx, g[0].Tags[i]); err != nil {
 				return fmt.Sprintf("stopped after %d backups: %v", removed, err), ids
 			}

@@ -1,8 +1,7 @@
 {{define "content"}}
 {{with .Data}}
-{{if not .Done}}<meta http-equiv="refresh" content="3">{{end}}
 <h1>{{T "Installing the agent on"}} {{.Host}}</h1>
-<div class="panel">
+<div class="panel"{{if not .Done}} data-autorefresh="3"{{end}}>
   <dl class="kv">
     <dt>{{T "Machine"}}</dt><dd>{{.Host}} ({{if eq .OS "windows"}}{{T "Windows, WinRM"}}{{else}}{{T "Linux, SSH"}}{{end}}){{if .Hostname}} — {{.Hostname}}{{end}}</dd>
     <dt>{{T "Started"}}</dt><dd>{{ts .Started}} {{T "by"}} {{.By}}</dd>

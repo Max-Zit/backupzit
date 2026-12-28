@@ -279,8 +279,10 @@ func (s *Server) startFreeHidden(ctx context.Context, t Target, by, remote strin
 	}
 	_, _ = s.store.AppendAudit(ctx, by, "storage.free_versions", t.Name+": freeing hidden versions", remote)
 	s.cleanups.Add(1)
+	s.background.Add(1)
 	go func() { // #nosec G118 -- background work that outlives the request on purpose
 		defer s.cleanups.Done()
+		defer s.background.Add(-1)
 		defer freeingTargets.Delete(t.ID)
 		cctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
 		defer cancel()

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -67,20 +68,39 @@ func (c *Client) SiteByURL(ctx context.Context, raw string) (Site, error) {
 	return s, err
 }
 
+// siteByID reads a site by its identifier, which stays when its address changes.
+func (c *Client) siteByID(ctx context.Context, id string) (s Site, err error) {
+	err = c.getJSON(ctx, "/sites/"+url.PathEscape(id)+"?$select=id,name,displayName,webUrl", &s)
+	return s, err
+}
+
+// siteID is the identifier the previous backup noted for the site at addr.
+func (p past) siteID(addr string) string {
+	for f, u := range p.urls {
+		if _, gone := p.gone[u]; !gone && listed([]string{addr}, u) {
+			return p.ids[SharePointDir+"/"+f]
+		}
+	}
+	return ""
+}
+
 func (c *Client) siteDrives(ctx context.Context, site string) ([]Drive, error) {
 	return listAll[Drive](ctx, c, "/sites/"+url.PathEscape(site)+"/drives?$top=100&$select=id,name,driveType")
 }
 
 // sharePoint backs up the document libraries of the job's sites (every
 // site of the tenant when none are named). It returns the SharePoint
-// folder and the addresses of the sites backed up.
-func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, []string, error) {
+// folder and the addresses of the sites backed up. top is the previous backup.
+func (b *backup) sharePoint(ctx context.Context, top *repo.Tree, past past, res *Result) (repo.Node, []string, error) {
+	ptree := b.subtree(ctx, top, SharePointDir)
 	var sites []Site
 	type unreadSite struct {
 		addr string
 		err  error
 	}
 	var unread []unreadSite
+	var tenant []Site
+	var notFound []string
 	if len(b.opts.Sites) == 0 {
 		all, err := b.c.Sites(ctx)
 		if err != nil {
@@ -89,6 +109,7 @@ func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, [
 			}
 			return repo.Node{}, nil, fmt.Errorf("list the SharePoint sites: %w", err)
 		}
+		tenant = all
 		for _, s := range all {
 			if !listed(b.opts.ExcludeSites, s.WebURL) {
 				sites = append(sites, s)
@@ -97,13 +118,21 @@ func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, [
 	} else {
 		for _, raw := range b.opts.Sites {
 			s, err := b.c.SiteByURL(ctx, raw)
+			if id := past.siteID(raw); IsNotFound(err) && id != "" { // its address was changed
+				if s, err = b.c.siteByID(ctx, id); err == nil {
+					res.Renamed = append(res.Renamed, raw+" → "+s.WebURL)
+					s.WebURL = raw
+				}
+			}
 			switch {
 			case err == nil:
-				sites = append(sites, s)
+				if !slices.ContainsFunc(sites, func(x Site) bool { return x.ID == s.ID }) { // named by both addresses
+					sites = append(sites, s)
+				}
 			case isDenied(err):
 				return repo.Node{}, nil, fmt.Errorf("read the SharePoint site %s: %w (grant the application permission Sites.Read.All with admin consent)", raw, err)
 			case IsNotFound(err):
-				b.addError(raw, errors.New("no such SharePoint site"))
+				notFound = append(notFound, raw)
 			case ctx.Err() != nil:
 				return repo.Node{}, nil, ctx.Err()
 			default:
@@ -138,83 +167,119 @@ func (b *backup) sharePoint(ctx context.Context, ptree *repo.Tree) (repo.Node, [
 			t.Nodes = append(t.Nodes, n)
 			done = append(done, x.addr)
 			b.siteURLs[name] = x.addr
+			b.noteID(SharePointDir+"/"+name, past.ids[SharePointDir+"/"+name])
 		}
 	}
-	for _, s := range sites {
+	all := len(b.opts.Sites) == 0
+	// The names first, in order: they must not depend on which site is read
+	// faster.
+	type place struct{ name, prev string }
+	places := make([]place, len(sites))
+	present := map[string]bool{}
+	for i, s := range sites {
 		name := uniqueName(used, siteName(s))
-		at := SharePointDir + "/" + name
-		explicit := len(b.opts.Sites) > 0
-		keep := func() error {
-			n, ok, err := b.lockedDrive(ctx, s.WebURL, at, name, b.subtree(ctx, ptree, name), explicit)
-			if ok {
-				t.Nodes = append(t.Nodes, n)
-				done = append(done, s.WebURL)
-				b.siteURLs[name] = s.WebURL
+		places[i] = place{name, past.siteFolder(s, name)}
+	}
+	// A site that is there again, also one the job names, ends its removal. An
+	// address given to a new site: the old one stays beside it.
+	reused := map[string]bool{}
+	for _, s := range append(append([]Site(nil), sites...), tenant...) {
+		if listed(b.opts.Forget, s.WebURL) && !listed(b.back, s.WebURL) {
+			b.back = append(b.back, s.WebURL)
+		}
+		for f, u := range past.urls {
+			if id := past.ids[SharePointDir+"/"+f]; listed([]string{u}, s.WebURL) && id != s.ID {
+				reused[f] = true
 			}
+		}
+	}
+	for _, s := range tenant {
+		present[past.siteFolder(s, siteName(s))] = true
+	}
+	taken := map[string]bool{}
+	for _, x := range places {
+		present[x.prev], taken[x.name] = true, true
+	}
+	for _, n := range t.Nodes { // read above from the previous backup
+		present[n.Name], taken[n.Name] = true, true
+	}
+	var prevID *repo.ID
+	if top != nil {
+		if n := top.Find(SharePointDir); n != nil {
+			prevID = n.Subtree
+		}
+	}
+	kept, err := b.goneSites(ctx, t, ptree, prevID, past, present, taken, reused, notFound, all)
+	if err != nil {
+		return repo.Node{}, nil, err
+	}
+	done = append(done, kept...)
+	nodes := make([]*repo.Node, len(sites))
+	if err := each(ctx, len(sites), parallelAccounts, func(ctx context.Context, i int) error {
+		if err := b.unreadable(); err != nil {
 			return err
 		}
-		drives, err := b.c.siteDrives(ctx, s.ID)
-		if IsLocked(err) {
-			if err := keep(); err != nil {
-				return repo.Node{}, nil, err
-			}
+		n, ok, err := b.site(ctx, sites[i], places[i].name, b.subtree(ctx, ptree, places[i].prev), !all)
+		if ok {
+			nodes[i] = &n
+		}
+		return err
+	}); err != nil {
+		return repo.Node{}, nil, err
+	}
+	for i, n := range nodes {
+		if n == nil {
 			continue
 		}
-		if err != nil {
-			if ctx.Err() != nil {
-				return repo.Node{}, nil, ctx.Err()
-			}
-			n, ok, err := b.keep(ctx, at, name, b.subtree(ctx, ptree, name), err)
-			if err != nil {
-				return repo.Node{}, nil, err
-			}
-			if ok {
-				t.Nodes = append(t.Nodes, n)
-				done = append(done, s.WebURL)
-				b.siteURLs[name] = s.WebURL
-			}
-			continue
-		}
-		if len(drives) == 0 {
-			continue // e.g. the search center: no document libraries
-		}
-		sort.Slice(drives, func(i, j int) bool { return drives[i].Name < drives[j].Name })
-		pt := b.subtree(ctx, ptree, name)
-		st := &repo.Tree{}
-		dused := map[string]bool{}
-		locked := false
-		for _, d := range drives {
-			dn := uniqueName(dused, cleanName(d.Name, 120))
-			sub, err := b.driveFolder(ctx, d.ID, "root", at+"/"+dn, b.subtree(ctx, pt, dn))
-			if errors.Is(err, errDriveLocked) { // locks are per site
-				locked = true
-				break
-			}
-			if err != nil {
-				return repo.Node{}, nil, err
-			}
-			n, err := b.dirNode(ctx, dn, sub)
-			if err != nil {
-				return repo.Node{}, nil, err
-			}
-			st.Nodes = append(st.Nodes, n)
-		}
-		if locked {
-			if err := keep(); err != nil {
-				return repo.Node{}, nil, err
-			}
-			continue
-		}
-		n, err := b.dirNode(ctx, name, st)
-		if err != nil {
-			return repo.Node{}, nil, err
-		}
-		t.Nodes = append(t.Nodes, n)
-		done = append(done, s.WebURL)
-		b.siteURLs[name] = s.WebURL
+		t.Nodes = append(t.Nodes, *n)
+		done = append(done, sites[i].WebURL)
+		b.siteURLs[places[i].name] = sites[i].WebURL
+		b.noteID(SharePointDir+"/"+places[i].name, sites[i].ID)
 	}
 	n, err := b.dirNode(ctx, SharePointDir, t)
 	return n, done, err
+}
+
+// site stores the document libraries of a site; ptree is what the previous
+// backup has of it. ok is false when there is nothing to store.
+func (b *backup) site(ctx context.Context, s Site, name string, ptree *repo.Tree, explicit bool) (repo.Node, bool, error) {
+	at := SharePointDir + "/" + name
+	drives, err := b.c.siteDrives(ctx, s.ID)
+	if IsLocked(err) {
+		return b.lockedDrive(ctx, s.WebURL, at, name, ptree, explicit)
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return repo.Node{}, false, ctx.Err()
+		}
+		return b.keep(ctx, at, name, ptree, err)
+	}
+	if len(drives) == 0 && ptree != nil && len(ptree.Nodes) > 0 {
+		return b.keep(ctx, at, name, ptree, errors.New("Microsoft 365 lists no document libraries of this site any more; their last state is kept"))
+	}
+	if len(drives) == 0 {
+		return repo.Node{}, false, nil // e.g. the search center: no document libraries
+	}
+	sort.Slice(drives, func(i, j int) bool { return drives[i].Name < drives[j].Name })
+	st := &repo.Tree{}
+	used := map[string]bool{}
+	for _, d := range drives {
+		dn := uniqueName(used, cleanName(d.Name, 120))
+		sub, err := b.wholeDrive(ctx, d.ID, at+"/"+dn, b.subtree(ctx, ptree, dn))
+		if errors.Is(err, errDriveLocked) { // locks are per site
+			return b.lockedDrive(ctx, s.WebURL, at, name, ptree, explicit)
+		}
+		if err != nil {
+			return repo.Node{}, false, err
+		}
+		n, err := b.dirNode(ctx, dn, sub)
+		if err != nil {
+			return repo.Node{}, false, err
+		}
+		st.Nodes = append(st.Nodes, n)
+	}
+	n, err := b.dirNode(ctx, name, st)
+	return n, err == nil, err
 }
 
 // siteName names a site's folder: its title, or its address path.

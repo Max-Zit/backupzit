@@ -40,6 +40,9 @@
 <h3 id="locked">Zaključani OneDrive-ovi i sajtovi</h3>
 <p>Microsoft 365 zaključava OneDrive naloga koji neko vreme nema licencu, a administrator može da zaključa sajt. Tada se iz njega ništa ne može pročitati (<i>Access to this site has been blocked</i>, HTTP 423). Kada se bekapuju svi nalozi ili svi sajtovi, to nije greška: poruka pokretanja navodi zaključane, a stanje iz poslednjeg bekapa čuva se u novom, tako da retencija ne obriše poslednju kopiju. Nalog ili sajt koji posao izričito navodi prijavljuje se kao greška. Da biste ponovo dobili podatke, uklonite zaključavanje ili dodelite licencu u Microsoft 365. Za ovo je potreban agent 0.80.0 ili noviji.</p>
 <p id="license-lost">Ako nalog izgubi licencu, ni njegovo sanduče ni OneDrive više ne mogu da se čitaju. Stanje poslednjeg bekapa tada se čuva na isti način, a poruka navodi nalog.</p>
+<h3 id="gone">Obrisani nalozi i sajtovi</h3>
+<p id="gone-how">Kada se nalog ili sajt obriše u Microsoft 365, njegovo poslednje stanje ostaje u svakom novom bekapu (0.84, sa agentom 0.84 ili novijim) i ne zauzima dodatni prostor. Administratori dobijaju jedno obaveštenje, a stranica posla ga navodi pod <b>Nema ih više u Microsoft 365</b>. Kada vam podaci više ne trebaju, tamo kliknite <b>Ukloni iz bekapa</b>: novi bekapi ga izostavljaju, a stariji nestaju prema pravilima čuvanja. Preimenovan nalog se prepoznaje i ne navodi se. Ako je u poslu upisana njegova stara adresa, i dalje se bekapuje, a poruka pokretanja navodi novu adresu.</p>
+<p id="speed">Od agenta 0.84 disk ili biblioteka se izlistava odjednom umesto folder po folder, i istovremeno se čitaju do četiri naloga ili sajta, pa se bekap u kome se malo toga promenilo završava mnogo brže. Svaki folder se poredi sa brojem stavki koji za njega navodi Microsoft.</p>
 
 <h2 id="restore">Vraćanje</h2>
 <ul>
@@ -49,7 +52,7 @@
 
 <h2 id="restore-tenant">Vraćanje nazad u Microsoft 365</h2>
 <p>Pošta, kalendari, kontakti, OneDrive fajlovi i SharePoint biblioteke mogu da se vrate pravo u tenant (agent 0.80.0 ili noviji), uvek na <b>nova mesta</b> sa nazivom <i>Restored by BackupZit</i> sa datumom i vremenom: folder pošte, kalendar, folder kontakata, folder u OneDrive-u ili biblioteci. Ništa postojeće se ne menja, ne zamenjuje, ne premešta niti briše, i ne šalju se pozivnice. Bekap se vraća u tenant iz kog je napravljen, i kada je njegov posao obrisan ili sada čuva drugi tenant.</p>
-<p>Aplikacija bekapa samo čita, i tako ostaje. Vraćanje koristi drugu registraciju aplikacije bez tajne, i za svako pojedinačno vraćanje neko se prijavljuje kod Microsofta. Prijava ostaje u memoriji agenta i prestaje sa završetkom vraćanja: ni konzola ni baza je nikada ne čuvaju, pa konzola koju je neko preuzeo ne može sama da piše u tenant.</p>
+<p id="restore-signin">Aplikacija bekapa samo čita, i tako ostaje. Vraćanje koristi drugu registraciju aplikacije bez tajne, i za svako pojedinačno vraćanje neko se prijavljuje kod Microsofta. Agent čuva prijavu samo u svojoj memoriji i zaboravlja je posle vraćanja; ni konzola ni baza je nikada ne čuvaju. Sam Microsoft je tada ne prekida: neko ko je tokom vraćanja imao kontrolu nad agentom mogao je da je kopira. Zato za vraćanja koristite poseban nalog, a posle vraćanja ga otvorite u Microsoft Entra admin centru, kliknite <b>Revoke sessions</b> i blokirajte mu prijavu do sledećeg vraćanja.</p>
 <h3>Registracija aplikacije za vraćanje (jednom po tenantu)</h3>
 <ol>
   <li><b>App registrations → New registration</b>: ime npr. <i>BackupZit restore</i>, <i>Accounts in this organizational directory only</i>, bez redirect URI-ja. Zapišite njen <b>Application (client) ID</b>.</li>

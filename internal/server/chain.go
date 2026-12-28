@@ -145,12 +145,25 @@ func (s *Store) QueueBackupOnly(ctx context.Context, jobID int64, trigger string
 
 // markNoChain records on the first run of a start queued withoutChain that
 // it does not start the chained jobs, in the transaction that queues it.
+//
+// It also records a start on the computer itself (agentStartedKey): the copies
+// and chained jobs that follow stay marked with it.
 func markNoChain(ctx context.Context, tx pgx.Tx, runID int64) error {
-	if v, _ := ctx.Value(noChainKey{}).(bool); !v {
-		return nil
-	}
-	_, err := tx.Exec(ctx, `UPDATE runs SET no_chain=true WHERE id=$1`, runID)
+	noChain, _ := ctx.Value(noChainKey{}).(bool)
+	local, _ := ctx.Value(agentStartedKey{}).(bool)
+	_, err := tx.Exec(ctx, `UPDATE runs SET no_chain=no_chain OR $2, local_start=local_start OR $3 OR trigger=$4 WHERE id=$1 AND ($2 OR $3 OR trigger=$4)`,
+		runID, noChain, local, localTrigger)
 	return err
+}
+
+// withLocalStart is ctx for queueing what follows a run: marked when a start
+// on a computer began it. When that cannot be read, it counts as one.
+func (s *Store) withLocalStart(ctx context.Context, runID int64) context.Context {
+	var local bool
+	if err := s.db.QueryRow(ctx, `SELECT COALESCE(bool_or(local_start OR trigger=$2), true) FROM runs WHERE id=$1 OR id=(SELECT batch FROM runs WHERE id=$1)`, runID, localTrigger).Scan(&local); err == nil && !local {
+		return ctx
+	}
+	return context.WithValue(ctx, agentStartedKey{}, true)
 }
 
 // runNoChain reports a run started with "Run this job only" (for a split
@@ -210,9 +223,7 @@ func (s *Store) chainAfterRun(ctx context.Context, runID int64) ([]int64, error)
 	if err != nil || run.JobID == nil || !chainKinds[run.Kind] || run.Status == api.StatusCancelled {
 		return nil, nil
 	}
-	if run.Trigger == localTrigger {
-		ctx = context.WithValue(ctx, agentStartedKey{}, true)
-	}
+	ctx = s.withLocalStart(ctx, run.ID)
 	ok := run.Status == api.StatusSuccess || run.Status == api.StatusWarning
 	if run.Batch == nil {
 		// Once per run: the console may end a run (stale agent) and the agent
@@ -299,7 +310,7 @@ func (s *Store) chainAfterLateSuccess(ctx context.Context, runID int64) ([]int64
 	} else if noChain {
 		return nil, nil
 	}
-	return s.queueChain(ctx, *run.JobID, func(sc Schedule) bool { return !sc.AfterAny })
+	return s.queueChain(s.withLocalStart(ctx, run.ID), *run.JobID, func(sc Schedule) bool { return !sc.AfterAny })
 }
 
 // chainTargets are the jobs a job can run after (not itself).

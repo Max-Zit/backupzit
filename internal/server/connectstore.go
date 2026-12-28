@@ -43,6 +43,13 @@ type FullZitConnection struct {
 	// Actions and CreateJobs are its rights besides reading.
 	Actions    bool
 	CreateJobs bool
+	restoreRights
+}
+
+// restoreRights are the rights to restore files (filerestoreapi.go): beside the
+// original, on another computer, and whether an administrator approves each.
+type restoreRights struct {
+	RestoreFiles, RestoreOther, RestoreAsk bool
 }
 
 func (c FullZitConnection) Expired() bool {
@@ -50,13 +57,13 @@ func (c FullZitConnection) Expired() bool {
 }
 
 const connectionQuery = `SELECT c.id, c.origin, u.username, c.created_at, r.expires_at, GREATEST(r.last_used_at, a.last_used_at),
-	a.id IS NOT NULL, COALESCE(a.may_create_jobs, false)
+	a.id IS NOT NULL, COALESCE(a.may_create_jobs, false), COALESCE(a.restore_files, false), COALESCE(a.restore_other, false), COALESCE(a.restore_ask, true)
 	FROM fullzit_connections c JOIN api_tokens r ON r.id=c.read_token_id JOIN users u ON u.id=r.user_id
 	LEFT JOIN api_tokens a ON a.connection_id=c.id AND a.id<>c.read_token_id`
 
 func scanConnection(r pgx.CollectableRow) (FullZitConnection, error) {
 	var c FullZitConnection
-	err := r.Scan(&c.ID, &c.Origin, &c.Approver, &c.Since, &c.ExpiresAt, &c.LastUsed, &c.Actions, &c.CreateJobs)
+	err := r.Scan(&c.ID, &c.Origin, &c.Approver, &c.Since, &c.ExpiresAt, &c.LastUsed, &c.Actions, &c.CreateJobs, &c.RestoreFiles, &c.RestoreOther, &c.RestoreAsk)
 	return c, err
 }
 
@@ -89,6 +96,7 @@ type connectAllow struct {
 	Origin, RedirectURI string
 	Challenge           string
 	Actions, CreateJobs bool
+	restoreRights
 }
 
 // newConnectCode stores what was allowed and returns the code for FullZit.
@@ -99,9 +107,9 @@ func (s *Store) newConnectCode(ctx context.Context, a connectAllow) (string, err
 		return "", err
 	}
 	code := randomToken(32)
-	_, err := s.db.Exec(ctx, `INSERT INTO fullzit_connect_codes(code_hash, user_id, origin, redirect_uri, challenge, actions, create_jobs, expires_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,now()+make_interval(secs => $8))`,
-		hashToken(code), a.UserID, a.Origin, a.RedirectURI, a.Challenge, a.Actions, a.CreateJobs, connectCodeTTL.Seconds())
+	_, err := s.db.Exec(ctx, `INSERT INTO fullzit_connect_codes(code_hash, user_id, origin, redirect_uri, challenge, actions, create_jobs, expires_at, restore_files, restore_other, restore_ask)
+		VALUES($1,$2,$3,$4,$5,$6,$7,now()+make_interval(secs => $8),$9,$10,$11)`,
+		hashToken(code), a.UserID, a.Origin, a.RedirectURI, a.Challenge, a.Actions, a.CreateJobs, connectCodeTTL.Seconds(), a.RestoreFiles, a.RestoreOther, a.RestoreAsk)
 	return code, err
 }
 
@@ -123,6 +131,7 @@ type connectGrant struct {
 	ActionToken         string // "" = none
 	ExpiresAt           time.Time
 	Actions, CreateJobs bool
+	restoreRights
 	// New: the address was not connected before.
 	New bool
 }
@@ -152,7 +161,12 @@ func (s *Store) exchangeConnectCode(ctx context.Context, userID int64, code, ver
 		redirect, chal    string
 		used, alive       bool
 		actions, creating bool
+		rights            restoreRights
 	)
+	// In the order of a password reset: the connections, then the user.
+	if err := lockConnections(ctx, tx); err != nil {
+		return g, err
+	}
 	// The approver first, and locked: disabling the account at this moment
 	// either comes before and is seen here, or comes after and ends the new
 	// tokens.
@@ -162,12 +176,11 @@ func (s *Store) exchangeConnectCode(ctx context.Context, userID int64, code, ver
 	} else if err != nil {
 		return g, err
 	}
-	if err := lockConnections(ctx, tx); err != nil {
-		return g, err
-	}
-	err = tx.QueryRow(ctx, `SELECT id, origin, redirect_uri, challenge, actions, create_jobs, connection_id, used_at IS NOT NULL, expires_at > now()
+	err = tx.QueryRow(ctx, `SELECT id, origin, redirect_uri, challenge, actions, create_jobs, connection_id, used_at IS NOT NULL, expires_at > now(),
+		restore_files, restore_other, restore_ask
 		FROM fullzit_connect_codes WHERE code_hash=$1 AND user_id=$2 FOR UPDATE`, hashToken(code), userID).
-		Scan(&id, &g.Origin, &redirect, &chal, &actions, &creating, &connID, &used, &alive)
+		Scan(&id, &g.Origin, &redirect, &chal, &actions, &creating, &connID, &used, &alive,
+			&rights.RestoreFiles, &rights.RestoreOther, &rights.RestoreAsk)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return g, errConnectCode("unknown code")
 	} else if err != nil {
@@ -216,6 +229,8 @@ func (s *Store) exchangeConnectCode(ctx context.Context, userID int64, code, ver
 		return refuse("the approver is no longer an active administrator")
 	}
 	g.Approver, g.Actions, g.CreateJobs = u.Username, actions, actions && creating
+	g.RestoreFiles, g.RestoreAsk = actions && rights.RestoreFiles, rights.RestoreAsk
+	g.RestoreOther = g.RestoreFiles && rights.RestoreOther
 	g.ExpiresAt = time.Now().AddDate(0, 0, connectTokenDays(u)).UTC().Truncate(time.Second)
 	name := "FullZit " + strings.TrimPrefix(g.Origin, "https://")
 	g.ReadToken = "bzt_" + randomToken(30)
@@ -258,6 +273,16 @@ func (s *Store) exchangeConnectCode(ctx context.Context, userID int64, code, ver
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return g, err
 	}
+	if had && !g.RestoreFiles {
+		if err := cancelFileRequests(ctx, tx, conn); err != nil {
+			return g, err
+		}
+	}
+	if !g.RestoreOther {
+		if _, err := tx.Exec(ctx, `DELETE FROM restore_pairs WHERE connection_id=$1`, conn); err != nil {
+			return g, err
+		}
+	}
 	if had && !g.CreateJobs {
 		if err := cancelConnectionRequests(ctx, tx, conn); err != nil {
 			return g, err
@@ -279,6 +304,12 @@ func (s *Store) exchangeConnectCode(ctx context.Context, userID int64, code, ver
 	if err != nil {
 		return g, err
 	}
+	if g.Actions {
+		if _, err := tx.Exec(ctx, `UPDATE api_tokens SET restore_files=$3, restore_other=$4, restore_ask=$5 WHERE connection_id=$1 AND id<>$2`,
+			conn, readID, g.RestoreFiles, g.RestoreOther, g.RestoreAsk); err != nil {
+			return g, err
+		}
+	}
 	if _, err := tx.Exec(ctx, `UPDATE fullzit_connect_codes SET connection_id=$2 WHERE id=$1`, id, conn); err != nil {
 		return g, err
 	}
@@ -297,11 +328,29 @@ func cancelConnectionRequests(ctx context.Context, tx pgx.Tx, conn int64) error 
 	return err
 }
 
+// noteNoFileRight is the note of file restores cancelled with the right.
+const noteNoFileRight = "The FullZit connection was ended or may no longer restore files."
+
+// cancelFileRequests cancels the file restores of a connection that wait.
+func cancelFileRequests(ctx context.Context, tx pgx.Tx, conn int64) error {
+	_, err := tx.Exec(ctx, `UPDATE approvals SET status='cancelled', decided_at=now(), note=$2
+		WHERE status='pending' AND action='files.restore' AND id IN (SELECT approval_id FROM file_restores WHERE connection_id=$1)`, conn, noteNoFileRight)
+	return err
+}
+
 // endConnection ends a connection: its tokens, the jobs that wait for
 // approval and codes not exchanged yet.
 func endConnection(ctx context.Context, tx pgx.Tx, id int64, origin string) error {
 	if err := cancelConnectionRequests(ctx, tx, id); err != nil {
 		return err
+	}
+	if err := cancelFileRequests(ctx, tx, id); err != nil {
+		return err
+	}
+	for _, t := range []string{"restore_pairs", "file_restores"} {
+		if _, err := tx.Exec(ctx, `DELETE FROM `+t+` WHERE connection_id=$1`, id); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM fullzit_connect_codes WHERE origin=$1 AND used_at IS NULL`, origin); err != nil {
 		return err
@@ -359,6 +408,16 @@ func (s *Store) deleteTokens(ctx context.Context, where string, userID int64) (i
 	if err := lockConnections(ctx, tx); err != nil {
 		return 0, err
 	}
+	n, err := deleteTokensTx(ctx, tx, where, userID)
+	if err != nil {
+		return 0, err
+	}
+	return n, tx.Commit(ctx)
+}
+
+// deleteTokensTx is deleteTokens inside a transaction that holds
+// lockConnections.
+func deleteTokensTx(ctx context.Context, tx pgx.Tx, where string, userID int64) (int64, error) {
 	if _, err := tx.Exec(ctx, `DELETE FROM fullzit_connect_codes WHERE user_id=$1`, userID); err != nil {
 		return 0, err
 	}
@@ -366,8 +425,5 @@ func (s *Store) deleteTokens(ctx context.Context, where string, userID int64) (i
 	if err != nil {
 		return 0, err
 	}
-	if err := deleteOrphanTokens(ctx, tx); err != nil {
-		return 0, err
-	}
-	return tag.RowsAffected(), tx.Commit(ctx)
+	return tag.RowsAffected(), deleteOrphanTokens(ctx, tx)
 }

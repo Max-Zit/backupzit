@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/max-zit/backupzit/internal/fsutil"
@@ -105,7 +106,7 @@ func (rs *restorer) entries(t *repo.Tree, prefix []string, dir *fsutil.Dir) []en
 			e.skip, e.skipPath = errors.New("ZFS snapshot folder in the backup, skipped"), n.Name
 			continue
 		}
-		if rs.opts.SkipAgentConfig && !rs.dir && n.Type != repo.NodeDir && fsutil.IsAgentConfigPath(comps) {
+		if rs.opts.SkipAgentConfig && (!rs.dir || rs.opts.Into != nil) && n.Type != repo.NodeDir && fsutil.IsAgentConfigPath(slices.Concat(rs.opts.From, comps)) {
 			e.skip, e.skipPath = errors.New("configuration of a BackupZit agent (holds its secret), not restored"), rs.dest(comps)
 			continue
 		}

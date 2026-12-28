@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -47,6 +48,9 @@ type Client struct {
 	// waited the time spent waiting for them.
 	throttled int
 	waited    time.Duration
+	// pauses: until when a service is left alone (serviceOf).
+	pauses map[string]time.Time
+	held   atomic.Int64 // items of drive listings in memory (maxDriveItems)
 }
 
 // NewClient returns a client; nothing is sent before the first call.
@@ -54,6 +58,9 @@ func NewClient(c Credentials) *Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	// Downloads may take long; an answer that does not start ends here.
 	tr.ResponseHeaderTimeout = 2 * time.Minute
+	// Several accounts and downloads at once: keep their connections (over HTTP/2
+	// they share one anyway).
+	tr.MaxIdleConnsPerHost = 32
 	return &Client{cred: c, http: &http.Client{Transport: tr}}
 }
 
@@ -184,7 +191,11 @@ func (c *Client) do(ctx context.Context, path string) (*http.Response, error) {
 	if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
 		u = GraphURL + path
 	}
+	service := serviceOf(u)
 	for try := 0; ; try++ {
+		if err := c.waitFor(ctx, service); err != nil {
+			return nil, err
+		}
 		tok, err := c.accessToken(ctx)
 		if err != nil {
 			return nil, err
@@ -232,10 +243,48 @@ func (c *Client) do(ctx context.Context, path string) (*http.Response, error) {
 			c.mu.Lock()
 			c.throttled++
 			c.waited += wait
+			if until := time.Now().Add(wait); until.After(c.pauses[service]) {
+				if c.pauses == nil {
+					c.pauses = map[string]time.Time{}
+				}
+				c.pauses[service] = until
+			}
 			c.mu.Unlock()
 		}
 		if err := sleep(ctx, wait); err != nil {
 			return nil, err
+		}
+	}
+}
+
+// serviceOf names what Microsoft counts requests by: a mailbox for Exchange
+// Online, all drives and sites together for SharePoint and OneDrive.
+func serviceOf(u string) string {
+	p := strings.TrimPrefix(u, GraphURL)
+	if rest, ok := strings.CutPrefix(p, "/users('"); ok { // as Microsoft may write it in a next link
+		p = "/users/" + strings.Replace(rest, "')", "", 1)
+	}
+	if strings.HasPrefix(p, "/users/") {
+		id, rest, _ := strings.Cut(p[len("/users/"):], "/")
+		if !strings.HasPrefix(rest, "drive") {
+			return "mailbox " + id
+		}
+	}
+	return "files"
+}
+
+// waitFor waits while Microsoft asked to slow down: several requests run at
+// once, and the others must not go on against the limit.
+func (c *Client) waitFor(ctx context.Context, service string) error {
+	for {
+		c.mu.Lock()
+		d := time.Until(c.pauses[service])
+		c.mu.Unlock()
+		if d <= 0 {
+			return nil
+		}
+		if err := sleep(ctx, d); err != nil {
+			return err
 		}
 	}
 }

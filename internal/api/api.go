@@ -18,6 +18,9 @@ const (
 	PathPoll   = "/api/agent/poll"
 	// PathRunStart and PathRunFinish take the run id as a suffix: /api/agent/runs/{id}/start
 	PathRunsPrefix = "/api/agent/runs/"
+	// PathRunKeep is the suffix of PathRunsPrefix+id under which an agent asks,
+	// right before it removes backups, which ones must stay (KeepReply).
+	PathRunKeep = "/keep"
 	// PathDownloadPrefix serves agent installers to agents (self-update).
 	PathDownloadPrefix = "/api/agent/download/"
 )
@@ -405,6 +408,34 @@ type FoundSnapshot struct {
 	Snapshot json.RawMessage `json:"snapshot"`
 }
 
+// KeepReply are the backups no run may remove now, whatever Run.KeepSnapshots
+// said when it was handed out, maybe hours ago (0.84).
+type KeepReply struct {
+	KeepSnapshots []string `json:"keep_snapshots"`
+	// LockedSnapshots as in Run.
+	LockedSnapshots []string `json:"locked_snapshots,omitempty"`
+	// Hold: the console paused removing backups meanwhile.
+	Hold bool `json:"hold,omitempty"`
+}
+
+// Where a restore over the API puts the files.
+const (
+	RestoreBeside    = "beside"    // in a new folder beside the original
+	RestoreElsewhere = "elsewhere" // another computer: a folder only administrators can open
+)
+
+// RestoreNew is a restore into a folder that did not exist before.
+type RestoreNew struct {
+	Where    string `json:"where"`
+	Name     string `json:"name"` // of the new folder
+	MaxBytes uint64 `json:"max_bytes,omitempty"`
+}
+
+// RestoreNewDetails are the details of such a run.
+type RestoreNewDetails struct {
+	RestoredTo string `json:"restored_to"`
+}
+
 // Run is a unit of work assigned to an agent.
 type Run struct {
 	ID   int64  `json:"id"`
@@ -416,6 +447,10 @@ type Run struct {
 	// KeepSnapshots are never removed by retention or by a repair: VMs run from them
 	// (instant recovery).
 	KeepSnapshots []string `json:"keep_snapshots,omitempty"`
+	// LockedSnapshots are those of KeepSnapshots somebody locked (0.84, #212):
+	// they take no place of the retention rules, so that a lock does not push
+	// another backup out. Older agents count them.
+	LockedSnapshots []string `json:"locked_snapshots,omitempty"`
 	// ForeignSnapshots are the backups in the run's repositories (for a
 	// copy also in its source) that the console recorded as imported, found
 	// on storage (0.78, G3): made by another console, they may carry its
@@ -502,6 +537,8 @@ type Run struct {
 	RestoreTarget string   `json:"restore_target,omitempty"` // "" = original location
 	Includes      []string `json:"includes,omitempty"`
 	Verify        bool     `json:"verify,omitempty"`
+	// RestoreNew: into a folder the agent makes for this restore (0.84).
+	RestoreNew *RestoreNew `json:"restore_new,omitempty"`
 	// RestoreOtherAgent: the restoring agent is not the one the backup was
 	// made on (0.78 review S4): set-user-ID programs and device nodes do
 	// not come back, also at the original location. Older agents ignore it.
@@ -718,6 +755,9 @@ type M365Source struct {
 	// Ignore are paths of single items the job skips because they fail on
 	// every run (#182; agents 0.77 and newer).
 	Ignore []string `json:"ignore,omitempty"`
+	// Forget are accounts and sites that are no longer in Microsoft 365 and
+	// that somebody removed from the backups (0.84).
+	Forget []string `json:"forget,omitempty"`
 }
 
 // M365Details are the details of a Microsoft 365 backup run: the paths of
@@ -726,6 +766,19 @@ type M365Source struct {
 type M365Details struct {
 	ItemErrors []string `json:"m365_item_errors,omitempty"`
 	Ignored    int      `json:"m365_ignored,omitempty"`
+	// Gone are the accounts and sites that are no longer in Microsoft 365 and
+	// whose last state the backup carries on; Back those of M365Source.Forget
+	// that are there again. GoneKnown: the agent looks for them (0.84).
+	Gone      []M365Gone `json:"m365_gone,omitempty"`
+	Back      []string   `json:"m365_back,omitempty"`
+	GoneKnown bool       `json:"m365_gone_known,omitempty"`
+}
+
+// M365Gone is an account (address) or site (web address) that is no longer in
+// Microsoft 365; Since is when a backup saw it last.
+type M365Gone struct {
+	Name  string    `json:"name"`
+	Since time.Time `json:"since"`
 }
 
 // M365Restore are the options of a restore into Microsoft 365.

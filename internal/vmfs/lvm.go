@@ -87,6 +87,7 @@ func lvmVolumes(pv Volume) ([]Volume, error) {
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	names = names[:min(len(names), maxVolumes)]
 	var out []Volume
 	for _, n := range names {
 		lv, _ := lvs[n].(map[string]any)
@@ -129,7 +130,7 @@ func readMetadata(r io.ReaderAt, mdaOff int64) (string, error) {
 	size := int64(binary.LittleEndian.Uint64(h[32:])) // #nosec G115 -- a value from a damaged disk that does not fit makes the following read fail
 	off := int64(binary.LittleEndian.Uint64(h[40:]))  // #nosec G115 -- a value from a damaged disk that does not fit makes the following read fail
 	n := int64(binary.LittleEndian.Uint64(h[48:]))    // #nosec G115 -- a value from a damaged disk that does not fit makes the following read fail
-	if n <= 0 || n > 16<<20 {
+	if n <= 0 || n > 4<<20 {                          // the default area has 1 MiB
 		return "", fmt.Errorf("no metadata")
 	}
 	buf := make([]byte, n)

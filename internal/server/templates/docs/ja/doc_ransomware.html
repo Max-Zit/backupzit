@@ -50,6 +50,7 @@ backupzit-repo add-key office-console
 backupzit-repo fingerprint</pre>
 <div class="callout warn"><p>セットアップ後は、リポジトリ サーバーで <b>SSH などのリモート アクセスを無効化</b>し、ローカル コンソール / iDRAC / iLO / ハイパーバイザーへのアクセスを保護してください。保護の強さは、そのマシンの root アカウントの強さで決まります。</p></div>
 <p id="hardened-keys-limit">侵害されたコンピューターが他のコンピューターのバックアップを読み取ったり埋め尽くしたりできないよう、各アクセス キーをリポジトリの 1 つのパスに限定して制限を付けてください (<a href="/docs/storage">保存先</a> を参照)。</p>
+<p id="hardened-clock"><b>リポジトリ サーバーの時計。</b>ファイルの保護がいつ終了するかは時計で決まります。0.84 以降はサービス自身も時刻を記録するため、時計を進めても、削除されたファイルが早く解放されることはなくなりました。それでも、サーバーの時刻は信頼できるソースから取得してください。サーバーが長期間停止していた場合、削除されたファイルはその分だけ長く保持されます。時計を確認し、<code>backupzit-repo clock --accept</code> で承認してください。</p>
 <p id="hardened-metrics">監視には <code>repo.env</code> で <code>BACKUPZIT_REPO_METRICS_TOKEN</code> を設定します。サーバーは <code>https://&lt;server&gt;:8500/metrics</code> (ヘッダー <code>Authorization: Bearer &lt;token&gt;</code>) で、アクセス キーごとの Prometheus メトリクスを提供します: 新しいファイルとバイト数、今日の新しいバイト数、削除、保持要求、理由別 (path、quota、daily、rate) の拒否された要求、使用容量。これらの数値はサーバーから得られるため、侵害されたコンピューターは偽装できません。たとえば削除や新しいデータの急増でアラートを出してください。</p>
 
 <h2>攻撃後の復旧</h2>

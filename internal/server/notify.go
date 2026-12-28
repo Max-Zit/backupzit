@@ -457,6 +457,19 @@ func (n *Notifier) noteRefusedRun(id int64, now time.Time) {
 	n.refusedRuns[id] = r
 }
 
+// repeatedLocalFailure tells whether run is one more failure of a job started
+// on its computer, within an hour of the last one: the first was reported, and
+// a computer that fails again and again must not bury the alerts of others.
+func (s *Store) repeatedLocalFailure(ctx context.Context, run Run) bool {
+	if run.Trigger != localTrigger || run.Status != api.StatusFailed || run.JobID == nil {
+		return false
+	}
+	var again bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM runs a JOIN runs b ON b.id=$2 WHERE a.job_id=$1 AND a.id<b.id
+		AND a.trigger=$3 AND a.status='failed' AND a.finished_at > b.finished_at - interval '1 hour')`, *run.JobID, run.ID, localTrigger).Scan(&again)
+	return err == nil && again
+}
+
 func (n *Notifier) runAlerts(ctx context.Context, l *language, e EmailSettings, chat ChatSettings) {
 	// Runs whose chat alerts are still due come first: a backlog of emails
 	// waiting for a broken mail server must not hold them back.
@@ -484,7 +497,8 @@ func (n *Notifier) runAlerts(ctx context.Context, l *language, e EmailSettings, 
 			continue
 		}
 		mailDone := true
-		if e.Enabled && (wants(e, run.Status) || (run.Anomaly != "" && e.OnFailure)) {
+		repeated := n.store.repeatedLocalFailure(ctx, run)
+		if !repeated && e.Enabled && (wants(e, run.Status) || (run.Anomaly != "" && e.OnFailure)) {
 			if mailBroken {
 				mailDone = false
 			} else {
@@ -508,7 +522,7 @@ func (n *Notifier) runAlerts(ctx context.Context, l *language, e EmailSettings, 
 		// hold back the others, later runs or the email.
 		if !p.ChatSent {
 			for _, c := range chat.Channels {
-				if !c.wantsStatus(run.Status, run.Anomaly != "") {
+				if repeated || !c.wantsStatus(run.Status, run.Anomaly != "") {
 					continue
 				}
 				if err := n.sendChat(ctx, l, c, run); err != nil {
@@ -671,16 +685,15 @@ func (n *Notifier) dailyReport(ctx context.Context, l *language, e EmailSettings
 	}
 	if len(problems) > 0 {
 		b.WriteString("\n" + l.T("Problems:") + "\n")
-		for i, r := range problems {
-			if i == maxDailyProblems {
-				b.WriteString("  " + l.T("... and %d more", len(problems)-i) + "\n")
-				break
-			}
+		for _, r := range problems {
 			job := ""
 			if r.JobName != nil {
 				job = " \"" + *r.JobName + "\""
 			}
 			fmt.Fprintf(&b, "  %-7s %s\n", strings.ToUpper(l.T(r.Status)), l.T("%s%s on %s: %s", l.T(kindName(r.Kind)), job, r.Hostname, clipMail(r.Message)))
+		}
+		if more := count[api.StatusFailed] + count[api.StatusWarning] - len(problems); more > 0 {
+			b.WriteString("  " + l.T("... and %d more", more) + "\n")
 		}
 	}
 	if len(missing) > 0 {
@@ -694,7 +707,7 @@ func (n *Notifier) dailyReport(ctx context.Context, l *language, e EmailSettings
 
 // finishedRuns counts the runs that finished in [from, to) by status, and
 // those queued or running now, and returns the ones with problems, newest
-// first.
+// first and at most maxDailyProblems.
 func (s *Store) finishedRuns(ctx context.Context, from, to time.Time) (count map[string]int, problems []Run, err error) {
 	rows, err := s.db.Query(ctx, `SELECT status, count(*) FROM runs WHERE kind<>'vmware-probe'
 		AND (finished_at >= $1 AND finished_at < $2 OR status IN ('queued','running')) GROUP BY status`, from, to)
@@ -707,11 +720,17 @@ func (s *Store) finishedRuns(ctx context.Context, from, to time.Time) (count map
 	if _, err := pgx.ForEachRow(rows, []any{&status, &n}, func() error { count[status] = n; return nil }); err != nil {
 		return nil, nil, err
 	}
-	if rows, err = s.db.Query(ctx, `SELECT `+runCols+runFrom+` WHERE r.kind<>'vmware-probe' AND r.status IN ('failed','warning')
-		AND r.finished_at >= $1 AND r.finished_at < $2 ORDER BY r.finished_at DESC, r.id DESC`, from, to); err != nil {
+	// Only what the report shows, and as many as it lists: details and errors
+	// of thousands of runs would fill the memory.
+	if rows, err = s.db.Query(ctx, `SELECT r.id, `+agentNameSQL+`, COALESCE(j.name, NULLIF(r.job_name,'')), r.kind, r.status, r.message`+runFrom+`
+		WHERE r.kind<>'vmware-probe' AND r.status IN ('failed','warning')
+		AND r.finished_at >= $1 AND r.finished_at < $2 ORDER BY r.finished_at DESC, r.id DESC LIMIT $3`, from, to, maxDailyProblems); err != nil {
 		return nil, nil, err
 	}
-	problems, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Run, error) { return scanRun(r) })
+	problems, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (r Run, err error) {
+		err = row.Scan(&r.ID, &r.Hostname, &r.JobName, &r.Kind, &r.Status, &r.Message)
+		return r, err
+	})
 	return count, problems, err
 }
 

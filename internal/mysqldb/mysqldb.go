@@ -132,7 +132,7 @@ func (s *Server) gtidOn() bool {
 // Query runs SQL and returns the rows (tab-separated columns).
 func (s *Server) Query(ctx context.Context, sql string) (string, error) {
 	var out bytes.Buffer
-	err := run(ctx, nil, &out, s.tool["client"], "-N", "-B", "-e", sql)
+	err := run(ctx, nil, &out, s.tool["client"], "--local-infile=0", "-N", "-B", "-e", sql)
 	return strings.TrimSpace(out.String()), err
 }
 
@@ -140,7 +140,7 @@ func (s *Server) Query(ctx context.Context, sql string) (string, error) {
 // end of the row) stays.
 func (s *Server) queryRaw(ctx context.Context, sql string) (string, error) {
 	var out bytes.Buffer
-	err := run(ctx, nil, &out, s.tool["client"], "-N", "-B", "-e", sql)
+	err := run(ctx, nil, &out, s.tool["client"], "--local-infile=0", "-N", "-B", "-e", sql)
 	return out.String(), err
 }
 
@@ -366,9 +366,14 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 		}
 		var files []string
 		for _, l := range strings.Split(out, "\n") {
-			if n := strings.SplitN(l, "\t", 2)[0]; n != "" {
-				files = append(files, n)
+			n := strings.SplitN(l, "\t", 2)[0]
+			if n == "" {
+				continue
 			}
+			if !validBinlogName(n, s.BinBase) {
+				return nil, nil, fmt.Errorf("the server names a binary log %q that does not belong to %s; nothing was stored", n, s.BinBase)
+			}
+			files = append(files, n)
 		}
 		sort.Slice(files, func(i, j int) bool { return binlogLess(files[i], files[j]) })
 		if len(files) > 0 {
@@ -631,7 +636,9 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 		// Dumps made before 0.78 on a GTID server carry the GTID set.
 		in = newGTIDPurgedFilter(f)
 	}
-	err = run(ctx, in, io.Discard, s.tool["client"], "--default-character-set=utf8mb4", "--", target)
+	// The dump comes from the storage: in binary mode the client runs no
+	// commands of its own from it ("\! command" is a shell command as root).
+	err = run(ctx, in, io.Discard, s.tool["client"], "--binary-mode", "--local-infile=0", "--default-character-set=utf8mb4", "--", target)
 	_ = f.Close()
 	if err != nil {
 		return 0, fmt.Errorf("load the dump into %s: %w", target, err)
@@ -739,13 +746,28 @@ func safeName(s string) string {
 	}, s)
 }
 
+// validBinlogName tells whether n can be a binary log of the server whose logs
+// begin with base: the agent copies it as root, and what the server answers is
+// in the hands of whoever controls the mysql account.
+func validBinlogName(n, base string) bool {
+	num, ok := strings.CutPrefix(n, filepath.Base(base)+".")
+	return ok && base != "" && num != "" && strings.Trim(num, "0123456789") == ""
+}
+
+// copyFile copies a file of the server, which the mysql account can replace:
+// neither name is followed when it is a link.
 func copyFile(src, dst string) error {
-	in, err := os.Open(src) // #nosec G304 -- database files and dumps in the agent's working folder
+	in, err := os.OpenFile(src, os.O_RDONLY|oNoFollow, 0) // #nosec G304 -- a binary log of the server
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- database files and dumps in the agent's working folder
+	if fi, err := in.Stat(); err != nil {
+		return err
+	} else if !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file", src)
+	}
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_EXCL|oNoFollow, 0o600) // #nosec G304 -- a new file in the agent's working folder
 	if err != nil {
 		return err
 	}

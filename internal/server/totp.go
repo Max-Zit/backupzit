@@ -193,15 +193,31 @@ const mfaCookie = "bz_mfa"
 
 // mfaToken binds a user and an expiry, signed with the per-process key. The
 // random part keeps two sign-ins of one second apart (keyChallenges).
-func mfaToken(userID int64, exp time.Time) string {
+// token holds a digest of the password hash too: a new password ends the
+// sign-ins that wait for their second factor.
+func mfaToken(userID int64, pwHash string, exp time.Time) string {
 	nonce := make([]byte, 12)
 	if _, err := rand.Read(nonce); err != nil {
 		panic(err)
 	}
-	payload := strconv.FormatInt(userID, 10) + "." + strconv.FormatInt(exp.Unix(), 10) + "." + base64.RawURLEncoding.EncodeToString(nonce)
+	payload := strconv.FormatInt(userID, 10) + "." + strconv.FormatInt(exp.Unix(), 10) + "." + base64.RawURLEncoding.EncodeToString(nonce) + mfaPassword(pwHash)
 	m := hmac.New(sha256.New, flashKey)
 	m.Write([]byte("mfa:" + payload))
 	return payload + "." + base64.RawURLEncoding.EncodeToString(m.Sum(nil))
+}
+
+// mfaPassword is the part of the token that depends on the password.
+func mfaPassword(pwHash string) string {
+	m := hmac.New(sha256.New, flashKey)
+	m.Write([]byte("mfa-password:" + pwHash))
+	return "-" + hex.EncodeToString(m.Sum(nil)[:16])
+}
+
+// mfaMadeWith tells whether a token parseMFAToken accepted was made with this
+// password hash.
+func mfaMadeWith(tok, pwHash string) bool {
+	parts := strings.Split(tok, ".")
+	return len(parts) == 4 && strings.HasSuffix(parts[2], mfaPassword(pwHash))
 }
 
 func parseMFAToken(tok string, now time.Time) (int64, bool) {
@@ -329,7 +345,11 @@ func (s *Server) startSessionPage(w http.ResponseWriter, r *http.Request, u User
 func (s *Server) openSession(w http.ResponseWriter, r *http.Request, u User, how, next string) (string, bool) {
 	s.guard.Success(r, u.Username)
 	sess := s.sessionSettings(r.Context())
-	tok, err := s.store.newSession(r.Context(), u.ID, sess.Lifetime())
+	tok, err := s.store.newSession(r.Context(), u, sess.Lifetime())
+	if errors.Is(err, errSignInOver) {
+		s.render(w, r, "login", pageData{Title: "Sign in", Error: err.Error()})
+		return "", false
+	}
 	if err != nil {
 		s.serverError(w, err)
 		return "", false
@@ -482,7 +502,11 @@ func (s *Server) handleUser2FAReset(w http.ResponseWriter, r *http.Request, _ st
 		redirectErr(w, r, fmt.Sprintf("/users/%d", u.ID), errOwn2FAReset)
 		return
 	}
-	if u.ID != currentUser(r).ID && canApproveRole(u.Role) &&
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, fmt.Sprintf("/users/%d", u.ID), err)
+		return
+	}
+	if canApproveRole(u.Role) &&
 		s.needsApproval(w, r, fmt.Sprintf("/users/%d", u.ID), "user.2fa_reset", u.ID, u.Username, nil) {
 		return
 	}

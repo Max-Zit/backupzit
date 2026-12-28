@@ -24,6 +24,13 @@ type Options struct {
 	// layout is recreated below it (Target/C/Users/...). If empty, files are
 	// restored to their original locations.
 	Target string
+	// Into, if set, is the opened folder to restore into instead of Target;
+	// the entries of the snapshot folder From (nil: its root) go right into
+	// it. The caller closes it.
+	Into *fsutil.Dir
+	From []string
+	// MaxBytes, if set, refuses a selection of more than that.
+	MaxBytes uint64
 	// Include limits the restore to these snapshot paths and everything
 	// below them. Accepts OS paths ("C:\Users\a") or snapshot paths ("C/Users/a").
 	Include []string
@@ -128,6 +135,18 @@ func Run(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Option
 		rs.include = append(rs.include, comps)
 	}
 	rs.include = append(rs.include, opts.IncludeComps...)
+	if opts.Into != nil {
+		rs.opts.Target, opts.Target = opts.Into.Path(), opts.Into.Path()
+	}
+	if opts.MaxBytes > 0 {
+		root, err := r.LoadTree(ctx, sn.Tree)
+		if err != nil {
+			return nil, fmt.Errorf("load root tree: %w", err)
+		}
+		if err := rs.checkSize(ctx, root, nil, new(uint64)); err != nil {
+			return nil, err
+		}
+	}
 	if opts.CheckSpace {
 		root, err := r.LoadTree(ctx, sn.Tree)
 		if err != nil {
@@ -152,6 +171,8 @@ func Run(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Option
 	// are the volumes, each opened on its own).
 	var top *fsutil.Dir
 	switch {
+	case opts.Into != nil:
+		top = opts.Into
 	case opts.Target != "":
 		abs, err := filepath.Abs(opts.Target)
 		if err != nil {
@@ -167,7 +188,7 @@ func Run(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Option
 			return nil, err
 		}
 	}
-	if top != nil {
+	if top != nil && opts.Into == nil {
 		defer top.Close()
 	}
 	if opts.Verify {
@@ -178,6 +199,24 @@ func Run(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Option
 	root, err := r.LoadTree(ctx, sn.Tree)
 	if err != nil {
 		return nil, fmt.Errorf("load root tree: %w", err)
+	}
+	for i, c := range opts.From {
+		n := root.Find(c)
+		if n == nil || n.Type != repo.NodeDir || n.Subtree == nil {
+			return nil, fmt.Errorf("%s is not in the backup", strings.Join(opts.From[:i+1], "/"))
+		}
+		if root, err = r.LoadTree(ctx, *n.Subtree); err != nil {
+			return nil, err
+		}
+	}
+	if len(opts.From) > 0 {
+		rs.dir = true // its first level are ordinary folders
+		for i, inc := range rs.include {
+			if len(inc) <= len(opts.From) {
+				return nil, errors.New("a selected path is not below the folder")
+			}
+			rs.include[i] = inc[len(opts.From):]
+		}
 	}
 	if err := rs.restoreTree(ctx, root, nil, top); err != nil {
 		return &rs.stats, err
@@ -235,6 +274,30 @@ func RunDir(ctx context.Context, r *repo.Repository, dir *repo.Node, target stri
 	rs.stats.Dirs++
 	rs.stats.Duration = time.Since(start)
 	return &rs.stats, nil
+}
+
+// checkSize adds up the selected files and fails above Options.MaxBytes.
+func (rs *restorer) checkSize(ctx context.Context, t *repo.Tree, prefix []string, sum *uint64) error {
+	for i := range t.Nodes {
+		n := &t.Nodes[i]
+		comps := append(append([]string(nil), prefix...), n.Name)
+		selected, descend := rs.match(comps, nil)
+		if n.Type == repo.NodeFile && selected {
+			if *sum += n.Size; *sum > rs.opts.MaxBytes {
+				return fmt.Errorf("the selected files have more than %d MiB, the most one restore may have", rs.opts.MaxBytes>>20)
+			}
+		}
+		if n.Type == repo.NodeDir && n.Subtree != nil && (selected || descend) {
+			st, err := rs.r.LoadTree(ctx, *n.Subtree)
+			if err != nil {
+				return err
+			}
+			if err := rs.checkSize(ctx, st, comps, sum); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // match reports whether comps should be restored (selected) and whether
@@ -539,7 +602,12 @@ func (rs *restorer) openDirOf(p string) (*fsutil.Dir, error) {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil, fmt.Errorf("%s is outside the restore folder", p)
 	}
-	d, err := fsutil.OpenFolder(rs.opts.Target)
+	var d *fsutil.Dir
+	if rs.opts.Into != nil { // through the opened folder, not by its name again
+		d, err = rs.opts.Into.Again()
+	} else {
+		d, err = fsutil.OpenFolder(rs.opts.Target)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -88,7 +88,7 @@ func TestApplyPasswordNotInArgs(t *testing.T) {
 		a.DBURL = "postgres://backupzit:Secret123@localhost:5432/backupzit?sslmode=disable"
 		run := a.Run
 		a.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-			if name == "pg_dump" || name == "pg_restore" {
+			if name == "pg_dump" || name == "psql" || name == "pg_restore" && strings.Contains(strings.Join(args, " "), "--dbname=") {
 				var conn string
 				for _, arg := range args {
 					if strings.HasPrefix(arg, "--dbname=") {

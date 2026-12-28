@@ -79,10 +79,33 @@ const (
 // leaves the pack alone; a damaged header makes it garbage. A blob the
 // index places in a pack the storage no longer has (gone) counts as not
 // indexed: this pack may hold its last copy (MED 4, 0.63).
-func (r *Repository) neededUnindexed(ctx context.Context, p ID, used map[BlobHandle]bool, gone map[ID]bool) ([]PackedBlob, unindexedVerdict) {
-	header, err := r.ReadPackHeader(ctx, p)
+func (r *Repository) neededUnindexed(ctx context.Context, p ID, used map[BlobHandle]bool, gone map[ID]bool, slow *int) ([]PackedBlob, unindexedVerdict) {
+	// Read again before it counts as damaged, like the pack itself: a cut-off
+	// answer must not delete the last copy of a backup's data. A failed backup
+	// can leave hundreds of cut-off packs, so only the first ones wait between
+	// the tries.
+	var header []PackedBlob
+	pause := time.Duration(0)
+	if *slow <= 0 {
+		pause = time.Millisecond
+	}
+	allDamaged := true
+	err := Tries(ctx, pause, func() (err error) {
+		header, err = r.ReadPackHeader(ctx, p)
+		if errors.Is(err, backend.ErrNotFound) {
+			return nil
+		}
+		if !errors.Is(err, errPackHeader) {
+			allDamaged = false
+		}
+		return err
+	})
+	if err == nil && header == nil && allDamaged {
+		return nil, unindexedDelete // gone meanwhile
+	}
 	switch {
-	case errors.Is(err, errPackHeader), errors.Is(err, backend.ErrNotFound):
+	case errors.Is(err, errPackHeader) && allDamaged:
+		*slow--
 		return nil, unindexedDelete
 	case err != nil:
 		return nil, unindexedUnchecked
@@ -353,6 +376,7 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	var deletePacks []ID
 	var keep []indexPack
 	var repack []ID
+	slow := 5 // damaged packs whose header is read again after a pause
 	for _, p := range onDisk {
 		pi := packs[p]
 		if pi == nil {
@@ -362,7 +386,7 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 			// use (B5, 0.59): such a pack is verified and indexed again. So
 			// is one holding a copy of data the index has only in a pack
 			// that is gone.
-			switch blobs, verdict := r.neededUnindexed(ctx, p, used, gone); verdict {
+			switch blobs, verdict := r.neededUnindexed(ctx, p, used, gone, &slow); verdict {
 			case unindexedRestore:
 				say("pack %s was not in the index but holds data backups use: indexed again", p.Short())
 				keep = append(keep, indexPack{ID: p, Blobs: blobs})

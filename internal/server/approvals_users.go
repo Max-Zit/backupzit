@@ -127,19 +127,6 @@ func (s *Store) createUserHashed(ctx context.Context, u User, hash string) (int6
 	return id, err
 }
 
-// setUserPasswordHash sets a local user's password hash and signs it out.
-func (s *Store) setUserPasswordHash(ctx context.Context, id int64, hash string) error {
-	tag, err := s.db.Exec(ctx, `UPDATE users SET password_hash=$2 WHERE id=$1 AND source='local'`, id, hash)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return errors.New("only local accounts have a password here; LDAP passwords are changed in the directory")
-	}
-	_, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, id)
-	return err
-}
-
 const ctxApprovalPayload = "approvals.payload"
 
 // sealedPayload wraps settings with secrets for a request.
@@ -179,7 +166,10 @@ func (s *Server) executeUserApproval(ctx context.Context, a Approval) (ok bool, 
 		if err := json.Unmarshal(a.Payload, &p); err != nil {
 			return true, err
 		}
-		_, err := s.store.createUserHashed(ctx, p.User, p.Hash)
+		id, err := s.store.createUserHashed(ctx, p.User, p.Hash)
+		if err == nil {
+			err = s.store.notePasswordSetBy(ctx, id, a.RequestedBy)
+		}
 		return true, err
 	case "user.role":
 		var u userRoleRequest
@@ -193,6 +183,12 @@ func (s *Server) executeUserApproval(ctx context.Context, a Approval) (ok bool, 
 		if u.changedMeanwhile(cur) {
 			return true, errUserChangedMeanwhile
 		}
+		// The approver must have seen who knows the password of the account.
+		if by, at, own, err := s.store.passwordSetBy(ctx, cur.ID); err != nil {
+			return true, err
+		} else if by != "" && (at.After(a.RequestedAt) || own != nil && own.After(a.RequestedAt)) {
+			return true, errUserChangedMeanwhile
+		}
 		cur.DisplayName, cur.Email, cur.Role, cur.Disabled = u.DisplayName, u.Email, u.Role, u.Disabled
 		return true, s.store.UpdateUser(ctx, cur)
 	case "user.password":
@@ -200,10 +196,9 @@ func (s *Server) executeUserApproval(ctx context.Context, a Approval) (ok bool, 
 		if err := json.Unmarshal(a.Payload, &hash); err != nil {
 			return true, err
 		}
-		if err := s.store.setUserPasswordHash(ctx, a.ObjectID, hash); err != nil {
+		if _, err := s.store.setPasswordHash(ctx, a.ObjectID, hash, a.RequestedBy); err != nil {
 			return true, err
 		}
-		_, _ = s.store.revokeTokens(ctx, a.ObjectID)
 		s.initialPasswordUsed(a.ObjectName)
 		return true, nil
 	case "user.2fa_reset":

@@ -52,6 +52,7 @@ type Store struct {
 	deleted map[string]int64 // hidden files -> unix time of the delete
 	logPath string
 	logSig  string // size/mtime of the delete log as last read or written
+	clock   storeClock
 }
 
 // OpenStore opens (creating if needed) the store at root. Files are
@@ -69,6 +70,8 @@ func OpenStore(root string, lockDays int) (*Store, error) {
 	if err := s.loadLogLocked(); err != nil {
 		return nil, err
 	}
+	s.clock = storeClock{path: clockPath(root), mono: monotonic()}
+	s.startClockLocked()
 	return s, nil
 }
 
@@ -189,13 +192,13 @@ func (s *Store) SaveCreated(name string, r io.Reader) (bool, error) {
 			if err := s.appendLogLocked("U", 0, name); err != nil {
 				return false, err
 			}
-			return false, s.retainLocked(p, s.now().Add(s.period()))
+			return false, s.retainLocked(p, s.fromNowLocked().Add(s.period()))
 		}
-		if fi.ModTime().Before(s.now().Add(s.period())) {
+		if fi.ModTime().Before(s.fromNowLocked().Add(s.period())) {
 			// A retried upload of a file whose retention failed (or the
 			// service stopped right after the rename): protect it now,
 			// instead of confirming a file a client could still delete.
-			return false, s.retainLocked(p, s.now().Add(s.period()+24*time.Hour))
+			return false, s.retainLocked(p, s.fromNowLocked().Add(s.period()+24*time.Hour))
 		}
 		return false, nil
 	}
@@ -210,7 +213,7 @@ func (s *Store) SaveCreated(name string, r io.Reader) (bool, error) {
 	}
 	// One extra day keeps a file retained for the full period after a long
 	// backup that reuses it (see Keep).
-	return true, s.retainLocked(p, s.now().Add(s.period()+24*time.Hour))
+	return true, s.retainLocked(p, s.fromNowLocked().Add(s.period()+24*time.Hour))
 }
 
 // writeFileSync writes a file and syncs it to disk before it returns.
@@ -355,8 +358,7 @@ func (s *Store) Remove(name string) error {
 	if isLockFile(name) {
 		return os.Remove(p)
 	}
-	now := s.now()
-	if now.Before(fi.ModTime()) {
+	if now := s.now(); !s.endedLocked(fi.ModTime()) {
 		s.deleted[name] = now.Unix()
 		return s.appendLogLocked("D", now.Unix(), name)
 	}
@@ -376,7 +378,7 @@ func (s *Store) Keep(names []string) (int, []string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reloadLogLocked()
-	need := s.now().Add(s.period())
+	need := s.fromNowLocked().Add(s.period())
 	n := 0
 	var missing []string
 	for _, name := range names {
@@ -432,6 +434,17 @@ func (s *Store) Sweep() (removed int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reloadLogLocked()
+	// On a full disk the time cannot be written down: the files whose time has
+	// come must go all the same, or it stays full. The time in memory holds.
+	clockErr := s.saveClockLocked(false)
+	defer func() {
+		if clockErr != nil {
+			clockErr = s.saveClockLocked(false)
+		}
+		if err == nil {
+			err = clockErr
+		}
+	}()
 	now := s.now()
 	changed := false
 	failed := 0
@@ -444,7 +457,7 @@ func (s *Store) Sweep() (removed int, err error) {
 			changed = true
 			continue
 		}
-		if err != nil || now.Before(fi.ModTime()) {
+		if err != nil || !s.endedLocked(fi.ModTime()) {
 			continue
 		}
 		// One file that cannot be removed (e.g. inside a folder that is

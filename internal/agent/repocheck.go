@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/checker"
@@ -151,14 +152,18 @@ func (a *Agent) repoRepair(ctx context.Context, run api.Run) api.RunResult {
 	}
 	if run.RepairForget {
 		keep := map[string]bool{}
-		for _, id := range run.KeepSnapshots {
+		now, err := a.keepNow(ctx, run)
+		if err != nil {
+			return failed(fmt.Errorf("the damaged data was taken out of the index, no backup was removed: %w", err))
+		}
+		for _, id := range append(slices.Clip(run.KeepSnapshots), now.KeepSnapshots...) {
 			keep[id] = true
 		}
 		for _, sn := range rep.Snapshots {
 			if keep[sn.ID.String()] {
 				notRemoved++
 				if len(out.Errors) < maxCheckErrors {
-					out.Errors = append(out.Errors, describe(sn)+" needs lost data and was not removed: a VM runs from it (instant recovery)")
+					out.Errors = append(out.Errors, describe(sn)+" needs lost data and was not removed: it is locked, or a VM runs from it (instant recovery)")
 				}
 				continue
 			}

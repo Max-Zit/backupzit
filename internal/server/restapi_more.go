@@ -147,6 +147,7 @@ func (s *Server) registerAPIMore(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET /api/v1/metrics", s.metrics)
 	s.registerAPIRestore(mux)
+	s.registerAPIFiles(mux)
 	mux.HandleFunc("GET /api/v1/openapi.json", s.handleOpenAPI)
 }
 

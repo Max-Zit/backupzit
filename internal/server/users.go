@@ -91,6 +91,10 @@ type User struct {
 	LastLogin   *time.Time
 	TwoFactor   bool
 	CreatedAt   time.Time
+
+	// pwHash is the stored password hash the user was authenticated with
+	// (userWithPassword): a session is made only while it is still the one.
+	pwHash string
 }
 
 func (u *User) Can(p string) bool {
@@ -140,7 +144,16 @@ func (s *Store) userByName(ctx context.Context, username string) (User, string, 
 	var u User
 	err := s.db.QueryRow(ctx, `SELECT `+userCols+`, password_hash FROM users WHERE lower(username)=lower($1)`, username).
 		Scan(&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.Role, &u.Source, &u.Disabled, &u.LastLogin, &u.CreatedAt, &u.TwoFactor, &hash)
+	u.pwHash = hash
 	return u, hash, notFound(err)
+}
+
+// userWithPassword is GetUser with the stored password hash.
+func (s *Store) userWithPassword(ctx context.Context, id int64) (User, error) {
+	var hash string
+	u, err := scanUserWith(s.db.QueryRow(ctx, `SELECT `+userCols+`, password_hash FROM users WHERE id=$1`, id), &hash)
+	u.pwHash = hash
+	return u, err
 }
 
 var validUsername = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$`)
@@ -198,7 +211,8 @@ func (s *Store) UpdateUser(ctx context.Context, u User) error {
 			return errors.New("invalid email address")
 		}
 	}
-	_, err := s.db.Exec(ctx, `UPDATE users SET display_name=$2, email=$3, role=$4, disabled=$5 WHERE id=$1`,
+	_, err := s.db.Exec(ctx, `UPDATE users SET display_name=$2, email=$3, role=$4, disabled=$5,
+		directory_id=CASE WHEN NOT $5 AND directory_id LIKE '`+closedAccount+`%' THEN '' ELSE directory_id END WHERE id=$1`,
 		u.ID, strings.TrimSpace(u.DisplayName), u.Email, u.Role, u.Disabled)
 	if err == nil && u.Disabled {
 		_, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, u.ID)
@@ -215,8 +229,16 @@ func (s *Store) UpdateUser(ctx context.Context, u User) error {
 	return err
 }
 
-// SetUserPassword sets a local user's password and signs out its sessions.
+// SetUserPassword sets the password a local user chose, signs the user out
+// everywhere and revokes the API tokens.
 func (s *Store) SetUserPassword(ctx context.Context, id int64, password string) error {
+	return s.changeOwnPassword(ctx, id, "", password)
+}
+
+// changeOwnPassword sets the password a user chose themselves, if the one
+// they confirmed (its hash old, "" for any) still holds: a reset by an
+// administrator in between wins.
+func (s *Store) changeOwnPassword(ctx context.Context, id int64, old, password string) error {
 	if err := checkPassword(password); err != nil {
 		return err
 	}
@@ -224,15 +246,68 @@ func (s *Store) SetUserPassword(ctx context.Context, id int64, password string) 
 	if err != nil {
 		return err
 	}
-	tag, err := s.db.Exec(ctx, `UPDATE users SET password_hash=$2 WHERE id=$1 AND source='local'`, id, string(h))
+	_, err = s.replacePassword(ctx, id, old, string(h), "")
+	return err
+}
+
+// setPasswordHash stores a local user's new password hash, signs the user out
+// everywhere and revokes the API tokens, all or nothing: whoever knew the old
+// password may hold either. by is who set it for the user, "" the user
+// themselves. A sign-in with the old password that is still under way makes
+// no session any more (newSession).
+func (s *Store) setPasswordHash(ctx context.Context, id int64, hash, by string) (tokens int64, err error) {
+	return s.replacePassword(ctx, id, "", hash, by)
+}
+
+func (s *Store) replacePassword(ctx context.Context, id int64, old, hash, by string) (tokens int64, err error) {
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return err
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	if err := lockConnections(ctx, tx); err != nil {
+		return 0, err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2, password_reset_by=CASE WHEN $3='' THEN password_reset_by ELSE $3 END,
+		password_reset_at=CASE WHEN $3='' THEN password_reset_at ELSE now() END, password_own_at=CASE WHEN $3='' THEN now() END
+		WHERE id=$1 AND source='local' AND ($4='' OR password_hash=$4)`, id, hash, by, old)
+	if err != nil {
+		return 0, err
+	}
+	if tag.RowsAffected() == 0 && old != "" {
+		return 0, errors.New("the current password is wrong")
 	}
 	if tag.RowsAffected() == 0 {
-		return errors.New("only local accounts have a password here; LDAP passwords are changed in the directory")
+		return 0, errors.New("only local accounts have a password here; LDAP passwords are changed in the directory")
 	}
-	_, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, id)
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, id); err != nil {
+		return 0, err
+	}
+	if tokens, err = deleteTokensTx(ctx, tx, `user_id=$1`, id); err != nil {
+		return 0, err
+	}
+	return tokens, tx.Commit(ctx)
+}
+
+// notePasswordSetBy records who chose the first password of a new user.
+func (s *Store) notePasswordSetBy(ctx context.Context, id int64, by string) error {
+	_, err := s.db.Exec(ctx, `UPDATE users SET password_reset_at=now(), password_reset_by=$2 WHERE id=$1 AND source='local'`, id, by)
 	return err
+}
+
+// passwordSetBy tells who else chose a password of a local account last and
+// when, and when the account itself changed it since (nil: not). Whoever chose
+// it could sign in and make that change, so it takes nothing off the note.
+func (s *Store) passwordSetBy(ctx context.Context, id int64) (by string, at time.Time, own *time.Time, err error) {
+	var t *time.Time
+	err = s.db.QueryRow(ctx, `SELECT password_reset_by, password_reset_at, password_own_at FROM users WHERE id=$1 AND source='local'`, id).Scan(&by, &t, &own)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", at, nil, nil
+	}
+	if t == nil {
+		return "", at, nil, err
+	}
+	return by, *t, own, err
 }
 
 func (s *Store) DeleteUser(ctx context.Context, id int64) error {
@@ -273,39 +348,27 @@ func (s *Store) checkAdminsRemain(ctx context.Context, changed User) error {
 	return nil
 }
 
-// upsertLDAPUser records an LDAP user after a successful sign-in.
-func (s *Store) upsertLDAPUser(ctx context.Context, username, display, email, role string) (User, error) {
-	return s.upsertDirectoryUser(ctx, "ldap", username, display, email, role)
-}
+// errSignInOver: the account changed while the sign-in was under way.
+var errSignInOver = errors.New("the account was changed during the sign-in; sign in again")
 
-// upsertDirectoryUser records a user of a directory ("ldap") or an identity
-// provider ("sso") after a successful sign-in; a local account (or one of
-// the other source) with the same name is left alone.
-func (s *Store) upsertDirectoryUser(ctx context.Context, source, username, display, email, role string) (User, error) {
-	_, err := s.db.Exec(ctx, `INSERT INTO users(username, password_hash, display_name, email, role, source)
-		VALUES($1,'!' || $5,$2,$3,$4,$5)
-		ON CONFLICT (lower(username)) DO UPDATE SET display_name=EXCLUDED.display_name, email=EXCLUDED.email, role=EXCLUDED.role
-		WHERE users.source=EXCLUDED.source`, strings.ToLower(username), display, email, role, source)
-	if err != nil {
-		return User{}, err
-	}
-	u, _, err := s.userByName(ctx, username)
-	if err == nil && u.Source == source && !roleCan(u.Role, PermUsers) {
-		err = s.endConnectionsOf(ctx, u.ID) // the directory took the administrator role away
-	}
-	return u, err
-}
-
-// newSession creates a session for an authenticated user.
-func (s *Store) newSession(ctx context.Context, userID int64, ttl time.Duration) (string, error) {
+// newSession creates a session for an authenticated user, as long as the
+// account is enabled and still has the password it was authenticated with: a
+// reset meanwhile ends the sign-ins under way too. The row lock makes the two
+// wait for each other.
+func (s *Store) newSession(ctx context.Context, u User, ttl time.Duration) (string, error) {
 	_, _ = s.db.Exec(ctx, `DELETE FROM sessions WHERE expires_at < now()`)
 	tok := randomToken(32)
-	_, err := s.db.Exec(ctx, `INSERT INTO sessions(token_hash, user_id, expires_at) VALUES($1,$2,$3)`,
-		hashToken(tok), userID, time.Now().Add(ttl))
-	if err == nil {
-		_, _ = s.db.Exec(ctx, `UPDATE users SET last_login_at=now() WHERE id=$1`, userID)
+	tag, err := s.db.Exec(ctx, `INSERT INTO sessions(token_hash, user_id, expires_at)
+		SELECT $1, u.id, $3 FROM (SELECT id FROM users WHERE id=$2 AND NOT disabled AND password_hash=$4 FOR SHARE) u`,
+		hashToken(tok), u.ID, time.Now().Add(ttl), u.pwHash)
+	if err != nil {
+		return "", err
 	}
-	return tok, err
+	if tag.RowsAffected() == 0 {
+		return "", errSignInOver
+	}
+	_, _ = s.db.Exec(ctx, `UPDATE users SET last_login_at=now() WHERE id=$1`, u.ID)
+	return tok, nil
 }
 
 // SessionUser returns the user of a valid session and records the
@@ -394,11 +457,12 @@ func (s *Server) authenticate(ctx context.Context, username, password string) (U
 			}
 			return User{}, errBadLogin
 		}
-		lu, err := s.store.upsertLDAPUser(ctx, username, res.DisplayName, res.Email, res.Role)
+		lu, err := s.ldapUser(ctx, ls, username, res)
 		if err != nil {
-			return User{}, err
-		}
-		if lu.Source != "ldap" {
+			s.log.Warn("LDAP sign-in failed", "user", username, "dn", res.DN, "err", err)
+			if errors.Is(err, errDirectoryNameTaken) || errors.Is(err, errDirectoryIsLocal) || errors.Is(err, errDirectoryDuplicates) {
+				return User{}, err
+			}
 			return User{}, errBadLogin
 		}
 		if lu.Disabled {
@@ -408,6 +472,39 @@ func (s *Server) authenticate(ctx context.Context, username, password string) (U
 	}
 	_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
 	return User{}, errBadLogin
+}
+
+// authenticateSelf checks the password of a signed-in user again. A directory
+// user is found by the identifier of the account: the name may be one the
+// user filter does not accept, or another person's by now.
+func (s *Server) authenticateSelf(ctx context.Context, me *User, password string) error {
+	if me.Source != "ldap" {
+		_, err := s.authenticate(ctx, me.Username, password)
+		return err
+	}
+	if password == "" || len(password) > 1024 {
+		return errBadLogin
+	}
+	var ls LDAPSettings
+	if err := s.store.GetSetting(ctx, settingLDAP, &ls); err != nil || !ls.Enabled {
+		return errBadLogin
+	}
+	var id string
+	if err := s.store.db.QueryRow(ctx, `SELECT directory_id FROM users WHERE id=$1 AND NOT disabled`, me.ID).Scan(&id); err != nil || id == "" {
+		return errBadLogin
+	}
+	res, err := ls.AuthenticateID(ctx, id, password)
+	if err != nil {
+		if !errors.Is(err, errBadLogin) {
+			s.log.Warn("LDAP confirmation failed", "user", me.Username, "err", err)
+		}
+		return errBadLogin
+	}
+	s.ldapTokens.note(me.ID, res.Role)
+	if roleRank[res.Role] < roleRank[me.Role] {
+		return errors.New("the directory no longer gives this role")
+	}
+	return nil
 }
 
 // ---- request context
@@ -503,7 +600,11 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request, _ stri
 			return
 		}
 	}
-	if _, err := s.store.CreateUser(r.Context(), u, r.FormValue("password")); err != nil {
+	id, err := s.store.CreateUser(r.Context(), u, r.FormValue("password"))
+	if err == nil {
+		err = s.store.notePasswordSetBy(r.Context(), id, currentUser(r).Username)
+	}
+	if err != nil {
 		redirectErr(w, r, "/users", err)
 		return
 	}
@@ -613,12 +714,18 @@ func (s *Server) handleUserPassword(w http.ResponseWriter, r *http.Request, _ st
 			return
 		}
 	}
-	if err := s.store.SetUserPassword(r.Context(), u.ID, r.FormValue("password")); err != nil {
+	hash, err := hashNewPassword(r.FormValue("password"))
+	if err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
+	n, err := s.store.setPasswordHash(r.Context(), u.ID, hash, currentUser(r).Username)
+	if err != nil {
 		redirectErr(w, r, back, err)
 		return
 	}
 	s.initialPasswordUsed(u.Username)
-	if n, err := s.store.revokeTokens(r.Context(), u.ID); err == nil && n > 0 {
+	if n > 0 {
 		s.audit(r, "token.revoke", "%d API tokens of %s revoked with the password reset", n, u.Username)
 	}
 	s.audit(r, "user.password", "password of %s reset", u.Username)
@@ -660,6 +767,10 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, _ stri
 	gone := u
 	gone.Disabled = true
 	if err := s.store.keepsTwoAdmins(r.Context(), gone); err != nil && u.Role == "admin" && !u.Disabled {
+		redirectErr(w, r, fmt.Sprintf("/users/%d", u.ID), err)
+		return
+	}
+	if err := s.confirmAdmin(r); err != nil {
 		redirectErr(w, r, fmt.Sprintf("/users/%d", u.ID), err)
 		return
 	}
@@ -706,7 +817,8 @@ func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request, _
 		redirectErr(w, r, "/account", fmt.Errorf("Too many failed sign-ins. Try again in %d minutes.", int(wait.Minutes())+1))
 		return
 	}
-	if _, err := s.authenticate(r.Context(), me.Username, r.FormValue("current")); err != nil || me.Source != "local" {
+	u, err := s.authenticate(r.Context(), me.Username, r.FormValue("current"))
+	if err != nil || me.Source != "local" || u.ID != me.ID {
 		s.guard.Fail(r, me.Username, "confirmations")
 		redirectErr(w, r, "/account", errors.New("the current password is wrong"))
 		return
@@ -718,14 +830,8 @@ func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request, _
 		redirectErr(w, r, "/account", errors.New("the new passwords do not match"))
 		return
 	}
-	if err := s.store.SetUserPassword(r.Context(), me.ID, r.FormValue("password")); err != nil {
+	if err := s.store.changeOwnPassword(r.Context(), me.ID, u.pwHash, r.FormValue("password")); err != nil {
 		redirectErr(w, r, "/account", err)
-		return
-	}
-	// API tokens made with the old password go too: whoever knew it may
-	// have created them.
-	if _, err := s.store.revokeTokens(r.Context(), me.ID); err != nil {
-		s.serverError(w, err)
 		return
 	}
 	s.initialPasswordUsed(me.Username)

@@ -100,6 +100,9 @@ func (g JobGroup) Matches(a Agent) bool {
 // IsWindows reports whether the agent runs on Windows (job forms).
 func (a Agent) IsWindows() bool { return agentPlatform(a) == GroupWindows }
 
+// IsLinux tells whether the agent runs on Linux.
+func (a Agent) IsLinux() bool { return agentPlatform(a) == GroupLinux }
+
 // agentPlatform is GroupWindows, GroupLinux or GroupMacOS for the agent:
 // the family it reported first (OSFamily), else that of its system.
 func agentPlatform(a Agent) string {

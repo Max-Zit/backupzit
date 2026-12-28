@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -147,6 +148,46 @@ func TestApply(t *testing.T) {
 	if joined := strings.Join(*calls, "\n"); !strings.Contains(joined, "pg_restore --clean") {
 		t.Errorf("database not restored:\n%s", joined)
 	}
+
+	// The database does not come back: an empty console must not start.
+	restoreRetry = 0
+	a, calls = setupApply(t, r, &up)
+	run := a.Run
+	a.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		out, _ := run(ctx, name, args...)
+		if name == "pg_restore" && strings.Contains(strings.Join(args, " "), "--dbname=") {
+			return nil, errors.New("disk full")
+		}
+		return out, nil
+	}
+	res, _ = a.Apply(ctx)
+	if joined := strings.Join(*calls, "\n"); res.Status != "failed" || !strings.Contains(res.Message, "was not started") || strings.Contains(joined, "systemctl start") || strings.Count(joined, "--single-transaction") != 2 || !strings.Contains(joined, "systemctl disable") {
+		t.Errorf("%+v\n%s", res, joined)
+	}
+
+	// A statement that does not matter fails: the data is there, the console runs.
+	a, calls = setupApply(t, r, &up)
+	run2 := a.Run
+	a.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		_, _ = run2(ctx, name, args...)
+		if name == "pg_restore" && strings.Contains(strings.Join(args, " "), "--dbname=") {
+			return nil, errors.New("must be owner of extension")
+		}
+		return []byte("3\n"), nil
+	}
+	res, _ = a.Apply(ctx)
+	if joined := strings.Join(*calls, "\n"); res.Status != "failed" || !strings.Contains(joined, "systemctl start") || strings.Contains(joined, "systemctl disable") {
+		t.Errorf("%+v\n%s", res, joined)
+	}
+
+	// Asked twice for the version that runs: the first result stands.
+	up.Store(true)
+	a, _ = setupApply(t, r, &up)
+	a.CurrentVersion = "0.28.0"
+	if res, err := a.Apply(ctx); res != nil || err != nil {
+		t.Errorf("installed already: %+v %v", res, err)
+	}
+	up.Store(false)
 
 	// Not signed by a trusted key, a downgrade, a swapped package: nothing runs.
 	for name, mutate := range map[string]func(a *Applier, r *release){

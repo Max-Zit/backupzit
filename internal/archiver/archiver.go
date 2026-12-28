@@ -89,6 +89,10 @@ type Options struct {
 	// its folder not listed, or the file not read. Errors of files and
 	// folders below a source are not reported here (they are in the stats).
 	SourceUnreadable func(path string, err error)
+	// CheckSource, if set, decides on each of Paths right before it is read
+	// (from read: the path itself or its place in a snapshot); with an error
+	// the source is left out like one that cannot be read.
+	CheckSource func(path, read string) error
 	// ChangedWhileRead, if set, is called when the size of a file changed
 	// while it was read (no snapshot of its volume): the stored content is
 	// what was read. Calls do not overlap.
@@ -595,6 +599,13 @@ func (a *Archiver) saveVDir(ctx context.Context, d *vdir, parent *repo.Tree) (re
 			if a.opts.SkipFile != nil && a.opts.SkipFile(child.realPath) {
 				a.addError(child.realPath, errors.New("the agent's own configuration (with its secret) is never backed up; remove it from the job"))
 				continue
+			}
+			if a.opts.CheckSource != nil {
+				if err := a.opts.CheckSource(child.realPath, a.src(child.realPath)); err != nil {
+					a.addError(child.realPath, err)
+					a.sourceFailed(child.realPath, err)
+					continue
+				}
 			}
 			n, ok, err := a.archivePath(ctx, child.realPath, name, pnode, nil)
 			if err != nil {

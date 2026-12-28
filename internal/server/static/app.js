@@ -1,19 +1,24 @@
 // Light or dark theme: the system's unless the user picked one with the
-// moon button (remembered in this browser).
-(function () {
+// moon button (remembered in this browser; theme.js sets it at the start).
+document.addEventListener("click", function (e) {
+  if (!e.target.closest("[data-theme-toggle]")) return;
   var root = document.documentElement;
-  var t = null;
-  try { t = localStorage.getItem("bz-theme"); } catch (e) { /* private mode */ }
-  if (t === "light" || t === "dark") root.setAttribute("data-theme", t);
-  document.addEventListener("click", function (e) {
-    if (!e.target.closest("[data-theme-toggle]")) return;
-    var cur = root.getAttribute("data-theme") ||
-      (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    var next = cur === "dark" ? "light" : "dark";
-    root.setAttribute("data-theme", next);
-    try { localStorage.setItem("bz-theme", next); } catch (e) { /* private mode */ }
-  });
-})();
+  var cur = root.getAttribute("data-theme") ||
+    (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  var next = cur === "dark" ? "light" : "dark";
+  root.setAttribute("data-theme", next);
+  var m = document.querySelector('meta[name="color-scheme"]');
+  if (m) m.setAttribute("content", next);
+  try { localStorage.setItem("bz-theme", next); } catch (e) { /* private mode */ }
+});
+
+// onContent runs f when the page is there, and again each time the refresh
+// below has put new content in its place.
+var contentSetup = [];
+function onContent(f) {
+  contentSetup.push(f);
+  document.addEventListener("DOMContentLoaded", f);
+}
 
 // Confirmation for destructive actions: <form data-confirm="Really?">
 document.addEventListener("submit", function (e) {
@@ -34,7 +39,7 @@ function syncKind() {
 document.addEventListener("change", function (e) {
   if (e.target.id === "kind") syncKind();
 });
-document.addEventListener("DOMContentLoaded", syncKind);
+onContent(syncKind);
 
 // Selects and check boxes that apply at once (the language switch, the
 // Recent activity filter).
@@ -53,22 +58,87 @@ document.addEventListener("click", function (e) {
   }
 });
 
-// Auto-refresh pages with active runs. The reload marks itself with a short
-// cookie: it is not the user's activity, so it does not keep the session
-// alive past the idle timeout (0.78 F1). The console clears the cookie.
-document.addEventListener("DOMContentLoaded", function () {
-  document.cookie = "bz_autorefresh=; path=/; max-age=0; SameSite=Strict";
-  if (document.querySelector("[data-autorefresh]")) {
-    var timer = setTimeout(function () {
-      document.cookie = "bz_autorefresh=1; path=/; max-age=30; SameSite=Strict";
-      location.reload();
-    }, 5000);
-    // A reload must not interrupt a form being sent (e.g. after a confirm).
-    document.addEventListener("submit", function (e) {
-      if (!e.defaultPrevented) clearTimeout(timer);
+// Pages with active runs refresh themselves: every 5 seconds (or the number in
+// data-autorefresh) the page is read again and its content is exchanged. Not
+// the whole page: it would flash and lose the place (#216). The request marks
+// itself with a short cookie: it is not the user's activity, so it does not
+// keep the session alive past the idle timeout (0.78 F1). The console clears
+// the cookie.
+(function () {
+  var timer = 0, sending = false;
+  function unmark() { document.cookie = "bz_autorefresh=; path=/; max-age=0; SameSite=Strict"; }
+  // The user is doing something in the content: the next time then.
+  function busy(main) {
+    var a = document.activeElement;
+    if (a && main.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return true;
+    if (main.querySelector("details.row-menu[open], dialog[open]")) return true;
+    var s = window.getSelection && window.getSelection();
+    return !!s && !s.isCollapsed && main.contains(s.anchorNode);
+  }
+  function plan() {
+    clearTimeout(timer);
+    var el = document.querySelector("[data-autorefresh]");
+    if (el) timer = setTimeout(refresh, (Number(el.getAttribute("data-autorefresh")) || 5) * 1000);
+  }
+  function script(d) {
+    var s = d.querySelector('script[src^="/static/app.js"]');
+    return s && s.getAttribute("src");
+  }
+  function reload() {
+    document.cookie = "bz_autorefresh=1; path=/; max-age=30; SameSite=Strict";
+    location.reload();
+  }
+  function exchange(doc) {
+    var main = document.querySelector("main"), fresh = doc.querySelector("main");
+    // Another version of the console, or a page of another kind.
+    if (!main || !fresh || script(doc) !== script(document) || doc.body.className !== document.body.className) { reload(); return; }
+    var open = [], wide = [];
+    main.querySelectorAll("details:not(.row-menu)").forEach(function (d) { open.push(d.open); });
+    main.querySelectorAll(".table-wrap, pre").forEach(function (t) { wide.push([t.scrollLeft, t.scrollTop, t.scrollTop + t.clientHeight >= t.scrollHeight - 4]); });
+    var typed = {};
+    main.querySelectorAll("[data-filter-table] [data-filter-text]").forEach(function (i, n) { typed[n] = i.value; });
+    main.replaceChildren.apply(main, Array.prototype.slice.call(document.adoptNode(fresh).childNodes));
+    var all = main.querySelectorAll("details:not(.row-menu)");
+    if (all.length === open.length) all.forEach(function (d, i) { d.open = open[i]; });
+    var nav = document.querySelector("#side nav"), freshNav = doc.querySelector("#side nav");
+    if (nav && freshNav && nav.innerHTML !== freshNav.innerHTML) nav.replaceWith(document.adoptNode(freshNav));
+    if (document.title !== doc.title) document.title = doc.title;
+    contentSetup.forEach(function (f) { f(); });
+    main.querySelectorAll("[data-filter-table] [data-filter-text]").forEach(function (i, n) {
+      if (typed[n]) { i.value = typed[n]; i.dispatchEvent(new Event("input", { bubbles: true })); }
+    });
+    main.querySelectorAll(".table-wrap, pre").forEach(function (t, i) {
+      if (!wide[i]) return;
+      t.scrollLeft = wide[i][0];
+      t.scrollTop = wide[i][2] && t.tagName === "PRE" && wide[i][1] > 0 ? t.scrollHeight : wide[i][1];
     });
   }
-});
+  function refresh() {
+    var main = document.querySelector("main");
+    if (sending || !main) return;
+    if (document.hidden || busy(main)) { plan(); return; }
+    if (!window.fetch || !window.DOMParser || !main.replaceChildren) { reload(); return; }
+    document.cookie = "bz_autorefresh=1; path=/; max-age=30; SameSite=Strict";
+    fetch(location.href, { credentials: "same-origin", cache: "no-store" }).then(function (r) {
+      if (r.redirected || !r.ok) { reload(); return null; } // the sign-in, or an error page
+      return r.text();
+    }).then(function (html) {
+      unmark();
+      if (html === null || sending) return;
+      // Meanwhile the user may have opened a menu or started to type.
+      if (!busy(main)) exchange(new DOMParser().parseFromString(html, "text/html"));
+      plan();
+    }).catch(function () { unmark(); plan(); }); // the console restarts: try again
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    unmark();
+    plan();
+    // A refresh must not interrupt a form being sent (e.g. after a confirm).
+    document.addEventListener("submit", function (e) {
+      if (!e.defaultPrevented) { sending = true; clearTimeout(timer); }
+    });
+  });
+})();
 
 // Sidebar clock: the console server's time, ticking every second. It counts
 // from the server time at page load, so a wrong PC clock does not matter.
@@ -106,7 +176,7 @@ function syncSched() {
 document.addEventListener("change", function (e) {
   if (e.target.id === "sched_kind") syncSched();
 });
-document.addEventListener("DOMContentLoaded", syncSched);
+onContent(syncSched);
 
 // ---- disk image jobs
 
@@ -205,9 +275,23 @@ function renderDiskPicker() {
   var agentSel = document.getElementById("agent_sel");
   if (!box || !agentSel) return;
   box.textContent = "";
+  var opt = agentSel.options[agentSel.selectedIndex];
+  if (opt && /^\d+$/.test(opt.value) && !opt.hasAttribute("data-windows")) { // #217
+    var linux = opt.hasAttribute("data-linux");
+    box.appendChild(el("p", {}, box.getAttribute("data-not-windows") + (linux ? " " + box.getAttribute("data-use-system") : "")));
+    if (linux) {
+      var use = el("button", { type: "button", "class": "secondary" }, box.getAttribute("data-system-button"));
+      use.addEventListener("click", function () {
+        var r = document.querySelector("input[name=kind][value=system]");
+        if (r) { r.checked = true; r.dispatchEvent(new Event("change", { bubbles: true })); r.focus(); }
+      });
+      box.appendChild(use);
+    }
+    return;
+  }
   var disks = inventory()[agentSel.value];
   if (!disks || !disks.length) {
-    box.appendChild(el("p", { "class": "muted" }, "This agent has not reported its disks yet. Windows agents report them within a few minutes of starting."));
+    box.appendChild(el("p", { "class": "muted" }, box.getAttribute("data-no-disks")));
     return;
   }
   var chosen = disks.filter(function (d) { return d.system; })[0] || disks[0];
@@ -438,7 +522,7 @@ document.addEventListener("change", function (e) {
   if (e.target.name === "image_disk") syncDiskChoice();
   if (e.target.id === "restore_agent") renderRestoreDisks();
 });
-document.addEventListener("DOMContentLoaded", function () {
+onContent(function () {
   renderDiskPicker();
   renderVMPicker();
   syncPVEHostHint();
@@ -495,7 +579,7 @@ function syncPeriod() {
   });
 }
 document.addEventListener("change", function (e) { if (e.target.id === "period") syncPeriod(); });
-document.addEventListener("DOMContentLoaded", syncPeriod);
+onContent(syncPeriod);
 
 // Calendar: "+N more" shows all entries of a day; click again to collapse.
 document.addEventListener("click", function (e) {
@@ -509,7 +593,7 @@ document.addEventListener("click", function (e) {
 });
 
 // Filter bars: text search and kind chips over the rows of a table.
-document.addEventListener("DOMContentLoaded", function () { document.querySelectorAll("[data-filter-table]").forEach(function (bar) {
+onContent(function () { document.querySelectorAll("[data-filter-table]").forEach(function (bar) {
   var table = document.getElementById(bar.getAttribute("data-filter-table"));
   if (!table) return;
   var input = bar.querySelector("[data-filter-text]");
@@ -655,7 +739,7 @@ function syncM365Modes() {
     g.querySelectorAll("[data-m365-mode]").forEach(function (el) { el.hidden = el.getAttribute("data-m365-mode") !== m; });
   });
 }
-document.addEventListener("DOMContentLoaded", syncM365Modes);
+onContent(syncM365Modes);
 document.addEventListener("change", function (e) {
   if (e.target.closest && e.target.closest("[data-m365-group]")) syncM365Modes();
 });
@@ -690,7 +774,7 @@ document.addEventListener("change", function (e) {
   var form = e.target.closest && e.target.closest("form[data-pve-restore]");
   if (form && e.target.name === "vmid") syncPVERestore(form);
 });
-document.addEventListener("DOMContentLoaded", function () {
+onContent(function () {
   document.querySelectorAll("form[data-pve-restore]").forEach(syncPVERestore);
 });
 
@@ -726,7 +810,7 @@ document.addEventListener("change", function (e) {
   var form = e.target.closest && e.target.closest("form[data-cross-restore]");
   if (form && e.target.name === "cross_target") syncCrossRestore(form);
 });
-document.addEventListener("DOMContentLoaded", function () {
+onContent(function () {
   document.querySelectorAll("form[data-cross-restore]").forEach(syncCrossRestore);
 });
 
@@ -772,7 +856,7 @@ document.addEventListener("input", function (e) {
   var form = sqlRestoreForm(e.target);
   if (form && e.target.name === "target") syncSQLRestore(form, true);
 });
-document.addEventListener("DOMContentLoaded", function () {
+onContent(function () {
   document.querySelectorAll("button[data-sql-restore]").forEach(function (b) { syncSQLRestore(b.form, false); });
 });
 
@@ -1046,7 +1130,7 @@ document.addEventListener("change", function (e) {
   var f = e.target.form;
   if (f && f.querySelector("[data-showfor]")) syncShowFor(f);
 });
-document.addEventListener("DOMContentLoaded", function () {
+onContent(function () {
   document.querySelectorAll("form").forEach(function (f) {
     if (f.querySelector("[data-showfor]")) syncShowFor(f);
   });
@@ -1056,7 +1140,7 @@ document.addEventListener("DOMContentLoaded", function () {
 // table or list whose rows carry data-group. On from data-group-many rows on
 // until somebody chooses; the choice and the closed groups are remembered in
 // this browser. Without scripts the plain list stays.
-document.addEventListener("DOMContentLoaded", function () { document.querySelectorAll("[data-group-toggle]").forEach(function (btn) {
+onContent(function () { document.querySelectorAll("[data-group-toggle]").forEach(function (btn) {
   var id = btn.getAttribute("data-group-toggle");
   var box = document.getElementById(id);
   if (!box) return;

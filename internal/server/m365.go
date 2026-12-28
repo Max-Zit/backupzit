@@ -178,6 +178,9 @@ func (s *Server) addM365(ctx context.Context, run *Run, ar *api.Run) error {
 	if ar.M365.Ignore, err = s.store.m365IgnoreKeys(ctx, j.ID); err != nil {
 		return err
 	}
+	if ar.M365.Forget, err = s.store.m365Forget(ctx, j.ID); err != nil {
+		return err
+	}
 	return nil
 }
 

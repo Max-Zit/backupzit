@@ -28,6 +28,8 @@ import (
 	"github.com/vmware/govmomi/vim25"
 	"github.com/vmware/govmomi/vim25/soap"
 	"golang.org/x/crypto/ssh"
+
+	"github.com/max-zit/backupzit/internal/tlsutil"
 )
 
 // Conn describes how to reach an ESXi host.
@@ -284,7 +286,7 @@ func (c *Client) sshClient() (*ssh.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	cl, err := ssh.Dial("tcp", hostPort(host, port), cfg)
+	cl, err := tlsutil.DialSSH(context.Background(), hostPort(host, port), cfg)
 	if err != nil {
 		return nil, fmt.Errorf("SSH to %s (enable SSH on the ESXi host: Host → Actions → Services → Enable Secure Shell): %w", host, err)
 	}

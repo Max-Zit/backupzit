@@ -2,12 +2,12 @@ package imaging
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/binary"
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -72,13 +72,22 @@ func TestParseNTFSBoot(t *testing.T) {
 
 // goNTFSTestImage returns the small NTFS image shipped with go-ntfs.
 func goNTFSTestImage(t *testing.T) string {
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "www.velocidex.com/golang/go-ntfs").Output()
+	b, err := os.ReadFile(filepath.Join("testdata", "go-ntfs-test.dd.gz"))
 	if err != nil {
-		t.Skip("go-ntfs module directory not available:", err)
+		t.Fatal(err)
 	}
-	p := filepath.Join(strings.TrimSpace(string(out)), "parser", "test_data", "test.ntfs.dd")
-	if _, err := os.Stat(p); err != nil {
-		t.Skip("go-ntfs test image not available")
+	z, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "test.ntfs.dd")
+	f, err := os.Create(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := io.Copy(f, z); err != nil { // #nosec G110 -- our own test image
+		t.Fatal(err)
 	}
 	return p
 }

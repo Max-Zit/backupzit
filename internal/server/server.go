@@ -58,6 +58,8 @@ type Server struct {
 	// apiJobsMu: one job from a template at a time through the API, so the
 	// daily limit and the Idempotency-Key hold (jobtemplates.go).
 	apiJobsMu sync.Mutex
+	// fileRestoreMu: the same for file restores, which read the backup first.
+	fileRestoreMu sync.Mutex
 	// connectWrong counts wrong codes of FullZit connections (connect.go).
 	connectWrong connectLimiter
 	// ldapTokens caches the directory checks of API tokens (B8).
@@ -117,6 +119,10 @@ type Server struct {
 	cache    *repoCache
 	// cleanups are running deletions of a removed agent's backups.
 	cleanups sync.WaitGroup
+	// extending: the protection of locked restore points is being extended.
+	extending atomic.Bool
+	// background counts those of cleanups that an update must not cut off.
+	background atomic.Int32
 	// live is the progress of running runs reported by the agents.
 	live liveProgress
 	// relay holds the storage reads waiting for agents (relay.go, #63).
@@ -453,6 +459,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST "+api.PathRelayReplyPrefix+"{id}", s.agentAuth(s.handleRelayReply))
 	mux.HandleFunc("POST "+api.PathJobRunPrefix+"{id}/run", s.agentAuth(s.handleAgentJobRun))
 	mux.HandleFunc("POST "+api.PathRunsPrefix+"{id}/finish", s.agentAuth(s.handleRunFinish))
+	mux.HandleFunc("POST "+api.PathRunsPrefix+"{id}"+api.PathRunKeep, s.agentAuth(s.handleRunKeep))
 	mux.HandleFunc("POST "+api.PathRunsPrefix+"{id}/log", s.agentAuth(s.handleAgentLogUpload))
 
 	// UI
@@ -546,12 +553,15 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /jobs/{id}/run", s.ui(PermRun, s.handleJobRun))
 	mux.HandleFunc("POST /jobs/{id}/test", s.ui(PermRun, s.handleJobTest))
 	mux.HandleFunc("POST /jobs/{id}/check", s.ui(PermRun, s.handleJobCheck))
+	mux.HandleFunc("POST /runs/{id}/lock", s.ui(PermJobs, s.handleRunLock))
+	mux.HandleFunc("POST /runs/{id}/unlock", s.ui(PermStorage, s.handleRunUnlock))
 	mux.HandleFunc("POST /runs/{id}/repair", s.ui(PermJobs, s.handleRepoRepair))
 	mux.HandleFunc("POST /runs/{id}/recover", s.ui(PermRun, s.handleRecover(false)))
 	mux.HandleFunc("POST /runs/{id}/recover-dismiss", s.ui(PermJobs, s.handleRecover(true)))
 	mux.HandleFunc("POST /runs/{id}/forget-missing", s.ui(PermJobs, s.handleForgetMissing))
 	mux.HandleFunc("POST /runs/{id}/missing-ack", s.ui(PermJobs, s.handleMissingAck))
 	mux.HandleFunc("POST /runs/{id}/m365-ignore", s.ui(PermJobs, s.handleM365Ignore))
+	mux.HandleFunc("POST /jobs/{id}/m365-gone-remove", s.ui(PermStorage, s.handleM365GoneRemove))
 	mux.HandleFunc("POST /jobs/{id}/m365-ignore-remove", s.ui(PermJobs, s.handleM365IgnoreRemove))
 	mux.HandleFunc("POST /jobs/{id}/release-hold", s.ui(PermJobs, s.handleJobReleaseHold))
 	mux.HandleFunc("POST /jobs/{id}/volume-reset", s.ui(PermJobs, s.handleJobVolumeReset))
@@ -621,6 +631,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("GET /connect", s.handleConnect)
 	mux.HandleFunc("POST /connect", s.ui(PermUsers, s.handleConnectDecision))
 	mux.HandleFunc("POST /settings/fullzit/{id}/end", s.ui(PermSettings, s.handleConnectionEnd))
+	mux.HandleFunc("POST /settings/fullzit/{id}/pair-end", s.ui(PermSettings, s.handleRestorePairEnd))
 	mux.HandleFunc("GET /settings", s.ui(PermSettings, s.handleSettings))
 	mux.HandleFunc("GET /settings/{tab}", s.ui(PermSettings, s.handleSettings))
 	mux.HandleFunc("GET /settings/diagnostics/bundle", s.ui(PermSettings, s.handleDiagnosticsBundle))
@@ -783,6 +794,20 @@ func (s *Server) ui(perm Perm, h func(w http.ResponseWriter, r *http.Request, us
 		if r.Method == http.MethodPost && !sameOrigin(r) {
 			http.Error(w, "cross-site request rejected", http.StatusForbidden)
 			return
+		}
+		if u.Source == "ldap" {
+			// The directory may have taken the account or the role away since
+			// the sign-in (0.84).
+			role, err := s.sessionRole(r.Context(), u)
+			if err != nil {
+				s.log.Warn("session ended: the directory has no role for the user", "user", u.Username)
+				_ = s.store.Logout(r.Context(), c.Value)
+				http.Redirect(w, r, loginURL(r), http.StatusSeeOther)
+				return
+			}
+			if roleRank[role] < roleRank[u.Role] {
+				u.Role = role
+			}
 		}
 		// Pages of a signed-in user stay out of browser and proxy caches.
 		w.Header().Set("Cache-Control", "no-store")
@@ -968,7 +993,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("failed login", "user", username, "remote", s.guard.ClientIP(r), "err", err)
 		s.auditAs(r, clip(username, 64), "login.failed", "")
 		msg := errBadLogin.Error()
-		if errors.Is(err, errNoRole) {
+		if errors.Is(err, errNoRole) || errors.Is(err, errDirectoryNameTaken) || errors.Is(err, errDirectoryIsLocal) || errors.Is(err, errDirectoryDuplicates) {
 			msg = err.Error()
 		}
 		s.render(w, r, "login", pageData{Title: "Sign in", Error: msg})
@@ -976,7 +1001,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if u.TwoFactor {
 		// Failure counters are reset only after the second factor.
-		http.SetCookie(w, &http.Cookie{Name: mfaCookie, Value: mfaToken(u.ID, s.clock().Add(5*time.Minute)), Path: "/login", // #nosec G124 -- Secure is set when the console is reached over HTTPS (guard.Secure); HttpOnly and SameSite are set
+		http.SetCookie(w, &http.Cookie{Name: mfaCookie, Value: mfaToken(u.ID, u.pwHash, s.clock().Add(5*time.Minute)), Path: "/login", // #nosec G124 -- Secure is set when the console is reached over HTTPS (guard.Secure); HttpOnly and SameSite are set
 			HttpOnly: true, Secure: s.guard.Secure(r), SameSite: http.SameSiteStrictMode, MaxAge: 300})
 		to := "/login/2fa"
 		if next := safeNext(r.FormValue("next")); next != "" {
@@ -1371,6 +1396,10 @@ func (s *Server) handleTargetDelete(w http.ResponseWriter, r *http.Request, _ st
 		redirectFlash(w, r, "/targets", "err", "The console backup uses this storage target: choose another one under Settings → Console backup first.")
 		return
 	}
+	if err := s.store.lockedIn(r.Context(), id, "", nil); err != nil {
+		redirectErr(w, r, "/targets", err)
+		return
+	}
 	if s.needsApproval(w, r, "/targets", "storage.delete", id, t.Name, nil) {
 		return
 	}
@@ -1594,6 +1623,12 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request, user string) 
 			data["YearlyOldAgent"] = a
 		}
 	}
+	if j.Kind == JobM365 {
+		if data["M365Gone"], err = s.store.m365GoneList(r.Context(), j.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
 	s.render(w, r, "job", pageData{Title: j.Name, Nav: "jobs", User: user, Data: data})
 }
 
@@ -1777,6 +1812,11 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) 
 		"Recover": s.recoverOffer(r.Context(), run), "RecoverRun": s.recoverRunData(r.Context(), run), "M365Errors": s.m365ErrorLines(r.Context(), run)} {
 		data[k] = v
 	}
+	if data["Lock"], err = s.store.runLock(r.Context(), run); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	data["CanLock"] = run.SnapshotID != "" && !run.Expired && run.TargetID != nil && (isBackupKind(run.Kind) || run.Kind == api.KindCopy || run.Kind == api.KindSQLLog)
 	if run.Kind == api.KindM365Restore {
 		data["M365Restore"], data["M365Restored"] = m365RestoreOptions(run), m365RestoreDetails(run)
 		// The code for the sign-in is for those who may restore only.

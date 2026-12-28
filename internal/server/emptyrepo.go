@@ -141,8 +141,10 @@ type emptyRepoDelete struct {
 func (s *Server) startEmptyRepoDelete(t Target, url, by, remote string) {
 	_, _ = s.store.AppendAudit(context.Background(), by, "storage.repo_delete", fmt.Sprintf("%s on %s: deleting the repository without restore points", url, t.Name), remote)
 	s.cleanups.Add(1)
+	s.background.Add(1)
 	go func() { // #nosec G118 -- background work that outlives the request on purpose
 		defer s.cleanups.Done()
+		defer s.background.Add(-1)
 		cctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
 		defer cancel()
 		detail, gone := s.deleteEmptyRepo(cctx, t, url)

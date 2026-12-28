@@ -63,9 +63,12 @@ var approvalActions = map[string]approvalAction{
 	"storage.vm_delete":       {"Delete restore points of a VM", PermStorage},
 	"storage.backup_delete":   {"Delete restore points of a backup job", PermStorage},
 	"storage.free_versions":   {"Free hidden versions", PermStorage},
+	"backup.unlock":           {"Unlock a restore point", PermStorage},
 	"storage.repo_delete":     {"Delete a repository without restore points", PermStorage},
 	"missing.forget":          {"Remove backups missing from immutable storage from the console", PermJobs},
 	"job.m365_ignore":         {"Ignore a Microsoft 365 item on later runs", PermJobs},
+	"job.m365_remove":         {"Remove an account that is no longer in Microsoft 365 from the backups", PermStorage},
+	"files.restore":           {"Restore files into a new folder (FullZit)", PermUsers},
 	"job.from_template":       {"Create backup job from template (API)", PermJobs},
 }
 
@@ -74,7 +77,7 @@ var approvalActions = map[string]approvalAction{
 // (the approver then confirms their identity, like the requester).
 func (a Approval) DeletesBackups() bool {
 	if a.Action == "repair.forget" || a.Action == "storage.vm_delete" || a.Action == "storage.backup_delete" || a.Action == "missing.forget" ||
-		a.Action == "storage.free_versions" || a.Action == "storage.repo_delete" {
+		a.Action == "storage.free_versions" || a.Action == "backup.unlock" || a.Action == "job.m365_remove" || a.Action == "storage.repo_delete" {
 		return true
 	}
 	if a.Action != "agent.delete" {
@@ -96,6 +99,15 @@ type Approval struct {
 	DecidedBy   *string
 	DecidedAt   *time.Time
 	Note        string
+
+	// PasswordBy is who else chose the password of the account that would get
+	// more rights: they could sign in as it (shown to the approver).
+	PasswordBy string
+	PasswordAt time.Time
+	// PasswordOwnAt is when the account itself changed it after that.
+	PasswordOwnAt *time.Time
+	// FourEyes: a second user must decide (see canDecide).
+	FourEyes bool
 }
 
 // perm is what who approves the request may do too: who deletes an agent's
@@ -349,12 +361,18 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 		return s.executeRepoRepairForget(ctx, id)
 	case "storage.backup_delete":
 		return s.executeBackupDelete(ctx, a)
+	case "backup.unlock":
+		return s.executeUnlock(ctx, a)
 	case "storage.vm_delete":
 		return s.executeVMDelete(ctx, a, "")
 	case "storage.free_versions":
 		return s.executeFreeHidden(ctx, a)
 	case "storage.repo_delete":
 		return s.executeEmptyRepoDelete(ctx, a)
+	case "files.restore":
+		return s.executeFileRestore(ctx, a)
+	case "job.m365_remove":
+		return s.executeM365GoneRemove(ctx, a)
 	case "job.m365_ignore":
 		return s.executeM365Ignore(ctx, a)
 	case "job.from_template":
@@ -395,6 +413,12 @@ func canDecide(u *User, a Approval) bool {
 	if u != nil && strings.HasPrefix(a.Action, "user.") && a.ObjectID == u.ID {
 		return false
 	}
+	if u != nil && a.Action == "files.restore" {
+		var p fileRestorePayload
+		if json.Unmarshal(a.Payload, &p) == nil && p.OwnerMay && !a.FourEyes {
+			return u.Can(string(a.perm()))
+		}
+	}
 	return u != nil && u.Username != a.RequestedBy && u.Can(string(a.perm())) && u.CreatedAt.Before(a.RequestedAt)
 }
 
@@ -404,8 +428,18 @@ func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request, user st
 		s.serverError(w, err)
 		return
 	}
+	four := s.store.fourEyes(r.Context())
+	for i := range pending {
+		pending[i].FourEyes = four
+		if a := &pending[i]; a.Action == "user.role" {
+			if a.PasswordBy, a.PasswordAt, a.PasswordOwnAt, err = s.store.passwordSetBy(r.Context(), a.ObjectID); err != nil {
+				s.serverError(w, err)
+				return
+			}
+		}
+	}
 	s.render(w, r, "approvals", pageData{Title: "Approvals", Nav: "approvals", User: user, Data: map[string]any{
-		"Pending": pending, "Decided": decided, "On": s.store.fourEyes(r.Context())}})
+		"Pending": pending, "Decided": decided, "On": four}})
 }
 
 // handleApprovalDecision serves POST /approvals/{id}/{approve|reject|cancel}.
@@ -418,6 +452,7 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		http.NotFound(w, r)
 		return
 	}
+	a.FourEyes = s.store.fourEyes(ctx) // turned on since the request?
 	me := currentUser(r)
 	switch r.PathValue("decision") {
 	case "cancel":

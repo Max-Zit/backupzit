@@ -45,7 +45,7 @@ func TestAgentRemovalKeepsNewestCompleteBesideRecovered(t *testing.T) {
 		}
 		sns = append(sns, sn)
 	}
-	msg, ids := keepNewestBackups(ctx, r, repoDir, 0, noOrigins)
+	msg, ids := keepNewestBackups(ctx, r, repoDir, 0, nil, noOrigins, noLocks)
 	if !slices.Equal(ids, []string{sns[0].ID.String()}) {
 		t.Fatalf("removed %v (%s), want only the oldest complete backup %s", ids, msg, sns[0].ID.Short())
 	}
@@ -53,3 +53,45 @@ func TestAgentRemovalKeepsNewestCompleteBesideRecovered(t *testing.T) {
 }
 
 func noOrigins(context.Context, string) (*repo.Origins, error) { return nil, nil }
+
+// Backups of another console found on the storage can carry the number of a
+// job here. They are a group of their own: its newest one stays, and it does
+// not push out the newest backup of the job (0.84, S2).
+func TestAgentRemovalKeepsImportedApart(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	repoDir := filepath.Join(dir, "repo")
+	be, err := backend.OpenLocal(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := repo.Init(ctx, be, repo.Password("pw"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Close() })
+	src := filepath.Join(dir, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	var sns []*repo.Snapshot
+	for i := range 4 { // imported, imported, own, own
+		if err := os.WriteFile(filepath.Join(src, "a.txt"), []byte(strings.Repeat(string(rune('a'+i)), 3000)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sn, err := archiver.Run(ctx, r, archiver.Options{Paths: []string{src}, Version: "test", NoParent: true, Tags: []string{"job:1"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sns, ids = append(sns, sn), append(ids, sn.ID.String())
+	}
+	msg, removed := keepNewestBackups(ctx, r, repoDir, 0, ids[:2], noOrigins, noLocks)
+	slices.Sort(removed)
+	want := []string{ids[0], ids[2]}
+	slices.Sort(want)
+	if !slices.Equal(removed, want) {
+		t.Fatalf("removed %v (%s), want the older one of each console", removed, msg)
+	}
+	requireBackupsKept(t, repoDir, []*repo.Snapshot{sns[1], sns[3]})
+}

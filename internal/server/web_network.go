@@ -127,6 +127,11 @@ func (s *Server) handleSSHSettings(w http.ResponseWriter, r *http.Request, user 
 		redirectErr(w, r, back, err)
 		return
 	}
+	// SSH is a way into the server itself: not with a stolen session alone.
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
 	if err := s.requestHelper(update.Request{Action: update.ActionSSH, SSH: &c, User: user}); err != nil {
 		redirectErr(w, r, back, err)
 		return

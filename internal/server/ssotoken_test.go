@@ -17,6 +17,10 @@ func TestSSOTokensStopWithoutSignIn(t *testing.T) {
 	ctx := e.ctx
 	admin := newClient(t, e)
 	admin.login("admin", "admin-pass-123")
+	// Single sign-on off: nobody vouches for the accounts, their tokens rest.
+	if err := e.store.SetSetting(ctx, "sso", server.SSOSettings{Protocol: "oidc"}); err != nil {
+		t.Fatal(err)
+	}
 	mk := func(name, source string) (int64, string) {
 		t.Helper()
 		var id int64
@@ -81,6 +85,17 @@ func TestSSOTokensStopWithoutSignIn(t *testing.T) {
 	}
 	seen(alice, 0) // signed in again
 	want(aliceTok, 200, "after the next sign-in")
+
+	if err := e.store.SetSetting(ctx, "sso", server.SSOSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := call(aliceTok); code != http.StatusUnauthorized || !strings.Contains(body, "single sign-on is turned off") {
+		t.Errorf("single sign-on off: %d %s", code, body)
+	}
+	want(bobTok, 200, "a local user's token, single sign-on off")
+	if err := e.store.SetSetting(ctx, "sso", server.SSOSettings{Protocol: "oidc"}); err != nil {
+		t.Fatal(err)
+	}
 
 	// The setting: other days, off, kept by a form without the field.
 	set := func(days string) string {

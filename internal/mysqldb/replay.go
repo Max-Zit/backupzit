@@ -190,7 +190,8 @@ func (u *replayUser) replay(ctx context.Context, binlogArgs []string, sameName b
 		errc <- err
 	}()
 	filter := newAccountFilter(pr)
-	args := []string{"--defaults-file=" + u.conf, "--default-character-set=utf8mb4"}
+	// --binary-mode: no client commands from the logs, see Restore.
+	args := []string{"--defaults-file=" + u.conf, "--binary-mode", "--local-infile=0", "--default-character-set=utf8mb4"}
 	if sameName {
 		args = append(args, "--force") // goes on after an error; replayErrors decides
 	}
@@ -207,6 +208,9 @@ func (u *replayUser) replay(ctx context.Context, binlogArgs []string, sameName b
 	switch {
 	case errs.fatal != "":
 		err = errors.New(errs.fatal)
+		if m := clientError.FindStringSubmatch(errs.fatal); m != nil && localInfile[m[1]] {
+			err = fmt.Errorf("the logs hold a LOAD DATA import, which is not repeated because it reads files of this computer. Restore to a time before it (%s)", errs.fatal)
+		}
 		if !sameName && errs.denied {
 			err = fmt.Errorf("a logged statement names the original database (or another one) itself, so it cannot be replayed into a copy under a new name (%s). The live databases were not changed. Restore under the original name, or into another server", errs.fatal)
 		}
@@ -232,6 +236,9 @@ type replayErrors struct {
 	fatal    string // the first error that ends the replay
 	other    string // the last line that is no "ERROR nnnn"
 }
+
+// localInfile are the errors for LOAD DATA LOCAL while it is turned off.
+var localInfile = map[string]bool{"1148": true, "3948": true, "4166": true}
 
 var clientError = regexp.MustCompile(`^ERROR (\d+) \(`)
 

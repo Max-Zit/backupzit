@@ -2,12 +2,12 @@ package ntfsresize
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -20,13 +20,18 @@ import (
 // clusters, $MFT in the middle).
 func testImage(t *testing.T) []byte {
 	t.Helper()
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "www.velocidex.com/golang/go-ntfs").Output()
+	f, err := os.Open(filepath.Join("..", "testdata", "go-ntfs-test.dd.gz"))
 	if err != nil {
-		t.Skip("go-ntfs module not available")
+		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(out)), "parser", "test_data", "test.ntfs.dd"))
+	defer f.Close()
+	z, err := gzip.NewReader(f)
 	if err != nil {
-		t.Skip("go-ntfs test image not available")
+		t.Fatal(err)
+	}
+	b, err := io.ReadAll(z)
+	if err != nil {
+		t.Fatal(err)
 	}
 	return b
 }

@@ -242,6 +242,7 @@ func run() error {
 	sched := server.NewScheduler(store, log)
 	sched.Notifier = srv.Notifier
 	go sched.Run(ctx)
+	go srv.RunLocks(ctx)
 
 	hs := &http.Server{
 		Addr:              *listen,

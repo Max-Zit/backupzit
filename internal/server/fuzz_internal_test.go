@@ -62,7 +62,7 @@ func FuzzParseSSOState(f *testing.F) {
 
 func FuzzParseMFAToken(f *testing.F) {
 	now := time.Now()
-	f.Add(mfaToken(7, now.Add(time.Minute)))
+	f.Add(mfaToken(7, "h", now.Add(time.Minute)))
 	f.Add("1.2.3")
 	f.Fuzz(func(t *testing.T, tok string) {
 		i := strings.LastIndex(tok, ".")

@@ -240,7 +240,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.audit(r, "connect.shown", "%s asks for %s, %s", c.Origin, connectRights(c.Actions, false), knownText(known))
-		s.connectPage(w, r, user, http.StatusOK, c, known, connectForm{Actions: c.Actions}, "")
+		s.connectPage(w, r, user, http.StatusOK, c, known, connectForm{Actions: c.Actions, restoreRights: restoreRights{RestoreAsk: true}}, "")
 	})(w, r)
 }
 
@@ -249,6 +249,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 type connectForm struct {
 	Address             string
 	Actions, CreateJobs bool
+	restoreRights
 }
 
 func (s *Server) connectPage(w http.ResponseWriter, r *http.Request, user string, code int, c connectRequest, known *FullZitConnection, f connectForm, msg string) {
@@ -298,7 +299,8 @@ func (s *Server) handleConnectDecision(w http.ResponseWriter, r *http.Request, u
 		s.serverError(w, err)
 		return
 	}
-	f := connectForm{Address: clip(r.PostFormValue("address"), maxConnectURI), Actions: r.PostFormValue("actions") == "on", CreateJobs: r.PostFormValue("create_jobs") == "on"}
+	f := connectForm{Address: clip(r.PostFormValue("address"), maxConnectURI), Actions: r.PostFormValue("actions") == "on", CreateJobs: r.PostFormValue("create_jobs") == "on",
+		restoreRights: restoreRights{RestoreFiles: r.PostFormValue("restore_files") == "on", RestoreOther: r.PostFormValue("restore_other") == "on", RestoreAsk: r.PostFormValue("restore_free") != "on"}}
 	typed, ok := typedOrigin(f.Address)
 	right := known != nil || ok && typed == c.Origin
 	switch r.PostFormValue("do") {
@@ -329,6 +331,10 @@ func (s *Server) handleConnectDecision(w http.ResponseWriter, r *http.Request, u
 		refuse(http.StatusBadRequest, errors.New("Creating jobs needs “Carry out actions” as well."))
 		return
 	}
+	if f.RestoreFiles && !f.Actions || f.RestoreOther && !f.RestoreFiles {
+		refuse(http.StatusBadRequest, errors.New("Restoring files needs “Carry out actions” as well, and another computer needs “Restore files beside the original”."))
+		return
+	}
 	if err := s.confirmConnect(r, c, known != nil); err != nil {
 		refuse(http.StatusForbidden, err)
 		return
@@ -338,12 +344,12 @@ func (s *Server) handleConnectDecision(w http.ResponseWriter, r *http.Request, u
 		refuse(http.StatusForbidden, errors.New("Your account is not an administrator any more, or its directory could not be asked."))
 		return
 	}
-	code, err := s.store.newConnectCode(ctx, connectAllow{UserID: me.ID, Origin: c.Origin, RedirectURI: c.RedirectURI, Challenge: c.Challenge, Actions: f.Actions, CreateJobs: f.CreateJobs})
+	code, err := s.store.newConnectCode(ctx, connectAllow{UserID: me.ID, Origin: c.Origin, RedirectURI: c.RedirectURI, Challenge: c.Challenge, Actions: f.Actions, CreateJobs: f.CreateJobs, restoreRights: f.restoreRights})
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	s.audit(r, "connect.allow", "%s, %s: %s", c.Origin, knownText(known), connectRights(f.Actions, f.CreateJobs))
+	s.audit(r, "connect.allow", "%s, %s: %s", c.Origin, knownText(known), connectRights(f.Actions, f.CreateJobs)+f.audit())
 	http.Redirect(w, r, c.callback("code", code), http.StatusSeeOther) // #nosec G710 -- the origin is a connected FullZit or was typed by the administrator
 }
 
@@ -410,10 +416,25 @@ func (s *Server) mayConnect(ctx context.Context, u User) bool {
 		return false
 	}
 	if u.Source == "ldap" {
-		role, err := s.checkLDAPToken(ctx, u.Username)
+		role, err := s.checkLDAPToken(ctx, u)
 		return err == nil && roleCan(role, PermUsers)
 	}
 	return true
+}
+
+// audit names the rights to restore files for the audit log.
+func (r restoreRights) audit() string {
+	if !r.RestoreFiles {
+		return ""
+	}
+	out := ", restore files into a new folder"
+	if r.RestoreOther {
+		out += ", also on another computer"
+	}
+	if !r.RestoreAsk {
+		out += ", without asking an administrator each time"
+	}
+	return out
 }
 
 // connectRights names the rights for the audit log.

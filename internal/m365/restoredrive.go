@@ -52,14 +52,14 @@ func (x *restore) drive(ctx context.Context, part *restorePart) error {
 			ID string `json:"id"`
 		}
 		if err := x.s.call(ctx, d.scope, http.MethodGet, "/users/"+url.PathEscape(part.to)+"/drive?$select=id", nil, &a); err != nil {
-			return partErr(err, "the restore account cannot open the OneDrive of "+part.to+" (it must be allowed to edit it)")
+			return partErr(err, "the restore account cannot open the OneDrive of "+part.to+" (it must be allowed to edit it; if the address of the account has changed since the backup, enter the new one as the destination)")
 		}
 		d.id = a.ID
 	} else {
 		skip = 3
 		lib, err := x.library(ctx, d.scope, part)
 		if err != nil {
-			return partErr(err, "the restore account cannot open the SharePoint site "+part.to+" (it must be a member; if it is, add the delegated permission Sites.Read.All to the restore app)")
+			return partErr(err, "the restore account cannot open the SharePoint site "+part.to+" (it must be a member; if the address of the site has changed since the backup, enter the new one as the destination; otherwise, add the delegated permission Sites.Read.All to the restore app)")
 		}
 		d.id = lib.ID
 		where = fmt.Sprintf("the library %q of %s", lib.Name, part.to)

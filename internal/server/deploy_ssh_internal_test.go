@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/max-zit/backupzit/internal/tlsutil"
 )
 
 // fakeSSH is an SSH server that answers the commands of a Linux agent
@@ -330,5 +332,35 @@ func TestDeployLinuxCodeOnInput(t *testing.T) {
 	}
 	if !strings.Contains(script, "backupzit-agent enroll --force --code - <<'BZCODE'\nBZ1-CODE123\nBZCODE\n") || strings.Contains(script, "--code 'BZ1-CODE123'") {
 		t.Errorf("the code is not given on the agent's input:\n%s", script)
+	}
+}
+
+// A machine that accepts the connection and says nothing does not hold the
+// installation, and one that talks without end does not fill the memory.
+func TestDeploySSHSilentAndEndless(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	start := time.Now()
+	_, err = tlsutil.DialSSH(context.Background(), l.Addr().String(), &ssh.ClientConfig{User: "x", Timeout: 200 * time.Millisecond, HostKeyCallback: ssh.InsecureIgnoreHostKey()}) // #nosec G106 -- test
+	if err == nil || time.Since(start) > 5*time.Second {
+		t.Errorf("silent machine: %v after %s", err, time.Since(start))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	start = time.Now()
+	if _, err = tlsutil.DialSSH(ctx, l.Addr().String(), &ssh.ClientConfig{User: "x", Timeout: time.Minute, HostKeyCallback: ssh.InsecureIgnoreHostKey()}); err == nil || time.Since(start) > 5*time.Second { // #nosec G106 -- test
+		t.Errorf("cancelled: %v after %s", err, time.Since(start))
+	}
+	var o lockedOutput
+	for range 50 {
+		if n, err := o.Write(make([]byte, 100<<10)); n != 100<<10 || err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	if len(o.String()) != maxDeployOutput {
+		t.Errorf("%d bytes kept", len(o.String()))
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os/user"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -70,6 +71,10 @@ type Options struct {
 	// downloaded is left out without an error; one unchanged since the
 	// previous backup is kept from it as usual.
 	Ignore []string
+	// Forget are accounts and sites that are no longer in Microsoft 365 and
+	// that an administrator removed from the backups (names as in
+	// Result.Gone): their last state is not carried on.
+	Forget []string
 	// Parent is the previous backup of the same job (nil: full backup).
 	Parent   *repo.Snapshot
 	Hostname string
@@ -101,6 +106,14 @@ type Result struct {
 	// contacts that could not be read, as their lines in the snapshot's
 	// errors start ("<path>: <error>"); at most MaxItemErrors.
 	ItemErrors []string
+	// Gone are the accounts and sites that are no longer in Microsoft 365:
+	// their last state stays in the backups. Back are those of
+	// Options.Forget that are there again.
+	Gone []Gone
+	Back []string
+	// Renamed are accounts and sites the job names by their old address
+	// ("old → new"); they are backed up under the old one.
+	Renamed []string
 	// Ignored counts the items left out because of Options.Ignore.
 	Ignored int
 }
@@ -117,11 +130,6 @@ type backup struct {
 	c    *Client
 	opts Options
 
-	// bw is the chunk writer of the folder being stored (files): chunks
-	// are compressed and encrypted on several goroutines; closed before
-	// the folder's tree is saved.
-	bw *repo.BlobWriter
-
 	mu    sync.Mutex
 	stats repo.SnapshotStats
 	start time.Time
@@ -131,6 +139,10 @@ type backup struct {
 	itemErrs []string
 	locked   []string
 	siteURLs map[string]string // address of each site by its folder name
+	prevErr  error             // the previous backup could not be read (prevUnread)
+	ids      map[string]string // ID in Microsoft 365 by folder (Snapshot.M365IDs)
+	gone     map[string]time.Time
+	back     []string
 }
 
 // Backup reads the accounts from Microsoft 365 and saves a snapshot.
@@ -151,7 +163,18 @@ func Backup(ctx context.Context, r *repo.Repository, c *Client, opts Options) (*
 	before := r.Stats()
 	res := &Result{}
 
-	var accounts []User
+	var ptree *repo.Tree
+	if opts.Parent != nil {
+		// A previous backup whose tree is gone (a damaged pack that repair
+		// took out of the index): everything is fetched again instead of
+		// failing every later backup.
+		n := repo.Node{Name: "/", Type: repo.NodeDir, Subtree: &opts.Parent.Tree}
+		ptree = b.subtree(ctx, &repo.Tree{Nodes: []repo.Node{n}}, "/")
+	}
+	past := b.pastOf(ptree)
+
+	var accounts, tenant []User
+	var notFound []string
 	all := len(opts.Users) == 0
 	switch {
 	case !opts.accounts():
@@ -160,6 +183,7 @@ func Backup(ctx context.Context, r *repo.Repository, c *Client, opts Options) (*
 		if err != nil {
 			return nil, fmt.Errorf("list the accounts: %w", err)
 		}
+		tenant = us
 		for _, u := range us {
 			if !listed(opts.ExcludeUsers, u.UserPrincipalName) && (u.Mail == "" || !listed(opts.ExcludeUsers, u.Mail)) {
 				accounts = append(accounts, u)
@@ -168,49 +192,70 @@ func Backup(ctx context.Context, r *repo.Repository, c *Client, opts Options) (*
 	default:
 		for _, name := range opts.Users {
 			u, err := c.User(ctx, name)
+			if id := past.ids[accountFolder(name)]; IsNotFound(err) && id != "" {
+				// Renamed: it goes on under the name the job knows, which also
+				// keeps its ID for the next backup.
+				if u, err = c.User(ctx, id); err == nil {
+					res.Renamed = append(res.Renamed, name+" → "+u.UserPrincipalName)
+					u.UserPrincipalName = name
+				}
+			}
 			if err != nil {
 				if IsNotFound(err) {
-					b.addError(name, errors.New("no such account in the tenant"))
+					notFound = append(notFound, name)
 					continue
 				}
 				return nil, fmt.Errorf("account %s: %w", name, err)
 			}
-			accounts = append(accounts, u)
+			if !slices.ContainsFunc(accounts, func(x User) bool { return x.ID == u.ID }) { // named by both addresses
+				accounts = append(accounts, u)
+			}
 		}
 	}
 	sort.Slice(accounts, func(i, j int) bool {
 		return strings.ToLower(accounts[i].UserPrincipalName) < strings.ToLower(accounts[j].UserPrincipalName)
 	})
 
-	var ptree *repo.Tree
-	if opts.Parent != nil {
-		// A previous backup whose tree is gone (a damaged pack that repair
-		// took out of the index): everything is fetched again instead of
-		// failing every later backup.
-		if t, err := r.LoadTree(ctx, opts.Parent.Tree); err == nil {
-			ptree = t
-		}
-	}
 	root := &repo.Tree{}
-	for _, u := range accounts {
-		name := cleanName(strings.ToLower(u.UserPrincipalName), 200)
-		n, found, err := b.account(ctx, u, b.subtree(ctx, ptree, name), !all)
-		if err != nil {
+	if opts.accounts() {
+		// The accounts that are gone first: a renamed one is found by its ID.
+		if err := b.goneAccounts(ctx, root, past, accounts, tenant, notFound, all); err != nil {
 			return nil, err
 		}
-		if !found {
-			if listed(b.locked, u.UserPrincipalName) {
-				continue // told as locked, not as "without OneDrive"
+	}
+	type stored struct {
+		node  repo.Node
+		found bool
+	}
+	done := make([]stored, len(accounts))
+	if err := each(ctx, len(accounts), parallelAccounts, func(ctx context.Context, i int) error {
+		if err := b.unreadable(); err != nil {
+			return err
+		}
+		u := accounts[i]
+		n, found, err := b.account(ctx, u, b.subtree(ctx, ptree, past.folder(u.ID, accountFolder(u.UserPrincipalName))), !all)
+		done[i] = stored{n, found}
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	for i, u := range accounts {
+		if !done[i].found {
+			if !b.isLocked(u.UserPrincipalName) { // told as locked, not as "without OneDrive"
+				res.Skipped = append(res.Skipped, u.UserPrincipalName)
 			}
-			res.Skipped = append(res.Skipped, u.UserPrincipalName)
 			continue
 		}
-		n.Name = name
-		root.Nodes = append(root.Nodes, n)
+		done[i].node.Name = accountFolder(u.UserPrincipalName)
+		root.Nodes = append(root.Nodes, done[i].node)
 		res.Accounts = append(res.Accounts, u.UserPrincipalName)
+		b.noteID(done[i].node.Name, u.ID)
+	}
+	if opts.accounts() && len(accounts) == 0 {
+		b.addError("accounts", errors.New("no account of this job was found in Microsoft 365: nothing new is backed up, only the last state is kept"))
 	}
 	if opts.SharePoint {
-		n, sites, err := b.sharePoint(ctx, b.subtree(ctx, ptree, SharePointDir))
+		n, sites, err := b.sharePoint(ctx, ptree, past, res)
 		if err != nil {
 			return nil, err
 		}
@@ -228,6 +273,10 @@ func Backup(ctx context.Context, r *repo.Repository, c *Client, opts Options) (*
 		}
 		return nil, errors.New("none of the accounts has a mailbox or a OneDrive (check the licenses and the permissions Mail.Read and Files.Read.All)")
 	}
+	if err := b.unreadable(); err != nil {
+		return nil, err
+	}
+	sort.Strings(b.stats.Errors) // several accounts at once: always the same order
 	root.Sort()
 	treeID, err := r.SaveTree(ctx, root)
 	if err != nil {
@@ -256,6 +305,8 @@ func Backup(ctx context.Context, r *repo.Repository, c *Client, opts Options) (*
 		Stats:          b.stats,
 		ProgramVersion: opts.Version,
 		M365Sites:      b.siteURLs,
+		M365IDs:        b.ids,
+		M365Gone:       b.gone,
 	}
 	if cu, err := user.Current(); err == nil {
 		sn.Username = cu.Username
@@ -268,7 +319,14 @@ func Backup(ctx context.Context, r *repo.Repository, c *Client, opts Options) (*
 		return nil, fmt.Errorf("save snapshot: %w", err)
 	}
 	res.Snapshot = sn
+	sort.Strings(b.itemErrs)
+	sort.Strings(b.locked)
 	res.ItemErrors, res.Ignored, res.Locked = b.itemErrs, b.ignored, b.locked
+	res.Back = b.back
+	for name, since := range b.gone {
+		res.Gone = append(res.Gone, Gone{Name: name, Since: since})
+	}
+	sort.Slice(res.Gone, func(i, j int) bool { return res.Gone[i].Name < res.Gone[j].Name })
 	return res, nil
 }
 
@@ -298,7 +356,7 @@ func (b *backup) account(ctx context.Context, u User, ptree *repo.Tree, explicit
 		if ok {
 			t.Nodes = append(t.Nodes, n)
 			found = true
-		} else if explicit && !b.opts.Mail && !listed(b.locked, u.UserPrincipalName) {
+		} else if explicit && !b.opts.Mail && !b.isLocked(u.UserPrincipalName) {
 			b.addError(u.UserPrincipalName, errors.New("the account has no OneDrive"))
 		}
 	}
@@ -340,7 +398,7 @@ func (b *backup) mailbox(ctx context.Context, u User, ptree *repo.Tree) (repo.No
 		}
 		return b.keep(ctx, u.UserPrincipalName+"/"+MailDir, MailDir, ptree, err)
 	}
-	t, err := b.mailFolderList(ctx, u, u.UserPrincipalName+"/"+MailDir, folders, ptree)
+	t, err := b.mailFolderList(ctx, u, b.listMailbox(ctx, u.ID, folders), u.UserPrincipalName+"/"+MailDir, folders, ptree)
 	if err != nil {
 		return repo.Node{}, false, err
 	}
@@ -349,13 +407,13 @@ func (b *backup) mailbox(ctx context.Context, u User, ptree *repo.Tree) (repo.No
 }
 
 // mailFolderList stores sibling folders (and what they hold) as a tree.
-func (b *backup) mailFolderList(ctx context.Context, u User, at string, folders []MailFolder, ptree *repo.Tree) (*repo.Tree, error) {
+func (b *backup) mailFolderList(ctx context.Context, u User, l map[string]*folderListing, at string, folders []MailFolder, ptree *repo.Tree) (*repo.Tree, error) {
 	sort.Slice(folders, func(i, j int) bool { return folders[i].DisplayName < folders[j].DisplayName })
 	t := &repo.Tree{}
 	used := map[string]bool{}
 	for _, f := range folders {
 		name := uniqueName(used, cleanName(f.DisplayName, 120))
-		n, err := b.mailFolder(ctx, u, at+"/"+name, f, b.subtree(ctx, ptree, name))
+		n, err := b.mailFolder(ctx, u, l, at+"/"+name, f, b.subtree(ctx, ptree, name))
 		if err != nil {
 			return nil, err
 		}
@@ -365,10 +423,18 @@ func (b *backup) mailFolderList(ctx context.Context, u User, at string, folders 
 	return t, nil
 }
 
-func (b *backup) mailFolder(ctx context.Context, u User, at string, f MailFolder, ptree *repo.Tree) (repo.Node, error) {
+func (b *backup) mailFolder(ctx context.Context, u User, l map[string]*folderListing, at string, f MailFolder, ptree *repo.Tree) (repo.Node, error) {
 	t := &repo.Tree{}
+	list := l[f.ID]
+	if list == nil {
+		list = &folderListing{}
+		if f.ChildCount > 0 {
+			list.children, list.childrenErr = b.c.mailFolders(ctx, u.ID, f.ID)
+		}
+	}
+	delete(l, f.ID) // one mailbox is stored by one goroutine; the memory goes with it
 	if f.ChildCount > 0 {
-		children, err := b.c.mailFolders(ctx, u.ID, f.ID)
+		children, err := list.children, list.childrenErr
 		if err != nil {
 			if ctx.Err() != nil {
 				return repo.Node{}, ctx.Err()
@@ -378,16 +444,18 @@ func (b *backup) mailFolder(ctx context.Context, u User, at string, f MailFolder
 				return repo.Node{}, err
 			}
 		} else {
-			ct, err := b.mailFolderList(ctx, u, at, children, ptree)
+			ct, err := b.mailFolderList(ctx, u, l, at, children, ptree)
 			if err != nil {
 				return repo.Node{}, err
 			}
 			t.Nodes = append(t.Nodes, ct.Nodes...)
 		}
 	}
-	var msgs []Message
-	complete := true
-	if err := b.c.messages(ctx, u.ID, f.ID, func(m []Message) error { msgs = append(msgs, m...); return nil }); err != nil {
+	if !list.hasMsgs {
+		list.msgsErr = b.c.messages(ctx, u.ID, f.ID, func(m []Message) error { list.msgs = append(list.msgs, m...); return nil })
+	}
+	msgs, complete := list.msgs, true
+	if err := list.msgsErr; err != nil {
 		if ctx.Err() != nil {
 			return repo.Node{}, ctx.Err()
 		}
@@ -480,9 +548,11 @@ func (b *backup) lockedDrive(ctx context.Context, what, at, name string, ptree *
 	if explicit {
 		b.addError(at, errors.New("locked in Microsoft 365 and not backed up (no license, or locked by an administrator); what the previous backup had is kept"))
 	}
+	b.mu.Lock()
 	if !listed(b.locked, what) {
 		b.locked = append(b.locked, what)
 	}
+	b.mu.Unlock()
 	if ptree == nil {
 		return repo.Node{}, false, nil
 	}
@@ -538,7 +608,7 @@ func (b *backup) drive(ctx context.Context, u User, ptree *repo.Tree, explicit b
 		}
 		return b.keep(ctx, at, OneDriveDir, ptree, err)
 	}
-	t, err := b.driveFolder(ctx, d, "root", at, ptree)
+	t, err := b.wholeDrive(ctx, d, at, ptree)
 	if errors.Is(err, errDriveLocked) {
 		return b.lockedDrive(ctx, u.UserPrincipalName, at, OneDriveDir, ptree, explicit)
 	}
@@ -549,8 +619,28 @@ func (b *backup) drive(ctx context.Context, u User, ptree *repo.Tree, explicit b
 	return n, true, err
 }
 
-func (b *backup) driveFolder(ctx context.Context, drive, id, at string, ptree *repo.Tree) (*repo.Tree, error) {
-	children, err := b.c.children(ctx, drive, id)
+// wholeDrive stores a drive.
+func (b *backup) wholeDrive(ctx context.Context, drive, at string, ptree *repo.Tree) (*repo.Tree, error) {
+	l, err := b.c.listDrive(ctx, drive)
+	defer func() { b.c.release(l) }()
+	if IsLocked(err) {
+		return nil, errDriveLocked
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return b.driveFolder(ctx, l, drive, DriveItem{ID: "root"}, at, ptree)
+}
+
+// driveFolder stores a folder of a drive, from the listing of the whole drive
+// where that can be relied on.
+func (b *backup) driveFolder(ctx context.Context, l *driveListing, drive string, folder DriveItem, at string, ptree *repo.Tree) (*repo.Tree, error) {
+	id := folder.ID
+	children, ok := l.of(folder)
+	var err error
+	if !ok {
+		children, err = b.c.children(ctx, drive, id)
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -571,7 +661,7 @@ func (b *backup) driveFolder(ctx context.Context, drive, id, at string, ptree *r
 	for _, c := range children {
 		name := uniqueName(used, cleanName(c.Name, 250))
 		if c.Folder != nil || c.Package != nil {
-			sub, err := b.driveFolder(ctx, drive, c.ID, at+"/"+name, b.subtree(ctx, ptree, name))
+			sub, err := b.driveFolder(ctx, l, drive, c, at+"/"+name, b.subtree(ctx, ptree, name))
 			if err != nil {
 				return nil, err
 			}
@@ -655,7 +745,6 @@ func (b *backup) files(ctx context.Context, at string, items []item, ptree *repo
 		if err != nil {
 			return nil, err
 		}
-		b.bw = bw
 		defer func() { _ = bw.Close() }()
 		work := make(chan int)
 		var wg sync.WaitGroup
@@ -670,7 +759,7 @@ func (b *backup) files(ctx context.Context, at string, items []item, ptree *repo
 				buf := make([]byte, chunker.MaxSize)
 				for i := range work {
 					it := items[i]
-					content, size, err := b.store(wctx, it, buf)
+					content, size, err := b.store(wctx, bw, it, buf)
 					if err != nil {
 						var re *repoError
 						if errors.As(err, &re) || wctx.Err() != nil {
@@ -750,15 +839,15 @@ func (e *repoError) Error() string { return e.err.Error() }
 // store downloads one item into the repository, once more if the download
 // stopped making progress (#190) or was cut off. What the first try stored is found again
 // by its content, so nothing is kept twice.
-func (b *backup) store(ctx context.Context, it item, buf []byte) ([]repo.ID, uint64, error) {
-	ids, size, err := b.storeOnce(ctx, it, buf)
+func (b *backup) store(ctx context.Context, bw *repo.BlobWriter, it item, buf []byte) ([]repo.ID, uint64, error) {
+	ids, size, err := b.storeOnce(ctx, bw, it, buf)
 	if (errors.Is(err, errNoProgress) || errors.Is(err, errCutOff)) && ctx.Err() == nil {
-		ids, size, err = b.storeOnce(ctx, it, buf)
+		ids, size, err = b.storeOnce(ctx, bw, it, buf)
 	}
 	return ids, size, err
 }
 
-func (b *backup) storeOnce(ctx context.Context, it item, buf []byte) ([]repo.ID, uint64, error) {
+func (b *backup) storeOnce(ctx context.Context, bw *repo.BlobWriter, it item, buf []byte) ([]repo.ID, uint64, error) {
 	// The download has its own context: a stalled one is cancelled alone
 	// (#190), the run goes on with the next item.
 	dctx, cancel := context.WithCancel(ctx)
@@ -781,7 +870,7 @@ func (b *backup) storeOnce(ctx context.Context, it item, buf []byte) ([]repo.ID,
 			return nil, 0, err
 		}
 		size += uint64(c.Length)
-		id, _, err := b.bw.Save(ctx, repo.DataBlob, c.Data)
+		id, _, err := bw.Save(ctx, repo.DataBlob, c.Data)
 		if err != nil {
 			return nil, 0, &repoError{err}
 		}
@@ -847,11 +936,81 @@ func (b *backup) subtree(ctx context.Context, t *repo.Tree, name string) *repo.T
 	if n == nil || n.Type != repo.NodeDir || n.Subtree == nil {
 		return nil
 	}
-	st, err := b.r.LoadTree(ctx, *n.Subtree)
-	if err != nil {
-		return nil
+	if b.unreadable() != nil {
+		return nil // the backup ends anyway
 	}
-	return st
+	st, err := b.r.LoadTree(ctx, *n.Subtree)
+	if err != nil && !repo.TreeLost(err) {
+		err = repo.Tries(ctx, 0, func() (err error) { st, err = b.r.LoadTree(ctx, *n.Subtree); return err })
+	}
+	if err == nil {
+		return st
+	}
+	if ctx.Err() == nil {
+		b.prevUnread(name, err)
+	}
+	return nil
+}
+
+// prevUnread notes that a folder of the previous backup cannot be read. Its
+// items are fetched again, but what only that backup still holds (an account
+// that is locked or lost its license, an item that failed) would be dropped
+// without a word and go with the retention: when the storage failed, the
+// backup ends instead and the next one tries again; when the data is lost
+// there for good, the backup says so.
+func (b *backup) prevUnread(name string, err error) {
+	if repo.TreeLost(err) {
+		b.addError(name, fmt.Errorf("the previous backup of this folder is damaged on the storage, so everything was read again and what Microsoft 365 no longer has is missing here: %w", err))
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.prevErr == nil {
+		b.prevErr = fmt.Errorf("the previous backup could not be read (%s): %w; nothing was stored, so that items only it holds are not lost", name, err)
+	}
+}
+
+// unreadable is why the previous backup cannot be read (prevUnread).
+func (b *backup) unreadable() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.prevErr
+}
+
+func (b *backup) isLocked(what string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return listed(b.locked, what)
+}
+
+// each runs f for 0..n-1, several at once; the first error ends the others.
+func each(ctx context.Context, n, workers int, f func(ctx context.Context, i int) error) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	var wg sync.WaitGroup
+	next := make(chan int)
+	for range min(workers, n) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				if err := f(ctx, i); err != nil {
+					cancel(err)
+				}
+			}
+		}()
+	}
+feed:
+	for i := range n {
+		select {
+		case next <- i:
+		case <-ctx.Done():
+			break feed
+		}
+	}
+	close(next)
+	wg.Wait()
+	return context.Cause(ctx)
 }
 
 func isDenied(err error) bool {

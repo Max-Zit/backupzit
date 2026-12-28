@@ -666,13 +666,13 @@ func TestSeriesZoneAddedOnce(t *testing.T) {
 	// As an older agent stored it.
 	b := &backup{r: r, start: time.Now()}
 	ctx := context.Background()
-	b.bw, _ = repo.NewBlobWriter(ctx, r, 0)
+	bw, _ := repo.NewBlobWriter(ctx, r, 0)
 	i := strings.Index(body, icsZone)
 	j := strings.Index(body[i:], "SUMMARY") + i
-	ids, size, err := b.storeOnce(ctx, item{open: func(context.Context) (io.ReadCloser, error) {
+	ids, size, err := b.storeOnce(ctx, bw, item{open: func(context.Context) (io.ReadCloser, error) {
 		return io.NopCloser(strings.NewReader(body[:i] + body[j:])), nil
 	}}, make([]byte, 8<<20))
-	if err != nil || b.bw.Close() != nil {
+	if err != nil || bw.Close() != nil {
 		t.Fatal(err)
 	}
 	old := *n

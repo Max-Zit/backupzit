@@ -18,7 +18,7 @@ func TestKeepGoesOnPastMissingFiles(t *testing.T) {
 	ts := newTestServer(t)
 	s := ts.srv.Store
 	now := time.Now()
-	s.now = func() time.Time { return now }
+	s.setClock(func() time.Time { return now })
 	names := []string{"pc1/data/aa", "pc1/data/bb", "pc1/data/cc"}
 	for _, n := range names {
 		if err := s.Save(n, strings.NewReader("pack "+n)); err != nil {
@@ -118,7 +118,7 @@ func TestSweepGoesOnPastErrors(t *testing.T) {
 	ts := newTestServer(t)
 	s := ts.srv.Store
 	now := time.Now()
-	s.now = func() time.Time { return now }
+	s.setClock(func() time.Time { return now })
 	for _, n := range []string{"pc1/data/aa", "pc1/data/bad", "pc1/data/cc"} {
 		if err := s.Save(n, strings.NewReader(n)); err != nil {
 			t.Fatal(err)
@@ -162,7 +162,7 @@ func TestRetriedUploadGetsRetention(t *testing.T) {
 	ts := newTestServer(t)
 	s := ts.srv.Store
 	now := time.Now()
-	s.now = func() time.Time { return now }
+	s.setClock(func() time.Time { return now })
 	prev := setImmutableAttr
 	fail := true
 	setImmutableAttr = func(p string, on bool) error {

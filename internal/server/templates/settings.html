@@ -317,6 +317,13 @@
       <input name="source" value="{{if ne .Settings.Source .DefaultSource}}{{.Settings.Source}}{{end}}" placeholder="{{.DefaultSource}}">
     </label>
     <label class="check"><input type="checkbox" name="notify" {{if .Settings.Notify}}checked{{end}}> {{T "Email the administrators when a new version is available"}} <small>{{T "checked every 6 hours"}}</small></label>
+    {{if and .Helper (not .Container)}}<input type="hidden" name="auto_form" value="1">
+    <label class="check"><input type="checkbox" name="auto_install" {{if .Settings.AutoInstall}}checked{{end}}> {{T "Install new BackupZit versions automatically"}} <small>{{T "only while no job runs or is queued and none starts within 10 minutes; if the new version does not start, the old one is restored"}}</small></label>
+    <div class="row">{{$h := .Settings.AutoHour}}
+      <label>{{T "In the hour starting at (server time)"}} <select name="auto_hour">{{range $x := hours}}<option value="{{$x}}" {{if eq $x $h}}selected{{end}}>{{printf "%02d:00" $x}}</option>{{end}}</select></label>
+      <label>{{T "Days after the release"}} <input type="number" name="auto_after_days" min="0" max="60" value="{{.Settings.AutoDays}}" class="narrow"></label>
+    </div>
+    {{with .Auto}}{{if .Version}}<p class="muted small">{{if .Failed}}{{T "Version %v failed before and is not installed automatically again; the next one is." .Version}}{{else}}{{T "Version %v is installed automatically from this day on:" .Version}} {{ts .From}}.{{with .Reason}} {{T "It waits:"}} {{.}}.{{end}}{{end}}</p>{{end}}{{end}}{{end}}
     <label class="check"><input type="checkbox" name="auto_agents" {{if .Settings.AutoAgents}}checked{{end}}> {{T "Update the agents automatically after the console was updated"}} <small>{{T "each agent installs the new version when it is idle"}}</small></label>
     <div class="row">
       <label>{{T "Agent versions to keep"}} <small>{{T "agent packages of older versions are removed when a new console version starts; 0 keeps all"}}</small>
@@ -415,6 +422,7 @@
   <form method="post" action="/settings/ssh">
     <label class="check"><input type="checkbox" name="enabled" {{if .SSH.Enabled}}checked{{end}}> {{T "Allow SSH sign-in to the server (user bzadmin)"}}</label>
     <label>{{T "Port"}}<input name="port" type="number" min="1" max="65535" value="{{.SSH.Port}}"></label>
+    {{template "reauth_admin" $.Me}}
     <div><button>{{T "Save SSH settings"}}</button></div>
   </form>
   <p class="muted small mt">{{T "SSH is only needed for maintenance; BackupZit itself does not use it. With SSH off, the setup menu on the server's own screen still works."}}</p>
@@ -617,7 +625,7 @@ systemctl start backupzit-server</pre></li>
     <tbody>
     {{range .Data.Connections}}<tr>
       <td class="strong">{{.Origin}}</td>
-      <td>{{T "Read"}}{{if .Actions}}<br>{{T "Carry out actions"}}{{end}}{{if .CreateJobs}}<br>{{T "Create jobs from job templates"}}{{end}}</td>
+      <td>{{T "Read"}}{{if .Actions}}<br>{{T "Carry out actions"}}{{end}}{{if .CreateJobs}}<br>{{T "Create jobs from job templates"}}{{end}}{{if .RestoreFiles}}<br>{{T "Restore files beside the original"}}{{if .RestoreAsk}} <small class="muted">{{T "an administrator approves each"}}</small>{{end}}{{end}}{{if .RestoreOther}}<br>{{T "Restore files on another computer"}}{{end}}</td>
       <td>{{.Approver}}</td>
       <td class="nowrap">{{when .Since}}</td>
       <td class="nowrap">{{if .Expired}}<span class="badge failed"><i></i>{{T "expired"}}</span>{{else if .ExpiresAt}}{{when .ExpiresAt}}{{end}}</td>
@@ -627,6 +635,19 @@ systemctl start backupzit-server</pre></li>
     </tbody>
   </table></div>
   {{else}}<p class="muted">{{T "No FullZit is connected."}}</p>{{end}}
+  {{if .Data.Pairs}}
+  <h3>{{T "Restores to another computer"}}</h3>
+  <p class="muted">{{T "An administrator approved these pairs: until then FullZit restores files from the one computer on the other without asking again."}}</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{T "From"}}</th><th>{{T "To"}}</th><th>{{T "Allowed by"}}</th><th>{{T "Valid until"}}</th><th></th></tr></thead>
+    <tbody>
+    {{range .Data.Pairs}}<tr>
+      <td class="strong">{{.FromName}}</td><td class="strong">{{.ToName}}</td><td>{{.By}}</td><td class="nowrap">{{when .Until}}</td>
+      <td><form method="post" action="/settings/fullzit/{{.Conn}}/pair-end" class="inline"><input type="hidden" name="from" value="{{.From}}"><input type="hidden" name="to" value="{{.To}}"><button class="danger">{{T "End"}}</button></form></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{end}}
 </div>
 {{end}}
 {{if eq .Data.Tab "tests"}}{{with .Data.Tests}}

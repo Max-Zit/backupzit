@@ -16,18 +16,19 @@
     <tbody>
     {{range .}}
     <tr>
-      <td class="strong">{{T .Title}}{{if eq .Action "job.retention"}}<br><span class="muted small">{{retention .Policy}}</span>{{end}}{{if eq .Action "job.update"}}{{with .JobChange}}<ul class="small muted">{{range .Reasons}}<li>{{if .Value}}{{T .Format .Value}}{{else}}{{T .Format}}{{end}}</li>{{end}}{{if .ShorterRetention}}<li>{{T "Shorter retention:"}} {{retention .After.Retention}}</li>{{end}}</ul>{{end}}{{end}}{{if eq .Action "group.update"}}{{with .GroupUpdate.Reasons}}<ul class="small muted">{{range .}}<li>{{if .Value}}{{T .Format .Value}}{{else}}{{T .Format}}{{end}}</li>{{end}}</ul>{{end}}{{end}}</td>
-      <td>{{.ObjectName}}</td>
+      <td class="strong">{{T .Title}}{{if eq .Action "job.retention"}}<br><span class="muted small">{{retention .Policy}}</span>{{end}}{{if eq .Action "job.update"}}{{with .JobChange}}<ul class="small muted">{{range .Reasons}}<li>{{if .Value}}{{T .Format .Value}}{{else}}{{T .Format}}{{end}}</li>{{end}}{{if .ShorterRetention}}<li>{{T "Shorter retention:"}} {{retention .After.Retention}}</li>{{end}}</ul>{{end}}{{end}}{{if eq .Action "group.update"}}{{with .GroupUpdate.Reasons}}<ul class="small muted">{{range .}}<li>{{if .Value}}{{T .Format .Value}}{{else}}{{T .Format}}{{end}}</li>{{end}}</ul>{{end}}{{end}}{{with .PasswordBy}}<br><span class="badge warning"><i></i>{{T "The password of this account was set by %v." .}}</span>{{end}}{{with .PasswordOwnAt}}<br><span class="muted small">{{T "It was changed from the account itself after that:"}} {{when .}}</span>{{end}}</td>
+      <td>{{.ObjectName}}{{with .RestorePaths}}<details><summary>{{T "All paths"}}</summary><span class="mono small">{{join . "\n"}}</span></details>{{end}}</td>
       <td>{{.RequestedBy}}</td>
       <td>{{when .RequestedAt}}</td>
       <td>{{when .Expires}}</td>
       <td class="nowrap">
         {{if eq .RequestedBy $.User}}
         <form method="post" action="/approvals/{{.ID}}/cancel" class="inline"><button class="link">{{T "Cancel request"}}</button></form>
-        {{else if canDecide $.Me .}}
+        {{end}}
+        {{if canDecide $.Me .}}
         <form method="post" action="/approvals/{{.ID}}/approve" class="inline" data-confirm="{{T "Approve and carry out this change now?"}}">{{if .DeletesBackups}}{{template "reauth" $.Me}}{{else}}{{template "reauth_admin" $.Me}}{{end}} <button class="danger">{{T "Approve"}}</button></form>
         <form method="post" action="/approvals/{{.ID}}/reject" class="inline"><button class="secondary">{{T "Reject"}}</button></form>
-        {{else}}<span class="muted small">{{T "another user with the right role, whose account existed before the request, decides"}}</span>{{end}}
+        {{else if ne .RequestedBy $.User}}<span class="muted small">{{T "another user with the right role, whose account existed before the request, decides"}}</span>{{end}}
       </td>
     </tr>
     {{end}}

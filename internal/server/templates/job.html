@@ -116,6 +116,15 @@
   </details>
 </div>{{end}}
 {{end}}
+{{with .Data.M365Gone}}<div class="panel" id="m365-gone">
+  <h2>{{T "No longer in Microsoft 365"}}</h2>
+  <p class="muted">{{T "Their last state stays in every new backup and takes no more space. Remove one only when its data is no longer needed: new backups leave it out, and the older ones that hold it go with the retention, which can take as long as the job keeps backups."}}</p>
+  <div class="table-wrap"><table>
+    <tr><th>{{T "Account or site"}}</th><th>{{T "Last seen"}}</th><th></th></tr>
+    {{range .}}<tr><td class="mono">{{.Name}}</td><td class="nowrap">{{ts .Since}}</td>
+      <td>{{if .RemovedAt}}<span class="muted small">{{T "removed by %v on" .RemovedBy}} {{ts .RemovedAt}}</span>{{else if $.Me.Can "storage"}}<form method="post" action="/jobs/{{.JobID}}/m365-gone-remove" class="inline" data-confirm="{{T "Remove %v from the backups? This is the last copy of its data once the older backups are gone." .Name}}"><input type="hidden" name="name" value="{{.Name}}">{{template "reauth" $.Me}} <button class="danger">{{T "Remove from the backups"}}</button></form>{{end}}</td></tr>{{end}}
+  </table></div>
+</div>{{end}}
 <div class="panel">
   <h2>{{T "History"}}</h2>
   {{template "runtable" .Data.Runs}}

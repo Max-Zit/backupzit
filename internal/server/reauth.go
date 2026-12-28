@@ -32,13 +32,16 @@ func (s *Server) confirmIdentity(r *http.Request) error {
 			}
 			return errors.New("To delete backups, enter the current code from your authenticator app.")
 		}
+		if err := s.confirmDirectoryRole(r.Context(), me); err != nil {
+			return err
+		}
 		s.guard.Success(r, me.Username)
 		return nil
 	}
 	if me.Source == "sso" {
 		return errors.New("To delete backups, turn on two-factor sign-in under My account first.")
 	}
-	if _, err := s.authenticate(r.Context(), me.Username, r.FormValue("reauth_password")); err != nil {
+	if err := s.authenticateSelf(r.Context(), me, r.FormValue("reauth_password")); err != nil {
 		s.guard.Fail(r, me.Username, "confirmations")
 		if r.FormValue("reauth_password") != "" && errors.Is(err, errBadLogin) {
 			return errors.New("The password is wrong. To delete backups, enter your password.")
@@ -78,6 +81,9 @@ func (s *Server) confirmAdmin(r *http.Request) error {
 			}
 			return errors.New("Enter the current code from your authenticator app to confirm.")
 		}
+		if err := s.confirmDirectoryRole(r.Context(), me); err != nil {
+			return err
+		}
 	case me.Source == "sso":
 		if age, ok := s.sessionAge(r); !ok || age > ssoFreshSignIn {
 			return errors.New("Sign in again through single sign-on, then do this within 10 minutes.")
@@ -88,7 +94,7 @@ func (s *Server) confirmAdmin(r *http.Request) error {
 		if pw == "" { // not an attempt: no failed sign-in
 			return errors.New("Enter your password to confirm.")
 		}
-		if _, err := s.authenticate(r.Context(), me.Username, pw); err != nil {
+		if err := s.authenticateSelf(r.Context(), me, pw); err != nil {
 			s.guard.Fail(r, me.Username, "confirmations")
 			if errors.Is(err, errBadLogin) {
 				return errors.New("The password is wrong. Enter your password to confirm.")
@@ -125,7 +131,7 @@ func (s *Server) confirmEnrollment(r *http.Request) error {
 		}
 		return nil
 	}
-	if _, err := s.authenticate(r.Context(), me.Username, r.FormValue("password")); err != nil {
+	if err := s.authenticateSelf(r.Context(), me, r.FormValue("password")); err != nil {
 		s.guard.Fail(r, me.Username, "confirmations")
 		return errors.New("Enter your current password to turn on two-factor sign-in.")
 	}

@@ -530,13 +530,27 @@ func (s *Server) executeJobFromTemplate(ctx context.Context, a Approval) error {
 	if !ok {
 		return errors.New("the API token that asked for the job was revoked or may no longer create jobs")
 	}
-	if s.ssoTokenStopped(ctx, owner) {
-		return errSSOTokenStopped
+	if err := s.tokenOwnerFit(ctx, owner); err != nil {
+		return err
+	}
+	t, err := s.store.GetJobTemplate(ctx, a.ObjectID)
+	if errors.Is(err, ErrNotFound) {
+		return errors.New("the template was deleted")
+	} else if err != nil {
+		return err
+	}
+	return s.finishJobFromTemplate(ctx, a, p, t)
+}
+
+// tokenOwnerFit checks the owner of a token whose request was approved.
+func (s *Server) tokenOwnerFit(ctx context.Context, owner User) error {
+	if err := s.ssoTokenStopped(ctx, owner); err != nil {
+		return err
 	}
 	// The same checks as the API's sign-in at request time (api()): the
 	// directory, not the last sign-in, decides an LDAP owner's role.
 	if owner.Source == "ldap" {
-		role, err := s.checkLDAPToken(ctx, owner.Username)
+		role, err := s.checkLDAPToken(ctx, owner)
 		if err != nil {
 			return err
 		}
@@ -547,12 +561,10 @@ func (s *Server) executeJobFromTemplate(ctx context.Context, a Approval) error {
 	if s.tokenNeeds2FA(ctx, owner) {
 		return errors.New("the API token's owner must set up two-factor authentication first")
 	}
-	t, err := s.store.GetJobTemplate(ctx, a.ObjectID)
-	if errors.Is(err, ErrNotFound) {
-		return errors.New("the template was deleted")
-	} else if err != nil {
-		return err
-	}
+	return nil
+}
+
+func (s *Server) finishJobFromTemplate(ctx context.Context, a Approval, p apiJobPayload, t JobTemplate) error {
 	if agent, err := s.store.GetAgent(ctx, p.AgentID); err != nil || agent.Recovery {
 		return errors.New("the agent was removed")
 	}

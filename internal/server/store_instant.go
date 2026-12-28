@@ -75,8 +75,12 @@ func (s *Store) RunningInstantVMs(ctx context.Context) ([]InstantVM, error) {
 
 // instantRunning selects the vm-instant runs whose VM runs from its backup
 // (or is about to, or is being finished).
+//
+// One the console gave up on (its agent was silent) may run all the same: the
+// agent can still report it, so its backup stays for some days.
 const instantRunning = `kind='vm-instant' AND snapshot_id <> ''
-		AND (status IN ('queued','running') OR (status='success' AND details->>'state'='running'))`
+		AND (status IN ('queued','running') OR (status='success' AND details->>'state'='running')
+			OR (status='failed' AND stale_failed AND finished_at > now() - interval '7 days'))`
 
 // instantSnapshots are the backups VMs run from (or are about to): retention
 // must keep them.

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -42,6 +43,8 @@ type Store struct {
 	auditSink     func(AuditEntry)
 	// coverageErr makes jobCoverage fail (tests).
 	coverageErr error
+	// held: until then (Unix nanoseconds) no run starts (holdStarts).
+	held atomic.Int64
 }
 
 func NewStore(db *pgxpool.Pool) *Store { return &Store{db: db} }
@@ -103,14 +106,29 @@ func (s *Store) SetPassword(ctx context.Context, username, password string) erro
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(ctx, `INSERT INTO users(username, password_hash, role) VALUES($1,$2,'admin')
-		ON CONFLICT (username) DO UPDATE SET password_hash=EXCLUDED.password_hash, role='admin', source='local', disabled=false`, username, string(h))
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	// A new password signs out every existing session of the user.
-	_, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=(SELECT id FROM users WHERE username=$1)`, username)
-	return err
+	defer tx.Rollback(ctx)
+	if err := lockConnections(ctx, tx); err != nil {
+		return err
+	}
+	var id int64
+	if err := tx.QueryRow(ctx, `INSERT INTO users(username, password_hash, role) VALUES($1,$2,'admin')
+		ON CONFLICT (username) DO UPDATE SET password_hash=EXCLUDED.password_hash, role='admin', source='local', disabled=false,
+			directory_id='', password_reset_at=NULL, password_reset_by='', password_own_at=NULL RETURNING id`, username, string(h)).Scan(&id); err != nil {
+		return err
+	}
+	// A new password signs out every existing session of the user and revokes
+	// the API tokens: whoever made it necessary may hold either.
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, id); err != nil {
+		return err
+	}
+	if _, err := deleteTokensTx(ctx, tx, `user_id=$1`, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *Store) Logout(ctx context.Context, token string) error {
@@ -292,10 +310,17 @@ func (s *Store) DeleteTarget(ctx context.Context, id int64) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// Locks that ended hold nothing any more.
+	if _, err := tx.Exec(ctx, `DELETE FROM snapshot_locks l WHERE l.target_id=$1 AND NOT (`+liveLock+`)`, id); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `UPDATE runs SET expired=true WHERE target_id=$1 AND snapshot_id<>'' AND NOT expired`, id); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `DELETE FROM storage_targets WHERE id=$1`, id)
+	if err != nil && strings.Contains(err.Error(), "snapshot_locks") {
+		return errLocked
+	}
 	if err != nil && strings.Contains(err.Error(), "violates foreign key") {
 		return errors.New("target is used by jobs; delete them first")
 	}
@@ -742,6 +767,14 @@ func (s *Store) checkJob(ctx context.Context, j *Job) error {
 		j.ImageDisk, j.ImagePartitions = nil, nil
 	case JobImage:
 		if j.ImageDisk == nil {
+			if a, err := s.GetAgent(ctx, j.AgentID); err == nil {
+				switch agentPlatform(a) { // #217
+				case GroupLinux:
+					return errors.New("disk images are for Windows computers only; to back up a whole Linux computer, choose the job type Linux system")
+				case GroupMacOS:
+					return errors.New("disk images are for Windows computers only")
+				}
+			}
 			return errors.New("choose a disk to image")
 		}
 		j.Paths = []string{}
@@ -1215,6 +1248,9 @@ type Run struct {
 	// SourceKind and SourceRef tell what a backup or copy holds (runsource.go).
 	SourceKind string
 	SourceRef  string
+	// RestoreNew is where a restore over the API makes its new folder
+	// (api.RestoreBeside, api.RestoreElsewhere); "" for every other run.
+	RestoreNew string
 	// Anomaly explains why a backup looks like ransomware or mass deletion.
 	Anomaly    string
 	AnomalyAck bool
@@ -1238,6 +1274,15 @@ type Run struct {
 	CancelReason *string
 }
 
+// RestoredTo is the folder such a restore made, once it has ended.
+func (r Run) RestoredTo() string {
+	var d api.RestoreNewDetails
+	if r.RestoreNew == "" || json.Unmarshal(r.Details, &d) != nil {
+		return ""
+	}
+	return d.RestoredTo
+}
+
 // Duration returns how long the run took (or has been running).
 func (r Run) Duration() time.Duration {
 	if r.StartedAt == nil {
@@ -1252,7 +1297,7 @@ func (r Run) Duration() time.Duration {
 
 const runCols = `r.id, r.agent_id, ` + agentNameSQL + `, a.removed_at IS NOT NULL, r.job_id, COALESCE(j.name, NULLIF(r.job_name,'')), r.kind, r.status, r.trigger, r.repo_url,
 	r.target_id, r.paths, r.excludes, r.snapshot_id, r.restore_target, r.restore_verify, r.queued_at, r.started_at, r.finished_at,
-	r.stats, r.errors, r.message, r.image_disk, r.image_partitions, r.target_disk, r.keep_offline, r.details, r.expired, r.source_target_id, r.source_repo_url, r.anomaly, r.anomaly_ack, r.vm_restore, r.new_hardware, r.driver_path, r.system_restore, r.commands, r.cancel_reason, a.hostname, r.part, r.batch, r.source_kind, r.source_ref`
+	r.stats, r.errors, r.message, r.image_disk, r.image_partitions, r.target_disk, r.keep_offline, r.details, r.expired, r.source_target_id, r.source_repo_url, r.anomaly, r.anomaly_ack, r.vm_restore, r.new_hardware, r.driver_path, r.system_restore, r.commands, r.cancel_reason, a.hostname, r.part, r.batch, r.source_kind, r.source_ref, r.restore_new`
 
 const runFrom = ` FROM runs r JOIN agents a ON a.id=r.agent_id LEFT JOIN jobs j ON j.id=r.job_id`
 
@@ -1261,7 +1306,7 @@ func scanRun(row pgx.Row) (Run, error) {
 	err := row.Scan(&r.ID, &r.AgentID, &r.Hostname, &r.AgentRemoved, &r.JobID, &r.JobName, &r.Kind, &r.Status,
 		&r.Trigger, &r.RepoURL, &r.TargetID, &r.Paths, &r.Excludes, &r.SnapshotID, &r.RestoreTarget, &r.RestoreVerify,
 		&r.QueuedAt, &r.StartedAt, &r.FinishedAt, &r.Stats, &r.Errors, &r.Message,
-		&r.ImageDisk, &r.ImagePartitions, &r.TargetDisk, &r.KeepOffline, &r.Details, &r.Expired, &r.SourceTargetID, &r.SourceRepoURL, &r.Anomaly, &r.AnomalyAck, &r.VMRestore, &r.NewHardware, &r.DriverPath, &r.SystemRestore, &r.Commands, &r.CancelReason, &r.ReportedHost, &r.Part, &r.Batch, &r.SourceKind, &r.SourceRef)
+		&r.ImageDisk, &r.ImagePartitions, &r.TargetDisk, &r.KeepOffline, &r.Details, &r.Expired, &r.SourceTargetID, &r.SourceRepoURL, &r.Anomaly, &r.AnomalyAck, &r.VMRestore, &r.NewHardware, &r.DriverPath, &r.SystemRestore, &r.Commands, &r.CancelReason, &r.ReportedHost, &r.Part, &r.Batch, &r.SourceKind, &r.SourceRef, &r.RestoreNew)
 	return r, err
 }
 
@@ -1346,6 +1391,9 @@ const jobBackupKinds = `('backup','image-backup','vm-backup','system-backup','sq
 // backups at once (0.71 S30). A full and a log backup of one job never run
 // together, although both can be queued (S2).
 func (s *Store) claimRunIdle(ctx context.Context, agentID int64, onlyUpdate, idle bool, active []int64) (*Run, error) {
+	if s.startsHeld() {
+		return nil, nil // the console is about to restart for an update
+	}
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -1388,6 +1436,12 @@ func (s *Store) FinishRun(ctx context.Context, agentID, runID int64, res api.Run
 	return err
 }
 
+// removesBackups are the kinds whose runs apply retention or remove restore
+// points. What another run says it removed is not believed: an agent that only
+// restores another computer's backup could hide that computer's backups.
+var removesBackups = map[string]bool{api.KindBackup: true, api.KindImageBackup: true, api.KindVMBackup: true, api.KindSystemBackup: true,
+	api.KindSQLBackup: true, api.KindSQLLog: true, api.KindCopy: true, api.KindRepoRepair: true}
+
 // finishRun is FinishRun; failChained reports that the console had failed
 // the run as stale and decided its chained jobs then, as after a failure
 // (MED 10: a late success must still start the success-only ones).
@@ -1402,6 +1456,14 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 		s.compareCheckedSnapshots(ctx, agentID, runID, &res)
 	}
 	capResult(&res)
+	var kind string
+	if err := s.db.QueryRow(ctx, `SELECT kind FROM runs WHERE id=$1 AND agent_id=$2`, runID, agentID).Scan(&kind); err != nil {
+		return false, notFound(err)
+	}
+	capDetails(kind, &res)
+	if !removesBackups[kind] {
+		res.Forgotten = nil
+	}
 	if res.Errors == nil {
 		res.Errors = []string{}
 	}

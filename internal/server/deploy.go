@@ -23,6 +23,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/tlsutil"
 	"github.com/max-zit/backupzit/internal/update"
 )
 
@@ -522,7 +523,7 @@ func (s *Server) deployLinux(ctx context.Context, d *deployment, q deployRequest
 		}}
 	addr := net.JoinHostPort(q.Host, strconv.Itoa(q.Port))
 	d.logf("connecting to %s as %s (SSH)", addr, q.User)
-	c, err := ssh.Dial("tcp", addr, cfg)
+	c, err := tlsutil.DialSSH(ctx, addr, cfg)
 	if err != nil {
 		return "", err
 	}
@@ -584,7 +585,8 @@ func (s *Server) deployLinux(ctx context.Context, d *deployment, q deployRequest
 	tok := s.deployState().offerFile(pkg.path)
 	name, sum := pkg.name, pkg.sum
 	url := strings.TrimRight(consoleURL, "/") + "/api/deploy/" + tok + "/" + name
-	install := `dpkg -i "$t/` + name + `" || (DEBIAN_FRONTEND=noninteractive apt-get install -f -y && dpkg -i "$t/` + name + `")`
+	// dpkg would put an older package over a newer agent.
+	install := olderCheck("$have", shellQuote(pkg.version)) + `then echo "a newer version is installed and stays" >&3; else dpkg -i "$t/` + name + `" || (DEBIAN_FRONTEND=noninteractive apt-get install -f -y && dpkg -i "$t/` + name + `"); fi`
 	if format == "rpm" {
 		install = `(command -v dnf >/dev/null 2>&1 && dnf install -y "$t/` + name + `") || rpm -U --replacepkgs "$t/` + name + `"`
 	}
@@ -595,6 +597,8 @@ if command -v curl >/dev/null 2>&1; then curl -fsSk -o "$t/` + name + `" ` + she
 else wget -q --no-check-certificate -O "$t/` + name + `" ` + shellQuote(url) + `; fi
 echo '` + sum + `  '"$t/` + name + `" | sha256sum -c - >/dev/null
 echo "package verified"
+have=$(backupzit-agent version </dev/null 2>/dev/null) || have=
+exec 3>&1
 { ` + install + `; } >"$t/install.log" 2>&1 || { cat "$t/install.log"; exit 1; }
 echo "package installed"
 ` + enroll + `
@@ -633,6 +637,7 @@ func linuxEnroll(code, version string) string {
 
 // lockedOutput collects a command's stdout and stderr in one buffer. It has
 // only Write, so io.Copy cannot use the buffer's ReadFrom from two goroutines.
+// It keeps the first maxDeployOutput bytes: the machine may send without end.
 type lockedOutput struct {
 	mu sync.Mutex
 	b  bytes.Buffer
@@ -641,8 +646,13 @@ type lockedOutput struct {
 func (o *lockedOutput) Write(p []byte) (int, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return o.b.Write(p)
+	if left := maxDeployOutput - o.b.Len(); left > 0 {
+		o.b.Write(p[:min(left, len(p))])
+	}
+	return len(p), nil
 }
+
+const maxDeployOutput = 1 << 20
 
 func (o *lockedOutput) String() string {
 	o.mu.Lock()

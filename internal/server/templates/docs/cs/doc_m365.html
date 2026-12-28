@@ -40,6 +40,9 @@
 <h3 id="locked">Zamčené OneDrive a weby</h3>
 <p>Microsoft 365 zamkne OneDrive účtu, který nějakou dobu neměl licenci, a správce může zamknout web. Pak z něj nelze nic přečíst (<i>Access to this site has been blocked</i>, HTTP 423). Když se zálohují všechny účty nebo všechny weby, není to chyba: zpráva běhu vyjmenuje zamčené a stav poslední zálohy se uchová v nové, takže uchovávání nesmaže poslední kopii. Účet nebo web, který úloha jmenuje, se hlásí jako chyba. Chcete-li data opět získat, zrušte zámek nebo přiřaďte v Microsoft 365 licenci. Vyžaduje to agenta 0.80.0 nebo novějšího.</p>
 <p id="license-lost">Když účet přijde o licenci, nelze už číst ani jeho schránku nebo OneDrive. Stav poslední zálohy se pak zachová stejným způsobem a zpráva účet uvede.</p>
+<h3 id="gone">Smazané účty a weby</h3>
+<p id="gone-how">Když je účet nebo web v Microsoft 365 smazán, jeho poslední stav zůstává v každé nové záloze (0.84, s agentem 0.84 nebo novějším) a nezabírá další místo. Správci dostanou jedno upozornění a stránka úlohy ho uvádí v části <b>Již není v Microsoft 365</b>. Až data nebudete potřebovat, klikněte tam na <b>Odebrat ze záloh</b>: nové zálohy ho vynechají a starší zmizí podle pravidel uchovávání. Přejmenovaný účet se rozpozná a v seznamu není. Pokud ho úloha uvádí pod starou adresou, zálohuje se dál a zpráva běhu uvede novou adresu.</p>
+<p id="speed">Od agenta 0.84 se disk nebo knihovna vypisuje najednou místo po složkách a současně se čtou až čtyři účty nebo weby, takže záloha, ve které se změnilo málo, skončí mnohem dříve. Každá složka se porovnává s počtem položek, který pro ni uvádí Microsoft.</p>
 
 <h2 id="restore">Obnova</h2>
 <ul>
@@ -49,7 +52,7 @@
 
 <h2 id="restore-tenant">Obnova zpět do Microsoft 365</h2>
 <p>Poštu, kalendáře, kontakty, soubory OneDrive a knihovny SharePoint lze vrátit přímo do tenanta (agent 0.80.0 nebo novější), vždy na <b>nová místa</b> s názvem <i>Restored by BackupZit</i> s datem a časem: poštovní složka, kalendář, složka kontaktů, složka v OneDrive nebo knihovně. Nic stávajícího se nemění, nenahrazuje, nepřesouvá ani nemaže a neodesílají se žádné pozvánky. Záloha se vrací do tenanta, ze kterého byla vytvořena, i když její úloha byla smazána nebo nyní zálohuje jiného tenanta.</p>
-<p>Aplikace zálohy jen čte a tak to zůstane. Obnova používá druhou registraci aplikace bez tajného klíče a při každé jednotlivé obnově se někdo přihlásí u Microsoftu. Přihlášení zůstane v paměti agenta a skončí s obnovou: nedrží ho ani konzole, ani databáze, takže konzole, kterou někdo ovládl, nemůže sama do tenanta zapisovat.</p>
+<p id="restore-signin">Aplikace zálohy jen čte a tak to zůstane. Obnova používá druhou registraci aplikace bez tajného klíče a při každé jednotlivé obnově se někdo přihlásí u Microsoftu. Agent drží přihlášení jen ve své paměti a po obnově ho zapomene; konzole ani databáze ho nikdy nemají. Microsoft sám ho tím ale neukončí: kdo měl během obnovy agenta pod kontrolou, mohl si ho zkopírovat. Pro obnovy proto používejte samostatný účet a po obnově ho otevřete v centru pro správu Microsoft Entra, klikněte na <b>Revoke sessions</b> a zablokujte mu přihlášení do další obnovy.</p>
 <h3>Registrace aplikace pro obnovu (jednou na tenanta)</h3>
 <ol>
   <li><b>App registrations → New registration</b>: název např. <i>BackupZit restore</i>, <i>Accounts in this organizational directory only</i>, bez redirect URI. Poznamenejte si její <b>Application (client) ID</b>.</li>

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -96,7 +98,7 @@ func TrustChatTLS(c *http.Client) func() {
 // a function that restores it.
 func UseLDAPLookup(f func(username string) (string, error)) func() {
 	old := ldapLookup
-	ldapLookup = func(_ context.Context, _ LDAPSettings, u string) (string, error) { return f(u) }
+	ldapLookup = func(_ context.Context, _ LDAPSettings, u, _ string) (string, error) { return f(u) }
 	return func() { ldapLookup = old }
 }
 
@@ -378,4 +380,73 @@ func (s *Store) CatchUpForTest(ctx context.Context, runID int64) (int64, error) 
 // TagOriginsForTest is tagOrigins for tests.
 func (s *Store) TagOriginsForTest(ctx context.Context, tag string) (*repo.Origins, error) {
 	return s.tagOrigins(ctx, tag)
+}
+
+// JobOriginsForTest is jobOrigins.
+func (s *Store) JobOriginsForTest(ctx context.Context, job int64) ([]repo.Origin, error) {
+	return s.jobOrigins(ctx, job)
+}
+
+// QueueCopiesAfterRunForTest queues the copies that follow a finished run.
+func (s *Store) QueueCopiesAfterRunForTest(ctx context.Context, job, run int64) ([]int64, error) {
+	return s.QueueCopiesAfter(s.withLocalStart(ctx, run), job)
+}
+
+// ChainAfterRunForTest is chainAfterRun.
+func (s *Store) ChainAfterRunForTest(ctx context.Context, run int64) ([]int64, error) {
+	return s.chainAfterRun(ctx, run)
+}
+
+// LockPassForTest is one pass over the locked restore points.
+func (s *Server) LockPassForTest(ctx context.Context) {
+	s.lockPass(ctx)
+	s.cleanups.Wait()
+}
+
+// WaitCleanups waits for deletions in the background.
+func (s *Server) WaitCleanups() { s.cleanups.Wait() }
+
+// AutoUpdateForTest offers release m and runs one pass of the automatic
+// updates at now; request tells whether the helper was asked.
+func (s *Server) AutoUpdateForTest(ctx context.Context, m *update.Manifest, now time.Time) (request bool, reason string) {
+	s.upd.mu.Lock()
+	s.upd.available, s.upd.raw, s.upd.sig = m, []byte("{}"), "x"
+	s.upd.mu.Unlock()
+	autoSettle = time.Millisecond
+	s.autoUpdateTick(ctx, now)
+	_, err := os.Stat(filepath.Join(s.upd.dir, "request.json"))
+	var w autoWait
+	_ = s.store.GetSetting(ctx, settingAutoWait, &w)
+	return err == nil, w.Reason
+}
+
+// ForgetUpdateRequest takes the request away, as the helper does.
+func (s *Server) ForgetUpdateRequest() { _ = os.Remove(filepath.Join(s.upd.dir, "request.json")) }
+
+// UpdateDir is where the update helper finds its request.
+func (s *Server) UpdateDir() string { return s.upd.dir }
+
+// ReportUpdateResult is reportUpdateResult.
+func (s *Server) ReportUpdateResult(ctx context.Context) { s.reportUpdateResult(ctx) }
+
+// StartsHeld tells whether runs are held back for an update.
+func (s *Store) StartsHeld() bool { return s.startsHeld() }
+
+// HoldStarts is holdStarts.
+func (s *Store) HoldStarts(d time.Duration) { s.holdStarts(d) }
+
+// M365GoneAfter is m365GoneAfter.
+func (s *Server) M365GoneAfter(ctx context.Context, run int64) { s.m365GoneAfter(ctx, run) }
+
+// M365Forget is m365Forget.
+func (s *Store) M365Forget(ctx context.Context, job int64) ([]string, error) {
+	return s.m365Forget(ctx, job)
+}
+
+// LockedForTest is lockedSnapshots.
+func (s *Store) LockedForTest(ctx context.Context) ([]string, error) { return s.lockedSnapshots(ctx) }
+
+// NoteExtendedForTest is noteExtended.
+func (s *Store) NoteExtendedForTest(ctx context.Context, target int64, url string, ids, missing []string, text string) error {
+	return s.noteExtended(ctx, target, url, ids, missing, text)
 }

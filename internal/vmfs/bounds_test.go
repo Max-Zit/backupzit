@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"os"
 	"runtime"
@@ -269,5 +270,57 @@ func TestXFSCrafted(t *testing.T) {
 				t.Errorf("%s: %v", name, err)
 			}
 		})
+	}
+}
+
+// Many partition entries that all point to one LVM volume with many logical
+// volumes: each is read once, and there is a limit (0.84, I3).
+func TestVolumesLVMBomb(t *testing.T) {
+	le := binary.LittleEndian
+	uuid := strings.Repeat("A", 32)
+	var text strings.Builder
+	text.WriteString("v{extent_size=1 physical_volumes{p{id=\"" + uuid + "\" pe_start=1}} logical_volumes{")
+	for i := range 20000 {
+		fmt.Fprintf(&text, "l%d{segment_count=1 segment1{start_extent=0 extent_count=1 type=\"striped\" stripe_count=1 stripes=[\"p\",0]}}", i)
+	}
+	text.WriteString("}}")
+	const pv = 1 << 20
+	d := make([]byte, pv+8<<20)
+	copy(d[512:], "EFI PART")
+	le.PutUint64(d[512+72:], 2)
+	le.PutUint32(d[512+80:], 1024)
+	le.PutUint32(d[512+84:], 128)
+	for i := range 1024 {
+		e := d[1024+i*128:]
+		e[0] = 1
+		le.PutUint64(e[32:], pv/512)
+		le.PutUint64(e[40:], uint64(len(d)/512-1))
+	}
+	p := d[pv:]
+	copy(p[512:], "LABELONE")
+	le.PutUint32(p[512+20:], 32)
+	copy(p[512+24:], "LVM2 001")
+	copy(p[544:], uuid)
+	le.PutUint64(p[544+32+8:], 1)
+	le.PutUint64(p[544+32+8+32:], 4096)
+	m := p[4096:]
+	copy(m[4:], " LVM2 x[5A%r0N*>")
+	le.PutUint64(m[32:], 6<<20)
+	le.PutUint64(m[40:], 512)
+	le.PutUint64(m[48:], uint64(text.Len()))
+	copy(m[512:], text.String())
+	start := time.Now()
+	vols, err := Volumes(bytes.NewReader(d), int64(len(d)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lvs := 0
+	for _, v := range vols {
+		if strings.HasPrefix(v.ID, "lvm/") {
+			lvs++
+		}
+	}
+	if lvs == 0 || len(vols) > maxVolumes+1024 || time.Since(start) > 20*time.Second {
+		t.Errorf("%d volumes, %d logical, in %s", len(vols), lvs, time.Since(start))
 	}
 }

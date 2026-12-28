@@ -112,6 +112,13 @@ func (s *Server) handleZitInfo(w http.ResponseWriter, r *http.Request) {
 		if c.CreateJobs && (c.Actions || currentUser(r).Can(string(PermJobs))) {
 			base["features"] = append(slices.Clone(zitFeatures), "jobs.create")
 		}
+		if c.RestoreFiles {
+			f := append(slices.Clone(base["features"].([]string)), "files.restore")
+			if c.RestoreOther {
+				f = append(f, "files.restore_other")
+			}
+			base["features"] = f
+		}
 		base["instance_id"] = id
 		base["token"] = t
 		return base, nil

@@ -38,6 +38,8 @@ Usage:
   backupzit-repo fingerprint           show the TLS certificate fingerprint clients pin
   backupzit-repo status                show stored and deleted (still retained) data
   backupzit-repo undelete --since TIME restore files deleted at or after TIME
+  backupzit-repo clock [--accept]      show whether this computer's clock ran ahead of the service;
+                                       --accept trusts it again (check date and time first)
   backupzit-repo version
 
 Common flags (or environment variables):
@@ -91,6 +93,8 @@ func main() {
 		err = cmdStatus(args)
 	case "undelete":
 		err = cmdUndelete(args)
+	case "clock":
+		err = cmdClock(args)
 	case "version":
 		fmt.Println("backupzit-repo", version)
 	case "help", "-h", "--help":
@@ -144,11 +148,17 @@ func cmdServe(args []string) error {
 	go func() {
 		t := time.NewTicker(time.Hour)
 		defer t.Stop()
+		defer func() { _ = store.SaveClock() }()
+		warned := false
 		for {
 			if n, err := store.Sweep(); err != nil {
 				log.Error("sweep", "err", err)
 			} else if n > 0 {
 				log.Info("removed deleted files whose retention ended", "files", n)
+			}
+			if d := store.ClockAhead(); d > 24*time.Hour && !warned {
+				warned = true
+				log.Warn("the clock of this computer is ahead of the time the service has run: deleted files are kept that much longer. If the date is right, run: backupzit-repo clock --accept", "ahead", d.Round(time.Hour).String())
 			}
 			select {
 			case <-ctx.Done():
@@ -377,6 +387,34 @@ func cmdStatus(args []string) error {
 	}
 	fmt.Printf("stored:  %d files, %s\n", st.Files, human(st.Bytes))
 	fmt.Printf("deleted: %d files, %s (kept until their retention ends; see undelete)\n", st.Hidden, human(st.HiddenBytes))
+	return nil
+}
+
+func cmdClock(args []string) error {
+	fs := flag.NewFlagSet("clock", flag.ExitOnError)
+	var c config
+	c.flags(fs)
+	accept := fs.Bool("accept", false, "trust this computer's clock again")
+	_ = fs.Parse(args)
+	store, err := hardened.OpenStore(c.data, 1)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("clock of this computer: %s\n", time.Now().Format("2006-01-02 15:04:05 MST"))
+	if *accept {
+		if err := store.AcceptClock(); err != nil {
+			return err
+		}
+		fixOwner(filepath.Join(c.data, ".backupzit", "clock"))
+		fmt.Println("accepted: deleted files whose retention has ended by this clock are removed for good within the hour")
+		return nil
+	}
+	d := store.ClockAhead()
+	if d < time.Hour {
+		fmt.Println("it agrees with the service")
+		return nil
+	}
+	fmt.Printf("it is ahead of the service by %s: deleted files are kept that much longer.\nThe computer was off for that long, or somebody set its clock. If the date and time are right: backupzit-repo clock --accept\n", d.Round(time.Hour))
 	return nil
 }
 

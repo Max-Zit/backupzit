@@ -69,6 +69,7 @@ func (s *Store) catchUpInterrupted(ctx context.Context, runID int64, now time.Ti
 	}
 	// The repeat of "Run this job only" (#165); when that cannot be read,
 	// the chained jobs do not follow either (F7).
+	ctx = s.withLocalStart(ctx, r.ID)
 	if noChain, err := s.runNoChain(ctx, r.ID); err != nil || noChain {
 		ctx = withoutChain(ctx)
 	}

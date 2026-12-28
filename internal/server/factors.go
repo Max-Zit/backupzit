@@ -364,8 +364,8 @@ func (s *Server) mfaUser(r *http.Request) (u User, who string, ok bool) {
 	if !ok {
 		return u, "", false
 	}
-	u, err = s.store.GetUser(r.Context(), id)
-	return u, "login:" + string(hashToken(c.Value)), err == nil && !u.Disabled && u.TwoFactor
+	u, err = s.store.userWithPassword(r.Context(), id)
+	return u, "login:" + string(hashToken(c.Value)), err == nil && !u.Disabled && u.TwoFactor && mfaMadeWith(c.Value, u.pwHash)
 }
 
 // handleLoginKeyStart serves POST /login/2fa/key/start: what the browser needs
@@ -456,7 +456,7 @@ func (s *Server) confirmFactorChange(r *http.Request) (release func(), err error
 		if age, ok := s.sessionAge(r); !ok || age > ssoFreshSignIn {
 			return release, errors.New("Sign in again through single sign-on, then do this within 10 minutes.")
 		}
-	} else if _, err := s.authenticate(r.Context(), me.Username, r.FormValue("password")); err != nil {
+	} else if err := s.authenticateSelf(r.Context(), me, r.FormValue("password")); err != nil {
 		s.guard.Fail(r, me.Username, "confirmations")
 		return release, errors.New("The password is wrong. Enter your password to confirm.")
 	}

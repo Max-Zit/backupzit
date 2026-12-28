@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -123,13 +124,25 @@ func (l LDAPSettings) connect(ctx context.Context) (*ldap.Conn, error) {
 
 // LDAPResult describes an authenticated directory user.
 type LDAPResult struct {
+	ID, Login                    string // identifier and sign-in name in the directory (directoryuser.go)
 	DN, DisplayName, Email, Role string
 	Groups                       []string // mapped groups the user is in
+	typed                        string   // the name the entry was found with
+	uids                         []string // all its uid values
 }
 
 // Authenticate verifies username/password against the directory and
 // determines the role.
 func (l LDAPSettings) Authenticate(ctx context.Context, username, password string) (*LDAPResult, error) {
+	return l.authenticate(ctx, password, func(conn *ldap.Conn) (*LDAPResult, error) { return l.lookup(conn, username) })
+}
+
+// AuthenticateID verifies the password of the person with an identifier.
+func (l LDAPSettings) AuthenticateID(ctx context.Context, id, password string) (*LDAPResult, error) {
+	return l.authenticate(ctx, password, func(conn *ldap.Conn) (*LDAPResult, error) { return l.lookupID(conn, id) })
+}
+
+func (l LDAPSettings) authenticate(ctx context.Context, password string, find func(*ldap.Conn) (*LDAPResult, error)) (*LDAPResult, error) {
 	if password == "" {
 		return nil, errBadLogin // an empty password would be an anonymous bind
 	}
@@ -138,7 +151,7 @@ func (l LDAPSettings) Authenticate(ctx context.Context, username, password strin
 		return nil, err
 	}
 	defer conn.Close()
-	res, err := l.lookup(conn, username)
+	res, err := find(conn)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +163,7 @@ func (l LDAPSettings) Authenticate(ctx context.Context, username, password strin
 	if err := conn.Bind(l.BindDN, l.BindPassword); err != nil {
 		return nil, err
 	}
-	if err := l.resolveRole(conn, username, res); err != nil {
+	if err := l.resolveRole(conn, res); err != nil {
 		return nil, err
 	}
 	return res, nil
@@ -159,31 +172,38 @@ func (l LDAPSettings) Authenticate(ctx context.Context, username, password strin
 func (l LDAPSettings) lookup(conn *ldap.Conn, username string) (*LDAPResult, error) {
 	filter := strings.ReplaceAll(l.UserFilter, "{username}", ldap.EscapeFilter(username))
 	sr, err := conn.Search(ldap.NewSearchRequest(l.BaseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 2, 15, false,
-		filter, []string{"dn", "displayName", "cn", "mail"}, nil))
+		filter, ldapPersonAttrs, nil))
+	if ldap.IsErrorWithCode(err, ldap.LDAPResultSizeLimitExceeded) {
+		return nil, errSeveralPeople
+	}
 	if err != nil {
 		return nil, fmt.Errorf("search user: %w", err)
 	}
-	if len(sr.Entries) != 1 {
+	if len(sr.Entries) > 1 {
+		return nil, errSeveralPeople
+	}
+	if len(sr.Entries) == 0 {
 		return nil, errBadLogin
 	}
-	e := sr.Entries[0]
-	name := e.GetAttributeValue("displayName")
-	if name == "" {
-		name = e.GetAttributeValue("cn")
-	}
-	return &LDAPResult{DN: e.DN, DisplayName: name, Email: e.GetAttributeValue("mail")}, nil
+	res := ldapPerson(sr.Entries[0])
+	res.typed = username
+	return res, nil
 }
 
 // inGroup checks membership via the group's member attributes, or with
 // AD's transitive matching rule for nested groups.
-func (l LDAPSettings) inGroup(conn *ldap.Conn, username, userDN, groupDN string) (bool, error) {
+func (l LDAPSettings) inGroup(conn *ldap.Conn, names []string, userDN, groupDN string) (bool, error) {
 	var base, filter string
 	if l.NestedGroups {
 		base = userDN
 		filter = "(memberOf:1.2.840.113556.1.4.1941:=" + ldap.EscapeFilter(groupDN) + ")"
 	} else {
 		base = groupDN
-		filter = "(|(member=" + ldap.EscapeFilter(userDN) + ")(uniqueMember=" + ldap.EscapeFilter(userDN) + ")(memberUid=" + ldap.EscapeFilter(username) + "))"
+		filter = "(|(member=" + ldap.EscapeFilter(userDN) + ")(uniqueMember=" + ldap.EscapeFilter(userDN) + ")"
+		for _, n := range names {
+			filter += "(memberUid=" + ldap.EscapeFilter(n) + ")"
+		}
+		filter += ")"
 	}
 	sr, err := conn.Search(ldap.NewSearchRequest(base, ldap.ScopeBaseObject, ldap.NeverDerefAliases, 1, 15, false,
 		filter, []string{"dn"}, nil))
@@ -196,14 +216,22 @@ func (l LDAPSettings) inGroup(conn *ldap.Conn, username, userDN, groupDN string)
 	return len(sr.Entries) > 0, nil
 }
 
-func (l LDAPSettings) resolveRole(conn *ldap.Conn, username string, res *LDAPResult) error {
+func (l LDAPSettings) resolveRole(conn *ldap.Conn, res *LDAPResult) error {
+	// memberUid holds a name as the directory has it.
+	names := res.uids
+	if res.Login != "" && !slices.Contains(names, res.Login) {
+		names = append(slices.Clone(names), res.Login)
+	}
+	if len(names) == 0 {
+		names = []string{res.typed}
+	}
 	for _, m := range []struct{ role, group string }{
 		{"admin", l.AdminGroup}, {"operator", l.OperatorGroup}, {"restore", l.RestoreGroup}, {"viewer", l.ViewerGroup},
 	} {
 		if strings.TrimSpace(m.group) == "" {
 			continue
 		}
-		ok, err := l.inGroup(conn, username, res.DN, m.group)
+		ok, err := l.inGroup(conn, names, res.DN, m.group)
 		if err != nil {
 			return err
 		}
@@ -296,6 +324,16 @@ func (s *Server) handleSettingsLDAP(w http.ResponseWriter, r *http.Request, _ st
 func t2(s string) string { return strings.TrimSpace(s) }
 
 // Test checks the service account and optionally a user's sign-in.
+// findAgain makes sure that the person is found by the identifier too: open
+// sessions and API tokens are checked that way, with * in place of the name in
+// the user filter.
+func (l LDAPSettings) findAgain(conn *ldap.Conn, res *LDAPResult) error {
+	if again, err := l.lookupID(conn, res.ID); err != nil || again.DN != res.DN {
+		return fmt.Errorf("found %s, but not again by its identifier: the user filter must also match when {username} is replaced by *", res.DN)
+	}
+	return nil
+}
+
 func (l LDAPSettings) Test(ctx context.Context, username, password string) (string, error) {
 	conn, err := l.connect(ctx)
 	if err != nil {
@@ -310,14 +348,24 @@ func (l LDAPSettings) Test(ctx context.Context, username, password string) (stri
 		if err != nil {
 			return "", errors.New("user not found with the user filter")
 		}
-		if err := l.resolveRole(conn, username, res); err != nil {
+		if err := l.resolveRole(conn, res); err != nil {
 			return "", fmt.Errorf("found %s, but: %w", res.DN, err)
+		}
+		if err := l.findAgain(conn, res); err != nil {
+			return "", err
 		}
 		return fmt.Sprintf("Found %s; role %s (password not checked).", res.DN, roleTitle(res.Role)), nil
 	}
 	_ = conn.Close()
 	res, err := l.Authenticate(ctx, username, password)
 	if err != nil {
+		return "", err
+	}
+	if conn, err = l.connect(ctx); err != nil {
+		return "", err
+	}
+	defer conn.Close()
+	if err := l.findAgain(conn, res); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("Signed in as %s (%s); role %s.", res.DN, res.DisplayName, roleTitle(res.Role)), nil

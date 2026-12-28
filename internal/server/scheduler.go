@@ -108,6 +108,9 @@ func (s *Scheduler) notify(ctx context.Context, now time.Time) {
 
 // Tick performs one scheduling pass.
 func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
+	if s.store.startsHeld() {
+		return // the console is about to restart for an update
+	}
 	defer s.notify(ctx, now)
 	s.store.refreshVMware(ctx, now)
 	s.store.autoLeftoverCleanup(ctx, now)

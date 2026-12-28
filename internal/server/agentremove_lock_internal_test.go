@@ -35,7 +35,7 @@ func TestDeleteAllBackupsTakesExclusiveLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	detail, gone := deleteAllBackups(ctx, be, key, 0)
+	detail, gone := deleteAllBackups(ctx, be, key, 0, noLocks)
 	if gone || !strings.Contains(detail, "not deleted") || !strings.Contains(detail, "lock") {
 		t.Fatalf("deleted while locked: %q %v", detail, gone)
 	}
@@ -44,7 +44,7 @@ func TestDeleteAllBackupsTakesExclusiveLock(t *testing.T) {
 	}
 	_ = busy.Unlock()
 
-	detail, gone = deleteAllBackups(ctx, be, key, 0)
+	detail, gone = deleteAllBackups(ctx, be, key, 0, noLocks)
 	if !gone || !strings.Contains(detail, "repository deleted") {
 		t.Fatalf("not deleted: %q", detail)
 	}
@@ -58,7 +58,7 @@ func TestDeleteAllBackupsTakesExclusiveLock(t *testing.T) {
 	if _, err := repo.Init(ctx, be2, repo.Password("another key")); err != nil {
 		t.Fatal(err)
 	}
-	if detail, gone := deleteAllBackups(ctx, be2, key, 0); !gone {
+	if detail, gone := deleteAllBackups(ctx, be2, key, 0, noLocks); !gone {
 		t.Errorf("repository with another key: %q", detail)
 	}
 }
@@ -122,7 +122,7 @@ func TestDeleteAllBackupsUnlockedOnlyWhenUnusable(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			be := newRepo(t)
 			f := &failingLoads{Backend: be, prefix: c.prefix, err: c.err}
-			detail, gone := deleteAllBackups(ctx, f, key, 0)
+			detail, gone := deleteAllBackups(ctx, f, key, 0, noLocks)
 			if gone || !strings.HasPrefix(detail, "not deleted: ") || left(be) < 3 {
 				t.Fatalf("deleted after %v: %q, %d files left", c.err, detail, left(be))
 			}
@@ -135,7 +135,7 @@ func TestDeleteAllBackupsUnlockedOnlyWhenUnusable(t *testing.T) {
 		be := newRepo(t)
 		cctx, cancel := context.WithCancel(ctx)
 		cancel()
-		if detail, gone := deleteAllBackups(cctx, &failingLoads{Backend: be, prefix: "config", err: context.Canceled}, key, 0); gone || left(be) < 3 {
+		if detail, gone := deleteAllBackups(cctx, &failingLoads{Backend: be, prefix: "config", err: context.Canceled}, key, 0, noLocks); gone || left(be) < 3 {
 			t.Fatalf("deleted with a cancelled request: %q", detail)
 		}
 	})
@@ -166,7 +166,7 @@ func TestDeleteAllBackupsUnlockedOnlyWhenUnusable(t *testing.T) {
 			be := newRepo(t)
 			c.setup(t, be)
 			f := &failingLoads{Backend: be}
-			if detail, gone := deleteAllBackups(ctx, f, key, 0); !gone || left(be) != 0 {
+			if detail, gone := deleteAllBackups(ctx, f, key, 0, noLocks); !gone || left(be) != 0 {
 				t.Fatalf("not deleted: %q, %d files left", detail, left(be))
 			}
 			if f.closed != 0 {
@@ -175,3 +175,4 @@ func TestDeleteAllBackupsUnlockedOnlyWhenUnusable(t *testing.T) {
 		})
 	}
 }
+func noLocks() error { return nil }

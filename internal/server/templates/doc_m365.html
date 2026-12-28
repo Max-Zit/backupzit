@@ -40,6 +40,9 @@
 <h3 id="locked">Locked OneDrives and sites</h3>
 <p>Microsoft 365 locks the OneDrive of an account that has had no license for a while, and an administrator can lock a site. Nothing can be read from it then (<i>Access to this site has been blocked</i>, HTTP 423). When all accounts or all sites are backed up, this is no error: the run's message names the locked ones, and the state of the last backup is kept in the new one, so retention does not delete the last copy. An account or site that the job names is reported as an error. To get the data again, remove the lock or assign a license in Microsoft 365. This needs agent 0.80.0 or newer.</p>
 <p id="license-lost">If an account loses its license, its mailbox or OneDrive can no longer be read either. The state of the last backup is then kept in the same way, and the run names the account.</p>
+<h3 id="gone">Deleted accounts and sites</h3>
+<p id="gone-how">When an account or a site is deleted in Microsoft 365, its last state stays in every new backup (0.84, with agent 0.84 or newer) and takes no more space. The administrators get one notice, and the job page lists it under <b>No longer in Microsoft 365</b>. When you no longer need the data, click <b>Remove from the backups</b> there: new backups leave it out, and the older ones go with the retention. A renamed account is recognized and is not listed. If the job names it by the old address, it is still backed up, and the message of the run tells the new address.</p>
+<p id="speed">Since agent 0.84 a drive or library is listed as a whole instead of folder by folder, and up to four accounts or sites are read at the same time, so a backup in which little changed ends much sooner. Every folder is compared with the number of entries Microsoft gives for it.</p>
 
 <h2 id="restore">Restoring</h2>
 <ul>
@@ -49,7 +52,7 @@
 
 <h2 id="restore-tenant">Restoring back into Microsoft 365</h2>
 <p>Mail, calendars, contacts, OneDrive files and SharePoint libraries can go straight back into the tenant (agent 0.80.0 or newer), always into <b>new places</b> named <i>Restored by BackupZit</i> with the date and time: a mail folder, a calendar, a contact folder, a folder in the OneDrive or library. Nothing that is there is changed, replaced, moved or deleted, and no invitations are sent. A backup goes back into the tenant it was made of, also when its job was deleted or backs up another tenant now.</p>
-<p>The app of the backup only reads, and it stays that way. A restore uses a second app registration without a secret, and somebody signs in at Microsoft for every single restore. The sign-in stays in the memory of the agent and ends with the restore: neither the console nor the database ever holds it, so a console that somebody took over cannot write to the tenant by itself.</p>
+<p id="restore-signin">The app of the backup only reads, and it stays that way. A restore uses a second app registration without a secret, and somebody signs in at Microsoft for every single restore. The agent keeps the sign-in only in its memory and forgets it after the restore; neither the console nor the database ever holds it. Microsoft itself does not end it then: somebody who controlled the agent during the restore could have copied it. So use an account of its own for restores, and afterwards open it in the Microsoft Entra admin center, click <b>Revoke sessions</b> and block its sign-in until the next restore.</p>
 <h3>Register the restore app (once per tenant)</h3>
 <ol>
   <li><b>App registrations → New registration</b>: name e.g. <i>BackupZit restore</i>, <i>Accounts in this organizational directory only</i>, no redirect URI. Note its <b>Application (client) ID</b>.</li>

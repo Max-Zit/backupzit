@@ -519,7 +519,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		// response by default.
 		groups = s.oidcUserInfoGroups(r.Context(), c, provider, tok, idt.Subject, groupsClaim)
 	}
-	s.ssoSignIn(w, r, c, name, firstString(claims, "name"), firstString(claims, "email"), groups)
+	s.ssoSignIn(w, r, c, oidcPersonID(idt.Issuer, c.ClientID, idt.Subject), name, firstString(claims, "name"), firstString(claims, "email"), groups)
 }
 
 // oidcUserInfoGroups reads the groups claim from the userinfo endpoint. The
@@ -630,7 +630,7 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 	if len(groups) == 0 {
 		groups = attrs["http://schemas.microsoft.com/ws/2008/06/identity/claims/groups"]
 	}
-	s.ssoSignIn(w, r, c, name, first("displayName", "http://schemas.microsoft.com/identity/claims/displayname"),
+	s.ssoSignIn(w, r, c, samlPersonID(name), name, first("displayName", "http://schemas.microsoft.com/identity/claims/displayname"),
 		first("email", "mail", "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"), groups)
 }
 
@@ -663,7 +663,7 @@ func (s *Server) handleSAMLMetadata(w http.ResponseWriter, r *http.Request) {
 }
 
 // ssoSignIn creates or updates the user and starts the session.
-func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings, name, display, email string, groups []string) {
+func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings, id, name, display, email string, groups []string) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 200 {
 		s.ssoFailed(w, r, errors.New("the identity provider sent no user name"))
@@ -675,16 +675,18 @@ func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings
 		s.ssoFailed(w, r, err)
 		return
 	}
-	u, err := s.store.upsertDirectoryUser(r.Context(), "sso", name, display, email, role)
+	u, closed, err := s.store.directoryUser(r.Context(), "sso", directoryPerson{ID: id, Typed: name, Display: display, Email: email, Role: role}, nil)
+	if errors.Is(err, errDirectoryIsLocal) {
+		s.auditAs(r, clip(name, 64), "login.failed", "single sign-on for the name of another kind of account")
+		s.ssoFailed(w, r, fmt.Errorf("the user %s exists as a local or directory account and cannot sign in with single sign-on", name))
+		return
+	}
 	if err != nil {
+		s.auditAs(r, clip(name, 64), "login.failed", "single sign-on: "+err.Error())
 		s.ssoFailed(w, r, err)
 		return
 	}
-	if u.Source != "sso" {
-		s.auditAs(r, clip(name, 64), "login.failed", "single sign-on for a "+u.Source+" account")
-		s.ssoFailed(w, r, fmt.Errorf("the user %s exists as a %s account and cannot sign in with single sign-on", name, u.Source))
-		return
-	}
+	s.noteClosedAccounts(r.Context(), u, closed)
 	if u.Disabled {
 		s.ssoFailed(w, r, errors.New("this account is disabled"))
 		return

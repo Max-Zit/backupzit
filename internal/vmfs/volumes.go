@@ -53,21 +53,32 @@ func Volumes(disk io.ReaderAt, size int64) (vols []Volume, err error) {
 		parts = []Volume{{ID: "disk", Name: "whole disk", Offset: 0, Size: size}}
 	}
 	var out []Volume
+	lvm := map[int64]bool{}
 	for _, p := range parts {
 		p.r = io.NewSectionReader(disk, p.Offset, p.Size)
 		detect(&p)
 		out = append(out, p)
-		if p.FS == "lvm" {
+		// Many entries of a crafted table can point to one physical volume, and
+		// its metadata (up to 4 MiB of text) would be read for each.
+		if p.FS == "lvm" && !lvm[p.Offset] && len(lvm) < maxLVMDisks && len(out) < maxVolumes {
+			lvm[p.Offset] = true
 			lvs, err := lvmVolumes(p)
 			if err != nil {
 				out[len(out)-1].Name += fmt.Sprintf(" (LVM: %v)", err)
 				continue
 			}
-			out = append(out, lvs...)
+			out = append(out, lvs[:min(len(lvs), maxVolumes-len(out))]...)
 		}
 	}
 	return out, nil
 }
+
+// Bounds of what one disk can hold: real ones have a handful of physical
+// volumes and at most some hundred logical ones.
+const (
+	maxLVMDisks = 16
+	maxVolumes  = 4096
+)
 
 // looksLikeFS reports a file system boot sector (NTFS/FAT also end in 55AA).
 func looksLikeFS(head []byte) bool {

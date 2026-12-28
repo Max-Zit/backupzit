@@ -11,8 +11,8 @@ import (
 // the database and the pages show it: the console stores at most
 // maxResultField of a result's statistics, errors and command output, and
 // a disk list of at most maxDiskInventory (0.71 S26). The kind-specific
-// details stay whole: restores and the VMware connection read them, and a
-// large vCenter's inventory exceeds the field limit.
+// details have a larger limit (capDetails): restores and the VMware connection
+// read them, and a large vCenter's inventory exceeds the field limit.
 const (
 	maxResultField   = 256 << 10
 	maxDiskInventory = 1 << 20
@@ -25,6 +25,21 @@ const (
 	// sums of a storage target other agents use too.
 	maxStorageBytes = 1 << 60
 )
+
+// maxResultDetails bounds the details of kinds that describe one computer;
+// those of virtual machines and storage scans can fill a whole report.
+const maxResultDetails = 1 << 20
+
+// bigDetails are the kinds whose details stay whole.
+var bigDetails = map[string]bool{api.KindVMBackup: true, api.KindCopy: true, api.KindVMwareProbe: true, api.KindRepoScan: true, api.KindRecover: true}
+
+// capDetails drops details no run of this kind can need.
+func capDetails(kind string, res *api.RunResult) {
+	if len(res.Details) > maxResultDetails && !bigDetails[kind] {
+		res.Details = nil
+		res.Errors = append(res.Errors, fmt.Sprintf("the details the agent reported were larger than %d KiB and are not kept", maxResultDetails>>10))
+	}
+}
 
 // capResult bounds the stored fields of a run result.
 func capResult(res *api.RunResult) {

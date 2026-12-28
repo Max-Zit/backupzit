@@ -52,6 +52,16 @@ func (t *Tree) Sort() {
 	sort.Slice(t.Nodes, func(i, j int) bool { return t.Nodes[i].Name < t.Nodes[j].Name })
 }
 
+// Has tells whether the tree, sorted or not, has an entry of this name.
+func (t *Tree) Has(name string) bool {
+	for i := range t.Nodes {
+		if t.Nodes[i].Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // Find returns the node with the given name, or nil.
 func (t *Tree) Find(name string) *Node {
 	i := sort.Search(len(t.Nodes), func(i int) bool { return t.Nodes[i].Name >= name })
@@ -96,6 +106,11 @@ type Snapshot struct {
 	// backup by their folder name below SharePoint (0.80): a restore into
 	// the tenant needs them.
 	M365Sites map[string]string `json:"m365_sites,omitempty"`
+	// M365IDs are the IDs in Microsoft 365 of the accounts and sites by their
+	// folder: a renamed one is recognized. M365Gone are those that are no
+	// longer there, with the time a backup saw them last (0.84).
+	M365IDs  map[string]string    `json:"m365_ids,omitempty"`
+	M365Gone map[string]time.Time `json:"m365_gone,omitempty"`
 }
 
 // SnapshotStats summarises a backup run.

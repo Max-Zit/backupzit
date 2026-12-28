@@ -5,7 +5,7 @@
   {{if $known}}
   <p>{{T "This FullZit is connected to this console already and asks to be connected again:"}}</p>
   <p class="strong mono">{{$known.Origin}}</p>
-  <p>{{T "It has now:"}} <b>{{T "Read"}}{{if $known.Actions}}, {{T "Carry out actions"}}{{end}}{{if $known.CreateJobs}}, {{T "Create jobs from job templates"}}{{end}}</b></p>
+  <p>{{T "It has now:"}} <b>{{T "Read"}}{{if $known.Actions}}, {{T "Carry out actions"}}{{end}}{{if $known.CreateJobs}}, {{T "Create jobs from job templates"}}{{end}}{{if $known.RestoreFiles}}, {{T "Restore files beside the original"}}{{end}}{{if $known.RestoreOther}}, {{T "Restore files on another computer"}}{{end}}</b></p>
   {{else}}
   <div class="callout warn"><p><b>{{T "A FullZit that is not connected to this console yet asks for access."}}</b></p>
   <p>{{T "Go on only if you clicked “Connect” in your own FullZit just now. To make sure that it is yours, type its address below."}}</p></div>
@@ -20,6 +20,10 @@
       <label class="check"><input type="checkbox" checked disabled> {{T "Read"}} <small>{{T "agents, jobs, runs, storage and reports, like a viewer; no passwords or keys"}}</small></label>
       <label class="check"><input type="checkbox" name="actions" {{if $f.Actions}}checked{{end}}> {{T "Carry out actions"}} <small>{{T "start backups, restore tests and data checks of existing jobs, and enable or disable jobs; nothing else"}}</small></label>
       <label class="check"><input type="checkbox" name="create_jobs" {{if $f.CreateJobs}}checked{{end}}> {{T "Create jobs from job templates"}} <small>{{T "only from the templates an administrator saved here; needs “Carry out actions”"}}</small></label>
+      <label class="check"><input type="checkbox" name="restore_files" {{if $f.RestoreFiles}}checked{{end}}> {{T "Restore files beside the original"}} <small>{{T "see the names in backups of files, never the content, and restore named files into a new folder next to the original; it overwrites nothing. Needs “Carry out actions”"}}</small></label>
+      <label class="check"><input type="checkbox" name="restore_other" {{if $f.RestoreOther}}checked{{end}}> {{T "Restore files on another computer"}} <small>{{T "for a user with a new computer: you approve each pair of computers here, for 7 days; the files go into a folder only administrators can open"}}</small></label>
+      <label class="check"><input type="checkbox" name="restore_free" {{if and $f.RestoreFiles (not $f.RestoreAsk)}}checked{{end}}> {{T "Do not ask an administrator for each restore beside the original"}}</label>
+      {{if $known}}{{if $known.RestoreFiles}}<p class="muted small">{{T "The connection may restore files now. Tick it again to keep that."}}</p>{{end}}{{end}}
       {{if $known}}{{if $known.CreateJobs}}<p class="muted small">{{T "The connection may create jobs now. Tick it again to keep that."}}</p>{{end}}{{end}}
     </fieldset>
     <p class="muted small">{{T "The access is valid for %d days and acts in your name: it ends when your account is disabled, deleted or no longer an administrator. You can end it at any time under Settings → FullZit connections." .Data.Days}}</p>

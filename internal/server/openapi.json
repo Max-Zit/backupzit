@@ -61,6 +61,16 @@
         },
         "description": "Changed"
       },
+      "Forbidden": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "The token may not do this"
+      },
       "NotFound": {
         "content": {
           "application/json": {
@@ -168,6 +178,36 @@
             "type": "boolean"
           },
           "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BackupFile": {
+        "properties": {
+          "modified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name of the file or folder.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Full path as the restore takes it.",
+            "type": "string"
+          },
+          "size": {
+            "description": "Bytes; 0 for a folder.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "folder",
+              "file",
+              "other"
+            ],
             "type": "string"
           }
         },
@@ -661,6 +701,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "restored_to": {
+            "description": "The folder a restore over /files/restore made on the computer.",
+            "type": "string"
+          },
           "snapshot": {
             "description": "ID of the backup a backup run made",
             "type": "string"
@@ -839,7 +883,7 @@
             "type": "integer"
           },
           "features": {
-            "description": "Optional API features this console has, e.g. runs.read, tests.read. With a token that may create jobs from templates also jobs.create (never without a token).",
+            "description": "Optional API features this console has, e.g. runs.read, tests.read. With a token that may create jobs from templates also jobs.create, with one that may restore files files.restore and files.restore_other (never without a token).",
             "items": {
               "type": "string"
             },
@@ -992,31 +1036,75 @@
         ]
       }
     },
-    "/api/v1/job-templates": {
+    "/api/v1/approvals/{id}": {
       "get": {
-        "description": "Role: viewer. The job templates administrators saved in the console: id, name, description and kind only.",
-        "operationId": "listJobTemplates",
+        "description": "Only requests of the FullZit connection the token belongs to.",
+        "operationId": "getApproval",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ID"
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/JobTemplate"
+                  "properties": {
+                    "decided_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "The request.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "note": {
+                      "description": "Why it failed or was cancelled.",
+                      "type": "string"
+                    },
+                    "requested_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "run_id": {
+                      "description": "The restore, once approved.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "status": {
+                      "enum": [
+                        "pending",
+                        "approved",
+                        "rejected",
+                        "cancelled",
+                        "expired",
+                        "failed"
+                      ],
+                      "type": "string"
+                    }
                   },
-                  "type": "array"
+                  "type": "object"
                 }
               }
             },
-            "description": "Job templates"
+            "description": "The request"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "List job templates",
+        "summary": "State of a restore that waits for an administrator",
         "tags": [
-          "jobs"
+          "runs"
         ]
       }
     },
@@ -1179,6 +1267,34 @@
         "summary": "Exchange a code for the tokens of a connection",
         "tags": [
           "connect"
+        ]
+      }
+    },
+    "/api/v1/job-templates": {
+      "get": {
+        "description": "Role: viewer. The job templates administrators saved in the console: id, name, description and kind only.",
+        "operationId": "listJobTemplates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/JobTemplate"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Job templates"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "summary": "List job templates",
+        "tags": [
+          "jobs"
         ]
       }
     },
@@ -1750,6 +1866,282 @@
           }
         },
         "summary": "Cancel a queued or running run",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/runs/{id}/files": {
+      "get": {
+        "description": "Needs the action token of a FullZit connection whose administrator allowed “Restore files beside the original” (feature files.restore). Only backups of files and folders, and copies of them. Names, sizes and times only, never content.",
+        "operationId": "listRunFiles",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ID"
+          },
+          {
+            "description": "The folder; empty for the top.",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to 1000, default 500.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Entries to skip.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "files": {
+                      "items": {
+                        "$ref": "#/components/schemas/BackupFile"
+                      },
+                      "type": "array"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    },
+                    "path": {
+                      "description": "The folder listed.",
+                      "type": "string"
+                    },
+                    "run_id": {
+                      "description": "The backup run.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "total": {
+                      "description": "Entries of the folder.",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The folder"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "summary": "List one folder of a backup of files",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/runs/{id}/files/find": {
+      "get": {
+        "description": "Needs the action token of a FullZit connection whose administrator allowed “Restore files beside the original” (feature files.restore). Only backups of files and folders, and copies of them. At most 100 hits and 20 seconds.",
+        "operationId": "findRunFiles",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ID"
+          },
+          {
+            "description": "A part of the name, 2 to 255 characters; upper and lower case are the same.",
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Look below this folder only.",
+            "in": "query",
+            "name": "under",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "complete": {
+                      "description": "false: there may be more; name the folder with under.",
+                      "type": "boolean"
+                    },
+                    "files": {
+                      "items": {
+                        "$ref": "#/components/schemas/BackupFile"
+                      },
+                      "type": "array"
+                    },
+                    "run_id": {
+                      "description": "The backup run.",
+                      "format": "int64",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The hits"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "summary": "Find files by a part of their name",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/runs/{id}/files/restore": {
+      "post": {
+        "description": "Needs the action token of a FullZit connection whose administrator allowed “Restore files beside the original” (feature files.restore). Only backups of files and folders, and copies of them. The files go into a new folder beside the original (“Restored <date time> (run N)”); nothing is overwritten and no other place can be chosen. With agent_id of another computer (feature files.restore_other) they go below C:\\Restored or /var/restored, which only administrators can open, once an administrator approved the two computers; that lasts 7 days. The run's restored_to names the folder. Needs agents of version 0.84 or newer.",
+        "operationId": "restoreRunFiles",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ID"
+          },
+          {
+            "description": "The same key within 24 hours returns the first answer again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "agent_id": {
+                    "description": "The computer to restore on; left out: the one the files are from.",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "paths": {
+                    "description": "Exact paths; all in one folder when they are restored beside the original.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "reason": {
+                    "description": "Shown to the administrator and in the audit log.",
+                    "maxLength": 300,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "paths",
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval_id": {
+                      "description": "The request, when an administrator decides first; see /api/v1/approvals/{id}.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "run_id": {
+                      "description": "The restore, when it was queued.",
+                      "format": "int64",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Queued (run_id) or waiting for an administrator (approval_id)"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "description": "More than 5 GB"
+          },
+          "429": {
+            "description": "More than 10 restores of this connection in an hour"
+          }
+        },
+        "summary": "Restore named files into a new folder",
         "tags": [
           "runs"
         ]

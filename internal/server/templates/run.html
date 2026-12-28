@@ -18,6 +18,7 @@
     {{if .StartedAt}}<dt>{{T "Duration"}}</dt><dd>{{.Duration}}</dd>{{end}}
     {{if .RepoURL}}<dt>{{T "Repository"}}</dt><dd class="mono">{{.RepoURL}}</dd>{{end}}
     {{if .SnapshotID}}<dt>{{T "Snapshot"}}</dt><dd class="mono">{{.SnapshotID}}</dd>{{end}}
+    {{with $.Data.Lock}}<dt>{{T "Locked"}}</dt><dd>{{if .LostAt}}<span class="badge failed"><i></i>{{T "no longer on the storage"}}</span>{{else}}<span class="badge success">{{template "icon" "lock"}}{{T "locked"}}</span>{{end}} {{T "by %v on" .By}} {{ts .At}}{{with .Until}}, {{T "until"}} {{ts .}}{{end}}: {{.Reason}}</dd>{{end}}
     {{with $.Data.BootVerified}}<dt>{{T "Boot test"}}</dt><dd><span class="badge success"><i></i>{{T "verified"}}</span> {{T "its VMs booted and passed their checks in a restore test on"}} {{ts .}}</dd>{{end}}
     {{if eq .Kind "backup"}}
       <dt>{{T "Paths"}}</dt><dd class="mono">{{join .Paths "\n"}}</dd>
@@ -67,7 +68,7 @@
       <dt>{{T "Target disk"}}</dt><dd>{{if .TargetDisk}}{{T "Disk"}} {{deref2 .TargetDisk}}{{end}}{{if .KeepOffline}} {{T "(left offline)"}}{{end}}</dd>
       {{if .NewHardware}}<dt>{{T "New hardware"}}</dt><dd>{{T "prepared for different hardware"}}{{if .DriverPath}}{{T ", drivers from"}} <span class="mono">{{.DriverPath}}</span>{{end}}</dd>{{end}}
     {{else}}
-      <dt>{{T "Restore to"}}</dt><dd class="mono">{{if .RestoreTarget}}{{.RestoreTarget}}{{else}}{{T "original location"}}{{end}}</dd>
+      <dt>{{T "Restore to"}}</dt><dd class="mono">{{with .RestoredTo}}{{.}}{{else}}{{if .RestoreNew}}{{T "a new folder"}}{{else if .RestoreTarget}}{{.RestoreTarget}}{{else}}{{T "original location"}}{{end}}{{end}}</dd>
       <dt>{{T "Only"}}</dt><dd class="mono">{{if .Paths}}{{join .Paths "\n"}}{{else}}{{T "everything"}}{{end}}</dd>
       <dt>{{T "Verify"}}</dt><dd>{{.RestoreVerify}}</dd>
     {{end}}
@@ -335,6 +336,28 @@
     {{range .FileSystems}}<tr><td class="mono">{{.MountPoint}}</td><td>{{.Type}}</td><td class="mono">{{.Device}}</td><td>{{bytes .Size}}</td><td>{{bytes .Used}}</td></tr>{{end}}
   </table></div>
   <p class="muted small mt">{{range $i, $d := .Disks}}{{if $i}}; {{end}}{{T "disk"}} {{$d.Name}}: {{bytes $d.Size}}, {{upper $d.Table}}, {{$d.Partitions}} {{T "partitions"}}{{end}}{{if .VGs}}{{T "; LVM volume groups"}} {{join .VGs ", "}}{{end}}</p>
+</div>
+{{end}}
+
+{{if and $.Data.CanLock (not $.Data.Lock) ($.Me.Can "jobs")}}
+<div class="panel" id="lock">
+  <h2>{{template "icon" "lock"}} {{T "Lock this restore point"}}</h2>
+  <p class="muted">{{T "Nothing removes a locked restore point until it is unlocked, neither the retention of its job nor somebody deleting backups here. It takes no place of the retention rules."}} <a href="/docs/jobs#lock">{{T "More"}}</a></p>
+  <form method="post" action="/runs/{{.ID}}/lock" class="stack">
+    <label>{{T "Reason"}} <input name="reason" required maxlength="500"></label>
+    <label>{{T "Until"}} <small>{{T "empty: until somebody unlocks it"}}</small><input name="until" type="date"></label>
+    <div><button class="secondary">{{T "Lock"}}</button></div>
+  </form>
+</div>
+{{end}}
+{{if and $.Data.Lock ($.Me.Can "storage")}}
+<div class="panel" id="unlock">
+  <h2>{{template "icon" "lock"}} {{T "Unlock this restore point"}}</h2>
+  <p class="muted">{{T "After that the retention of its job removes it when its rules no longer keep it. On immutable storage its space is freed only when the storage's own protection has ended."}}</p>
+  <form method="post" action="/runs/{{.ID}}/unlock" class="stack" data-confirm="{{T "Unlock this restore point?"}}">
+    {{template "reauth" $.Me}}
+    <div><button class="danger">{{T "Unlock"}}</button></div>
+  </form>
 </div>
 {{end}}
 

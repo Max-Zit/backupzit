@@ -1118,8 +1118,10 @@ func newClient(t *testing.T, e *env) *client {
 
 func (c *client) do(method, p string, form url.Values) (int, string, string) {
 	c.t.Helper()
-	if method == "POST" && strings.HasPrefix(p, "/approvals/") && strings.HasSuffix(p, "/approve") && form.Get("reauth_password") == "" && form.Get("reauth_code") == "" && !form.Has("unconfirmed") {
-		// The approver confirms, as the page asks.
+	asks := strings.HasPrefix(p, "/approvals/") && strings.HasSuffix(p, "/approve") ||
+		strings.HasPrefix(p, "/users/") && (strings.HasSuffix(p, "/delete") || strings.HasSuffix(p, "/2fa-reset")) || p == "/settings/ssh"
+	if method == "POST" && asks && form.Get("reauth_password") == "" && form.Get("reauth_code") == "" && !form.Has("unconfirmed") {
+		// The user confirms, as the page asks.
 		f := url.Values{"reauth_password": {c.pw}}
 		for k, v := range form {
 			f[k] = v

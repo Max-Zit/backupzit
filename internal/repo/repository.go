@@ -1086,6 +1086,9 @@ func (r *Repository) SaveSnapshot(ctx context.Context, sn *Snapshot) (ID, error)
 	if err := r.lockErr(); err != nil {
 		return ID{}, err
 	}
+	if err := r.lockMissing(ctx); err != nil {
+		return ID{}, err
+	}
 	id, err := r.saveJSONFile(ctx, "snapshots", sn)
 	if err == nil {
 		sn.ID = id
@@ -1093,6 +1096,9 @@ func (r *Repository) SaveSnapshot(ctx context.Context, sn *Snapshot) (ID, error)
 	}
 	return id, err
 }
+
+// ErrNoSnapshot: the repository lists no such snapshot.
+var ErrNoSnapshot = errors.New("not found")
 
 // LoadSnapshot loads a snapshot by full ID or unique prefix, or "latest".
 func (r *Repository) LoadSnapshot(ctx context.Context, ref string) (*Snapshot, error) {
@@ -1128,7 +1134,7 @@ func (r *Repository) LoadSnapshot(ctx context.Context, ref string) (*Snapshot, e
 		}
 	}
 	if match == "" {
-		return nil, fmt.Errorf("snapshot %q not found", ref)
+		return nil, fmt.Errorf("snapshot %q %w", ref, ErrNoSnapshot)
 	}
 	return r.loadSnapshotFile(ctx, match)
 }
@@ -1317,6 +1323,14 @@ func (r *Repository) LoadTree(ctx context.Context, id ID) (*Tree, error) {
 		return nil, fmt.Errorf("tree %s: %w", id.Short(), err)
 	}
 	return &t, nil
+}
+
+// TreeLost tells whether an error of LoadTree means that the folder is gone or
+// damaged in the repository for good, not that the storage failed to answer.
+func TreeLost(err error) bool {
+	var se blobStorageError
+	return err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) &&
+		(!errors.As(err, &se) || errors.Is(err, backend.ErrNotFound))
 }
 
 // Close releases resources. It does not flush.

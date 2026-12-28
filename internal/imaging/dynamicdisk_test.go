@@ -85,3 +85,26 @@ func TestRestoreLDM(t *testing.T) {
 		t.Errorf("image without it: %v", err)
 	}
 }
+
+// A partition of a dynamic disk is not restored alone, nor any partition onto
+// a dynamic disk (0.84, A5).
+func TestPartitionRestoreRefusesDynamicDisks(t *testing.T) {
+	const mib = 1 << 20
+	part := func(gpt string) repo.PartitionImage {
+		return repo.PartitionImage{Number: 1, Offset: mib, Length: 100 * mib, GPTType: gpt, Included: true}
+	}
+	target := func(gpt string) *Disk {
+		return &Disk{Number: 1, Style: StyleGPT, SectorSize: 512, Size: 1000 * mib, Partitions: []Partition{{Number: 1, Offset: mib, Length: 200 * mib, GPTType: gpt}}}
+	}
+	const basic = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"
+	for _, c := range []struct {
+		src, dst string
+		ok       bool
+	}{{gptTypeLDMData, basic, false}, {basic, gptTypeLDMData, false}, {basic, basic, true}} {
+		img := &repo.DiskImage{Style: StyleGPT, SectorSize: 512, Size: 1000 * mib, Partitions: []repo.PartitionImage{part(c.src)}}
+		_, err := planPartitionRestore(img, target(c.dst), PartitionRestoreOptions{Partition: 1, Replace: 1})
+		if (err == nil) != c.ok {
+			t.Errorf("%s to %s: %v", c.src, c.dst, err)
+		}
+	}
+}

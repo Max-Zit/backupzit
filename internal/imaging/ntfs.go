@@ -270,9 +270,9 @@ func (v *Volume) open(p string) (*ntfs.MFT_ENTRY, error) {
 	return e, nil
 }
 
-// maxIndexSize bounds the index of a folder: 4 GiB hold tens of millions of
+// maxIndexSize bounds the index of a folder: 512 MiB hold about five million
 // names.
-const maxIndexSize = 4 << 30
+const maxIndexSize = 512 << 20
 
 // checkIndex refuses a folder whose index claims an impossible size: go-ntfs
 // tries every 4 KiB block up to the size the volume states, which a crafted
@@ -637,9 +637,7 @@ func (v *Volume) ExtractBelow(ctx context.Context, paths []string, root string, 
 // extractFile writes the file or stream e to target and returns its size
 // and, for a file with attributes to set later, its FileKey.
 func (v *Volume) extractFile(e Entry, tg *Target, target string) (int64, FileKey, error) {
-	v.mu.Lock()
-	data, err := v.openData(e.Path)
-	v.mu.Unlock()
+	data, err := v.openLocked(e.Path)
 	if err != nil {
 		return 0, FileKey{}, err
 	}
@@ -657,9 +655,7 @@ func (v *Volume) extractFile(e Entry, tg *Target, target string) (int64, FileKey
 	var off int64
 	for off < e.Size {
 		want := min(int64(len(buf)), e.Size-off)
-		v.mu.Lock()
-		n, rerr := data.ReadAt(buf[:want], off)
-		v.mu.Unlock()
+		n, rerr := lockedReaderAt{v, data}.ReadAt(buf[:want], off)
 		if n > 0 {
 			if _, err := f.Write(buf[:n]); err != nil {
 				_ = f.Close()
@@ -773,13 +769,19 @@ func (v *Volume) ReadFile(p string) (io.Reader, int64, error) {
 	if e.IsDir {
 		return nil, 0, fmt.Errorf("%s is a folder", p)
 	}
-	v.mu.Lock()
-	data, err := v.openData(e.Path)
-	v.mu.Unlock()
+	data, err := v.openLocked(e.Path)
 	if err != nil {
 		return nil, 0, err
 	}
 	return io.NewSectionReader(lockedReaderAt{v, data}, 0, e.Size), e.Size, nil
+}
+
+// openLocked is openData for callers that do not hold the lock. It lets go of it
+// when go-ntfs panics on a crafted volume too (callers recover from that).
+func (v *Volume) openLocked(p string) (io.ReaderAt, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.openData(p)
 }
 
 type lockedReaderAt struct {
@@ -789,7 +791,7 @@ type lockedReaderAt struct {
 
 func (l lockedReaderAt) ReadAt(b []byte, off int64) (int, error) {
 	l.v.mu.Lock()
-	defer l.v.mu.Unlock()
+	defer l.v.mu.Unlock() // also when go-ntfs panics
 	return l.r.ReadAt(b, off)
 }
 

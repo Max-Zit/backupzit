@@ -78,6 +78,17 @@ func planPartitionRestore(img *repo.DiskImage, target *Disk, opts PartitionResto
 	if err := checkImagePartition(src, img.SectorSize); err != nil {
 		return partitionWrite{}, err
 	}
+	// A partition of a dynamic disk is a piece of its volumes, described
+	// elsewhere on that disk: alone it is no usable volume, and written to a
+	// dynamic disk it destroys the volumes there.
+	if ldmType(src.GPTType, src.MBRType) {
+		return partitionWrite{}, errDynamicLayout
+	}
+	for _, p := range target.Partitions {
+		if ldmType(p.GPTType, p.MBRType) {
+			return partitionWrite{}, errors.New("the target disk is a dynamic disk; single partitions can be restored to basic disks only")
+		}
+	}
 	if target.Style != StyleGPT && target.Style != StyleMBR {
 		return partitionWrite{}, errors.New("the target disk has no partition table; restore the whole disk instead")
 	}

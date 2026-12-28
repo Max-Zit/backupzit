@@ -1,0 +1,11 @@
+This is a copy of www.velocidex.com/golang/go-ntfs at v0.2.1 (Apache License
+2.0, see LICENSE), used by BackupZit through a replace directive in its go.mod.
+
+Changes by BackupZit that upstream does not have (2026-12-28), so that a
+crafted image from inside a VM cannot use up the memory:
+- parser/easy.go: joinAllVCNs refuses a compression unit of more than 256
+  clusters (Windows writes 16); a larger exponent overflowed and the reader of
+  the runs never ended.
+- The command line program and the upstream tests are left out.
+
+Drop this copy once upstream has this check.

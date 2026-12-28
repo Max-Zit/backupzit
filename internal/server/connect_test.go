@@ -769,6 +769,8 @@ func TestActionTokenRoutes(t *testing.T) {
 	}
 	may := []string{"POST /api/v1/jobs/{id}/run", "POST /api/v1/jobs/{id}/test", "POST /api/v1/jobs/{id}/check", "POST /api/v1/jobs/{id}/enable", "POST /api/v1/jobs/{id}/disable"}
 	open := []string{"GET /api/v1/connect", "POST /api/v1/connect/token", "GET /api/v1/openapi.json"} // no token
+	// Reading, but with the right to restore files only (TestFileRestoreAPI).
+	closed := []string{"GET /api/v1/runs/{id}/log", "GET /api/v1/runs/{id}/files", "GET /api/v1/runs/{id}/files/find"}
 	n := 0
 	for p, ops := range doc.Paths {
 		for m := range ops {
@@ -777,7 +779,7 @@ func TestActionTokenRoutes(t *testing.T) {
 				continue
 			}
 			n++
-			want := slices.Contains(may, route) || m == "get" && route != "GET /api/v1/runs/{id}/log"
+			want := slices.Contains(may, route) || m == "get" && !slices.Contains(closed, route)
 			for who, tok := range map[string]string{"hand-made": hand, "connection": *g.ActionToken} {
 				code, body := apiCall(t, e, tok, strings.ToUpper(m), strings.ReplaceAll(p, "{id}", "999999"))
 				if (code != 403) != want || code == 401 {

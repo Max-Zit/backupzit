@@ -223,6 +223,11 @@ func NewClient(cfg *Config) *Client {
 	return &Client{cfg: cfg, http: httpClient(cfg.Fingerprint)}
 }
 
+// httpStatusError is an answer of the console without an explanation.
+type httpStatusError int
+
+func (e httpStatusError) Error() string { return fmt.Sprintf("server: HTTP %d", int(e)) }
+
 func (c *Client) post(ctx context.Context, path string, in, out any, auth bool) error {
 	body, err := json.Marshal(in)
 	if err != nil {
@@ -247,7 +252,7 @@ func (c *Client) post(ctx context.Context, path string, in, out any, auth bool) 
 		if json.Unmarshal(b, &e) == nil && e.Error != "" {
 			return fmt.Errorf("server: %s", e.Error)
 		}
-		return fmt.Errorf("server: HTTP %d", resp.StatusCode)
+		return httpStatusError(resp.StatusCode)
 	}
 	if out != nil {
 		return json.Unmarshal(b, out)
@@ -982,6 +987,23 @@ func (a *Agent) backup(ctx context.Context, run api.Run) api.RunResult {
 	return res
 }
 
+// checkFoundSource checks the links above the sources that a pattern found
+// (fsutil.CheckSourceLinks). Paths the job names in full are the
+// administrator's choice.
+func checkFoundSource(named []string) func(p, read string) error {
+	if !slices.ContainsFunc(named, fsutil.IsPattern) {
+		return nil
+	}
+	return func(p, read string) error {
+		if slices.ContainsFunc(named, func(n string) bool {
+			return !fsutil.IsPattern(n) && strings.EqualFold(filepath.Clean(fsutil.LongPath(n)), filepath.Clean(p))
+		}) {
+			return nil
+		}
+		return fsutil.CheckSourceLinks(p, read)
+	}
+}
+
 // longPaths writes the sources with their long names on Windows
 // (C:\PROGRA~3\backupzit → C:\ProgramData\backupzit), so that the backup
 // records the real names and its own configuration is left out by name
@@ -1065,6 +1087,7 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 			warns = append(warns, msg)
 		},
 		SourceUnreadable: func(p string, _ error) { unreadable = append(unreadable, p) },
+		CheckSource:      checkFoundSource(run.Paths),
 		ChangedWhileRead: func(p string) {
 			if len(changed) < maxChangedNames {
 				changed = append(changed, p)
@@ -1153,7 +1176,7 @@ func addSentence(msg, s string) string {
 }
 
 func (a *Agent) restore(ctx context.Context, run api.Run) api.RunResult {
-	if run.NAS != nil && run.RestoreTarget == "" {
+	if run.NAS != nil && run.RestoreTarget == "" && run.RestoreNew == nil {
 		// Back to the share: mount it where the backup read it, writable.
 		share := api.Run{ID: run.ID, NAS: wholeShare(run.NAS)}
 		return a.withNAS(ctx, share, true, func(paths []string) api.RunResult { return a.restoreFiles(ctx, run, paths[0]) })
@@ -1180,6 +1203,9 @@ func (a *Agent) restoreFiles(ctx context.Context, run api.Run, share string) api
 	}
 	if run.FilesOnly && (len(sn.Images) > 0 || len(sn.Guests) > 0) {
 		return failed(errors.New("this copy holds disk images, not files: restore it with the command line agent (see Documentation)"))
+	}
+	if run.RestoreNew != nil {
+		return a.restoreNew(ctx, r, sn, run)
 	}
 	if run.RestoreTarget == "" {
 		if err := checkShareRestore(sn.Paths, run.Includes, share); err != nil {
@@ -1285,6 +1311,14 @@ func SavePendingEnrollment(cfgPath, server, token, fingerprint string) error {
 	}
 	b, _ := json.Marshal(pendingEnrollment{server, token, fingerprint})
 	return os.WriteFile(pendingPath(cfgPath), b, 0o600)
+}
+
+// ForgetPendingEnrollment deletes an enrollment that waits for its console.
+func ForgetPendingEnrollment(cfgPath string) error {
+	if err := os.Remove(pendingPath(cfgPath)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // TryPendingEnrollment enrolls with stored data if there is any. It returns

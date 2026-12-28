@@ -44,6 +44,7 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 		ExcludeSites: src.ExcludeSites,
 		NoOneDrive:   src.ExcludeOneDrive,
 		Ignore:       src.Ignore,
+		Forget:       src.Forget,
 		Parent:       parent,
 		Hostname:     "m365-" + src.Tenant,
 		Version:      a.version,
@@ -84,8 +85,17 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 		// Said once, not per item: nothing is left out silently (#182).
 		out.Message += fmt.Sprintf(". %s skipped as ignored (see the job's ignored items)", count(res.Ignored, "item", "items"))
 	}
-	if len(res.ItemErrors) > 0 || res.Ignored > 0 {
-		out.Details, _ = json.Marshal(api.M365Details{ItemErrors: res.ItemErrors, Ignored: res.Ignored})
+	if len(res.Renamed) > 0 {
+		out.Message += ". New addresses, enter them in the job: " + strings.Join(res.Renamed, ", ")
+	}
+	d := api.M365Details{ItemErrors: res.ItemErrors, Ignored: res.Ignored, Back: res.Back, GoneKnown: true}
+	for _, g := range res.Gone {
+		d.Gone = append(d.Gone, api.M365Gone{Name: g.Name, Since: g.Since})
+	}
+	out.Details, _ = json.Marshal(d)
+	if len(d.Gone) > 0 {
+		// The console names them once; every run only says how many.
+		out.Message += fmt.Sprintf(". %s no longer in Microsoft 365, their last state is kept", count(len(d.Gone), "account or site", "accounts or sites"))
 	}
 	if len(sn.Stats.Errors) > 0 {
 		out.Status = api.StatusWarning

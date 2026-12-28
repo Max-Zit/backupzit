@@ -90,6 +90,7 @@ Single files and folders are restored straight from the disks of VM backups of a
 - Automatic restore tests, and a check (monthly by default) that reads and verifies all stored data. Proxmox VMs can also be booted from the backup, isolated from the network, with checks inside them (a service, a file, a port or a command of your own), also for the oldest backup kept; backups that pass are marked *verified*.
 - Deleting backups, creating users, setting another user's password, turning on two-factor sign-in and downloading files from whole-machine backups ask for your password (or two-factor code), so a stolen browser session is not enough. A page left open goes to the sign-in page when its session ends.
 - Optional four-eyes approval for destructive changes (also for switching off or moving a Proxmox replica).
+- Lock a single restore point (a legal dispute, the state before a migration): nothing removes it until somebody unlocks it.
 - Tamper-evident audit log.
 
 **Management:**
@@ -103,7 +104,7 @@ Single files and folders are restored straight from the disks of VM backups of a
 - Roles (Administrator, Backup operator, Restore operator, Viewer).
 - LDAP / Active Directory and single sign-on (SAML, OpenID Connect).
 - Two-factor sign-in with several authenticator apps and security keys (WebAuthn) per account, and a REST API with an OpenAPI specification ([openapi.json](internal/server/openapi.json)): status, agents, jobs, runs, restores (also starting a file restore), reports, storage and Prometheus metrics, and jobs created from templates an administrator made (for a central console; the caller chooses only the template, the agent and the name); webhooks for finished runs.
-- Signed self-updates of the console and of the agents.
+- Signed self-updates of the console and of the agents; the console can install new versions by itself in a chosen hour, never while a job runs.
 - A backup of the console itself, encrypted with its own key (no agent has it).
 
 ## How it works

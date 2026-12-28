@@ -106,6 +106,15 @@ func TestInstallScripts(t *testing.T) {
 				t.Errorf("not done: %s\n%s", want, log)
 			}
 		}
+		// An older script does not put its package over a newer agent.
+		for v, installs := range map[string]bool{"0.84.0": false, "0.100.0": false, "0.83.0-lto.1": false, "0.82.9": true, "0.9.0": true, "": true} {
+			installed = v
+			out, log, err := run()
+			if err != nil || strings.Contains(log, "dpkg") != installs || !strings.Contains(log, "agent enroll") {
+				t.Errorf("agent %q installed: %v\n%s\n%s", v, err, out, log)
+			}
+		}
+		installed = ""
 		// The same version is there and enrolled: nothing is installed again and
 		// the agent, which may be backing up, is not restarted.
 		installed, answer = "0.83.0", "agent is already enrolled with this console, keeping existing enrollment"

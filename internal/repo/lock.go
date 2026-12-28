@@ -273,6 +273,44 @@ func (r *Repository) lockErr() error {
 	return nil
 }
 
+// lockMissing asks the storage whether the locks this repository holds are
+// still there. An SFTP server that cannot replace a file (no posix-rename) has
+// the lock deleted for a moment at each refresh; when the connection breaks
+// just then, another host may have locked the repository and pruned it.
+func (r *Repository) lockMissing(ctx context.Context) error {
+	r.locksMu.Lock()
+	var held []*Lock
+	for l := range r.locks {
+		held = append(held, l)
+	}
+	r.locksMu.Unlock()
+	for _, l := range held {
+		// Twice: the refresh may be replacing the file right now.
+		var err error
+		for try := range 2 {
+			if try > 0 {
+				time.Sleep(lockLook)
+			}
+			if _, err = r.be.Size(ctx, l.name); !errors.Is(err, backend.ErrNotFound) {
+				break
+			}
+		}
+		if errors.Is(err, backend.ErrNotFound) {
+			l.mu.Lock()
+			if l.lost == nil {
+				l.lost = fmt.Errorf("%w: its lock file is no longer on the storage", ErrLockLost)
+			}
+			err = l.lost
+			l.mu.Unlock()
+			return err
+		}
+	}
+	return nil
+}
+
+// lockLook is the pause before a missing lock file is looked for again.
+var lockLook = 2 * time.Second
+
 func (l *Lock) write(ctx context.Context) error {
 	b, _ := json.Marshal(l.info)
 	return l.r.be.Save(ctx, l.name, b)

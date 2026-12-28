@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -117,6 +118,10 @@ func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 		res.Status, res.Message = "failed", "the request names no server package of the release"
 		return a.finish(res)
 	}
+	if m.Version == a.CurrentVersion {
+		a.logf("%s is installed already", m.Version) // asked twice: its result stands
+		return nil, nil
+	}
 	if !Newer(m.Version, a.CurrentVersion) {
 		res.Status, res.Message = "failed", fmt.Sprintf("version %s is not newer than the installed %s", m.Version, a.CurrentVersion)
 		return a.finish(res)
@@ -203,8 +208,17 @@ func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 	}
 	err2 := copyRegular(prev, a.Binary)
 	_ = os.Chmod(a.Binary, 0o755) // #nosec G302 -- executable program
-	_, err3 := a.Run(ctx, "pg_restore", "--clean", "--if-exists", "--no-owner", "--dbname="+conn, dump)
-	_, err4 := a.Run(ctx, "systemctl", "start", a.Service)
+	err3 := a.restoreDB(ctx, conn, dump)
+	var err4 error
+	if errors.Is(err3, errEmptied) {
+		// A console started now would set up an empty database and take it
+		// for a new installation.
+		// Nor at the next start of the computer.
+		_, _ = a.Run(ctx, "systemctl", "disable", a.Service)
+		err4 = fmt.Errorf("the console was not started, because its database is empty. Restore it with: pg_restore --clean --if-exists --no-owner --dbname=<database> %s and then: systemctl enable --now %s", dump, a.Service)
+	} else {
+		_, err4 = a.Run(ctx, "systemctl", "start", a.Service)
+	}
 	res.Status = "rolled-back"
 	res.Message = fmt.Sprintf("installing %s failed (%v); version %s and its database were restored", m.Version, ierr, a.CurrentVersion)
 	switch {
@@ -222,6 +236,73 @@ func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 	}
 	return a.finish(res)
 }
+
+// DropOwnTables empties the console's database before a rollback: every table,
+// view and sequence of the schema that the console's own user owns. The new
+// version may have made tables that the backup does not know: left there, they
+// make every later update fail ("already exists"), and one that refers to an
+// older table keeps pg_restore --clean from replacing that one. One statement
+// for all tables, so that they may refer to each other, and no CASCADE: an
+// object of somebody else that needs one of them stops the rollback instead of
+// going with it.
+const DropOwnTables = `DO $$
+DECLARE l text;
+BEGIN
+  FOR l IN SELECT format('%I.%I', schemaname, viewname) FROM pg_views WHERE schemaname = current_schema() AND viewowner = current_user LOOP
+    EXECUTE 'DROP VIEW ' || l;
+  END LOOP;
+  SELECT string_agg(c.oid::regclass::text, ', ') INTO l FROM pg_class c
+    WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind IN ('r', 'p') AND pg_get_userbyid(c.relowner) = current_user;
+  IF l IS NOT NULL THEN EXECUTE 'DROP TABLE ' || l; END IF;
+  SELECT string_agg(c.oid::regclass::text, ', ') INTO l FROM pg_class c
+    WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind = 'S' AND pg_get_userbyid(c.relowner) = current_user;
+  IF l IS NOT NULL THEN EXECUTE 'DROP SEQUENCE ' || l; END IF;
+END
+$$`
+
+// errEmptied: the tables are gone and the backup did not come back.
+var errEmptied = errors.New("the database is empty")
+
+// restoreDB puts the database back as it was before the update. The backup is
+// read to its end first: a damaged one leaves the database untouched.
+func (a *Applier) restoreDB(ctx context.Context, conn, dump string) error {
+	if _, err := a.Run(ctx, "pg_restore", "--file="+os.DevNull, dump); err != nil {
+		return fmt.Errorf("the database backup %s cannot be read, the database was not changed: %w", dump, err)
+	}
+	if _, err := a.Run(ctx, "psql", "--no-psqlrc", "--quiet", "--set=ON_ERROR_STOP=1", "--dbname="+conn, "--command="+DropOwnTables); err != nil {
+		return fmt.Errorf("empty the database: %w", err)
+	}
+	// All or nothing first, and once more after a moment: a lost connection or
+	// a disk that was full for a moment must not end here. The last time each
+	// statement on its own: one that fails for a reason that does not matter (an
+	// extension of the database administrator, a setting an older server does
+	// not know) must not keep the data out.
+	var err error
+	for try := range 3 {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+			case <-time.After(restoreRetry):
+			}
+		}
+		args := []string{"--clean", "--if-exists", "--no-owner"}
+		if try < 2 {
+			args = append(args, "--single-transaction")
+		}
+		if _, err = a.Run(ctx, "pg_restore", append(args, "--dbname="+conn, dump)...); err == nil {
+			return nil
+		}
+	}
+	// There is always a user: with one the data came back.
+	out, qerr := a.Run(ctx, "psql", "--no-psqlrc", "--quiet", "--tuples-only", "--no-align", "--dbname="+conn, "--command=SELECT count(*) FROM users")
+	if n, _ := strconv.Atoi(strings.TrimSpace(string(out))); qerr == nil && n > 0 {
+		return fmt.Errorf("restore the database from %s: %w", dump, err)
+	}
+	return fmt.Errorf("%w; restore it from %s: %w", errEmptied, dump, err)
+}
+
+// restoreRetry is the pause before the database restore is tried again.
+var restoreRetry = 10 * time.Second
 
 func (a *Applier) finish(res *Result) (*Result, error) {
 	res.Finished = time.Now().UTC()

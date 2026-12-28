@@ -33,15 +33,22 @@ func (s *Store) goneJobOrigins(ctx context.Context, jobID int64) ([]repo.Origin,
 	return s.originsWhere(ctx, "job_id IS NULL AND job_ref=$1", jobID)
 }
 
+// maxLocalOrigins are the places of the backups started on the computer. They
+// have their own, like the log backups: a computer somebody took over makes
+// as many records as it may, and must not push out those of the good backups.
+const maxLocalOrigins = 1000
+
 func (s *Store) originsWhere(ctx context.Context, where string, jobID int64) ([]repo.Origin, error) {
 	const sel = `(SELECT id, snapshot_id, floor(extract(epoch FROM COALESCE(started_at, queued_at)))::bigint AS from_s,
 			ceil(extract(epoch FROM COALESCE(finished_at, now())))::bigint AS to_s, trigger=$2 AS local, trigger='recovered' AS recovered
 		FROM runs WHERE `
 	rows, err := s.db.Query(ctx, `SELECT snapshot_id, from_s, to_s, local, recovered FROM (`+ // #nosec G202 -- where is one of two constants
-		sel+where+` AND snapshot_id<>'' AND trigger<>'imported'
+		sel+where+` AND snapshot_id<>'' AND trigger NOT IN ('imported', $2)
 			AND kind IN ('backup','image-backup','vm-backup','system-backup','sql-backup') ORDER BY id DESC LIMIT $3)
+		UNION ALL `+sel+where+` AND snapshot_id<>'' AND trigger=$2
+			AND kind IN ('backup','image-backup','vm-backup','system-backup','sql-backup') ORDER BY id DESC LIMIT $5)
 		UNION ALL `+sel+where+` AND snapshot_id<>'' AND trigger<>'imported'
-			AND kind='sql-log' ORDER BY id DESC LIMIT $4)) o ORDER BY id DESC`, jobID, localTrigger, api.MaxOrigins, api.MaxLogOrigins)
+			AND kind='sql-log' ORDER BY id DESC LIMIT $4)) o ORDER BY id DESC`, jobID, localTrigger, api.MaxOrigins-maxLocalOrigins, api.MaxLogOrigins, maxLocalOrigins)
 	if err != nil {
 		return nil, err
 	}
