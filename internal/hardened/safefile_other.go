@@ -37,3 +37,5 @@ func writeFileIn(dir string, _ bool, name string, data []byte, mode os.FileMode)
 	}
 	return syncDir(dir)
 }
+
+func makeMetaDir(root, name string) error { return os.MkdirAll(filepath.Join(root, name), 0o700) }

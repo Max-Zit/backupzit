@@ -87,3 +87,35 @@ func ownerOfDir(d, f *os.File, mode os.FileMode) error {
 	}
 	return f.Chmod(mode)
 }
+
+// makeMetaDir creates the folder of the store's own files below root. A
+// command run as root before the service first ran (status) gives it to the
+// owner of root, or the service could not write there later.
+func makeMetaDir(root, name string) error {
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return err
+	}
+	dir := filepath.Join(root, name)
+	if err := os.Mkdir(dir, 0o700); errors.Is(err, os.ErrExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if os.Geteuid() != 0 {
+		return nil
+	}
+	fi, err := os.Stat(root)
+	if err != nil {
+		return err
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return nil
+	}
+	d, err := os.OpenFile(dir, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0) // #nosec G304 -- the repository's own folder
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Chown(int(st.Uid), int(st.Gid))
+}

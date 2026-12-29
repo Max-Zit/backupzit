@@ -160,3 +160,25 @@ func TestKeyFileNotThroughLink(t *testing.T) {
 		t.Errorf("key file: %v %v, want %v", fi.Mode(), err, want)
 	}
 }
+
+// "status" as root before the service first ran must not leave a folder the
+// service cannot write to.
+func TestMetaDirBelongsToOwnerOfStore(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root")
+	}
+	root := t.TempDir()
+	if err := os.Chown(root, 1234, 1235); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenStore(root, 1); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Lstat(filepath.Join(root, metaDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := fi.Sys().(*syscall.Stat_t); st.Uid != 1234 || st.Gid != 1235 {
+		t.Errorf("owner %d:%d", st.Uid, st.Gid)
+	}
+}

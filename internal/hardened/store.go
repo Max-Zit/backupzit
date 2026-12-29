@@ -61,7 +61,7 @@ func OpenStore(root string, lockDays int) (*Store, error) {
 	if lockDays < 1 {
 		return nil, errors.New("immutability period must be at least 1 day")
 	}
-	if err := os.MkdirAll(filepath.Join(root, metaDir), 0o700); err != nil {
+	if err := makeMetaDir(root, metaDir); err != nil {
 		return nil, err
 	}
 	s := &Store{root: root, lockDays: lockDays, now: time.Now, logPath: filepath.Join(root, metaDir, "deleted.log")}
