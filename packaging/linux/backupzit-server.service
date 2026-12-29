@@ -3,6 +3,9 @@ Description=BackupZit Management Server
 Documentation=https://github.com/Max-Zit/backupzit
 Wants=network-online.target
 After=network-online.target postgresql.service
+# There while a failed update has left the database empty (internal/update):
+# the console would set itself up as a new installation.
+ConditionPathExists=!/var/lib/backupzit-update/RESTORE-DATABASE.txt
 
 [Service]
 Type=simple

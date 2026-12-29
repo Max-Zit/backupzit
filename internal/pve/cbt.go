@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"regexp"
 	"strconv"
@@ -28,6 +29,9 @@ import (
 // moved, bitmap gone), the disk is read completely as before.
 
 const bitmapPrefix = "backupzit-"
+
+// readPrefix is that of the short-lived copies a backup reads.
+const readPrefix = "bzread-"
 
 // bitmapMaxAge: bitmaps of jobs that stopped running are removed.
 const bitmapMaxAge = 60 * 24 * time.Hour
@@ -175,6 +179,10 @@ func startTracking(ctx context.Context, vmid int, keys []string, log func(string
 		}
 		td := &trackedDisk{bitmapNode: node, exportNode: d.Inserted.NodeName}
 		for _, b := range d.Inserted.Bitmaps {
+			if strings.HasPrefix(b.Name, readPrefix) { // of a backup that was cut off
+				stale = append(stale, qmpCmd{"block-dirty-bitmap-remove", map[string]any{"node": node, "name": b.Name}})
+				continue
+			}
 			if !strings.HasPrefix(b.Name, bitmapPrefix) {
 				continue
 			}
@@ -234,6 +242,15 @@ func (t *tracker) changes(ctx context.Context, key, prev string) ([]diskimg.Area
 			return nil, 0, err
 		}
 		t.sock = fmt.Sprintf("%s/nbd-%d.sock", dir, t.vmid)
+		// A backup whose agent was killed left QEMU's NBD server running, and no
+		// other can start until it is stopped. It is ours when it answers on our
+		// socket; one that a migration uses does not.
+		if c, err := net.DialTimeout("unix", t.sock, 5*time.Second); err == nil {
+			_ = c.Close()
+			if _, err := qmpOne(ctx, t.vmid, "nbd-server-stop", nil); err != nil {
+				return nil, 0, err
+			}
+		}
 		_ = os.Remove(t.sock)
 		if _, err := qmpOne(ctx, t.vmid, "nbd-server-start", map[string]any{
 			"addr": map[string]any{"type": "unix", "data": map[string]any{"path": t.sock}}}); err != nil {
@@ -245,7 +262,7 @@ func (t *tracker) changes(ctx context.Context, key, prev string) ([]diskimg.Area
 	// the previous bitmap is read, the bitmap itself stays as it is (still
 	// the base if this backup fails).
 	id := bitmapPrefix + key
-	read := fmt.Sprintf("bzread-%s-%d", key, time.Now().UnixNano())
+	read := fmt.Sprintf(readPrefix+"%s-%d", key, time.Now().UnixNano())
 	if _, err := qmpOne(ctx, t.vmid, "transaction", map[string]any{"actions": []map[string]any{
 		{"type": "block-dirty-bitmap-add", "data": map[string]any{"node": td.bitmapNode, "name": read, "persistent": false, "disabled": true}},
 		{"type": "block-dirty-bitmap-merge", "data": map[string]any{"node": td.bitmapNode, "target": read, "bitmaps": []string{prev}}},

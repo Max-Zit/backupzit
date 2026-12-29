@@ -152,9 +152,11 @@ func (a *Azure) download(ctx context.Context, name string, rng blob.HTTPRange) (
 	if err != nil {
 		return nil, azNotFound(name, err)
 	}
-	defer resp.Body.Close()
+	// A connection that breaks off goes on from where it was.
+	body := resp.NewRetryReader(ctx, nil)
+	defer body.Close()
 	var b bytes.Buffer
-	if _, err := io.Copy(&b, resp.Body); err != nil {
+	if _, err := io.Copy(&b, body); err != nil {
 		return nil, shortAzureErr(err)
 	}
 	return b.Bytes(), nil

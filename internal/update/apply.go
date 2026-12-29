@@ -154,6 +154,7 @@ func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 	dump := filepath.Join(a.Work, fmt.Sprintf("db-before-%s-%s.dump", m.Version, stamp))
 	a.logf("backing up the database to %s", dump)
 	if _, err := a.Run(ctx, "pg_dump", "--format=custom", "--file="+dump, "--dbname="+conn); err != nil {
+		_ = os.Remove(dump) // a part of it, maybe because the disk is full
 		res.Status, res.Message = "failed", "database backup failed, nothing was changed: "+err.Error()
 		return a.finish(res)
 	}
@@ -225,6 +226,7 @@ func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 		a.refreshIssue(ctx)
 	} else {
 		err4 = a.systemctl(ctx, "start", a.Service)
+		a.prune()
 	}
 	res.Status = "rolled-back"
 	res.Message = fmt.Sprintf("installing %s failed (%v); version %s and its database were restored", m.Version, ierr, a.CurrentVersion)

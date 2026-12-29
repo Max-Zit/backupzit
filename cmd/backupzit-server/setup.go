@@ -25,6 +25,18 @@ import (
 
 const serverEnv = "/etc/backupzit/server.env"
 
+// restoreNote is there while a failed update has left the console's database
+// empty (internal/update). Neither the console nor this menu may use it then:
+// they would set up a new one.
+const restoreNote = "/var/lib/backupzit-update/RESTORE-DATABASE.txt"
+
+func databaseMissing(note string) error {
+	if _, err := os.Stat(note); err == nil {
+		return errors.New("the database of the console must be restored first; what to do is in " + note)
+	}
+	return nil
+}
+
 type setupMenu struct {
 	in  *bufio.Reader
 	sys *netcfg.System
@@ -61,6 +73,11 @@ func runSetup(ctx context.Context) error {
 		case "5":
 			m.unblock(ctx)
 		case "6":
+			if err := databaseMissing(restoreNote); err != nil {
+				fmt.Println("\n  ", err)
+				m.pause()
+				continue
+			}
 			m.run(ctx, "Restarting the web console", "systemctl", "restart", "backupzit-server")
 		case "7":
 			if m.yes("Reboot the server now? Running backups are interrupted") {
@@ -261,6 +278,9 @@ func parseEnv(s string) map[string]string {
 
 // store opens the console database with the settings of the service.
 func (m *setupMenu) store(ctx context.Context) (*server.Store, func(), error) {
+	if err := databaseMissing(restoreNote); err != nil {
+		return nil, nil, err
+	}
 	env, err := readServerEnv()
 	if err != nil {
 		return nil, nil, err

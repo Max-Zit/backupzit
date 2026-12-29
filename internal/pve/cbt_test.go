@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"reflect"
 	"slices"
 	"strings"
@@ -264,5 +265,41 @@ func TestPreviousDisksKey(t *testing.T) {
 	}
 	if !bitmapTime("backupzit-1790000000-ab12").Equal(time.Unix(1790000000, 0)) || !bitmapTime("other").IsZero() {
 		t.Error("bitmap time")
+	}
+}
+
+// An agent that was killed during a backup leaves QEMU's NBD server running and
+// its short-lived bitmap: the next backup clears both. A server that something
+// else started stays.
+func TestTrackingAfterKilledAgent(t *testing.T) {
+	m := newFakeMonitor(t)
+	prev := bitmapPrefix + fmt.Sprint(time.Now().Unix()) + "-aa"
+	m.bitmaps["drive-scsi0"] = []string{prev, readPrefix + "scsi0-1"}
+	m.nbdOn = true
+	start := func() error {
+		tr, err := startTracking(t.Context(), 100, []string{"scsi0"}, func(string, ...any) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tr.finish(false)
+		_, _, err = tr.changes(t.Context(), "scsi0", prev)
+		return err
+	}
+	if err := start(); err == nil || !m.nbdOn {
+		t.Errorf("the NBD server of a migration was stopped: %v", err)
+	}
+	if slices.Contains(m.bitmaps["drive-scsi0"], readPrefix+"scsi0-1") {
+		t.Error("the short-lived bitmap is still there")
+	}
+	l, err := net.Listen("unix", nbdSocketDir+"/nbd-100.sock")
+	if err != nil {
+		t.Skip(err)
+	}
+	defer l.Close()
+	if err := start(); err != nil {
+		t.Errorf("after a killed agent: %v", err)
+	}
+	if !slices.Contains(m.bitmaps["drive-scsi0"], prev) || m.nbdOn {
+		t.Error("the base of the next backup is gone, or the server still runs")
 	}
 }

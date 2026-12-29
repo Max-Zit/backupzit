@@ -195,7 +195,7 @@ func TestUpdateLeavesConsoleEnabled(t *testing.T) {
 
 // The package, install.sh and the login screen know the note by its name.
 func TestRestoreNoteInPackage(t *testing.T) {
-	for _, f := range []string{"linux/server-postinstall.sh", "install.sh", "appliance/backupzit-appliance-boot"} {
+	for _, f := range []string{"linux/server-postinstall.sh", "linux/backupzit-server.service", "install.sh", "appliance/backupzit-appliance-boot"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "packaging", filepath.FromSlash(f)))
 		if err != nil || !strings.Contains(string(b), "/var/lib/backupzit-update/"+restoreNote) {
 			t.Errorf("%s does not look for %s (%v)", f, restoreNote, err)
