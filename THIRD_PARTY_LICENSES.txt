@@ -5895,6 +5895,8 @@ crafted image from inside a VM cannot use up the memory or a CPU core:
   each inode (its extents are read when the file is opened) and keeps the
   mode, size, time and block count; a file has at most 16 Mi extents; the
   allocation group headers are checked but not kept.
+- xfs/ag.go (2026-12-29): version 4 volumes (crc=0) can be opened; their free
+  list has no header to check.
 - The upstream tests are left out.
 
 Drop this copy once upstream has these checks.

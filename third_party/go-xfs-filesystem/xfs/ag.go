@@ -225,6 +225,12 @@ func ParseAG(reader io.ReaderAt, offset int64) (*AG, error) {
 		return nil, xerrors.Errorf("failed to parse agi block: %w", err)
 	}
 
+	// BackupZit: only version 5 (crc=1) has a header here. Version 4, the
+	// default of older systems such as CentOS 7 at its start, keeps the bare
+	// list. Nothing reads it, so it is only checked where it exists.
+	if ag.SuperBlock.Versionnum&0x000f < 5 {
+		return &ag, nil
+	}
 	r = io.LimitReader(sr, blockSize)
 	ag.Agfl, err = parseAGFL(sectorReader, r)
 	if err != nil {

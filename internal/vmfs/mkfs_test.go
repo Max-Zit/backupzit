@@ -129,6 +129,9 @@ func TestMkfsXFSFolders(t *testing.T) {
 	}
 	for _, c := range []string{
 		"-b size=4096", "-b size=4096 -n size=8192", "-b size=4096 -n size=65536", "-b size=1024 -n size=4096", "-b size=1024 -n size=65536", "-b size=65536",
+		// Version 4, as CentOS 7 made them at first: no checksums, with and
+		// without the file type in the folders.
+		"-m crc=0 -n ftype=0", "-m crc=0 -n ftype=1", "-m crc=0 -b size=1024 -n size=8192", "-m crc=0 -n size=65536",
 	} {
 		t.Run(strings.ReplaceAll(c, " ", ""), func(t *testing.T) {
 			img := filepath.Join(t.TempDir(), "img")
