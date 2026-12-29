@@ -155,7 +155,7 @@ func TestApply(t *testing.T) {
 	run := a.Run
 	a.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		out, _ := run(ctx, name, args...)
-		if name == "pg_restore" && strings.Contains(strings.Join(args, " "), "--dbname=") {
+		if name == "env" {
 			return nil, errors.New("disk full")
 		}
 		return out, nil
@@ -170,13 +170,13 @@ func TestApply(t *testing.T) {
 	run2 := a.Run
 	a.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		_, _ = run2(ctx, name, args...)
-		if name == "pg_restore" && strings.Contains(strings.Join(args, " "), "--dbname=") {
-			return nil, errors.New("must be owner of extension")
+		if name == "env" {
+			return []byte("pg_restore: error: could not execute query: ERROR:  must be owner of extension plpgsql\npg_restore: warning: errors ignored on restore: 1\n"), errors.New("exit status 1")
 		}
 		return []byte("3\n"), nil
 	}
 	res, _ = a.Apply(ctx)
-	if joined := strings.Join(*calls, "\n"); res.Status != "failed" || !strings.Contains(joined, "systemctl start") || strings.Contains(joined, "systemctl disable") {
+	if joined := strings.Join(*calls, "\n"); res.Status != "failed" || !strings.Contains(joined, "systemctl start") || !strings.Contains(joined, "systemctl enable") {
 		t.Errorf("%+v\n%s", res, joined)
 	}
 

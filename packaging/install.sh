@@ -47,6 +47,9 @@ done
 [ -r /etc/os-release ] || die "unknown Linux distribution"
 OS_IDS=$(. /etc/os-release; echo "${ID:-} ${ID_LIKE:-}")
 OS_NAME=$(. /etc/os-release; echo "${PRETTY_NAME:-$ID}")
+NOTE=/var/lib/backupzit-update/RESTORE-DATABASE.txt
+[ ! -e $NOTE ] || systemctl is-active -q backupzit-server ||
+    die "the database of the console must be restored first; what to do is in $NOTE"
 case " $OS_IDS " in
     *" debian "*|*" ubuntu "*) PM=apt; FORMAT=deb ;;
     *" rhel "*|*" fedora "*|*" centos "*|*" almalinux "*|*" rocky "*) PM=dnf; FORMAT=rpm ;;
