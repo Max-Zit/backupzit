@@ -180,11 +180,51 @@ func (j *restoreJob) sameVG() error {
 	}
 	for _, l := range strings.Split(out, "\n") {
 		pv, vg, _ := strings.Cut(strings.TrimSpace(l), "|")
-		if used[vg] && !strings.HasPrefix(pv, j.dev) {
+		if used[vg] && !onDisk(pv, j.dev) {
 			return errSameVG(vg)
 		}
 	}
 	return nil
+}
+
+// onDisk tells whether dev is the disk or one of its partitions, by the names
+// given or by those behind the links (/dev/disk/by-id).
+func onDisk(dev, disk string) bool {
+	return partOf(dev, disk) || partOf(realDev(dev), realDev(disk))
+}
+
+func realDev(name string) string {
+	if r, err := filepath.EvalSymlinks(name); err == nil {
+		return r
+	}
+	return name
+}
+
+// partOf compares names: /dev/sda3 is a partition of /dev/sda, /dev/sdaa3 is
+// one of another disk, as /dev/nvme0n10p3 is for /dev/nvme0n1.
+func partOf(dev, disk string) bool {
+	rest, ok := strings.CutPrefix(dev, disk)
+	if !ok || disk == "" {
+		return false
+	}
+	if rest == "" {
+		return true
+	}
+	last := disk[len(disk)-1]
+	mapper := strings.HasPrefix(disk, "/dev/mapper/")
+	n, long := strings.CutPrefix(rest, "-part") // by-id, multipath
+	switch {
+	case long:
+	case strings.HasPrefix(disk, "/dev/disk/"):
+		return false // without "-part" it is another disk with a longer name
+	case last >= '0' && last <= '9':
+		if n, ok = strings.CutPrefix(rest, "p"); !ok {
+			return false
+		}
+	case mapper:
+		n = strings.TrimPrefix(rest, "p")
+	}
+	return n != "" && strings.Trim(n, "0123456789") == ""
 }
 
 func errSameVG(vg string) error {
