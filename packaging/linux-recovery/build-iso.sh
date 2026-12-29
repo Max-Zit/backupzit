@@ -140,7 +140,8 @@ cat > "$T/usr/lib/live/boot/9995-backupzit-medium.sh" <<'CHECK'
 # Takes the place of live-boot's function: $1 is the mounted candidate.
 matches_uuid ()
 {
-	for f in "${1}"/live/* "${1}"/live/.[!.]*
+	# Hidden files (a Mac leaves some on a stick) are no images to live-boot.
+	for f in "${1}"/live/*
 	do
 		[ -e "${f}" ] || [ -L "${f}" ] || continue
 		# live-boot puts every image it finds here on top of the system: only

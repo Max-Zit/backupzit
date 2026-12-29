@@ -36,6 +36,7 @@ ENV=/etc/backupzit-repo/repo.env
 # There from before the package is installed until the key was shown.
 UNFINISHED=/etc/backupzit-repo/setup-unfinished
 WORK=""
+AGAIN=0 # 1: a run that broke off is done again
 
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -137,21 +138,33 @@ main() {
         *) die "unsupported distribution $OS_NAME; use Debian, Ubuntu, AlmaLinux or Rocky Linux" ;;
     esac
 
-    INSTALLED=""
-    if [ -x /usr/bin/backupzit-repo ]; then
-        INSTALLED=$(/usr/bin/backupzit-repo version | awk '{ print $2 }')
-        [ -n "$INSTALLED" ] || die "the installed backupzit-repo does not tell its version"
-        # Installed, but never set up (a run that broke off, or the package
-        # alone): ask as on a new server.
-        if [ -e "$UNFINISHED" ]; then
+    # Settings that the removal of an rpm package put aside.
+    if [ ! -e /usr/bin/backupzit-repo ] && [ ! -e "$ENV" ] && [ -f "$ENV.rpmsave" ]; then
+        cp -p "$ENV.rpmsave" "$ENV"
+    fi
+    if [ -e "$UNFINISHED" ]; then
+        if holds_backups; then
+            rm -f "$UNFINISHED" # finished by hand and in use since
+        else
             say "An earlier run of this script broke off; setting the repository up again"
-            systemctl stop backupzit-repo
-            INSTALLED=""
-        elif never_set_up; then
-            INSTALLED=""
+            AGAIN=1
         fi
     fi
-    if [ -n "$INSTALLED" ]; then
+    INSTALLED=""
+    if [ $AGAIN = 1 ]; then
+        :
+    elif [ -x /usr/bin/backupzit-repo ]; then
+        INSTALLED=$(/usr/bin/backupzit-repo version | awk '{ print $2 }')
+        [ -n "$INSTALLED" ] || die "the installed backupzit-repo does not tell its version"
+        # The package alone, never set up: ask as on a new server.
+        if never_set_up; then INSTALLED=""; fi
+    elif [ -s "$(config_dir)/keys" ]; then
+        # The package was removed; its settings and keys are still here.
+        INSTALLED=0
+    fi
+    if [ "$INSTALLED" = 0 ]; then
+        say "This server has the settings and keys of a hardened repository: installing the package again, they stay"
+    elif [ -n "$INSTALLED" ]; then
         say "BackupZit hardened repository $INSTALLED is installed: updating it, settings and keys stay"
     else
         if [ $YES = 0 ] && ! (: > /dev/tty) 2>/dev/null; then
@@ -171,14 +184,23 @@ main() {
 # setting NAME: its value in repo.env, without quotes.
 setting() { sed -n "s/^$1=//p" "$ENV" 2>/dev/null | tail -n 1 | tr -d "\"'"; }
 
-# Not running, no key and no stored file, by the folders of its settings.
-never_set_up() {
-    ! systemctl is-active -q backupzit-repo || return 1
+config_dir() {
     _c=$(setting BACKUPZIT_REPO_CONFIG)
-    [ ! -s "${_c:-/etc/backupzit-repo}/keys" ] || return 1
+    echo "${_c:-/etc/backupzit-repo}"
+}
+
+# A stored file in the folder of its settings.
+holds_backups() {
     _s=$(setting BACKUPZIT_REPO_DATA)
     _s=${_s:-/srv/backupzit}
-    [ ! -d "$_s" ] || [ -z "$(ls -A "$_s" | grep -vx -e 'lost+found' -e '\.backupzit' | head -n 1)" ]
+    [ -d "$_s" ] && [ -n "$(ls -A "$_s" | grep -vx -e 'lost+found' -e '\.backupzit' | head -n 1)" ]
+}
+
+# Not running, no key and no stored file.
+never_set_up() {
+    ! systemctl is-active -q backupzit-repo || return 1
+    [ ! -s "$(config_dir)/keys" ] || return 1
+    ! holds_backups
 }
 
 questions() {
@@ -200,7 +222,8 @@ questions() {
     check_data "$DATA"
     ask PORT 8500 "Port of the service"
     check_port "$PORT"
-    if command -v ss >/dev/null 2>&1 && ss -Hltn "sport = :$PORT" 2>/dev/null | grep -q .; then
+    # Our own service of a run that broke off is stopped before the installation.
+    if command -v ss >/dev/null 2>&1 && ss -Hltnp "sport = :$PORT" 2>/dev/null | grep -v '"backupzit-repo"' | grep -q .; then
         die "port $PORT is in use on this server"
     fi
     ask KEY console "Name of the access key for the BackupZit console"
@@ -225,7 +248,9 @@ yesno() {
 # Downloads the release and checks its signature and the package's checksum.
 fetch() {
     say "Installing required packages"
-    PKGS="curl openssl ca-certificates e2fsprogs"
+    PKGS="openssl ca-certificates e2fsprogs"
+    # Some systems have curl-minimal, which does not go together with curl.
+    command -v curl >/dev/null 2>&1 || PKGS="$PKGS curl"
     if [ $PM = apt ]; then
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -q
@@ -299,7 +324,7 @@ install_package() {
 wait_running() {
     for i in $(seq 30); do
         # 401: it answers and asks for a key.
-        [ "$(curl -sk -o /dev/null -w '%{http_code}' "https://$1/v1/info")" = 401 ] && return 0
+        [ "$(curl -sk --noproxy '*' -o /dev/null -w '%{http_code}' "https://$1/v1/info")" = 401 ] && return 0
         sleep 1
     done
     die "the service did not start; see: journalctl -u backupzit-repo -n 50"
@@ -311,6 +336,7 @@ update_installed() {
         return
     fi
     install_package
+    [ "$INSTALLED" != 0 ] || systemctl enable --now backupzit-repo >/dev/null 2>&1 || true
     LISTEN=$(setting BACKUPZIT_REPO_LISTEN)
     LISTEN=${LISTEN:-:8500}
     case "$LISTEN" in :*|0.0.0.0:*|"[::]:"*) LISTEN=127.0.0.1:${LISTEN##*:} ;; esac
@@ -328,6 +354,7 @@ install_new() {
     export BACKUPZIT_REPO_TLS_HOSTS BACKUPZIT_REPO_SCRIPT
     mkdir -p /etc/backupzit-repo
     : > "$UNFINISHED"
+    [ $AGAIN = 0 ] || systemctl stop backupzit-repo 2>/dev/null || true
     install_package
 
     sed -i "s|^BACKUPZIT_REPO_LOCK_DAYS=.*|BACKUPZIT_REPO_LOCK_DAYS=$LOCK_DAYS|; s|^BACKUPZIT_REPO_DATA=.*|BACKUPZIT_REPO_DATA=$DATA|; s|^BACKUPZIT_REPO_LISTEN=.*|BACKUPZIT_REPO_LISTEN=:$PORT|; s|^#*BACKUPZIT_REPO_TLS_HOSTS=.*|BACKUPZIT_REPO_TLS_HOSTS=$HOSTS|" "$ENV"
@@ -341,6 +368,10 @@ install_new() {
         printf '[Unit]\nRequiresMountsFor=%s\n\n[Service]\nReadWritePaths=%s\n' "$DATA" "$DATA" > /etc/systemd/system/backupzit-repo.service.d/storage.conf
         systemctl daemon-reload
         su -s /bin/sh backupzit-repo -c "cd '$DATA'" 2>/dev/null || die "the user backupzit-repo cannot reach $DATA: a folder above it is closed for other users"
+    else
+        # Of a run that broke off and named another folder.
+        rm -f /etc/systemd/system/backupzit-repo.service.d/storage.conf
+        systemctl daemon-reload
     fi
 
     if [ "$AUTO_UPDATES" = yes ]; then
@@ -366,7 +397,7 @@ install_new() {
     # The key goes from the program straight to the screen: not into a
     # variable, a file or a command line.
     # Of a run that broke off: nobody may have seen it.
-    if [ -s /etc/backupzit-repo/keys ]; then /usr/bin/backupzit-repo remove-key "$KEY" >/dev/null 2>&1 || true; fi
+    if [ $AGAIN = 1 ] && [ -s /etc/backupzit-repo/keys ]; then /usr/bin/backupzit-repo remove-key "$KEY" >/dev/null 2>&1 || true; fi
     if [ "$QUOTA" = none ]; then
         /usr/bin/backupzit-repo add-key "$KEY"
     else
