@@ -15,8 +15,10 @@ import (
 // that was deleted there was simply missing in the next backup, and the
 // retention removed the last copy of its data some weeks later. Now its last
 // state stays in every new backup (it takes no more space) until an
-// administrator removes it. An account that was renamed is recognized by its
-// ID and is not gone.
+// administrator removes it (Options.Forget), also when the job no longer covers
+// it: it was changed to a list, leaves it out or no longer backs up accounts or
+// sites at all. An account that was renamed is recognized by its ID and is not
+// gone.
 
 // Gone is an account (address) or site (web address) whose last state is kept.
 type Gone struct {
@@ -106,7 +108,8 @@ func (b *backup) noteGone(name string, since time.Time) {
 
 // goneAccounts adds the last state of the accounts to root that the previous
 // backup holds and the tenant no longer has. tenant are all its accounts (all
-// accounts mode), notFound the names of the job it does not know.
+// accounts mode), notFound the names of the job it does not know. A job without
+// accounts only carries on those that were gone before.
 func (b *backup) goneAccounts(ctx context.Context, root *repo.Tree, p past, accounts, tenant []User, notFound []string, all bool) error {
 	present, taken := map[string]bool{}, map[string]bool{}
 	back := map[string]bool{}
@@ -127,8 +130,10 @@ func (b *backup) goneAccounts(ctx context.Context, root *repo.Tree, p past, acco
 		// The address of an account that was deleted can have been given to a
 		// new one: the old one stays beside it.
 		named := map[string]bool{}
-		for _, name := range b.opts.Users {
-			named[accountFolder(name)] = true
+		if b.opts.accounts() {
+			for _, name := range b.opts.Users {
+				named[accountFolder(name)] = true
+			}
 		}
 		for _, f := range p.folders {
 			if _, gone := p.gone[f]; named[f] || gone && named[formerOf(f)] {
@@ -151,13 +156,16 @@ func (b *backup) goneAccounts(ctx context.Context, root *repo.Tree, p past, acco
 	}
 	lost, known := 0, 0
 	for _, f := range p.folders {
-		if present[f] || !all && !wanted[f] || listed(b.opts.ExcludeUsers, f) || listed(b.opts.Forget, f) {
-			if present[f] {
-				known++
-			}
+		if present[f] {
+			known++
 			continue
 		}
-		if _, before := p.gone[f]; !before || b.lately(p.since(f)) {
+		covered := (all || wanted[f]) && !listed(b.opts.ExcludeUsers, f)
+		_, before := p.gone[f]
+		if listed(b.opts.Forget, f) || !covered && !before {
+			continue
+		}
+		if covered && (!before || b.lately(p.since(f))) {
 			lost++
 		}
 		if err := b.carryOn(ctx, root, b.opts.Parent.Tree, "", f, taken, p, f, false); err != nil {
@@ -241,6 +249,24 @@ func (p past) siteFolder(s Site, name string) string {
 	return name
 }
 
+// keptSites is the SharePoint folder of a job that no longer backs up sites: the
+// sites that were gone before. sites is empty when there are none.
+func (b *backup) keptSites(ctx context.Context, top *repo.Tree, p past) (n repo.Node, sites []string, err error) {
+	ptree := b.subtree(ctx, top, SharePointDir)
+	if ptree == nil {
+		return n, nil, ctx.Err()
+	}
+	b.siteURLs = map[string]string{}
+	t := &repo.Tree{}
+	none := map[string]bool{}
+	sites, err = b.goneSites(ctx, t, ptree, top.Find(SharePointDir).Subtree, p, none, map[string]bool{}, none, nil, false)
+	if err != nil || len(sites) == 0 {
+		return n, nil, err
+	}
+	n, err = b.dirNode(ctx, SharePointDir, t)
+	return n, sites, err
+}
+
 // goneSites is goneAccounts for the sites; ptree is the SharePoint folder of
 // the previous backup.
 func (b *backup) goneSites(ctx context.Context, t, ptree *repo.Tree, ptreeID *repo.ID, p past, present, taken, reused map[string]bool, notFound []string, all bool) (kept []string, err error) {
@@ -271,10 +297,11 @@ func (b *backup) goneSites(ctx context.Context, t, ptree *repo.Tree, ptreeID *re
 			}
 			// Beside a site the job names, whose address it had before.
 			former := before && listed(b.opts.Sites, formerOf(addr)) && formerOf(addr) != addr
-			if forget || !all && !listed(notFound, addr) && !reused[f] && !former || listed(b.opts.ExcludeSites, addr) {
+			covered := (all || listed(notFound, addr) || reused[f] || former) && !listed(b.opts.ExcludeSites, addr)
+			if forget || !covered && !before {
 				continue
 			}
-			if !before || b.lately(p.since(addr)) {
+			if covered && (!before || b.lately(p.since(addr))) {
 				lost++
 			}
 			had := len(t.Nodes)
