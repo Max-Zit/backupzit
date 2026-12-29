@@ -186,3 +186,31 @@ func TestLockFileName(t *testing.T) {
 		t.Error("a key path ending in locks accepted")
 	}
 }
+
+// A refused upload of another size must not read the stored file: that
+// happens under the lock all clients wait for.
+func TestSaveComparesSizeFirst(t *testing.T) {
+	old := setImmutableAttr
+	setImmutableAttr = func(string, bool) error { return nil }
+	defer func() { setImmutableAttr = old }()
+	s, err := OpenStore(t.TempDir(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save("r/data/a", strings.NewReader("stored")); err != nil {
+		t.Fatal(err)
+	}
+	reads := 0
+	oldSame := sameContentFn
+	sameContentFn = func(p string, sum []byte) (bool, error) { reads++; return oldSame(p, sum) }
+	defer func() { sameContentFn = oldSame }()
+	if err := s.Save("r/data/a", strings.NewReader("another size")); !errors.Is(err, ErrExists) || reads != 0 {
+		t.Errorf("another size: %v, read %d times", err, reads)
+	}
+	if err := s.Save("r/data/a", strings.NewReader("STORED")); !errors.Is(err, ErrExists) || reads != 1 {
+		t.Errorf("the same size, other content: %v, read %d times", err, reads)
+	}
+	if err := s.Save("r/data/a", strings.NewReader("stored")); err != nil || reads != 2 {
+		t.Errorf("the same content: %v, read %d times", err, reads)
+	}
+}

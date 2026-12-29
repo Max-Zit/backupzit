@@ -77,6 +77,9 @@ func InstantStart(ctx context.Context, sn *repo.Snapshot, opts InstantOptions) (
 	if opts.Log == nil {
 		opts.Log = func(string, ...any) {}
 	}
+	if err := checkNewName(opts.Name); err != nil {
+		return nil, err
+	}
 	g, err := FindGuest(sn, opts.VMID)
 	if err != nil {
 		return nil, err

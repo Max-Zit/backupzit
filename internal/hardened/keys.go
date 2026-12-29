@@ -9,7 +9,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -238,6 +240,10 @@ func (k *Keys) AddWithLimits(name string, lim Limits) (string, error) {
 	if err := lim.Check(); err != nil {
 		return "", err
 	}
+	old, err := k.read()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
 	names, err := k.Names()
 	if err != nil {
 		return "", err
@@ -253,12 +259,10 @@ func (k *Keys) AddWithLimits(name string, lim Limits) (string, error) {
 	}
 	token := "bzr_" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))
 	h := sha256.Sum256([]byte(token))
-	f, err := os.OpenFile(k.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return "", err
+	if len(old) > 0 && old[len(old)-1] != '\n' {
+		old = append(old, '\n')
 	}
-	defer f.Close()
-	if _, err := fmt.Fprintln(f, keyEntry{name: name, hash: h[:], lim: lim}.line()); err != nil {
+	if err := k.write(append(old, keyEntry{name: name, hash: h[:], lim: lim}.line()+"\n"...)); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -283,7 +287,7 @@ func (k *Keys) Remove(name string) error {
 // rewrite applies f to the line of the named key (dropping it when f
 // returns false) and keeps every other line as it is.
 func (k *Keys) rewrite(name string, f func(keyEntry) (keyEntry, bool)) error {
-	b, err := os.ReadFile(k.path)
+	b, err := k.read()
 	if err != nil {
 		return err
 	}
@@ -315,5 +319,22 @@ func (k *Keys) rewrite(name string, f func(keyEntry) (keyEntry, bool)) error {
 	if content != "" {
 		content += "\n"
 	}
-	return os.WriteFile(k.path, []byte(content), 0o600) // #nosec G703 -- key file of the repository server's own configuration
+	return k.write([]byte(content))
+}
+
+// read returns the key file as it is, for a change to it.
+func (k *Keys) read() ([]byte, error) {
+	if err := checkNotLinked(k.path); err != nil {
+		return nil, err
+	}
+	f, err := openRegular(k.path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
+func (k *Keys) write(b []byte) error {
+	return WriteConfigFile(filepath.Dir(k.path), filepath.Base(k.path), b, 0o600)
 }

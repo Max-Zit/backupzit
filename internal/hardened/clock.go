@@ -1,6 +1,7 @@
 package hardened
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -49,7 +50,12 @@ func fileSignature(p string) string {
 }
 
 func readClock(p string) (time.Time, bool) {
-	b, err := os.ReadFile(p) // #nosec G304 -- the store's own metadata file
+	f, err := openRegular(p)
+	if err != nil {
+		return time.Time{}, false
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 64))
 	if err != nil {
 		return time.Time{}, false
 	}
@@ -98,11 +104,7 @@ func (s *Store) saveClockLocked(force bool) error {
 	if !force && !c.saved.IsZero() && own.Sub(c.saved) < clockSaveEvery {
 		return nil
 	}
-	tmp := c.path + ".tmp"
-	if err := writeFileSync(tmp, []byte(strconv.FormatInt(own.Unix(), 10)+"\n")); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, c.path); err != nil {
+	if err := writeFileIn(filepath.Dir(c.path), false, filepath.Base(c.path), []byte(strconv.FormatInt(own.Unix(), 10)+"\n"), 0o600); err != nil {
 		return err
 	}
 	c.sig, c.saved = fileSignature(c.path), own
@@ -126,10 +128,18 @@ func (s *Store) fromNowLocked() time.Time {
 
 // ClockAhead is how far the computer's clock is ahead of the store's own time;
 // deleted files are kept that much longer.
-func (s *Store) ClockAhead() time.Duration {
+func (s *Store) ClockAhead() time.Duration { return max(s.clockOffset(), 0) }
+
+// ClockBehind is how far the computer's clock is behind the store's own time: it
+// was ahead before (at the first start, say) and has been corrected, or it was
+// set back. New files are protected that much longer.
+func (s *Store) ClockBehind() time.Duration { return max(-s.clockOffset(), 0) }
+
+// clockOffset is the computer's clock less the store's own time.
+func (s *Store) clockOffset() time.Duration {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return max(s.now().Sub(s.ownTimeLocked()), 0)
+	return s.now().Sub(s.ownTimeLocked())
 }
 
 // SaveClock writes the store's time down (when the service ends).

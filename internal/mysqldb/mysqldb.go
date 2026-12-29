@@ -533,7 +533,9 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 	defer done()
 	fetch := func(sn *repo.Snapshot, path, sub string) (string, error) {
 		t := filepath.Join(work, sub)
-		st, err := restorer.Run(ctx, r, sn, restorer.Options{Target: t, Include: []string{path}})
+		// Private: files and folders of root's own; a link in the backup is an
+		// error, before the database that is to be replaced is dropped.
+		st, err := restorer.Run(ctx, r, sn, restorer.Options{Target: t, Include: []string{path}, Private: true})
 		if err != nil {
 			return "", err
 		}
@@ -583,7 +585,11 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 				names = append(names, e.Name())
 			}
 			for _, n := range binlogsFrom(names, want) {
-				binlogs = append(binlogs, filepath.Join(dir, n))
+				p := filepath.Join(dir, n)
+				if err := regularFile(p); err != nil {
+					return 0, err
+				}
+				binlogs = append(binlogs, p)
 			}
 			want = nextBinlog(b.LastLSN)
 			if !o.StopAt.IsZero() && !b.Finish.Before(o.StopAt) {
@@ -600,6 +606,14 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 	if err != nil {
 		return 0, err
 	}
+	if err := regularFile(dump); err != nil {
+		return 0, err
+	}
+	f, err := os.OpenFile(dump, os.O_RDONLY|oNoFollow, 0) // #nosec G304 -- the dump in the agent's working folder
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
 	// Before anything is changed: a server that refuses the account must not
 	// lose the database that is to be replaced.
 	var user *replayUser
@@ -627,10 +641,6 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 		return 0, err
 	}
 	o.Log("loading the dump", "database", target)
-	f, err := os.Open(dump) // #nosec G304 -- database files and dumps in the agent's working folder
-	if err != nil {
-		return 0, err
-	}
 	var in io.Reader = f
 	if s.gtidOn() {
 		// Dumps made before 0.78 on a GTID server carry the GTID set.
@@ -639,7 +649,6 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 	// The dump comes from the storage: in binary mode the client runs no
 	// commands of its own from it ("\! command" is a shell command as root).
 	err = run(ctx, in, io.Discard, s.tool["client"], "--binary-mode", "--local-infile=0", "--default-character-set=utf8mb4", "--", target)
-	_ = f.Close()
 	if err != nil {
 		return 0, fmt.Errorf("load the dump into %s: %w", target, err)
 	}
@@ -752,6 +761,18 @@ func safeName(s string) string {
 func validBinlogName(n, base string) bool {
 	num, ok := strings.CutPrefix(n, filepath.Base(base)+".")
 	return ok && base != "" && num != "" && strings.Trim(num, "0123456789") == ""
+}
+
+// regularFile fails unless p is a regular file itself (not a link to one).
+func regularFile(p string) error {
+	fi, err := os.Lstat(p)
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file", p)
+	}
+	return nil
 }
 
 // copyFile copies a file of the server, which the mysql account can replace:

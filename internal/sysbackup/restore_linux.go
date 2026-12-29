@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -147,6 +148,29 @@ func (j *restoreJob) pickDisk() error {
 	for _, p := range j.disk.Partitions {
 		j.parts[p.Number] = p
 		j.sizes[p.Number] = p.Size
+	}
+	return j.checkRootVolume()
+}
+
+// checkRootVolume refuses a restore, before anything is written, when the root
+// file system is on a logical volume that this restore does not make: its files
+// would land on the machine that restores.
+func (j *restoreJob) checkRootVolume() error {
+	for _, fs := range j.lay.FileSystems {
+		vg, _, ok := splitLV(fs.Device)
+		if fs.MountPoint != "/" || !ok {
+			continue
+		}
+		if slices.ContainsFunc(j.lay.Disks, func(d repo.SystemDisk) bool {
+			return slices.ContainsFunc(d.Partitions, func(p repo.SystemPartition) bool { return partDevName(d.Name, p.Number) == fs.Device })
+		}) {
+			continue // "cciss/c0d0p1"
+		}
+		made := slices.ContainsFunc(j.disk.Partitions, func(p repo.SystemPartition) bool { return p.Content == "lvm" && p.VG == vg }) &&
+			slices.ContainsFunc(j.lay.VGs, func(v repo.SystemVG) bool { return v.Name == vg })
+		if !made {
+			return fmt.Errorf("the root file system (%s) is not on the disk %s of this backup", fs.Device, j.disk.Name)
+		}
 	}
 	return nil
 }
@@ -360,17 +384,9 @@ func (j *restoreJob) partName(p repo.SystemPartition) string {
 	return partDevName(j.disk.Name, p.Number)
 }
 
-// partDevName returns the kernel name of partition n of disk.
-func partDevName(disk string, n int) string {
-	if disk != "" && disk[len(disk)-1] >= '0' && disk[len(disk)-1] <= '9' {
-		return fmt.Sprintf("%sp%d", disk, n) // nvme0n1p1, loop0p1, mmcblk0p1
-	}
-	return fmt.Sprintf("%s%d", disk, n)
-}
-
 // partDev returns the target device of partition n.
 func (j *restoreJob) partDev(n int) string {
-	return "/dev/" + partDevName(filepath.Base(j.dev), n)
+	return path.Join(devDir, partDevName(filepath.Base(j.dev), n))
 }
 
 // gptArgs are the arguments of sgdisk that make the partitions where they were.
@@ -668,26 +684,64 @@ func (j *restoreJob) makeThin(vg string, pools []thinPool) {
 	}
 }
 
-// fsDev maps a file system device of the layout to the target device.
+// devDir holds the device nodes (tests replace it).
+var devDir = "/dev"
+
+// fsDev maps a file system device of the layout to the target device: a
+// partition of the disk that is restored, or a logical volume of a volume group
+// this restore made. Anything else was on another disk (false).
 func (j *restoreJob) fsDev(device string) (string, bool) {
-	if strings.Contains(device, "/") { // vg/lv
-		return "/dev/" + device, true
-	}
 	for _, n := range j.partNumbers() {
 		if j.partName(j.parts[n]) == device {
 			return j.partDev(n), true
 		}
 	}
+	if vg, lv, ok := splitLV(device); ok && slices.Contains(j.vgs, vg) {
+		return path.Join(devDir, vg, lv), true
+	}
 	return "", false
+}
+
+// checkLV makes sure that dev, found by its name below /dev, is the volume of
+// that volume group: a group can have the name of a folder there
+// ("mapper"), and the device of another disk would be meant.
+func (j *restoreJob) checkLV(device, dev string) error {
+	vg, lv, ok := splitLV(device)
+	if !ok || !slices.Contains(j.vgs, vg) {
+		return nil // a partition
+	}
+	double := func(s string) string { return strings.ReplaceAll(s, "-", "--") }
+	own := path.Join(devDir, "mapper", double(vg)+"-"+double(lv))
+	if err := waitDev(j.ctx, own); err != nil {
+		return err
+	}
+	a, err := filepath.EvalSymlinks(dev)
+	if err != nil {
+		return err
+	}
+	b, err := filepath.EvalSymlinks(own)
+	if err != nil {
+		return err
+	}
+	if a != b {
+		return fmt.Errorf("%s is not the logical volume %s of the restored disk; nothing was written to it", dev, device)
+	}
+	return nil
 }
 
 func (j *restoreJob) mkfs() error {
 	for _, fs := range append(append([]repo.SystemFS{}, j.lay.FileSystems...), j.lay.Swap...) {
 		dev, ok := j.fsDev(fs.Device)
 		if !ok {
+			if fs.Type != "swap" && strings.Contains(fs.Device, "/") {
+				j.note("%s was on a volume of another disk (%s): its files were put into the file system above it", fs.MountPoint, fs.Device)
+			}
 			continue // on another disk
 		}
 		if err := waitDev(j.ctx, dev); err != nil {
+			return err
+		}
+		if err := j.checkLV(fs.Device, dev); err != nil {
 			return err
 		}
 		var args []string

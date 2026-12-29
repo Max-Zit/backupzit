@@ -38,7 +38,7 @@ Usage:
   backupzit-repo fingerprint           show the TLS certificate fingerprint clients pin
   backupzit-repo status                show stored and deleted (still retained) data
   backupzit-repo undelete --since TIME restore files deleted at or after TIME
-  backupzit-repo clock [--accept]      show whether this computer's clock ran ahead of the service;
+  backupzit-repo clock [--accept]      show whether this computer's clock differs from the service's;
                                        --accept trusts it again (check date and time first)
   backupzit-repo update [--check] [--now] [--source ADDRESS|FOLDER]
                                        install the newest signed release (as root); keys, settings,
@@ -155,16 +155,17 @@ func cmdServe(args []string) error {
 		t := time.NewTicker(time.Hour)
 		defer t.Stop()
 		defer func() { _ = store.SaveClock() }()
-		warned := false
+		warned := ""
 		for {
 			if n, err := store.Sweep(); err != nil {
 				log.Error("sweep", "err", err)
 			} else if n > 0 {
 				log.Info("removed deleted files whose retention ended", "files", n)
 			}
-			if d := store.ClockAhead(); d > 24*time.Hour && !warned {
-				warned = true
-				log.Warn("the clock of this computer is ahead of the time the service has run: deleted files are kept that much longer. If the date is right, run: backupzit-repo clock --accept", "ahead", d.Round(time.Hour).String())
+			if msg, d := clockWarning(store); msg != warned {
+				if warned = msg; msg != "" {
+					log.Warn(msg, "difference", d.Round(time.Hour).String())
+				}
 			}
 			select {
 			case <-ctx.Done():
@@ -185,6 +186,18 @@ func cmdServe(args []string) error {
 		return err
 	}
 	return nil
+}
+
+// clockWarning is what the log says about a clock that differs from the time
+// the service has run ("" within a day), and by how much.
+func clockWarning(store *hardened.Store) (string, time.Duration) {
+	if d := store.ClockAhead(); d > 24*time.Hour {
+		return "the clock of this computer is ahead of the time the service has run: deleted files are kept that much longer. If the date is right, run: backupzit-repo clock --accept", d
+	}
+	if d := store.ClockBehind(); d > 24*time.Hour {
+		return "the clock of this computer is behind the time of the service: it was ahead before, or somebody set it back. New files are protected that much longer. If the date is right, run: backupzit-repo clock --accept", d
+	}
+	return "", 0
 }
 
 // limitFlags are the options of add-key and set-key.
@@ -287,7 +300,6 @@ func cmdAddKey(args []string) error {
 	if err != nil {
 		return err
 	}
-	fixOwner(filepath.Join(c.configDir, "keys"))
 	fmt.Printf("Access key %q created (%s). It is shown only once:\n\n  %s\n\n", pos[0], describe(lim), token)
 	if cert, err := tls.LoadX509KeyPair(filepath.Join(c.configDir, "cert.pem"), filepath.Join(c.configDir, "key.pem")); err == nil {
 		fmt.Printf("Certificate fingerprint: %s\n", tlsutil.CertFingerprint(cert))
@@ -324,7 +336,6 @@ func cmdSetKey(args []string) error {
 	if err := c.keys().SetLimits(pos[0], *lim); err != nil {
 		return err
 	}
-	fixOwner(filepath.Join(c.configDir, "keys"))
 	fmt.Printf("Access key %q: %s.\n", pos[0], describe(*lim))
 	return nil
 }
@@ -358,7 +369,6 @@ func cmdRemoveKey(args []string) error {
 	if err := c.keys().Remove(fs.Arg(0)); err != nil {
 		return err
 	}
-	fixOwner(filepath.Join(c.configDir, "keys"))
 	fmt.Printf("Access key %q revoked.\n", fs.Arg(0))
 	return nil
 }
@@ -369,13 +379,35 @@ func cmdFingerprint(args []string) error {
 	c.flags(fs)
 	hosts := fs.String("tls-hosts", os.Getenv("BACKUPZIT_REPO_TLS_HOSTS"), "names/IPs for a new certificate")
 	_ = fs.Parse(args)
-	cert, err := tlsutil.LoadOrCreateCert(c.configDir, splitList(*hosts))
+	if err := createCert(c.configDir, splitList(*hosts)); err != nil {
+		return err
+	}
+	cert, err := tlsutil.LoadOrCreateCert(c.configDir, nil)
 	if err != nil {
 		return err
 	}
 	fixOwner(filepath.Join(c.configDir, "cert.pem"), filepath.Join(c.configDir, "key.pem"))
 	fmt.Println(tlsutil.CertFingerprint(cert))
 	return nil
+}
+
+// createCert makes the certificate in dir when there is none. It runs as root:
+// the files are made new, never written through a link.
+func createCert(dir string, hosts []string) error {
+	if _, err := os.Stat(filepath.Join(dir, "cert.pem")); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	cert, key, err := tlsutil.SelfSigned(hosts)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := hardened.WriteConfigFile(dir, "key.pem", key, 0o600); err != nil {
+		return err
+	}
+	return hardened.WriteConfigFile(dir, "cert.pem", cert, 0o644)
 }
 
 func cmdStatus(args []string) error {
@@ -408,20 +440,30 @@ func cmdClock(args []string) error {
 	}
 	fmt.Printf("clock of this computer: %s\n", time.Now().Format("2006-01-02 15:04:05 MST"))
 	if *accept {
+		behind := store.ClockBehind() >= time.Hour
 		if err := store.AcceptClock(); err != nil {
 			return err
 		}
-		fixOwner(filepath.Join(c.data, ".backupzit", "clock"))
+		if behind {
+			fmt.Println("accepted: the protection of new files counts from this date; files already stored keep the protection they have")
+			return nil
+		}
 		fmt.Println("accepted: deleted files whose retention has ended by this clock are removed for good within the hour")
 		return nil
 	}
-	d := store.ClockAhead()
-	if d < time.Hour {
-		fmt.Println("it agrees with the service")
-		return nil
-	}
-	fmt.Printf("it is ahead of the service by %s: deleted files are kept that much longer.\nThe computer was off for that long, or somebody set its clock. If the date and time are right: backupzit-repo clock --accept\n", d.Round(time.Hour))
+	fmt.Println(clockState(store))
 	return nil
+}
+
+// clockState is the answer of "clock".
+func clockState(store *hardened.Store) string {
+	if d := store.ClockAhead(); d >= time.Hour {
+		return fmt.Sprintf("it is ahead of the service by %s: deleted files are kept that much longer.\nThe computer was off for that long, or somebody set its clock. If the date and time are right: backupzit-repo clock --accept", d.Round(time.Hour))
+	}
+	if d := store.ClockBehind(); d >= time.Hour {
+		return fmt.Sprintf("it is behind the service by %s: new files are protected that much longer.\nThe clock was ahead before and has been corrected, or somebody set it back. If the date and time are right: backupzit-repo clock --accept", d.Round(time.Hour))
+	}
+	return "it agrees with the service"
 }
 
 func cmdUndelete(args []string) error {
@@ -445,7 +487,6 @@ func cmdUndelete(args []string) error {
 	if err != nil {
 		return err
 	}
-	fixOwner(filepath.Join(c.data, ".backupzit", "deleted.log"))
 	fmt.Printf("%d files restored.\n", n)
 	return nil
 }

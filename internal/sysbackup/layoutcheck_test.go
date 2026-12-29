@@ -53,3 +53,24 @@ func TestCheckLayout(t *testing.T) {
 		}
 	}
 }
+
+// Device names of a layout are partitions or volumes with plain names.
+func TestCheckLayoutDevices(t *testing.T) {
+	for dev, ok := range map[string]bool{
+		"sda2": true, "nvme0n1p2": true, "cciss/c0d0p1": true, "pve/root": true, "ubuntu-vg/ubuntu-lv": true, "vg_a.b+c/lv_1": true,
+		"a/b/c": false, "../x": false, "vg/..": false, "vg/-x": false, "-x/lv": false, "vg/": false, "/lv": false, "/dev/sdb1": false, "vg/a b": false,
+	} {
+		for _, swap := range []bool{false, true} {
+			lay := repo.SystemLayout{Disks: []repo.SystemDisk{{Name: "cciss/c0d0", Partitions: []repo.SystemPartition{{Number: 1}}}},
+				FileSystems: []repo.SystemFS{{Device: "sda1", Type: "ext4", MountPoint: "/"}}}
+			if swap {
+				lay.Swap = []repo.SystemFS{{Device: dev, Type: "swap"}}
+			} else {
+				lay.FileSystems[0].Device = dev
+			}
+			if err := checkLayout(&lay); (err == nil) != ok {
+				t.Errorf("%s (swap %v): %v", dev, swap, err)
+			}
+		}
+	}
+}

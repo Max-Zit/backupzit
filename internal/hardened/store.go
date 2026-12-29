@@ -83,8 +83,12 @@ func (s *Store) CheckImmutable() error {
 	if !immutableSupported() {
 		return nil
 	}
-	p := filepath.Join(s.root, metaDir, "probe")
-	if err := os.WriteFile(p, []byte("probe"), 0o600); err != nil {
+	name, err := tempName()
+	if err != nil {
+		return err
+	}
+	p := filepath.Join(s.root, metaDir, name)
+	if err := writeFileIn(filepath.Dir(p), false, name, []byte("probe"), 0o600); err != nil {
 		return err
 	}
 	defer os.Remove(p)
@@ -158,7 +162,8 @@ func (s *Store) SaveCreated(name string, r io.Reader) (bool, error) {
 	tmp := f.Name()
 	defer os.Remove(tmp) // no-op after the rename
 	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(f, h), r); err != nil {
+	size, err := io.Copy(io.MultiWriter(f, h), r)
+	if err != nil {
 		_ = f.Close()
 		return false, err
 	}
@@ -179,9 +184,12 @@ func (s *Store) SaveCreated(name string, r io.Reader) (bool, error) {
 			// A folder (or anything but a file) where the file belongs.
 			return false, ErrExists
 		}
-		same, err := sameContent(p, h.Sum(nil))
-		if err != nil {
-			return false, err
+		// The size first: reading a large file here holds up every other client.
+		same := fi.Size() == size
+		if same {
+			if same, err = sameContentFn(p, h.Sum(nil)); err != nil {
+				return false, err
+			}
 		}
 		if !same {
 			return false, ErrExists
@@ -216,22 +224,6 @@ func (s *Store) SaveCreated(name string, r io.Reader) (bool, error) {
 	return true, s.retainLocked(p, s.fromNowLocked().Add(s.period()+24*time.Hour))
 }
 
-// writeFileSync writes a file and syncs it to disk before it returns.
-func writeFileSync(name string, data []byte) error {
-	f, err := os.OpenFile(name, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- the store's own metadata file
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	return err
-}
-
 // syncDir makes a rename in dir durable.
 func syncDir(dir string) error {
 	d, err := os.Open(dir) // #nosec G304 -- directory of a name checked by ValidName
@@ -257,6 +249,9 @@ func (s *Store) retainLocked(p string, until time.Time) error {
 	}
 	return setImmutableAttr(p, true)
 }
+
+// sameContentFn is sameContent; a test counts its calls.
+var sameContentFn = sameContent
 
 func sameContent(p string, sum []byte) (bool, error) {
 	f, err := os.Open(p) // #nosec G304 -- object path checked by ValidName
@@ -578,7 +573,7 @@ func (s *Store) reloadLogLocked() {
 
 func (s *Store) loadLogLocked() error {
 	s.deleted = map[string]int64{}
-	f, err := os.Open(s.logPath)
+	f, err := openRegular(s.logPath)
 	if errors.Is(err, fs.ErrNotExist) {
 		s.logSig = ""
 		return nil
@@ -606,7 +601,7 @@ func (s *Store) loadLogLocked() error {
 }
 
 func (s *Store) appendLogLocked(op string, t int64, name string) error {
-	f, err := os.OpenFile(s.logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(s.logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY|openNoFollow, 0o600)
 	if err != nil {
 		return err
 	}
@@ -634,14 +629,7 @@ func (s *Store) writeLogLocked() error {
 	// Synced before and after the rename: after a power loss the log is
 	// the old or the new one, never empty (all hidden files would show
 	// again).
-	tmp := s.logPath + ".tmp"
-	if err := writeFileSync(tmp, []byte(b.String())); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, s.logPath); err != nil {
-		return err
-	}
-	if err := syncDir(filepath.Dir(s.logPath)); err != nil {
+	if err := writeFileIn(filepath.Dir(s.logPath), false, filepath.Base(s.logPath), []byte(b.String()), 0o600); err != nil {
 		return err
 	}
 	s.logSig = s.logSignature()
