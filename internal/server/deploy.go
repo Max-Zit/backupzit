@@ -585,11 +585,7 @@ func (s *Server) deployLinux(ctx context.Context, d *deployment, q deployRequest
 	tok := s.deployState().offerFile(pkg.path)
 	name, sum := pkg.name, pkg.sum
 	url := strings.TrimRight(consoleURL, "/") + "/api/deploy/" + tok + "/" + name
-	// dpkg would put an older package over a newer agent.
-	install := olderCheck("$have", shellQuote(pkg.version)) + `then echo "a newer version is installed and stays" >&3; else dpkg -i "$t/` + name + `" || (DEBIAN_FRONTEND=noninteractive apt-get install -f -y && dpkg -i "$t/` + name + `"); fi`
-	if format == "rpm" {
-		install = `(command -v dnf >/dev/null 2>&1 && dnf install -y "$t/` + name + `") || rpm -U --replacepkgs "$t/` + name + `"`
-	}
+	install := linuxInstall(format, name, pkg.version)
 	script := `set -e
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
@@ -619,6 +615,17 @@ echo "agent started"
 		return "", fmt.Errorf("installation failed: %v", err)
 	}
 	return hostname, nil
+}
+
+// linuxInstall is the script line that installs the package name, downloaded
+// to $t, unless the agent there ($have) is newer: dpkg and dnf would put the
+// older one over it.
+func linuxInstall(format, name, version string) string {
+	install := `dpkg -i "$t/` + name + `" || (DEBIAN_FRONTEND=noninteractive apt-get install -f -y && dpkg -i "$t/` + name + `")`
+	if format == "rpm" {
+		install = `(command -v dnf >/dev/null 2>&1 && dnf install -y "$t/` + name + `") || rpm -U --replacepkgs "$t/` + name + `"`
+	}
+	return olderCheck("$have", shellQuote(version)) + `then echo "a newer version is installed and stays" >&3; else ` + install + `; fi`
 }
 
 // linuxEnroll is the script line that enrolls the agent just installed. The
