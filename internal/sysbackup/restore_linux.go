@@ -92,7 +92,9 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	if !hasRoot(sn.System) {
 		return nil, errors.New("the root file system is not in the disk layout of this backup (it was on a thin, cached or RAID logical volume), so the machine cannot be recreated; restore its files instead")
 	}
-	j := &restoreJob{ctx: ctx, r: r, sn: sn, lay: sn.System, opts: opts, res: &RestoreResult{Target: opts.Target},
+	lay := *sn.System
+	lay.FileSystems, lay.Swap = uniqueFS(lay.FileSystems), uniqueFS(lay.Swap)
+	j := &restoreJob{ctx: ctx, r: r, sn: sn, lay: &lay, opts: opts, res: &RestoreResult{Target: opts.Target},
 		parts: map[int]repo.SystemPartition{}, sizes: map[int]uint64{}}
 	if err := j.pickDisk(); err != nil {
 		return nil, err
@@ -149,24 +151,49 @@ func (j *restoreJob) pickDisk() error {
 		j.parts[p.Number] = p
 		j.sizes[p.Number] = p.Size
 	}
-	return j.checkRootVolume()
+	if err := j.checkRootVolume(); err != nil {
+		return err
+	}
+	return j.checkVGs()
+}
+
+// checkVGs refuses a restore, before anything is written, when a volume group
+// has a physical volume that this restore does not make: LVM would not create
+// the group. A physical volume without logical volumes has no group in backups
+// before 0.85; the metadata of the group names it.
+func (j *restoreJob) checkVGs() error {
+	for _, vg := range j.lay.VGs {
+		for _, pv := range physicalVolumes(vg.Config) {
+			for n, p := range j.parts {
+				if p.Content == "lvm" && p.VG == "" && p.PVUUID == pv.id {
+					p.VG = vg.Name
+					j.parts[n] = p
+				}
+			}
+		}
+		var parts []repo.SystemPartition
+		used := false
+		for _, p := range j.parts {
+			parts = append(parts, p)
+			used = used || p.Content == "lvm" && p.VG == vg.Name
+		}
+		if n := missingVolumes(vg, parts); used && n > 0 {
+			return fmt.Errorf("the volume group %s also used another disk or partition (physical volumes: %d) that is not in this restore, so it cannot be created again; restore the files instead", vg.Name, n)
+		}
+	}
+	return nil
 }
 
 // checkRootVolume refuses a restore, before anything is written, when the root
-// file system is on a logical volume that this restore does not make: its files
+// file system is on a partition or logical volume that this restore does not make: its files
 // would land on the machine that restores.
 func (j *restoreJob) checkRootVolume() error {
 	for _, fs := range j.lay.FileSystems {
-		vg, _, ok := splitLV(fs.Device)
-		if fs.MountPoint != "/" || !ok {
+		if fs.MountPoint != "/" || slices.ContainsFunc(j.disk.Partitions, func(p repo.SystemPartition) bool { return j.partName(p) == fs.Device }) {
 			continue
 		}
-		if slices.ContainsFunc(j.lay.Disks, func(d repo.SystemDisk) bool {
-			return slices.ContainsFunc(d.Partitions, func(p repo.SystemPartition) bool { return partDevName(d.Name, p.Number) == fs.Device })
-		}) {
-			continue // "cciss/c0d0p1"
-		}
-		made := slices.ContainsFunc(j.disk.Partitions, func(p repo.SystemPartition) bool { return p.Content == "lvm" && p.VG == vg }) &&
+		vg, _, ok := splitLV(fs.Device)
+		made := ok && slices.ContainsFunc(j.disk.Partitions, func(p repo.SystemPartition) bool { return p.Content == "lvm" && p.VG == vg }) &&
 			slices.ContainsFunc(j.lay.VGs, func(v repo.SystemVG) bool { return v.Name == vg })
 		if !made {
 			return fmt.Errorf("the root file system (%s) is not on the disk %s of this backup", fs.Device, j.disk.Name)
@@ -277,7 +304,10 @@ func (j *restoreJob) checkTarget() error {
 		isDisk = err == nil && strings.TrimSpace(out) == "disk"
 	}
 	if isDisk {
-		j.dev = t
+		// The partitions are named after the disk, not after a link to it.
+		if j.dev, err = filepath.EvalSymlinks(t); err != nil {
+			return err
+		}
 	} else {
 		out, err := j.run("losetup", "--find", "--show", "--partscan", t)
 		if err != nil {
@@ -291,15 +321,17 @@ func (j *restoreJob) checkTarget() error {
 		return err
 	}
 	size, _ := strconv.ParseUint(strings.TrimSpace(out), 10, 64)
+	if err := j.readSector(); err != nil {
+		return err
+	}
 	if err := j.plan(size); err != nil {
 		return err
 	}
-	return j.checkPartitions() // the last step before the disk is erased
+	return checkSectors(j.disk.Table, j.parts, j.sizes, j.sector) // the last step before the disk is erased
 }
 
-// checkPartitions reads the target's sector size and refuses partitions that
-// cannot be created on it.
-func (j *restoreJob) checkPartitions() error {
+// readSector reads the logical sector size of the target.
+func (j *restoreJob) readSector() error {
 	out, err := j.run("blockdev", "--getss", j.dev)
 	if err != nil {
 		return err
@@ -307,7 +339,7 @@ func (j *restoreJob) checkPartitions() error {
 	if j.sector, err = strconv.ParseUint(strings.TrimSpace(out), 10, 64); err != nil || j.sector < 512 {
 		return fmt.Errorf("sector size of %s: %q", j.dev, strings.TrimSpace(out))
 	}
-	return checkSectors(j.disk.Table, j.parts, j.sizes, j.sector)
+	return nil
 }
 
 // inUse reports a mount or holder that uses the device or its partitions.
@@ -382,33 +414,55 @@ func (j *restoreJob) plan(size uint64) error {
 			last = p
 		}
 	}
-	avail := int64(size) - int64(last.Start) - 1<<20 // #nosec G115 -- keep 1 MiB for the backup GPT
-	need := last.Size
-	if avail < int64(need)-64<<20 { // #nosec G115 -- disk sizes are below 2^63
-		minimum := j.minimumSize(last)
-		if avail < int64(minimum) { // #nosec G115 -- disk sizes are below 2^63
-			return fmt.Errorf("target is too small: %s needed, %s available", human(last.Start+minimum+1<<20), human(size))
-		}
-		j.res.Notes = append(j.res.Notes, fmt.Sprintf("partition %d shrunk from %s to %s to fit the target", last.Number, human(last.Size), human(uint64(avail)))) // #nosec G115 -- disk sizes are below 2^63
-	} else if avail > int64(need)+64<<20 { // #nosec G115 -- disk sizes are below 2^63
-		j.res.Notes = append(j.res.Notes, fmt.Sprintf("partition %d grown from %s to %s to use the target", last.Number, human(last.Size), human(uint64(avail)))) // #nosec G115 -- disk sizes are below 2^63
+	const mib = 1 << 20
+	tail := uint64(0)
+	if j.disk.Table == "gpt" { // the second copy of the table: 16 KiB and its header
+		tail = 16<<10 + max(j.sector, 512)
 	}
-	j.sizes[last.Number] = uint64(avail) &^ (1<<20 - 1) // #nosec G115 -- disk sizes are below 2^63
+	var room uint64 // whole MiB, 1 MiB kept free at the end
+	if size > last.Start+mib {
+		room = (size - last.Start - mib) &^ (mib - 1)
+	}
+	// A disk of the same size takes the partition as it was: rounded down, the
+	// last extents of a volume group would not fit.
+	if room < last.Size && last.Start+last.Size+tail <= size {
+		room = last.Size
+	}
+	if minimum := j.minimumSize(last); room < minimum {
+		return fmt.Errorf("target is too small: %s needed, %s available", human(last.Start+minimum+mib), human(size))
+	}
+	if room+64*mib < last.Size {
+		j.note("partition %d shrunk from %s to %s to fit the target", last.Number, human(last.Size), human(room))
+	} else if room > last.Size+64*mib {
+		j.note("partition %d grown from %s to %s to use the target", last.Number, human(last.Size), human(room))
+	}
+	j.sizes[last.Number] = room
 	return nil
 }
 
-// minimumSize is what the last partition needs at least: the data of its
-// file system with some room, or its full size when it cannot shrink.
+// minimumSize is what the last partition needs at least: the data of its file
+// system with some room, a physical volume up to its last extent, anything else
+// its size but for 64 MiB.
 func (j *restoreJob) minimumSize(p repo.SystemPartition) uint64 {
-	if p.Content != "fs" {
+	less := p.Size - min(p.Size, 64<<20)
+	switch p.Content {
+	case "fs":
+		for _, f := range j.lay.FileSystems {
+			if f.Device == j.partName(p) {
+				return min(less, max(f.Used+f.Used/5+256<<20, 512<<20))
+			}
+		}
+	case "lvm":
+		for _, vg := range j.lay.VGs {
+			for _, pv := range physicalVolumes(vg.Config) {
+				if pv.id == p.PVUUID && pv.need > 0 {
+					return min(p.Size, pv.need)
+				}
+			}
+		}
 		return p.Size
 	}
-	for _, f := range j.lay.FileSystems {
-		if f.Device == j.partName(p) {
-			return max(f.Used+f.Used/5+256<<20, 512<<20)
-		}
-	}
-	return p.Size
+	return less
 }
 
 func (j *restoreJob) partNumbers() []int {

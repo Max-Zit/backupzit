@@ -141,6 +141,13 @@ func Capture(ctx context.Context, r *repo.Repository) (*repo.SystemLayout, []str
 						lay.Swap = append(lay.Swap, repo.SystemFS{Device: dev, Type: "swap", UUID: lv.UUID, Label: lv.Label, Size: lv.Size})
 					}
 				}
+				if sp.VG == "" { // no volume on it: it belongs to its group all the same
+					if out, err := command(ctx, "pvs", "--noheadings", "-o", "vg_name", part.Path); err == nil {
+						if vg := strings.TrimSpace(string(out)); lvmName(vg) {
+							sp.VG = vg
+						}
+					}
+				}
 			case strings.EqualFold(part.PartType, biosBootType) || (part.FSType == "" && part.Size <= 16<<20):
 				// BIOS boot partition (GRUB core) or other small raw area.
 				sp.Content = "raw"
@@ -170,6 +177,8 @@ func Capture(ctx context.Context, r *repo.Repository) (*repo.SystemLayout, []str
 		}
 		lay.Disks = append(lay.Disks, sd)
 	}
+	// A volume on two partitions is listed below each of them.
+	lay.FileSystems, lay.Swap = uniqueFS(lay.FileSystems), uniqueFS(lay.Swap)
 	if len(lay.FileSystems) == 0 {
 		return nil, nil, fmt.Errorf("no local file systems found")
 	}
@@ -182,6 +191,13 @@ func Capture(ctx context.Context, r *repo.Repository) (*repo.SystemLayout, []str
 			return nil, nil, err
 		}
 		lay.VGs = append(lay.VGs, repo.SystemVG{Name: vg, Config: cfg})
+		var parts []repo.SystemPartition
+		for _, d := range lay.Disks {
+			parts = append(parts, d.Partitions...)
+		}
+		if missingVolumes(lay.VGs[len(lay.VGs)-1], parts) > 0 {
+			problem(lay, "the volume group %s also uses a disk or partition that is not in the disk layout, so it cannot be created again; the files are in the backup", vg)
+		}
 	}
 	sort.Slice(lay.VGs, func(i, j int) bool { return lay.VGs[i].Name < lay.VGs[j].Name })
 	sort.SliceStable(lay.FileSystems, func(i, j int) bool { return len(lay.FileSystems[i].MountPoint) < len(lay.FileSystems[j].MountPoint) })
