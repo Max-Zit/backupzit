@@ -44,6 +44,19 @@ type ReplicaResult struct {
 
 func replicaMarker(vmid int) string { return fmt.Sprintf("BackupZit replica of guest %d", vmid) }
 
+// guestName is the name of a backed-up guest as it may go into a configuration
+// of Proxmox VE: unchanged when it is a valid one, else made valid. The backup
+// comes from another node, so its content is checked like any input.
+func guestName(g *repo.Guest) string {
+	if pveNameRe.MatchString(g.Name) {
+		return g.Name
+	}
+	if n := specName(g.Name); n != "" {
+		return n
+	}
+	return "guest-" + strconv.Itoa(g.VMID)
+}
+
 // Replicate creates or updates the replica of guest opts.VMID from sn.
 func Replicate(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts ReplicaOptions) (*ReplicaResult, error) {
 	if opts.Log == nil {
@@ -76,7 +89,7 @@ func Replicate(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts 
 	if err != nil {
 		return nil, err
 	}
-	res := &ReplicaResult{VMID: g.VMID, ReplicaVMID: opts.ReplicaVMID, Name: g.Name + "-replica"}
+	res := &ReplicaResult{VMID: g.VMID, ReplicaVMID: opts.ReplicaVMID, Name: guestName(g) + "-replica"}
 	var existing *Guest
 	if opts.ReplicaVMID > 0 {
 		for i, x := range inv.Guests {
@@ -250,7 +263,7 @@ func markReplica(g *repo.Guest, vmid int, sn *repo.Snapshot) error {
 		return err
 	}
 	var out strings.Builder
-	out.WriteString("description: " + replicaMarker(g.VMID) + " (" + g.Name + "), updated from the backup of " +
+	out.WriteString("description: " + replicaMarker(g.VMID) + " (" + guestName(g) + "), updated from the backup of " +
 		sn.Time.Local().Format("2006-01-02 15:04") + ". Start it only if the original is lost; replication pauses while it runs. " +
 		replicaState(sn.ID.String(), time.Now()) + "\n")
 	for _, l := range strings.SplitAfter(string(b), "\n") {

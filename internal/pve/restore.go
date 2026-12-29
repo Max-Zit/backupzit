@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/max-zit/backupzit/internal/diskimg"
 	"github.com/max-zit/backupzit/internal/repo"
@@ -83,10 +84,22 @@ func NextID(ctx context.Context) (int, error) {
 	return strconv.Atoi(strings.Trim(strings.TrimSpace(string(out)), `"`))
 }
 
+// checkNewName refuses a name for a restored guest that would not stay on its
+// line of the configuration.
+func checkNewName(name string) error {
+	if strings.ContainsFunc(name, unicode.IsControl) {
+		return fmt.Errorf("invalid guest name %q", name)
+	}
+	return nil
+}
+
 // Restore recreates a guest from a snapshot on this node.
 func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts RestoreOptions) (*RestoreResult, error) {
 	if opts.Log == nil {
 		opts.Log = func(string, ...any) {}
+	}
+	if err := checkNewName(opts.Name); err != nil { // before anything is changed
+		return nil, err
 	}
 	g, err := FindGuest(sn, opts.VMID)
 	if err != nil {
@@ -507,10 +520,14 @@ var (
 
 // restoreConfig rewrites a guest configuration for its new disks. It
 // returns the configuration, the cloud-init drives to recreate (key ->
-// original storage) and notes for the user.
+// original storage) and notes for the user. A name with control
+// characters is not used: the callers refuse it before they begin.
 func restoreConfig(g *repo.Guest, newVol map[string]string, name string, clone, dropHost bool) (string, map[string]string, []string) {
 	var b strings.Builder
 	var notes []string
+	if checkNewName(name) != nil {
+		name = ""
+	}
 	cloudInit := map[string]string{}
 	disks := map[string]repo.GuestDisk{}
 	for _, d := range g.Disks {
