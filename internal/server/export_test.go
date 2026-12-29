@@ -169,14 +169,18 @@ func (s *Store) NoteMissingGuestsForTest(ctx context.Context, runID int64) error
 // ReportTextForTest and ReportPDFForTest render a report in English.
 func (rep *Report) ReportTextForTest() string { return rep.Text(languages[0], "https://console") }
 func (rep *Report) ReportPDFForTest() ([]byte, error) {
-	return rep.PDF(languages[0], "https://console")
+	return rep.PDF(context.Background(), languages[0], "https://console")
 }
 
 // HoldConsoleBackup holds the lock of a running console backup (tests);
 // it returns the function that releases it.
 func (s *Server) HoldConsoleBackup() func() {
 	s.consoleBackupMu.Lock()
-	return s.consoleBackupMu.Unlock
+	s.consoleBackups.Add(1)
+	return func() {
+		s.consoleBackups.Add(-1)
+		s.consoleBackupMu.Unlock()
+	}
 }
 
 // LearnSAMLBase is learnSAMLBase for tests.

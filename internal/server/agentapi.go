@@ -610,7 +610,7 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 		go func() { // #nosec G118 -- background work that outlives the request on purpose
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
-			s.Notifier.Pass(ctx, time.Now())
+			s.Notifier.Alerts(ctx, time.Now())
 		}()
 	}
 	writeJSON(w, http.StatusOK, struct{}{})

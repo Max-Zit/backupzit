@@ -2,10 +2,14 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"sort"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/go-pdf/fpdf"
@@ -52,19 +56,27 @@ type pdfRun struct {
 
 func pdfRuns(s string) []pdfRun {
 	var out []pdfRun
+	var b strings.Builder
+	cjk := false
+	end := func() {
+		if b.Len() > 0 {
+			out = append(out, pdfRun{b.String(), cjk})
+			b.Reset()
+		}
+	}
 	for _, r := range s {
 		if r > 0xFFFF {
 			// An emoji in a name or message: the library has room for the
 			// characters up to here only, and panics beyond.
 			r = '?'
 		}
-		c := isCJK(r)
-		if n := len(out); n > 0 && out[n-1].cjk == c {
-			out[n-1].text += string(r)
-			continue
+		if c := isCJK(r); c != cjk {
+			end()
+			cjk = c
 		}
-		out = append(out, pdfRun{string(r), c})
+		b.WriteRune(r)
 	}
+	end()
 	return out
 }
 
@@ -92,16 +104,27 @@ func (w *pdfWriter) width(s string) float64 {
 	return total
 }
 
+// maxPDFText is more characters than fit on a line in the smallest size used:
+// messages come from agents and can be long, so the rest is not measured.
+const maxPDFText = 600
+
 // fit shortens s to max millimetres.
 func (w *pdfWriter) fit(s string, max float64) string {
-	if w.width(s) <= max {
+	r := make([]rune, 0, min(len(s), maxPDFText))
+	whole := true
+	for _, c := range s {
+		if len(r) == maxPDFText {
+			whole = false
+			break
+		}
+		r = append(r, c)
+	}
+	if whole && w.width(s) <= max {
 		return s
 	}
-	r := []rune(s)
-	for len(r) > 1 && w.width(string(r)+"…") > max {
-		r = r[:len(r)-1]
-	}
-	return string(r) + "…"
+	// The most characters that fit, at least one.
+	n := 1 + sort.Search(len(r)-1, func(i int) bool { return w.width(string(r[:i+2])+"…") > max })
+	return string(r[:n]) + "…"
 }
 
 // cell writes s in a cell of width cw (align "L", "R" or "C"); ln as in
@@ -162,9 +185,23 @@ func (rep *Report) titleIn(l *language) string {
 	return rep.periodText()
 }
 
+// At most two PDFs are made at once, each within pdfLimit: they need a
+// processor core each, and anybody who is signed in can ask for one.
+var pdfSlots = make(chan struct{}, 2)
+
+const pdfLimit = 2 * time.Minute
+
 // PDF renders the report in a console language; consoleURL goes into the
 // footer.
-func (rep *Report) PDF(l *language, consoleURL string) (b []byte, err error) {
+func (rep *Report) PDF(ctx context.Context, l *language, consoleURL string) (b []byte, err error) {
+	select {
+	case pdfSlots <- struct{}{}:
+		defer func() { <-pdfSlots }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	ctx, cancel := context.WithTimeout(ctx, pdfLimit)
+	defer cancel()
 	// A panic of the PDF library must not end the console: scheduled reports
 	// are made in the background, again and again until one is sent.
 	defer func() {
@@ -172,10 +209,10 @@ func (rep *Report) PDF(l *language, consoleURL string) (b []byte, err error) {
 			b, err = nil, fmt.Errorf("make the PDF: %v", x)
 		}
 	}()
-	return rep.makePDF(l, consoleURL)
+	return rep.makePDF(ctx, l, consoleURL)
 }
 
-func (rep *Report) makePDF(l *language, consoleURL string) ([]byte, error) {
+func (rep *Report) makePDF(ctx context.Context, l *language, consoleURL string) ([]byte, error) {
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetMargins(15, 15, 15)
 	pdf.SetAutoPageBreak(true, 18)
@@ -347,6 +384,9 @@ func (rep *Report) makePDF(l *language, consoleURL string) ([]byte, error) {
 	header()
 	w.font("", 8)
 	for i, j := range rep.Jobs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if pdf.GetY() > 270 {
 			pdf.AddPage()
 			header()
@@ -394,6 +434,9 @@ func (rep *Report) makePDF(l *language, consoleURL string) ([]byte, error) {
 		}
 		// The job's VMs with size and consistency (#107).
 		for _, v := range j.VMs {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			fill(pdfZebra)
 			w.font("", 7)
 			color(pdfMuted)
@@ -447,6 +490,9 @@ func (rep *Report) makePDF(l *language, consoleURL string) ([]byte, error) {
 			w.cell(81, 5, w.fit(msg, 79), "L", false, 1)
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var b bytes.Buffer
 	if err := pdf.Output(&b); err != nil {
 		return nil, err
@@ -456,10 +502,12 @@ func (rep *Report) makePDF(l *language, consoleURL string) ([]byte, error) {
 
 // reportAttachments are the files attached to a report email: the PDF and
 // the CSV of every run.
-func reportAttachments(rep *Report, l *language, consoleURL string) []attachment {
+func reportAttachments(ctx context.Context, rep *Report, l *language, consoleURL string) []attachment {
 	atts := []attachment{}
-	if b, err := rep.PDF(l, consoleURL); err == nil {
+	if b, err := rep.PDF(ctx, l, consoleURL); err == nil {
 		atts = append(atts, attachment{Name: rep.PDFFileName(), ContentType: "application/pdf", Data: b})
+	} else {
+		slog.Error("PDF of a report left out of its email", "file", rep.PDFFileName(), "err", err)
 	}
 	atts = append(atts, attachment{Name: rep.FileName(), ContentType: "text/csv; charset=utf-8", Data: rep.CSV()})
 	if len(rep.VMs) > 0 { // #107
@@ -475,7 +523,7 @@ func (s *Server) handleReportPDF(w http.ResponseWriter, r *http.Request, _ strin
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	b, err := rep.PDF(requestLanguage(r), s.consoleURL())
+	b, err := rep.PDF(r.Context(), requestLanguage(r), s.consoleURL())
 	if err != nil {
 		s.serverError(w, err)
 		return

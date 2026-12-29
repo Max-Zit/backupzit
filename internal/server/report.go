@@ -618,7 +618,7 @@ func (s *Server) handleReportEmail(w http.ResponseWriter, r *http.Request, _ str
 		return
 	}
 	if err := sendMailWith(r.Context(), e, rep.Subject(notifyLanguage(e)), rep.Text(notifyLanguage(e), s.consoleURL()),
-		reportAttachments(rep, notifyLanguage(e), s.consoleURL())); err != nil {
+		reportAttachments(r.Context(), rep, notifyLanguage(e), s.consoleURL())); err != nil {
 		redirectErr(w, r, back, fmt.Errorf("send report: %w", err))
 		return
 	}
@@ -784,8 +784,11 @@ func (n *Notifier) scheduledReports(ctx context.Context, l *language, e EmailSet
 		if len(rs.Recipients) > 0 {
 			to.To = rs.Recipients
 		}
-		if err := n.sendWith(ctx, to, rep.Subject(l), rep.Text(l, n.publicURL()),
-			reportAttachments(rep, l, n.publicURL())); err != nil {
+		atts := reportAttachments(ctx, rep, l, n.publicURL())
+		if ctx.Err() != nil {
+			return // the console stops: sent whole after the next start
+		}
+		if err := n.sendWith(ctx, to, rep.Subject(l), rep.Text(l, n.publicURL()), atts); err != nil {
 			n.log.Error("send scheduled report", "report", rs.Name, "err", err)
 			continue
 		}

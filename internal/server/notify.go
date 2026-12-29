@@ -358,7 +358,8 @@ type Notifier struct {
 	store     *Store
 	log       *slog.Logger
 	publicURL func() string
-	mu        sync.Mutex // one pass at a time
+	mu        sync.Mutex // one pass of alerts at a time
+	reportMu  sync.Mutex // one pass of reports at a time
 	send      func(ctx context.Context, e EmailSettings, subject, body string) error
 	sendWith  func(ctx context.Context, e EmailSettings, subject, body string, atts []attachment) error
 	// sendRun sends a run alert with its X-BackupZit headers and, when its
@@ -387,9 +388,14 @@ func wants(e EmailSettings, status string) bool {
 	return false
 }
 
-// Pass sends alerts for finished runs that have not been handled yet, and
-// the daily report when it is due.
+// Pass sends the alerts and the reports that are due.
 func (n *Notifier) Pass(ctx context.Context, now time.Time) {
+	n.Alerts(ctx, now)
+	n.Reports(ctx, now)
+}
+
+// Alerts sends alerts for finished runs that have not been handled yet.
+func (n *Notifier) Alerts(ctx context.Context, now time.Time) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	var e EmailSettings
@@ -404,10 +410,24 @@ func (n *Notifier) Pass(ctx context.Context, now time.Time) {
 	n.sizeAlerts(ctx, l, e, n.store.chatSettings(ctx), now)
 	n.scheduleMissAlerts(ctx, l, e, n.store.chatSettings(ctx))
 	n.copyStallAlerts(ctx, l, e, n.store.chatSettings(ctx))
-	if e.Enabled {
-		n.scheduledReports(ctx, l, e, now)
+}
+
+// Reports sends the scheduled reports and the daily one when they are due. It
+// does not hold up the alerts: a report of many runs takes its time.
+func (n *Notifier) Reports(ctx context.Context, now time.Time) {
+	n.reportMu.Lock()
+	defer n.reportMu.Unlock()
+	var e EmailSettings
+	if err := n.store.GetSetting(ctx, settingEmail, &e); err != nil {
+		n.log.Error("load email settings", "err", err)
+		return
 	}
-	if e.Enabled && e.DailyReport && now.Hour() == e.DailyHour {
+	if !e.Enabled {
+		return
+	}
+	l := notifyLanguage(e)
+	n.scheduledReports(ctx, l, e, now)
+	if e.DailyReport && now.Hour() == e.DailyHour {
 		var last string
 		_ = n.store.GetSetting(ctx, settingDailySent, &last)
 		today := now.Format("2006-01-02")
