@@ -350,7 +350,7 @@ func (v *Volume) child(dir *ntfs.MFT_ENTRY, name string) (*ntfs.MFT_ENTRY, error
 	var found *ntfs.MFT_ENTRY
 	err := dir.WalkDir(v.ctx, func(idx *ntfs.INDEX_RECORD_ENTRY) error {
 		entry := idx.File().Name()
-		if found != nil && entry != name || !strings.EqualFold(entry, name) && strings.ToLower(entry) != strings.ToLower(name) {
+		if found != nil && entry != name || !strings.EqualFold(entry, name) {
 			return nil
 		}
 		mft, err := v.ctx.GetMFT(int64(idx.MftReference())) // #nosec G115 -- MFT references are 48 bit
