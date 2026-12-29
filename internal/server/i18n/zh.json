@@ -1,4 +1,7 @@
 {
+  "other parts of this backup are still queued or running; lock the restore point when they have finished": "此备份的其他部分仍在排队或运行；请在它们完成后再锁定还原点",
+  "the console is about to restart for an update; try again after it": "控制台即将为更新而重新启动；请稍后再试",
+  "the backup of the console is running": "控制台的备份正在运行",
   "not encrypted: whoever reads this storage reads the backups on it": "未加密：能读取此存储的人就能读取其中的备份",
   "Four-eyes approval is on: a second user approves the new storage target.": "四眼审批已启用：新的存储目标由第二位用户批准。",
   "needed to download or restore files of a whole machine": "下载或恢复整台计算机的文件时需要",

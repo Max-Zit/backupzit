@@ -1,4 +1,7 @@
 {
+  "other parts of this backup are still queued or running; lock the restore point when they have finished": "další části této zálohy ještě čekají nebo běží; uzamkněte bod obnovení, až budou dokončeny",
+  "the console is about to restart for an update; try again after it": "konzole se za chvíli restartuje kvůli aktualizaci; zkuste to potom znovu",
+  "the backup of the console is running": "probíhá záloha konzole",
   "not encrypted: whoever reads this storage reads the backups on it": "nešifrováno: kdo čte toto úložiště, čte i zálohy na něm",
   "Four-eyes approval is on: a second user approves the new storage target.": "Schválení čtyř očí je zapnuté: nové úložiště schvaluje druhý uživatel.",
   "needed to download or restore files of a whole machine": "potřeba ke stažení nebo obnovení souborů celého počítače",

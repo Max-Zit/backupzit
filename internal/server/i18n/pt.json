@@ -1,4 +1,7 @@
 {
+  "other parts of this backup are still queued or running; lock the restore point when they have finished": "outras partes deste backup ainda estão na fila ou em execução; bloqueie o ponto de restauração quando elas terminarem",
+  "the console is about to restart for an update; try again after it": "o console está prestes a reiniciar para uma atualização; tente novamente depois",
+  "the backup of the console is running": "o backup do console está em execução",
   "not encrypted: whoever reads this storage reads the backups on it": "sem criptografia: quem lê este armazenamento lê os backups que estão nele",
   "Four-eyes approval is on: a second user approves the new storage target.": "A aprovação a quatro olhos está ativada: um segundo usuário aprova o novo destino de armazenamento.",
   "needed to download or restore files of a whole machine": "necessário para baixar ou restaurar arquivos de uma máquina inteira",

@@ -1,4 +1,7 @@
 {
+  "other parts of this backup are still queued or running; lock the restore point when they have finished": "andere delen van deze back-up staan nog in de wachtrij of worden uitgevoerd; vergrendel het herstelpunt wanneer ze klaar zijn",
+  "the console is about to restart for an update; try again after it": "de console wordt zo opnieuw gestart voor een update; probeer het daarna opnieuw",
+  "the backup of the console is running": "de back-up van de console is bezig",
   "not encrypted: whoever reads this storage reads the backups on it": "niet versleuteld: wie deze opslag leest, leest de back-ups erop",
   "Four-eyes approval is on: a second user approves the new storage target.": "Vier-ogengoedkeuring staat aan: een tweede gebruiker keurt het nieuwe opslagdoel goed.",
   "needed to download or restore files of a whole machine": "nodig om bestanden van een hele computer te downloaden of te herstellen",

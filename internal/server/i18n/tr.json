@@ -1,4 +1,7 @@
 {
+  "other parts of this backup are still queued or running; lock the restore point when they have finished": "bu yedeğin diğer bölümleri hâlâ sırada veya çalışıyor; bittiklerinde geri yükleme noktasını kilitleyin",
+  "the console is about to restart for an update; try again after it": "konsol bir güncelleme için yeniden başlamak üzere; ardından yeniden deneyin",
+  "the backup of the console is running": "konsolun yedeği alınıyor",
   "not encrypted: whoever reads this storage reads the backups on it": "şifrelenmemiş: bu depolamayı okuyan, üzerindeki yedekleri de okur",
   "Four-eyes approval is on: a second user approves the new storage target.": "Dört göz onayı açık: yeni depolama hedefini ikinci bir kullanıcı onaylar.",
   "needed to download or restore files of a whole machine": "bütün bir makinenin dosyalarını indirmek veya geri yüklemek için gerekli",

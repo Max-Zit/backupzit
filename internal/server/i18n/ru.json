@@ -1,4 +1,7 @@
 {
+  "other parts of this backup are still queued or running; lock the restore point when they have finished": "другие части этой резервной копии ещё в очереди или выполняются; заблокируйте точку восстановления, когда они завершатся",
+  "the console is about to restart for an update; try again after it": "консоль сейчас перезапустится для обновления; повторите попытку после этого",
+  "the backup of the console is running": "выполняется резервное копирование консоли",
   "not encrypted: whoever reads this storage reads the backups on it": "без шифрования: кто читает это хранилище, тот читает и резервные копии на нём",
   "Four-eyes approval is on: a second user approves the new storage target.": "Включён принцип четырёх глаз: новое хранилище подтверждает второй пользователь.",
   "needed to download or restore files of a whole machine": "нужно для скачивания или восстановления файлов целого компьютера",

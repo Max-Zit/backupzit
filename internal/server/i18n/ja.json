@@ -1,4 +1,7 @@
 {
+  "other parts of this backup are still queued or running; lock the restore point when they have finished": "このバックアップの他の部分がまだ待機中または実行中です。完了してから復元ポイントをロックしてください",
+  "the console is about to restart for an update; try again after it": "コンソールは更新のためまもなく再起動します。その後でもう一度お試しください",
+  "the backup of the console is running": "コンソールのバックアップを実行中です",
   "not encrypted: whoever reads this storage reads the backups on it": "暗号化なし: このストレージ先を読める人は、そこにあるバックアップも読めます",
   "Four-eyes approval is on: a second user approves the new storage target.": "4 つの目による承認がオンです: 新しいストレージ先は 2 人目のユーザーが承認します。",
   "needed to download or restore files of a whole machine": "マシン全体のファイルのダウンロードまたは復元に必要",

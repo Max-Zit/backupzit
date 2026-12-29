@@ -53,7 +53,7 @@ func TestImageAndVMBrowseRefuseAgentConfig(t *testing.T) {
 	for _, p := range imagePaths {
 		_, loc, _ := admin.do("POST", fmt.Sprintf("/runs/%d/image-download", imgRun), url.Values{"part": {"1"}, "path": {`\`}, "sel": {`\Windows\win.ini`, p}})
 		refused("image download "+p, loc)
-		_, loc, _ = admin.do("POST", fmt.Sprintf("/runs/%d/files-restore", imgRun), url.Values{"part": {"1"}, "path": {`\`}, "sel": {p}, "agent_id": {fmt.Sprint(a.ID)}, "mode": {"folder"}, "target": {`D:\r`}})
+		_, loc, _ = admin.do("POST", fmt.Sprintf("/runs/%d/files-restore", imgRun), url.Values{"reauth_password": {"admin-pass-123"}, "part": {"1"}, "path": {`\`}, "sel": {p}, "agent_id": {fmt.Sprint(a.ID)}, "mode": {"folder"}, "target": {`D:\r`}})
 		refused("image file restore "+p, loc)
 		if _, err := e.store.QueueImageFileRestore(ctx, imgRun, a.ID, 1, []string{`\Users`, p}, `D:\r`); err == nil {
 			t.Errorf("QueueImageFileRestore %s: queued", p)

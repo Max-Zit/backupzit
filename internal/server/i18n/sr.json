@@ -1,4 +1,7 @@
 {
+  "other parts of this backup are still queued or running; lock the restore point when they have finished": "drugi delovi ovog bekapa su još u redu ili se izvršavaju; zaključajte tačku vraćanja kada se završe",
+  "the console is about to restart for an update; try again after it": "konzola će se uskoro ponovo pokrenuti radi ažuriranja; pokušajte posle toga",
+  "the backup of the console is running": "bekap konzole je u toku",
   "not encrypted: whoever reads this storage reads the backups on it": "nije šifrovano: ko može da čita ovo skladište, može da čita i bekape na njemu",
   "Four-eyes approval is on: a second user approves the new storage target.": "Uključeno je odobrenje „četiri oka”: novo skladište odobrava drugi korisnik.",
   "needed to download or restore files of a whole machine": "potrebno za preuzimanje ili vraćanje fajlova celog računara",
