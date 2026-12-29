@@ -35,7 +35,6 @@ var (
 type FileSystem struct {
 	r         io.ReaderAt
 	PrimaryAG AG
-	AGs       []AG
 
 	cache Cache[string, any]
 }
@@ -60,7 +59,6 @@ func NewFS(r io.SectionReader, cache Cache[string, any]) (*FileSystem, error) {
 	fileSystem := FileSystem{
 		r:         &r,
 		PrimaryAG: *primaryAG,
-		AGs:       []AG{*primaryAG},
 		cache:     cache,
 	}
 
@@ -70,12 +68,15 @@ func NewFS(r io.SectionReader, cache Cache[string, any]) (*FileSystem, error) {
 	if AGSize <= 0 || int64(primaryAG.SuperBlock.Agcount) > (r.Size()-1)/AGSize+1 {
 		return nil, xerrors.Errorf("implausible XFS superblock: %d allocation groups of %d bytes", primaryAG.SuperBlock.Agcount, AGSize)
 	}
+	// A directory block has at most 64 KiB (XFS_MAX_BLOCKSIZE).
+	if sb := primaryAG.SuperBlock; sb.Dirblklog > 7 || int64(sb.BlockSize)<<sb.Dirblklog > maxBlockSize {
+		return nil, xerrors.Errorf("implausible XFS superblock: directory blocks of %d times 2^%d bytes", sb.BlockSize, sb.Dirblklog)
+	}
 	for i := int64(1); i < int64(primaryAG.SuperBlock.Agcount); i++ {
-		ag, err := ParseAG(&r, AGSize*i)
-		if err != nil {
+		// Only checked: a crafted volume can have millions of them.
+		if _, err := ParseAG(&r, AGSize*i); err != nil {
 			return nil, xerrors.Errorf("failed to parse allocation group %d: %w", i, err)
 		}
-		fileSystem.AGs = append(fileSystem.AGs, *ag)
 	}
 	return &fileSystem, nil
 }
@@ -121,13 +122,18 @@ func (xfs *FileSystem) Stat(name string) (fs.FileInfo, error) {
 }
 
 func (xfs *FileSystem) newFile(dirEntry dirEntry) (*File, error) {
+	// A listing reads only the core of an inode, not where its data is.
+	inode, err := xfs.ParseInode(uint64(dirEntry.ino))
+	if err != nil {
+		return nil, xerrors.Errorf("failed to parse inode %d: %w", dirEntry.ino, err)
+	}
 	var recs []BmbtRec
-	if dirEntry.inode.regularExtent != nil {
-		recs = dirEntry.inode.regularExtent.bmbtRecs
-	} else if dirEntry.inode.regularBtree != nil {
-		recs = dirEntry.inode.regularBtree.bmbtRecs
+	if inode.regularExtent != nil {
+		recs = inode.regularExtent.bmbtRecs
+	} else if inode.regularBtree != nil {
+		recs = inode.regularBtree.bmbtRecs
 	} else {
-		return nil, xerrors.Errorf("unsupported inode: %+v", dirEntry.inode)
+		return nil, xerrors.Errorf("unsupported inode %d: mode %#o, format %d", dirEntry.ino, inode.inodeCore.Mode, inode.inodeCore.Format)
 	}
 
 	// One run per extent, not one entry per block: an extent record of 16
@@ -173,7 +179,8 @@ func (xfs *FileSystem) ReadDirInfo(name string) (fs.FileInfo, error) {
 		}
 		return FileInfo{
 			name:    "/",
-			inode:   inode,
+			inode:   newListedInode(inode),
+			ino:     int64(xfs.PrimaryAG.SuperBlock.Rootino),
 			bigtime: xfs.PrimaryAG.SuperBlock.HasBigtime(),
 		}, nil
 	}
@@ -311,17 +318,12 @@ func (xfs *FileSystem) readAt(offset int64, size int) ([]byte, error) {
 }
 
 func (xfs *FileSystem) readDirEntry(name string) ([]fs.DirEntry, error) {
-	inode, err := xfs.getRootInode()
-	if err != nil {
-		return nil, xerrors.Errorf("failed to get root inode: %w", err)
-	}
-
-	fileInfos, err := xfs.listFileInfo(inode.inodeCore.Ino)
+	current := xfs.PrimaryAG.SuperBlock.Rootino
+	fileInfos, err := xfs.listFileInfo(current)
 	if err != nil {
 		return nil, xerrors.Errorf("failed to list root inode directory entries: %w", err)
 	}
 
-	currentInode := inode
 	dirs := strings.Split(strings.Trim(filepath.Clean(name), string(filepath.Separator)), string(filepath.Separator))
 	for i, dir := range dirs {
 		found := false
@@ -331,7 +333,7 @@ func (xfs *FileSystem) readDirEntry(name string) ([]fs.DirEntry, error) {
 					return nil, xerrors.Errorf("%s is file, directory: %w", fileInfo.Name(), fs.ErrNotExist)
 				}
 				found = true
-				currentInode = fileInfo.inode
+				current = uint64(fileInfo.ino)
 				break
 			}
 		}
@@ -340,14 +342,14 @@ func (xfs *FileSystem) readDirEntry(name string) ([]fs.DirEntry, error) {
 			return nil, fs.ErrNotExist
 		}
 
-		fileInfos, err = xfs.listFileInfo(currentInode.inodeCore.Ino)
+		fileInfos, err = xfs.listFileInfo(current)
 		if err != nil {
-			return nil, xerrors.Errorf("failed to list directory entries inode: %d: %w", currentInode.inodeCore.Ino, err)
+			return nil, xerrors.Errorf("failed to list directory entries inode: %d: %w", current, err)
 		}
 
 		// list last directory
 		if i == len(dirs)-1 {
-			var dirEntries []fs.DirEntry
+			dirEntries := make([]fs.DirEntry, 0, len(fileInfos))
 			for _, fileInfo := range fileInfos {
 				// Skip current directory and parent directory
 				// infinit loop in walkDir
@@ -363,105 +365,107 @@ func (xfs *FileSystem) readDirEntry(name string) ([]fs.DirEntry, error) {
 	return nil, fs.ErrNotExist
 }
 
+// MaxDirEntries bounds the names of one folder: a crafted one can hold
+// hundreds of millions in blocks that take no space in the image.
+var MaxDirEntries = 4 << 20 // a variable for tests
+
+// listFileInfo lists a directory. Of the files only the core of the inode is
+// read: many crafted ones can name the same large extent tree.
 func (xfs *FileSystem) listFileInfo(ino uint64) ([]FileInfo, error) {
-	entries, err := xfs.listEntries(ino)
-	if err != nil {
-		return nil, xerrors.Errorf("failed to list entries: %w", err)
-	}
-
 	var fileInfos []FileInfo
-	// Names of one inode (hard links) share it: its extents are read once.
-	inodes := map[uint64]*Inode{}
-	for _, entry := range entries {
-
-		inode := inodes[entry.InodeNumber()]
+	// Names of one inode (hard links) share it.
+	inodes := map[uint64]*listedInode{}
+	bigtime := xfs.PrimaryAG.SuperBlock.HasBigtime()
+	entries := 0
+	err := xfs.eachEntry(ino, func(name string, number uint64) error {
+		if entries++; entries > MaxDirEntries {
+			return xerrors.Errorf("directory too large: more than %d entries", MaxDirEntries)
+		}
+		inode := inodes[number]
 		if inode == nil {
-			if inode, err = xfs.ParseInode(entry.InodeNumber()); err != nil {
-				return nil, xerrors.Errorf("failed to parse inode %d: %w", entry.InodeNumber(), err)
+			core, err := xfs.parseInodeCore(number)
+			if err != nil {
+				return xerrors.Errorf("failed to parse inode %d: %w", number, err)
 			}
-			inodes[entry.InodeNumber()] = inode
+			inode = newListedInode(core)
+			inodes[number] = inode
 		}
 		// The entry may outlive its inode when the image has directory changes
 		// that only the log holds, such as a snapshot of a mounted filesystem.
-		if inode.inodeCore.isFree() {
-			continue
+		if inode.inodeCore.Mode == 0 {
+			return nil
 		}
 		// TODO: mode use inode.InodeCore.Mode
-		fileInfos = append(fileInfos,
-			FileInfo{
-				name:    entry.Name(),
-				inode:   inode,
-				bigtime: xfs.PrimaryAG.SuperBlock.HasBigtime(),
-			},
-		)
+		fileInfos = append(fileInfos, FileInfo{name: name, ino: int64(number), inode: inode, bigtime: bigtime})
+		return nil
+	})
+	if err != nil {
+		return nil, xerrors.Errorf("failed to list entries: %w", err)
 	}
 	return fileInfos, nil
 }
 
-func (xfs *FileSystem) parseTree(bmbtRecs []BmbtRec) ([]Entry, error) {
-	var entries []Entry
-	seen := map[int64]bool{}
-	for _, b := range bmbtRecs {
-		p := b.Unpack()
-		blockEntries, err := xfs.parseDir2Block(p, seen)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to parse dir2 block: %w", err)
-		}
-		for _, entry := range blockEntries {
-			entries = append(entries, entry)
-		}
-	}
-	return entries, nil
-}
-
-func (xfs *FileSystem) listEntries(ino uint64) ([]Entry, error) {
+// eachEntry calls add for the entries of a directory.
+func (xfs *FileSystem) eachEntry(ino uint64, add func(name string, number uint64) error) error {
 	inode, err := xfs.ParseInode(ino)
 	if err != nil {
-		return nil, xerrors.Errorf("failed to parse inode: %w", err)
+		return xerrors.Errorf("failed to parse inode: %w", err)
 	}
 
 	if !inode.inodeCore.IsDir() {
-		return nil, xerrors.New("error inode is not directory")
+		return xerrors.New("error inode is not directory")
 	}
 
-	var entries []Entry
-	if inode.directoryLocal != nil {
+	var recs []BmbtRec
+	switch {
+	case inode.directoryLocal != nil:
 		for _, entry := range inode.directoryLocal.entries {
-			entries = append(entries, entry)
+			if err := add(entry.EntryName, entry.Inumber); err != nil {
+				return err
+			}
 		}
-	} else if inode.directoryExtents != nil {
-		if len(inode.directoryExtents.bmbtRecs) == 0 {
-			return nil, xerrors.New("directory extents tree bmbtRecs is empty error")
-		}
-		entries, err = xfs.parseTree(inode.directoryExtents.bmbtRecs)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to parse extents tree: %w", err)
-		}
-	} else if inode.directoryBtree != nil {
-		if len(inode.directoryBtree.bmbtRecs) == 0 {
-			return nil, xerrors.New("directory extents btree bmbtRecs is empty error")
-		}
-		entries, err = xfs.parseTree(inode.directoryBtree.bmbtRecs)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to parse btree: %w", err)
-		}
-
-	} else {
-		return nil, xerrors.New("not found entries")
+		return nil
+	case inode.directoryExtents != nil:
+		recs = inode.directoryExtents.bmbtRecs
+	case inode.directoryBtree != nil:
+		recs = inode.directoryBtree.bmbtRecs
+	default:
+		return xerrors.New("not found entries")
 	}
+	if len(recs) == 0 {
+		return xerrors.New("directory without extents")
+	}
+	return xfs.eachDirBlock(recs, func(block []byte) error { return xfs.eachBlockEntry(block, add) })
+}
 
-	return entries, nil
+// listedInode is what a listing keeps of an inode, of which a folder can have
+// millions.
+type listedInode struct {
+	inodeCore listedCore
+}
+
+type listedCore struct {
+	Mtime   uint64
+	Size    uint64
+	Nblocks uint64
+	Mode    uint16
+}
+
+func newListedInode(i *Inode) *listedInode {
+	c := &i.inodeCore
+	return &listedInode{listedCore{Mode: c.Mode, Mtime: c.Mtime, Size: c.Size, Nblocks: c.Nblocks}}
 }
 
 // FileInfo is implemented io/fs FileInfo interface
 type FileInfo struct {
 	name    string
-	inode   *Inode
+	inode   *listedInode
+	ino     int64
 	bigtime bool
 }
 
 func (i FileInfo) IsDir() bool {
-	return i.inode.inodeCore.IsDir()
+	return i.inode.inodeCore.Mode&0xF000 == 0x4000
 }
 
 func (i FileInfo) ModTime() time.Time {

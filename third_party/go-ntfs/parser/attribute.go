@@ -737,7 +737,9 @@ func (self *FILE_NAME) Name() string {
 		CapInt64(int64(self._length_of_name())*2, MAX_ATTR_NAME_LENGTH))
 }
 
-func (self *INDEX_NODE_HEADER) GetRecords(ntfs *NTFSContext) []*INDEX_RECORD_ENTRY {
+// BackupZit: an entry smaller than a real one is an error. A crafted index
+// could otherwise hold hundreds of millions of them.
+func (self *INDEX_NODE_HEADER) GetRecords(ntfs *NTFSContext) ([]*INDEX_RECORD_ENTRY, error) {
 	result := []*INDEX_RECORD_ENTRY{}
 
 	end := int64(self.Offset_to_end_index_entry()) + self.Offset
@@ -748,43 +750,48 @@ func (self *INDEX_NODE_HEADER) GetRecords(ntfs *NTFSContext) []*INDEX_RECORD_ENT
 
 	for i := start; i+int64(dummy_record.Size()) < end; {
 		record := self.Profile.INDEX_RECORD_ENTRY(self.Reader, i)
-		result = append(result, record)
 
 		// Records have varied sizes.
 		size_of_record := int64(record.SizeOfIndexEntry())
-		if size_of_record == 0 {
-			break
+		if size_of_record < MIN_INDEX_ENTRY_SIZE {
+			return nil, fmt.Errorf("damaged NTFS folder: an index entry of %d bytes", size_of_record)
+		}
+		result = append(result, record)
+		if err := ntfs.spend(1); err != nil {
+			return nil, err
 		}
 
 		i += size_of_record
 	}
 
-	return result
+	return result, nil
 }
 
+// BackupZit: attr_list lies over the whole list, read into memory (at most
+// MAX_ATTRIBUTE_LIST_SIZE).
 func (self *ATTRIBUTE_LIST_ENTRY) Attributes(
 	ntfs *NTFSContext,
 	mft_entry *MFT_ENTRY,
-	attr *NTFS_ATTRIBUTE) []*NTFS_ATTRIBUTE {
+	attribute_size int64) []*NTFS_ATTRIBUTE {
 	result := []*NTFS_ATTRIBUTE{}
 
-	attribute_size := attr.DataSize()
+	own_record := uint64(mft_entry.Record_number())
 	offset := int64(0)
-	for {
+	for offset < attribute_size {
 		attr_list_entry := self.Profile.ATTRIBUTE_LIST_ENTRY(
 			self.Reader, self.Offset+offset)
 
-		DebugPrint(DEBUG_NTFS, "%v ATTRIBUTE_LIST_ENTRY %v\n", mft_entry.Record_number(),
+		DebugPrint(DEBUG_NTFS, "%v ATTRIBUTE_LIST_ENTRY %v\n", own_record,
 			DebugString(attr_list_entry, ""))
 
 		// The attribute_list_entry points to a different MFT
 		// entry than the one we are working on now. We need
 		// to fetch it from there.
 		mft_ref := attr_list_entry.MftReference()
-		if mft_ref != uint64(mft_entry.Record_number()) {
+		if mft_ref != own_record {
 
 			DebugPrint(DEBUG_NTFS, "While working on %v - Fetching from MFT Entry %v\n",
-				mft_entry.Record_number(), mft_ref)
+				own_record, mft_ref)
 			attr, err := attr_list_entry.GetAttribute(ntfs)
 			if err != nil {
 				DebugPrint(DEBUG_NTFS, "Error %v\n", err)
@@ -792,17 +799,15 @@ func (self *ATTRIBUTE_LIST_ENTRY) Attributes(
 			}
 			result = append(result, attr)
 		}
+		if ntfs.spend(1) != nil {
+			break
+		}
 		length := int64(attr_list_entry.Length())
 		if length <= 0 {
 			break
 		}
 
 		offset += length
-
-		if offset >= attribute_size {
-			break
-		}
-
 	}
 
 	return result
@@ -810,6 +815,11 @@ func (self *ATTRIBUTE_LIST_ENTRY) Attributes(
 
 func (self *ATTRIBUTE_LIST_ENTRY) GetAttribute(
 	ntfs *NTFSContext) (*NTFS_ATTRIBUTE, error) {
+	// BackupZit: reading a record costs about as much as looking at
+	// eight attributes.
+	if err := ntfs.spend(8); err != nil {
+		return nil, err
+	}
 	mytype := uint64(self.Type())
 	myid := self.Attribute_id()
 

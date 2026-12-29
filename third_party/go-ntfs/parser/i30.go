@@ -49,7 +49,8 @@ func ExtractI30ListFromStream(
 		}
 
 		node := index_root.Node()
-		for _, record := range node.GetRecords(ntfs) {
+		records, _ := node.GetRecords(ntfs)
+		for _, record := range records {
 			add_record(false, record)
 		}
 
@@ -69,7 +70,8 @@ func ExtractI30List(ntfs *NTFSContext, mft_entry *MFT_ENTRY) []*FileInfo {
 		case ATTR_TYPE_INDEX_ROOT:
 			index_root := ntfs.Profile.INDEX_ROOT(
 				attr.Data(ntfs), 0)
-			for _, record := range index_root.Node().GetRecords(ntfs) {
+			records, _ := index_root.Node().GetRecords(ntfs)
+			for _, record := range records {
 				results = append(results, new_file_info(record))
 			}
 

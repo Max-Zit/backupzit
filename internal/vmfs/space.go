@@ -43,7 +43,7 @@ func checkSpace(ctx context.Context, fsys FS, paths []string, target string, sp 
 			if !seen.Enter(e.ID) {
 				return nil
 			}
-			children, err := fsys.List(e.Path)
+			children, err := listContext(ctx, fsys, e.Path)
 			if err != nil {
 				return nil // Extract reports it
 			}

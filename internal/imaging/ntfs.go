@@ -9,6 +9,7 @@ import (
 	"io"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -123,6 +124,15 @@ func (pr *PartitionReader) ReadAt(b []byte, off int64) (int, error) {
 	return n, nil
 }
 
+// guard turns a panic of the file system reader into an error. It parses data
+// from backed up disks: a damaged or crafted volume must not end the agent or
+// the console.
+func guard(err *error) {
+	if p := recover(); p != nil {
+		*err = fmt.Errorf("damaged or unsupported file system data: %v", p)
+	}
+}
+
 // Volume is a read-only NTFS file system inside a partition image.
 type Volume struct {
 	ctx *ntfs.NTFSContext
@@ -175,20 +185,81 @@ func (e Entry) IsLink() bool {
 // attrTypeReparsePoint is the attribute type of $REPARSE_POINT.
 const attrTypeReparsePoint = 0xC0
 
-// fileMeta reads the DOS attributes and the reparse tag of a file.
-func fileMeta(c *ntfs.NTFSContext, mft *ntfs.MFT_ENTRY) (attrs, tag uint32) {
+// folderFile is what a listing takes from the MFT record of a file.
+type folderFile struct {
+	names      []string // in the folder listed, without short (DOS) names
+	streams    []fileStream
+	modTime    time.Time
+	attrs, tag uint32
+}
+
+// fileStream is a data stream of a file: the main one ("") or a named one.
+type fileStream struct {
+	name  string
+	size  int64
+	isDir bool
+}
+
+// readFolderFile reads the record of a file with a name in the folder parent
+// (its MFT record); nil when it has none there. The attributes are looked at
+// once: a crafted file can have very many.
+func readFolderFile(c *ntfs.NTFSContext, mft *ntfs.MFT_ENTRY, parent uint64) *folderFile {
+	f := &folderFile{}
+	isDir := mft.Flags().IsSet("DIRECTORY")
+	var info, longName, index bool
+	var data []fileStream
 	for _, attr := range mft.EnumerateAttributes(c) {
 		switch attr.Type().Value {
 		case ntfs.ATTR_TYPE_STANDARD_INFORMATION:
-			attrs = uint32(c.Profile.STANDARD_INFORMATION(attr.Data(c), 0).Flags().Value) // #nosec G115 -- read from a 32 bit field
+			if attr.IsResident() { // always, as Windows writes it
+				si := c.Profile.STANDARD_INFORMATION(attr.Data(c), 0)
+				f.attrs = uint32(si.Flags().Value) // #nosec G115 -- read from a 32 bit field
+				f.modTime = si.File_altered_time().Time
+				info = true
+			}
+		case ntfs.ATTR_TYPE_FILE_NAME:
+			if !attr.IsResident() {
+				continue
+			}
+			fn := c.Profile.FILE_NAME(attr.Data(c), 0)
+			kind := fn.NameType().Name
+			switch kind {
+			case "POSIX", "Win32", "DOS+Win32":
+				longName = true
+			}
+			if kind != "DOS" && fn.MftReference() == parent {
+				f.names = append(f.names, fn.Name())
+			}
+		case ntfs.ATTR_TYPE_DATA:
+			// A stream in several parts has its size in the first one.
+			if !attr.IsResident() && attr.Runlist_vcn_start() != 0 {
+				continue
+			}
+			name := attr.Name()
+			if name == "$I30" {
+				name = ""
+			}
+			data = append(data, fileStream{name: name, size: attr.DataSize(), isDir: isDir && name == ""})
+		case ntfs.ATTR_TYPE_INDEX_ROOT, ntfs.ATTR_TYPE_INDEX_ALLOCATION:
+			index = true
 		case attrTypeReparsePoint:
 			var b [4]byte
 			if n, _ := attr.Data(c).ReadAt(b[:], 0); n == len(b) {
-				tag = binary.LittleEndian.Uint32(b[:])
+				f.tag = binary.LittleEndian.Uint32(b[:])
 			}
 		}
 	}
-	return attrs, tag
+	if !info || !longName || len(f.names) == 0 {
+		return nil
+	}
+	if index {
+		f.streams = append(f.streams, fileStream{isDir: isDir})
+	}
+	f.streams = append(f.streams, data...)
+	if len(f.streams) == 0 {
+		return nil
+	}
+	return f
 }
 
 // ErrNotNTFS is returned for partitions without an NTFS file system.
@@ -216,7 +287,8 @@ func OpenVolume(ctx context.Context, r *repo.Repository, p *repo.PartitionImage)
 
 // OpenNTFS opens an NTFS file system on any reader (e.g. a partition inside
 // a virtual machine disk).
-func OpenNTFS(pr io.ReaderAt) (*Volume, error) {
+func OpenNTFS(pr io.ReaderAt) (v *Volume, err error) {
+	defer guard(&err)
 	paged, err := ntfs.NewPagedReader(pr, 1024*1024, 128)
 	if err != nil {
 		return nil, err
@@ -260,9 +332,6 @@ func (v *Volume) open(p string) (*ntfs.MFT_ENTRY, error) {
 	}
 	e := root
 	for _, name := range strings.Split(strings.TrimPrefix(p, `\`), `\`) {
-		if err := v.checkIndex(e); err != nil {
-			return nil, err
-		}
 		if e, err = e.Open(v.ctx, name); err != nil {
 			return nil, err
 		}
@@ -270,22 +339,27 @@ func (v *Volume) open(p string) (*ntfs.MFT_ENTRY, error) {
 	return e, nil
 }
 
-// maxIndexSize bounds the index of a folder: 512 MiB hold about five million
-// names.
-const maxIndexSize = 512 << 20
+// maxFolderWork bounds the attributes and index entries looked at in one
+// listing. A folder of a million files needs about ten million; a crafted one
+// can make every file point at the same 256 KiB of attribute list.
+var maxFolderWork int64 = 128 << 20 // a variable for tests
 
-// checkIndex refuses a folder whose index claims an impossible size: go-ntfs
-// tries every 4 KiB block up to the size the volume states, which a crafted
-// one can make last for ever (0.80 S11).
-func (v *Volume) checkIndex(e *ntfs.MFT_ENTRY) error {
-	for _, attr := range e.EnumerateAttributes(v.ctx) {
-		if attr.Type().Value == ntfs.ATTR_TYPE_INDEX_ALLOCATION {
-			if n := attr.DataSize(); n < 0 || n > maxIndexSize {
-				return fmt.Errorf("damaged NTFS folder: an index of %d bytes", n)
-			}
-		}
+// maxFolderEntries bounds the entries of one folder (names and streams).
+var maxFolderEntries = 4 << 20 // a variable for tests
+
+// limited runs f, which reads the volume, with a bound on its work. The error
+// of f may be nil although the reader gave up: that one comes first.
+func (v *Volume) limited(ctx context.Context, f func() error) error {
+	v.ctx.StartWork(ctx, maxFolderWork)
+	err := f()
+	werr := v.ctx.EndWork()
+	if cerr := ctx.Err(); cerr != nil {
+		return cerr
 	}
-	return nil
+	if werr != nil {
+		return werr
+	}
+	return err
 }
 
 // List returns the entries of a directory, folders first. NTFS metadata
@@ -293,88 +367,106 @@ func (v *Volume) checkIndex(e *ntfs.MFT_ENTRY) error {
 // entry of its own, and every named data stream (alternate data stream) is
 // listed as "name:stream".
 func (v *Volume) List(dir string) ([]Entry, error) {
+	return v.ListContext(context.Background(), dir)
+}
+
+// ListContext is List that ends with ctx.
+func (v *Volume) ListContext(ctx context.Context, dir string) (out []Entry, err error) {
+	defer guard(&err)
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	dir = CleanPath(dir)
-	e, err := v.open(dir)
+	err = v.limited(ctx, func() error {
+		e, err := v.open(dir)
+		if err != nil {
+			return err
+		}
+		out, err = v.list(e, dir)
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", dir, err)
 	}
-	if err := v.checkIndex(e); err != nil {
-		return nil, fmt.Errorf("%s: %w", dir, err)
-	}
+	return out, nil
+}
+
+// list lists the folder e, whose path is dir.
+func (v *Volume) list(e *ntfs.MFT_ENTRY, dir string) ([]Entry, error) {
 	// The names come from the directory's index, not from ntfs.ListDir: it
 	// lists each file once with one of its names (from any directory), so
 	// further hard links were missing or showed a name of another folder.
 	dirRef := uint64(e.Record_number())
-	stats := map[uint64][]*ntfs.FileInfo{}
-	type meta struct{ attrs, tag uint32 }
-	metas := map[uint64]meta{}
+	files := map[uint64]*folderFile{} // those with several names here
+	kept := 0                         // names and streams in files
 	seen := map[string]bool{}
 	var out []Entry
-	for _, idx := range e.Dir(v.ctx) {
+	err := e.WalkDir(v.ctx, func(idx *ntfs.INDEX_RECORD_ENTRY) error {
 		fn := idx.File()
 		name := fn.Name()
 		// A ':' (allowed in the POSIX name space) would make the path read
 		// as a stream of another file: "a:b" is stream b of a (L-N15).
 		if !SafeName(name) || strings.ContainsRune(name, ':') || fn.NameType().Name == "DOS" {
-			continue
+			return nil
 		}
 		if strings.HasPrefix(name, "$") && dir == `\` {
-			continue
+			return nil
 		}
 		key := strings.ToLower(name)
 		if seen[key] {
-			continue
+			return nil
 		}
+		// Index blocks no longer in use may still hold entries of deleted
+		// files: only names the file itself has in this directory count.
 		ref := idx.MftReference()
-		infos, ok := stats[ref]
-		if !ok {
-			// Index blocks no longer in use may still hold entries of
-			// deleted files: only names the file itself has in this
-			// directory count.
-			if mft, err := v.ctx.GetMFT(int64(ref)); err == nil && hasFileName(v.ctx, mft, name, dirRef) { // #nosec G115 -- MFT references are 48 bit
-				infos = ntfs.Stat(v.ctx, mft)
-				var m meta
-				m.attrs, m.tag = fileMeta(v.ctx, mft)
-				metas[ref] = m
+		f := files[ref]
+		if f == nil {
+			mft, err := v.ctx.GetMFT(int64(ref)) // #nosec G115 -- MFT references are 48 bit
+			if err != nil {
+				return nil
 			}
-			if len(infos) == 0 {
-				continue
-			}
-			stats[ref] = infos
-		} else if mft, err := v.ctx.GetMFT(int64(ref)); err != nil || !hasFileName(v.ctx, mft, name, dirRef) { // #nosec G115 -- MFT references are 48 bit
-			continue
+			f = readFolderFile(v.ctx, mft, dirRef)
+		}
+		if f == nil || !slices.Contains(f.names, name) {
+			return nil
+		}
+		if len(f.names) > 1 && files[ref] == nil {
+			files[ref] = f
+			kept += len(f.names) + len(f.streams)
 		}
 		seen[key] = true
 		p := dir + `\` + name
 		if dir == `\` {
 			p = `\` + name
 		}
-		// ntfs.Stat returns the file's data streams under one of its
-		// names; only the stream part (":stream") is taken from it.
 		streams := map[string]bool{}
-		for _, fi := range infos {
-			if fi == nil || fi.IsSlack {
-				continue
-			}
-			stream := ""
-			if i := strings.IndexByte(fi.Name, ':'); i >= 0 {
-				stream = fi.Name[i:]
+		for _, st := range f.streams {
+			suffix := ""
+			if st.name != "" {
+				suffix = ":" + st.name
 			}
 			// A stream name comes from the disk too: one with a slash,
 			// backslash or NUL (a crafted volume) would leave the folder,
-			// an empty one or one with a further ':' (":$DATA") would name
-			// the file's main data on Windows.
-			sname := strings.TrimPrefix(stream, ":")
-			if streams[stream] || !SafeName(name+stream) || (stream != "" && (sname == "" || strings.ContainsRune(sname, ':'))) {
+			// and one with a further ':' (":$DATA") would name the file's
+			// main data on Windows.
+			if streams[st.name] || !SafeName(name+suffix) || strings.ContainsRune(st.name, ':') {
 				continue
 			}
-			streams[stream] = true
-			m := metas[ref]
-			out = append(out, Entry{Name: name + stream, Path: p + stream, IsDir: fi.IsDir && stream == "", Size: fi.Size, ModTime: fi.Mtime, ID: ref, Stream: sname,
-				Attrs: m.attrs, ReparseTag: m.tag})
+			streams[st.name] = true
+			out = append(out, Entry{Name: name + suffix, Path: p + suffix, IsDir: st.isDir, Size: st.size, ModTime: f.modTime, ID: ref, Stream: st.name,
+				Attrs: f.attrs, ReparseTag: f.tag})
+			if len(out) > maxFolderEntries {
+				break
+			}
 		}
+		// Each name and stream kept in files is listed too, so files of a
+		// real volume cannot reach twice the bound of the entries first.
+		if len(out) > maxFolderEntries || kept > 3*maxFolderEntries {
+			return fmt.Errorf("the folder has more than %d entries", maxFolderEntries)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].IsDir != out[j].IsDir {
@@ -383,21 +475,6 @@ func (v *Volume) List(dir string) ([]Entry, error) {
 		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
 	})
 	return out, nil
-}
-
-// hasFileName reports whether mft has the $FILE_NAME name in the directory
-// with MFT record parent.
-func hasFileName(c *ntfs.NTFSContext, mft *ntfs.MFT_ENTRY, name string, parent uint64) bool {
-	for _, attr := range mft.EnumerateAttributes(c) {
-		if attr.Type().Value != ntfs.ATTR_TYPE_FILE_NAME {
-			continue
-		}
-		fn := c.Profile.FILE_NAME(attr.Data(c), 0)
-		if fn.MftReference() == parent && fn.Name() == name {
-			return true
-		}
-	}
-	return false
 }
 
 // StreamName returns the name of the alternate data stream a path inside
@@ -427,13 +504,17 @@ func (v *Volume) openData(p string) (ntfs.RangeReaderAt, error) {
 
 // Stat returns the entry for a path.
 func (v *Volume) Stat(p string) (Entry, error) {
+	return v.statContext(context.Background(), p)
+}
+
+func (v *Volume) statContext(ctx context.Context, p string) (Entry, error) {
 	p = CleanPath(p)
 	if p == `\` {
 		return Entry{Name: `\`, Path: `\`, IsDir: true, ID: rootRecord}, nil
 	}
 	parent := CleanPath(p[:strings.LastIndex(p, `\`)])
 	name := p[strings.LastIndex(p, `\`)+1:]
-	entries, err := v.List(parent)
+	entries, err := v.ListContext(ctx, parent)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -451,13 +532,17 @@ func (v *Volume) Stat(p string) (Entry, error) {
 // configuration under another path; checks on a path (X2) are made on the
 // one RealPath returns. A component that is not listed is an error.
 func (v *Volume) RealPath(p string) (string, error) {
+	return v.realPathContext(context.Background(), p)
+}
+
+func (v *Volume) realPathContext(ctx context.Context, p string) (string, error) {
 	p = CleanPath(p)
 	if p == `\` {
 		return p, nil
 	}
 	cur := `\`
 	for _, name := range strings.Split(strings.TrimPrefix(p, `\`), `\`) {
-		entries, err := v.List(cur)
+		entries, err := v.ListContext(ctx, cur)
 		if err != nil {
 			return "", err
 		}
@@ -552,8 +637,11 @@ func (v *Volume) ExtractBelow(ctx context.Context, paths []string, root string, 
 			if e.IsLink() {
 				links = append(links, e.Path)
 			}
-			children, err := v.List(e.Path)
+			children, err := v.ListContext(ctx, e.Path)
 			if err != nil {
+				if ctx.Err() != nil {
+					return Written{}, false, ctx.Err()
+				}
 				st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
 				return Written{}, false, nil
 			}
@@ -581,7 +669,7 @@ func (v *Volume) ExtractBelow(ctx context.Context, paths []string, root string, 
 			st.Errors = append(st.Errors, AgentConfigSkipped(e.Path))
 			return Written{}, false, nil
 		}
-		n, key, err := v.extractFile(e, tg, target)
+		n, key, err := v.extractFile(ctx, e, tg, target)
 		if err != nil {
 			st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
 			return Written{}, false, nil
@@ -602,13 +690,19 @@ func (v *Volume) ExtractBelow(ctx context.Context, paths []string, root string, 
 	for _, p := range paths {
 		// By the names the volume lists, so that a short name does not
 		// pass the agent configuration check (X2).
-		rp, err := v.RealPath(p)
+		rp, err := v.realPathContext(ctx, p)
 		if err != nil {
+			if ctx.Err() != nil {
+				return st, ctx.Err()
+			}
 			st.Errors = append(st.Errors, err.Error())
 			continue
 		}
-		e, err := v.Stat(rp)
+		e, err := v.statContext(ctx, rp)
 		if err != nil {
+			if ctx.Err() != nil {
+				return st, ctx.Err()
+			}
 			st.Errors = append(st.Errors, err.Error())
 			continue
 		}
@@ -636,8 +730,8 @@ func (v *Volume) ExtractBelow(ctx context.Context, paths []string, root string, 
 
 // extractFile writes the file or stream e to target and returns its size
 // and, for a file with attributes to set later, its FileKey.
-func (v *Volume) extractFile(e Entry, tg *Target, target string) (int64, FileKey, error) {
-	data, err := v.openLocked(e.Path)
+func (v *Volume) extractFile(ctx context.Context, e Entry, tg *Target, target string) (int64, FileKey, error) {
+	data, err := v.openLocked(ctx, e.Path)
 	if err != nil {
 		return 0, FileKey{}, err
 	}
@@ -769,19 +863,26 @@ func (v *Volume) ReadFile(p string) (io.Reader, int64, error) {
 	if e.IsDir {
 		return nil, 0, fmt.Errorf("%s is a folder", p)
 	}
-	data, err := v.openLocked(e.Path)
+	data, err := v.openLocked(context.Background(), e.Path)
 	if err != nil {
 		return nil, 0, err
 	}
 	return io.NewSectionReader(lockedReaderAt{v, data}, 0, e.Size), e.Size, nil
 }
 
-// openLocked is openData for callers that do not hold the lock. It lets go of it
-// when go-ntfs panics on a crafted volume too (callers recover from that).
-func (v *Volume) openLocked(p string) (io.ReaderAt, error) {
+// openLocked is openData for callers that do not hold the lock.
+func (v *Volume) openLocked(ctx context.Context, p string) (r io.ReaderAt, err error) {
+	defer guard(&err)
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.openData(p)
+	err = v.limited(ctx, func() (err error) {
+		r, err = v.openData(p)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 type lockedReaderAt struct {
@@ -789,7 +890,8 @@ type lockedReaderAt struct {
 	r io.ReaderAt
 }
 
-func (l lockedReaderAt) ReadAt(b []byte, off int64) (int, error) {
+func (l lockedReaderAt) ReadAt(b []byte, off int64) (n int, err error) {
+	defer guard(&err)
 	l.v.mu.Lock()
 	defer l.v.mu.Unlock() // also when go-ntfs panics
 	return l.r.ReadAt(b, off)

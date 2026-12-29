@@ -1,6 +1,7 @@
 package vmfs
 
 import (
+	"context"
 	"fmt"
 	"io"
 )
@@ -20,6 +21,11 @@ type safeFS struct{ fs FS }
 func (s safeFS) List(dir string) (out []Entry, err error) {
 	defer guard(&err)
 	return s.fs.List(dir)
+}
+
+func (s safeFS) ListContext(ctx context.Context, dir string) (out []Entry, err error) {
+	defer guard(&err)
+	return listContext(ctx, s.fs, dir)
 }
 
 func (s safeFS) Stat(p string) (e Entry, err error) {

@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -24,10 +25,17 @@ func (self *MFT_ENTRY) EnumerateAttributes(ntfs *NTFSContext) []*NTFS_ATTRIBUTE 
 		attribute := self.Profile.NTFS_ATTRIBUTE(
 			self.Reader, offset)
 
-		// Reached the end of the MFT entry.
+		// BackupZit: see StartWork.
+		if ntfs.spend(1) != nil {
+			return result
+		}
+
+		// Reached the end of the MFT entry. BackupZit: also at the end
+		// marker and at an attribute smaller than its header.
 		mft_size := int64(self.Mft_entry_size())
 		attribute_size := int64(attribute.Length())
-		if attribute_size == 0 ||
+		if attribute.Type().Value == 0xffffffff ||
+			attribute_size < 16 ||
 			attribute_size+offset > mft_size {
 			break
 		}
@@ -35,11 +43,18 @@ func (self *MFT_ENTRY) EnumerateAttributes(ntfs *NTFSContext) []*NTFS_ATTRIBUTE 
 		// This is an $ATTRIBUTE_LIST attribute - append its
 		// own attributes to this one.
 		if attribute.Type().Name == "$ATTRIBUTE_LIST" {
+			// BackupZit: the list is read once, up to its largest
+			// real size.
+			list, err := readAttributeList(ntfs, attribute)
+			if err != nil {
+				ntfs.fail(err)
+				return result
+			}
 			attr_list := self.Profile.ATTRIBUTE_LIST_ENTRY(
-				attribute.Data(ntfs), 0)
+				bytes.NewReader(list), 0)
 
 			attr_list_members := attr_list.Attributes(
-				ntfs, self, attribute)
+				ntfs, self, int64(len(list)))
 
 			result = append(result, attr_list_members...)
 		}
@@ -81,10 +96,16 @@ func (self *MFT_ENTRY) GetDirectAttribute(
 		// Instantiate the attribute over the fixed up address space.
 		attribute := self.Profile.NTFS_ATTRIBUTE(self.Reader, offset)
 
+		// BackupZit: see StartWork.
+		if err := ntfs.spend(1); err != nil {
+			return nil, err
+		}
+
 		// Reached the end of the MFT entry.
 		mft_size := int64(self.Mft_entry_size())
 		attribute_size := int64(attribute.Length())
-		if attribute_size == 0 ||
+		if attribute.Type().Value == 0xffffffff ||
+			attribute_size < 16 ||
 			attribute_size+offset > mft_size {
 			break
 		}
@@ -113,13 +134,19 @@ func (self *MFT_ENTRY) Open(ntfs *NTFSContext, filename string) (*MFT_ENTRY, err
 		// NTFS is usually case insensitive.
 		component = strings.ToLower(component)
 
-		for _, idx_record := range dir.Dir(ntfs) {
-			item_name := strings.ToLower(idx_record.File().Name())
-
-			if item_name == component {
-				return ntfs.GetMFT(int64(
-					idx_record.MftReference()))
+		var found *INDEX_RECORD_ENTRY
+		err := dir.WalkDir(ntfs, func(idx_record *INDEX_RECORD_ENTRY) error {
+			if strings.ToLower(idx_record.File().Name()) == component {
+				found = idx_record
+				return errStopWalk
 			}
+			return nil
+		})
+		if found != nil {
+			return ntfs.GetMFT(int64(found.MftReference()))
+		}
+		if err != nil {
+			return nil, err
 		}
 
 		return nil, errors.New("Not found")
@@ -205,40 +232,6 @@ func (self *MFT_ENTRY) IsDir(ntfs *NTFSContext) bool {
 		case ATTR_TYPE_INDEX_ROOT, ATTR_TYPE_INDEX_ALLOCATION:
 			return true
 		}
-	}
-	return result
-}
-
-func (self *MFT_ENTRY) Dir(ntfs *NTFSContext) []*INDEX_RECORD_ENTRY {
-	result := []*INDEX_RECORD_ENTRY{}
-
-	for _, node := range self.DirNodes(ntfs) {
-		result = append(result, node.GetRecords(ntfs)...)
-	}
-	return result
-}
-
-func (self *MFT_ENTRY) DirNodes(ntfs *NTFSContext) []*INDEX_NODE_HEADER {
-	result := []*INDEX_NODE_HEADER{}
-
-	for _, attr := range self.EnumerateAttributes(ntfs) {
-		switch attr.Type().Value {
-		case ATTR_TYPE_INDEX_ROOT:
-			index_root := self.Profile.INDEX_ROOT(
-				attr.Data(ntfs), 0)
-			result = append(result, index_root.Node())
-
-		case ATTR_TYPE_INDEX_ALLOCATION:
-			attr_reader := attr.Data(ntfs)
-			for i := int64(0); i < int64(attr.DataSize()); i += 0x1000 {
-				index_root, err := DecodeSTANDARD_INDEX_HEADER(
-					ntfs, attr_reader, i, 0x1000)
-				if err == nil {
-					result = append(result, index_root.Node())
-				}
-			}
-		}
-
 	}
 	return result
 }

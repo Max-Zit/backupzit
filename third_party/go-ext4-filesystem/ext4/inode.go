@@ -46,15 +46,6 @@ func (e *Extent) GetLen() uint16 {
 	return e.Len - maxInitExtentLen
 }
 
-// DirectoryEntry2 is more or less a flat file that maps an arbitrary byte string
-type DirectoryEntry2 struct {
-	Inode   uint32 `struc:"uint32,little"`
-	RecLen  uint16 `struc:"uint16,little"`
-	NameLen uint8  `struc:"uint8,sizeof=Name"`
-	Flags   uint8  `struc:"uint8"`
-	Name    string `struc:"[]byte"`
-}
-
 // Inode is index-node
 type Inode struct {
 	Mode           uint16   `struc:"uint16,little"`

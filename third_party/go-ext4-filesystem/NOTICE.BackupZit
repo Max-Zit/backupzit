@@ -19,6 +19,14 @@ the link's folder). Changes by BackupZit that upstream does not have
   allocated for the size an inode states, and each block of pointers and of
   a directory is read once; a symbolic link target is at most one block
   long; long link targets of files without extents (ext2/ext3) are read.
+- ext4/fs.go, ext4/ext4.go, ext4/file.go, ext4/inode.go (2026-12-29): NewFS
+  refuses fewer than 256 blocks per group (the minimum of mke2fs for every
+  block size) unless there is only one group; group descriptors are read when
+  needed instead of all being kept, also where the meta_bg feature puts them;
+  a folder has at most 4 Mi entries and 4 GiB of blocks, more is an error;
+  directory blocks are parsed directly (the struc library is no longer used),
+  also entries as long as a block of 64 KiB; a listing keeps only the mode,
+  size, time and block count of an inode, once for all its names.
 - The upstream tests are left out.
 
 Drop this copy once upstream has these checks.

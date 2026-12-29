@@ -148,8 +148,11 @@ func Extract(ctx context.Context, fsys FS, paths []string, target string) (*Extr
 				links = append(links, e.Path)
 			}
 			st.Dirs++
-			children, err := fsys.List(e.Path)
+			children, err := listContext(ctx, fsys, e.Path)
 			if err != nil {
+				if ctx.Err() != nil {
+					return imaging.Written{}, false, ctx.Err()
+				}
 				st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", e.Path, err))
 				return imaging.Written{}, false, nil
 			}
