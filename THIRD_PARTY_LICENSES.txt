@@ -5656,6 +5656,14 @@ the link's folder). Changes by BackupZit that upstream does not have
   allocated for the size an inode states, and each block of pointers and of
   a directory is read once; a symbolic link target is at most one block
   long; long link targets of files without extents (ext2/ext3) are read.
+- ext4/fs.go, ext4/ext4.go, ext4/file.go, ext4/inode.go (2026-12-29): NewFS
+  refuses fewer than 256 blocks per group (the minimum of mke2fs for every
+  block size) unless there is only one group; group descriptors are read when
+  needed instead of all being kept, also where the meta_bg feature puts them;
+  a folder has at most 4 Mi entries and 4 GiB of blocks, more is an error;
+  directory blocks are parsed directly (the struc library is no longer used),
+  also entries as long as a block of 64 KiB; a listing keeps only the mode,
+  size, time and block count of an inode, once for all its names.
 - The upstream tests are left out.
 
 Drop this copy once upstream has these checks.
@@ -5880,6 +5888,13 @@ crafted image from inside a VM cannot use up the memory or a CPU core:
 - xfs/inode.go: each block of an extent B+tree and of a directory is read
   once, a directory has at most 1 Mi blocks, and the target of a symbolic
   link kept in the inode is not larger than an inode.
+- xfs/xfs.go, xfs/inode.go (2026-12-29): NewFS refuses directory blocks above
+  64 KiB; directory blocks are put together by the size the superblock states,
+  also across extents, and parsed directly; a folder has at most 4 Mi entries
+  and 4 GiB of data blocks, more is an error; a listing reads only the core of
+  each inode (its extents are read when the file is opened) and keeps the
+  mode, size, time and block count; a file has at most 16 Mi extents; the
+  allocation group headers are checked but not kept.
 - The upstream tests are left out.
 
 Drop this copy once upstream has these checks.
@@ -8727,6 +8742,20 @@ crafted image from inside a VM cannot use up the memory:
 - parser/easy.go: joinAllVCNs refuses a compression unit of more than 256
   clusters (Windows writes 16); a larger exponent overflowed and the reader of
   the runs never ended.
+- parser/backupzit.go (new), parser/mft.go, parser/attribute.go,
+  parser/context.go, parser/constants.go, parser/easy.go, parser/i30.go
+  (2026-12-29): WalkDir reads the index of a folder block by block and returns
+  an error for index entries smaller than a real one, an $INDEX_ROOT outside
+  the MFT record, an index above 512 MiB or with missing parts, and a failed
+  read; the parts of an index in several attributes are joined; only blocks
+  marked INDX are used, and only indexes of names ($I30); an attribute list
+  has at most 256 KiB; StartWork and EndWork bound the attributes and index
+  entries one operation looks at and end it with a context. DirNodes is gone,
+  GetRecords returns an error.
+- parser/lznt1.go (2026-12-29): no read past the end of a damaged compressed
+  chunk.
+- parser/debug.go (2026-12-29): the environment is looked at once, not at
+  every call.
 - The command line program and the upstream tests are left out.
 
 Drop this copy once upstream has this check.
