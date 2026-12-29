@@ -144,6 +144,10 @@ type SnapshotStats struct {
 	// were read (no snapshot of their volume): what was read is stored, and
 	// may be inconsistent. A note, not an error.
 	FilesChangedWhileRead uint64 `json:"files_changed_while_read,omitempty"`
+	// FilesVanished counts the files that were deleted or renamed after
+	// their folder was listed and before they were read. A note, not an
+	// error: a renamed file is in the backup under its new name.
+	FilesVanished uint64 `json:"files_vanished,omitempty"`
 }
 
 // MaxCloudOnlyFolders bounds SnapshotStats.CloudOnly; files of further

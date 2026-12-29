@@ -113,6 +113,9 @@ type Archiver struct {
 	// pseudo are mount points of kernel file systems (Linux): kept as empty
 	// folders, never read.
 	pseudo map[string]bool
+	// gone are the entries of the folder being archived that were not there
+	// any more when they were to be read (used by the walk only).
+	gone *goneFiles
 	// skips are system folders kept empty (macOS: caches, swap, other
 	// volumes; systemSkips), except roots, the paths the job names.
 	skips *skipSet
@@ -697,6 +700,9 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 	}
 	fi, err := os.Lstat(a.src(p))
 	if err != nil {
+		if a.noteGone(p, err) {
+			return repo.Node{}, false, nil
+		}
 		a.addError(p, err)
 		a.sourceFailed(p, err)
 		return repo.Node{}, false, nil
@@ -781,28 +787,39 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 		// when the folder is done, also not after an error.
 		var pend []*pendingFile
 		defer func() { waitPending(pend) }()
-		for _, e := range entries {
-			if a.excluded(filepath.Join(p, e.Name()), e.Name()) || a.opts.SkipFile != nil && a.opts.SkipFile(filepath.Join(p, e.Name())) {
-				continue
+		gone := &goneFiles{dir: p}
+		savedGone := a.gone
+		a.gone = gone
+		defer func() { a.gone = savedGone }()
+		done := map[string]bool{} // names dealt with
+		for len(entries) > 0 {
+			for _, e := range entries {
+				done[e.Name()] = true
+				if a.excluded(filepath.Join(p, e.Name()), e.Name()) || a.opts.SkipFile != nil && a.opts.SkipFile(filepath.Join(p, e.Name())) {
+					continue
+				}
+				var pn *repo.Node
+				if ptree != nil {
+					pn = ptree.Find(e.Name())
+				}
+				before := len(pend)
+				child, ok, err := a.archivePath(ctx, filepath.Join(p, e.Name()), e.Name(), pn, &pend)
+				if err != nil {
+					return n, false, err
+				}
+				if ok {
+					if len(pend) > before {
+						pend[len(pend)-1].idx = len(t.Nodes)
+					}
+					t.Nodes = append(t.Nodes, child)
+				}
 			}
-			var pn *repo.Node
-			if ptree != nil {
-				pn = ptree.Find(e.Name())
-			}
-			before := len(pend)
-			child, ok, err := a.archivePath(ctx, filepath.Join(p, e.Name()), e.Name(), pn, &pend)
+			err = a.collectPending(ctx, t, pend)
+			pend = nil
 			if err != nil {
 				return n, false, err
 			}
-			if ok {
-				if len(pend) > before {
-					pend[len(pend)-1].idx = len(t.Nodes)
-				}
-				t.Nodes = append(t.Nodes, child)
-			}
-		}
-		if err := a.collectPending(ctx, t, pend); err != nil {
-			return n, false, err
+			entries = a.lookAgain(gone, fi, done)
 		}
 		t.Sort()
 		id, err := a.bw.SaveTree(ctx, t)
@@ -921,9 +938,89 @@ func (a *Archiver) fileFailed(ctx context.Context, p string, n repo.Node, err er
 	if errors.As(err, &repoErr) {
 		return n, false, repoErr.err
 	}
+	if a.noteGone(p, err) {
+		return n, false, nil
+	}
 	a.addError(p, err)
 	a.sourceFailed(p, err)
 	return n, false, nil
+}
+
+// goneFiles are entries of the folder dir that its listing named and that were
+// not there any more a moment later: deleted, or renamed as mail servers do when
+// a message is read.
+type goneFiles struct {
+	dir    string
+	files  []goneFile
+	rounds int
+}
+
+type goneFile struct {
+	path string
+	err  error
+}
+
+// noteGone keeps p for lookAgain when it has disappeared from the folder being
+// archived. A source of the job is never taken for a deleted file.
+func (a *Archiver) noteGone(p string, err error) bool {
+	if a.gone == nil || filepath.Dir(p) != a.gone.dir || a.sources[p] || !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	a.gone.files = append(a.gone.files, goneFile{p, err})
+	return true
+}
+
+// maxLooks is how often a folder is listed again for what was renamed in it.
+const maxLooks = 3
+
+// lookAgain lists the folder of g again when files disappeared from it and
+// returns the entries that are new: a renamed file is backed up under its new
+// name. What is still missing was deleted, which is no error and only counted.
+// But when the folder itself is not the one that was listed (fi), such as after
+// a disk was unmounted, each file is an error as any that cannot be read.
+func (a *Archiver) lookAgain(g *goneFiles, fi fs.FileInfo, done map[string]bool) []fs.DirEntry {
+	if len(g.files) == 0 {
+		return nil
+	}
+	asErrors := func() {
+		for _, f := range g.files {
+			a.addError(f.path, f.err)
+		}
+		g.files = nil
+	}
+	now, err := os.Lstat(a.src(g.dir))
+	if g.rounds++; err != nil || !os.SameFile(fi, now) || g.rounds > maxLooks {
+		asErrors()
+		return nil
+	}
+	entries, err := os.ReadDir(a.src(g.dir))
+	if err != nil {
+		asErrors()
+		return nil
+	}
+	var again []fs.DirEntry
+	there := map[string]bool{}
+	for _, e := range entries {
+		there[e.Name()] = true
+	}
+	var vanished uint64
+	for _, f := range g.files {
+		if name := filepath.Base(f.path); there[name] {
+			delete(done, name) // written anew under the same name
+		} else {
+			vanished++
+		}
+	}
+	g.files = nil
+	for _, e := range entries {
+		if !done[e.Name()] {
+			again = append(again, e)
+		}
+	}
+	a.mu.Lock()
+	a.stats.FilesVanished += vanished
+	a.mu.Unlock()
+	return again
 }
 
 // archiveFile stores one file in the walk itself: counted, read when needed
