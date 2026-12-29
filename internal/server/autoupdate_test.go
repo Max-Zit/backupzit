@@ -99,6 +99,15 @@ func TestAutomaticUpdate(t *testing.T) {
 	}
 	try("a run is active", old, quiet, false, "running")
 	e.end(t, a, run, api.RunResult{Status: api.StatusSuccess, SnapshotID: fmt.Sprintf("%064x", 1)})
+	// The console's own backup counts too, and none begins before the restart.
+	ended := e.srv.HoldConsoleBackup()
+	try("the console is backed up", old, quiet, false, "backup of the console")
+	ended()
+	e.store.HoldStarts(time.Minute)
+	if err := e.srv.BackupConsole(e.ctx); err == nil || !strings.Contains(err.Error(), "about to restart") {
+		t.Errorf("a backup of the console before the restart: %v", err)
+	}
+	e.store.HoldStarts(-time.Second)
 	e.job(t, server.Job{AgentID: a, TargetID: target, Name: "every quarter", Schedule: `{"kind":"interval","every_minutes":15}`})
 	try("a job every 15 minutes", old, quiet, true, "")
 

@@ -256,7 +256,9 @@ func UseTelegramAPI(u string) func() {
 // it returns a function that restores it.
 func FailRunReportPDF() func() {
 	old := runReportPDF
-	runReportPDF = func(*Report, *language, string) ([]byte, error) { return nil, errors.New("PDF broken for the test") }
+	runReportPDF = func(context.Context, *Report, *language, string) ([]byte, error) {
+		return nil, errors.New("PDF broken for the test")
+	}
 	return func() { runReportPDF = old }
 }
 

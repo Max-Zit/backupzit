@@ -55,6 +55,8 @@ type Server struct {
 	// consoleBackupMu: one console backup at a time (the daily one and
 	// Backup now share the staging folder, S13).
 	consoleBackupMu sync.Mutex
+	// consoleBackups is 1 while it runs: an update must not cut it off.
+	consoleBackups atomic.Int32
 	// apiJobsMu: one job from a template at a time through the API, so the
 	// daily limit and the Idempotency-Key hold (jobtemplates.go).
 	apiJobsMu sync.Mutex
