@@ -40,10 +40,11 @@ type dialFunc = func(network, addr string) (net.Conn, error)
 
 // winRMDialer opens the connections of one installation.
 type winRMDialer struct {
-	ctx  context.Context // ends winRMGrace after the one of the installation
-	dial dialFunc
-	left atomic.Int64
-	bad  atomic.Pointer[error] // why no connection is opened any more
+	ctx     context.Context // ends winRMGrace after the one of the installation
+	dial    dialFunc
+	left    atomic.Int64
+	bad     atomic.Pointer[error] // why no connection is opened any more
+	silence time.Duration         // winRMSilence when it was made
 }
 
 // newWinRMDialer watches the connections that dial opens. close ends them all.
@@ -53,7 +54,7 @@ func newWinRMDialer(ctx context.Context, dial dialFunc) (d *winRMDialer, closeAl
 		t := time.AfterFunc(winRMGrace, cancel)
 		context.AfterFunc(all, func() { t.Stop() })
 	})
-	d = &winRMDialer{ctx: all, dial: dial}
+	d = &winRMDialer{ctx: all, dial: dial, silence: winRMSilence}
 	d.left.Store(maxWinRMInput)
 	return d, func() { stop(); cancel() }
 }
@@ -96,12 +97,12 @@ func (c *winRMConn) Close() error {
 }
 
 func (c *winRMConn) Write(p []byte) (int, error) {
-	_ = c.SetWriteDeadline(time.Now().Add(winRMSilence))
+	_ = c.SetWriteDeadline(time.Now().Add(c.d.silence))
 	return c.Conn.Write(p)
 }
 
 func (c *winRMConn) Read(p []byte) (int, error) {
-	_ = c.SetReadDeadline(time.Now().Add(winRMSilence))
+	_ = c.SetReadDeadline(time.Now().Add(c.d.silence))
 	n, err := c.Conn.Read(p)
 	if c.d.left.Add(-int64(n)) < 0 {
 		_ = c.Close()
