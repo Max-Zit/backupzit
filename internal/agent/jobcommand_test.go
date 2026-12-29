@@ -35,3 +35,19 @@ func TestJobCommand(t *testing.T) {
 		t.Fatalf("slow command: %v after %s", err, time.Since(start))
 	}
 }
+
+func TestRecoveryMediumRunsNoJobCommands(t *testing.T) {
+	files := api.Run{Kind: api.KindBackup, PreCommand: "whoami"}
+	post := api.Run{Kind: api.KindBackup, PostCommand: "whoami"}
+	plain := api.Run{Kind: api.KindBackup}
+	for _, c := range []struct {
+		recovery bool
+		run      api.Run
+		refused  bool
+	}{{true, files, true}, {true, post, true}, {true, plain, false}, {false, files, false}} {
+		a := &Agent{Recovery: c.recovery}
+		if got := a.recoveryRefusal(c.run); (got != "") != c.refused {
+			t.Errorf("recovery %v, %+v: %q", c.recovery, c.run, got)
+		}
+	}
+}

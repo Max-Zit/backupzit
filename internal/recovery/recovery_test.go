@@ -337,3 +337,21 @@ func TestLocateLocalRepo(t *testing.T) {
 		}
 	}
 }
+
+// A folder on a built-in disk makes it a recovery medium only while
+// Windows PE does not know what it was started from.
+func TestMediumDrives(t *testing.T) {
+	roots := []string{`C:\`, `D:\`, `E:\`, `F:\`}
+	files := func(r string) bool { return r != `F:\` }
+	fixed := func(r string) bool { return r == `C:\` || r == `F:\` }
+	for _, c := range []struct{ boot, want string }{
+		{`e:\`, `E:\ D:\`},
+		{`E:`, `E:\ D:\`},
+		{"", `C:\ D:\ E:\`},
+		{`\Device\x`, `C:\ D:\ E:\`},
+	} {
+		if got := strings.Join(mediumDrives(c.boot, roots, files, fixed), " "); got != c.want {
+			t.Errorf("boot %q: %s, want %s", c.boot, got, c.want)
+		}
+	}
+}

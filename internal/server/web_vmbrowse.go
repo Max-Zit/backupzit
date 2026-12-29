@@ -395,6 +395,10 @@ func (s *Server) handleVMFilesRestore(w http.ResponseWriter, r *http.Request, _ 
 		redirectErr(w, r, back, err)
 		return
 	}
+	if err := s.confirmDownload(r); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
 	c, err := s.vmDisk(r.Context(), p.run, p.vmid, p.disk)
 	if err != nil {
 		redirectErr(w, r, back, err)

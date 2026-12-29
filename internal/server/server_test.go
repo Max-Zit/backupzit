@@ -360,7 +360,7 @@ func TestWebUI(t *testing.T) {
 		t.Fatalf("login: %d", r.StatusCode)
 	}
 	// CSRF: POST without Origin is rejected.
-	if r := post("/targets", url.Values{"name": {"evil"}, "kind": {"local"}, "url": {"C:/x"}}, false); r.StatusCode != http.StatusForbidden {
+	if r := post("/targets", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"evil"}, "kind": {"local"}, "url": {"C:/x"}}, false); r.StatusCode != http.StatusForbidden {
 		t.Fatalf("post without origin: %d", r.StatusCode)
 	}
 	if ts, _ := e.store.ListTargets(e.ctx); len(ts) != 0 {
@@ -368,7 +368,7 @@ func TestWebUI(t *testing.T) {
 	}
 	// The target is saved and tested at once; nothing listens here, so the
 	// test fails and says so.
-	if r := post("/targets", url.Values{"name": {"nas"}, "kind": {"sftp"},
+	if r := post("/targets", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"nas"}, "kind": {"sftp"},
 		"url": {"sftp://u@127.0.0.1:1/backups"}, "sftp_password": {"x"}, "sftp_host_key": {"SHA256:abc"}}, true); r.StatusCode != http.StatusSeeOther ||
 		!strings.Contains(r.Header.Get("Location"), "err=Storage+target+added.+nas%3A+connection+test+failed") {
 		t.Fatalf("create target: %d %s", r.StatusCode, r.Header.Get("Location"))
@@ -699,7 +699,7 @@ func TestS3Target(t *testing.T) {
 		return resp
 	}
 	post("/login", url.Values{"username": {"admin"}, "password": {"admin-pass-123"}})
-	r := post("/targets", url.Values{"name": {"minio"}, "kind": {"s3"}, "s3_endpoint": {"http://" + s3.Host + "/"},
+	r := post("/targets", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"minio"}, "kind": {"s3"}, "s3_endpoint": {"http://" + s3.Host + "/"},
 		"s3_bucket": {"company-backups"}, "s3_prefix": {"/backupzit/"}, "s3_http": {"on"},
 		"s3_access_key": {"AK"}, "s3_secret_key": {"SK"}, "s3_region": {"us-east-1"}})
 	if loc := r.Header.Get("Location"); strings.Contains(loc, "err=") {
@@ -710,14 +710,14 @@ func TestS3Target(t *testing.T) {
 		t.Fatalf("target: %+v", targets)
 	}
 	// Immutability needs a bucket with Object Lock; the form stores the period.
-	r = post("/targets", url.Values{"name": {"locked"}, "kind": {"s3"}, "s3_endpoint": {s3.Host},
+	r = post("/targets", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"locked"}, "kind": {"s3"}, "s3_endpoint": {s3.Host},
 		"s3_bucket": {"company-backups"}, "s3_http": {"on"}, "s3_immutable": {"on"}, "s3_lock_days": {"30"},
 		"s3_access_key": {"AK"}, "s3_secret_key": {"SK"}})
 	// Saved; the test notices that this bucket has no Object Lock.
 	if loc := r.Header.Get("Location"); !strings.Contains(loc, "Storage+target+added.") || !strings.Contains(loc, "no+Object+Lock") {
 		t.Fatalf("create locked target: %s", loc)
 	}
-	r = post("/targets", url.Values{"name": {"bad"}, "kind": {"s3"}, "s3_endpoint": {s3.Host},
+	r = post("/targets", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"bad"}, "kind": {"s3"}, "s3_endpoint": {s3.Host},
 		"s3_bucket": {"b"}, "s3_immutable": {"on"}, "s3_lock_days": {"0"}, "s3_access_key": {"AK"}, "s3_secret_key": {"SK"}})
 	if loc := r.Header.Get("Location"); !strings.Contains(loc, "err=") {
 		t.Error("immutability of 0 days accepted")
@@ -729,7 +729,7 @@ func TestS3Target(t *testing.T) {
 	// Uploads at once (#88): 2 to 16, set when the target is added or later;
 	// the agent gets the count with the repository.
 	for _, bad := range []string{"1", "17", "x"} {
-		r = post("/targets", url.Values{"name": {"up" + bad}, "kind": {"s3"}, "s3_endpoint": {s3.Host},
+		r = post("/targets", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"up" + bad}, "kind": {"s3"}, "s3_endpoint": {s3.Host},
 			"s3_bucket": {"company-backups"}, "s3_http": {"on"}, "s3_uploads": {bad}, "s3_access_key": {"AK"}, "s3_secret_key": {"SK"}})
 		if loc := r.Header.Get("Location"); !strings.Contains(loc, "err=") {
 			t.Errorf("uploads %q accepted", bad)
@@ -875,7 +875,7 @@ func TestEncryptedTarget(t *testing.T) {
 	}
 	post("/login", url.Values{"username": {"admin"}, "password": {"admin-pass-123"}})
 	repoBase := t.TempDir()
-	post("/targets", url.Values{"name": {"enc"}, "kind": {"local"}, "url": {repoBase}, "encrypted": {"on"}})
+	post("/targets", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"enc"}, "kind": {"local"}, "url": {repoBase}, "encrypted": {"on"}})
 	targets, _ := e.store.ListTargets(ctx)
 	if len(targets) != 1 || !targets[0].Encrypted || len(targets[0].RecoveryKey) != 39 {
 		t.Fatalf("encrypted target: %+v", targets)
@@ -941,12 +941,12 @@ func TestHardenedTarget(t *testing.T) {
 		return resp
 	}
 	post("/login", url.Values{"username": {"admin"}, "password": {"admin-pass-123"}})
-	r := post("/targets", url.Values{"name": {"vault"}, "kind": {"hardened"}, "hardened_host": {hr.Host},
+	r := post("/targets", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"vault"}, "kind": {"hardened"}, "hardened_host": {hr.Host},
 		"hardened_path": {"/office/"}, "hardened_key": {hr.Key}, "hardened_fingerprint": {hr.Fingerprint}, "encrypted": {"on"}})
 	if loc := r.Header.Get("Location"); strings.Contains(loc, "err=") {
 		t.Fatalf("create hardened target: %s", loc)
 	}
-	r = post("/targets", url.Values{"name": {"bad"}, "kind": {"hardened"}, "hardened_host": {"10.0.0.1"}, "hardened_key": {"k"}})
+	r = post("/targets", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"bad"}, "kind": {"hardened"}, "hardened_host": {"10.0.0.1"}, "hardened_key": {"k"}})
 	if loc := r.Header.Get("Location"); !strings.Contains(loc, "err=") {
 		t.Error("hardened target without fingerprint accepted")
 	}
@@ -1119,10 +1119,11 @@ func newClient(t *testing.T, e *env) *client {
 func (c *client) do(method, p string, form url.Values) (int, string, string) {
 	c.t.Helper()
 	asks := strings.HasPrefix(p, "/approvals/") && strings.HasSuffix(p, "/approve") ||
-		strings.HasPrefix(p, "/users/") && (strings.HasSuffix(p, "/delete") || strings.HasSuffix(p, "/2fa-reset")) || p == "/settings/ssh"
+		strings.HasPrefix(p, "/users/") && (strings.HasSuffix(p, "/delete") || strings.HasSuffix(p, "/2fa-reset")) || p == "/settings/ssh" || p == "/targets" ||
+		strings.HasPrefix(p, "/targets/") && strings.Count(p, "/") == 3 && strings.HasSuffix(p, "/delete")
 	if method == "POST" && asks && form.Get("reauth_password") == "" && form.Get("reauth_code") == "" && !form.Has("unconfirmed") {
 		// The user confirms, as the page asks.
-		f := url.Values{"reauth_password": {c.pw}}
+		f := url.Values{"reauth_password": {c.pw}, "confirm": {"1"}}
 		for k, v := range form {
 			f[k] = v
 		}

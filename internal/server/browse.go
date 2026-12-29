@@ -363,6 +363,10 @@ func (s *Server) handleFilesRestore(w http.ResponseWriter, r *http.Request, _ st
 		redirectErr(w, r, back, err)
 		return
 	}
+	if err := s.confirmDownload(r); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
 	// The ticked paths by the names the volume lists, when the console can
 	// read it: a short (8.3) name must not get past the agent
 	// configuration check (X2; agents 0.71 and newer check again).

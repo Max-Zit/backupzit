@@ -450,3 +450,6 @@ func (s *Store) LockedForTest(ctx context.Context) ([]string, error) { return s.
 func (s *Store) NoteExtendedForTest(ctx context.Context, target int64, url string, ids, missing []string, text string) error {
 	return s.noteExtended(ctx, target, url, ids, missing, text)
 }
+
+// CommandOutputPrefixForTest starts the run errors with a command's output.
+const CommandOutputPrefixForTest = commandOutputPrefix

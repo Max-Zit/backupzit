@@ -7,17 +7,21 @@ echo "Waiting for the network..."
 i=0
 while [ $i -lt 30 ] && ! ip -4 route | grep -q default; do sleep 1; i=$((i+1)); done
 ip -4 -br addr | grep -v "^lo"
-# recovery.json may be on another USB stick or disk: look on every
-# partition with a file system (read-only), keep a copy in memory and
-# unmount again — the disk to restore onto must not stay in use.
-mkdir -p /mnt/recovery/backupzit
+# recovery.json may be on another USB stick: look on every partition with a
+# file system (read-only), keep the copies in memory and unmount again, as
+# the disk to restore onto must not stay in use. Any user of this computer
+# could have put such a file on its disks: the agent uses only one on the
+# medium this system was started from without a question.
 for dev in $(lsblk -rpno NAME,FSTYPE | awk '$2 ~ /vfat|exfat|ntfs|ext[234]|xfs|iso9660/ {print $1}'); do
-    mp="/mnt/$(basename "$dev")"
+    name=$(basename "$dev")
+    mp="/mnt/$name"
     mkdir -p "$mp"
-    if mount -o ro "$dev" "$mp" 2>/dev/null; then
-        if [ -f "$mp/backupzit/recovery.json" ] && [ ! -f /mnt/recovery/backupzit/recovery.json ]; then
-            cp "$mp/backupzit/recovery.json" /mnt/recovery/backupzit/recovery.json
-            echo "Using recovery.json from $dev"
+    if mount -o ro,nosuid,nodev,noexec "$dev" "$mp" 2>/dev/null; then
+        f="$mp/backupzit/recovery.json"
+        if [ ! -L "$mp/backupzit" ] && [ ! -L "$f" ] && [ -f "$f" ]; then
+            mkdir -p "/mnt/recovery-$name/backupzit"
+            head -c 65536 "$f" > "/mnt/recovery-$name/backupzit/recovery.json"
+            echo "Found recovery.json on $dev"
         fi
         umount "$mp" 2>/dev/null
     fi

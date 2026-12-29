@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -123,6 +124,46 @@ func TestConfirmedNeverTakesNo(t *testing.T) {
 		q := recoveryTexts.Text(l, "Stimmt er mit dem Fingerabdruck in der Konsole überein? [%s/N]: ", "Does it match the fingerprint shown in the console? [%s/N]: ")
 		if !strings.Contains(fmt.Sprintf(q, yesLetter()), "["+yesLetter()+"/") {
 			t.Errorf("%s: the question does not show the yes letter: %q", l, q)
+		}
+	}
+}
+
+// Settings that are not on the boot medium are used only after a yes: any
+// user of a computer can put a recovery.json on its disks, and the console
+// named there would get full control of it.
+func TestRecoveryConfigFromAnotherDiskAsks(t *testing.T) {
+	withLang(t, "en")
+	dir := t.TempDir()
+	write := func(name, s string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	planted := write("planted.json", `{"server":"https://evil:8443","token":"x","fingerprint":"SHA256:aa"}`)
+	mine := write("mine.json", `{"server":"https://mine:8443","token":"y","fingerprint":"SHA256:bb"}`)
+	escape := write("escape.json", `{"server":"https://evil\u001b[2K:8443"}`)
+	big := write("big.json", `{"server":"https://big"}`+strings.Repeat(" ", 70<<10))
+	choose := func(answers string, onBoot string, paths ...string) (string, bool) {
+		c, ok := chooseRecoveryConfig(bufio.NewReader(strings.NewReader(answers)),
+			readRecoveryConfigs(paths, func(p string) bool { return p == onBoot }))
+		return c.Server, ok
+	}
+	for _, c := range []struct {
+		name, answers, boot string
+		paths               []string
+		want                string
+	}{
+		{"the boot medium wins without a question", "", mine, []string{planted, mine}, "https://mine:8443"},
+		{"no answer is no", "", "", []string{planted}, ""},
+		{"Enter is no", "\n", "", []string{planted}, ""},
+		{"no, then yes to the other one", "n\ny\n", "", []string{planted, mine}, "https://mine:8443"},
+		{"control characters are refused", "y\n", "", []string{escape}, ""},
+		{"a big file is refused", "y\n", big, []string{big}, ""},
+	} {
+		if got, ok := choose(c.answers, c.boot, c.paths...); got != c.want || ok != (c.want != "") {
+			t.Errorf("%s: %q %v", c.name, got, ok)
 		}
 	}
 }

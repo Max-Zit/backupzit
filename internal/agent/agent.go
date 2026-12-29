@@ -289,6 +289,9 @@ type Agent struct {
 	// VSS makes files backups read from a snapshot: shadow copies on
 	// Windows, an APFS local snapshot on macOS (default on both).
 	VSS bool
+	// Recovery is set on a recovery medium: the job's commands never run
+	// there, the medium only restores (R1).
+	Recovery bool
 	// InventoryInterval is how often disks are reported (default 15 min).
 	InventoryInterval time.Duration
 	// RepoStatePath keeps which repositories need an automatic clean-up
@@ -591,6 +594,9 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 	// User mode (#161): what needs root is refused before anything runs,
 	// the job's commands included.
 	refused := userModeRefusal(run)
+	if refused == "" {
+		refused = a.recoveryRefusal(run)
+	}
 	if refused != "" {
 		res = api.RunResult{Status: api.StatusFailed, Message: refused}
 		kind = ""

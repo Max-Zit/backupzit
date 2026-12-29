@@ -133,3 +133,13 @@ func commandFile(stage, ext string) (*os.File, func(), error) {
 	}
 	return f, func() { _ = os.RemoveAll(d) }, nil
 }
+
+// recoveryRefusal says why an agent on a recovery medium does not run a run
+// ("" when it does): the medium restores, it never runs the commands a
+// console sends along with a backup.
+func (a *Agent) recoveryRefusal(run api.Run) string {
+	if !a.Recovery || !backupKind(run.Kind) || (run.PreCommand == "" && run.PostCommand == "") {
+		return ""
+	}
+	return "The recovery medium runs no job commands: back up this computer with its installed agent, or with a job without commands"
+}

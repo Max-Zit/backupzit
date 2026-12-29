@@ -145,9 +145,21 @@ func (s *Server) downloadConfirmed(r *http.Request) bool {
 // browser of a run need confirmDownload: a system backup holds a whole
 // machine, a VM backup's containers their whole root file systems (0.73
 // review M1), and so do copies of them (#167). Files of ordinary file
-// backups do not.
+// backups do not. A copy nobody knows the source of any more may be one of a
+// system backup and counts as that.
 func (s *Server) fileDownloadStepUp(ctx context.Context, run Run) bool {
-	return run.Kind == api.KindSystemBackup || containerFiles(run) || s.store.copyOfSystem(ctx, run)
+	return run.Kind == api.KindSystemBackup || containerFiles(run) || s.store.copyOfSystem(ctx, run) || s.store.copyUnclear(ctx, run)
+}
+
+// confirmSystemFiles makes the user confirm before files of run are
+// downloaded or restored into a folder, when it holds a whole machine: files
+// restored into the folder of an ordinary files job could be downloaded from
+// its next backup.
+func (s *Server) confirmSystemFiles(r *http.Request, run Run) error {
+	if !s.fileDownloadStepUp(r.Context(), run) {
+		return nil
+	}
+	return s.confirmDownload(r)
 }
 
 // abortDownload ends a response whose body has started: the connection is

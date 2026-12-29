@@ -130,7 +130,7 @@ func (s *Server) diagJobs(ctx context.Context, w io.Writer) error {
 // days.
 func (s *Server) diagProblems(ctx context.Context, w io.Writer) error {
 	rows, err := s.store.db.Query(ctx, `SELECT r.id, r.kind, r.status, a.hostname, COALESCE(j.name,''), r.queued_at, r.started_at, r.finished_at,
-		COALESCE(r.message,''), COALESCE(array_to_string(r.errors[1:5], ' | '),'')
+		COALESCE(r.message,''), r.errors
 		FROM runs r JOIN agents a ON a.id=r.agent_id LEFT JOIN jobs j ON j.id=r.job_id
 		WHERE r.status IN ('failed','warning') AND r.queued_at > now() - interval '30 days'
 		ORDER BY r.id DESC LIMIT 1000`)
@@ -148,13 +148,18 @@ func (s *Server) diagProblems(ctx context.Context, w io.Writer) error {
 	}
 	for rows.Next() {
 		var id int64
-		var kind, status, host, job, msg, errs string
+		var kind, status, host, job, msg string
+		var errs []string
 		var queued time.Time
 		var started, finished *time.Time
 		if err := rows.Scan(&id, &kind, &status, &host, &job, &queued, &started, &finished, &msg, &errs); err != nil {
 			return err
 		}
-		_ = c.Write([]string{fmt.Sprint(id), kind, status, host, job, queued.Format(time.RFC3339), ts(started), ts(finished), msg, errs})
+		// The archive is made to be passed on: what a job's command printed
+		// stays out, as in notifications.
+		errs = Run{Errors: errs}.notifiedErrors(commandOutputNote)
+		errs = errs[:min(len(errs), 5)]
+		_ = c.Write([]string{fmt.Sprint(id), kind, status, host, job, queued.Format(time.RFC3339), ts(started), ts(finished), msg, strings.Join(errs, " | ")})
 	}
 	c.Flush()
 	if err := c.Error(); err != nil {

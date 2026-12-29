@@ -36,8 +36,10 @@
   The graphical recovery program (backupzit-recovery.exe and its
   .manifest, installed next to the agent) is copied to System32. At start
   the medium looks for \backupzit\recovery.json on every drive: with it,
-  the recovery agent connects to the console as before (the restore is
-  started there; nobody needs to type on site), otherwise the recovery
+  the recovery agent connects to the console (the restore is started there;
+  nobody needs to type on site). Settings on another drive than the medium
+  itself are used only after a question, as every user of a computer can put
+  a file on its disks. Without the file the recovery
   program opens its restore wizard. The command prompt of the medium
   starts the other one ("backupzit-recovery" or "backupzit-agent
   recovery"; the program also has "Connect to the console"). -UiExe names
@@ -327,6 +329,7 @@ echo "backupzit-agent recovery" for the console mode, or "wpeutil reboot" to res
 goto :eof
 :console
 echo Found %BZ_SETTINGS%: the recovery agent connects to the BackupZit console.
+echo Settings that are not on this medium are used only after a question in its window.
 start "BackupZit recovery agent" cmd.exe /k backupzit-agent.exe recovery
 echo The recovery agent runs in its own window; start the restore in the console.
 echo Type "backupzit-recovery" for the recovery program (restore without the console, boot repair, drivers),

@@ -243,11 +243,9 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request, user
 		redirectErr(w, r, fileBack(run, dir), errors.New("tick the files and folders to download"))
 		return
 	}
-	if s.fileDownloadStepUp(r.Context(), run) {
-		if err := s.confirmDownload(r); err != nil {
-			redirectErr(w, r, fileBack(run, dir), err)
-			return
-		}
+	if err := s.confirmSystemFiles(r, run); err != nil {
+		redirectErr(w, r, fileBack(run, dir), err)
+		return
 	}
 	repoR, sn, err := s.fileSnapshot(r.Context(), run)
 	if err != nil {
@@ -409,6 +407,10 @@ func (s *Server) handleFilePickRestore(w http.ResponseWriter, r *http.Request, _
 		return
 	}
 	if err := s.checkRestoreDestination(r, run.ID, formID(r, "agent_id")); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
+	if err := s.confirmSystemFiles(r, run); err != nil {
 		redirectErr(w, r, back, err)
 		return
 	}
