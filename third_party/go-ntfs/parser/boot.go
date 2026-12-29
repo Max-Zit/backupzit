@@ -172,23 +172,29 @@ func BootstrapMFT(ntfs *NTFSContext) (io.ReaderAt, error) {
 	// Collect all the data streams in the root MFT entry (include
 	// extended attributes). Each $DATA stream is a VCN in the wider
 	// MFT stream.
-	var mft_data_streams []*NTFS_ATTRIBUTE
-	for _, attr := range root_mft.EnumerateAttributes(ntfs) {
-		if attr.Type().Value == ATTR_TYPE_DATA {
-			mft_data_streams = append(mft_data_streams, attr)
+	//
+	// BackupZit: the record of a later part can lie in an earlier part
+	// that is not in the first one, so again until nothing is added.
+	parts := 0
+	for {
+		var mft_data_streams []*NTFS_ATTRIBUTE
+		for _, attr := range root_mft.EnumerateAttributes(ntfs) {
+			if attr.Type().Value == ATTR_TYPE_DATA {
+				mft_data_streams = append(mft_data_streams, attr)
+			}
 		}
+		if len(mft_data_streams) <= parts {
+			break
+		}
+		parts = len(mft_data_streams)
+
+		// Create a single reader over all the VCN streams. Reset the
+		// MFTReader in the context so we can read all MFT entries from it
+		// (even ones in the second $DATA attribute).
+		ntfs.MFTReader = &RangeReader{runs: joinMFTParts(ntfs, mft_data_streams)}
 	}
 
-	// Create a single reader over all the VCN streams.
-	result := &RangeReader{
-		runs: joinAllVCNs(ntfs, mft_data_streams),
-	}
-
-	// Reset the MFTReader in the context so we can read all MFT
-	// entries from it (even ones in the second $DATA attribute).
-	ntfs.MFTReader = result
-
-	return result, nil
+	return ntfs.MFTReader, nil
 }
 
 func (self *NTFS_BOOT_SECTOR) IsValid() error {

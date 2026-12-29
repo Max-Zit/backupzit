@@ -166,6 +166,10 @@ func (r blockRuns) find(logical, blockSize int64) (int64, bool) {
 	return r[i].phys + (logical-r[i].logical)*blockSize, true
 }
 
+// maxRuns bounds the runs of one file's block map: a file of 64 GiB of which no
+// two blocks lie together.
+const maxRuns = 16 << 20
+
 // indirectRuns reads the block map of an inode without extents: twelve
 // direct blocks, then blocks of pointers up to three levels deep. Nothing is
 // allocated for the size the inode states (a crafted one can state
@@ -216,6 +220,9 @@ func (i *Inode) indirectRuns(ext4 *FileSystem) (blockRuns, error) {
 			p := binary.LittleEndian.Uint32(buf[j*4:])
 			if p == 0 {
 				continue
+			}
+			if len(runs) > maxRuns {
+				return xerrors.Errorf("more than %d runs of blocks", maxRuns)
 			}
 			if span == 1 {
 				runs = runs.add(first+j, int64(p)*blockSize, blockSize)

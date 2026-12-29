@@ -86,7 +86,7 @@ func NewFS(r io.SectionReader, cache Cache[string, any]) (*FileSystem, error) {
 	}
 
 	numBlockGroups := int64(sb.GetGroupDescriptorTableCount())
-	numBlockGroups2 := (sb.InodeCount + sb.InodePerGroup - 1) / sb.InodePerGroup
+	numBlockGroups2 := uint32((uint64(sb.InodeCount) + uint64(sb.InodePerGroup) - 1) / uint64(sb.InodePerGroup))
 	if numBlockGroups != int64(numBlockGroups2) {
 		return nil, xerrors.Errorf("Block/inode mismatch: %d %d %d", sb.GetBlockCount(), numBlockGroups, numBlockGroups2)
 	}
@@ -249,6 +249,9 @@ func eachBlockEntry(block []byte, add func(name string, ino uint32) error) error
 
 // directoryRuns returns the block map of a directory.
 func (ext4 *FileSystem) directoryRuns(inode *Inode) (blockRuns, error) {
+	if inode.Flags&INLINE_DATA_FL != 0 {
+		return nil, readable(inode.Flags)
+	}
 	if !inode.UsesExtents() {
 		runs, err := inode.indirectRuns(ext4)
 		if err != nil {
@@ -580,6 +583,9 @@ func (ext4 *FileSystem) openWithDepth(name string, symlinkDepth int) (fs.File, e
 			return ext4.openWithDepth(link, symlinkDepth+1)
 		}
 
+		if err := readable(fi.inode.Flags); err != nil {
+			return nil, ext4.wrapError(op, name, err)
+		}
 		var f *File
 		if fi.inode.Flags&EXTENTS_FL != 0 {
 			f, err = ext4.file(fi, name)
@@ -592,6 +598,18 @@ func (ext4 *FileSystem) openWithDepth(name string, symlinkDepth int) (fs.File, e
 		return f, nil
 	}
 	return nil, fs.ErrNotExist
+}
+
+// readable refuses files whose blocks do not hold their contents: read as block
+// numbers or as they are, they gave wrong data without an error.
+func readable(flags uint32) error {
+	switch {
+	case flags&INLINE_DATA_FL != 0:
+		return xerrors.New("its data is kept inside the inode (inline_data), which is not supported")
+	case flags&ENCRYPT_FL != 0:
+		return xerrors.New("it is encrypted (fscrypt); its contents cannot be read here")
+	}
+	return nil
 }
 
 func (ext4 *FileSystem) ReadLink(name string) (string, error) {
@@ -615,6 +633,9 @@ func (ext4 *FileSystem) readLink(fi FileInfo, name string) (string, error) {
 		return "", xerrors.Errorf("failed to get inode(%d): %w", fi.ino, err)
 	}
 
+	if err := readable(inode.Flags); err != nil {
+		return "", err
+	}
 	// Depending on the target size, it is stored either in the inode block or the extents
 	targetSize := inode.GetSize()
 	if targetSize < 0 || targetSize > ext4.sb.GetBlockSize() {

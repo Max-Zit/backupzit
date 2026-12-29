@@ -434,33 +434,28 @@ func GetAllVCNs(ntfs *NTFSContext,
 		return result
 	}
 
-	for {
-		selected_attribute, err = findNextVCN(attributes, selected_attribute)
-		// Protect ourselves from cycles.
-		if err != nil || len(result) > 20 {
+	// Each part once, in order, as long as they join.
+	parts := []*attrInfo{}
+	for _, a := range attributes {
+		if a != selected_attribute && !a.resident &&
+			a.attr_type == selected_attribute.attr_type &&
+			a.attr_name == selected_attribute.attr_name {
+			parts = append(parts, a)
+		}
+	}
+	sort.SliceStable(parts, func(i, j int) bool { return parts[i].vcn_start < parts[j].vcn_start })
+	next := selected_attribute.vcn_end + 1
+	for _, a := range parts {
+		if a.vcn_start < next || a.vcn_end < a.vcn_start || next == 0 {
+			continue
+		}
+		if a.vcn_start != next {
 			break
 		}
-
-		result = append(result, selected_attribute.attr)
+		result = append(result, a.attr)
+		next = a.vcn_end + 1
 	}
-
 	return result
-}
-
-func findNextVCN(attributes []*attrInfo, selected_attribute *attrInfo) (*attrInfo, error) {
-	// Make sure the vcns make sense
-	if selected_attribute.vcn_end <= selected_attribute.vcn_start {
-		return nil, FILE_NOT_FOUND_ERROR
-	}
-
-	for _, attr := range attributes {
-		if attr.attr_type == attr.attr_type &&
-			attr.vcn_start == selected_attribute.vcn_end+1 &&
-			attr.attr_name == selected_attribute.attr_name {
-			return attr, nil
-		}
-	}
-	return nil, FILE_NOT_FOUND_ERROR
 }
 
 // Open the full stream. Note - In NTFS a stream can be composed of

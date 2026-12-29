@@ -16,6 +16,15 @@ crafted image from inside a VM cannot use up the memory:
   has at most 256 KiB; StartWork and EndWork bound the attributes and index
   entries one operation looks at and end it with a context. DirNodes is gone,
   GetRecords returns an error.
+- parser/easy.go, parser/attribute.go (2026-12-29): all parts of a stream are
+  used (upstream stopped after 21, and at a part of one cluster); the
+  compression units of a file are put together one by one, also when their
+  clusters or the holes after them lie in several runs.
+- parser/boot.go (2026-12-29): the parts of a very fragmented $MFT are looked
+  for until none is added, and joined up to the first gap.
+- parser/backupzit.go (2026-12-29): WalkDir returns an error for a damaged
+  index block that the $BITMAP of the index has in use, and ignores damage in
+  the others.
 - parser/lznt1.go (2026-12-29): no read past the end of a damaged compressed
   chunk.
 - parser/debug.go (2026-12-29): the environment is looked at once, not at

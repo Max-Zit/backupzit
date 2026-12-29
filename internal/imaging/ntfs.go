@@ -332,11 +332,90 @@ func (v *Volume) open(p string) (*ntfs.MFT_ENTRY, error) {
 	}
 	e := root
 	for _, name := range strings.Split(strings.TrimPrefix(p, `\`), `\`) {
-		if e, err = e.Open(v.ctx, name); err != nil {
+		if e, err = v.child(e, name); err != nil {
 			return nil, err
 		}
 	}
 	return e, nil
+}
+
+var errFound = errors.New("found")
+
+// child opens name, in any case, in the folder dir. Index blocks no longer in
+// use may still name a deleted file whose record another file has now: only a
+// file that has the name itself, in this folder, is taken.
+func (v *Volume) child(dir *ntfs.MFT_ENTRY, name string) (*ntfs.MFT_ENTRY, error) {
+	name, _, _ = strings.Cut(name, ":") // the stream
+	parent := uint64(dir.Record_number())
+	var found *ntfs.MFT_ENTRY
+	err := dir.WalkDir(v.ctx, func(idx *ntfs.INDEX_RECORD_ENTRY) error {
+		entry := idx.File().Name()
+		if found != nil && entry != name || !strings.EqualFold(entry, name) && strings.ToLower(entry) != strings.ToLower(name) {
+			return nil
+		}
+		mft, err := v.ctx.GetMFT(int64(idx.MftReference())) // #nosec G115 -- MFT references are 48 bit
+		if err != nil {
+			return nil
+		}
+		for _, fn := range mft.FileName(v.ctx) {
+			if fn.MftReference() == parent && fn.Name() == entry {
+				found = mft
+				if entry == name {
+					return errFound
+				}
+				return nil
+			}
+		}
+		return nil
+	})
+	if found != nil && (err == nil || errors.Is(err, errFound)) {
+		return found, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return nil, errors.New("not found")
+}
+
+// ErrContentElsewhere: the file is there, but its contents are not in its data.
+// Read as they are, they would be zeros or ciphertext of the right size.
+var ErrContentElsewhere = errors.New("its contents cannot be read from the disk image")
+
+// contentElsewhere tells why the data of a file is not its contents, nil when it
+// is. Named streams have their data, whatever the file is.
+func contentElsewhere(c *ntfs.NTFSContext, mft *ntfs.MFT_ENTRY, stream string) error {
+	why := func(s string) error {
+		return fmt.Errorf("%w: %s; restore the whole disk or VM to get it", ErrContentElsewhere, s)
+	}
+	var tag, attrs uint32
+	for _, attr := range mft.EnumerateAttributes(c) {
+		switch attr.Type().Value {
+		case ntfs.ATTR_TYPE_STANDARD_INFORMATION:
+			if attr.IsResident() {
+				attrs = uint32(c.Profile.STANDARD_INFORMATION(attr.Data(c), 0).Flags().Value) // #nosec G115 -- read from a 32 bit field
+			}
+		case attrTypeReparsePoint:
+			var b [4]byte
+			if n, _ := attr.Data(c).ReadAt(b[:], 0); n == len(b) {
+				tag = binary.LittleEndian.Uint32(b[:])
+			}
+		case ntfs.ATTR_TYPE_DATA:
+			if uint64(*attr.Flags())&(1<<14) != 0 && strings.EqualFold(attr.Name(), stream) {
+				return why("it is encrypted with EFS")
+			}
+		}
+	}
+	const offline, recallOnOpen, recallOnAccess = 0x1000, 0x40000, 0x400000
+	switch {
+	case stream != "":
+	case tag == 0x80000013:
+		return why("Windows Server deduplicated it")
+	case tag == 0x80000017:
+		return why("Windows compressed it (CompactOS)")
+	case tag != 0 && attrs&(offline|recallOnOpen|recallOnAccess) != 0:
+		return why("it is only in the cloud (OneDrive) or on other storage")
+	}
+	return nil
 }
 
 // maxFolderWork bounds the attributes and index entries looked at in one
@@ -493,6 +572,9 @@ func StreamName(p string) string {
 func (v *Volume) openData(p string) (ntfs.RangeReaderAt, error) {
 	mft, err := v.open(p)
 	if err != nil {
+		return nil, err
+	}
+	if err := contentElsewhere(v.ctx, mft, StreamName(p)); err != nil {
 		return nil, err
 	}
 	stream := ntfs.WILDCARD_STREAM_NAME

@@ -175,6 +175,13 @@ func (self *MFT_ENTRY) WalkDir(ntfs *NTFSContext, fn func(*INDEX_RECORD_ENTRY) e
 		return fmt.Errorf("damaged NTFS folder: an index of %d bytes", size)
 	}
 	reader := &RangeReader{runs: joinAllVCNs(ntfs, parts)}
+	bitmap := indexBitmap(ntfs, attributes)
+	// Damage counts in a block that is in use only. The entries of the others are
+	// taken all the same: what was not written back yet when the disk was copied
+	// may be there.
+	inUse := func(block int64) bool {
+		return block/8 < int64(len(bitmap)) && bitmap[block/8]&(1<<(block%8)) != 0
+	}
 	buf := make([]byte, CapInt64(size, 1<<20))
 	for offset := int64(0); offset < size; offset += int64(len(buf)) {
 		if err := ntfs.spend(1); err != nil {
@@ -198,13 +205,69 @@ func (self *MFT_ENTRY) WalkDir(ntfs *NTFSContext, fn func(*INDEX_RECORD_ENTRY) e
 				continue
 			}
 			index, err := DecodeSTANDARD_INDEX_HEADER(ntfs, blocks, int64(i), indexBlockSize)
+			used := inUse((offset + int64(i)) / indexBlockSize)
 			if err != nil {
+				if used {
+					return fmt.Errorf("damaged NTFS folder: %w", err)
+				}
 				continue
 			}
-			if err := walk(index.Node()); err != nil {
-				return err
+			records, err := index.Node().GetRecords(ntfs)
+			if err != nil {
+				if used || bitmap == nil || ntfs.work.err != nil {
+					return err
+				}
+				continue
+			}
+			for _, record := range records {
+				if err := fn(record); err != nil {
+					return err
+				}
 			}
 		}
 	}
 	return nil
 }
+
+// joinMFTParts joins the parts of $MFT that are known, up to the first gap: a
+// part behind one would be read at the wrong place.
+func joinMFTParts(ntfs *NTFSContext, parts []*NTFS_ATTRIBUTE) []*MappedReader {
+	sort.SliceStable(parts, func(i, j int) bool {
+		return parts[i].Runlist_vcn_start() < parts[j].Runlist_vcn_start()
+	})
+	next := uint64(0)
+	var joined []*NTFS_ATTRIBUTE
+	for _, p := range parts {
+		if p.IsResident() || p.Runlist_vcn_start() != next {
+			break
+		}
+		joined = append(joined, p)
+		next = p.Runlist_vcn_end() + 1
+	}
+	if len(joined) == 0 {
+		return nil
+	}
+	return joinAllVCNs(ntfs, joined)
+}
+
+// indexBitmap returns the $BITMAP of a folder's index, which says what index
+// blocks are in use (nil: not known).
+func indexBitmap(ntfs *NTFSContext, attributes []*NTFS_ATTRIBUTE) []byte {
+	for _, attr := range attributes {
+		if attr.Type().Value != attrTypeBitmap || attr.Name() != "$I30" || !attr.IsResident() && attr.Runlist_vcn_start() != 0 {
+			continue
+		}
+		size := attr.DataSize()
+		if size < 0 || size > MAX_INDEX_SIZE/indexBlockSize/8+8 {
+			return nil
+		}
+		buf := make([]byte, size)
+		if n, err := readFull(attr.Data(ntfs), buf, 0); err != nil || int64(n) < size {
+			return nil
+		}
+		return buf
+	}
+	return nil
+}
+
+const attrTypeBitmap = 0xB0

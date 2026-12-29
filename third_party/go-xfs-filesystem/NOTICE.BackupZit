@@ -19,6 +19,9 @@ crafted image from inside a VM cannot use up the memory or a CPU core:
   allocation group headers are checked but not kept.
 - xfs/ag.go (2026-12-29): version 4 volumes (crc=0) can be opened; their free
   list has no header to check.
+- xfs/inode.go, xfs/xfs.go (2026-12-29): a bound for the inner blocks of an
+  extent B+tree; a time is read in the bigtime format only when the inode says
+  so; a file on the realtime device is an error.
 - The upstream tests are left out.
 
 Drop this copy once upstream has these checks.

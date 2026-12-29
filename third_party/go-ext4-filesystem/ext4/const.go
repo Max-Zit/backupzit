@@ -8,6 +8,8 @@ const (
 
 	INDEX_FL                        = 0x00001000
 	EXTENTS_FL                      = 0x00080000
+	ENCRYPT_FL                      = 0x00000800
+	INLINE_DATA_FL                  = 0x10000000
 	FEATURE_COMPAT_DIR_PREALLOC     = 0x0001
 	FEATURE_COMPAT_IMAGIC_INODES    = 0x0002
 	FEATURE_COMPAT_HAS_JOURNAL      = 0x0004

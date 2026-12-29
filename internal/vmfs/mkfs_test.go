@@ -148,3 +148,41 @@ func TestMkfsXFSFolders(t *testing.T) {
 		})
 	}
 }
+
+// Small files kept inside their inode (inline_data, not a default) were read from
+// wrong blocks without an error.
+func TestMke2fsInlineData(t *testing.T) {
+	mke2fs := findTool(t, "mke2fs")
+	src, img := t.TempDir(), filepath.Join(t.TempDir(), "img")
+	big := strings.Repeat("0123456789abcdef", 1<<12)
+	for name, s := range map[string]string{"small": "1\n", "big": big} {
+		if err := os.WriteFile(filepath.Join(src, name), []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runTool(t, "", mke2fs, "-F", "-q", "-t", "ext4", "-O", "inline_data", "-I", "256", "-d", src, img, "32768k")
+	f, err := os.Open(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	vols, err := Volumes(f, 32<<20)
+	if err != nil || len(vols) != 1 {
+		t.Fatalf("volumes: %v %v", vols, err)
+	}
+	fsys, err := Open(vols[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := t.TempDir()
+	st, err := Extract(t.Context(), fsys, []string{"/small", "/big"}, dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dst, "big")); string(b) != big {
+		t.Errorf("big: %d bytes, %v", len(b), st.Errors)
+	}
+	if _, err := os.Stat(filepath.Join(dst, "small")); err == nil || len(st.Errors) != 1 || !strings.Contains(st.Errors[0], "inline_data") {
+		t.Errorf("small: %v %v", err, st.Errors)
+	}
+}

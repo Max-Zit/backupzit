@@ -258,6 +258,7 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 	// Bounded like the restore walks (P6): a damaged or crafted NTFS can nest
 	// folders without end or contain a folder in itself.
 	seen := imaging.Visited{}
+	var missing []string
 	var add func(e imaging.Entry, depth int) error
 	add = func(e imaging.Entry, depth int) error {
 		if err := r.Context().Err(); err != nil {
@@ -291,7 +292,11 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 		if !consoleConfigOK && consoleSet.isVolumePath(e.Path) {
 			return nil // administrators only
 		}
-		rd, _, err := v.ReadFile(e.Path)
+		rd, size, err := v.ReadFile(e.Path)
+		if errors.Is(err, imaging.ErrContentElsewhere) {
+			missing = append(missing, e.Path+": "+err.Error())
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -299,8 +304,7 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 		if err != nil {
 			return err
 		}
-		_, err = io.Copy(zf, rd)
-		return err
+		return copyWhole(zf, rd, size)
 	}
 	for _, e := range entries {
 		seen = imaging.Visited{}
@@ -308,7 +312,30 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 			s.abortDownload("image archive", err)
 		}
 	}
-	if err := zw.Close(); err != nil {
+	if err := errors.Join(noteMissing(zw, missing), zw.Close()); err != nil {
 		s.abortDownload("image archive", err)
 	}
+}
+
+// copyWhole copies a file into an archive; one that ends early is an error.
+func copyWhole(w io.Writer, rd io.Reader, size int64) error {
+	n, err := io.Copy(w, rd)
+	if err == nil && n != size {
+		err = fmt.Errorf("read %d of %d bytes", n, size)
+	}
+	return err
+}
+
+// noteMissing tells in the archive itself what files are not in it: the
+// browser shows no message with a download.
+func noteMissing(zw *zip.Writer, missing []string) error {
+	if len(missing) == 0 {
+		return nil
+	}
+	f, err := zw.CreateHeader(&zip.FileHeader{Name: "NOT IN THIS ARCHIVE.txt", Method: zip.Deflate, Modified: time.Now()})
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(f, "These files could not be read from the backup:\r\n\r\n"+strings.Join(missing, "\r\n")+"\r\n")
+	return err
 }

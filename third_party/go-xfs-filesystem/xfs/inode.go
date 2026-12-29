@@ -368,6 +368,9 @@ func (xfs *FileSystem) walkBtree(level uint16, ptrs []BmbtPtr, seen btreeBlocks)
 		if err != nil {
 			return 0, nil, xerrors.Errorf("parse btree node (ptr: %d) error: %w", ptr, err)
 		}
+		if len(retPtrs)+len(nodePtrs) > maxExtents/8 { // each names a block of many extents
+			return 0, nil, xerrors.Errorf("more than %d extent blocks", maxExtents/8)
+		}
 		retPtrs = append(retPtrs, nodePtrs...)
 	}
 	level--

@@ -23,7 +23,8 @@ func (h hookFS) ReadFile(p string) (io.Reader, int64, error) {
 		h.before(Clean(p))
 	}
 	if g, ok := h.gen[Clean(p)]; ok {
-		return g(), 0, nil
+		n, err := io.Copy(io.Discard, g())
+		return g(), n, err
 	}
 	return h.FS.ReadFile(p)
 }

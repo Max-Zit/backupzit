@@ -5664,6 +5664,10 @@ the link's folder). Changes by BackupZit that upstream does not have
   directory blocks are parsed directly (the struc library is no longer used),
   also entries as long as a block of 64 KiB; a listing keeps only the mode,
   size, time and block count of an inode, once for all its names.
+- ext4/fs.go, ext4/inode.go, ext4/const.go (2026-12-29): files, links and folders
+  with their data inside the inode (inline_data) and encrypted files are an
+  error instead of wrong data; the block map of a file without extents has at
+  most 16 Mi runs; the number of groups does not overflow.
 - The upstream tests are left out.
 
 Drop this copy once upstream has these checks.
@@ -5897,6 +5901,9 @@ crafted image from inside a VM cannot use up the memory or a CPU core:
   allocation group headers are checked but not kept.
 - xfs/ag.go (2026-12-29): version 4 volumes (crc=0) can be opened; their free
   list has no header to check.
+- xfs/inode.go, xfs/xfs.go (2026-12-29): a bound for the inner blocks of an
+  extent B+tree; a time is read in the bigtime format only when the inode says
+  so; a file on the realtime device is an error.
 - The upstream tests are left out.
 
 Drop this copy once upstream has these checks.
@@ -8754,6 +8761,15 @@ crafted image from inside a VM cannot use up the memory:
   has at most 256 KiB; StartWork and EndWork bound the attributes and index
   entries one operation looks at and end it with a context. DirNodes is gone,
   GetRecords returns an error.
+- parser/easy.go, parser/attribute.go (2026-12-29): all parts of a stream are
+  used (upstream stopped after 21, and at a part of one cluster); the
+  compression units of a file are put together one by one, also when their
+  clusters or the holes after them lie in several runs.
+- parser/boot.go (2026-12-29): the parts of a very fragmented $MFT are looked
+  for until none is added, and joined up to the first gap.
+- parser/backupzit.go (2026-12-29): WalkDir returns an error for a damaged
+  index block that the $BITMAP of the index has in use, and ignores damage in
+  the others.
 - parser/lznt1.go (2026-12-29): no read past the end of a damaged compressed
   chunk.
 - parser/debug.go (2026-12-29): the environment is looked at once, not at

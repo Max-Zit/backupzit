@@ -127,6 +127,9 @@ func (xfs *FileSystem) newFile(dirEntry dirEntry) (*File, error) {
 	if err != nil {
 		return nil, xerrors.Errorf("failed to parse inode %d: %w", dirEntry.ino, err)
 	}
+	if inode.inodeCore.Flags&1 != 0 {
+		return nil, xerrors.New("its data is on the realtime device of the file system, which is not supported")
+	}
 	var recs []BmbtRec
 	if inode.regularExtent != nil {
 		recs = inode.regularExtent.bmbtRecs
@@ -449,11 +452,12 @@ type listedCore struct {
 	Size    uint64
 	Nblocks uint64
 	Mode    uint16
+	Bigtime bool // the feature of the file system, and this inode was written since
 }
 
 func newListedInode(i *Inode) *listedInode {
 	c := &i.inodeCore
-	return &listedInode{listedCore{Mode: c.Mode, Mtime: c.Mtime, Size: c.Size, Nblocks: c.Nblocks}}
+	return &listedInode{listedCore{Mode: c.Mode, Mtime: c.Mtime, Size: c.Size, Nblocks: c.Nblocks, Bigtime: c.Version >= 3 && c.Flags2&(1<<3) != 0}}
 }
 
 // FileInfo is implemented io/fs FileInfo interface
@@ -469,7 +473,7 @@ func (i FileInfo) IsDir() bool {
 }
 
 func (i FileInfo) ModTime() time.Time {
-	return parseTimestamp(i.inode.inodeCore.Mtime, i.bigtime)
+	return parseTimestamp(i.inode.inodeCore.Mtime, i.bigtime && i.inode.inodeCore.Bigtime)
 }
 
 func (i FileInfo) Size() int64 {

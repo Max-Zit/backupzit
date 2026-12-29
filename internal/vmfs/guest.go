@@ -226,7 +226,7 @@ func Extract(ctx context.Context, fsys FS, paths []string, target string) (*Extr
 // extractFile writes the file or stream e to dst and returns its size and,
 // for an NTFS file with attributes to set later, its imaging.FileKey.
 func extractFile(fsys FS, e Entry, tg *imaging.Target, dst string) (int64, imaging.FileKey, error) {
-	rd, _, err := fsys.ReadFile(e.Path)
+	rd, size, err := fsys.ReadFile(e.Path)
 	if err != nil {
 		return 0, imaging.FileKey{}, err
 	}
@@ -248,6 +248,9 @@ func extractFile(fsys FS, e Entry, tg *imaging.Target, dst string) (int64, imagi
 	}
 	var key imaging.FileKey
 	n, err := copySparse(f, rd)
+	if err == nil && n != size {
+		err = fmt.Errorf("read %d of %d bytes", n, size)
+	}
 	if err == nil && tmp != dst {
 		// Permissions and times through the file's own handle, before it
 		// gets its name: by name, a hard link put in its place could
