@@ -35,7 +35,7 @@ func (v *Volume) checkSpace(ctx context.Context, paths []string, dest func(p str
 			if !seen.Enter(e.ID) {
 				return nil
 			}
-			children, err := v.List(e.Path)
+			children, err := v.ListContext(ctx, e.Path)
 			if err != nil {
 				return nil // ExtractBelow reports it
 			}
@@ -55,11 +55,11 @@ func (v *Volume) checkSpace(ctx context.Context, paths []string, dest func(p str
 		return nil
 	}
 	for _, p := range paths {
-		rp, err := v.RealPath(p)
+		rp, err := v.realPathContext(ctx, p)
 		if err != nil {
 			continue // ExtractBelow reports it
 		}
-		e, err := v.Stat(rp)
+		e, err := v.statContext(ctx, rp)
 		if err != nil {
 			continue
 		}

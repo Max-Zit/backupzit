@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	debug_runtime "runtime/debug"
 
@@ -26,6 +27,7 @@ var (
 	debug = false
 
 	NTFS_DEBUG uint64
+	debugEnv   sync.Once
 )
 
 func PrintStack() {
@@ -80,16 +82,13 @@ func SetDebug(system uint64) {
 func DlvBreak() {}
 
 func DebugPrint(system uint64, fmt_str string, v ...interface{}) {
-	if NTFS_DEBUG == 0 {
-		// os.Environ() seems very expensive in Go so we cache
-		// it.
-		for _, x := range os.Environ() {
-			if strings.HasPrefix(x, "NTFS_DEBUG=1") {
-				NTFS_DEBUG = 0xFFFF
-				break
-			}
+	// BackupZit: the environment is looked at once. It was read again for
+	// every call, which took most of the time of a listing.
+	debugEnv.Do(func() {
+		if strings.HasPrefix(os.Getenv("NTFS_DEBUG"), "1") {
+			NTFS_DEBUG = 0xFFFF
 		}
-	}
+	})
 
 	if NTFS_DEBUG&system > 0 {
 		fmt.Printf(fmt_str, v...)

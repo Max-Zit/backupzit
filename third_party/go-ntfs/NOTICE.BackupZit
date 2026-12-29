@@ -6,6 +6,20 @@ crafted image from inside a VM cannot use up the memory:
 - parser/easy.go: joinAllVCNs refuses a compression unit of more than 256
   clusters (Windows writes 16); a larger exponent overflowed and the reader of
   the runs never ended.
+- parser/backupzit.go (new), parser/mft.go, parser/attribute.go,
+  parser/context.go, parser/constants.go, parser/easy.go, parser/i30.go
+  (2026-12-29): WalkDir reads the index of a folder block by block and returns
+  an error for index entries smaller than a real one, an $INDEX_ROOT outside
+  the MFT record, an index above 512 MiB or with missing parts, and a failed
+  read; the parts of an index in several attributes are joined; only blocks
+  marked INDX are used, and only indexes of names ($I30); an attribute list
+  has at most 256 KiB; StartWork and EndWork bound the attributes and index
+  entries one operation looks at and end it with a context. DirNodes is gone,
+  GetRecords returns an error.
+- parser/lznt1.go (2026-12-29): no read past the end of a damaged compressed
+  chunk.
+- parser/debug.go (2026-12-29): the environment is looked at once, not at
+  every call.
 - The command line program and the upstream tests are left out.
 
 Drop this copy once upstream has this check.

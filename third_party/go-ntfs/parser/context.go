@@ -33,6 +33,9 @@ type NTFSContext struct {
 	mft_summary_cache *MFTEntryCache
 
 	full_path_resolver *FullPathResolver
+
+	// BackupZit: see StartWork.
+	work work
 }
 
 func (self *NTFSContext) Stats() *ordereddict.Dict {

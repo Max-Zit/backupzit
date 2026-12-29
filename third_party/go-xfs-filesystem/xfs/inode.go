@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	"io"
 	"math"
-	"unsafe"
+	"sort"
 
 	"golang.org/x/xerrors"
 
@@ -18,9 +18,6 @@ var (
 	XFS_DIR2_DATA_OFFSET = XFS_DIR2_DATA_SPACE * XFS_DIR2_SPACE_SIZE
 	XFS_DIR2_LEAF_OFFSET = XFS_DIR2_LEAF_SPACE * XFS_DIR2_SPACE_SIZE
 	XFS_DIR2_FREE_OFFSET = XFS_DIR2_FREE_SPACE * XFS_DIR2_SPACE_SIZE
-
-	_ Entry = &Dir2DataEntry{}
-	_ Entry = &Dir2SfEntry{}
 )
 
 type Inode struct {
@@ -122,23 +119,9 @@ type Dir2SfHdr struct {
 	Parent  uint64
 }
 
-type Dir2Block struct {
-	Header  Dir3DataHdr
-	Entries []Dir2DataEntry
-
-	UnusedEntries []Dir2DataUnused
-	Leafs         []Dir2LeafEntry
-	Tail          Dir2BlockTail
-}
-
 type Dir2BlockTail struct {
 	Count uint32
 	Stale uint32
-}
-
-type Dir2LeafEntry struct {
-	Hashval uint32
-	Address uint32
 }
 
 // https://github.com/torvalds/linux/blob/5bfc75d92efd494db37f5c4c173d3639d4772966/fs/xfs/libxfs/xfs_da_format.h#L320-L324
@@ -158,32 +141,9 @@ type Dir3BlkHdr struct {
 	Owner    uint64
 }
 
-// https://github.com/torvalds/linux/blob/5bfc75d92efd494db37f5c4c173d3639d4772966/fs/xfs/libxfs/xfs_da_format.h#L353-L358
-type Dir2DataUnused struct {
-	Freetag uint16
-	Length  uint16
-	/* variable offset */
-	Tag uint16
-}
-
 type Dir2DataFree struct {
 	Offset uint16
 	Length uint16
-}
-
-type Entry interface {
-	Name() string
-	FileType() uint8
-	InodeNumber() uint64
-}
-
-// https://github.com/torvalds/linux/blob/5bfc75d92efd494db37f5c4c173d3639d4772966/fs/xfs/libxfs/xfs_da_format.h#L339-L345
-type Dir2DataEntry struct {
-	Inumber   uint64
-	Namelen   uint8
-	EntryName string
-	Filetype  uint8
-	Tag       uint16
 }
 
 // https://github.com/torvalds/linux/blob/5bfc75d92efd494db37f5c4c173d3639d4772966/fs/xfs/libxfs/xfs_da_format.h#L209-L220
@@ -372,6 +332,9 @@ func (xfs *FileSystem) inodeFormatExtents(r io.Reader, inode Inode) (Inode, erro
 	return inode, nil
 }
 
+// maxExtents bounds the extents of one file.
+const maxExtents = 16 << 20
+
 // maxBtreeLevel is a sanity limit to guard against corrupted images.
 const maxBtreeLevel = 64
 
@@ -431,6 +394,9 @@ func (xfs *FileSystem) parseSingleLevelBtree(ptrs []BmbtPtr, seen btreeBlocks) (
 			return nil, xerrors.Errorf("parse btree leaf node(ptr: %d) error: %w", ptr, err)
 		}
 
+		if len(ret)+len(recs) > maxExtents {
+			return nil, xerrors.Errorf("more than %d extents", maxExtents)
+		}
 		ret = append(ret, recs...)
 	}
 	return ret, nil
@@ -531,39 +497,46 @@ func (xfs *FileSystem) inodeFormatBtree(r io.Reader, inode Inode) (Inode, error)
 	return inode, nil
 }
 
-func (xfs *FileSystem) ParseInode(ino uint64) (*Inode, error) {
-	var inode Inode
-	c, ok := xfs.cache.Get(inodeCacheKey(ino))
-	if ok {
-		i := c.(Inode)
-		if ok {
+// parseInodeCore reads an inode without the extents of its data.
+func (xfs *FileSystem) parseInodeCore(ino uint64) (*Inode, error) {
+	if c, ok := xfs.cache.Get(inodeCacheKey(ino)); ok {
+		if i, ok := c.(Inode); ok {
 			return &i, nil
 		}
 	}
-
-	buf, err := xfs.readInode(ino)
+	inode, _, _, err := xfs.readInodeCore(ino)
 	if err != nil {
-		return nil, xerrors.Errorf("failed to read inode: %w", err)
+		return nil, err
 	}
-	r := bytes.NewReader(buf)
+	return &inode, nil
+}
+
+// readInodeCore reads the core of an inode; r continues behind it in buf, the
+// inode on the disk.
+func (xfs *FileSystem) readInodeCore(ino uint64) (inode Inode, r *bytes.Reader, buf []byte, err error) {
+	buf, err = xfs.readInode(ino)
+	if err != nil {
+		return Inode{}, nil, nil, xerrors.Errorf("failed to read inode: %w", err)
+	}
+	r = bytes.NewReader(buf)
 
 	// Stage 1: Read the base 100-byte inode header (di_core + di_next_unlinked, common to V1/V2/V3)
 	if err := binary.Read(r, binary.BigEndian, &inode.inodeCore.InodeCoreBase); err != nil {
-		return nil, xerrors.Errorf("failed to read InodeCoreBase: %w", err)
+		return Inode{}, nil, nil, xerrors.Errorf("failed to read InodeCoreBase: %w", err)
 	}
 
 	if inode.inodeCore.Magic != XFS_DINODE_MAGIC {
-		return nil, xerrors.Errorf("invalid magic byte error")
+		return Inode{}, nil, nil, xerrors.Errorf("invalid magic byte error")
 	}
 
 	if !inode.inodeCore.isSupported() {
-		return nil, xerrors.Errorf("not support inode version %d", inode.inodeCore.Version)
+		return Inode{}, nil, nil, xerrors.Errorf("not support inode version %d", inode.inodeCore.Version)
 	}
 
 	if inode.inodeCore.Version == 3 {
 		// Stage 2: Read V3 extension (76 bytes)
 		if err := binary.Read(r, binary.BigEndian, &inode.inodeCore.InodeCoreV3Ext); err != nil {
-			return nil, xerrors.Errorf("failed to read InodeCoreV3Ext: %w", err)
+			return Inode{}, nil, nil, xerrors.Errorf("failed to read InodeCoreV3Ext: %w", err)
 		}
 
 		// XFS_DIFLAG2_NREXT64 relocates the data-fork extent counter to
@@ -572,7 +545,7 @@ func (xfs *FileSystem) ParseInode(ino uint64) (*Inode, error) {
 		if inode.inodeCore.Flags2&XFS_DIFLAG2_NREXT64 != 0 {
 			bigNextents := binary.BigEndian.Uint64(buf[24:32])
 			if bigNextents > math.MaxUint32 {
-				return nil, xerrors.Errorf("data fork extent count %d exceeds uint32 (NREXT64)", bigNextents)
+				return Inode{}, nil, nil, xerrors.Errorf("data fork extent count %d exceeds uint32 (NREXT64)", bigNextents)
 			}
 			bigAnextents := inode.inodeCore.Nextents
 			if bigAnextents > math.MaxUint16 {
@@ -587,6 +560,22 @@ func (xfs *FileSystem) ParseInode(ino uint64) (*Inode, error) {
 			inode.inodeCore.NLink = uint32(inode.inodeCore.OnLink)
 		}
 		inode.inodeCore.Ino = ino
+	}
+	return inode, r, buf, nil
+}
+
+func (xfs *FileSystem) ParseInode(ino uint64) (*Inode, error) {
+	c, ok := xfs.cache.Get(inodeCacheKey(ino))
+	if ok {
+		i := c.(Inode)
+		if ok {
+			return &i, nil
+		}
+	}
+
+	inode, r, buf, err := xfs.readInodeCore(ino)
+	if err != nil {
+		return nil, err
 	}
 
 	// A free inode keeps a stale data fork, which says nothing about any file.
@@ -745,223 +734,132 @@ type Dir2DataHdr struct {
 	Frees [XFS_DIR2_DATA_FD_COUNT]Dir2DataFree
 }
 
-// skipDirBlockHeader reads and discards the appropriate directory block header
-// based on the magic number (V4 or V5 format).
-func (xfs *FileSystem) skipDirBlockHeader(r io.Reader, magic uint32) error {
+// eachBlockEntry calls add for the entries of one directory block: a data
+// block, or the only block of a small directory, which ends with the hash
+// index of its entries.
+func (xfs *FileSystem) eachBlockEntry(block []byte, add func(name string, number uint64) error) error {
+	be := binary.BigEndian
+	var header int
+	magic := be.Uint32(block)
 	switch magic {
 	case XFS_DIR3_DATA_MAGIC, XFS_DIR3_BLOCK_MAGIC:
-		var hdr Dir3DataHdr
-		return binary.Read(r, binary.BigEndian, &hdr)
+		header = binary.Size(Dir3DataHdr{})
 	case XFS_DIR2_DATA_MAGIC, XFS_DIR2_BLOCK_MAGIC:
-		var hdr Dir2DataHdr
-		return binary.Read(r, binary.BigEndian, &hdr)
+		header = binary.Size(Dir2DataHdr{})
 	default:
 		return xerrors.Errorf("unknown directory magic: 0x%x", magic)
 	}
-}
-
-// Parse XDB3block, XDB3 block is single block architecture
-func (xfs *FileSystem) parseXDB3Block(r io.Reader, hasFtype bool) ([]Dir2DataEntry, error) {
-	buf, err := io.ReadAll(r)
-	if err != nil {
-		return nil, xerrors.Errorf("failed to read XDB3 block reader: %w", err)
-	}
-	var tail Dir2BlockTail
-
-	tailBlockOffset := len(buf) - int(unsafe.Sizeof(tail))
-	if tailBlockOffset > len(buf) {
-		return nil, xerrors.Errorf("failed to calculate tail block offset: %d", tailBlockOffset)
-	}
-	tailReader := bytes.NewReader(buf[tailBlockOffset:])
-	if err := binary.Read(tailReader, binary.BigEndian, &tail); err != nil {
-		return nil, xerrors.Errorf("failed to read tail binary: %w", err)
-	}
-
-	dataEndOffset := uint32(len(buf)) - (tail.Count*LEAF_ENTRY_SIZE + uint32(unsafe.Sizeof(tail)))
-	if dataEndOffset > uint32(len(buf)) {
-		return nil, xerrors.Errorf("failed to calculate data end offset: %d", dataEndOffset)
-	}
-	reader := bytes.NewReader(buf[:dataEndOffset])
-
-	dir2DataEntries, err := xfs.parseDir2DataEntry(reader, hasFtype)
-	if err != nil {
-		return nil, xerrors.Errorf("failed to parse dir2 Data Entry: %w", err)
-	}
-	return dir2DataEntries, nil
-}
-
-// Parse XDD3block, XDD3 block is multi block architecture
-func (xfs *FileSystem) parseXDD3Block(r io.Reader, hasFtype bool) ([]Dir2DataEntry, error) {
-	dir2DataEntries, err := xfs.parseDir2DataEntry(r, hasFtype)
-	if err != nil {
-		return nil, xerrors.Errorf("failed to parse dir2 Data Entry: %w", err)
-	}
-	return dir2DataEntries, nil
-}
-
-func (xfs *FileSystem) parseDir2DataEntry(r io.Reader, hasFtype bool) ([]Dir2DataEntry, error) {
-	entries := []Dir2DataEntry{}
-	for {
-		entry := Dir2DataEntry{}
-
-		// Parse Inode number
-		if err := binary.Read(r, binary.BigEndian, &entry.Inumber); err != nil {
-			if err == io.EOF {
-				return entries, nil
-			}
-			return nil, xerrors.Errorf("failed to read inumber binary: %w", err)
+	if magic == XFS_DIR3_BLOCK_MAGIC || magic == XFS_DIR2_BLOCK_MAGIC {
+		tail := len(block) - binary.Size(Dir2BlockTail{})
+		end := int64(tail) - int64(be.Uint32(block[tail:]))*LEAF_ENTRY_SIZE
+		if end < int64(header) {
+			return xerrors.Errorf("failed to calculate data end offset: %d", end)
 		}
+		block = block[:end]
+	}
 
-		if (entry.Inumber >> 48) == XFS_DIR2_DATA_FREE_TAG {
-			freeLen := (entry.Inumber >> 32) & Mask64Lo(16)
-			if freeLen != 8 {
-				// Read FreeTag tail
-				_, err := r.Read(make([]byte, freeLen-0x08))
-				if err != nil {
-					return nil, xerrors.Errorf("failed to read unused padding: %w", err)
-				}
+	filetypeSize := 0
+	if xfs.PrimaryAG.SuperBlock.HasFtype() {
+		filetypeSize = 1
+	}
+	for b := block[header:]; len(b) > 0; {
+		if len(b) < 8 {
+			return xerrors.Errorf("directory entry of %d bytes", len(b))
+		}
+		if be.Uint16(b) == XFS_DIR2_DATA_FREE_TAG {
+			n := int(be.Uint16(b[2:]))
+			if n < 8 || n > len(b) {
+				return xerrors.Errorf("unused directory space of %d bytes", n)
 			}
+			b = b[n:]
 			continue
 		}
-
-		// Parse Name length
-		if err := binary.Read(r, binary.BigEndian, &entry.Namelen); err != nil {
-			return nil, xerrors.Errorf("failed to read name length: %w", err)
+		if len(b) < 16 {
+			return xerrors.Errorf("directory entry of %d bytes", len(b))
 		}
-
-		// Parse Name
-		nameBuf := make([]byte, entry.Namelen)
-		n, err := r.Read(nameBuf)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to read name: %w", err)
+		// Inode number, length of the name, name, file type (with the ftype
+		// feature), tag; aligned to 8 bytes.
+		n := int(b[8])
+		size := (8 + 1 + n + filetypeSize + 2 + 7) &^ 7
+		if size > len(b) {
+			return xerrors.Errorf("directory entry of %d bytes in the last %d of the block", size, len(b))
 		}
-		if n != int(entry.Namelen) {
-			return nil, xerrors.Errorf("failed to read name: expected namelen(%d) actual(%d)", entry.Namelen, n)
+		if err := add(string(b[9:9+n]), be.Uint64(b)); err != nil {
+			return err
 		}
-		entry.EntryName = string(nameBuf)
-
-		// Parse FileType (only present when ftype feature is enabled)
-		filetypeSize := 0
-		if hasFtype {
-			if err := binary.Read(r, binary.BigEndian, &entry.Filetype); err != nil {
-				return nil, xerrors.Errorf("failed to read file type: %w", err)
-			}
-			filetypeSize = int(unsafe.Sizeof(entry.Filetype))
-		}
-
-		// Read Alignment, Dir2DataEntry is 8byte alignment
-		align := (int(unsafe.Sizeof(entry.Inumber)) +
-			int(unsafe.Sizeof(entry.Namelen)) +
-			filetypeSize +
-			int(unsafe.Sizeof(entry.Tag)) +
-			int(entry.Namelen)) % 8
-		if align != 0 {
-			n, err = r.Read(make([]byte, 8-align))
-			if err != nil {
-				return nil, xerrors.Errorf("failed to read alignment: %w", err)
-			}
-			if n != int(8-align) {
-				return nil, xerrors.Errorf("failed to read alignment: expected (%d) actual(%d)", 8-align, n)
-			}
-		}
-
-		// Read Tag
-		if err := binary.Read(r, binary.BigEndian, &entry.Tag); err != nil {
-			return nil, xerrors.Errorf("failed to read tag: %w", err)
-		}
-
-		entries = append(entries, entry)
+		b = b[size:]
 	}
+	return nil
 }
 
-// maxDirBlocks bounds the blocks of one directory (4 GiB with 4 KiB blocks).
-const maxDirBlocks = 1 << 20
+// maxDirBytes bounds the data blocks of one directory.
+const maxDirBytes = 4 << 30
 
-// parseDir2Block reads the directory blocks of one extent. seen are the
-// blocks of the directory read so far: each is read once, as a crafted
-// directory can name the same blocks again and again.
-func (xfs *FileSystem) parseDir2Block(bmbtIrec BmbtIrec, seen map[int64]bool) ([]Dir2DataEntry, error) {
-	block := Dir2Block{}
+// eachDirBlock calls fn for each block of a directory, which may span several
+// blocks of the filesystem and several extents. The buffer is used again.
+func (xfs *FileSystem) eachDirBlock(recs []BmbtRec, fn func(block []byte) error) error {
+	sb := &xfs.PrimaryAG.SuperBlock
+	blockSize := int64(sb.BlockSize)
+	if blockSize < minBlockSize {
+		return xerrors.Errorf("invalid block size: %d", blockSize)
+	}
 	/*
 		Skip Leaf and Free node.
 		The "leaf" block has a special offset defined by XFS_DIR2_LEAF_OFFSET. Currently, this is 32GB and in the extent view,
 		a block offset of 32GB / sb_blocksize. On a 4KB block filesystem, this is 0x800000 (8388608 decimal).
 	*/
-	if int64(bmbtIrec.StartOff)*int64(xfs.PrimaryAG.SuperBlock.BlockSize) >= int64(XFS_DIR2_LEAF_OFFSET) {
-		return nil, nil
+	leaf := XFS_DIR2_LEAF_OFFSET / blockSize
+	var table dataTable
+	total := int64(0)
+	for _, rec := range recs {
+		p := rec.Unpack()
+		if int64(p.StartOff) >= leaf || p.BlockCount == 0 {
+			continue
+		}
+		table = append(table, dataRun{logical: int64(p.StartOff), count: int64(p.BlockCount), block: sb.BlockToPhysicalOffset(p.StartBlock)})
+		if total += int64(p.BlockCount); total > maxDirBytes/blockSize {
+			return xerrors.Errorf("directory too large: more than %d bytes", int64(maxDirBytes))
+		}
 	}
-
-	// A directory block may span several filesystem blocks, and only its first
-	// block starts with a directory block magic, so split the buffer there.
-	var buf []byte
-	for blockOffset := bmbtIrec.StartBlock; blockOffset < bmbtIrec.StartBlock+bmbtIrec.BlockCount; blockOffset++ {
-		physicalBlockOffset := xfs.PrimaryAG.SuperBlock.BlockToPhysicalOffset(blockOffset)
-		if seen[physicalBlockOffset] || len(seen) >= maxDirBlocks {
-			return nil, xerrors.Errorf("directory too large or block %d used twice", physicalBlockOffset)
+	// A real directory names each block once; a crafted one can name the same
+	// blocks again and again.
+	sort.Slice(table, func(i, j int) bool { return table[i].block < table[j].block })
+	for i := 1; i < len(table); i++ {
+		if table[i].block < table[i-1].block+table[i-1].count {
+			return xerrors.Errorf("directory block %d is used twice", table[i].block)
 		}
-		seen[physicalBlockOffset] = true
-		blockData, err := xfs.readBlockAt(physicalBlockOffset)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to read block: %w", err)
-		}
+	}
+	sort.Slice(table, func(i, j int) bool { return table[i].logical < table[j].logical })
 
-		if len(buf) > 0 && isDirBlockLeader(blockData) {
-			entries, err := xfs.parseDirBlockBuffer(buf)
-			if err != nil {
-				return nil, err
+	per := int64(1) << sb.Dirblklog
+	buf := make([]byte, 0, per*blockSize)
+	next := int64(0) // the logical block that continues buf
+	for _, run := range table {
+		if run.logical < next {
+			return xerrors.Errorf("directory extents overlap at block %d", run.logical)
+		}
+		for i := int64(0); i < run.count; i++ {
+			logical := run.logical + i
+			if len(buf) > 0 && logical != next || len(buf) == 0 && logical%per != 0 {
+				return xerrors.Errorf("incomplete directory block at %d", logical)
 			}
-			block.Entries = append(block.Entries, entries...)
-			buf = nil
+			data, err := xfs.readBlockAt(run.block + i)
+			if err != nil {
+				return xerrors.Errorf("failed to read block: %w", err)
+			}
+			buf = append(buf, data...)
+			if next = logical + 1; next%per == 0 {
+				if err := fn(buf); err != nil {
+					return xerrors.Errorf("failed to read directory block %d: %w", logical, err)
+				}
+				buf = buf[:0]
+			}
 		}
-		buf = append(buf, blockData...)
 	}
-
 	if len(buf) > 0 {
-		entries, err := xfs.parseDirBlockBuffer(buf)
-		if err != nil {
-			return nil, err
-		}
-		block.Entries = append(block.Entries, entries...)
+		return xerrors.Errorf("incomplete directory block at %d", next)
 	}
-
-	return block.Entries, nil
-}
-
-// parseDirBlockBuffer parses one complete directory block, which may span
-// several filesystem blocks.
-func (xfs *FileSystem) parseDirBlockBuffer(buf []byte) ([]Dir2DataEntry, error) {
-	magicBytes := binary.BigEndian.Uint32(buf[:4])
-	reader := bytes.NewReader(buf)
-	if err := xfs.skipDirBlockHeader(reader, magicBytes); err != nil {
-		return nil, xerrors.Errorf("failed to skip dir block header: %w", err)
-	}
-	hasFtype := xfs.PrimaryAG.SuperBlock.HasFtype()
-	switch magicBytes {
-	case XFS_DIR3_DATA_MAGIC, XFS_DIR2_DATA_MAGIC:
-		entries, err := xfs.parseXDD3Block(reader, hasFtype)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to parse dir data block: %w", err)
-		}
-		return entries, nil
-	case XFS_DIR3_BLOCK_MAGIC, XFS_DIR2_BLOCK_MAGIC:
-		entries, err := xfs.parseXDB3Block(reader, hasFtype)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to parse dir block: %w", err)
-		}
-		return entries, nil
-	default:
-		return nil, xerrors.Errorf("unknown magic bytes: %x", magicBytes)
-	}
-}
-
-// isDirBlockLeader reports whether b starts with a directory block magic.
-func isDirBlockLeader(b []byte) bool {
-	if len(b) < 4 {
-		return false
-	}
-	magic := binary.BigEndian.Uint32(b[:4])
-	return magic == XFS_DIR3_DATA_MAGIC || magic == XFS_DIR3_BLOCK_MAGIC ||
-		magic == XFS_DIR2_DATA_MAGIC || magic == XFS_DIR2_BLOCK_MAGIC
+	return nil
 }
 
 func parseEntry(r io.Reader, i8count bool, hasFtype bool) (*Dir2SfEntry, error) {
@@ -1040,28 +938,4 @@ func (b BmbtRec) Unpack() BmbtIrec {
 
 func Mask64Lo(n int64) uint64 {
 	return (1 << n) - 1
-}
-
-func (e Dir2SfEntry) FileType() uint8 {
-	return e.Filetype
-}
-
-func (e Dir2DataEntry) FileType() uint8 {
-	return e.Filetype
-}
-
-func (e Dir2SfEntry) Name() string {
-	return e.EntryName
-}
-
-func (e Dir2DataEntry) Name() string {
-	return e.EntryName
-}
-
-func (e Dir2SfEntry) InodeNumber() uint64 {
-	return e.Inumber
-}
-
-func (e Dir2DataEntry) InodeNumber() uint64 {
-	return e.Inumber
 }

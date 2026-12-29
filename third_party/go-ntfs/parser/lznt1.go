@@ -65,7 +65,9 @@ func LZNT1Decompress(in []byte) ([]byte, error) {
 			break
 		}
 
-		if len(in) < i+size {
+		// BackupZit: the chunk has size+1 bytes after its header. One byte
+		// less was accepted, and in[i] below was read past the end.
+		if len(in) < block_end {
 			return nil, blockTooSmallError
 		}
 
@@ -90,6 +92,11 @@ func LZNT1Decompress(in []byte) ([]byte, error) {
 						i++
 
 					} else {
+						// BackupZit: a pointer of two bytes may
+						// start at the last one.
+						if i+2 > len(in) {
+							return nil, blockTooSmallError
+						}
 						pointer := binary.LittleEndian.Uint16(in[i:])
 						i += 2
 
@@ -125,10 +132,6 @@ func LZNT1Decompress(in []byte) ([]byte, error) {
 
 			// Block is not compressed.
 		} else {
-			if len(in) < i+size+1 {
-				return nil, blockTooSmallError
-			}
-
 			out = append(out, in[i:i+size+1]...)
 			i += size + 1
 		}

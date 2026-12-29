@@ -1,6 +1,7 @@
 package vmfs
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -57,6 +58,19 @@ type FS interface {
 	List(dir string) ([]Entry, error)
 	Stat(p string) (Entry, error)
 	ReadFile(p string) (io.Reader, int64, error)
+}
+
+// contextLister is a file system whose listings end with a context (NTFS).
+type contextLister interface {
+	ListContext(ctx context.Context, dir string) ([]Entry, error)
+}
+
+// listContext is fsys.List, ended by ctx where the file system can.
+func listContext(ctx context.Context, fsys FS, dir string) ([]Entry, error) {
+	if l, ok := fsys.(contextLister); ok {
+		return l.ListContext(ctx, dir)
+	}
+	return fsys.List(dir)
 }
 
 // ErrNotBrowsable is returned for volumes without a supported file system.
@@ -120,7 +134,11 @@ func fromNTFS(e imaging.Entry) Entry {
 }
 
 func (n ntfsFS) List(dir string) ([]Entry, error) {
-	es, err := n.v.List(toWin(dir))
+	return n.ListContext(context.Background(), dir)
+}
+
+func (n ntfsFS) ListContext(ctx context.Context, dir string) ([]Entry, error) {
+	es, err := n.v.ListContext(ctx, toWin(dir))
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +182,8 @@ func (f *ioFS) List(dir string) ([]Entry, error) {
 		}
 	}
 	out := make([]Entry, 0, len(des))
-	for _, d := range des {
+	for i, d := range des {
+		des[i] = nil // a large folder is not kept twice
 		if !SafeName(d.Name()) || d.Name() == "lost+found" && dir == "/" {
 			continue
 		}

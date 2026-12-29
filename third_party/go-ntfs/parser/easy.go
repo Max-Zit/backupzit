@@ -86,6 +86,10 @@ func GetNTFSContext(image io.ReaderAt, offset int64) (*NTFSContext, error) {
 
 	ntfs.MFTReader = mft_reader
 
+	// BackupZit: the attribute list of $MFT itself.
+	if ntfs.work.err != nil {
+		return nil, ntfs.work.err
+	}
 	return ntfs, nil
 }
 

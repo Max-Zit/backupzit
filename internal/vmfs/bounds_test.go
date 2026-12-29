@@ -254,8 +254,12 @@ func TestXFSCrafted(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		if _, err := f.List("/"); err == nil || !strings.Contains(err.Error(), "used twice") {
-			t.Errorf("list: %v", err)
+		// A listing does not read where the data of the files is.
+		if es, err := f.List("/"); err != nil || len(es) != 1 {
+			t.Errorf("list: %v %v", es, err)
+		}
+		if _, _, err := f.ReadFile("/f"); err == nil || !strings.Contains(err.Error(), "used twice") {
+			t.Errorf("read: %v", err)
 		}
 	})
 

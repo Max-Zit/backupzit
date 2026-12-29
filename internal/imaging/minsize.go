@@ -93,7 +93,8 @@ type NTFSUsage struct {
 
 // MeasureNTFS reads the boot sector and the cluster bitmap ($Bitmap) of
 // an NTFS volume.
-func MeasureNTFS(r io.ReaderAt) (*NTFSUsage, error) {
+func MeasureNTFS(r io.ReaderAt) (u *NTFSUsage, err error) {
+	defer guard(&err)
 	boot := make([]byte, 512)
 	if _, err := r.ReadAt(boot, 0); err != nil {
 		return nil, fmt.Errorf("read boot sector: %w", err)
@@ -125,7 +126,7 @@ func MeasureNTFS(r io.ReaderAt) (*NTFSUsage, error) {
 		return nil, fmt.Errorf("$Bitmap: read %d of %d bytes: %v", k, len(bm), err)
 	}
 	used, end := bitmapUsage(bm, n)
-	u := &NTFSUsage{Geometry: g, UsedBytes: used * g.ClusterSize}
+	u = &NTFSUsage{Geometry: g, UsedBytes: used * g.ClusterSize}
 	// The backup boot sector sits in the last sector of the volume; keep
 	// one cluster for it after the last allocated one.
 	u.MinSize = alignUp(end*g.ClusterSize+g.ClusterSize, LayoutAlign)

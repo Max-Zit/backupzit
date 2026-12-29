@@ -10,6 +10,13 @@ crafted image from inside a VM cannot use up the memory or a CPU core:
 - xfs/inode.go: each block of an extent B+tree and of a directory is read
   once, a directory has at most 1 Mi blocks, and the target of a symbolic
   link kept in the inode is not larger than an inode.
+- xfs/xfs.go, xfs/inode.go (2026-12-29): NewFS refuses directory blocks above
+  64 KiB; directory blocks are put together by the size the superblock states,
+  also across extents, and parsed directly; a folder has at most 4 Mi entries
+  and 4 GiB of data blocks, more is an error; a listing reads only the core of
+  each inode (its extents are read when the file is opened) and keeps the
+  mode, size, time and block count; a file has at most 16 Mi extents; the
+  allocation group headers are checked but not kept.
 - The upstream tests are left out.
 
 Drop this copy once upstream has these checks.
