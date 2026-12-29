@@ -38,6 +38,21 @@ func TestCleanCodeAndSentence(t *testing.T) {
 	}
 }
 
+func TestCodeFile(t *testing.T) {
+	p, err := codeFile("BZ1-abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(p)
+	fi, err := os.Stat(p)
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v, %v", fi.Mode(), err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "BZ1-abc\n" {
+		t.Errorf("content %q", b)
+	}
+}
+
 func TestShouldAskEnroll(t *testing.T) {
 	for _, c := range []struct {
 		st   *localipc.Status
@@ -56,12 +71,13 @@ func TestShouldAskEnroll(t *testing.T) {
 }
 
 // The scripts compile (osacompile checks the syntax without running
-// them), and the code reaches the shell only through "quoted form of".
+// them), and the file with the code reaches the shell only through "quoted
+// form of".
 func TestEnrollScripts(t *testing.T) {
 	if !strings.Contains(enrollScript, `quoted form of (item 1 of argv)`) || strings.Contains(enrollScript, "%") {
-		t.Error("the code is not quoted for the shell")
+		t.Error("the file name is not quoted for the shell")
 	}
-	if !strings.HasPrefix(enrollScript, "on run argv\ndo shell script \""+agentProgram+" enroll --code \"") {
+	if !strings.HasPrefix(enrollScript, "on run argv\ndo shell script \""+agentProgram+" enroll --code - < \"") {
 		t.Errorf("enroll script: %s", enrollScript)
 	}
 	if _, err := exec.LookPath("osacompile"); err != nil {

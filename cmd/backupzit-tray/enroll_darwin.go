@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -17,7 +18,8 @@ import (
 // the Mac is not enrolled) and from the menu item "Enroll this Mac…". It
 // runs the agent's own "enroll" as root through macOS's administrator
 // prompt (osascript "with administrator privileges"): the app itself never
-// gets root, and the code reaches the shell only as a quoted argument.
+// gets root, and the code reaches the agent through a file only this user can
+// read: every user of the Mac can read the command lines of programs.
 
 // agentProgram is the agent the package installs.
 const agentProgram = "/Library/BackupZit/bin/backupzit-agent"
@@ -39,10 +41,10 @@ return text returned of r
 end run`
 
 // enrollScript runs the agent's enroll as root after macOS's administrator
-// prompt. The code is item 1 of argv, passed to the shell with "quoted
-// form of", never pasted into the script or the command line text.
+// prompt. Item 1 of argv is the file with the code, passed to the shell with
+// "quoted form of", never pasted into the script text.
 const enrollScript = `on run argv
-do shell script "` + agentProgram + ` enroll --code " & quoted form of (item 1 of argv) & " 2>&1" with prompt (item 2 of argv) with administrator privileges
+do shell script "` + agentProgram + ` enroll --code - < " & quoted form of (item 1 of argv) & " 2>&1" with prompt (item 2 of argv) with administrator privileges
 end run`
 
 // infoScript shows a message with an OK button.
@@ -74,7 +76,12 @@ var errEnrollCanceled = errors.New("canceled")
 func runEnroll(ctx context.Context, code string) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/usr/bin/osascript", "-e", enrollScript, "--", code, enrollAuth) // #nosec G204 -- fixed program and script; the code is an argument of the script, quoted for the shell there
+	file, err := codeFile(code)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file)
+	cmd := exec.CommandContext(ctx, "/usr/bin/osascript", "-e", enrollScript, "--", file, enrollAuth) // #nosec G204 -- fixed program and script; the file name is an argument of the script, quoted for the shell there
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -88,6 +95,24 @@ func runEnroll(ctx context.Context, code string) error {
 		return errors.New(msg)
 	}
 	return nil
+}
+
+// codeFile writes the code to a new file in the user's own temporary folder,
+// readable by the user (and root) only.
+func codeFile(code string) (string, error) {
+	f, err := os.CreateTemp("", "backupzit-enroll-*") // mode 0600
+	if err != nil {
+		return "", err
+	}
+	_, err = f.WriteString(code + "\n")
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
 }
 
 // osascriptError reads osascript's error output, e.g.
