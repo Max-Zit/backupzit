@@ -1,6 +1,7 @@
 package hardened
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -49,7 +50,12 @@ func fileSignature(p string) string {
 }
 
 func readClock(p string) (time.Time, bool) {
-	b, err := os.ReadFile(p) // #nosec G304 -- the store's own metadata file
+	f, err := openRegular(p)
+	if err != nil {
+		return time.Time{}, false
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 64))
 	if err != nil {
 		return time.Time{}, false
 	}
@@ -98,11 +104,7 @@ func (s *Store) saveClockLocked(force bool) error {
 	if !force && !c.saved.IsZero() && own.Sub(c.saved) < clockSaveEvery {
 		return nil
 	}
-	tmp := c.path + ".tmp"
-	if err := writeFileSync(tmp, []byte(strconv.FormatInt(own.Unix(), 10)+"\n")); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, c.path); err != nil {
+	if err := writeFileIn(filepath.Dir(c.path), false, filepath.Base(c.path), []byte(strconv.FormatInt(own.Unix(), 10)+"\n"), 0o600); err != nil {
 		return err
 	}
 	c.sig, c.saved = fileSignature(c.path), own

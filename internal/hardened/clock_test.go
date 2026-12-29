@@ -2,6 +2,7 @@ package hardened
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -142,7 +143,7 @@ func TestSweepWithoutClockFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	now = now.Add(72 * time.Hour)
-	if err := os.Mkdir(s.clock.path+".tmp", 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(s.clock.path, "in-the-way"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	n, err := s.Sweep()

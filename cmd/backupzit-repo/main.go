@@ -281,7 +281,6 @@ func cmdAddKey(args []string) error {
 	if err != nil {
 		return err
 	}
-	fixOwner(filepath.Join(c.configDir, "keys"))
 	fmt.Printf("Access key %q created (%s). It is shown only once:\n\n  %s\n\n", pos[0], describe(lim), token)
 	if cert, err := tls.LoadX509KeyPair(filepath.Join(c.configDir, "cert.pem"), filepath.Join(c.configDir, "key.pem")); err == nil {
 		fmt.Printf("Certificate fingerprint: %s\n", tlsutil.CertFingerprint(cert))
@@ -318,7 +317,6 @@ func cmdSetKey(args []string) error {
 	if err := c.keys().SetLimits(pos[0], *lim); err != nil {
 		return err
 	}
-	fixOwner(filepath.Join(c.configDir, "keys"))
 	fmt.Printf("Access key %q: %s.\n", pos[0], describe(*lim))
 	return nil
 }
@@ -352,7 +350,6 @@ func cmdRemoveKey(args []string) error {
 	if err := c.keys().Remove(fs.Arg(0)); err != nil {
 		return err
 	}
-	fixOwner(filepath.Join(c.configDir, "keys"))
 	fmt.Printf("Access key %q revoked.\n", fs.Arg(0))
 	return nil
 }
@@ -363,13 +360,35 @@ func cmdFingerprint(args []string) error {
 	c.flags(fs)
 	hosts := fs.String("tls-hosts", os.Getenv("BACKUPZIT_REPO_TLS_HOSTS"), "names/IPs for a new certificate")
 	_ = fs.Parse(args)
-	cert, err := tlsutil.LoadOrCreateCert(c.configDir, splitList(*hosts))
+	if err := createCert(c.configDir, splitList(*hosts)); err != nil {
+		return err
+	}
+	cert, err := tlsutil.LoadOrCreateCert(c.configDir, nil)
 	if err != nil {
 		return err
 	}
 	fixOwner(filepath.Join(c.configDir, "cert.pem"), filepath.Join(c.configDir, "key.pem"))
 	fmt.Println(tlsutil.CertFingerprint(cert))
 	return nil
+}
+
+// createCert makes the certificate in dir when there is none. It runs as root:
+// the files are made new, never written through a link.
+func createCert(dir string, hosts []string) error {
+	if _, err := os.Stat(filepath.Join(dir, "cert.pem")); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	cert, key, err := tlsutil.SelfSigned(hosts)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := hardened.WriteConfigFile(dir, "key.pem", key, 0o600); err != nil {
+		return err
+	}
+	return hardened.WriteConfigFile(dir, "cert.pem", cert, 0o644)
 }
 
 func cmdStatus(args []string) error {
@@ -439,7 +458,6 @@ func cmdUndelete(args []string) error {
 	if err != nil {
 		return err
 	}
-	fixOwner(filepath.Join(c.data, ".backupzit", "deleted.log"))
 	fmt.Printf("%d files restored.\n", n)
 	return nil
 }
