@@ -13,7 +13,7 @@
 
 <h2>Dodavanje hosta</h2>
 <ol>
-  <li>Otvorite <a href="/agents#vmware">Agenti → VMware ESXi hostovi</a> → <i>Dodavanje ESXi hosta ili vCenter Server-a</i>.</li>
+  <li>Otvorite <a href="/agents#vmware">Agenti → VMware ESXi hostovi</a> → <i>Dodavanje ESXi hosta ili vCenter Server-a</i>. Od verzije 0.85 dodavanje hosta traži vašu lozinku ili dvofaktorski kod.</li>
   <li>Unesite adresu, korisnika, lozinku i proxy agenta.</li>
   <li>Konzola se jednom povezuje da ih proveri. Čita listu virtuelnih mašina i licencu, i <b>pamti HTTPS sertifikat i SSH ključ hosta</b>. Ako se host kasnije zameni drugom mašinom sa istom adresom, BackupZit odbija da se poveže umesto da joj pošalje lozinku. Ako se sertifikat promeni iz poznatog razloga — host je ponovo instaliran, dobio je novi sertifikat ili je dodat u vCenter (koji zameni sertifikate svojih hostova) — na strani Agenti host prikazuje novi otisak i dugme <b>Prihvati novi sertifikat</b>. Pre prihvatanja uporedite otisak sa onim na hostu. Od verzije 0.62 konzola prikazuje otiske sertifikata i SSH ključa hosta pre nego što pošalje lozinku (i preko proxy agenta 0.62 ili novijeg, koji ih čita za nju), a povezuje se tek kada ih potvrdite.</li>
 </ol>

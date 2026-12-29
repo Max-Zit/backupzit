@@ -13,7 +13,7 @@
 
 <h2>Einen Host hinzufügen</h2>
 <ol>
-  <li>Öffnen Sie <a href="/agents#vmware">Agenten → VMware-ESXi-Hosts</a> → <i>ESXi-Host oder vCenter Server hinzufügen</i>.</li>
+  <li>Öffnen Sie <a href="/agents#vmware">Agenten → VMware-ESXi-Hosts</a> → <i>ESXi-Host oder vCenter Server hinzufügen</i>. Seit 0.85 fragt das Hinzufügen eines Hosts nach Ihrem Passwort oder Zwei-Faktor-Code.</li>
   <li>Geben Sie Adresse, Benutzer, Passwort und Proxy-Agenten ein.</li>
   <li>Die Konsole verbindet sich einmal, um sie zu prüfen. Sie liest die VM-Liste und die Lizenz und <b>pinnt das HTTPS-Zertifikat und den SSH-Hostschlüssel des Hosts</b>. Wird der Host später durch eine andere Maschine mit derselben Adresse ersetzt, verweigert BackupZit die Verbindung, statt ihr das Passwort zu senden. Ändert sich das Zertifikat aus einem bekannten Grund — der Host wurde neu installiert, hat ein neues Zertifikat erhalten oder wurde zu vCenter hinzugefügt (das die Zertifikate seiner Hosts ersetzt) —, zeigt der Host auf der Seite Agenten den neuen Fingerabdruck mit der Schaltfläche <b>Neues Zertifikat akzeptieren</b>. Vergleichen Sie den Fingerabdruck vor dem Akzeptieren mit dem Host. Seit 0.62 zeigt die Konsole die Fingerabdrücke des Zertifikats und des SSH-Host-Schlüssels, bevor sie das Passwort sendet (auch über einen Proxy-Agenten ab 0.62, der sie für sie liest), und verbindet sich erst nach Ihrer Bestätigung.</li>
 </ol>

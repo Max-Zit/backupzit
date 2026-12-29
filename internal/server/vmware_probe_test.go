@@ -91,7 +91,7 @@ func TestVMwareThroughProxy(t *testing.T) {
 	}
 	done := make(chan *api.Run, 1)
 	go func() { done <- answerAsync(e, cfg, inv, fp1) }()
-	form := url.Values{"name": {"esx-site"}, "address": {"10.9.9.9"}, "username": {"root"}, "password": {"secret-esx"},
+	form := url.Values{"reauth_password": {"admin-pass-123"}, "name": {"esx-site"}, "address": {"10.9.9.9"}, "username": {"root"}, "password": {"secret-esx"},
 		"proxy_agent_id": {fmt.Sprint(agentID)}, "via_proxy": {"on"}}
 	_, loc, _ := admin.do("POST", "/vmware", form)
 	if run := <-done; run == nil || run.VMware.Thumbprint != "" {
@@ -238,7 +238,7 @@ func TestVMwareThroughProxyConfirm(t *testing.T) {
 		call(fmt.Sprintf("%s%d/finish", api.PathRunsPrefix, run.ID), api.RunResult{Status: api.StatusSuccess, Details: res}, nil)
 		first <- run
 	}()
-	_, loc, body := admin.do("POST", "/vmware", url.Values{"name": {"esx-site"}, "address": {"10.9.9.9"}, "username": {"root"}, "password": {"secret-esx"},
+	_, loc, body := admin.do("POST", "/vmware", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"esx-site"}, "address": {"10.9.9.9"}, "username": {"root"}, "password": {"secret-esx"},
 		"proxy_agent_id": {fmt.Sprint(agentID)}, "via_proxy": {"on"}})
 	run := <-first
 	if run.VMware == nil || !run.VMware.FingerprintsOnly || run.VMware.Password != "" || run.VMware.User != "" {

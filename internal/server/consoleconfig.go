@@ -59,6 +59,8 @@ var consoleSecretPaths = append([][]string{
 	{"var", "lib", "backupzit", "web", "acme-account.key"},
 	{"var", "lib", "backupzit", "pgdata"},
 	{"var", "lib", "backupzit", "initial-admin-password.txt"},
+	{"var", "lib", "backupzit", "console-backup"}, // the settings while the console backup gathers them
+	{"var", "lib", "backupzit-update"},            // database copies made before updates
 }, inVolumes(allVolumeRoots(), "*", [][]string{{SecretKeyFile}})...)
 
 // consoleDBPaths are the folders of the system PostgreSQL: secrets on the
@@ -88,6 +90,7 @@ var consoleDataFiles = [][]string{
 	{"web", "*.pem"},
 	{"web", "acme-account.key"},
 	{"initial-admin-password.txt"},
+	{"console-backup"},
 }
 
 // containerVolumeRoots are the folders of the named volumes of Docker and
@@ -900,7 +903,7 @@ func inVolumeSecret(comps []string) bool {
 // system PostgreSQL), not a file.
 func secretFolder(p []string) bool {
 	switch p[len(p)-1] {
-	case "pgdata", "postgresql", "pgsql", "_data":
+	case "pgdata", "postgresql", "pgsql", "_data", "console-backup", "backupzit-update":
 		return true
 	}
 	return false

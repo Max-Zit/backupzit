@@ -23,6 +23,7 @@ type fakeOIDC struct {
 	ts     *httptest.Server
 	key    *rsa.PrivateKey
 	mu     sync.Mutex
+	down   bool // userinfo answers 503
 	nonce  string
 	groups []string
 }
@@ -68,6 +69,13 @@ func newFakeOIDC(t *testing.T, groups ...string) *fakeOIDC {
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at-1", "token_type": "Bearer", "expires_in": 3600, "id_token": idt})
 	})
 	mux.HandleFunc("GET /userinfo", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		down := f.down
+		f.mu.Unlock()
+		if down {
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+			return
+		}
 		if r.Header.Get("Authorization") != "Bearer at-1" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
@@ -153,5 +161,43 @@ func TestOIDCNoGroupRefused(t *testing.T) {
 	status, loc, body := user.do("GET", "/login/sso/callback?code=c1&state="+url.QueryEscape(au.Query().Get("state")), nil)
 	if status != http.StatusUnauthorized || loc == "/" || !strings.Contains(body, "not in any BackupZit group") {
 		t.Fatalf("sign-in without a group: %d %q %.300s", status, loc, body)
+	}
+}
+
+// A provider that does not answer for a moment takes nobody's role away: the
+// sign-in fails, and the user stays what they were.
+func TestOIDCUserInfoDown(t *testing.T) {
+	e := setup(t)
+	idp := newFakeOIDC(t, "bz-admins")
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	admin.do("POST", "/settings/sso", url.Values{
+		"reauth_password": {"admin-pass-123"}, "protocol": {"oidc"}, "issuer": {idp.ts.URL}, "client_id": {"console"}, "client_secret": {"s3cret"},
+		"ca_cert": {idp.caPEM()}, "admin_group": {"bz-admins"}, "default_role": {"viewer"},
+	})
+	signIn := func(code string) (int, string) {
+		user := newClient(t, e)
+		_, auth, _ := user.do("GET", "/login/sso", nil)
+		au, _ := url.Parse(auth)
+		idp.mu.Lock()
+		idp.nonce = au.Query().Get("nonce")
+		idp.mu.Unlock()
+		status, _, body := user.do("GET", "/login/sso/callback?code="+code+"&state="+url.QueryEscape(au.Query().Get("state")), nil)
+		return status, body
+	}
+	role := func() (r string) {
+		if err := e.pool.QueryRow(e.ctx, `SELECT role FROM users WHERE username='alice'`).Scan(&r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if s, body := signIn("c1"); s == http.StatusUnauthorized || role() != "admin" {
+		t.Fatalf("first sign-in: %d %.300s", s, body)
+	}
+	idp.mu.Lock()
+	idp.down = true
+	idp.mu.Unlock()
+	if s, body := signIn("c2"); s != http.StatusUnauthorized || !strings.Contains(body, "did not answer") || role() != "admin" {
+		t.Errorf("provider down: %d, role %s: %.300s", s, role(), body)
 	}
 }

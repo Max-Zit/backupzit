@@ -210,8 +210,9 @@ func m365MinVersion(o JobOptions) string {
 }
 
 // minM365KeepVersion is the first agent version that carries on accounts and
-// sites that are no longer in Microsoft 365.
-const minM365KeepVersion = "0.84.0"
+// sites that are no longer in Microsoft 365, also when the job names others
+// now (0.84 left them out then).
+const minM365KeepVersion = "0.85.0"
 
 // m365KeptErr refuses an agent that would leave out the accounts and sites the
 // job keeps although they are gone: the retention would remove the last copy.

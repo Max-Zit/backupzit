@@ -13,7 +13,7 @@
 
 <h2>Ana bilgisayar ekleme</h2>
 <ol>
-  <li><a href="/agents#vmware">Aracılar → VMware ESXi ana bilgisayarları</a> → <i>Bir ESXi ana bilgisayarı veya vCenter Server ekle</i>'yi açın.</li>
+  <li><a href="/agents#vmware">Aracılar → VMware ESXi ana bilgisayarları</a> → <i>Bir ESXi ana bilgisayarı veya vCenter Server ekle</i>'yi açın. 0.85 sürümünden itibaren ana makine eklerken parolanız veya iki faktörlü kodunuz istenir.</li>
   <li>Adresi, kullanıcıyı, parolayı ve vekil aracıyı girin.</li>
   <li>Konsol bunları denetlemek için bir kez bağlanır. VM listesini ve lisansı okur ve <b>ana bilgisayarın HTTPS sertifikasını ve SSH ana bilgisayar anahtarını sabitler</b>. Ana bilgisayar daha sonra aynı adrese sahip başka bir makineyle değiştirilirse, BackupZit parolayı ona göndermek yerine bağlanmayı reddeder. Sertifika bilinen bir nedenle değişirse — ana bilgisayar yeniden kuruldu, yeni bir sertifika aldı veya vCenter'a eklendi (vCenter ana bilgisayarlarının sertifikalarını değiştirir) — Aracılar sayfasında ana bilgisayar yeni parmak izini <b>Yeni sertifikayı kabul et</b> düğmesiyle gösterir. Kabul etmeden önce parmak izini ana bilgisayardakiyle karşılaştırın. 0.62'den beri konsol, parolayı göndermeden önce sertifikanın ve SSH ana makine anahtarının parmak izlerini gösterir (0.62 veya daha yeni bir vekil ajan üzerinden de, ajan bunları onun için okur) ve ancak siz onayladıktan sonra bağlanır.</li>
 </ol>

@@ -415,7 +415,7 @@ func TestVMwarePartsUserModeProxy(t *testing.T) {
 	}{
 		{fmt.Sprintf("/vmware/%d/proxies", hostID), url.Values{"agent_id": {fmt.Sprint(pb.id)}}},
 		{fmt.Sprintf("/vmware/%d/proxy", hostID), url.Values{"proxy_agent_id": {fmt.Sprint(pb.id)}}},
-		{"/vmware", url.Values{"name": {"esx9"}, "address": {"esx9.example"}, "username": {"root"}, "password": {"x"}, "proxy_agent_id": {fmt.Sprint(pb.id)}}},
+		{"/vmware", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"esx9"}, "address": {"esx9.example"}, "username": {"root"}, "password": {"x"}, "proxy_agent_id": {fmt.Sprint(pb.id)}}},
 	} {
 		if _, loc, _ := admin.do("POST", c.path, c.form); !strings.Contains(unflash(loc), "user mode") {
 			t.Errorf("%s with an agent in user mode: %s", c.path, unflash(loc))

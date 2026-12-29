@@ -33,6 +33,12 @@ func (s *Server) handleVMwareCreate(w http.ResponseWriter, r *http.Request, user
 		redirectErr(w, r, "/agents#vmware", errors.New("enter the ESXi host's address, a user and its password"))
 		return
 	}
+	// A host of their own would let a stolen session restore whole VMs to it:
+	// confirmed, as adding storage is.
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, "/agents#vmware", err)
+		return
+	}
 	if id := formID(r, "proxy_agent_id"); id > 0 {
 		a, err := s.store.GetAgent(r.Context(), id)
 		if err != nil {

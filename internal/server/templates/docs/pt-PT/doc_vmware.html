@@ -13,7 +13,7 @@
 
 <h2>Adicionar um host</h2>
 <ol>
-  <li>Abra <a href="/agents#vmware">Agentes → Hosts VMware ESXi</a> → <i>Adicionar um host ESXi ou vCenter Server</i>.</li>
+  <li>Abra <a href="/agents#vmware">Agentes → Hosts VMware ESXi</a> → <i>Adicionar um host ESXi ou vCenter Server</i>. Desde a versão 0.85, adicionar um anfitrião pede a sua palavra-passe ou o seu código de dois fatores.</li>
   <li>Informe o endereço, o utilizador, a palavra-passe e o agente proxy.</li>
   <li>A consola liga-se uma vez para verificá-los. Ele lê a lista de VMs e a licença, e <b>fixa o certificado HTTPS e a chave de host SSH do host</b>. Se mais tarde o host for substituído por outra máquina com o mesmo endereço, o BackupZit recusa-se a ligar em vez de enviar a palavra-passe a ela. Se o certificado mudar por um motivo conhecido — o host foi reinstalado, recebeu um novo certificado ou foi adicionado ao vCenter (que substitui os certificados dos seus hosts) —, o host mostra a nova impressão digital com um botão <b>Aceitar o novo certificado</b> na página Agentes. Compare a impressão digital com a do host antes de aceitá-la. Desde a 0.62 a consola mostra as impressões digitais do certificado e da chave SSH do host antes de enviar a palavra-passe (também por um agente proxy 0.62 ou mais novo, que as lê por ele) e só se liga depois que você as confirmar.</li>
 </ol>

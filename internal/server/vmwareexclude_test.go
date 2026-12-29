@@ -81,7 +81,7 @@ func TestVMwareExcludeDisks(t *testing.T) {
 	if !admin.login("admin", "admin-pass-123") {
 		t.Fatal("login")
 	}
-	_, loc, body := admin.do("POST", "/vmware", url.Values{"name": {"esxi1"}, "address": {sim.URL.Host}, "username": {sim.URL.User.Username()},
+	_, loc, body := admin.do("POST", "/vmware", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"esxi1"}, "address": {sim.URL.Host}, "username": {sim.URL.User.Username()},
 		"password": {simPass}, "proxy_agent_id": {fmt.Sprint(proxy.ID)}})
 	if loc = confirmIdentity(t, admin, loc, body); !strings.Contains(loc, "msg=") {
 		t.Fatalf("add host: %s", loc)

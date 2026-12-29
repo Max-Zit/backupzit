@@ -68,11 +68,11 @@ func TestVMwareHosts(t *testing.T) {
 	}
 
 	// An unreachable host is refused.
-	_, loc, _ := admin.do("POST", "/vmware", url.Values{"address": {"127.0.0.1:1"}, "username": {"root"}, "password": {"x"}, "proxy_agent_id": {fmt.Sprint(proxy.ID)}})
+	_, loc, _ := admin.do("POST", "/vmware", url.Values{"reauth_password": {"admin-pass-123"}, "address": {"127.0.0.1:1"}, "username": {"root"}, "password": {"x"}, "proxy_agent_id": {fmt.Sprint(proxy.ID)}})
 	if !strings.Contains(loc, "err=") || !strings.HasSuffix(loc, "#vmware") {
 		t.Fatalf("unreachable host accepted: %s", loc)
 	}
-	_, loc, body := admin.do("POST", "/vmware", url.Values{"name": {"esxi1"}, "address": {sim.URL.Host}, "username": {sim.URL.User.Username()},
+	_, loc, body := admin.do("POST", "/vmware", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"esxi1"}, "address": {sim.URL.Host}, "username": {sim.URL.User.Username()},
 		"password": {simPass}, "proxy_agent_id": {fmt.Sprint(proxy.ID)}})
 	if p := pendingPrints(body); len(p) == 0 || !strings.HasPrefix(p[0], "SHA256:") {
 		t.Errorf("certificate not shown before the password: %v", p)
@@ -748,7 +748,7 @@ func TestVCenterConnection(t *testing.T) {
 	agents, _ := e.store.ListAgents(ctx)
 	admin := newClient(t, e)
 	admin.login("admin", "admin-pass-123")
-	_, loc, body := admin.do("POST", "/vmware", url.Values{"name": {"vc1"}, "address": {sim.URL.Host}, "username": {sim.URL.User.Username()},
+	_, loc, body := admin.do("POST", "/vmware", url.Values{"reauth_password": {"admin-pass-123"}, "name": {"vc1"}, "address": {sim.URL.Host}, "username": {sim.URL.User.Username()},
 		"password": {pw}, "proxy_agent_id": {fmt.Sprint(agents[0].ID)}})
 	loc = confirmIdentity(t, admin, loc, body)
 	if !strings.Contains(loc, "msg=vCenter+Server+vc1+added") {

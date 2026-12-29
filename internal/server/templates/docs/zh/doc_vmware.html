@@ -13,7 +13,7 @@
 
 <h2>添加主机</h2>
 <ol>
-  <li>打开 <a href="/agents#vmware">Agent → VMware ESXi 主机</a> → <i>添加 ESXi 主机或 vCenter Server</i>。</li>
+  <li>打开 <a href="/agents#vmware">Agent → VMware ESXi 主机</a> → <i>添加 ESXi 主机或 vCenter Server</i>。从 0.85 起，添加主机时需要输入您的密码或双因素验证码。</li>
   <li>输入地址、用户、密码和代理（proxy）代理程序。</li>
   <li>控制台会连接一次以进行检查。它读取虚拟机列表和许可证，并<b>固定主机的 HTTPS 证书和 SSH 主机密钥</b>。如果主机之后被具有相同地址的另一台机器替换，BackupZit 会拒绝连接，而不是把密码发给它。 如果证书因已知原因更改（主机已重新安装、获得了新证书，或已添加到 vCenter（vCenter 会替换其主机的证书）），主机会在“Agent”页面上显示新指纹和<b>接受新证书</b>按钮。接受之前，请将指纹与主机上的进行比较。 从 0.62 开始，控制台会在发送密码之前显示证书和 SSH 主机密钥的指纹（通过 0.62 或更新版本的代理也是如此，由代理为其读取），并只在您确认后才连接。</li>
 </ol>
