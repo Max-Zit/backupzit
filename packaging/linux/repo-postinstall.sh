@@ -33,6 +33,10 @@ if command -v systemctl >/dev/null 2>&1; then
         systemctl restart backupzit-repo.service >/dev/null 2>&1 || true
     fi
 fi
+# An update needs no instructions, and install-repo.sh does these steps itself.
+if { [ "$1" = "configure" ] && [ -n "${2:-}" ]; } || [ "$1" = "2" ] || [ -n "${BACKUPZIT_REPO_SCRIPT:-}" ]; then
+    exit 0
+fi
 echo "BackupZit hardened repository installed."
 echo "1. Review /etc/backupzit-repo/repo.env (immutability period, storage directory)"
 echo "2. systemctl start backupzit-repo"

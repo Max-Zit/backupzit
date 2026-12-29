@@ -40,6 +40,9 @@ Usage:
   backupzit-repo undelete --since TIME restore files deleted at or after TIME
   backupzit-repo clock [--accept]      show whether this computer's clock ran ahead of the service;
                                        --accept trusts it again (check date and time first)
+  backupzit-repo update [--check] [--now] [--source ADDRESS|FOLDER]
+                                       install the newest signed release (as root); keys, settings,
+                                       certificate and backups stay
   backupzit-repo version
 
 Common flags (or environment variables):
@@ -75,6 +78,7 @@ func main() {
 		os.Exit(2)
 	}
 	cmd, args := os.Args[1], os.Args[2:]
+	loadEnv(envFile)
 	var err error
 	switch cmd {
 	case "serve":
@@ -95,6 +99,8 @@ func main() {
 		err = cmdUndelete(args)
 	case "clock":
 		err = cmdClock(args)
+	case "update":
+		err = cmdUpdate(args)
 	case "version":
 		fmt.Println("backupzit-repo", version)
 	case "help", "-h", "--help":

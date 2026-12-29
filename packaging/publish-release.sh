@@ -15,7 +15,7 @@
 # (update source https://github.com/Max-Zit/backupzit/releases/download/testing).
 # packaging/promote-release.sh VERSION later makes it the official release.
 #
-# The files outside the signed manifest (install.sh, build-winpe.ps1,
+# The files outside the signed manifest (install.sh, install-repo.sh, build-winpe.ps1,
 # SOURCE-CODE.txt and the Linux recovery ISO) are listed with their SHA-256
 # in release-files.sha256, signed with the same key (release-files.sha256.sig).
 # FILES_ONLY=1 uploads only these files and a new signed list to the
@@ -39,7 +39,7 @@ fi
 # The signed list of the other files, made before anything is uploaded so
 # that a wrong key stops the release at the start. (A dot directory:
 # dist/*VERSION* above does not pick it up.)
-FILES="packaging/install.sh packaging/winpe/build-winpe.ps1 packaging/appliance/SOURCE-CODE.txt"
+FILES="packaging/install.sh packaging/install-repo.sh packaging/winpe/build-winpe.ps1 packaging/appliance/SOURCE-CODE.txt"
 ISO="dist/backupzit-recovery-linux-$VERSION.iso"
 if [ -f "$ISO" ]; then
     cp "$ISO" dist/backupzit-recovery-linux.iso
@@ -66,7 +66,7 @@ if [ -z "${FILES_ONLY:-}" ]; then
 fi
 # The install script for existing servers (it checks the signature of the
 # release itself before it installs anything).
-gh release upload "v$VERSION" --repo Max-Zit/backupzit --clobber packaging/install.sh
+gh release upload "v$VERSION" --repo Max-Zit/backupzit --clobber packaging/install.sh packaging/install-repo.sh
 # The script that builds the Windows recovery ISO on the user's PC (Windows
 # PE cannot be redistributed), and the Linux recovery ISO when built
 # (packaging/linux-recovery/build-iso.sh, on a Debian/Proxmox host).
