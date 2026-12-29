@@ -31,7 +31,7 @@
 <p>还原到 Linux 代理的空磁盘，例如第二块磁盘（<code>/dev/sdb</code>），或还原到新机器本身（裸机）：</p>
 <ol>
   <li>在 <a href="/recovery">恢复</a> 页面下载 <b>Linux 恢复 ISO</b> 并创建恢复代码。将 ISO 写入 U 盘（Rufus、balenaEtcher）或挂载到虚拟机。它可在 BIOS 和 UEFI 机器上启动。</li>
-  <li>从它启动机器。恢复系统会启动代理，代理使用另一个 U 盘或磁盘上的 <code>backupzit/recovery.json</code> 连接控制台，或者询问服务器地址和恢复代码。</li>
+  <li>从它启动机器。恢复系统会启动代理，代理使用另一个 U 盘或磁盘上的 <code>backupzit/recovery.json</code> 连接控制台，或者询问服务器地址和恢复代码。不在介质本身而在其他驱动器上的设置，只有在屏幕上确认后才会使用（自 0.85 起），因为计算机的任何用户都可以在其磁盘上放置文件。只有当地址和指纹属于您的控制台时才回答“是”。</li>
   <li>机器会显示为 <span class="badge">恢复</span> 代理。在系统备份的运行中选择 <b>到磁盘</b>、该代理及其磁盘（通常是 <code>/dev/sda</code>、<code>/dev/nvme0n1</code> 或 <code>/dev/vda</code>）。</li>
 </ol>
 <p>任何 Linux Live 系统也可以：在其中用 <code>sudo backupzit-agent recovery --server https://console:8443 --token CODE</code> 启动代理；缺少所需工具（gdisk、LVM、mkfs）时会给出名称。如果机器不是原机器，请勾选 <b>不同硬件</b>。</p>

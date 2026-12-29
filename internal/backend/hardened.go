@@ -32,6 +32,7 @@ type Hardened struct {
 	client   *http.Client
 	loc      string
 	lockDays int
+	version  string
 	asOf     int64
 }
 
@@ -66,18 +67,22 @@ func OpenHardened(ctx context.Context, u *url.URL, opts Options) (*Hardened, err
 		h.loc += "@" + opts.AsOf.UTC().Format(time.RFC3339)
 	}
 	var info struct {
-		LockDays int `json:"lock_days"`
+		LockDays int    `json:"lock_days"`
+		Version  string `json:"version"`
 	}
 	if err := h.getJSON(ctx, "info", &info); err != nil {
 		return nil, fmt.Errorf("hardened repository %s: %w", host, err)
 	}
-	h.lockDays = info.LockDays
+	h.lockDays, h.version = info.LockDays, info.Version
 	return h, nil
 }
 
 func (h *Hardened) Location() string { return h.loc }
 func (h *Hardened) Close() error     { h.client.CloseIdleConnections(); return nil }
 func (h *Hardened) LockDays() int    { return h.lockDays }
+
+// ServerVersion is the version of BackupZit the repository server runs.
+func (h *Hardened) ServerVersion() string { return h.version }
 
 func (h *Hardened) name(n string) string { return h.prefix + "/" + n }
 

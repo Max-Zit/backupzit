@@ -76,6 +76,7 @@
   <tr><td>Changing LDAP sign-in or single sign-on (they decide the roles of directory users)</td><td>Administrators</td></tr>
   <tr><td>Since 0.80 also: another database server or Microsoft 365 tenant, log backups off or less often, a schedule whose starts fall outside the backup window, open files read less reliably, an account's OneDrive left out</td><td>Users who may manage jobs</td></tr>
   <tr><td>Turning the console backup off or keeping fewer of them (without four-eyes approval this asks for your password or code)</td><td>Administrators</td></tr>
+  <tr><td>Adding a storage target (0.85)</td><td>Administrators</td></tr>
   <tr><td>Turning four-eyes approval off</td><td>Administrators</td></tr>
 </table>
 <p>The request appears under <a href="/approvals">Approvals</a> (with a counter in the menu and on the dashboard) and the notification recipients get an email. Any other user with the right permission approves or rejects it; the requester can only cancel it. An approved change is carried out at once. Requests expire after 7 days. When the requester is disabled or deleted, their pending requests are cancelled. A request for more rights is not carried out when the user's role was changed or the user was disabled after the request. Approving a request that deletes backups asks the approver for their password or two-factor code, like the requester. Requests, approvals, rejections and their users are in the audit log.</p>

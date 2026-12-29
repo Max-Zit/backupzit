@@ -31,7 +31,7 @@
 <p>Herstel naar een lege schijf van een Linux-agent, bijv. een tweede schijf (<code>/dev/sdb</code>), of naar de nieuwe machine zelf (bare metal):</p>
 <ol>
   <li>Download onder <a href="/recovery">Herstel</a> de <b>Linux-herstel-ISO</b> en maak een herstelcode aan. Schrijf de ISO naar een USB-stick (Rufus, balenaEtcher) of koppel hem aan een VM. Hij start op BIOS- en UEFI-machines.</li>
-  <li>Start de machine ervan op. Het herstelsysteem start de agent, die verbinding maakt met de console via <code>backupzit/recovery.json</code> op een andere USB-stick of schijf, of om het serveradres en de herstelcode vraagt.</li>
+  <li>Start de machine ervan op. Het herstelsysteem start de agent, die verbinding maakt met de console via <code>backupzit/recovery.json</code> op een andere USB-stick of schijf, of om het serveradres en de herstelcode vraagt. Instellingen op een ander station dan het medium zelf worden pas na een vraag op het scherm gebruikt (sinds 0.85), omdat elke gebruiker van een computer een bestand op de schijven kan zetten. Antwoord alleen ja als het adres en de vingerafdruk van uw console zijn.</li>
   <li>De machine verschijnt als <span class="badge">herstel</span>-agent. Kies in de run van de systeemback-up <b>Op een schijf</b>, die agent en zijn schijf (meestal <code>/dev/sda</code>, <code>/dev/nvme0n1</code> of <code>/dev/vda</code>).</li>
 </ol>
 <p>Elk Linux-livesysteem werkt ook: start daar de agent met <code>sudo backupzit-agent recovery --server https://console:8443 --token CODE</code>; ontbrekende tools (gdisk, LVM, mkfs) worden genoemd. Vink <b>Andere hardware</b> aan als de machine niet de originele is.</p>

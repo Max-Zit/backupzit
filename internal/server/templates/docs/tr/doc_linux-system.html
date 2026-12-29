@@ -31,7 +31,7 @@
 <p>Bir Linux aracısının boş diskine, ör. ikinci bir diske (<code>/dev/sdb</code>) veya yeni makinenin kendisine (çıplak donanım) geri yükleyin:</p>
 <ol>
   <li><a href="/recovery">Kurtarma</a> sayfasından <b>Linux kurtarma ISO'su</b>'nu indirin ve bir kurtarma kodu oluşturun. ISO'yu bir USB belleğe yazın (Rufus, balenaEtcher) veya bir VM'ye bağlayın. BIOS ve UEFI makinelerde önyüklenir.</li>
-  <li>Makineyi ondan başlatın. Kurtarma sistemi aracıyı başlatır; aracı, başka bir USB bellekteki veya diskteki <code>backupzit/recovery.json</code> ile konsola bağlanır ya da sunucu adresini ve kurtarma kodunu sorar.</li>
+  <li>Makineyi ondan başlatın. Kurtarma sistemi aracıyı başlatır; aracı, başka bir USB bellekteki veya diskteki <code>backupzit/recovery.json</code> ile konsola bağlanır ya da sunucu adresini ve kurtarma kodunu sorar. Ortamın kendisi dışındaki bir sürücüdeki ayarlar yalnızca ekrandaki bir sorudan sonra kullanılır (0.85'ten beri), çünkü bir bilgisayarın her kullanıcısı disklerine dosya koyabilir. Yalnızca adres ve parmak izi sizin konsolunuza aitse evet deyin.</li>
   <li>Makine bir <span class="badge">kurtarma</span> aracısı olarak görünür. Sistem yedeği çalıştırmasında <b>Bir diske</b>, bu aracıyı ve diskini (genellikle <code>/dev/sda</code>, <code>/dev/nvme0n1</code> veya <code>/dev/vda</code>) seçin.</li>
 </ol>
 <p>Herhangi bir Linux canlı sistemi de olur: aracıyı orada <code>sudo backupzit-agent recovery --server https://console:8443 --token CODE</code> ile başlatın; eksik araçlar (gdisk, LVM, mkfs) belirtilir. Makine orijinali değilse <b>Farklı donanım</b>'ı işaretleyin.</p>

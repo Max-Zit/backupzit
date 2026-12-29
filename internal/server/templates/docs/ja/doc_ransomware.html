@@ -43,14 +43,19 @@
   <li>クライアントからの削除は、期間が終わるまでファイルを<b>非表示</b>にするだけです。</li>
   <li>サービスは非特権ユーザーとして動作し、唯一の権限は変更不可フラグの設定です。</li>
 </ul>
+<p id="hardened-install">新しいサーバー (Debian 12、Ubuntu 22.04、AlmaLinux または Rocky Linux 9、あるいはそれ以降) でインストール スクリプトを実行します。保護日数、保存フォルダー、ポート、アクセス キーの名前を尋ね、リリースの署名を確認し、サーバーのファイアウォールでポートを開き、コンソール用のアクセス キーとフィンガープリントを表示します:</p>
+<pre>curl -fsSL https://github.com/Max-Zit/backupzit/releases/latest/download/install-repo.sh | sudo sh</pre>
+<p>スクリプトがディスクをフォーマットすることはありません。別のディスクを使う場合は、先にマウントし (ext4、XFS または btrfs)、その上のフォルダーを指定してください。質問なしで実行するには: <code>sudo sh -s -- --yes --lock-days 30 --data /mnt/disk/backupzit</code>。</p>
+<p>または、パッケージから手動でインストールします。その場合はファイアウォールのポート 8500 を自分で開いてください。<code>/srv/backupzit</code> 以外の保存フォルダーでは、サービスにそのフォルダーを指定した <code>ReadWritePaths=</code> も必要です (<code>systemctl edit backupzit-repo</code>、<code>[Service]</code> セクション):</p>
 <pre>apt install ./backupzit-repo_*.deb
 vi /etc/backupzit-repo/repo.env        # BACKUPZIT_REPO_LOCK_DAYS=30
 systemctl start backupzit-repo
 backupzit-repo add-key office-console
 backupzit-repo fingerprint</pre>
 <div class="callout warn"><p>セットアップ後は、リポジトリ サーバーで <b>SSH などのリモート アクセスを無効化</b>し、ローカル コンソール / iDRAC / iLO / ハイパーバイザーへのアクセスを保護してください。保護の強さは、そのマシンの root アカウントの強さで決まります。</p></div>
-<p id="hardened-keys-limit">侵害されたコンピューターが他のコンピューターのバックアップを読み取ったり埋め尽くしたりできないよう、各アクセス キーをリポジトリの 1 つのパスに限定して制限を付けてください (<a href="/docs/storage">保存先</a> を参照)。</p>
-<p id="hardened-clock"><b>リポジトリ サーバーの時計。</b>ファイルの保護がいつ終了するかは時計で決まります。0.84 以降はサービス自身も時刻を記録するため、時計を進めても、削除されたファイルが早く解放されることはなくなりました。それでも、サーバーの時刻は信頼できるソースから取得してください。サーバーが長期間停止していた場合、削除されたファイルはその分だけ長く保持されます。時計を確認し、<code>backupzit-repo clock --accept</code> で承認してください。</p>
+<p id="hardened-update"><b>更新。</b>コンソールがリポジトリ サーバーを更新することはないため、コンソールを乗っ取った者もサーバーを変更できません。サーバー上で <code>sudo backupzit-repo update</code> を実行してください (0.85 より前のバージョンでは、インストール スクリプトをもう一度実行します)。リリースの署名を確認し、クライアントが接続している間は待機し、新しいバージョンをインストールして、サービスが動作していることを確認します。設定、アクセス キー、証明書、バックアップはそのまま残ります。インターネットに接続できないサーバーでは、リリースの <code>manifest.json</code>、<code>manifest.json.sig</code> とパッケージを 1 つのフォルダーにコピーし、<code>--source /そのフォルダー</code> を付けてください。リポジトリのバージョンが古い場合は、コンソールの<a href="/targets">ストレージ</a> ページに表示されます。</p>
+<p id="hardened-keys-limit">侵害されたコンピューターが他のコンピューターのバックアップを読み取ったり埋め尽くしたりできないよう、各アクセス キーをリポジトリの 1 つのパスに限定して制限を付けてください (<a href="/docs/storage">保存先</a> を参照)。クォータはファイルの内容を数えます。非常に多くの小さなファイルはディスク上でそれ以上の容量を使うため、1 分あたりの書き込み要求数 (<code>--rate</code>) も制限してください。</p>
+<p id="hardened-clock"><b>リポジトリ サーバーの時計。</b>ファイルの保護がいつ終了するかは時計で決まります。0.84 以降はサービス自身も時刻を記録するため、時計を進めても、削除されたファイルが早く解放されることはなくなりました。それでも、サーバーの時刻は信頼できるソースから取得してください。サーバーが長期間停止していた場合、削除されたファイルはその分だけ長く保持されます。時計を確認し、<code>backupzit-repo clock --accept</code> で承認してください。0.85 以降は、誤った時計を修正した後などに時計が遅れている場合も、サービスが警告します。その場合、新しいファイルは設定より長く保護されます。</p>
 <p id="hardened-metrics">監視には <code>repo.env</code> で <code>BACKUPZIT_REPO_METRICS_TOKEN</code> を設定します。サーバーは <code>https://&lt;server&gt;:8500/metrics</code> (ヘッダー <code>Authorization: Bearer &lt;token&gt;</code>) で、アクセス キーごとの Prometheus メトリクスを提供します: 新しいファイルとバイト数、今日の新しいバイト数、削除、保持要求、理由別 (path、quota、daily、rate) の拒否された要求、使用容量。これらの数値はサーバーから得られるため、侵害されたコンピューターは偽装できません。たとえば削除や新しいデータの急増でアラートを出してください。</p>
 
 <h2>攻撃後の復旧</h2>

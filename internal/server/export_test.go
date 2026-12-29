@@ -453,3 +453,8 @@ func (s *Store) NoteExtendedForTest(ctx context.Context, target int64, url strin
 
 // CommandOutputPrefixForTest starts the run errors with a command's output.
 const CommandOutputPrefixForTest = commandOutputPrefix
+
+// RepoVersionForTest is the version of a hardened repository the console
+// knows; SetRepoVersionForTest sets it.
+func (s *Server) RepoVersionForTest(id int64) string       { return s.repoVersions.get(id) }
+func (s *Server) SetRepoVersionForTest(id int64, v string) { s.repoVersions.set(id, v) }

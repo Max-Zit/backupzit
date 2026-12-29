@@ -243,6 +243,7 @@ func run() error {
 	sched.Notifier = srv.Notifier
 	go sched.Run(ctx)
 	go srv.RunLocks(ctx)
+	go srv.RunRepoVersions(ctx)
 
 	hs := &http.Server{
 		Addr:              *listen,

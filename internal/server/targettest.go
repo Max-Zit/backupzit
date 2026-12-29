@@ -166,6 +166,7 @@ func (s *Server) testTarget(ctx context.Context, l *language, t Target) (string,
 	if err != nil {
 		return "", err
 	}
+	s.checkRepoVersion(ctx, t)
 	return msg + note.text(l), nil
 }
 

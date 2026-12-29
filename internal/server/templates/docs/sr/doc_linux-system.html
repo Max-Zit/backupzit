@@ -31,7 +31,7 @@
 <p>Vratite na prazan disk Linux agenta, npr. drugi disk (<code>/dev/sdb</code>), ili na samu novu mašinu („goli metal“):</p>
 <ol>
   <li>Na stranici <a href="/recovery">Oporavak</a> preuzmite <b>Linux ISO za oporavak</b> i napravite kod za oporavak. Upišite ISO na USB stik (Rufus, balenaEtcher) ili ga zakačite na VM. Pokreće se na BIOS i UEFI mašinama.</li>
-  <li>Pokrenite mašinu sa njega. Sistem za oporavak pokreće agenta, koji se povezuje na konzolu sa <code>backupzit/recovery.json</code> sa bilo kog drugog USB stika ili diska, ili traži adresu servera i kod za oporavak.</li>
+  <li>Pokrenite mašinu sa njega. Sistem za oporavak pokreće agenta, koji se povezuje na konzolu sa <code>backupzit/recovery.json</code> sa bilo kog drugog USB stika ili diska, ili traži adresu servera i kod za oporavak. Podešavanja sa drugog diska, a ne sa samog medijuma, koriste se tek posle pitanja na ekranu (od verzije 0.85), jer svaki korisnik računara može da stavi fajl na njegove diskove. Potvrdite samo ako su adresa i otisak od vaše konzole.</li>
   <li>Mašina se pojavljuje kao agent <span class="badge">oporavak</span>. U pokretanju bekapa sistema izaberite <b>Na disk</b>, tog agenta i njegov disk (obično <code>/dev/sda</code>, <code>/dev/nvme0n1</code> ili <code>/dev/vda</code>).</li>
 </ol>
 <p>Radi i bilo koji Linux live sistem: tamo pokrenite agenta sa <code>sudo backupzit-agent recovery --server https://console:8443 --token KOD</code>; alati koji su mu potrebni (gdisk, LVM, mkfs) navode se ako nedostaju. Označite <b>Drugi hardver</b> kada mašina nije originalna.</p>

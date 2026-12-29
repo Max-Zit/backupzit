@@ -31,7 +31,7 @@
 <p>Restaure num disco vazio de um agente Linux, por ex. um segundo disco (<code>/dev/sdb</code>), ou na própria máquina nova (bare metal):</p>
 <ol>
   <li>Em <a href="/recovery">Recuperação</a> transfira a <b>ISO de recuperação Linux</b> e crie um código de recuperação. Grave a ISO numa pen USB (Rufus, balenaEtcher) ou anexe-a a uma VM. Ela inicia em máquinas BIOS e UEFI.</li>
-  <li>Inicie a máquina por ela. O sistema de recuperação inicia o agente, que se liga à consola com <code>backupzit/recovery.json</code> de outra pen USB ou disco, ou pede o endereço do servidor e o código de recuperação.</li>
+  <li>Inicie a máquina por ela. O sistema de recuperação inicia o agente, que se liga à consola com <code>backupzit/recovery.json</code> de outra pen USB ou disco, ou pede o endereço do servidor e o código de recuperação. As definições noutra unidade que não o próprio suporte só são usadas após uma pergunta no ecrã (desde a 0.85), porque qualquer utilizador de um computador pode colocar um ficheiro nos discos dele. Responda sim apenas se o endereço e a impressão digital forem os da sua consola.</li>
   <li>A máquina aparece como agente de <span class="badge">recuperação</span>. Na execução da cópia de segurança do sistema escolha <b>Num disco</b>, esse agente e o disco dele (geralmente <code>/dev/sda</code>, <code>/dev/nvme0n1</code> ou <code>/dev/vda</code>).</li>
 </ol>
 <p>Qualquer sistema Linux live também serve: inicie o agente nele com <code>sudo backupzit-agent recovery --server https://console:8443 --token CODE</code>; as ferramentas necessárias (gdisk, LVM, mkfs) são indicadas se faltarem. Marque <b>Hardware diferente</b> quando a máquina não for a original.</p>

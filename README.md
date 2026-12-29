@@ -157,6 +157,7 @@ These links always point to the newest release:
 | [backupzit-appliance-vhdx.zip](https://github.com/Max-Zit/backupzit/releases/latest/download/backupzit-appliance-vhdx.zip) | VM image for Hyper-V (generation 1) |
 | [backupzit-appliance.iso](https://github.com/Max-Zit/backupzit/releases/latest/download/backupzit-appliance.iso) | appliance installer ISO |
 | [install.sh](https://github.com/Max-Zit/backupzit/releases/latest/download/install.sh) | install script for an existing Linux server |
+| [install-repo.sh](https://github.com/Max-Zit/backupzit/releases/latest/download/install-repo.sh) | install script for a hardened repository server |
 | [SHA256SUMS](https://github.com/Max-Zit/backupzit/releases/latest/download/SHA256SUMS) | checksums of the images and the ISO |
 
 The agent installers (MSI, deb, rpm), the server packages and the Linux recovery ISO are listed on the [release page](https://github.com/Max-Zit/backupzit/releases/latest).
@@ -433,7 +434,21 @@ storage changes.
 ### Hardened repository (backupzit-repo)
 
 An immutable, write-once backup server for a Linux machine (Veeam-style
-"hardened repository"), installed from the `backupzit-repo` deb/rpm package:
+"hardened repository"). On a new server (Debian 12, Ubuntu 22.04, AlmaLinux or
+Rocky Linux 9, or newer) one command asks a few questions (days of protection,
+storage folder, port, access key), checks the signature of the release and
+installs it; it never formats a disk:
+
+    curl -fsSL https://github.com/Max-Zit/backupzit/releases/latest/download/install-repo.sh | sudo sh
+
+Update it later on that server with `sudo backupzit-repo update` (versions before
+0.85: run the install script again). The console never updates it, so whoever
+takes over the console cannot change the repository server; its *Storage* page
+only says when a repository runs an older version. For a server without internet
+access copy `manifest.json`, `manifest.json.sig` and the package into a folder
+and use `--source /that/folder`.
+
+By hand, from the `backupzit-repo` deb/rpm package (open port 8500 yourself):
 
     apt install ./backupzit-repo_*.deb          # or dnf install ./backupzit-repo-*.rpm
     vi /etc/backupzit-repo/repo.env             # immutability period, storage directory

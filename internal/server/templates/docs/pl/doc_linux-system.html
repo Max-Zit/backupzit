@@ -31,7 +31,7 @@
 <p>Przywróć na pusty dysk agenta Linux, np. drugi dysk (<code>/dev/sdb</code>), albo na samą nową maszynę (bare metal):</p>
 <ol>
   <li>W <a href="/recovery">Odzyskiwanie</a> pobierz <b>ISO odzyskiwania Linux</b> i utwórz kod odzyskiwania. Zapisz ISO na pendrive (Rufus, balenaEtcher) lub podłącz do maszyny wirtualnej. Uruchamia się na maszynach BIOS i UEFI.</li>
-  <li>Uruchom z niego maszynę. System odzyskiwania uruchamia agenta, który łączy się z konsolą za pomocą <code>backupzit/recovery.json</code> z innego pendrive'a lub dysku albo pyta o adres serwera i kod odzyskiwania.</li>
+  <li>Uruchom z niego maszynę. System odzyskiwania uruchamia agenta, który łączy się z konsolą za pomocą <code>backupzit/recovery.json</code> z innego pendrive'a lub dysku albo pyta o adres serwera i kod odzyskiwania. Ustawienia z innego dysku niż sam nośnik są używane dopiero po pytaniu na ekranie (od 0.85), ponieważ każdy użytkownik komputera może umieścić plik na jego dyskach. Odpowiedz twierdząco tylko wtedy, gdy adres i odcisk należą do Twojej konsoli.</li>
   <li>Maszyna pojawia się jako agent <span class="badge">odzyskiwanie</span>. W uruchomieniu kopii systemu wybierz <b>Na dysk</b>, tego agenta i jego dysk (zwykle <code>/dev/sda</code>, <code>/dev/nvme0n1</code> lub <code>/dev/vda</code>).</li>
 </ol>
 <p>Działa też dowolny system Linux live: uruchom w nim agenta poleceniem <code>sudo backupzit-agent recovery --server https://console:8443 --token CODE</code>; brakujące narzędzia (gdisk, LVM, mkfs) zostaną wymienione. Zaznacz <b>Inny sprzęt</b>, gdy maszyna nie jest oryginalna.</p>

@@ -42,7 +42,7 @@ type Role struct {
 var Roles = []Role{
 	{"admin", "Administrator", "Full access, including users, settings, storage credentials and recovery keys.",
 		[]Perm{PermView, PermRun, PermRestore, PermJobs, PermAgents, PermStorage, PermSettings, PermUsers}},
-	{"operator", "Backup operator", "Manages jobs and schedules, runs backups and restores, updates and removes agents. Cannot add agents or VMware proxies or create recovery codes (they receive storage credentials), see storage credentials or recovery keys, or change users and settings.",
+	{"operator", "Backup operator", "Manages jobs and schedules, runs backups and restores, updates and removes agents. Cannot add agents or VMware proxies or create recovery codes (they receive storage credentials), see storage credentials or recovery keys, or change users and settings. The agent that runs a restore receives the credentials of its storage.",
 		[]Perm{PermView, PermRun, PermRestore, PermJobs, PermAgents}},
 	{"restore", "Restore operator", "Help desk: sees everything, restores files and disks and can start backups, but cannot change jobs.",
 		[]Perm{PermView, PermRun, PermRestore}},

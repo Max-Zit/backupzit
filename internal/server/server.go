@@ -68,6 +68,8 @@ type Server struct {
 	store      *Store
 	// dups finds agent enrollments used by two machines at once.
 	dups *dupTracker
+	// repoVersions: what the hardened repositories run (repoversion.go).
+	repoVersions repoVersions
 	// noJob caches the dashboard's VM backups without a job (#73).
 	noJob noJobCache
 	// deploys are agent installations started from the console.
@@ -1215,8 +1217,14 @@ func (s *Server) handleTargets(w http.ResponseWriter, r *http.Request, user stri
 			agents = append(agents, a)
 		}
 	}
+	outdated := map[int64]*outdatedRepo{}
+	for _, t := range targets {
+		if o := s.outdatedRepo(t); o != nil {
+			outdated[t.ID] = o
+		}
+	}
 	s.render(w, r, "targets", pageData{Title: "Storage", Nav: "targets", User: user,
-		Data: map[string]any{"Targets": targets, "Usage": usage, "Agents": agents}})
+		Data: map[string]any{"Targets": targets, "Usage": usage, "Agents": agents, "Outdated": outdated}})
 }
 
 func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ string) {
