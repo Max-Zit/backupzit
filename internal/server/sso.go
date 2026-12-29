@@ -124,6 +124,10 @@ func (c *SSOSettings) Validate() error {
 }
 
 // role maps the user's groups to a role.
+func (c SSOSettings) usesGroups() bool {
+	return strings.TrimSpace(c.AdminGroup+c.OperatorGroup+c.RestoreGroup+c.ViewerGroup) != ""
+}
+
 func (c SSOSettings) role(groups []string) (string, error) {
 	in := func(g string) bool {
 		if g == "" {
@@ -535,7 +539,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	name := firstString(claims, c.UsernameClaim, "preferred_username", "upn", "email", "sub")
 	groupsClaim := orDefault(c.GroupsClaim, "groups")
 	groups := stringList(claims[groupsClaim])
-	if _, inToken := claims[groupsClaim]; !inToken && provider.UserInfoEndpoint() != "" {
+	if _, inToken := claims[groupsClaim]; !inToken && c.usesGroups() && provider.UserInfoEndpoint() != "" {
 		// Providers such as Authelia put the groups only into the userinfo
 		// response by default.
 		if groups, err = s.oidcUserInfoGroups(r.Context(), c, provider, tok, idt.Subject, groupsClaim); err != nil {
@@ -544,6 +548,15 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.ssoSignIn(w, r, c, oidcPersonID(idt.Issuer, c.ClientID, idt.Subject), name, firstString(claims, "name"), firstString(claims, "email"), groups)
+}
+
+// userInfoRefused tells whether the provider answered, without the claims: with
+// a 4xx status ("403 Forbidden: ...") that will be the same the next time, or
+// with something else than claims.
+func userInfoRefused(err error) bool {
+	s := err.Error()
+	return strings.HasPrefix(s, "oidc:") && !strings.HasPrefix(s, "oidc: get access token") ||
+		strings.HasPrefix(s, "4") && !strings.HasPrefix(s, "408") && !strings.HasPrefix(s, "429")
 }
 
 // oidcUserInfoGroups reads the groups claim from the userinfo endpoint. The
@@ -557,11 +570,10 @@ func (s *Server) oidcUserInfoGroups(ctx context.Context, c SSOSettings, p *oidc.
 	ui, err := p.UserInfo(ctx, oauth2.StaticTokenSource(tok))
 	if err != nil {
 		s.log.Warn("single sign-on: userinfo request failed", "err", err)
-		var noAnswer *url.Error
-		if errors.As(err, &noAnswer) || strings.HasPrefix(err.Error(), "5") { // "503 Service Unavailable: ..."
-			return nil, errors.New("the identity provider did not answer; try again")
+		if userInfoRefused(err) {
+			return nil, nil
 		}
-		return nil, nil
+		return nil, errors.New("the identity provider did not answer; try again")
 	}
 	if ui.Subject != sub {
 		s.log.Warn("single sign-on: userinfo is about another subject; groups ignored")

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"testing"
 )
 
@@ -216,7 +217,9 @@ func TestNTFSIndexBitmap(t *testing.T) {
 	nle.PutUint16(torn[4:], 0x800)
 	nle.PutUint16(torn[6:], 9)
 	torn[0x800], torn[510] = 1, 7 // not the same mark at the end of the sector
-	for what, block := range map[string][]byte{"entry": bad, "fixup": torn} {
+	baad := ntfsIndexBlock(ntfsEntry(102, rootRecord, "x"))
+	copy(baad, "BAAD")
+	for what, block := range map[string][]byte{"entry": bad, "fixup": torn, "mark": baad} {
 		for _, used := range []byte{1, 3} {
 			d := newNTFSDisk(4096)
 			d.parts[ntfsMFT*4096+100*1024] = ntfsFile(100, "f")
@@ -229,5 +232,49 @@ func TestNTFSIndexBitmap(t *testing.T) {
 				t.Errorf("%s, used %d: %v %v", what, used, l, err)
 			}
 		}
+	}
+}
+
+// A file that was deleted and made again: a freed index block still names its old
+// record, which keeps the name but is not in use.
+func TestNTFSDeletedRecord(t *testing.T) {
+	d := newNTFSDisk(4096)
+	d.parts[ntfsMFT*4096+100*1024] = ntfsFile(100, "f")
+	old := ntfsNamed(101, ntfsResident(0x80, "", 4, []byte("DELETED")))
+	nle.PutUint16(old[22:], 0)
+	d.parts[ntfsMFT*4096+101*1024] = old
+	d.parts[(3<<20)*4096] = ntfsIndexBlock(ntfsEntry(101, rootRecord, "f"))
+	d.parts[(3<<20+1)*4096] = ntfsIndexBlock(ntfsEntry(100, rootRecord, "f"))
+	d.setRecord(rootRecord, 3, ntfsIndexRoot(), ntfsNonResident(0xA0, "$I30", 6, 0, 2, 8192, ntfsRun(2, 3<<20)))
+	wantFile(t, "deleted and made again", d, []byte("f"))
+	if l, err := openNTFSDisk(t, d).List(`\`); err != nil || len(l) != 1 || l[0].ID != 100 {
+		t.Errorf("%+v %v", l, err)
+	}
+}
+
+// The storage cannot be read for a moment: no file may be missing without a
+// word, and the next try works.
+func TestNTFSReadErrorIsNoMissingFile(t *testing.T) {
+	d := newNTFSDisk(4096)
+	d.parts[ntfsMFT*4096+100*1024] = ntfsFile(100, "f")
+	const far = 5000 // in another part of the $MFT than f
+	d.parts[ntfsMFT*4096+far*1024] = ntfsFile(far, "g")
+	d.setRecord(rootRecord, 3, ntfsIndexRoot(ntfsEntry(100, rootRecord, "f"), ntfsEntry(far, rootRecord, "g")))
+	v := openNTFSDisk(t, d)
+	d.fail = func(off int64, n int) error {
+		if at := int64(ntfsMFT*4096 + far*1024); off <= at && at < off+int64(n) {
+			return errors.New("no connection")
+		}
+		return nil
+	}
+	if l, err := v.List(`\`); err == nil || !strings.Contains(err.Error(), "no connection") {
+		t.Errorf("list: %v %v", l, err)
+	}
+	if _, _, err := v.ReadFile(`\g`); err == nil {
+		t.Error("open without an error")
+	}
+	d.fail = nil
+	if l, err := v.List(`\`); err != nil || len(l) != 2 {
+		t.Errorf("the next try: %v %v", l, err)
 	}
 }

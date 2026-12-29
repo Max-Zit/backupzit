@@ -425,10 +425,10 @@ func (j *restoreJob) plan(size uint64) error {
 	}
 	// A disk of the same size takes the partition as it was: rounded down, the
 	// last extents of a volume group would not fit.
-	if room < last.Size && last.Start+last.Size+tail <= size {
+	if room < last.Size && last.Start+last.Size+tail <= size && last.Size%max(j.sector, 512) == 0 {
 		room = last.Size
 	}
-	if minimum := j.minimumSize(last); room < minimum {
+	if minimum := j.minimumSize(last); room == 0 || room < minimum {
 		return fmt.Errorf("target is too small: %s needed, %s available", human(last.Start+minimum+mib), human(size))
 	}
 	if room+64*mib < last.Size {
@@ -444,7 +444,10 @@ func (j *restoreJob) plan(size uint64) error {
 // system with some room, a physical volume up to its last extent, anything else
 // its size but for 64 MiB.
 func (j *restoreJob) minimumSize(p repo.SystemPartition) uint64 {
-	less := p.Size - min(p.Size, 64<<20)
+	if p.Size <= 64<<20 {
+		return p.Size
+	}
+	less := p.Size - 64<<20
 	switch p.Content {
 	case "fs":
 		for _, f := range j.lay.FileSystems {
@@ -452,6 +455,8 @@ func (j *restoreJob) minimumSize(p repo.SystemPartition) uint64 {
 				return min(less, max(f.Used+f.Used/5+256<<20, 512<<20))
 			}
 		}
+	case "raw", "bios_grub": // written back as it was
+		return p.Size
 	case "lvm":
 		for _, vg := range j.lay.VGs {
 			for _, pv := range physicalVolumes(vg.Config) {

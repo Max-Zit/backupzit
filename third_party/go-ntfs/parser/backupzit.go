@@ -201,11 +201,14 @@ func (self *MFT_ENTRY) WalkDir(ntfs *NTFSContext, fn func(*INDEX_RECORD_ENTRY) e
 		blocks := bytes.NewReader(buf)
 		for i := 0; i < len(buf); i += indexBlockSize {
 			// A block that was never used holds anything.
+			used := inUse((offset + int64(i)) / indexBlockSize)
 			if !bytes.HasPrefix(buf[i:], []byte("INDX")) {
+				if used {
+					return errors.New("damaged NTFS folder: an index block in use is not one")
+				}
 				continue
 			}
 			index, err := DecodeSTANDARD_INDEX_HEADER(ntfs, blocks, int64(i), indexBlockSize)
-			used := inUse((offset + int64(i)) / indexBlockSize)
 			if err != nil {
 				if used {
 					return fmt.Errorf("damaged NTFS folder: %w", err)

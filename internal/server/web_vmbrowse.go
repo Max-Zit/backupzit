@@ -17,7 +17,6 @@ import (
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/fsutil"
-	"github.com/max-zit/backupzit/internal/imaging"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/vmfs"
 )
@@ -353,12 +352,12 @@ func (s *Server) handleVMDownload(w http.ResponseWriter, r *http.Request, user s
 			return nil // administrators only
 		}
 		rd, size, err := f.ReadFile(e.Path)
-		if errors.Is(err, imaging.ErrContentElsewhere) {
+		if err != nil {
+			if r.Context().Err() != nil {
+				return err
+			}
 			missing = append(missing, e.Path+": "+err.Error())
 			return nil
-		}
-		if err != nil {
-			return err
 		}
 		zf, err := zw.CreateHeader(&zip.FileHeader{Name: rel, Method: zip.Deflate, Modified: e.ModTime})
 		if err != nil {

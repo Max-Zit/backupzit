@@ -158,6 +158,10 @@ main() {
         [ -n "$INSTALLED" ] || die "the installed backupzit-repo does not tell its version"
         # The package alone, never set up: ask as on a new server.
         if never_set_up; then INSTALLED=""; fi
+    elif [ -s "$(config_dir)/keys" ] && [ ! -e "$ENV" ]; then
+        # Removed with its settings (apt purge): only the administrator knows
+        # where the backups are and how long they were protected.
+        [ -n "$DATA" ] && [ -n "$LOCK_DAYS" ] || die "this server has keys of a hardened repository but not its settings any more; name its storage folder and days with --data and --lock-days"
     elif [ -s "$(config_dir)/keys" ]; then
         # The package was removed; its settings and keys are still here.
         INSTALLED=0
@@ -398,7 +402,10 @@ install_new() {
     # variable, a file or a command line.
     # Of a run that broke off: nobody may have seen it.
     if [ $AGAIN = 1 ] && [ -s /etc/backupzit-repo/keys ]; then /usr/bin/backupzit-repo remove-key "$KEY" >/dev/null 2>&1 || true; fi
-    if [ "$QUOTA" = none ]; then
+    if /usr/bin/backupzit-repo keys 2>/dev/null | awk '{ print $1 }' | grep -Fqx -e "$KEY"; then
+        echo "The access key $KEY of the earlier installation still works."
+        /usr/bin/backupzit-repo fingerprint
+    elif [ "$QUOTA" = none ]; then
         /usr/bin/backupzit-repo add-key "$KEY"
     else
         /usr/bin/backupzit-repo add-key "$KEY" --quota "$QUOTA"

@@ -293,12 +293,12 @@ func (s *Server) handleImageDownload(w http.ResponseWriter, r *http.Request, _ s
 			return nil // administrators only
 		}
 		rd, size, err := v.ReadFile(e.Path)
-		if errors.Is(err, imaging.ErrContentElsewhere) {
+		if err != nil {
+			if r.Context().Err() != nil {
+				return err
+			}
 			missing = append(missing, e.Path+": "+err.Error())
 			return nil
-		}
-		if err != nil {
-			return err
 		}
 		zf, err := zw.CreateHeader(&zip.FileHeader{Name: rel, Method: zip.Deflate, Modified: e.ModTime})
 		if err != nil {

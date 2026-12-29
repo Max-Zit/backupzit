@@ -132,3 +132,32 @@ func TestUniqueFS(t *testing.T) {
 		t.Errorf("%+v", pvs)
 	}
 }
+
+// A small partition at the end of the disk: a target that ends before it was
+// taken, erased, and only then did the restore fail.
+func TestPlanSmallLastPartition(t *testing.T) {
+	const mib = 1 << 20
+	for _, content := range []string{"", "swap", "fs", "raw", "bios_grub"} {
+		for _, size := range []uint64{mib, 32 * mib, 64 * mib} {
+			for _, x := range []struct {
+				target uint64
+				ok     bool
+			}{{20 << 30, false}, {100 << 30, false}, {100<<30 + mib/2, false}, {100<<30 + size + 2*mib, true}} {
+				j := &restoreJob{sector: 512, res: &RestoreResult{}, sizes: map[int]uint64{}, lay: &repo.SystemLayout{},
+					disk: &repo.SystemDisk{Name: "sda", Table: "gpt"}, parts: map[int]repo.SystemPartition{
+						1: {Number: 1, Start: mib, Size: 100<<30 - mib}, 2: {Number: 2, Start: 100 << 30, Size: size, Content: content}}}
+				if err := j.plan(x.target); (err == nil) != x.ok || err == nil && j.sizes[2] < size {
+					t.Errorf("%q of %d MiB, disk of %d: %d %v", content, size/mib, x.target, j.sizes[2], err)
+				}
+			}
+		}
+	}
+	// A target with sectors of 4096 bytes takes sizes that fit them.
+	for extra := uint64(0); extra < 4*mib; extra += 4096 {
+		j := &restoreJob{sector: 4096, res: &RestoreResult{}, sizes: map[int]uint64{}, lay: &repo.SystemLayout{},
+			disk: &repo.SystemDisk{Name: "sda", Table: "gpt"}, parts: map[int]repo.SystemPartition{1: {Number: 1, Start: mib, Size: 10<<30 - 33*512, Content: "swap"}}}
+		if err := j.plan(10<<30 + mib + extra); err != nil || j.sizes[1]%4096 != 0 {
+			t.Fatalf("+%d: %d %v", extra, j.sizes[1], err)
+		}
+	}
+}

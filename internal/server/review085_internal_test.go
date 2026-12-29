@@ -85,3 +85,18 @@ func TestArchiveNamesMissingFiles(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestUserInfoRefused(t *testing.T) {
+	for s, want := range map[string]bool{
+		"403 Forbidden: no": true, "401 Unauthorized: ": true, "oidc: failed to decode userinfo: x": true,
+		"429 Too Many Requests: ": false, "408 Request Timeout: ": false, "503 Service Unavailable: ": false,
+		"context deadline exceeded": false, "unexpected EOF": false, `Get "https://idp/userinfo": dial tcp: refused`: false,
+	} {
+		if got := userInfoRefused(errors.New(s)); got != want {
+			t.Errorf("%s: %v", s, got)
+		}
+	}
+	if (SSOSettings{DefaultRole: "viewer"}).usesGroups() || !(SSOSettings{ViewerGroup: "x"}).usesGroups() {
+		t.Error("usesGroups")
+	}
+}

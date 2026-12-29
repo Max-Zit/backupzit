@@ -135,8 +135,32 @@ func guard(err *error) {
 
 // Volume is a read-only NTFS file system inside a partition image.
 type Volume struct {
-	ctx *ntfs.NTFSContext
-	mu  sync.Mutex // go-ntfs contexts are not safe for concurrent use
+	ctx    *ntfs.NTFSContext
+	mu     sync.Mutex // go-ntfs contexts are not safe for concurrent use
+	failed *readErrors
+}
+
+// readErrors remembers that the storage could not be read: go-ntfs takes some
+// of these errors for the end of a list, and files would be missing without a
+// word. It is used under the lock of the volume.
+type readErrors struct {
+	r   io.ReaderAt
+	err error
+}
+
+func (e *readErrors) ReadAt(b []byte, off int64) (int, error) {
+	n, err := e.r.ReadAt(b, off)
+	if err != nil && !errors.Is(err, io.EOF) && e.err == nil {
+		e.err = err
+	}
+	return n, err
+}
+
+// take returns the first error since the last call.
+func (e *readErrors) take() error {
+	err := e.err
+	e.err = nil
+	return err
 }
 
 // Entry is a directory entry inside an image.
@@ -205,6 +229,9 @@ type fileStream struct {
 // once: a crafted file can have very many.
 func readFolderFile(c *ntfs.NTFSContext, mft *ntfs.MFT_ENTRY, parent uint64) *folderFile {
 	f := &folderFile{}
+	if !mft.Flags().IsSet("ALLOCATED") {
+		return nil // deleted
+	}
 	isDir := mft.Flags().IsSet("DIRECTORY")
 	var info, longName, index bool
 	var data []fileStream
@@ -289,15 +316,19 @@ func OpenVolume(ctx context.Context, r *repo.Repository, p *repo.PartitionImage)
 // a virtual machine disk).
 func OpenNTFS(pr io.ReaderAt) (v *Volume, err error) {
 	defer guard(&err)
-	paged, err := ntfs.NewPagedReader(pr, 1024*1024, 128)
+	failed := &readErrors{r: pr}
+	paged, err := ntfs.NewPagedReader(failed, 1024*1024, 128)
 	if err != nil {
 		return nil, err
 	}
 	c, err := ntfs.GetNTFSContext(paged, 0)
+	if rerr := failed.take(); rerr != nil {
+		return nil, fmt.Errorf("read NTFS: %w", rerr)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("read NTFS: %w", err)
 	}
-	return &Volume{ctx: c}, nil
+	return &Volume{ctx: c, failed: failed}, nil
 }
 
 // CleanPath normalises a path inside the volume to `\a\b` form.
@@ -354,7 +385,7 @@ func (v *Volume) child(dir *ntfs.MFT_ENTRY, name string) (*ntfs.MFT_ENTRY, error
 			return nil
 		}
 		mft, err := v.ctx.GetMFT(int64(idx.MftReference())) // #nosec G115 -- MFT references are 48 bit
-		if err != nil {
+		if err != nil || !mft.Flags().IsSet("ALLOCATED") {  // a deleted file keeps its name
 			return nil
 		}
 		for _, fn := range mft.FileName(v.ctx) {
@@ -429,11 +460,16 @@ var maxFolderEntries = 4 << 20 // a variable for tests
 // limited runs f, which reads the volume, with a bound on its work. The error
 // of f may be nil although the reader gave up: that one comes first.
 func (v *Volume) limited(ctx context.Context, f func() error) error {
+	_ = v.failed.take()
 	v.ctx.StartWork(ctx, maxFolderWork)
 	err := f()
 	werr := v.ctx.EndWork()
+	rerr := v.failed.take()
 	if cerr := ctx.Err(); cerr != nil {
 		return cerr
+	}
+	if rerr != nil {
+		return fmt.Errorf("read the backup: %w", rerr)
 	}
 	if werr != nil {
 		return werr
@@ -976,7 +1012,12 @@ func (l lockedReaderAt) ReadAt(b []byte, off int64) (n int, err error) {
 	defer guard(&err)
 	l.v.mu.Lock()
 	defer l.v.mu.Unlock() // also when go-ntfs panics
-	return l.r.ReadAt(b, off)
+	_ = l.v.failed.take()
+	n, err = l.r.ReadAt(b, off)
+	if rerr := l.v.failed.take(); rerr != nil {
+		err = rerr
+	}
+	return n, err
 }
 
 // SafeName tells whether a name read from a guest file system can be used
