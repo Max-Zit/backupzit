@@ -59,7 +59,7 @@ func removableDevice(sys, dev string) bool {
 		}
 	}
 	for _, d := range []string{p, filepath.Dir(p)} { // the disk, or the disk of the partition
-		if b, err := os.ReadFile(filepath.Join(d, "removable")); err == nil { // #nosec G304 -- below /sys
+		if b, err := os.ReadFile(filepath.Join(d, "removable")); err == nil { // #nosec G304 G703 -- below /sys, from a device number of the kernel
 			return strings.TrimSpace(string(b)) == "1"
 		}
 	}

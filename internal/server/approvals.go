@@ -155,7 +155,7 @@ func scanApproval(r pgx.CollectableRow) (Approval, error) {
 // approvalWithoutSecrets drops the secrets of a request that is decided: the
 // new secret of a Microsoft 365 job, the access data and key of a storage
 // target.
-const approvalWithoutSecrets = `payload=CASE WHEN action='job.update' THEN payload-'m365_secret' WHEN action='storage.create' THEN payload-'sealed' ELSE payload END`
+const approvalWithoutSecrets = `payload=CASE WHEN action='job.update' THEN payload-'m365_secret' WHEN action='storage.create' THEN payload-'sealed' ELSE payload END` // #nosec G101 -- SQL that removes the secrets of a request
 
 // expireApprovals marks requests older than approvalTTL as expired.
 func (s *Store) expireApprovals(ctx context.Context) {
