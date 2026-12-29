@@ -264,9 +264,16 @@ func TestPauseAfterFailedPoll(t *testing.T) {
 			time.Sleep(time.Millisecond)
 		}
 	}()
+	// On a slow machine it takes a while to begin; the upper bound is by the
+	// time that really passed.
+	start := time.Now()
 	time.Sleep(time.Second)
-	if n := polls.Load(); n < 2 || n > 11 {
-		t.Errorf("%d polls in a second with a pause of 100 ms", n)
+	for polls.Load() < 2 && time.Since(start) < 30*time.Second {
+		time.Sleep(50 * time.Millisecond)
+	}
+	n := polls.Load()
+	if most := int32(time.Since(start)/failedPollPause) + 2; n < 2 || n > most {
+		t.Errorf("%d polls in %s with a pause of 100 ms", n, time.Since(start))
 	}
 	up.Store(true)
 	for i := 0; i < 200; i++ {

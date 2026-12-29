@@ -33,7 +33,7 @@ type storeClock struct {
 	at    time.Time            // the store's time at mono value seen
 	seen  time.Duration
 	saved time.Time
-	sig   string // the file as last read or written
+	file  os.FileInfo // the file as last read or written
 }
 
 func monotonic() func() time.Duration {
@@ -41,12 +41,22 @@ func monotonic() func() time.Duration {
 	return func() time.Duration { return time.Since(start) }
 }
 
-func fileSignature(p string) string {
+func clockFile(p string) os.FileInfo {
 	fi, err := os.Stat(p)
 	if err != nil {
-		return ""
+		return nil
 	}
-	return strconv.FormatInt(fi.Size(), 10) + "/" + strconv.FormatInt(fi.ModTime().UnixNano(), 10)
+	return fi
+}
+
+// sameClockFile tells whether nobody wrote the file in between. Every write
+// makes a new file, so this holds also for two within one tick of the file
+// system's clock.
+func sameClockFile(a, b os.FileInfo) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
 }
 
 func readClock(p string) (time.Time, bool) {
@@ -76,18 +86,18 @@ func (s *Store) startClockLocked() {
 			c.at = last
 		}
 	}
-	c.sig = fileSignature(c.path)
+	c.file = clockFile(c.path)
 	c.saved = time.Time{}
 }
 
 // ownTimeLocked is the store's time now.
 func (s *Store) ownTimeLocked() time.Time {
 	c := &s.clock
-	if sig := fileSignature(c.path); sig != c.sig { // "clock --accept" while the service runs
+	if file := clockFile(c.path); !sameClockFile(file, c.file) { // "clock --accept" while the service runs
 		if t, ok := readClock(c.path); ok {
 			c.at, c.seen = t, c.mono()
 		}
-		c.sig = sig
+		c.file = file
 	}
 	m := c.mono()
 	if d := m - c.seen; d > 0 {
@@ -107,7 +117,7 @@ func (s *Store) saveClockLocked(force bool) error {
 	if err := writeFileIn(filepath.Dir(c.path), false, filepath.Base(c.path), []byte(strconv.FormatInt(own.Unix(), 10)+"\n"), 0o600); err != nil {
 		return err
 	}
-	c.sig, c.saved = fileSignature(c.path), own
+	c.file, c.saved = clockFile(c.path), own
 	return nil
 }
 
@@ -153,7 +163,7 @@ func (s *Store) SaveClock() error {
 func (s *Store) AcceptClock() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.clock.at, s.clock.seen, s.clock.sig = s.now(), s.clock.mono(), fileSignature(s.clock.path)
+	s.clock.at, s.clock.seen, s.clock.file = s.now(), s.clock.mono(), clockFile(s.clock.path)
 	return s.saveClockLocked(true)
 }
 
