@@ -214,7 +214,7 @@ enroll() {
     log "enrolling with the code from $src"
     # Through the input: every user of the Mac can read command lines.
     if ! printf '%s\n' "$code" | "$AGENT" enroll --code - --if-not-enrolled --pending-ok; then
-        log "enrollment failed (reason in $CFG_DIR/enroll-error.log); enroll later in Terminal: sudo $AGENT enroll --code BZ1-..."
+        log "enrollment failed (reason in $CFG_DIR/enroll-error.log); enroll later from the menu bar app, or in Terminal: sudo $AGENT enroll --code - (paste the code, then Return and Ctrl+D)"
     fi
 }
 

@@ -134,6 +134,7 @@ set -e
 T=$(mktemp -d)
 mkdir -p "$T/conf" "$T/usr/lib/live/boot"
 sha256sum < live/filesystem.squashfs | cut -d' ' -f1 > "$T/conf/backupzit-medium.sha256"
+ls -A live > "$T/conf/backupzit-medium.names"
 cat > "$T/usr/lib/live/boot/9995-backupzit-medium.sh" <<'CHECK'
 #!/bin/sh
 # Takes the place of live-boot's function: $1 is the mounted candidate.
@@ -142,10 +143,13 @@ matches_uuid ()
 	for f in "${1}"/live/* "${1}"/live/.[!.]*
 	do
 		[ -e "${f}" ] || [ -L "${f}" ] || continue
-		case "${f##*/}" in
-			filesystem.squashfs|filesystem.packages|filesystem.packages-remove|filesystem.manifest*|filesystem.size|initrd*|vmlinuz*) ;;
-			*) echo "BackupZit: ${f##*/} does not belong to this recovery system, medium not used" >&2; return 1 ;;
-		esac
+		# live-boot puts every image it finds here on top of the system: only
+		# the files this medium was made with, and no folders.
+		if [ -d "${f}" ] || ! grep -Fxq -e "${f##*/}" /conf/backupzit-medium.names
+		then
+			echo "BackupZit: ${f##*/} does not belong to this recovery system, medium not used" >&2
+			return 1
+		fi
 	done
 	[ -f "${1}/live/filesystem.squashfs" ] && [ ! -L "${1}/live/filesystem.squashfs" ] || return 1
 	echo "BackupZit: checking the recovery system..." >&2

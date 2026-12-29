@@ -24,7 +24,9 @@ done
 /usr/bin/backupzit-repo fingerprint --config-dir /etc/backupzit-repo >/dev/null || true
 if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true
-    systemctl enable backupzit-repo.service >/dev/null 2>&1 || true
+    # install-repo.sh enables it once its settings are written: a run that breaks
+    # off must not leave a repository with the default settings.
+    [ -n "${BACKUPZIT_REPO_SCRIPT:-}" ] || systemctl enable backupzit-repo.service >/dev/null 2>&1 || true
     # An upgrade (deb: configure with the old version, rpm: 2) starts the new
     # version, also when an older package stopped the service on its way out
     # (up to 0.77 the repository stayed offline after an upgrade). A first

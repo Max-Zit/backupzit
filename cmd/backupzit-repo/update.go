@@ -89,8 +89,9 @@ func cmdUpdate(args []string) error {
 		}
 	}
 	fmt.Printf("installing %s\n", f.Name)
-	// From here on an interrupt must not stop the package manager halfway.
-	stop()
+	// From here on neither Ctrl+C nor a lost terminal may end this program: the
+	// package manager would lose its output and stop halfway.
+	signal.Notify(make(chan os.Signal, 1), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	if err := install(format, pkg); err != nil {
 		return fmt.Errorf("install %s: %w", f.Name, err)
 	}

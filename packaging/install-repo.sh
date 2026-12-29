@@ -33,6 +33,8 @@ AUTO_UPDATES="" SSH_OFF="" YES=0
 # Release signing keys (base64 Ed25519), as in internal/update.TrustedKeys.
 KEYS="+ad/LUTVtGXwVv4qyca7QgmSErAbXTFmje1iWyFlmGo="
 ENV=/etc/backupzit-repo/repo.env
+# There from before the package is installed until the key was shown.
+UNFINISHED=/etc/backupzit-repo/setup-unfinished
 WORK=""
 
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
@@ -68,7 +70,7 @@ check_data() {
         *) die "the storage folder must start with /" ;;
     esac
     case "$1" in
-        *[!A-Za-z0-9._/-]*|*/../*|*/..|*/./*|*//*) die "the storage folder may hold letters, digits and . _ - / only" ;;
+        *[!A-Za-z0-9._/-]*|*/../*|*/..|*/./*|*/.|*//*) die "the storage folder may hold letters, digits and . _ - / only" ;;
         /|/bin*|/boot*|/dev*|/etc*|/home*|/lib*|/proc*|/root*|/run*|/sbin*|/sys*|/tmp*|/usr*|/var|/var/lib|/var/tmp*|/srv|/mnt|/media|/opt)
             die "$1 cannot be the storage folder; choose one of its own, e.g. /srv/backupzit or /mnt/disk/backupzit" ;;
     esac
@@ -141,7 +143,13 @@ main() {
         [ -n "$INSTALLED" ] || die "the installed backupzit-repo does not tell its version"
         # Installed, but never set up (a run that broke off, or the package
         # alone): ask as on a new server.
-        if [ ! -s /etc/backupzit-repo/keys ] && ! systemctl is-active -q backupzit-repo; then INSTALLED=""; fi
+        if [ -e "$UNFINISHED" ]; then
+            say "An earlier run of this script broke off; setting the repository up again"
+            systemctl stop backupzit-repo
+            INSTALLED=""
+        elif never_set_up; then
+            INSTALLED=""
+        fi
     fi
     if [ -n "$INSTALLED" ]; then
         say "BackupZit hardened repository $INSTALLED is installed: updating it, settings and keys stay"
@@ -158,6 +166,19 @@ main() {
         return
     fi
     install_new
+}
+
+# setting NAME: its value in repo.env, without quotes.
+setting() { sed -n "s/^$1=//p" "$ENV" 2>/dev/null | tail -n 1 | tr -d "\"'"; }
+
+# Not running, no key and no stored file, by the folders of its settings.
+never_set_up() {
+    ! systemctl is-active -q backupzit-repo || return 1
+    _c=$(setting BACKUPZIT_REPO_CONFIG)
+    [ ! -s "${_c:-/etc/backupzit-repo}/keys" ] || return 1
+    _s=$(setting BACKUPZIT_REPO_DATA)
+    _s=${_s:-/srv/backupzit}
+    [ ! -d "$_s" ] || [ -z "$(ls -A "$_s" | grep -vx -e 'lost+found' -e '\.backupzit' | head -n 1)" ]
 }
 
 questions() {
@@ -278,7 +299,7 @@ install_package() {
 wait_running() {
     for i in $(seq 30); do
         # 401: it answers and asks for a key.
-        [ "$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:$1/v1/info")" = 401 ] && return 0
+        [ "$(curl -sk -o /dev/null -w '%{http_code}' "https://$1/v1/info")" = 401 ] && return 0
         sleep 1
     done
     die "the service did not start; see: journalctl -u backupzit-repo -n 50"
@@ -290,9 +311,10 @@ update_installed() {
         return
     fi
     install_package
-    LISTEN=$(sed -n 's/^BACKUPZIT_REPO_LISTEN=//p' "$ENV" | tail -n 1)
-    PORT=${LISTEN##*:}
-    case "$LISTEN" in :*|0.0.0.0:*|"[::]:"*) wait_running "$PORT" ;; *) systemctl is-active -q backupzit-repo || die "the service did not start; see: journalctl -u backupzit-repo -n 50" ;; esac
+    LISTEN=$(setting BACKUPZIT_REPO_LISTEN)
+    LISTEN=${LISTEN:-:8500}
+    case "$LISTEN" in :*|0.0.0.0:*|"[::]:"*) LISTEN=127.0.0.1:${LISTEN##*:} ;; esac
+    wait_running "$LISTEN"
     say "BackupZit hardened repository $REL_VERSION is running; settings, keys and backups are unchanged"
 }
 
@@ -304,6 +326,8 @@ install_new() {
     BACKUPZIT_REPO_TLS_HOSTS=$HOSTS
     BACKUPZIT_REPO_SCRIPT=1 # no instructions from the package
     export BACKUPZIT_REPO_TLS_HOSTS BACKUPZIT_REPO_SCRIPT
+    mkdir -p /etc/backupzit-repo
+    : > "$UNFINISHED"
     install_package
 
     sed -i "s|^BACKUPZIT_REPO_LOCK_DAYS=.*|BACKUPZIT_REPO_LOCK_DAYS=$LOCK_DAYS|; s|^BACKUPZIT_REPO_DATA=.*|BACKUPZIT_REPO_DATA=$DATA|; s|^BACKUPZIT_REPO_LISTEN=.*|BACKUPZIT_REPO_LISTEN=:$PORT|; s|^#*BACKUPZIT_REPO_TLS_HOSTS=.*|BACKUPZIT_REPO_TLS_HOSTS=$HOSTS|" "$ENV"
@@ -335,17 +359,20 @@ install_new() {
 
     systemctl enable backupzit-repo >/dev/null 2>&1 || true
     systemctl restart backupzit-repo
-    wait_running "$PORT"
+    wait_running "127.0.0.1:$PORT"
 
     echo
     say "The hardened repository $REL_VERSION is running; every file is protected for $LOCK_DAYS days"
     # The key goes from the program straight to the screen: not into a
     # variable, a file or a command line.
+    # Of a run that broke off: nobody may have seen it.
+    if [ -s /etc/backupzit-repo/keys ]; then /usr/bin/backupzit-repo remove-key "$KEY" >/dev/null 2>&1 || true; fi
     if [ "$QUOTA" = none ]; then
         /usr/bin/backupzit-repo add-key "$KEY"
     else
         /usr/bin/backupzit-repo add-key "$KEY" --quota "$QUOTA"
     fi
+    rm -f "$UNFINISHED"
     echo
     echo "In the BackupZit console: Storage targets -> Add target -> Hardened repository"
     echo "  Server:       ${IP:-<address of this server>}:$PORT"

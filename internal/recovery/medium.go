@@ -12,8 +12,9 @@ import "strings"
 // may create folders in C:\, and a planted file would keep the very disk to
 // be restored from being chosen. They count there only while Windows PE
 // cannot say what it was started from (a USB disk that reports itself as
-// built in).
-func mediumDrives(boot string, roots []string, hasFiles, fixed func(root string) bool) []string {
+// built in) and no stick or CD holds them. A network start (network) has no
+// medium.
+func mediumDrives(boot string, network bool, roots []string, hasFiles, fixed func(root string) bool) []string {
 	var out []string
 	seen := map[string]bool{}
 	add := func(root string) {
@@ -23,10 +24,14 @@ func mediumDrives(boot string, roots []string, hasFiles, fixed func(root string)
 		}
 	}
 	add(boot)
-	known := len(out) > 0
-	for _, root := range roots {
-		if hasFiles(root) && (!known || !fixed(root)) {
-			add(root)
+	for _, builtIn := range []bool{false, true} {
+		if builtIn && (network || len(out) > 0) {
+			break
+		}
+		for _, root := range roots {
+			if fixed(root) == builtIn && hasFiles(root) {
+				add(root)
+			}
 		}
 	}
 	return out

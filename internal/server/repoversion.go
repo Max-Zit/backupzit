@@ -80,10 +80,10 @@ func (s *Server) checkRepoVersion(ctx context.Context, t Target) {
 	}
 }
 
-// RunRepoVersions checks the versions of the hardened repositories twice a
-// day until ctx ends.
+// RunRepoVersions checks the versions of the hardened repositories every
+// hour until ctx ends.
 func (s *Server) RunRepoVersions(ctx context.Context) {
-	t := time.NewTicker(12 * time.Hour)
+	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
 		s.checkRepoVersions(ctx)

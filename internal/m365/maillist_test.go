@@ -30,7 +30,7 @@ func TestMailboxListedInParallel(t *testing.T) {
 		now++
 		most = max(most, now)
 		asked[r.URL.Path]++
-		n := len(asked)
+		n, first := len(asked), asked[r.URL.Path] == 1
 		if time.Now().Before(pause) {
 			early++
 		}
@@ -38,7 +38,7 @@ func TestMailboxListedInParallel(t *testing.T) {
 		defer func() { mu.Lock(); now--; mu.Unlock() }()
 		time.Sleep(5 * time.Millisecond)
 		p := strings.TrimPrefix(r.URL.Path, "/v1.0/users/u1/")
-		if n == 30 && asked[r.URL.Path] == 1 {
+		if n == 30 && first {
 			defer time.AfterFunc(100*time.Millisecond, func() { // when the answer has arrived
 				mu.Lock()
 				pause = time.Now().Add(700 * time.Millisecond)

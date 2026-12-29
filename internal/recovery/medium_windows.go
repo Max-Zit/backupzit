@@ -3,6 +3,7 @@ package recovery
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -10,17 +11,20 @@ import (
 
 // bootDrive is the drive Windows PE was started from, as Windows PE itself
 // found it, or "" (a normal Windows, a network start, an unknown source).
-func bootDrive() string {
+func bootDrive() string { return driveRoot(bootInfo("PEBootRamdiskSourceDrive")) }
+
+// bootInfo is a value Windows PE writes about its own start ("" without it).
+func bootInfo(name string) string {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control`, registry.QUERY_VALUE)
 	if err != nil {
 		return ""
 	}
 	defer func() { _ = k.Close() }()
-	v, _, err := k.GetStringValue("PEBootRamdiskSourceDrive")
+	v, _, err := k.GetStringValue(name)
 	if err != nil {
 		return ""
 	}
-	return driveRoot(v)
+	return v
 }
 
 func driveType(root string) uint32 {
@@ -36,7 +40,7 @@ func driveType(root string) uint32 {
 // itself runs from the RAM disk X: and belongs to no disk, so its own path
 // protects nothing.
 func BootMediumPaths() []string {
-	return mediumDrives(bootDrive(), DriveRoots(), func(root string) bool {
+	return mediumDrives(bootDrive(), strings.EqualFold(bootInfo("PEBootType"), "Remote"), DriveRoots(), func(root string) bool {
 		for _, f := range []string{`sources\boot.wim`, `backupzit\recovery.json`} {
 			if _, err := os.Stat(filepath.Join(root, f)); err == nil {
 				return true

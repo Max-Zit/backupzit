@@ -32,7 +32,17 @@ func TestRepoCheck(t *testing.T) {
 	agents, _ := e.store.ListAgents(ctx)
 	store := filepath.Join(t.TempDir(), "nas")
 	target, _ := e.store.CreateTarget(ctx, server.Target{Name: "nas", Kind: "local", URL: store})
-	src := t.TempDir()
+	// Not below the temporary folder: a backup keeps the times of the folders
+	// above its source too, and other tests change that one all the time. The
+	// backup after the repair must make the same trees again.
+	src, err := os.MkdirTemp(".", "repocheck-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(src)
+	if src, err = filepath.Abs(src); err != nil {
+		t.Fatal(err)
+	}
 	os.WriteFile(filepath.Join(src, "a.txt"), []byte(strings.Repeat("backup data ", 5000)), 0o644)
 	jobID, _ := e.store.CreateJob(ctx, server.Job{AgentID: agents[0].ID, TargetID: target, Name: "docs", Paths: []string{src}, Enabled: true})
 

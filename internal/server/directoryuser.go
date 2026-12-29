@@ -362,7 +362,7 @@ func linkDirectoryUser(ctx context.Context, tx pgx.Tx, source string, p director
 		if _, err := tx.Exec(ctx, `UPDATE api_tokens SET user_id=$2 WHERE user_id=$1`, a.ID, keep.ID); err != nil {
 			return 0, nil, err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE approvals SET status='cancelled', decided_at=now(), note=$2
+		if _, err := tx.Exec(ctx, `UPDATE approvals SET status='cancelled', decided_at=now(), note=$2, `+approvalWithoutSecrets+`
 			WHERE status='pending' AND lower(requested_by)=lower($1)`, a.Username, noteRequesterGone); err != nil {
 			return 0, nil, err
 		}

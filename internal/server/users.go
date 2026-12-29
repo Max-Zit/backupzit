@@ -329,7 +329,7 @@ const noteRequesterGone = "The requester was disabled or deleted."
 // or deleted: disabling or deleting is the answer to a stolen account, whose
 // requests must not be approved afterwards (0.78 F1).
 func (s *Store) cancelRequestsOf(ctx context.Context, id int64) error {
-	_, err := s.db.Exec(ctx, `UPDATE approvals SET status='cancelled', decided_at=now(), note=$2
+	_, err := s.db.Exec(ctx, `UPDATE approvals SET status='cancelled', decided_at=now(), note=$2, `+approvalWithoutSecrets+`
 		WHERE status='pending' AND lower(requested_by)=(SELECT lower(username) FROM users WHERE id=$1)`, id, noteRequesterGone)
 	return err
 }

@@ -112,6 +112,11 @@ func TestTargetAddNeedsApproval(t *testing.T) {
 	if m := add("cloud"); !strings.Contains(m, "already exists") {
 		t.Errorf("an existing name: %s", m)
 	}
+	var logged int
+	e.pool.QueryRow(e.ctx, `SELECT count(*) FROM audit_log WHERE action='storage.create' AND detail LIKE '%s3://127.0.0.1:1/b%'`).Scan(&logged)
+	if logged != 1 {
+		t.Errorf("%d entries of the audit log name the location", logged)
+	}
 	// Rejected: nothing added, the secrets go too.
 	add("other")
 	id, _, _ = row()
@@ -121,6 +126,16 @@ func TestTargetAddNeedsApproval(t *testing.T) {
 	}
 	if ts, _ := e.store.ListTargets(e.ctx); len(ts) != 1 {
 		t.Error("a rejected target was added")
+	}
+	// The requester is disabled: cancelled, without the secrets.
+	add("third")
+	var uid int64
+	e.pool.QueryRow(e.ctx, `SELECT id FROM users WHERE username='admin'`).Scan(&uid)
+	if err := server.CancelRequestsOfForTest(e.store, e.ctx, uid); err != nil {
+		t.Fatal(err)
+	}
+	if _, status, payload := row(); status != "cancelled" || strings.Contains(payload, "sealed") {
+		t.Errorf("cancelled with its requester, secrets kept: %s", status)
 	}
 }
 

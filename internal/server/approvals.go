@@ -522,6 +522,9 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 			redirectErr(w, r, "/approvals", fmt.Errorf("approved, but the change failed: %w", err))
 			return
 		}
+		if t := a.StorageRequest(); t != nil {
+			s.audit(r, "storage.create", "%s (%s) %s (requested by %s)", t.Name, t.Kind, t.URL, a.RequestedBy)
+		}
 		s.audit(r, "approval.approve", "%s: %s (requested by %s)", a.Title(), a.ObjectName, a.RequestedBy)
 		redirectMsg(w, r, "/approvals", "Approved and carried out.")
 	default:

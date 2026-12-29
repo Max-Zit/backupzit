@@ -464,3 +464,8 @@ const CommandOutputPrefixForTest = commandOutputPrefix
 // knows; SetRepoVersionForTest sets it.
 func (s *Server) RepoVersionForTest(id int64) string       { return s.repoVersions.get(id) }
 func (s *Server) SetRepoVersionForTest(id int64, v string) { s.repoVersions.set(id, v) }
+
+// CancelRequestsOfForTest is cancelRequestsOf.
+func CancelRequestsOfForTest(s *Store, ctx context.Context, id int64) error {
+	return s.cancelRequestsOf(ctx, id)
+}
