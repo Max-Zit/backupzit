@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
 )
@@ -20,9 +21,12 @@ import (
 // (the console keeps the run and its report).
 const maxRunAttachment = 5 << 20
 
+// runPDFLimit bounds the PDF of one run.
+const runPDFLimit = 20 * time.Second
+
 // runReportPDF renders the PDF of a run report (replaced in tests).
-var runReportPDF = func(rep *Report, l *language, consoleURL string) ([]byte, error) {
-	return rep.PDF(l, consoleURL)
+var runReportPDF = func(ctx context.Context, rep *Report, l *language, consoleURL string) ([]byte, error) {
+	return rep.PDF(ctx, l, consoleURL)
 }
 
 // runAttachments are the files attached to the email of run: none unless
@@ -35,11 +39,11 @@ func (n *Notifier) runAttachments(ctx context.Context, l *language, run Run) []a
 	if err != nil || !j.Options.AttachReport {
 		return nil
 	}
-	return runReportAttachments(n.log, l, run, n.publicURL())
+	return runReportAttachments(ctx, n.log, l, run, n.publicURL())
 }
 
 // runReportAttachments builds the report files of one run.
-func runReportAttachments(log *slog.Logger, l *language, run Run, consoleURL string) (atts []attachment) {
+func runReportAttachments(ctx context.Context, log *slog.Logger, l *language, run Run, consoleURL string) (atts []attachment) {
 	defer func() {
 		// A panic while building the files must not stop the email.
 		if p := recover(); p != nil {
@@ -55,7 +59,7 @@ func runReportAttachments(log *slog.Logger, l *language, run Run, consoleURL str
 		}
 		atts = append(atts, attachment{Name: name, ContentType: contentType, Data: b})
 	}
-	if b, err := safeRunPDF(rep, l, consoleURL); err != nil {
+	if b, err := safeRunPDF(ctx, rep, l, consoleURL); err != nil {
 		log.Error("PDF report of the run for its email", "run", run.ID, "err", err)
 	} else {
 		add(rep.PDFFileName(), "application/pdf", b)
@@ -69,11 +73,14 @@ func runReportAttachments(log *slog.Logger, l *language, run Run, consoleURL str
 
 // safeRunPDF is runReportPDF with a panic of the PDF library turned into an
 // error, so the CSVs still go out.
-func safeRunPDF(rep *Report, l *language, consoleURL string) (b []byte, err error) {
+func safeRunPDF(ctx context.Context, rep *Report, l *language, consoleURL string) (b []byte, err error) {
+	// Waiting for its turn and making it must not hold up the alerts.
+	ctx, cancel := context.WithTimeout(ctx, runPDFLimit)
+	defer cancel()
 	defer func() {
 		if p := recover(); p != nil {
 			b, err = nil, fmt.Errorf("PDF: %v", p)
 		}
 	}()
-	return runReportPDF(rep, l, consoleURL)
+	return runReportPDF(ctx, rep, l, consoleURL)
 }

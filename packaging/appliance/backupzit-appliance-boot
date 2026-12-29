@@ -178,6 +178,12 @@ write_issue() {
                  setup menu item 4 sets a new one)"
     fi
     url=$(console_url /etc/backupzit/server.env)
+    # A rollback that did not get its database back (internal/update).
+    note=/var/lib/backupzit-update/RESTORE-DATABASE.txt
+    if [ -f "$note" ] && ! systemctl is-active -q backupzit-server 2>/dev/null; then
+        url="switched off, its database must be restored: see
+                 $note"
+    fi
     cat > /etc/issue <<ISSUE
 BackupZit backup appliance - \n
 

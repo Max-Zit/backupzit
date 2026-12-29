@@ -56,6 +56,8 @@ type Scheduler struct {
 	Notifier *Notifier
 	// notifying is set while a pass of Notifier runs, notices waits for it.
 	notifying atomic.Bool
+	// reporting is the same for its reports.
+	reporting atomic.Bool
 	notices   sync.WaitGroup
 	// started is when the console started: no agent could poll before
 	// (FailStaleRuns).
@@ -84,25 +86,33 @@ func (s *Scheduler) Run(ctx context.Context) {
 	}
 }
 
-// notify starts a pass of the notifier next to the scheduler: a mail
-// server or webhook that does not answer takes up to 20 seconds per notice,
+// notify starts the alerts and the reports next to the scheduler and to each
+// other: a mail server or webhook that does not answer takes up to 20 seconds per notice,
 // and new backups must not wait for a backlog of them (0.80 L3). While a
 // pass runs no second one starts; what it does not send stays marked as due
 // in the database and goes out with a later tick.
 func (s *Scheduler) notify(ctx context.Context, now time.Time) {
-	if s.Notifier == nil || !s.notifying.CompareAndSwap(false, true) {
+	if s.Notifier == nil {
+		return
+	}
+	s.beside(&s.notifying, func() { s.Notifier.Alerts(ctx, now) })
+	s.beside(&s.reporting, func() { s.Notifier.Reports(ctx, now) })
+}
+
+func (s *Scheduler) beside(running *atomic.Bool, pass func()) {
+	if !running.CompareAndSwap(false, true) {
 		return
 	}
 	s.notices.Add(1)
 	go func() {
 		defer s.notices.Done()
-		defer s.notifying.Store(false)
+		defer running.Store(false)
 		defer func() {
 			if x := recover(); x != nil {
 				s.log.Error("send notices", "panic", x)
 			}
 		}()
-		s.Notifier.Pass(ctx, now)
+		pass()
 	}()
 }
 

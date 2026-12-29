@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -422,10 +423,13 @@ func TestGoneAndRenamed(t *testing.T) {
 	if len(res.Gone) != 1 || len(res.Snapshot.Stats.Errors) != 1 || !strings.Contains(res.Snapshot.Stats.Errors[0], "nobody@t.test") {
 		t.Errorf("named: gone %+v errors %v", res.Gone, res.Snapshot.Stats.Errors)
 	}
-	o.Users, o.ExcludeUsers = nil, []string{"ANA@t.test"}
-	if _, c = run(); c["/ana@t.test/OneDrive/u1.txt"] != "" {
-		t.Error("an excluded account is kept")
+	// Excluded: one that is there goes, one that is gone stays until it is removed.
+	o.Users, o.ExcludeUsers = nil, []string{"ANA@t.test", "eva.new@t.test"}
+	if _, c = run(); c["/ana@t.test/OneDrive/u1.txt"] == "" || c["/eva.new@t.test/OneDrive/u3.txt"] != "" {
+		t.Errorf("excluded: %v", c)
 	}
+	o.ExcludeUsers = nil
+	run()
 	// The tenant answers with no accounts at all: nothing is lost, and it is told.
 	f.users = map[string]string{}
 	res, c = run()
@@ -433,6 +437,68 @@ func TestGoneAndRenamed(t *testing.T) {
 		t.Errorf("an empty list of accounts removed them: %v", c)
 	}
 	_ = res
+}
+
+// Whatever is changed in the job, an account or site that is gone stays in the
+// backups until an administrator removes it.
+func TestGoneStaysWhateverTheJobCovers(t *testing.T) {
+	const ana, bob, eva, sales, hr = "/ana@t.test/OneDrive/u1.txt", "/bob@t.test/OneDrive/u2.txt", "/eva@t.test/OneDrive/u3.txt",
+		"/SharePoint/Sales/Documents/s1.txt", "/SharePoint/HR/Documents/s2.txt"
+	everything := Options{OneDrive: true, SharePoint: true}
+	for name, x := range map[string]struct {
+		o    Options
+		want []string
+	}{
+		"everything":       {everything, []string{ana, bob, eva, sales, hr}},
+		"a list":           {Options{OneDrive: true, SharePoint: true, Users: []string{"ana@t.test"}, Sites: []string{"https://t.test/sites/sales"}}, []string{ana, bob, sales, hr}},
+		"excluded":         {Options{OneDrive: true, SharePoint: true, ExcludeUsers: []string{"bob@t.test", "eva@t.test"}, ExcludeSites: []string{"https://t.test/sites/hr"}}, []string{ana, bob, sales, hr}},
+		"without sites":    {Options{OneDrive: true, Users: []string{"ana@t.test"}}, []string{ana, bob, hr}},
+		"without accounts": {Options{SharePoint: true, Users: []string{"eva@t.test"}}, []string{bob, sales, hr}},
+		"removed":          {Options{OneDrive: true, Users: []string{"ana@t.test"}, Forget: []string{"bob@t.test", "https://t.test/sites/hr"}}, []string{ana}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeTenant(t)
+			f.users["u1"], f.users["u2"], f.users["u3"] = "ana@t.test", "bob@t.test", "eva@t.test"
+			f.sites["s1"], f.sites["s2"] = [2]string{"Sales", "https://t.test/sites/sales"}, [2]string{"HR", "https://t.test/sites/hr"}
+			for _, u := range []string{"u1", "u2", "u3", "s1", "s2"} {
+				d := "d-" + u
+				f.drives[d] = map[string]*fakeItem{d + "-1": {id: d + "-1", parent: "root", name: u + ".txt", body: u, at: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}}
+			}
+			r := newRepo(t)
+			var parent *repo.Snapshot
+			run := func(o Options) *Result {
+				t.Helper()
+				o.Parent = parent
+				res, err := Backup(context.Background(), r, NewClient(testCreds), o)
+				if err != nil {
+					t.Fatal(err)
+				}
+				parent = res.Snapshot
+				return res
+			}
+			run(everything)
+			delete(f.users, "u2")
+			delete(f.sites, "s2")
+			run(everything)
+			for range 2 {
+				res := run(x.o)
+				var got []string
+				for p, v := range contents(t, r, res.Snapshot.Tree, "", nil) {
+					if v != "folder" {
+						got = append(got, p)
+					}
+				}
+				slices.Sort(got)
+				slices.Sort(x.want)
+				if !slices.Equal(got, x.want) || len(res.Snapshot.Stats.Errors) != 0 {
+					t.Errorf("%v, want %v; errors %v", got, x.want, res.Snapshot.Stats.Errors)
+				}
+				if gone := name != "removed"; gone != (len(res.Gone) == 2) {
+					t.Errorf("told as gone: %+v", res.Gone)
+				}
+			}
+		})
+	}
 }
 
 // A job that names its accounts and sites: one that was renamed is still read,

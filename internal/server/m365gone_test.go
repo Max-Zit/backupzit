@@ -90,3 +90,57 @@ func TestM365GoneOnTheConsole(t *testing.T) {
 		t.Errorf("after Bob came back: %q", n)
 	}
 }
+
+// An agent before 0.84 would leave out what a job keeps of deleted accounts: it
+// gets no backup of such a job, also when the job came back from a removed agent.
+func TestM365KeptNeedsAgent084(t *testing.T) {
+	fakeTenant(t, "User.Read.All", "Mail.Read", "Files.Read.All")
+	e, a, _, target := localStartEnv(t)
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	if _, loc, _ := admin.do("POST", "/jobs", url.Values{"name": {"tenant"}, "kind": {"m365"}, "agent_id": {fmt.Sprint(a)}, "target_id": {fmt.Sprint(target)},
+		"m365_form": {"1"}, "m365_tenant": {testTenant}, "m365_client": {testClient}, "m365_secret": {"app-secret-value"},
+		"m365_mail": {"on"}, "m365_onedrive": {"on"}, "sched_kind": {"manual"}}); !strings.Contains(loc, "msg=") {
+		t.Fatalf("create: %s", loc)
+	}
+	jobs, err := e.store.ListJobs(e.ctx)
+	if err != nil || len(jobs) != 1 {
+		t.Fatal(jobs, err)
+	}
+	j := jobs[0].ID
+	try := func(what, version string, want bool) {
+		t.Helper()
+		if _, err := e.pool.Exec(e.ctx, `UPDATE agents SET version=$2 WHERE id=$1`, a, version); err != nil {
+			t.Fatal(err)
+		}
+		run, err := e.store.QueueBackup(e.ctx, j, "manual")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = e.srv.APIRun(e.ctx, run)
+		if (err == nil) != want || err != nil && !strings.Contains(err.Error(), "0.84.0") {
+			t.Errorf("%s, agent %s: %v", what, version, err)
+		}
+		if _, err := e.pool.Exec(e.ctx, `DELETE FROM runs WHERE id=$1`, run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.pool.Exec(e.ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	try("nothing kept", "0.83.0", true)
+	exec(`INSERT INTO m365_gone(job_id, name, since) VALUES($1,'bob@t.test',now())`, j)
+	try("kept", "0.83.0", false)
+	try("kept", "0.84.0", true)
+	exec(`UPDATE m365_gone SET removed_at=now()`)
+	try("removed", "0.83.0", true)
+	d, _ := json.Marshal(api.M365Details{GoneKnown: true, Gone: []api.M365Gone{{Name: "Bob@t.test"}}})
+	exec(`INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, status, details, finished_at) VALUES($1,$2,'backup','manual','r',$3,'success',$4,now())`, a, j, target, d)
+	try("removed since the last backup", "0.83.0", true)
+	exec(`DELETE FROM m365_gone`) // with the removed agent
+	try("only the last backup names it", "0.83.0", false)
+	try("only the last backup names it", "0.84.0", true)
+}

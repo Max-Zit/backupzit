@@ -25,7 +25,11 @@ chown root:backupzit /etc/backupzit/server.env
 chmod 640 /etc/backupzit/server.env
 if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true
-    systemctl enable backupzit-server.service >/dev/null 2>&1 || true
+    # Not while a rollback has left its database empty: the console would set
+    # itself up as a new installation at the next start (internal/update).
+    if [ ! -e /var/lib/backupzit-update/RESTORE-DATABASE.txt ] || systemctl is-active -q backupzit-server.service; then
+        systemctl enable backupzit-server.service >/dev/null 2>&1 || true
+    fi
     # Updates requested in the web console are installed by a root helper.
     systemctl enable --now backupzit-update.path >/dev/null 2>&1 || true
     # An upgrade by hand (dpkg -i, rpm -U) runs the new version right away.

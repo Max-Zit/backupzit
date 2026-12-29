@@ -212,6 +212,12 @@ func (s *Server) BackupConsole(ctx context.Context) error {
 		return errConsoleBackupRunning
 	}
 	defer s.consoleBackupMu.Unlock()
+	// Counted before the look: the update holds the starts before it counts.
+	s.consoleBackups.Add(1)
+	defer s.consoleBackups.Add(-1)
+	if s.store.startsHeld() {
+		return errConsoleBackupHeld
+	}
 	cfg := s.consoleBackupSettings(ctx)
 	err := s.backupConsole(ctx, &cfg)
 	cfg.LastAt = time.Now().UTC()
@@ -233,6 +239,8 @@ func (s *Server) BackupConsole(ctx context.Context) error {
 	_, _ = s.store.AppendAudit(ctx, "", "console.backup", detail, "")
 	return err
 }
+
+var errConsoleBackupHeld = errors.New("the console is about to restart for an update; try again after it")
 
 var errConsoleBackupRunning = errors.New("a console backup is running already; try again when it has finished")
 
@@ -373,7 +381,7 @@ func (s *Server) consoleBackupLoop(ctx context.Context) {
 		cfg := s.consoleBackupSettings(ctx)
 		now := time.Now()
 		due := time.Date(now.Year(), now.Month(), now.Day(), cfg.Hour, 0, 0, 0, now.Location())
-		if !cfg.Enabled || now.Before(due) || cfg.LastAt.After(due) && cfg.LastAt.Before(now.Add(clockSlack)) {
+		if s.store.startsHeld() || !cfg.Enabled || now.Before(due) || cfg.LastAt.After(due) && cfg.LastAt.Before(now.Add(clockSlack)) {
 			continue
 		}
 		if err := s.BackupConsole(ctx); err != nil {

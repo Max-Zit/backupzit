@@ -130,6 +130,51 @@ func TestLockRestorePoint(t *testing.T) {
 	e.srv.WaitCleanups()
 }
 
+// A split backup is locked whole: not while some of its parts still run.
+func TestLockSplitBackup(t *testing.T) {
+	e, a, b, target := localStartEnv(t)
+	add := func(agent int64, kind, status string, batch int64) int64 {
+		t.Helper()
+		var id int64
+		if err := e.pool.QueryRow(e.ctx, `INSERT INTO runs(agent_id, kind, trigger, repo_url, target_id, status, batch) VALUES($1,$2,'schedule','r',$3,$4,NULLIF($5,0)) RETURNING id`,
+			agent, kind, target, status, batch).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(e.ctx, `UPDATE runs SET batch=COALESCE(batch, id), snapshot_id=CASE WHEN status='success' THEN lpad(id::text,64,'0') ELSE '' END WHERE id=$1`, id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	for _, kind := range []string{api.KindVMBackup, api.KindCopy} {
+		for _, status := range []string{"queued", "running"} {
+			first := add(a, kind, "success", 0)
+			second := add(b, kind, status, first)
+			third := add(a, kind, "success", first)
+			lock := func() string {
+				_, loc, _ := admin.do("POST", fmt.Sprintf("/runs/%d/lock", first), url.Values{"reason": {"audit"}})
+				return loc
+			}
+			if loc := lock(); !strings.Contains(loc, "queued+or+running") {
+				t.Errorf("%s, a part %s: %s", kind, status, loc)
+			}
+			if n := e.count(t, `SELECT count(*) FROM snapshot_locks WHERE run_id BETWEEN $1 AND $2`, first, third); n != 0 {
+				t.Errorf("%s: %d parts locked", kind, n)
+			}
+			if _, err := e.pool.Exec(e.ctx, `UPDATE runs SET status='success', snapshot_id=lpad(id::text,64,'0') WHERE id=$1`, second); err != nil {
+				t.Fatal(err)
+			}
+			if loc := lock(); !strings.Contains(loc, "msg=") {
+				t.Errorf("%s, all finished: %s", kind, loc)
+			}
+			if n := e.count(t, `SELECT count(*) FROM snapshot_locks WHERE run_id BETWEEN $1 AND $2`, first, third); n != 3 {
+				t.Errorf("%s: %d parts locked, want 3", kind, n)
+			}
+		}
+	}
+}
+
 // A lock on a database log covers the full backup and the logs it needs; one
 // that has ended goes; one whose restore point went shows on the dashboard.
 func TestLockChainEndAndLoss(t *testing.T) {

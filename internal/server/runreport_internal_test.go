@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -29,7 +30,7 @@ func TestRunReportAttachments(t *testing.T) {
 		QueuedAt: start, StartedAt: &start, FinishedAt: &end, Message: "Backed up 2 guests.", Details: det,
 		Stats: json.RawMessage(`{"bytes": 1000, "bytes_stored": 300}`)}
 
-	atts := runReportAttachments(log, languageByCode("en"), r, "https://backup.example")
+	atts := runReportAttachments(context.Background(), log, languageByCode("en"), r, "https://backup.example")
 	names := map[string]attachment{}
 	for _, a := range atts {
 		names[a.Name] = a
@@ -55,24 +56,28 @@ func TestRunReportAttachments(t *testing.T) {
 	// A files backup: PDF and run CSV, no VM CSV.
 	f := r
 	f.Kind, f.Details = api.KindBackup, nil
-	if atts := runReportAttachments(log, languageByCode("en"), f, ""); len(atts) != 2 {
+	if atts := runReportAttachments(context.Background(), log, languageByCode("en"), f, ""); len(atts) != 2 {
 		t.Errorf("files backup: %d attachments", len(atts))
 	}
 
 	// A PDF that fails or panics is left out and logged; the CSVs stay.
 	old := runReportPDF
 	defer func() { runReportPDF = old }()
-	runReportPDF = func(*Report, *language, string) ([]byte, error) { return nil, errors.New("font missing") }
-	if atts := runReportAttachments(log, languageByCode("en"), r, ""); len(atts) != 2 || strings.HasSuffix(atts[0].Name, ".pdf") || !strings.Contains(logged.String(), "font missing") {
+	runReportPDF = func(context.Context, *Report, *language, string) ([]byte, error) {
+		return nil, errors.New("font missing")
+	}
+	if atts := runReportAttachments(context.Background(), log, languageByCode("en"), r, ""); len(atts) != 2 || strings.HasSuffix(atts[0].Name, ".pdf") || !strings.Contains(logged.String(), "font missing") {
 		t.Errorf("failing PDF: %v\n%s", atts, logged.String())
 	}
-	runReportPDF = func(*Report, *language, string) ([]byte, error) { panic("fpdf broke") }
-	if atts := runReportAttachments(log, languageByCode("en"), r, ""); len(atts) != 2 || !strings.Contains(logged.String(), "fpdf broke") {
+	runReportPDF = func(context.Context, *Report, *language, string) ([]byte, error) { panic("fpdf broke") }
+	if atts := runReportAttachments(context.Background(), log, languageByCode("en"), r, ""); len(atts) != 2 || !strings.Contains(logged.String(), "fpdf broke") {
 		t.Errorf("panicking PDF: %d attachments\n%s", len(atts), logged.String())
 	}
 	// A file over the limit is left out.
-	runReportPDF = func(*Report, *language, string) ([]byte, error) { return make([]byte, maxRunAttachment+1), nil }
-	if atts := runReportAttachments(log, languageByCode("en"), r, ""); len(atts) != 2 || !strings.Contains(logged.String(), "too large") {
+	runReportPDF = func(context.Context, *Report, *language, string) ([]byte, error) {
+		return make([]byte, maxRunAttachment+1), nil
+	}
+	if atts := runReportAttachments(context.Background(), log, languageByCode("en"), r, ""); len(atts) != 2 || !strings.Contains(logged.String(), "too large") {
 		t.Errorf("large PDF: %d attachments\n%s", len(atts), logged.String())
 	}
 }

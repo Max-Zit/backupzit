@@ -122,6 +122,9 @@ func (s *Server) updateBusy(ctx context.Context, now time.Time) (string, error) 
 	if s.background.Load() > 0 {
 		return "backups are being deleted on a storage", nil
 	}
+	if s.consoleBackups.Load() > 0 {
+		return "the backup of the console is running", nil
+	}
 	// Queued and about to start: its agent is there, and its backup window is
 	// open or opens now. (One for a computer that is switched off would hold
 	// the update for good; it stays queued over the restart.)

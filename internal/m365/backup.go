@@ -217,11 +217,9 @@ func Backup(ctx context.Context, r *repo.Repository, c *Client, opts Options) (*
 	})
 
 	root := &repo.Tree{}
-	if opts.accounts() {
-		// The accounts that are gone first: a renamed one is found by its ID.
-		if err := b.goneAccounts(ctx, root, past, accounts, tenant, notFound, all); err != nil {
-			return nil, err
-		}
+	// The accounts that are gone first: a renamed one is found by its ID.
+	if err := b.goneAccounts(ctx, root, past, accounts, tenant, notFound, all && opts.accounts()); err != nil {
+		return nil, err
 	}
 	type stored struct {
 		node  repo.Node
@@ -254,15 +252,20 @@ func Backup(ctx context.Context, r *repo.Repository, c *Client, opts Options) (*
 	if opts.accounts() && len(accounts) == 0 {
 		b.addError("accounts", errors.New("no account of this job was found in Microsoft 365: nothing new is backed up, only the last state is kept"))
 	}
+	var n repo.Node
+	var sites []string
+	var err error
 	if opts.SharePoint {
-		n, sites, err := b.sharePoint(ctx, ptree, past, res)
-		if err != nil {
-			return nil, err
-		}
-		if len(sites) > 0 {
-			root.Nodes = append(root.Nodes, n)
-			res.Sites = sites
-		}
+		n, sites, err = b.sharePoint(ctx, ptree, past, res)
+	} else {
+		n, sites, err = b.keptSites(ctx, ptree, past)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(sites) > 0 {
+		root.Nodes = append(root.Nodes, n)
+		res.Sites = sites
 	}
 	if len(root.Nodes) == 0 {
 		if len(b.stats.Errors) > 0 {

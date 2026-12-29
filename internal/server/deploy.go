@@ -585,11 +585,7 @@ func (s *Server) deployLinux(ctx context.Context, d *deployment, q deployRequest
 	tok := s.deployState().offerFile(pkg.path)
 	name, sum := pkg.name, pkg.sum
 	url := strings.TrimRight(consoleURL, "/") + "/api/deploy/" + tok + "/" + name
-	// dpkg would put an older package over a newer agent.
-	install := olderCheck("$have", shellQuote(pkg.version)) + `then echo "a newer version is installed and stays" >&3; else dpkg -i "$t/` + name + `" || (DEBIAN_FRONTEND=noninteractive apt-get install -f -y && dpkg -i "$t/` + name + `"); fi`
-	if format == "rpm" {
-		install = `(command -v dnf >/dev/null 2>&1 && dnf install -y "$t/` + name + `") || rpm -U --replacepkgs "$t/` + name + `"`
-	}
+	install := linuxInstall(format, name, pkg.version)
 	script := `set -e
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
@@ -619,6 +615,17 @@ echo "agent started"
 		return "", fmt.Errorf("installation failed: %v", err)
 	}
 	return hostname, nil
+}
+
+// linuxInstall is the script line that installs the package name, downloaded
+// to $t, unless the agent there ($have) is newer: dpkg and dnf would put the
+// older one over it.
+func linuxInstall(format, name, version string) string {
+	install := `dpkg -i "$t/` + name + `" || (DEBIAN_FRONTEND=noninteractive apt-get install -f -y && dpkg -i "$t/` + name + `")`
+	if format == "rpm" {
+		install = `(command -v dnf >/dev/null 2>&1 && dnf install -y "$t/` + name + `") || rpm -U --replacepkgs "$t/` + name + `"`
+	}
+	return olderCheck("$have", shellQuote(version)) + `then echo "a newer version is installed and stays" >&3; else ` + install + `; fi`
 }
 
 // linuxEnroll is the script line that enrolls the agent just installed. The
@@ -737,30 +744,25 @@ func linuxSudo(d *deployment, q deployRequest, uid string, run func(cmd, stdin s
 // ---- Windows over WinRM
 
 func (s *Server) deployWindows(ctx context.Context, d *deployment, q deployRequest, consoleURL, code string) (string, error) {
-	enc, err := winrm.NewEncryption("ntlm")
-	if err != nil {
-		return "", err
-	}
-	params := *winrm.DefaultParameters
-	params.TransportDecorator = func() winrm.Transporter { return enc }
-	https := q.Port == 5986
-	ep := winrm.NewEndpoint(q.Host, q.Port, https, true, nil, nil, nil, 60*time.Second)
-	how := map[bool]string{true: " over HTTPS", false: ", NTLM-encrypted"}[https]
-	if https && strings.TrimSpace(q.HostKey) != "" {
+	dial, how := (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).Dial, ", NTLM-encrypted"
+	if q.Port == 5986 {
 		// The certificate is pinned to the confirmed fingerprint (B3): the
 		// TLS connection is made here and accepts only that certificate,
 		// the WinRM library then speaks NTLM-sealed HTTP over it.
-		dial := pinnedTLSDial(strings.TrimSpace(q.HostKey))
-		params.TransportDecorator = func() winrm.Transporter { return winrm.NewClientNTLMWithDial(dial) }
-		ep = winrm.NewEndpoint(q.Host, q.Port, false, false, nil, nil, nil, 60*time.Second)
+		dial = pinnedTLSDial(strings.TrimSpace(q.HostKey))
 		how = " over HTTPS, certificate " + strings.TrimSpace(q.HostKey) + " pinned"
 	}
+	link, closeAll := newWinRMDialer(ctx, dial)
+	defer closeAll()
+	params := *winrm.DefaultParameters
+	params.TransportDecorator = func() winrm.Transporter { return winrm.NewClientNTLMWithDial(link.Dial) }
+	ep := winrm.NewEndpoint(q.Host, q.Port, false, false, nil, nil, nil, 60*time.Second)
 	d.logf("connecting to %s:%d as %s (WinRM%s)", q.Host, q.Port, q.User, how)
 	c, err := winrm.NewClientWithParameters(ep, q.User, q.Password, &params)
 	if err != nil {
 		return "", err
 	}
-	out, errOut, code0, err := c.RunPSWithContextWithString(ctx, `$env:COMPUTERNAME; [Environment]::OSVersion.Version.Major; [Environment]::Is64BitOperatingSystem; $c = Join-Path $env:ProgramData 'backupzit\agent.json'; if (Test-Path $c) { (Get-Content $c -Raw | ConvertFrom-Json).agent_uuid }`, "")
+	out, errOut, code0, err := link.runWinRM(ctx, c, `$env:COMPUTERNAME; [Environment]::OSVersion.Version.Major; [Environment]::Is64BitOperatingSystem; $c = Join-Path $env:ProgramData 'backupzit\agent.json'; if (Test-Path $c) { (Get-Content $c -Raw | ConvertFrom-Json).agent_uuid }`)
 	if err != nil {
 		return "", fmt.Errorf("connect: %w (WinRM must be enabled: winrm quickconfig)", err)
 	}
@@ -818,7 +820,7 @@ if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw ('msiexec exit code ' +
 'package installed'
 ` + reenroll
 	d.logPackage(pkg, false)
-	out, errOut, rc, err := c.RunPSWithContextWithString(ctx, ps, "")
+	out, errOut, rc, err := link.runWinRM(ctx, c, ps)
 	for _, l := range strings.Split(out, "\n") {
 		if l = strings.TrimSpace(l); l != "" {
 			d.logf("  %s", l)

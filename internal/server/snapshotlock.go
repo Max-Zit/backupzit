@@ -52,6 +52,7 @@ var (
 	errLockCopySQL    = errors.New("lock the original database backup instead of its copy")
 	errLockIncomplete = errors.New("the full backup this log backup needs is no longer there")
 	errLockedAlready  = errors.New("this restore point is locked already")
+	errLockRunning    = errors.New("other parts of this backup are still queued or running; lock the restore point when they have finished")
 	errLockUntil      = errors.New("the end of the lock must be a day in the future")
 )
 
@@ -140,12 +141,13 @@ func (s *Store) lockSet(ctx context.Context, run Run) ([]Run, error) {
 	if run.Expired {
 		return nil, errLockGone
 	}
+	const parts = `r.batch=$1 OR r.id=$1`
 	where, args := `r.id=$1`, []any{run.ID}
 	switch {
 	case run.Batch != nil:
-		where, args = `r.batch=$1 OR r.id=$1`, []any{*run.Batch}
+		where, args = parts, []any{*run.Batch}
 	case run.Kind == api.KindVMBackup: // it may be the first part itself
-		where = `r.batch=$1 OR r.id=$1`
+		where = parts
 	case run.Kind == api.KindCopy && s.sourceKind(ctx, run) == JobSQL:
 		return nil, errLockCopySQL
 	case run.Kind == api.KindSQLLog:
@@ -162,6 +164,17 @@ func (s *Store) lockSet(ctx context.Context, run Run) ([]Run, error) {
 		where = `r.id BETWEEN $2 AND $1 AND r.kind IN ('sql-backup','sql-log') AND EXISTS (SELECT 1 FROM runs l WHERE l.id=$1
 			AND r.target_id=l.target_id AND r.repo_url=l.repo_url AND COALESCE(r.job_id, r.job_ref) IS NOT DISTINCT FROM COALESCE(l.job_id, l.job_ref))`
 		args = []any{run.ID, full}
+	}
+	if where == parts {
+		// The lock would cover only the parts that have finished. All parts are
+		// queued at once, so none comes later.
+		var active bool
+		if err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM runs r WHERE (`+parts+`) AND r.status IN ('queued','running'))`, args...).Scan(&active); err != nil {
+			return nil, err
+		}
+		if active {
+			return nil, errLockRunning
+		}
 	}
 	rows, err := s.db.Query(ctx, `SELECT `+runCols+runFrom+` WHERE (`+where+`) AND r.snapshot_id<>'' AND NOT r.expired AND r.target_id IS NOT NULL ORDER BY r.id`, args...)
 	if err != nil {

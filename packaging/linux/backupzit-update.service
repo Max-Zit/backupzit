@@ -1,6 +1,6 @@
 [Unit]
 Description=Install a BackupZit console update
-After=network-online.target
+After=network-online.target postgresql.service
 
 [Service]
 Type=oneshot
@@ -9,3 +9,8 @@ Type=oneshot
 EnvironmentFile=/etc/backupzit/server.env
 ExecStart=/usr/bin/backupzit-server --apply-update
 TimeoutStartSec=30min
+# An order to stop (shutdown, the limit above) reaches only the program, not
+# the pg_restore it runs: a rollback that has begun puts the database back
+# first (at most 30 minutes). PostgreSQL stops after it (After= above).
+KillMode=mixed
+TimeoutStopSec=35min

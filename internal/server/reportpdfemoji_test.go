@@ -9,7 +9,7 @@ import (
 // PDF library panic, in the background for scheduled reports.
 func TestReportPDFEmoji(t *testing.T) {
 	rep := &Report{Period: Period{Label: "December 🔥 2026"}}
-	b, err := rep.PDF(languages[0], "https://console.example.com")
+	b, err := rep.PDF(t.Context(), languages[0], "https://console.example.com")
 	if err != nil || !strings.HasPrefix(string(b), "%PDF") {
 		t.Fatalf("%d bytes, %v", len(b), err)
 	}

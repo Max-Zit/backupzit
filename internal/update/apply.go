@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -157,6 +158,9 @@ func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 		return a.finish(res)
 	}
 	res.DBBackup = dump
+	// The console that asked runs on this database: a note of an earlier
+	// rollback is settled.
+	_ = os.Remove(a.notePath())
 	prev := filepath.Join(a.Work, "backupzit-server."+a.CurrentVersion)
 	if err := copyRegular(a.Binary, prev); err != nil {
 		res.Status, res.Message = "failed", "keep the current program: "+err.Error()
@@ -181,11 +185,7 @@ func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 			a.logf("keep the package for a later rollback: %v", err)
 		}
 		a.prune()
-		// The appliance's login screen reflects the restarted console (it
-		// shows the initial password only while that is still valid).
-		if _, err := os.Stat(filepath.Join(a.Root, "/usr/local/sbin/backupzit-appliance-boot")); err == nil {
-			_, _ = a.Run(ctx, "/usr/local/sbin/backupzit-appliance-boot", "issue")
-		}
+		a.refreshIssue(ctx)
 		return a.finish(res)
 	}
 	// Roll back: the package of the running version (kept from its own
@@ -193,8 +193,12 @@ func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 	// was. Without the package the package manager could still name the
 	// failed version, half configured (#133).
 	a.logf("update failed, rolling back: %v", ierr)
+	// The order to stop (shutdown, time limit of the unit) may be why the
+	// update failed: the way back goes on all the same, with a limit of its own.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackLimit)
+	defer cancel()
 	logs, _ := a.Run(ctx, "journalctl", "-u", a.Service, "-n", "15", "--no-pager")
-	_, err1 := a.Run(ctx, "systemctl", "stop", a.Service)
+	err1 := a.stopConsole(ctx)
 	var err5 error
 	kept, kf, kerr := KeptPackage(a.keptDir(), a.Keys, a.CurrentVersion, []string{"server"}, f.Format)
 	if kerr == nil {
@@ -208,16 +212,19 @@ func (a *Applier) Apply(ctx context.Context) (*Result, error) {
 	}
 	err2 := copyRegular(prev, a.Binary)
 	_ = os.Chmod(a.Binary, 0o755) // #nosec G302 -- executable program
-	err3 := a.restoreDB(ctx, conn, dump)
-	var err4 error
+	var err3, err4 error
+	if err1 != nil {
+		err3 = errors.New("the console could not be stopped, so its database was not changed")
+	} else {
+		err3 = a.restoreDB(ctx, conn, dump, m.Version)
+	}
 	if errors.Is(err3, errEmptied) {
 		// A console started now would set up an empty database and take it
-		// for a new installation.
-		// Nor at the next start of the computer.
-		_, _ = a.Run(ctx, "systemctl", "disable", a.Service)
-		err4 = fmt.Errorf("the console was not started, because its database is empty. Restore it with: pg_restore --clean --if-exists --no-owner --dbname=<database> %s and then: systemctl enable --now %s", dump, a.Service)
+		// for a new installation. It is disabled since before the drop.
+		err4 = fmt.Errorf("the console was not started, because its database is empty or incomplete. What to do is in %s", a.notePath())
+		a.refreshIssue(ctx)
 	} else {
-		_, err4 = a.Run(ctx, "systemctl", "start", a.Service)
+		err4 = a.systemctl(ctx, "start", a.Service)
 	}
 	res.Status = "rolled-back"
 	res.Message = fmt.Sprintf("installing %s failed (%v); version %s and its database were restored", m.Version, ierr, a.CurrentVersion)
@@ -260,17 +267,124 @@ BEGIN
 END
 $$`
 
-// errEmptied: the tables are gone and the backup did not come back.
-var errEmptied = errors.New("the database is empty")
+// rollbackLimit bounds the way back, which no order to stop ends. Shorter than
+// TimeoutStopSec of backupzit-update.service.
+const rollbackLimit = 30 * time.Minute
+
+// restoreNote is the file in Work that says what to do. It is there from
+// before the database is emptied until it is back; the package and install.sh
+// do not enable the console meanwhile.
+const restoreNote = "RESTORE-DATABASE.txt"
+
+func (a *Applier) notePath() string { return filepath.Join(a.Work, restoreNote) }
+
+func (a *Applier) writeNote(dump, version string) error {
+	text := fmt.Sprintf(`Installing BackupZit %[1]s failed, and the database of the console was being put
+back as it was before. While this file is here, the database is empty or
+incomplete. The console (%[2]s) is therefore disabled: started now, it
+would set itself up as a new installation.
+
+If the update still works on it (systemctl status backupzit-update), wait.
+Otherwise finish it by hand, as root:
+
+1. Restore the database (its address is after BACKUPZIT_DB= in
+   /etc/backupzit/server.env):
+   pg_restore --clean --if-exists --no-owner --dbname=<database address> %[3]s
+2. When that ended without errors, remove this file:
+   rm %[4]s
+3. Start the console:
+   systemctl enable --now %[2]s
+`, version, a.Service, dump, a.notePath())
+	f, err := os.OpenFile(a.notePath(), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(text)
+	if err == nil {
+		err = f.Sync()
+	}
+	return errors.Join(err, f.Close())
+}
+
+// systemctl runs with a limit of its own: also when the time of the rollback
+// is used up, the console must be enabled and started again.
+func (a *Applier) systemctl(ctx context.Context, args ...string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Minute)
+	defer cancel()
+	_, err := a.Run(ctx, "systemctl", args...)
+	return err
+}
+
+// stopConsole stops the console; an error means that it may still run.
+func (a *Applier) stopConsole(ctx context.Context) error {
+	_, err := a.Run(ctx, "systemctl", "stop", a.Service)
+	if err == nil {
+		return nil
+	}
+	out, _ := a.Run(ctx, "systemctl", "show", "--property=ActiveState", "--value", a.Service)
+	if s := strings.TrimSpace(string(out)); s == "inactive" || s == "failed" {
+		return nil
+	}
+	return err
+}
+
+// refreshIssue writes the login screen of the appliance again: it shows the
+// initial password only while that is valid, and that the console is disabled.
+func (a *Applier) refreshIssue(ctx context.Context) {
+	if _, err := os.Stat(filepath.Join(a.Root, "/usr/local/sbin/backupzit-appliance-boot")); err == nil {
+		_, _ = a.Run(ctx, "/usr/local/sbin/backupzit-appliance-boot", "issue")
+	}
+}
+
+// errEmptied: the tables are gone and the backup did not come back whole.
+var errEmptied = errors.New("the database is empty or incomplete")
 
 // restoreDB puts the database back as it was before the update. The backup is
-// read to its end first: a damaged one leaves the database untouched.
-func (a *Applier) restoreDB(ctx context.Context, conn, dump string) error {
+// read to its end first: a damaged one leaves the database untouched. The
+// console is disabled before the tables go and enabled once they are back:
+// whatever ends this in between (a power failure too), the next start of the
+// computer does not start it on an empty database.
+func (a *Applier) restoreDB(ctx context.Context, conn, dump, version string) error {
 	if _, err := a.Run(ctx, "pg_restore", "--file="+os.DevNull, dump); err != nil {
 		return fmt.Errorf("the database backup %s cannot be read, the database was not changed: %w", dump, err)
 	}
+	if err := a.writeNote(dump, version); err != nil {
+		_ = os.Remove(a.notePath())
+		return fmt.Errorf("the database was not changed: %w", err)
+	}
+	if err := a.systemctl(ctx, "disable", a.Service); err != nil {
+		err = fmt.Errorf("disable the console, the database was not changed: %w", err)
+		return errors.Join(err, a.enableConsole(ctx))
+	}
+	// On the disk before the tables go.
+	_, _ = a.Run(ctx, "sync")
+	a.logf("the console is disabled until its database is back; if this does not end, see %s", a.notePath())
+	err := a.replaceDB(ctx, conn, dump)
+	if errors.Is(err, errEmptied) {
+		return err
+	}
+	return errors.Join(err, a.enableConsole(ctx))
+}
+
+func (a *Applier) enableConsole(ctx context.Context) error {
+	err := a.systemctl(ctx, "enable", a.Service)
+	if err != nil {
+		err = fmt.Errorf("the console will not start with the computer, run: systemctl enable %s: %w", a.Service, err)
+	} else {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		_, _ = a.Run(sctx, "sync")
+	}
+	_ = os.Remove(a.notePath()) // the database is whole
+	return err
+}
+
+func (a *Applier) replaceDB(ctx context.Context, conn, dump string) error {
 	if _, err := a.Run(ctx, "psql", "--no-psqlrc", "--quiet", "--set=ON_ERROR_STOP=1", "--dbname="+conn, "--command="+DropOwnTables); err != nil {
-		return fmt.Errorf("empty the database: %w", err)
+		if a.hasUsers(ctx, conn) { // all tables in one step: nothing is gone
+			return fmt.Errorf("empty the database: %w", err)
+		}
+		a.logf("empty the database: %v", err)
 	}
 	// All or nothing first, and once more after a moment: a lost connection or
 	// a disk that was full for a moment must not end here. The last time each
@@ -278,6 +392,7 @@ func (a *Applier) restoreDB(ctx context.Context, conn, dump string) error {
 	// extension of the database administrator, a setting an older server does
 	// not know) must not keep the data out.
 	var err error
+	var out []byte
 	for try := range 3 {
 		if try > 0 {
 			select {
@@ -285,20 +400,36 @@ func (a *Applier) restoreDB(ctx context.Context, conn, dump string) error {
 			case <-time.After(restoreRetry):
 			}
 		}
-		args := []string{"--clean", "--if-exists", "--no-owner"}
+		// In English: restoredWhole reads what it says.
+		args := []string{"LC_ALL=C", "pg_restore", "--clean", "--if-exists", "--no-owner"}
 		if try < 2 {
 			args = append(args, "--single-transaction")
 		}
-		if _, err = a.Run(ctx, "pg_restore", append(args, "--dbname="+conn, dump)...); err == nil {
+		if out, err = a.Run(ctx, "env", append(args, "--dbname="+conn, dump)...); err == nil {
 			return nil
 		}
 	}
-	// There is always a user: with one the data came back.
-	out, qerr := a.Run(ctx, "psql", "--no-psqlrc", "--quiet", "--tuples-only", "--no-align", "--dbname="+conn, "--command=SELECT count(*) FROM users")
-	if n, _ := strconv.Atoi(strings.TrimSpace(string(out))); qerr == nil && n > 0 {
+	if restoredWhole(string(out)) && a.hasUsers(ctx, conn) {
 		return fmt.Errorf("restore the database from %s: %w", dump, err)
 	}
 	return fmt.Errorf("%w; restore it from %s: %w", errEmptied, dump, err)
+}
+
+// hasUsers: there is always a user in the database of a console.
+func (a *Applier) hasUsers(ctx context.Context, conn string) bool {
+	out, err := a.Run(ctx, "psql", "--no-psqlrc", "--quiet", "--tuples-only", "--no-align", "--dbname="+conn, "--command=SELECT count(*) FROM users")
+	n, _ := strconv.Atoi(strings.TrimSpace(string(out)))
+	return err == nil && n > 0
+}
+
+// lostEntry is what pg_restore says when it could not make or fill something
+// that the console needs.
+var lostEntry = regexp.MustCompile(`COPY failed for table|Command was: (CREATE (UNIQUE |UNLOGGED )?(TABLE|INDEX|SEQUENCE)|ALTER (TABLE|SEQUENCE)|SELECT pg_catalog\.setval)`)
+
+// restoredWhole reads what a pg_restore said that ended with errors: it went
+// on to the end, and no table, content or index is among what failed.
+func restoredWhole(out string) bool {
+	return strings.Contains(out, "errors ignored on restore") && !lostEntry.MatchString(out)
 }
 
 // restoreRetry is the pause before the database restore is tried again.
