@@ -156,6 +156,9 @@ func (s *Server) addM365(ctx context.Context, run *Run, ar *api.Run) error {
 		if min := m365MinVersion(j.Options); agentOlder(a, min) {
 			return fmt.Errorf("the agent on %s (%s) cannot back up %s yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, m365Parts(j.Options), min)
 		}
+		if err := s.store.m365KeptErr(ctx, a, j.ID); err != nil {
+			return err
+		}
 	}
 	secret, err := s.store.m365Secret(j.Options)
 	if err != nil {
@@ -204,6 +207,31 @@ func m365MinVersion(o JobOptions) string {
 		return minM365PIMVersion
 	}
 	return minM365Version
+}
+
+// minM365KeepVersion is the first agent version that carries on accounts and
+// sites that are no longer in Microsoft 365.
+const minM365KeepVersion = "0.84.0"
+
+// m365KeptErr refuses an agent that would leave out the accounts and sites the
+// job keeps although they are gone: the retention would remove the last copy.
+// The list goes with a removed agent; when its jobs come back on another one,
+// the last backup still names them.
+func (s *Store) m365KeptErr(ctx context.Context, a Agent, jobID int64) error {
+	if !agentOlder(a, minM365KeepVersion) {
+		return nil
+	}
+	var kept bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM m365_gone WHERE job_id=$1 AND removed_at IS NULL) OR EXISTS(
+		SELECT 1 FROM (SELECT details FROM runs WHERE job_id=$1 AND kind='backup' AND status IN ('success','warning') ORDER BY id DESC LIMIT 1) r,
+			jsonb_array_elements(CASE WHEN jsonb_typeof(r.details->'m365_gone')='array' THEN r.details->'m365_gone' ELSE '[]'::jsonb END) g
+		WHERE NOT EXISTS (SELECT 1 FROM m365_gone x WHERE x.job_id=$1 AND x.removed_at IS NOT NULL AND x.name=lower(g->>'name')))`, jobID).Scan(&kept); err != nil {
+		return err
+	}
+	if kept {
+		return fmt.Errorf("the job keeps accounts or sites that are no longer in Microsoft 365, and the agent on %s (%s) would leave them out; update it to %s or newer (Agents page)", a.Hostname, a.Version, minM365KeepVersion)
+	}
+	return nil
 }
 
 func agentOlder(a Agent, min string) bool {
