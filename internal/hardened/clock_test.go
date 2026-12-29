@@ -151,3 +151,66 @@ func TestSweepWithoutClockFile(t *testing.T) {
 		t.Errorf("%d files removed, error %v; want 1 and the error", n, err)
 	}
 }
+
+// A clock that was years ahead when the repository first ran and is corrected
+// later: the protection stays as it is, but the difference is reported until
+// the administrator accepts the clock.
+func TestClockCorrectedAfterFirstStart(t *testing.T) {
+	old := setImmutableAttr
+	setImmutableAttr = func(string, bool) error { return nil }
+	defer func() { setImmutableAttr = old }()
+	root := t.TempDir()
+	right, passed := time.Now(), time.Duration(0)
+	wall := right.AddDate(5, 0, 0)
+	open := func() *Store {
+		s, err := OpenStore(root, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.now, s.clock.mono = func() time.Time { return wall }, func() time.Duration { return passed }
+		s.startClockLocked()
+		return s
+	}
+	until := func(s *Store, name string) time.Time {
+		t.Helper()
+		if err := s.Save(name, strings.NewReader(name)); err != nil {
+			t.Fatal(err)
+		}
+		fi, err := os.Stat(s.path(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi.ModTime()
+	}
+	s := open()
+	if s.ClockAhead() != 0 || s.ClockBehind() != 0 {
+		t.Fatalf("a first start differs: %s, %s", s.ClockAhead(), s.ClockBehind())
+	}
+	if err := s.SaveClock(); err != nil {
+		t.Fatal(err)
+	}
+	const years = 4 * 365 * 24 * time.Hour
+	wall = right
+	for i, s := range []*Store{s, open()} { // while the service runs, and after a restart
+		if d := s.ClockBehind(); d < years || s.ClockAhead() != 0 {
+			t.Errorf("store %d: behind by %s, ahead by %s", i, d, s.ClockAhead())
+		}
+	}
+	s = open()
+	before := until(s, "r/data/a")
+	if before.Before(right.Add(years)) {
+		t.Errorf("the protection became shorter without the administrator: %s", before)
+	}
+	if err := s.AcceptClock(); err != nil {
+		t.Fatal(err)
+	}
+	if s = open(); s.ClockBehind() != 0 || s.ClockAhead() != 0 {
+		t.Errorf("after accepting: behind by %s, ahead by %s", s.ClockBehind(), s.ClockAhead())
+	}
+	if u := until(s, "r/data/b"); u.After(right.AddDate(0, 0, 12)) || u.Before(right.AddDate(0, 0, 10)) {
+		t.Errorf("a new file is protected until %s", u)
+	}
+	if u := until(s, "r/data/a"); !u.Equal(before) {
+		t.Errorf("the protection of a stored file changed from %s to %s", before, u)
+	}
+}

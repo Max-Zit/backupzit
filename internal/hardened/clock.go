@@ -128,10 +128,18 @@ func (s *Store) fromNowLocked() time.Time {
 
 // ClockAhead is how far the computer's clock is ahead of the store's own time;
 // deleted files are kept that much longer.
-func (s *Store) ClockAhead() time.Duration {
+func (s *Store) ClockAhead() time.Duration { return max(s.clockOffset(), 0) }
+
+// ClockBehind is how far the computer's clock is behind the store's own time: it
+// was ahead before (at the first start, say) and has been corrected, or it was
+// set back. New files are protected that much longer.
+func (s *Store) ClockBehind() time.Duration { return max(-s.clockOffset(), 0) }
+
+// clockOffset is the computer's clock less the store's own time.
+func (s *Store) clockOffset() time.Duration {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return max(s.now().Sub(s.ownTimeLocked()), 0)
+	return s.now().Sub(s.ownTimeLocked())
 }
 
 // SaveClock writes the store's time down (when the service ends).
