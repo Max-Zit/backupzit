@@ -66,7 +66,11 @@ func TestFilesThatDisappear(t *testing.T) {
 					must(os.Rename(filepath.Join(dir, "b"), filepath.Join(dir, "b_S")))
 				}
 			})
-			if !slices.Equal(names, []string{"a", "b_S", "c", "d"}) || len(sn.Stats.Errors) != 0 || sn.Stats.FilesVanished > 1 {
+			ok := slices.Equal(names, []string{"a", "b_S", "c", "d"})
+			if readers > 1 && at == "a" { // another reader may have read b before
+				ok = ok || slices.Equal(names, []string{"a", "b", "c", "d"})
+			}
+			if !ok || len(sn.Stats.Errors) != 0 || sn.Stats.FilesVanished > 1 {
 				t.Errorf("%d readers, renamed at %s: %v, errors %q, vanished %d", readers, at, names, sn.Stats.Errors, sn.Stats.FilesVanished)
 			}
 		}
