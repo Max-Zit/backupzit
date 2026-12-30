@@ -36,9 +36,16 @@ func Open(ctx context.Context, instance string) (*Server, error) {
 	if strings.EqualFold(instance, "MSSQLSERVER") {
 		instance = ""
 	}
+	name := instance
+	if name == "" {
+		name = "the default instance"
+	}
+	if err := checkInstance(ctx, instance); err != nil {
+		return nil, fmt.Errorf("cannot connect to SQL Server %s: %w", name, err)
+	}
 	var errs []string
 	for _, host := range hosts(instance) {
-		db, err := sql.Open("sqlserver", dsn(host))
+		db, err := openDB(host, instance)
 		if err != nil {
 			return nil, err
 		}
@@ -51,10 +58,6 @@ func Open(ctx context.Context, instance string) (*Server, error) {
 		}
 		_ = db.Close()
 		errs = append(errs, host+": "+err.Error())
-	}
-	name := instance
-	if name == "" {
-		name = "the default instance"
 	}
 	return nil, fmt.Errorf("cannot connect to SQL Server %s: %s", name, strings.Join(errs, "; "))
 }
