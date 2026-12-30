@@ -190,7 +190,7 @@ func Open(ctx context.Context, port int) (*Server, error) {
 	}
 	s.DataDir, s.Version = f[0], f[1]
 	// The server's own binaries: those of the running postmaster.
-	if b, err := os.ReadFile(filepath.Join(s.DataDir, "postmaster.pid")); err == nil {
+	if b, err := readNoFollow(filepath.Join(s.DataDir, "postmaster.pid"), 4096); err == nil {
 		pid := strings.SplitN(string(b), "\n", 2)[0]
 		if exe, err := os.Readlink("/proc/" + strings.TrimSpace(pid) + "/exe"); err == nil {
 			s.BinDir = filepath.Dir(exe)

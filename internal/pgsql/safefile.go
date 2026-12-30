@@ -58,20 +58,41 @@ func regularFile(p string) error {
 	return nil
 }
 
-// readNoFollow reads p, refusing a link, at most limit bytes (0: no limit).
-func readNoFollow(p string, limit int64) ([]byte, error) {
-	f, err := os.OpenFile(p, os.O_RDONLY|oNoFollow, 0) // #nosec G304 -- a file in the agent's working folder or WAL spool
+// openNoFollow opens the regular file p for reading and tells its size. A pipe
+// does not make it wait.
+func openNoFollow(p string) (*os.File, int64, error) {
+	f, err := os.OpenFile(p, os.O_RDONLY|oNoFollow|oNonBlock, 0) // #nosec G304 -- a file in the agent's working folder or WAL spool
+	if err != nil {
+		return nil, 0, err
+	}
+	fi, err := f.Stat()
+	if err == nil && !fi.Mode().IsRegular() {
+		err = fmt.Errorf("%s is not a regular file", p)
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, 0, err
+	}
+	return f, fi.Size(), nil
+}
+
+// readEnd reads the last limit bytes of p, refusing a link.
+func readEnd(p string, limit int64) ([]byte, error) {
+	f, size, err := openNoFollow(p)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	fi, err := f.Stat()
+	return io.ReadAll(io.NewSectionReader(f, max(size-limit, 0), limit))
+}
+
+// readNoFollow reads p, refusing a link, at most limit bytes (0: no limit).
+func readNoFollow(p string, limit int64) ([]byte, error) {
+	f, _, err := openNoFollow(p)
 	if err != nil {
 		return nil, err
 	}
-	if !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", p)
-	}
+	defer f.Close()
 	var r io.Reader = f
 	if limit > 0 {
 		r = io.LimitReader(f, limit)

@@ -257,9 +257,10 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 }
 
 // basebackupLSNs reads the WAL range of a tar-format base backup from its
-// backup_manifest.
+// backup_manifest, written by postgres. The range follows the list of all
+// files, which is long.
 func basebackupLSNs(dir string) (start, end string) {
-	b, err := os.ReadFile(filepath.Join(dir, "backup_manifest")) // #nosec G304 -- PostgreSQL files and dumps in the agent's working folder
+	b, err := readEnd(filepath.Join(dir, "backup_manifest"), 64<<10)
 	if err != nil {
 		return "", ""
 	}

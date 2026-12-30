@@ -56,7 +56,7 @@ func grantPattern(db string, literal bool) string {
 // exec runs SQL from the standard input, so that a password in it is not in
 // the process list. It is not written to the binary log.
 func (s *Server) exec(ctx context.Context, sql string) error {
-	return run(ctx, strings.NewReader("SET SESSION sql_log_bin = 0;\n"+sql+";\n"), io.Discard, s.tool["client"])
+	return run(ctx, strings.NewReader("SET SESSION sql_log_bin = 0;\n"+sql+";\n"), io.Discard, s.tool["client"], "--local-infile=0")
 }
 
 // replayPrivileges are the server-wide rights the replay needs besides those
@@ -104,7 +104,7 @@ func (s *Server) newReplayUser(ctx context.Context, target, work string) (*repla
 	for _, p := range replayPrivileges {
 		_ = s.exec(ctx, "GRANT "+p+" ON *.* TO "+u.name)
 	}
-	if err := run(ctx, nil, io.Discard, s.tool["client"], "--defaults-file="+conf, "-e", "SET SESSION sql_log_bin = 0"); err != nil {
+	if err := run(ctx, nil, io.Discard, s.tool["client"], "--defaults-file="+conf, "--local-infile=0", "-e", "SET SESSION sql_log_bin = 0"); err != nil {
 		u.drop(ctx)
 		return nil, fmt.Errorf("sign in with the temporary account for replaying the binary logs: %w", err)
 	}

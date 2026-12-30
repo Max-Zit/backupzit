@@ -135,3 +135,32 @@ func TestRestoreChecksFilesBeforeDrop(t *testing.T) {
 		})
 	}
 }
+
+// The client never sends a file of this computer to the server, also when the
+// account for a replay is made and tried.
+func TestClientNeverSendsFiles(t *testing.T) {
+	said := fakeMySQL(t)
+	ctx := context.Background()
+	s, err := Open(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.newReplayUser(ctx, "shop", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.drop(ctx)
+	n := 0
+	for _, l := range strings.Split(strings.TrimSpace(said()), "\n") {
+		if strings.Contains(l, "--print-defaults") {
+			continue // does not connect
+		}
+		n++
+		if !strings.Contains(l, "--local-infile=0") || strings.Contains(l, "--defaults-file=") && strings.Index(l, " --") != strings.Index(l, " --defaults-file=") {
+			t.Errorf("client run with %q", l)
+		}
+	}
+	if n < 5 {
+		t.Errorf("only %d calls:\n%s", n, said())
+	}
+}
