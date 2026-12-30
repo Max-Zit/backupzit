@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,6 +19,18 @@ import (
 
 // EnableUpdateHelper pretends the root update helper is installed (tests).
 func (s *Server) EnableUpdateHelper() { s.upd.helper = true }
+
+// UseLocalAddrs replaces the addresses of this machine's network cards.
+func UseLocalAddrs(ips ...string) func() {
+	saved := localAddrs
+	localAddrs = func() (out []net.Addr, _ error) {
+		for _, ip := range ips {
+			out = append(out, &net.IPNet{IP: net.ParseIP(ip), Mask: net.CIDRMask(24, 32)})
+		}
+		return out, nil
+	}
+	return func() { localAddrs = saved }
+}
 
 // PackageFormat is the package type the update installs on this machine.
 var PackageFormat = packageFormat
