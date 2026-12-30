@@ -1092,7 +1092,10 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 		VSS:         useVSS,
 		VSSRequired: vssRequired,
 		FileReaders: run.FileReaders,
-		Progress:    func(_ string, s *repo.SnapshotStats) { a.progressScanned(ctx, s.BytesRead, 0, s.Files, s.Bytes) },
+		Progress: func(p string, s *repo.SnapshotStats) {
+			a.progressPath(ctx, p)
+			a.progressScanned(ctx, s.BytesRead, 0, s.Files, s.Bytes)
+		},
 		Warn: func(msg string) {
 			a.log.Warn("backup", "run", run.ID, "msg", msg)
 			warns = append(warns, msg)

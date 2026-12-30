@@ -84,6 +84,15 @@ type Options struct {
 	// concurrent requests per app and mailbox).
 	Workers  int
 	Progress func(s *repo.SnapshotStats)
+	// Working, if set, is told the folder the backup turns to, such as
+	// ana@example.com/Mail/Inbox (several goroutines call it).
+	Working func(at string)
+}
+
+func (o Options) working(at string) {
+	if o.Working != nil {
+		o.Working(at)
+	}
 }
 
 func (o Options) accounts() bool { return o.Mail || o.OneDrive || o.Calendar }
@@ -427,6 +436,7 @@ func (b *backup) mailFolderList(ctx context.Context, u User, l map[string]*folde
 }
 
 func (b *backup) mailFolder(ctx context.Context, u User, l map[string]*folderListing, at string, f MailFolder, ptree *repo.Tree) (repo.Node, error) {
+	b.opts.working(at)
 	t := &repo.Tree{}
 	list := l[f.ID]
 	if list == nil {
@@ -704,6 +714,7 @@ type item struct {
 // files stores the items of one folder, downloading those that changed
 // since the previous backup in parallel.
 func (b *backup) files(ctx context.Context, at string, items []item, ptree *repo.Tree) ([]repo.Node, error) {
+	b.opts.working(at)
 	nodes := make([]repo.Node, len(items))
 	ok := make([]bool, len(items))
 	var todo []int

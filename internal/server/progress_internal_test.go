@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -179,5 +180,38 @@ func TestBackupStallOnlyWhileReading(t *testing.T) {
 	}
 	if d, ok := stallAfter(api.KindCopy, "copy"); !ok || d != copyStallAfter {
 		t.Error("a copy is not watched")
+	}
+}
+
+// #222: the run page names the file a backup works on and says since when
+// nothing has moved, long before that counts as stalled.
+func TestProgressWorkingOn(t *testing.T) {
+	s := &Server{}
+	t0 := time.Now()
+	now := t0
+	s.clock = func() time.Time { return now }
+	report := func() {
+		s.live.set(7, []api.RunProgress{{RunID: 1, Done: 5000, Files: 3, Path: "/srv/big\n<b>.iso"}}, now)
+	}
+	page := func() string {
+		runs := s.withProgress(context.Background(), []Run{{ID: 1, AgentID: 7, Status: "running", Kind: api.KindBackup}})
+		if runs[0].Progress == nil {
+			t.Fatal("no progress")
+		}
+		return fmt.Sprintf("%s|%d|%d", runs[0].Progress.Path, runs[0].Progress.IdleMin, runs[0].Progress.StalledMin)
+	}
+	report()
+	if got := page(); got != "/srv/big<b>.iso|0|0" {
+		t.Error(got)
+	}
+	for _, c := range []struct {
+		after time.Duration
+		want  string
+	}{{time.Minute, "|0|0"}, {7 * time.Minute, "|7|0"}, {3 * time.Hour, "|0|180"}} {
+		now = t0.Add(c.after)
+		report()
+		if got := page(); !strings.HasSuffix(got, c.want) {
+			t.Errorf("after %v: %s, want %s", c.after, got, c.want)
+		}
 	}
 }

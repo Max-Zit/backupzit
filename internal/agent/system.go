@@ -34,8 +34,11 @@ func (a *Agent) systemBackup(ctx context.Context, run api.Run) api.RunResult {
 		// agent.json stays in system backups so a whole-system restore comes
 		// back enrolled; the console never hands it out (X2).
 		Excludes: run.Excludes, Version: a.version,
-		Tags:     []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)},
-		Progress: func(_ string, s *repo.SnapshotStats) { a.progressScanned(ctx, s.BytesRead, 0, s.Files, s.Bytes) },
+		Tags: []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)},
+		Progress: func(p string, s *repo.SnapshotStats) {
+			a.progressPath(ctx, p)
+			a.progressScanned(ctx, s.BytesRead, 0, s.Files, s.Bytes)
+		},
 	})
 	if err != nil {
 		return failed(err)

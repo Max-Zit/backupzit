@@ -74,6 +74,7 @@ func (p *liveProgress) set(agentID int64, list []api.RunProgress, now time.Time)
 		p.m = map[int64]progressEntry{}
 	}
 	for _, x := range list {
+		x.Path = clipName(x.Path, api.MaxProgressPath)
 		n := progressEntry{RunProgress: x, agentID: agentID, at: now, movedAt: now}
 		if e, ok := p.m[x.RunID]; ok && e.agentID == agentID {
 			if !moved(e.RunProgress, x) {
@@ -202,7 +203,15 @@ type runProgress struct {
 	Backup     *time.Time
 	First      bool
 	StalledMin int
+	// Path is the file or folder a backup works on; IdleMin the whole
+	// minutes since anything moved, before that counts as stalled (#222).
+	Path    string
+	IdleMin int
 }
+
+// idleShown is from when the page says how long nothing has moved: an agent
+// reports every 15 to 30 seconds, and a few reports alike mean nothing.
+const idleShown = 2 * time.Minute
 
 // copyStallAfter is how long a copy may move no data before the run page
 // and a notice point it out; it is not failed for that (slow storage may
@@ -279,6 +288,10 @@ type progressFigures struct {
 	First               bool
 	// Stalled is how long a copy has moved no data while its agent reports.
 	Stalled time.Duration
+	// Path is the file or folder a backup works on ("" = not known); Idle is
+	// how long nothing has moved, 0 for runs that are not watched.
+	Path string
+	Idle time.Duration
 	// Reported is when the agent last reported.
 	Reported time.Time
 }
@@ -299,7 +312,7 @@ func (s *Server) progressFigures(ctx context.Context, run Run) (progressFigures,
 		Count: x.Files, CountUnit: progressCountFiles,
 		Step: x.Stage, StepDone: x.StageDone, StepTotal: x.StageTotal,
 		VM: x.VM, VMsDone: x.VMsDone, VMsTotal: x.VMsTotal, VMsFinished: x.VMsFinished,
-		Backup: x.Backup, First: x.First, Reported: x.at}
+		Backup: x.Backup, First: x.First, Reported: x.at, Path: x.Path}
 	if countsPacks(run.Kind) {
 		f.Unit = progressUnitPacks
 	}
@@ -313,6 +326,8 @@ func (s *Server) progressFigures(ctx context.Context, run Run) (progressFigures,
 	if after, ok := stallAfter(run.Kind, x.Stage); ok {
 		if d := now.Sub(x.movedAt); d >= after {
 			f.Stalled = d
+		} else {
+			f.Idle = d
 		}
 	}
 	switch {
@@ -401,7 +416,10 @@ func (s *Server) withProgress(ctx context.Context, runs []Run) []Run {
 		if f.VM != "" {
 			p.VMNumber = min(f.VMsDone+1, f.VMsTotal)
 		}
-		p.Backup = f.Backup
+		p.Backup, p.Path = f.Backup, f.Path
+		if f.Idle >= idleShown {
+			p.IdleMin = int(f.Idle.Minutes())
+		}
 		if f.Stalled > 0 {
 			p.StalledMin = int(f.Stalled.Minutes())
 		}

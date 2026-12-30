@@ -13,7 +13,7 @@
     <dt>{{T "Trigger"}}</dt><dd>{{T .Trigger}}</dd>
     <dt>{{T "Queued"}}</dt><dd>{{ts .QueuedAt}}</dd>
     <dt>{{T "Started"}}</dt><dd>{{ts .StartedAt}}</dd>
-    {{with .Progress}}<dt>{{T "Progress"}}</dt><dd>{{template "runprog" .}}{{with .VMsFinished}}<div class="muted">{{T "Finished"}}: {{range $i, $v := .}}{{if $i}}, {{end}}{{$v.Name}} {{if $v.Failed}}<span class="badge failed"><i></i>{{T "failed"}}</span>{{else}}<span class="badge success"><i></i>{{T "done"}}</span>{{end}}{{end}}</div>{{end}}</dd>{{end}}
+    {{with .Progress}}<dt>{{T "Progress"}}</dt><dd>{{template "runprog" .}}{{with .Path}}<div class="muted small">{{T "Working on"}}: <span class="mono wrap-any">{{.}}</span></div>{{end}}{{with .IdleMin}}<div class="muted small">{{T "Nothing has moved for %d min; the agent still answers." .}}</div>{{end}}{{with .VMsFinished}}<div class="muted">{{T "Finished"}}: {{range $i, $v := .}}{{if $i}}, {{end}}{{$v.Name}} {{if $v.Failed}}<span class="badge failed"><i></i>{{T "failed"}}</span>{{else}}<span class="badge success"><i></i>{{T "done"}}</span>{{end}}{{end}}</div>{{end}}</dd>{{end}}
     <dt>{{T "Finished"}}</dt><dd>{{ts .FinishedAt}}</dd>
     {{if .StartedAt}}<dt>{{T "Duration"}}</dt><dd>{{.Duration}}</dd>{{end}}
     {{if .RepoURL}}<dt>{{T "Repository"}}</dt><dd class="mono">{{.RepoURL}}</dd>{{end}}

@@ -74,7 +74,13 @@ type RunProgress struct {
 	First  bool       `json:"first,omitempty"`
 	// M365SignIn is the sign-in of a restore into Microsoft 365 (0.80).
 	M365SignIn *M365SignIn `json:"m365_sign_in,omitempty"`
+	// Path is the file or folder a backup works on now (0.86, #222), at most
+	// MaxProgressPath bytes.
+	Path string `json:"path,omitempty"`
 }
+
+// MaxProgressPath bounds RunProgress.Path.
+const MaxProgressPath = 1000
 
 // M365SignIn is what a restore into Microsoft 365 waits for: somebody enters
 // Code at URL before Until. Once done only Account is set, who signed in.

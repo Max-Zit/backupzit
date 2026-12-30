@@ -50,6 +50,7 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 		Version:      a.version,
 		Tags:         []string{fmt.Sprintf("run:%d", run.ID), jobTag(run.JobID)},
 		Progress:     func(s *repo.SnapshotStats) { a.progress(ctx, s.BytesRead, 0, s.Files) },
+		Working:      func(at string) { a.progressPath(ctx, at) },
 	})
 	if err != nil {
 		return failed(fmt.Errorf("Microsoft 365: %w", err))
