@@ -67,6 +67,8 @@ func TestVMwareThroughProxy(t *testing.T) {
 	const fp2 = "SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
 	inv, _ := json.Marshal(pve.Inventory{Platform: "vmware", Node: "esx-site", Version: "ESXi 8.0.3", Guests: []pve.Guest{
 		{VMID: 10, ID: "50211111-2222-3333-4444-555555555555", Name: "web", Node: "esx-site"}, {VMID: 11, ID: "50212222-2222-3333-4444-555555555555", Name: "db", Node: "esx-site"}}})
+	// What the console does not know is not stored (0.86).
+	inv = append([]byte(`{"other":[1e100000,1e100000],`), inv[1:]...)
 	// The proxy: answers the next check with the given certificate (or an
 	// error), even while it is busy with a backup.
 	answer := func(busy bool, thumbprint, fail string) *api.Run {
@@ -105,7 +107,7 @@ func TestVMwareThroughProxy(t *testing.T) {
 		t.Fatalf("%d hosts", len(hosts))
 	}
 	h := hosts[0]
-	if !h.ViaProxy || h.Thumbprint != fp1 || h.Inv() == nil || len(h.Inv().Guests) != 2 || h.InventoryAt == nil || h.LastError != "" {
+	if !h.ViaProxy || h.Thumbprint != fp1 || h.Inv() == nil || len(h.Inv().Guests) != 2 || h.InventoryAt == nil || h.LastError != "" || strings.Contains(string(h.Inventory), "other") {
 		t.Fatalf("host after the check: via %v, thumbprint %q, inventory %s, error %q", h.ViaProxy, h.Thumbprint, h.Inventory, h.LastError)
 	}
 

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/pve"
 )
 
 // VMware connections through the proxy agent (V-3, #51): the proxy checks
@@ -74,6 +75,10 @@ func (s *Store) applyVMwareProbe(ctx context.Context, run Run, res api.RunResult
 	if json.Unmarshal(res.Details, &p) != nil || len(p.Inventory) == 0 || p.Thumbprint == "" {
 		return s.saveVMwareInventory(ctx, h.ID, nil, "", h.APIWrites, h.SSHOK, "", "Through the proxy agent: the agent sent no VM list")
 	}
+	inv, ok := typedJSON[*pve.Inventory](p.Inventory, maxHypervisor)
+	if !ok {
+		return s.saveVMwareInventory(ctx, h.ID, nil, "", h.APIWrites, h.SSHOK, "", "Through the proxy agent: the agent sent no VM list")
+	}
 	switch {
 	case h.Thumbprint == "":
 		// First contact: pinned from now on, as when the console connects
@@ -93,10 +98,10 @@ func (s *Store) applyVMwareProbe(ctx context.Context, run Run, res api.RunResult
 	if p.SSHError != "" {
 		msg = "SSH (through the proxy agent): " + p.SSHError
 	}
-	if err := s.saveVMwareInventory(ctx, h.ID, p.Inventory, p.Version, p.APIWrites, p.SSHError == "", p.SSHHostKey, msg); err != nil {
+	if err := s.saveVMwareInventory(ctx, h.ID, inv, p.Version, p.APIWrites, p.SSHError == "", p.SSHHostKey, msg); err != nil {
 		return err
 	}
-	return s.renumberVMwareJobs(ctx, h.ID, p.Inventory)
+	return s.renumberVMwareJobs(ctx, h.ID, inv)
 }
 
 // claimProbe hands a busy agent a queued check of a VMware host or a

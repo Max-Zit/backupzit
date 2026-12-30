@@ -26,6 +26,7 @@ import (
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/imaging"
+	"github.com/max-zit/backupzit/internal/pve"
 	"github.com/max-zit/backupzit/internal/repo"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -610,8 +611,10 @@ func (s *Store) touchAgent(ctx context.Context, id int64, req api.PollRequest, r
 	req.Hostname, req.OS, req.Arch, req.Version = clipAgentNames(req.Hostname, req.OS, req.Arch, req.Version)
 	// The disk list is written when it changed, and only of a sane size (S26).
 	if len(req.Disks) > 0 && len(req.Disks) <= maxDiskInventory {
-		if _, err := s.db.Exec(ctx, `UPDATE agents SET inventory=$2, inventory_at=now() WHERE id=$1 AND inventory IS DISTINCT FROM $2::jsonb`, id, req.Disks); err != nil {
-			return ch, err
+		if disks, ok := typedJSON[[]imaging.Disk](req.Disks, 2*maxDiskInventory); ok {
+			if _, err := s.db.Exec(ctx, `UPDATE agents SET inventory=$2, inventory_at=now() WHERE id=$1 AND inventory IS DISTINCT FROM $2::jsonb`, id, disks); err != nil {
+				return ch, err
+			}
 		}
 	}
 	// An agent in user mode (#161) restores and backs up no VMs: its
@@ -622,8 +625,10 @@ func (s *Store) touchAgent(ctx context.Context, id int64, req api.PollRequest, r
 			return ch, err
 		}
 	} else if len(req.Hypervisor) > 0 && len(req.Hypervisor) < 4<<20 {
-		if _, err := s.db.Exec(ctx, `UPDATE agents SET hypervisor=$2, hypervisor_at=now() WHERE id=$1`, id, req.Hypervisor); err != nil {
-			return ch, err
+		if inv, ok := typedJSON[*pve.Inventory](req.Hypervisor, maxHypervisor); ok {
+			if _, err := s.db.Exec(ctx, `UPDATE agents SET hypervisor=$2, hypervisor_at=now() WHERE id=$1`, id, inv); err != nil {
+				return ch, err
+			}
 		}
 	}
 	if req.HypervisorError != nil && !req.UserMode { // agents 0.80 and newer (#197)

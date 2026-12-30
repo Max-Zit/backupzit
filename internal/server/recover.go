@@ -225,6 +225,7 @@ func (s *Store) finishRecover(ctx context.Context, run Run, res api.RunResult) e
 	if _, err := repo.ParseID(res.SnapshotID); err != nil {
 		return fmt.Errorf("recover run %d: invalid snapshot id", run.ID)
 	}
+	capResult(&res) // bounded as in the run itself
 	var stats any
 	if len(res.Stats) > 0 {
 		stats = res.Stats

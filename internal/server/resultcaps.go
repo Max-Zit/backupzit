@@ -1,7 +1,10 @@
 package server
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -16,6 +19,9 @@ import (
 const (
 	maxResultField   = 256 << 10
 	maxDiskInventory = 1 << 20
+	// maxHypervisor bounds the stored VM list of an agent or a VMware
+	// connection (its report is below 4 MiB).
+	maxHypervisor = 8 << 20
 	// maxResultMessage bounds a run's message: it goes into every list,
 	// mail and report. One of several MiB made mail servers refuse the daily
 	// report of all agents.
@@ -35,6 +41,10 @@ var bigDetails = map[string]bool{api.KindVMBackup: true, api.KindCopy: true, api
 
 // capDetails drops details no run of this kind can need.
 func capDetails(kind string, res *api.RunResult) {
+	if !storableJSON(res.Details) {
+		res.Details = nil
+		res.Errors = append(res.Errors, "the details the agent reported held numbers the console cannot store and are not kept")
+	}
 	if len(res.Details) > maxResultDetails && !bigDetails[kind] {
 		res.Details = nil
 		res.Errors = append(res.Errors, fmt.Sprintf("the details the agent reported were larger than %d KiB and are not kept", maxResultDetails>>10))
@@ -59,6 +69,10 @@ func capResult(res *api.RunResult) {
 			res.Stats = nil
 			res.Errors = append(res.Errors, fmt.Sprintf("the statistics the agent reported were larger than %d KiB and are not kept", maxResultField>>10))
 		}
+		if !storableJSON(res.Stats) {
+			res.Stats = nil
+			res.Errors = append(res.Errors, "the statistics the agent reported held numbers the console cannot store and are not kept")
+		}
 	}()
 	n := 0
 	for i, e := range res.Errors {
@@ -79,4 +93,56 @@ func capResult(res *api.RunResult) {
 		}
 		left -= len(c.Output)
 	}
+}
+
+// maxNumberLen and maxNumberExp bound a number in JSON an agent reports.
+const (
+	maxNumberLen = 40
+	maxNumberExp = 30
+)
+
+// storableJSON reports whether every number in raw (valid JSON) is of a
+// sane length and exponent. PostgreSQL keeps a jsonb number like 1e100000 in
+// a few bytes and writes out all its digits when the row is read: a small
+// report could make a row, and every list with it, unreadable.
+func storableJSON(raw []byte) bool {
+	for i := 0; i < len(raw); i++ {
+		switch c := raw[i]; {
+		case c == '"':
+			for i++; i < len(raw) && raw[i] != '"'; i++ {
+				if raw[i] == '\\' {
+					i++
+				}
+			}
+		case c == '-' || c >= '0' && c <= '9':
+			start := i
+			for i < len(raw) && strings.IndexByte("+-.eE0123456789", raw[i]) >= 0 {
+				i++
+			}
+			num := raw[start:i]
+			i-- // the loop steps over it
+			if len(num) > maxNumberLen {
+				return false
+			}
+			if e := bytes.IndexAny(num, "eE"); e >= 0 {
+				if n, err := strconv.Atoi(string(num[e+1:])); err != nil || n > maxNumberExp || n < -maxNumberExp {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// typedJSON decodes a list an agent reported into the type the console
+// reads it as and encodes it again, so that nothing else is stored. ok is
+// false for one that does not decode or gets larger than limit: the list
+// stored before stays.
+func typedJSON[T any](raw []byte, limit int) (b []byte, ok bool) {
+	var v T
+	if json.Unmarshal(raw, &v) != nil {
+		return nil, false
+	}
+	b, err := json.Marshal(v)
+	return b, err == nil && len(b) <= limit
 }
