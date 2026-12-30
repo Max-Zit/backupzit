@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/max-zit/backupzit/internal/repo"
@@ -107,6 +108,7 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 	}{
 		{"check target", j.checkTarget},
 		{"check volume groups", j.sameVG},
+		{"release target", j.releaseTarget},
 		{"partition", j.partition},
 		{"boot code", j.bootCode},
 		{"LVM", j.lvm},
@@ -557,6 +559,52 @@ func (j *restoreJob) clearStarts() error {
 		}
 	}
 	return errors.Join(f.Sync(), f.Close())
+}
+
+// releaseTarget makes sure that nothing uses the target disk, before anything
+// is erased. The volume groups of the system that was on it are active as soon
+// as a machine (or the recovery medium) has started with the disk: they are
+// deactivated, or LVM would refuse the new partitions once the old ones are gone.
+func (j *restoreJob) releaseTarget() error {
+	out, err := j.run("pvs", "--noheadings", "--separator", "|", "-o", "pv_name,vg_name")
+	if err != nil {
+		out = "" // no LVM here
+	}
+	groups := map[string][]string{} // physical volumes on the target by group
+	other := map[string]bool{}      // groups with physical volumes elsewhere
+	for _, l := range strings.Split(out, "\n") {
+		pv, vg, _ := strings.Cut(strings.TrimSpace(l), "|")
+		switch {
+		case vg == "":
+		case onDisk(pv, j.dev):
+			groups[vg] = append(groups[vg], pv)
+		default:
+			other[vg] = true
+		}
+	}
+	for vg, pvs := range groups {
+		if other[vg] {
+			return fmt.Errorf("the volume group %s on %s also uses other disks of this machine; choose another disk, or remove the group first", vg, j.dev)
+		}
+		if _, err := j.run("vgchange", "--config", lvmOnly(pvs), "-an", vg); err != nil {
+			return fmt.Errorf("%s is in use (volume group %s): %w", j.dev, vg, err)
+		}
+	}
+	// A disk whose partitions something still uses (LVM, RAID, encryption, a
+	// mount in another namespace) cannot be opened exclusively.
+	for try := 0; ; try++ {
+		f, err := os.OpenFile(j.dev, os.O_RDWR|syscall.O_EXCL, 0) // #nosec G304 -- the target disk
+		if err == nil {
+			return f.Close()
+		}
+		if !errors.Is(err, syscall.EBUSY) {
+			return err
+		}
+		if try == 10 {
+			return fmt.Errorf("%s is in use by something on this machine (LVM, RAID, encryption or a mount); nothing was written; choose another disk, or stop what uses it", j.dev)
+		}
+		time.Sleep(300 * time.Millisecond) // udev looks at the disk after every change
+	}
 }
 
 func (j *restoreJob) partition() error {
