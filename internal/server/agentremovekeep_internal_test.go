@@ -45,7 +45,11 @@ func TestAgentRemovalKeepsNewestCompleteBesideRecovered(t *testing.T) {
 		}
 		sns = append(sns, sn)
 	}
-	msg, ids := keepNewestBackups(ctx, r, repoDir, 0, nil, noOrigins, noLocks)
+	var told []string
+	msg, ids := keepNewestBackups(ctx, r, repoDir, 0, nil, noOrigins, 0, noLocks, func(id string) { told = append(told, id) })
+	if !slices.Equal(told, ids) {
+		t.Errorf("told %v, removed %v", told, ids)
+	}
 	if !slices.Equal(ids, []string{sns[0].ID.String()}) {
 		t.Fatalf("removed %v (%s), want only the oldest complete backup %s", ids, msg, sns[0].ID.Short())
 	}
@@ -86,7 +90,7 @@ func TestAgentRemovalKeepsImportedApart(t *testing.T) {
 		}
 		sns, ids = append(sns, sn), append(ids, sn.ID.String())
 	}
-	msg, removed := keepNewestBackups(ctx, r, repoDir, 0, ids[:2], noOrigins, noLocks)
+	msg, removed := keepNewestBackups(ctx, r, repoDir, 0, ids[:2], noOrigins, 0, noLocks, func(string) {})
 	slices.Sort(removed)
 	want := []string{ids[0], ids[2]}
 	slices.Sort(want)

@@ -482,3 +482,31 @@ func (s *Server) SetRepoVersionForTest(id int64, v string) { s.repoVersions.set(
 func CancelRequestsOfForTest(s *Store, ctx context.Context, id int64) error {
 	return s.cancelRequestsOf(ctx, id)
 }
+
+// ResumeCleanupsAtOnce lets clean-ups go on right after the start.
+func ResumeCleanupsAtOnce(t interface{ Cleanup(func()) }) {
+	after, wait := cleanupResumeAfter, cleanupResumeWait
+	cleanupResumeAfter, cleanupResumeWait = 0, 0
+	t.Cleanup(func() { cleanupResumeAfter, cleanupResumeWait = after, wait })
+}
+
+// DeleteSnapshotsForTest removes restore points as deleteInBackground does,
+// without what follows once the space is freed.
+func (s *Server) DeleteSnapshotsForTest(ctx context.Context, t Target, url string, ids []string) (string, []string) {
+	detail, removed, _ := s.deleteSnapshots(ctx, t, url, ids)
+	return detail, removed
+}
+
+// ToAPIRunForTest is what the agent gets for a run.
+func (s *Server) ToAPIRunForTest(ctx context.Context, id int64) (*api.Run, error) {
+	run, err := s.store.GetRun(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.toAPIRun(ctx, &run)
+}
+
+// SQLRestorePointsForTest is sqlRestorePoints.
+func (s *Store) SQLRestorePointsForTest(ctx context.Context, full Run) []SQLRestorePoint {
+	return s.sqlRestorePoints(ctx, full)
+}

@@ -700,8 +700,9 @@ func dropPendingWork(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
 		}
 		n += ct.RowsAffected()
 	}
-	// The uninstalls these removals waited for will not run.
-	_, err := pool.Exec(ctx, `DELETE FROM agent_removals`)
+	// The uninstalls these removals waited for will not run, and what an
+	// old console was deleting is not deleted now.
+	_, err := pool.Exec(ctx, `DELETE FROM agent_removals; DELETE FROM repo_cleanups`)
 	return n, err
 }
 

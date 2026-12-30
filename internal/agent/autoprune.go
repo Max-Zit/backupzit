@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -58,6 +59,10 @@ type repoMark struct {
 	// backup that can still be recovered (#151) until then; the next one
 	// waits for it, so that the space is freed once the hold ends.
 	HeldUntil time.Time `json:"held_until,omitzero"`
+	// Removed are the backups removed there that the console was not told
+	// about yet: freeing their space can take hours, and an agent that
+	// stops meanwhile would leave them listed as restore points.
+	Removed []string `json:"removed,omitempty"`
 }
 
 // repoMarks holds the marks by repoKey, kept in RepoStatePath (in memory
@@ -124,7 +129,7 @@ func (a *Agent) saveMarksLocked() {
 		return
 	}
 	for k, m := range a.marks.m {
-		if m == nil || (len(m.Running) == 0 && m.FailedAt.IsZero() && m.TriedAt.IsZero() && m.SweptAt.IsZero() && m.HeldUntil.IsZero()) {
+		if m == nil || (len(m.Running) == 0 && m.FailedAt.IsZero() && m.TriedAt.IsZero() && m.SweptAt.IsZero() && m.HeldUntil.IsZero() && len(m.Removed) == 0) {
 			delete(a.marks.m, k)
 		}
 	}
@@ -162,6 +167,65 @@ func (a *Agent) repoFinished(run api.Run, status string) {
 	if status == api.StatusFailed {
 		m.FailedAt = time.Now()
 	}
+	a.saveMarksLocked()
+}
+
+// removedURL is the repository whose removed backups are noted: of rotating
+// USB disks the one that is connected.
+func removedURL(url string) string {
+	if strings.HasPrefix(url, "usb://") {
+		if _, loc, err := backend.ResolveUSB(url); err == nil {
+			return loc
+		}
+	}
+	return url
+}
+
+// noteRemoved records a backup this agent removed, until the console knows.
+func (a *Agent) noteRemoved(url, id string) {
+	a.repoMu.Lock()
+	defer a.repoMu.Unlock()
+	m := a.markLocked(url)
+	if !slices.Contains(m.Removed, id) {
+		m.Removed = append(m.Removed, id)
+		a.saveMarksLocked()
+	}
+}
+
+// addRemoved adds to the result of run the backups removed earlier in its
+// repository whose removal never reached the console.
+func (a *Agent) addRemoved(run api.Run, res *api.RunResult) {
+	url := run.Repository.URL
+	if !writesRepo(run.Kind) && run.Kind != api.KindRepoRepair || url == "" {
+		return // the console believes no other run
+	}
+	if strings.HasPrefix(url, "usb://") {
+		if url = res.RepoURL; url == "" {
+			return // the console does not learn which disk it was
+		}
+	}
+	a.repoMu.Lock()
+	defer a.repoMu.Unlock()
+	for _, id := range a.markLocked(url).Removed {
+		if !slices.Contains(res.Forgotten, id) {
+			res.Forgotten = append(res.Forgotten, id)
+		}
+	}
+}
+
+// removedReported forgets the backups the console was told about.
+func (a *Agent) removedReported(run api.Run, res api.RunResult) {
+	if len(res.Forgotten) == 0 {
+		return
+	}
+	url := removedURL(run.Repository.URL)
+	if res.RepoURL != "" {
+		url = res.RepoURL
+	}
+	a.repoMu.Lock()
+	defer a.repoMu.Unlock()
+	m := a.markLocked(url)
+	m.Removed = slices.DeleteFunc(m.Removed, func(id string) bool { return slices.Contains(res.Forgotten, id) })
 	a.saveMarksLocked()
 }
 

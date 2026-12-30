@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/max-zit/backupzit/internal/api"
+	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/checker"
 	"github.com/max-zit/backupzit/internal/repo"
 )
@@ -167,7 +168,11 @@ func (a *Agent) repoRepair(ctx context.Context, run api.Run) api.RunResult {
 				}
 				continue
 			}
-			if err := r.RemoveSnapshot(ctx, sn.ID); err != nil {
+			err := r.RemoveSnapshot(ctx, sn.ID)
+			if errors.Is(err, backend.ErrNotFound) && !backend.ImmutableLocation(run.Repository.URL, run.Repository.S3LockDays) {
+				err = nil // gone already
+			}
+			if err != nil {
 				notRemoved++
 				if len(out.Errors) < maxCheckErrors {
 					out.Errors = append(out.Errors, fmt.Sprintf("%s needs lost data and was not removed: %v", describe(sn), err))
@@ -175,6 +180,7 @@ func (a *Agent) repoRepair(ctx context.Context, run api.Run) api.RunResult {
 				continue
 			}
 			out.Forgotten = append(out.Forgotten, sn.ID.String())
+			a.noteRemoved(removedURL(run.Repository.URL), sn.ID.String())
 		}
 		out.Message = rebuilt + fmt.Sprintf("Took %d damaged data packs (%d blocks) out of the index: the next backups store that data again. Removed %d of the %d backups that needed the lost data",
 			rep.Packs, rep.Blobs, len(out.Forgotten), len(rep.Snapshots))

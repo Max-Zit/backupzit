@@ -731,8 +731,11 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 	for _, e := range trimResult(res).Errors {
 		a.log.Warn("run error", "run", run.ID, "error", e)
 	}
+	a.addRemoved(run, &res)
 	a.runFinished(run.ID, res)
-	a.report(parent, run, res, after)
+	if a.report(parent, run, res, after) {
+		a.removedReported(run, res)
+	}
 }
 
 // reportRetryWait is the first pause between two attempts to report a
@@ -740,8 +743,9 @@ func (a *Agent) execute(ctx context.Context, run api.Run) {
 var reportRetryWait = 3 * time.Second
 
 // report sends a run's result to the console and then runs after (the
-// update's or uninstall's installer), if any.
-func (a *Agent) report(parent context.Context, run api.Run, res api.RunResult, after func()) {
+// update's or uninstall's installer), if any. It tells whether the console
+// has the result, or ended the run before and took from it what was removed.
+func (a *Agent) report(parent context.Context, run api.Run, res api.RunResult, after func()) bool {
 	// Report with a fresh context: the result must reach the server even
 	// when the agent is shutting down. Retry for a while on network errors:
 	// for two hours while the agent runs (the console may be restarting or
@@ -764,7 +768,7 @@ func (a *Agent) report(parent context.Context, run api.Run, res api.RunResult, a
 			if after != nil {
 				after()
 			}
-			return
+			return true
 		}
 		a.log.Warn("report run result", "run", run.ID, "err", err)
 		if after != nil && sent && storedBefore(run.Kind, err) {
@@ -775,18 +779,18 @@ func (a *Agent) report(parent context.Context, run api.Run, res api.RunResult, a
 			// once (LOW 3); before, the agent stayed as it was.
 			a.log.Info("the console already has the result (the answer to an earlier report was lost); going ahead", "run", run.ID, "kind", run.Kind)
 			after()
-			return
+			return true
 		}
 		sent = sent || mayHaveArrived(err)
 		if strings.Contains(err.Error(), "not found or not running") {
-			return
+			return true
 		}
 		// The console refused the result itself (too large, not readable):
 		// once more with the long lists cut, then give up (the console marks
 		// the run failed) instead of keeping the job blocked for hours.
 		if strings.Contains(err.Error(), "server: invalid request") {
 			if trimmed {
-				return
+				return false
 			}
 			trimmed = true
 			res = trimResult(res)
@@ -810,6 +814,7 @@ func (a *Agent) report(parent context.Context, run api.Run, res api.RunResult, a
 		case <-parent.Done():
 		}
 	}
+	return false
 }
 
 // mayHaveArrived tells whether a failed report may still have reached the

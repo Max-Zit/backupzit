@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"sort"
@@ -522,13 +523,20 @@ func (s *Server) deleteSnapshots(ctx context.Context, t Target, url string, ids 
 		if err != nil {
 			continue
 		}
-		if err := r.RemoveSnapshot(ctx, sid); err != nil {
+		err = r.RemoveSnapshot(ctx, sid)
+		if errors.Is(err, backend.ErrNotFound) && !t.Immutable() {
+			err = nil // removed before, only the console did not know (immutable storage: #99)
+		}
+		if err != nil {
 			if len(removed) == 0 {
 				return "not deleted: " + err.Error(), nil, false
 			}
 			return fmt.Sprintf("stopped after %d restore points: %v", len(removed), err), removed, false
 		}
 		removed = append(removed, id)
+		// At once: freeing the space can take hours, and a console that
+		// stopped meanwhile would keep it listed as a restore point.
+		s.store.expireTargetSnapshots(ctx, t.ID, url, []string{id})
 	}
 	st, err := r.Prune(ctx, repo.PruneOptions{})
 	if err != nil {
@@ -568,7 +576,9 @@ func goneRepository(ctx context.Context, be backend.Backend, ids []string, immut
 // expireTargetSnapshots marks the runs of removed snapshots of one
 // repository of a target.
 func (s *Store) expireTargetSnapshots(ctx context.Context, targetID int64, url string, ids []string) {
-	_, _ = s.db.Exec(ctx, `UPDATE runs SET expired=true WHERE target_id=$1 AND repo_url=$2 AND snapshot_id = ANY($3)`, targetID, url, ids)
+	if _, err := s.db.Exec(ctx, `UPDATE runs SET expired=true WHERE target_id=$1 AND repo_url=$2 AND snapshot_id = ANY($3)`, targetID, url, ids); err != nil {
+		slog.Error("mark deleted restore points", "repo", url, "restore_points", len(ids), "err", err)
+	}
 }
 
 // executeVMDelete carries out an approved deletion.

@@ -155,11 +155,17 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 	if bad := r.DamagedIndexFiles(); len(bad) > 0 {
 		return nil, fmt.Sprintf("retention skipped: the repository has %s; older restore points are kept until repair has run", count(len(bad), "damaged index file", "damaged index files")), true
 	}
+	url, immutable := removedURL(run.Repository.URL), backend.ImmutableLocation(run.Repository.URL, run.Repository.S3LockDays)
 	for _, sn := range remove {
-		if err := r.RemoveSnapshot(ctx, sn.ID); err != nil {
+		err := r.RemoveSnapshot(ctx, sn.ID)
+		if errors.Is(err, backend.ErrNotFound) && !immutable {
+			err = nil // gone already (immutable storage: an alarm, #99)
+		}
+		if err != nil {
 			return forgotten, "retention stopped: " + err.Error(), true
 		}
 		forgotten = append(forgotten, sn.ID.String())
+		a.noteRemoved(url, sn.ID.String())
 	}
 	hiddenBefore := backend.HiddenKept(r.Backend())
 	st, err := r.Prune(ctx, repo.PruneOptions{Progress: func(m string) { a.log.Info("prune", "run", run.ID, "msg", m) }})
