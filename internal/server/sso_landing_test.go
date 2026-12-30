@@ -93,3 +93,18 @@ func TestSSOEndsOnConsolePage(t *testing.T) {
 		}
 	}
 }
+
+// ssoConfirmed is the page that the end of a confirmation offers ("" when it
+// was refused). It must not be a redirect either, and does not open the page
+// by itself: the form waits in another tab.
+func ssoConfirmed(t *testing.T, status int, loc, body string) string {
+	t.Helper()
+	m := regexp.MustCompile(`<a class="btn" href="([^"]+)">`).FindStringSubmatch(body)
+	if status != http.StatusOK || m == nil || !strings.Contains(body, "You can close this tab") {
+		return ""
+	}
+	if loc != "" || refreshTo.MatchString(body) {
+		t.Errorf("the page after a confirmation goes on by itself: %q", loc)
+	}
+	return html.UnescapeString(m[1])
+}

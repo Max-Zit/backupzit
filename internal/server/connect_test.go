@@ -704,7 +704,7 @@ func TestConnectDirectoryAccounts(t *testing.T) {
 	confirm := func(next string) string {
 		t.Helper()
 		_, status, loc, body := idp.visit(t, alice, "/account/confirm?"+url.Values{"next": {next}}.Encode())
-		return ssoLanding(t, status, loc, body)
+		return ssoConfirmed(t, status, loc, body)
 	}
 	if loc := confirm(link); loc != link {
 		t.Errorf("after the confirmation: %s", loc)

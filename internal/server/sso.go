@@ -474,14 +474,18 @@ func (s *Server) ssoBegin(w http.ResponseWriter, r *http.Request, c SSOSettings,
 	var to string
 	var state []string
 	if c.Protocol == "oidc" {
-		oc, _, err := s.oidcConfig(r.Context(), c, r)
+		oc, _, provider, err := s.oidcProvider(r.Context(), c, r)
 		if err != nil {
 			return "", err
 		}
 		state = []string{randomString(), randomString(), oauth2.GenerateVerifier()}
 		opts := []oauth2.AuthCodeOption{oidc.Nonce(state[1]), oauth2.S256ChallengeOption(state[2])}
 		if confirm != nil {
-			opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "0"))
+			var disc struct {
+				ClaimsParameter bool `json:"claims_parameter_supported"`
+			}
+			_ = provider.Claims(&disc)
+			opts = append(opts, c.confirmOptions(disc.ClaimsParameter)...)
 		}
 		to = oc.AuthCodeURL(state[0], opts...)
 	} else {
@@ -570,7 +574,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := ssoPerson{ID: oidcPersonID(idt.Issuer, c.ClientID, idt.Subject), Name: name, Display: firstString(claims, "name"), Email: firstString(claims, "email"), Groups: groups}
-	if confirm != nil {
+	if confirm != nil && !c.isGoogle() {
 		if p.At, err = oidcAuthTime(claims); err != nil {
 			s.ssoFailed(w, r, err)
 			return
@@ -763,7 +767,7 @@ func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings
 	var confirmUser int64
 	if confirm != nil {
 		var err error
-		if confirmUser, err = s.checkConfirmation(r, confirm, p); err != nil {
+		if confirmUser, err = s.checkConfirmation(r, c, confirm, p); err != nil {
 			s.ssoFailed(w, r, err)
 			return
 		}
@@ -896,6 +900,8 @@ type ssoPage struct {
 	ACS       string
 	// Here is the address of this page, offered for SPBaseURL.
 	Here string
+	// NoTime: the provider does not say when somebody signed in.
+	NoTime bool
 }
 
 func (s *Server) ssoPage(r *http.Request) ssoPage {
@@ -903,6 +909,7 @@ func (s *Server) ssoPage(r *http.Request) ssoPage {
 	p := ssoPage{SSOSettings: c, HasSecret: c.ClientSecret != ""}
 	p.ClientSecret, p.SPKey = "", ""
 	p.Here = s.baseURL(r)
+	p.NoTime = s.ssoNamesNoTime(r.Context(), c)
 	p.Callback = p.Here + "/login/sso/callback"
 	saml := s.samlBase(c, r)
 	p.Metadata, p.ACS = saml+"/login/sso/metadata", saml+"/login/sso/acs"

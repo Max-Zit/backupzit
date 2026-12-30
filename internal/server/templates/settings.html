@@ -107,6 +107,7 @@
 {{if eq .Data.Tab "security"}}{{with .Data.Sessions}}
 <div class="panel">
   <h2>{{template "icon" "lock"}} {{T "Sign-in"}}</h2>
+  {{if $.Data.SSO.NoTime}}{{template "sso_no_time"}}{{end}}
   <form method="post" action="/settings/sessions" class="stack">
     <div class="row">
       <label>{{T "Session length"}} <small>{{T "signed-in users must sign in again after this many hours (1 – 2160)"}}</small>
@@ -559,6 +560,7 @@ systemctl start backupzit-server</pre></li>
 {{if eq .Data.Tab "sso"}}{{with .Data.SSO}}
 <div class="panel" id="sso">
   <h2>{{template "icon" "users"}} {{T "Single sign-on (SAML, OpenID Connect)"}}</h2>
+  {{if .NoTime}}{{template "sso_no_time"}}{{end}}
   <p class="muted">{{T "Users sign in at your identity provider (Microsoft Entra ID, Okta, Google Workspace, Keycloak, ADFS…). They are created at their first sign-in and get their role from their groups at every sign-in. Local accounts keep working, so an administrator can always sign in. The identity provider handles the second factor."}}</p>
   <form method="post" action="/settings/sso" class="stack">
     <fieldset>

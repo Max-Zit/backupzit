@@ -31,6 +31,7 @@ type fakeOIDC struct {
 	name   string // "" = alice
 	email  string // "" = alice@example.com
 	authAt any    // auth_time, nil = not sent
+	aud    string // "" = console
 }
 
 func newFakeOIDC(t *testing.T, groups ...string) *fakeOIDC {
@@ -46,7 +47,7 @@ func newFakeOIDC(t *testing.T, groups ...string) *fakeOIDC {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"issuer": u, "authorization_endpoint": u + "/authorize", "token_endpoint": u + "/token",
 			"userinfo_endpoint": u + "/userinfo", "jwks_uri": u + "/jwks",
-			"scopes_supported":                      []string{"openid", "profile", "email", "groups", "offline_access"},
+			"claims_parameter_supported": true, "scopes_supported":                      []string{"openid", "profile", "email", "groups", "offline_access"},
 			"id_token_signing_alg_values_supported": []string{"RS256"},
 		})
 	})
@@ -55,14 +56,14 @@ func newFakeOIDC(t *testing.T, groups ...string) *fakeOIDC {
 	})
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
-		nonce, sub, name, email, authAt := f.nonce, cmp.Or(f.sub, "u-123"), cmp.Or(f.name, "alice"), cmp.Or(f.email, "alice@example.com"), f.authAt
+		nonce, aud, sub, name, email, authAt := f.nonce, cmp.Or(f.aud, "console"), cmp.Or(f.sub, "u-123"), cmp.Or(f.name, "alice"), cmp.Or(f.email, "alice@example.com"), f.authAt
 		f.mu.Unlock()
 		signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, (&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", "k1"))
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		m := map[string]any{"iss": f.ts.URL, "sub": sub, "aud": "console", "exp": time.Now().Add(time.Hour).Unix(),
+		m := map[string]any{"iss": f.ts.URL, "sub": sub, "aud": aud, "exp": time.Now().Add(time.Hour).Unix(),
 			"iat": time.Now().Unix(), "nonce": nonce, "preferred_username": name, "email": email}
 		if authAt != nil {
 			m["auth_time"] = authAt

@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/crewjam/saml"
+	"golang.org/x/oauth2"
 )
 
 // Single sign-on users have no password in the console. They confirm
@@ -27,11 +29,12 @@ const ssoFreshSignIn = 10 * time.Minute
 const ssoClockAllowance = 2 * time.Minute
 
 var (
-	errSSOConfirm      = errors.New("Confirm with your single sign-on first: choose “Confirm now” on this page or under My account, then do this within 10 minutes.")
-	errSSOConfirmOff   = errors.New("Single sign-on is turned off, so it cannot confirm anything. Use a local account.")
-	errSSOConfirmOld   = errors.New("The identity provider did not ask you to sign in again. Sign out there, then choose “Confirm now” once more. With two-factor sign-in turned on under My account, its codes confirm instead.")
-	errSSOConfirmOther = errors.New("You signed in at the identity provider with another account than the one signed in here. Confirm with the same account, or sign out here and sign in again.")
-	errSSOConfirmEnded = errors.New("Your session in the console has ended. Sign in again.")
+	errSSOConfirm       = errors.New("Confirm with your single sign-on first: choose “Confirm now” on this page or under My account, then do this within 10 minutes.")
+	errSSOConfirmOff    = errors.New("Single sign-on is turned off, so it cannot confirm anything. Use a local account.")
+	errSSOConfirmOld    = errors.New("The identity provider did not ask you to sign in again. Sign out there, then choose “Confirm now” once more. With two-factor sign-in turned on under My account, its codes confirm instead.")
+	errSSOConfirmNoTime = errors.New("The identity provider did not say when you signed in, although it did before, so this is no confirmation. Try once more. If it stays like this, let the provider send the time of the sign-in again (auth_time; in Entra ID an optional claim of the ID token), or confirm with the codes of two-factor sign-in under My account.")
+	errSSOConfirmOther  = errors.New("You signed in at the identity provider with another account than the one signed in here. Confirm with the same account, or sign out here and sign in again.")
+	errSSOConfirmEnded  = errors.New("Your session in the console has ended. Sign in again.")
 )
 
 // ssoConfirmed tells whether the request's session was confirmed at the
@@ -147,10 +150,68 @@ func ssoConfirmationOf(r *http.Request) *ssoConfirmation {
 	return nil
 }
 
+// isGoogle tells whether the provider is Google. It answers prompt=login with
+// an error page of its own and never says when somebody signed in, so there
+// the user only chooses the account again.
+func (c SSOSettings) isGoogle() bool {
+	return c.Protocol == "oidc" && strings.TrimRight(c.Issuer, "/") == "https://accounts.google.com"
+}
+
+// confirmOptions ask an OpenID Connect provider for a new sign-in and for its
+// time. The person at the browser can take all of it out of the address: only
+// a time in the signed answer proves that the sign-in is new.
+func (c SSOSettings) confirmOptions(claimsParameter bool) []oauth2.AuthCodeOption {
+	if c.isGoogle() {
+		return []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("prompt", "select_account")}
+	}
+	opts := []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "0")}
+	if claimsParameter {
+		opts = append(opts, oauth2.SetAuthURLParam("claims", `{"id_token":{"auth_time":{"essential":true}}}`))
+	}
+	return opts
+}
+
+const settingSSOAuthTime = "sso_auth_time"
+
+// ssoAuthTime remembers whether an OpenID Connect provider says in a
+// confirmation when somebody signed in. It counts for one issuer and client.
+type ssoAuthTime struct {
+	Provider string `json:"provider"`
+	Sends    bool   `json:"sends"`
+}
+
+func (c SSOSettings) authTimeKey() string {
+	return settingsPrint([]string{strings.TrimRight(c.Issuer, "/"), c.ClientID})
+}
+
+// expectAuthTime notes whether the provider sent the time, and tells whether it
+// has to, as it did before.
+func (s *Server) expectAuthTime(ctx context.Context, c SSOSettings, sent bool) (bool, error) {
+	var a ssoAuthTime
+	if err := s.store.GetSetting(ctx, settingSSOAuthTime, &a); err != nil {
+		return false, err
+	}
+	known := a.Provider == c.authTimeKey()
+	if known && (a.Sends || !sent) {
+		return a.Sends, nil
+	}
+	return sent, s.store.SetSetting(ctx, settingSSOAuthTime, ssoAuthTime{Provider: c.authTimeKey(), Sends: sent})
+}
+
+// ssoNamesNoTime tells whether the provider is one that does not say when
+// somebody signed in, for the notice in the settings.
+func (s *Server) ssoNamesNoTime(ctx context.Context, c SSOSettings) bool {
+	if c.Protocol != "oidc" {
+		return false
+	}
+	var a ssoAuthTime
+	return c.isGoogle() || s.store.GetSetting(ctx, settingSSOAuthTime, &a) == nil && a.Provider == c.authTimeKey() && !a.Sends
+}
+
 // checkConfirmation makes sure that the person p, who signed in at the
 // provider at the time at (zero: not told), is the user of the session to
 // confirm and signed in after it was asked for.
-func (s *Server) checkConfirmation(r *http.Request, c *ssoConfirmation, p ssoPerson) (userID int64, err error) {
+func (s *Server) checkConfirmation(r *http.Request, cfg SSOSettings, c *ssoConfirmation, p ssoPerson) (userID int64, err error) {
 	var name, source, dirID string
 	idle := int64(s.sessionSettings(r.Context()).Idle().Seconds())
 	if err := s.store.db.QueryRow(r.Context(), `SELECT u.id, u.username, u.source, u.directory_id FROM sessions s JOIN users u ON u.id=s.user_id
@@ -162,7 +223,20 @@ func (s *Server) checkConfirmation(r *http.Request, c *ssoConfirmation, p ssoPer
 		s.auditAs(r, name, "login.confirm_failed", "single sign-on: signed in as another person ("+clip(p.Name, 64)+")")
 		return 0, errSSOConfirmOther
 	}
-	// A provider that names no time is believed: it was asked for a new sign-in.
+	// Without a time nothing proves that the sign-in is new: the request for it
+	// went through the browser. That is accepted only of a provider that has
+	// never named one (the settings page warns about it); from one that has, it
+	// means that the request was changed.
+	if cfg.Protocol == "oidc" && !cfg.isGoogle() {
+		expected, err := s.expectAuthTime(r.Context(), cfg, !p.At.IsZero())
+		if err != nil {
+			return 0, err
+		}
+		if expected && p.At.IsZero() {
+			s.auditAs(r, name, "login.confirm_failed", "single sign-on: the provider did not say when the user signed in")
+			return 0, errSSOConfirmNoTime
+		}
+	}
 	if !p.At.IsZero() && p.At.Before(c.started.Add(-ssoClockAllowance)) {
 		s.auditAs(r, name, "login.confirm_failed", "single sign-on: the provider answered from its sign-in of "+p.At.UTC().Format(time.RFC3339))
 		return 0, errSSOConfirmOld
@@ -170,8 +244,8 @@ func (s *Server) checkConfirmation(r *http.Request, c *ssoConfirmation, p ssoPer
 	return userID, nil
 }
 
-// finishConfirmation notes the confirmation in the session and goes back to
-// the page it was started from.
+// finishConfirmation notes the confirmation in the session and says so; the
+// page offers the one it was started from.
 func (s *Server) finishConfirmation(w http.ResponseWriter, r *http.Request, c *ssoConfirmation, u User, userID int64) {
 	if u.ID != userID {
 		s.ssoFailed(w, r, errSSOConfirmOther)
@@ -187,7 +261,11 @@ func (s *Server) finishConfirmation(w http.ResponseWriter, r *http.Request, c *s
 		return
 	}
 	s.auditAs(r, u.Username, "login.confirmed", "single sign-on")
-	s.continuePage(w, r, orDefault(s.takeNextCookie(w, r), "/"))
+	// Usually this is a tab of its own beside the form to be sent. Like after a
+	// sign-in it must be a page, not a redirect (continuePage).
+	next := orDefault(s.takeNextCookie(w, r), "/")
+	w.Header().Set("Cache-Control", "no-store")
+	s.render(w, r, "sso_confirmed", pageData{Title: "Confirmed", Data: map[string]any{"To": next}})
 }
 
 func (s *Store) confirmSession(ctx context.Context, session []byte, userID int64) (int64, error) {

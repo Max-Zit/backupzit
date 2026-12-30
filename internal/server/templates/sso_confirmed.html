@@ -1,0 +1,8 @@
+{{define "content"}}
+<div class="login panel">
+  <div class="brand">{{template "logo"}}<span>Backup<b>Zit</b></span></div>
+  <h1>{{T "Confirmed"}}</h1>
+  <p class="sub">{{T "You can close this tab and send the form in the tab you came from."}}</p>
+  <p><a class="btn" href="{{.Data.To}}">{{T "Open the page here"}}</a></p>
+</div>
+{{end}}

@@ -40,8 +40,8 @@ func TestSSOConfirmationOIDC(t *testing.T) {
 		t.Fatal("an ordinary sign-in confirmed a change")
 	}
 	// The pages offer the confirmation; the 2FA page shows no key before it.
-	if _, _, page := alice.do("GET", "/users", nil); !strings.Contains(page, `href="/account/confirm?next=%2Fusers"`) {
-		t.Error("the users page offers no confirmation")
+	if _, _, page := alice.do("GET", "/users", nil); !strings.Contains(page, `href="/account/confirm?next=%2Fusers" target="_blank" rel="noopener"`) {
+		t.Error("the users page offers no confirmation in a new tab")
 	}
 	if _, _, page := alice.do("GET", "/account/2fa", nil); !strings.Contains(page, "/account/confirm?next=") || strings.Contains(page, `name="setup"`) {
 		t.Error("two-factor set-up without a confirmation")
@@ -49,6 +49,9 @@ func TestSSOConfirmationOIDC(t *testing.T) {
 	const start = "/account/confirm?next=%2Fusers%3Fa%3Db"
 	refused := func(what string) {
 		t.Helper()
+		if _, err := e.pool.Exec(e.ctx, `UPDATE sessions SET confirmed_at=NULL`); err != nil {
+			t.Fatal(err)
+		}
 		_, status, _, body := idp.visit(t, alice, start)
 		if status != http.StatusForbidden || !strings.Contains(body, "Not confirmed") || !strings.Contains(body, `href="/users?a=b"`) {
 			t.Errorf("%s: %d %.300s", what, status, body)
@@ -62,8 +65,16 @@ func TestSSOConfirmationOIDC(t *testing.T) {
 		defer idp.mu.Unlock()
 		idp.sub, idp.name, idp.authAt = sub, name, authAt
 	}
-	set("", "", time.Now().Add(-time.Hour).Unix())
-	refused("a sign-in the provider remembered")
+	const noTime = "does not tell the console when somebody signed in"
+	notice := func(want bool) {
+		t.Helper()
+		for _, p := range []string{"/settings/security", "/settings/sso"} {
+			if _, _, page := admin.do("GET", p, nil); strings.Contains(page, noTime) != want {
+				t.Errorf("%s: notice about the time of the sign-in: want %v", p, want)
+			}
+		}
+	}
+	notice(false) // not known yet
 	set("", "", "nonsense")
 	refused("a sign-in time that is none")
 	set("u-999", "mallory", nil)
@@ -78,12 +89,13 @@ func TestSSOConfirmationOIDC(t *testing.T) {
 		}
 		set("", "", at)
 		auth, status, loc, body = idp.visit(t, alice, start)
-		if to := ssoLanding(t, status, loc, body); to != "/users?a=b" {
+		if to := ssoConfirmed(t, status, loc, body); to != "/users?a=b" {
 			t.Fatalf("auth_time %v: %d, back to %q", at, status, to)
 		}
-		if q := auth.Query(); q.Get("prompt") != "login" || q.Get("max_age") != "0" {
+		if q := auth.Query(); q.Get("prompt") != "login" || q.Get("max_age") != "0" || !strings.Contains(q.Get("claims"), "auth_time") {
 			t.Errorf("the provider is not asked for a new sign-in: %s", auth)
 		}
+		notice(at == nil)
 		name := "v1"
 		if at != nil {
 			name = "v2"
@@ -108,6 +120,29 @@ func TestSSOConfirmationOIDC(t *testing.T) {
 	if ok, _ := addViaSSO(alice, "u4"); ok {
 		t.Error("an old confirmation counts")
 	}
+	// The provider has told the time before: an answer without it means that
+	// the request was changed on the way.
+	set("", "", nil)
+	refused("a sign-in without its time")
+	set("", "", time.Now().Add(-time.Hour).Unix())
+	refused("a sign-in the provider remembered")
+	notice(false)
+	// Another client at the provider starts anew.
+	var cfg server.SSOSettings
+	if err := e.store.GetSetting(e.ctx, "sso", &cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg.ClientID = "console2"
+	if err := e.store.SetSetting(e.ctx, "sso", cfg); err != nil {
+		t.Fatal(err)
+	}
+	set("", "", nil)
+	idp.aud = "console2"
+	idp.visit(t, alice, "/login/sso")
+	if _, status, loc, body := idp.visit(t, alice, start); ssoConfirmed(t, status, loc, body) == "" {
+		t.Errorf("another client without the time: %d %.300s", status, body)
+	}
+
 	// The session ends while the user is at the provider.
 	_, to, _ := alice.do("GET", start, nil)
 	au, _ := url.Parse(to)
@@ -186,5 +221,23 @@ func TestSSOConfirmationSAML(t *testing.T) {
 	}
 	if code, loc, body := alice.do("GET", "/account/confirm", nil); code != http.StatusForbidden || loc != "" || !strings.Contains(body, "https://backup.example.com") {
 		t.Errorf("under another address: %d %q", code, loc)
+	}
+}
+
+// Google refuses prompt=login; everywhere else the time is asked for as the
+// provider allows it.
+func TestSSOConfirmOptions(t *testing.T) {
+	ask := func(issuer string, claims bool) url.Values {
+		return server.SSOConfirmQuery(server.SSOSettings{Protocol: "oidc", Issuer: issuer}, claims)
+	}
+	for _, issuer := range []string{"https://accounts.google.com", "https://accounts.google.com/"} {
+		if q := ask(issuer, true); q.Get("prompt") != "select_account" || q.Has("max_age") || q.Has("claims") {
+			t.Errorf("Google is asked for %v", q)
+		}
+	}
+	for _, claims := range []bool{true, false} {
+		if q := ask("https://idp.example.com", claims); q.Get("prompt") != "login" || q.Get("max_age") != "0" || q.Has("claims") != claims {
+			t.Errorf("claims parameter %v: %v", claims, q)
+		}
 	}
 }

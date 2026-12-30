@@ -28,7 +28,7 @@
     </fieldset>
     <p class="muted small">{{T "The access is valid for %d days and acts in your name: it ends when your account is disabled, deleted or no longer an administrator. You can end it at any time under Settings → FullZit connections." .Data.Days}}</p>
     {{if and (eq $.Me.Source "sso") (not $.Me.TwoFactor)}}
-    {{if .Data.SignInAgain}}<p>{{T "To confirm, sign in again through single sign-on, then allow within 5 minutes."}} <a href="{{.Data.SignIn}}">{{T "Sign in again"}}</a></p>{{else}}<p class="muted small">{{T "Your single sign-on of the last 5 minutes confirms this."}}</p>{{end}}
+    {{if .Data.SignInAgain}}<p>{{T "To confirm, sign in again through single sign-on, then allow within 5 minutes."}} <a href="{{.Data.SignIn}}" target="_blank" rel="noopener">{{T "Sign in again"}}</a></p>{{else}}<p class="muted small">{{T "Your single sign-on of the last 5 minutes confirms this."}}</p>{{end}}
     {{else}}{{template "reauth_admin" $.Me}}{{end}}
     <div class="row"><button name="do" value="allow">{{T "Allow"}}</button> <button name="do" value="cancel" class="secondary" formnovalidate>{{T "Cancel"}}</button></div>
   </form>
