@@ -28,21 +28,51 @@ import (
 // tenant.
 const minM365RestoreVersion = "0.80.0"
 
+// minM365RestoreOwnVersion is the first agent version that restores to the
+// original accounts and sites by their IDs. Older ones go by the address, which
+// may belong to somebody else by now, and tell nobody.
+const minM365RestoreOwnVersion = "0.86.0"
+
+// m365OtherOnly: the agent restores to a named account or site only. A test
+// build such as 0.80.0-gws.1 counts by its number, 0.86.0-dev as 0.86.0.
+func m365OtherOnly(a Agent) bool {
+	a.Version, _, _ = strings.Cut(a.Version, "-")
+	return agentOlder(a, minM365RestoreOwnVersion)
+}
+
+// m365RestoreVersionErr refuses an agent that cannot do the restore o.
+func m365RestoreVersionErr(a Agent, o api.M365Restore) error {
+	if agentOlder(a, minM365RestoreVersion) {
+		return fmt.Errorf("the agent on %s (%s) cannot restore into Microsoft 365 yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, minM365RestoreVersion)
+	}
+	if strings.TrimSpace(o.Destination) == "" && m365OtherOnly(a) {
+		return fmt.Errorf("the agent on %s (%s) finds the original accounts and sites by their address only, and that may belong to somebody else by now; update it to %s or newer (Agents page), or choose another account or site and enter where to restore to", a.Hostname, a.Version, minM365RestoreOwnVersion)
+	}
+	return nil
+}
+
 // settingM365RestoreClients remembers the restore app's client ID by tenant.
 const settingM365RestoreClients = "m365_restore_clients"
 
 // maxM365RestorePaths bounds the ticked folders and files of one restore.
 const maxM365RestorePaths = 1000
 
-// m365RestoreAgents are the agents that can restore into Microsoft 365.
-func m365RestoreAgents(agents []Agent) []Agent {
-	var out []Agent
+// m365RestoreAgent is an agent the page offers for a restore.
+type m365RestoreAgent struct {
+	Agent
+	OtherOnly bool // only to another account or site
+}
+
+// m365RestoreAgents are the agents that can restore into Microsoft 365; own:
+// one of them can to the original accounts and sites.
+func m365RestoreAgents(agents []Agent) (out []m365RestoreAgent, own bool) {
 	for _, a := range agents {
 		if !a.Recovery && !agentOlder(a, minM365RestoreVersion) {
-			out = append(out, a)
+			x := m365RestoreAgent{a, m365OtherOnly(a)}
+			out, own = append(out, x), own || !x.OtherOnly
 		}
 	}
-	return out
+	return out, own
 }
 
 // m365RestoreClient is the restore app last used for a tenant.
@@ -96,8 +126,8 @@ func (s *Store) checkM365Restore(ctx context.Context, b Run, agentID int64, o *a
 	if err != nil || a.Recovery {
 		return errors.New("unknown agent")
 	}
-	if agentOlder(a, minM365RestoreVersion) {
-		return fmt.Errorf("the agent on %s (%s) cannot restore into Microsoft 365 yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, minM365RestoreVersion)
+	if err := m365RestoreVersionErr(a, *o); err != nil {
+		return err
 	}
 	if o.Tenant = s.m365Tenant(ctx, b); o.Tenant == "" {
 		return errM365TenantUnknown
@@ -183,16 +213,15 @@ func m365RestoreOptions(run Run) *api.M365Restore {
 
 // addM365Restore attaches the options for the agent.
 func (s *Server) addM365Restore(ctx context.Context, run *Run, ar *api.Run) error {
-	if a, err := s.store.GetAgent(ctx, run.AgentID); err != nil {
+	a, err := s.store.GetAgent(ctx, run.AgentID)
+	if err != nil {
 		return err
-	} else if agentOlder(a, minM365RestoreVersion) {
-		return fmt.Errorf("the agent on %s (%s) cannot restore into Microsoft 365 yet; update it to %s or newer (Agents page)", a.Hostname, a.Version, minM365RestoreVersion)
 	}
 	ar.SnapshotID = run.SnapshotID
 	if ar.M365Restore = m365RestoreOptions(*run); ar.M365Restore == nil {
 		return errors.New("the options of the restore are missing")
 	}
-	return nil
+	return m365RestoreVersionErr(a, *ar.M365Restore)
 }
 
 // handleM365Restore serves POST /runs/{id}/files-m365-restore: the ticked
@@ -308,7 +337,8 @@ func (s *Server) m365RestoreForm(ctx context.Context, run Run, agents []Agent, d
 		data["M365NoTenant"] = errM365TenantUnknown.Error()
 		return
 	}
-	data["M365Agents"], data["M365RestoreClient"], data["M365Tenant"] = m365RestoreAgents(agents), s.store.m365RestoreClient(ctx, tenant), tenant
+	data["M365Agents"], data["M365Own"] = m365RestoreAgents(agents)
+	data["M365RestoreClient"], data["M365Tenant"] = s.store.m365RestoreClient(ctx, tenant), tenant
 }
 
 // signInCodeRE is what Microsoft's user codes look like.

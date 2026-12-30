@@ -53,10 +53,11 @@
   {{else if .Data.M365Agents}}
   <div class="stack">
     <label>{{T "Agent that restores"}}
-      <select name="m365_agent_id">{{range .Data.M365Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.RestoreAgent}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+      <select name="m365_agent_id">{{range .Data.M365Agents}}<option value="{{.ID}}" {{if eq .ID $.Data.RestoreAgent}}selected{{end}}>{{.Label}}{{if .OtherOnly}} ({{T "only to another account or site"}}){{end}}</option>{{end}}</select>
     </label>
-    <label class="check"><input type="radio" name="m365_to" value="own" checked> {{T "To the original accounts and sites"}}</label>
-    <label class="check"><input type="radio" name="m365_to" value="other"> {{T "To another account or site"}}</label>
+    {{if not .Data.M365Own}}<p class="callout warn">{{T "To restore to the original accounts and sites, update an agent to 0.86.0 or newer on the Agents page. Older agents find them by their address, which may belong to somebody else by now. Until then enter the account or site to restore to."}}</p>{{end}}
+    <label class="check"><input type="radio" name="m365_to" value="own" {{if .Data.M365Own}}checked{{else}}disabled{{end}}> {{T "To the original accounts and sites"}} <small>{{T "agent 0.86.0 or newer"}}</small></label>
+    <label class="check"><input type="radio" name="m365_to" value="other"{{if not .Data.M365Own}} checked{{end}}> {{T "To another account or site"}}</label>
     <label>{{T "Other account or site"}} <small>{{T "for items of one account or one site: user@contoso.com, or https://contoso.sharepoint.com/sites/sales. Backups made before 0.80 do not hold the address of a site: enter it here"}}</small><input name="m365_destination" autocomplete="off"></label>
     <label>{{T "Application (client) ID of the restore app"}} <small>{{T "in tenant %s; remembered for the next restore" .Data.M365Tenant}}</small><input name="m365_restore_client" value="{{.Data.M365RestoreClient}}" autocomplete="off" spellcheck="false" placeholder="00000000-0000-0000-0000-000000000000"></label>
     {{template "reauth_m365" $}}
