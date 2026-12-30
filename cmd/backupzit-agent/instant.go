@@ -83,9 +83,10 @@ func cmdPVEInstant(ctx context.Context, sub string, args []string) error {
 		newVMID := fs.Int("new-vmid", -1, "ID of the instant VM (-1: next free)")
 		name := fs.String("name", "", "name of the VM")
 		start := fs.Bool("start", true, "start the VM")
+		keepHost := fs.Bool("keep-host-settings", false, "keep all settings that act on the host (hook script, args, passed-through devices); otherwise only those the VM has on this node now")
 		_ = fs.Parse(args)
 		if fs.NArg() != 1 || *vmid == 0 {
-			return errors.New("usage: backupzit-agent pve instant --repo R --vmid N [--new-vmid N] [--name X] SNAPSHOT|latest")
+			return errors.New("usage: backupzit-agent pve instant --repo R --vmid N [--new-vmid N] [--name X] [--keep-host-settings] SNAPSHOT|latest")
 		}
 		r, err := rf.open(ctx)
 		if err != nil {
@@ -107,7 +108,7 @@ func cmdPVEInstant(ctx context.Context, sub string, args []string) error {
 			}
 			rs.SFTPKey = string(b)
 		}
-		res, err := pve.InstantStart(ctx, sn, pve.InstantOptions{VMID: *vmid, NewVMID: *newVMID, Name: *name, Start: *start,
+		res, err := pve.InstantStart(ctx, sn, pve.InstantOptions{VMID: *vmid, NewVMID: *newVMID, Name: *name, Start: *start, KeepHostKeys: *keepHost,
 			ServeCommand: func(ctx context.Context, target int, socket string) error {
 				return agent.StartInstantServer(ctx, rs, sn.ID.String(), *vmid, target, socket)
 			},

@@ -117,6 +117,7 @@ func cmdPVE(ctx context.Context, args []string) error {
 		overwrite := fs.Bool("overwrite", false, "replace an existing guest with the same ID (it is stopped and deleted after all disks are restored)")
 		removeFirst := fs.Bool("remove-first", false, "with --overwrite: delete the existing guest before the disks are written (room for one copy only; no guest if the restore fails)")
 		start := fs.Bool("start", false, "start the guest after the restore")
+		keepHost := fs.Bool("keep-host-settings", false, "keep all settings that act on the host (hook script, args, passed-through devices, raw LXC keys); otherwise only those the guest has on this node now")
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "Usage: backupzit-agent pve restore [options] --vmid N <snapshot-id|latest>")
 			fs.PrintDefaults()
@@ -141,7 +142,7 @@ func cmdPVE(ctx context.Context, args []string) error {
 			return err
 		}
 		res, err := pve.Restore(ctx, r, sn, pve.RestoreOptions{VMID: *vmid, NewVMID: *newID, Name: *name, Storage: *storage,
-			Overwrite: *overwrite, RemoveFirst: *removeFirst, Start: *start, Progress: progressPrinter("written"),
+			Overwrite: *overwrite, RemoveFirst: *removeFirst, Start: *start, KeepHostKeys: *keepHost, Progress: progressPrinter("written"),
 			Log: func(msg string, kv ...any) { fmt.Println(append([]any{" ", msg}, kv...)...) }})
 		if err != nil {
 			return err

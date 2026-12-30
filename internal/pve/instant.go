@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/max-zit/backupzit/internal/repo"
+	"github.com/max-zit/backupzit/internal/vmlock"
 )
 
 // Instant recovery: a VM is started directly from a backup. An NBD server
@@ -21,9 +22,11 @@ import (
 // Finish moves the disks to their final storage while the VM runs
 // (qm disk move); Discard deletes the VM.
 
-const (
-	InstantStorage = "backupzit-instant"
-	instantDir     = "/var/lib/backupzit-instant"
+const InstantStorage = "backupzit-instant"
+
+// Folders of this node (tests replace them).
+var (
+	instantDir = "/var/lib/backupzit-instant"
 	// InstantRunDir holds the NBD sockets and the credentials of the units.
 	InstantRunDir = "/run/backupzit-instant"
 )
@@ -45,7 +48,7 @@ type InstantOptions struct {
 	// Isolated disconnects the network cards (boot tests).
 	Isolated bool
 	// KeepHostKeys keeps the settings that act on the host also on another
-	// node than the backup's (B4).
+	// node than the backup's (B4), or when the guest no longer has them.
 	KeepHostKeys bool
 	// ServeCommand starts the NBD server unit for the new VM ID and the
 	// socket path; it must return once the unit was started.
@@ -53,23 +56,43 @@ type InstantOptions struct {
 	Log          func(msg string, args ...any)
 }
 
-// ensureInstantStorage adds the directory storage for overlays on this node.
+// ensureInstantStorage makes the directory storage for overlays usable on this
+// node. The storages of a cluster are one list: when another node added it for
+// itself, this node joins the nodes it is for.
 func ensureInstantStorage(ctx context.Context, node string) error {
-	stores, err := readStorage()
-	if err != nil {
-		return err
-	}
-	if st, ok := stores[InstantStorage]; ok {
-		if !st.has("images") {
-			return fmt.Errorf("storage %s exists but does not hold VM disks", InstantStorage)
-		}
-		return nil
-	}
 	if err := os.MkdirAll(instantDir, 0o700); err != nil {
 		return err
 	}
-	_, err = command(ctx, "pvesm", "add", "dir", InstantStorage, "--path", instantDir, "--content", "images", "--nodes", node)
-	return err
+	for attempt := 0; ; attempt++ {
+		stores, err := readStorage()
+		if err != nil {
+			return err
+		}
+		st, ok := stores[InstantStorage]
+		switch {
+		case ok && !st.has("images"):
+			return fmt.Errorf("storage %s exists but does not hold VM disks", InstantStorage)
+		case ok && st.usable(node):
+			return nil
+		case ok && st.disabled():
+			return fmt.Errorf("storage %s is disabled; enable it (Datacenter → Storage) and try again", InstantStorage)
+		case attempt == 3: // another node changed the list each time
+			return fmt.Errorf("storage %s could not be made available on node %s; add the node to it (Datacenter → Storage)", InstantStorage, node)
+		case ok:
+			_, err = command(ctx, "pvesm", "set", InstantStorage, "--nodes", st.Props["nodes"]+","+node)
+		default:
+			_, err = command(ctx, "pvesm", "add", "dir", InstantStorage, "--path", instantDir, "--content", "images", "--nodes", node)
+			if err != nil {
+				// Added by another node just now?
+				if again, rerr := readStorage(); rerr == nil && again[InstantStorage].ID != "" {
+					continue
+				}
+			}
+		}
+		if err != nil {
+			return err
+		}
+	}
 }
 
 // InstantStart creates and (with Start) starts a VM that runs from the backup.
@@ -87,17 +110,27 @@ func InstantStart(ctx context.Context, sn *repo.Snapshot, opts InstantOptions) (
 	if g.Type != "qemu" {
 		return nil, errors.New("instant recovery is available for VMs, not for containers")
 	}
-	inv, err := GetInventory(ctx)
+	// The ID is held from the start: the disk server, the folder of the disks
+	// and, after a boot test, the deletion of the VM all go by it.
+	target := opts.NewVMID
+	if target == 0 {
+		target = g.VMID
+	}
+	var held *reservation
+	var unlockVM func()
+	if target < 0 {
+		target, unlockVM, held, err = takeNextID(ctx, g.Type)
+	} else {
+		unlockVM, err = vmlock.Lock(ctx, vmLockKey(target))
+	}
 	if err != nil {
 		return nil, err
 	}
-	target := opts.NewVMID
-	if target < 0 {
-		if target, err = NextID(ctx); err != nil {
-			return nil, err
-		}
-	} else if target == 0 {
-		target = g.VMID
+	defer unlockVM()
+	defer func() { held.release() }() // nothing once the VM has its configuration
+	inv, err := GetInventory(ctx)
+	if err != nil {
+		return nil, err
 	}
 	clone := false
 	for _, x := range inv.Guests {
@@ -106,6 +139,13 @@ func InstantStart(ctx context.Context, sn *repo.Snapshot, opts InstantOptions) (
 			return nil, fmt.Errorf("guest %d exists; instant recovery creates a new guest", target)
 		}
 		clone = clone || x.VMID == g.VMID
+	}
+	if held == nil {
+		if held, err = reserveID(inv.Node, g.Type, target); errors.Is(err, os.ErrExist) {
+			return nil, fmt.Errorf("guest %d exists; instant recovery creates a new guest", target)
+		} else if err != nil {
+			return nil, err
+		}
 	}
 	if err := ensureInstantStorage(ctx, inv.Node); err != nil {
 		return nil, fmt.Errorf("storage for instant recovery: %w", err)
@@ -173,10 +213,7 @@ func InstantStart(ctx context.Context, sn *repo.Snapshot, opts InstantOptions) (
 		newVol[d.Key] = InstantStorage + ":" + strconv.Itoa(target) + "/" + file
 		res.Disks = append(res.Disks, d.Key+" → "+newVol[d.Key]+" (reads from the backup)")
 	}
-	// On another node than the backup's, the settings that act on the host
-	// are left out unless the user keeps them (B4).
-	dropHost := !opts.KeepHostKeys && g.Node != "" && g.Node != inv.Node
-	conf, cloudInit, notes := restoreConfig(g, newVol, opts.Name, clone, dropHost)
+	conf, cloudInit, notes := restoreConfig(g, newVol, opts.Name, clone, hostRuleFor(g, inv.Node, opts.KeepHostKeys))
 	res.Notes = append(res.Notes, notes...)
 	res.NewMACs = clone
 	if opts.Name != "" {
@@ -185,16 +222,16 @@ func InstantStart(ctx context.Context, sn *repo.Snapshot, opts InstantOptions) (
 	conf = "description: BackupZit instant recovery from backup " + sn.ID.Short() + " of " + sn.Time.Local().Format("2006-01-02 15:04") +
 		". Finish (move the disks to their storage) or discard it in the BackupZit console.\n" + stripDescription(conf)
 	if opts.Isolated {
-		var left []string
-		conf, left = isolateConfig(conf)
+		conf, _ = isolateConfig(conf)
+		// Named by the backup: some were left out above already.
+		_, left := isolateConfig(mainSection(g.Config))
 		res.LeftOut = left
 		if len(left) > 0 {
 			res.Notes = append(res.Notes, "isolated: left out "+strings.Join(left, ", "))
 		}
 	}
-	cfgFile := filepath.Join(ConfigDir, "nodes", inv.Node, "qemu-server", strconv.Itoa(target)+".conf")
-	if err := os.WriteFile(cfgFile, []byte(conf), 0o640); err != nil { // #nosec G306 -- Proxmox guest configuration, 0640 as Proxmox writes it
-		return nil, fmt.Errorf("create configuration: %w", err)
+	if err := held.commit(conf); err != nil {
+		return nil, err
 	}
 	ok = true
 	for key, st := range cloudInit {

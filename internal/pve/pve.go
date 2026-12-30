@@ -224,8 +224,14 @@ func (s storage) has(content string) bool {
 	return false
 }
 
+// disabled: Proxmox VE writes "disable" without a value.
+func (s storage) disabled() bool {
+	v, ok := s.Props["disable"]
+	return ok && v != "0"
+}
+
 func (s storage) usable(node string) bool {
-	if s.Props["disable"] == "1" {
+	if s.disabled() {
 		return false
 	}
 	if n := s.Props["nodes"]; n != "" {

@@ -207,8 +207,15 @@ func CleanLeftovers(ctx context.Context, log func(string, ...any)) (removed []st
 		if !free {
 			continue
 		}
-		unlock()
 		conf, ok, err := guestConf(g)
+		if err == nil && ok && reserved(conf) {
+			// A restore holds this lock all the time: the agent was killed in the
+			// middle of one, and nobody else gives the ID back.
+			err = os.Remove(guestConfigFile(LocalNode(), g.Type, g.VMID))
+			log("removed the unfinished guest of a restore that was cut short; disks it had already written are still on their storage", "vmid", g.VMID, "err", err)
+			ok = false
+		}
+		unlock()
 		if err != nil || !ok {
 			continue
 		}

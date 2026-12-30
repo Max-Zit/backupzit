@@ -68,9 +68,14 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 			excl[id] = true
 		}
 		for _, g := range inv.Guests {
-			if g.Node == inv.Node && !excl[g.VMID] {
-				guests = append(guests, g)
+			if g.Node != inv.Node || excl[g.VMID] {
+				continue
 			}
+			if conf, _, _ := guestConf(g); reserved(conf) {
+				opts.Log("guest left out: a restore is creating it now", "vmid", g.VMID)
+				continue
+			}
+			guests = append(guests, g)
 		}
 	} else {
 		for _, id := range opts.VMIDs {
@@ -288,6 +293,9 @@ func backupGuestDisks(ctx context.Context, r *repo.Repository, stores map[string
 		return nil, nil, nil, err
 	}
 	conf := string(raw)
+	if reserved(conf) {
+		return nil, nil, nil, errors.New("a restore to this ID was not finished; there is nothing to back up yet")
+	}
 	disks, warns := configDisks(g.Type, conf)
 
 	running := guestRunning(ctx, g)

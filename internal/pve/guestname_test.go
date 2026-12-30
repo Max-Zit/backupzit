@@ -109,11 +109,11 @@ func TestRestoreRefusesNameWithControlCharacters(t *testing.T) {
 	if _, err := InstantStart(context.Background(), sn, InstantOptions{VMID: 100, NewVMID: 101, Name: bad}); err == nil || !strings.Contains(err.Error(), "invalid guest name") {
 		t.Errorf("instant recovery: %v", err)
 	}
-	if conf, _, _ := restoreConfig(&g, nil, bad, true, true); strings.Contains(conf, "args") || !strings.Contains(conf, "name: web\n") {
+	if conf, _, _ := restoreConfig(&g, nil, bad, true, otherNode); strings.Contains(conf, "args") || !strings.Contains(conf, "name: web\n") {
 		t.Errorf("configuration:\n%s", conf)
 	}
 	// A name in use elsewhere that Proxmox VE would only warn about still works.
-	if conf, _, _ := restoreConfig(&g, nil, "my_web", true, true); !strings.Contains(conf, "name: my_web\n") {
+	if conf, _, _ := restoreConfig(&g, nil, "my_web", true, otherNode); !strings.Contains(conf, "name: my_web\n") {
 		t.Errorf("configuration:\n%s", conf)
 	}
 }

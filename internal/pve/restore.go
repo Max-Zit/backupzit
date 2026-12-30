@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -39,7 +38,7 @@ type RestoreOptions struct {
 	// Start starts the guest after the restore.
 	Start bool
 	// KeepHostKeys keeps the settings that act on the host also on another
-	// node than the backup's (B4).
+	// node than the backup's (B4), or when the guest no longer has them.
 	KeepHostKeys bool
 	Progress     func(done, total uint64)
 	Log          func(msg string, args ...any)
@@ -106,25 +105,26 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		return nil, err
 	}
 	target := opts.NewVMID
-	switch {
-	case target == 0:
+	if target == 0 {
 		target = g.VMID
-	case target < 0:
-		if target, err = NextID(ctx); err != nil {
-			return nil, fmt.Errorf("find a free ID: %w", err)
-		}
-	}
-	if target < 100 || target > 999999999 {
-		return nil, fmt.Errorf("invalid guest ID %d", target)
 	}
 	// A restore over an existing guest stops and deletes it: not while a
 	// backup of that guest on this node holds its snapshot (M-13). The
 	// guest list is read after the wait.
-	unlockVM, err := vmlock.Lock(ctx, vmLockKey(target))
+	var held *reservation // the ID of a new guest, until it has its disks
+	var unlockVM func()
+	if target < 0 {
+		target, unlockVM, held, err = takeNextID(ctx, g.Type)
+	} else if target < 100 || target > 999999999 {
+		err = fmt.Errorf("invalid guest ID %d", target)
+	} else {
+		unlockVM, err = vmlock.Lock(ctx, vmLockKey(target))
+	}
 	if err != nil {
 		return nil, err
 	}
 	defer unlockVM()
+	defer func() { held.release() }() // nothing once the guest has its configuration
 	inv, err := GetInventory(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list guests: %w", err)
@@ -153,6 +153,7 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		}
 		old = &x
 	}
+	host := hostRuleFor(g, inv.Node, opts.KeepHostKeys) // before the existing guest is deleted
 	tool := guestTool(g.Type)
 	id := strconv.Itoa(target)
 	if old != nil && opts.RemoveFirst {
@@ -242,6 +243,14 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		done += n
 		if opts.Progress != nil {
 			opts.Progress(done, max(total, done))
+		}
+	}
+
+	if old == nil && held == nil {
+		if held, err = reserveID(inv.Node, g.Type, target); errors.Is(err, os.ErrExist) {
+			return nil, fmt.Errorf("guest %d already exists; restore with another ID or choose to overwrite it", target)
+		} else if err != nil {
+			return nil, err
 		}
 	}
 
@@ -341,32 +350,19 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		return fmt.Errorf("%w (the guest it replaced is deleted; the restored disks of ID %d are kept: %s - attach them to a new guest %d, or remove them with pvesm free)", err, target, strings.Join(allocated, ", "), target)
 	}
 
-	// On another node than the backup's, the settings that act on the host
-	// are left out unless the user keeps them (B4).
-	dropHost := !opts.KeepHostKeys && g.Node != "" && g.Node != inv.Node
-	conf, cloudInit, notes := restoreConfig(g, newVol, opts.Name, clone, dropHost)
+	conf, cloudInit, notes := restoreConfig(g, newVol, opts.Name, clone, host)
 	res.Notes = append(res.Notes, notes...)
 	res.NewMACs = clone
 	if opts.Name != "" {
 		res.Name = opts.Name
 	}
-	dir := "qemu-server"
-	if g.Type == "lxc" {
-		dir = "lxc"
+	if held != nil {
+		err = held.commit(conf)
+	} else {
+		err = createConfig(guestConfigFile(inv.Node, g.Type, target), conf)
 	}
-	cfgFile := filepath.Join(ConfigDir, "nodes", inv.Node, dir, strconv.Itoa(target)+".conf")
-	f, err := os.OpenFile(cfgFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640) // #nosec G302 G304 -- Proxmox guest configuration, 0640 as Proxmox writes it
 	if err != nil {
-		return nil, kept(fmt.Errorf("create configuration: %w", err))
-	}
-	if _, err := f.WriteString(conf); err != nil {
-		_ = f.Close()
-		_ = os.Remove(cfgFile)
-		return nil, kept(fmt.Errorf("write configuration: %w", err))
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(cfgFile)
-		return nil, kept(fmt.Errorf("write configuration: %w", err))
+		return nil, kept(err)
 	}
 	ok = true // the disks now belong to the guest
 
@@ -522,7 +518,7 @@ var (
 // returns the configuration, the cloud-init drives to recreate (key ->
 // original storage) and notes for the user. A name with control
 // characters is not used: the callers refuse it before they begin.
-func restoreConfig(g *repo.Guest, newVol map[string]string, name string, clone, dropHost bool) (string, map[string]string, []string) {
+func restoreConfig(g *repo.Guest, newVol map[string]string, name string, clone bool, host hostRule) (string, map[string]string, []string) {
 	var b strings.Builder
 	var notes []string
 	if checkNewName(name) != nil {
@@ -537,7 +533,17 @@ func restoreConfig(g *repo.Guest, newVol map[string]string, name string, clone, 
 	if g.Type == "lxc" {
 		re = lxcDiskKey
 	}
-	var hostKeys []string
+	var hostKept, hostLeft []string
+	keepHost := func(k, v string) bool {
+		list, ok := &hostLeft, host.keeps(k, v)
+		if ok {
+			list = &hostKept
+		}
+		if !slices.Contains(*list, k) {
+			*list = append(*list, k)
+		}
+		return ok
+	}
 	unread := 0
 	for _, line := range strings.Split(strings.TrimRight(g.Config, "\n"), "\n") {
 		// Snapshot and pending sections describe the original's own
@@ -560,13 +566,8 @@ func restoreConfig(g *repo.Guest, newVol map[string]string, name string, clone, 
 		if unusedKey.MatchString(k) || k == "parent" {
 			continue
 		}
-		if actsOnHost(g.Type, k, v) {
-			if !slices.Contains(hostKeys, k) {
-				hostKeys = append(hostKeys, k)
-			}
-			if dropHost {
-				continue
-			}
+		if actsOnHost(g.Type, k, v) && !keepHost(k, v) {
+			continue
 		}
 		switch {
 		case re.MatchString(k):
@@ -595,11 +596,8 @@ func restoreConfig(g *repo.Guest, newVol map[string]string, name string, clone, 
 				}
 				// CD/DVD drives are kept as they are; one that reads a file
 				// or device of the host by its path is the host's (S10).
-				if hostPath(v) {
-					hostKeys = append(hostKeys, k)
-					if dropHost {
-						continue
-					}
+				if hostPath(v) && !keepHost(k, v) {
+					continue
 				}
 			} else {
 				notes = append(notes, fmt.Sprintf("%s (%s) was not in the backup and was left out", k, vol))
@@ -618,13 +616,13 @@ func restoreConfig(g *repo.Guest, newVol map[string]string, name string, clone, 
 	if unread > 0 {
 		notes = append(notes, fmt.Sprintf("left out %d lines of the configuration that Proxmox VE cannot read", unread))
 	}
-	switch {
-	case len(hostKeys) > 0 && dropHost:
-		notes = append(notes, fmt.Sprintf("left out settings from the backup that act on the host, because the guest was backed up on another node: %s (restore again with \"keep settings that act on the host\" ticked to keep them)", strings.Join(hostKeys, ", ")))
-	case len(hostKeys) > 0:
-		// Kept like Proxmox VE's own restore does, but they act on this host:
-		// from a backup of another (or a compromised) host they deserve a look.
-		notes = append(notes, fmt.Sprintf("kept settings from the backup that act on this host: %s; check them before starting the guest", strings.Join(hostKeys, ", ")))
+	if len(hostLeft) > 0 {
+		notes = append(notes, fmt.Sprintf("left out settings from the backup that act on the host, because %s: %s (restore again with \"keep all settings that act on the host\" ticked to keep them)", host.why, strings.Join(hostLeft, ", ")))
+	}
+	if len(hostKept) > 0 {
+		// They act on this host: from a backup of another (or a compromised)
+		// host they deserve a look.
+		notes = append(notes, fmt.Sprintf("kept settings from the backup that act on this host: %s; check them before starting the guest", strings.Join(hostKept, ", ")))
 	}
 	return b.String(), cloudInit, notes
 }
