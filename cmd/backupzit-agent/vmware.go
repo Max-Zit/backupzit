@@ -87,6 +87,9 @@ func cmdVMware(ctx context.Context, args []string) error {
 		rf.addVMBlockSizeFlag(fs)
 		ids := fs.String("vmid", "", "comma-separated VMIDs from 'vmware list' (default: all VMs)")
 		_ = fs.Parse(args[1:])
+		if err := noArguments(fs, "choose VMs with --vmid"); err != nil {
+			return err
+		}
 		var sel []int
 		if *ids != "" {
 			s, err := parseInts(*ids)

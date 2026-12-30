@@ -45,6 +45,9 @@ func cmdPVE(ctx context.Context, args []string) error {
 		ids := fs.String("vmid", "", "comma-separated guest IDs (default: all guests on this node)")
 		excl := fs.String("exclude", "", "comma-separated guest IDs to skip when backing up all guests")
 		_ = fs.Parse(args[1:])
+		if err := noArguments(fs, "choose guests with --vmid"); err != nil {
+			return err
+		}
 		var sel []int
 		if *ids != "" {
 			s, err := parseInts(*ids)
