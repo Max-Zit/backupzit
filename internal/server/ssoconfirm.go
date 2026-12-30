@@ -158,7 +158,7 @@ func (s *Server) checkConfirmation(r *http.Request, c *ssoConfirmation, p ssoPer
 		c.session, idle).Scan(&userID, &name, &source, &dirID); err != nil {
 		return 0, errSSOConfirmEnded
 	}
-	if source != "sso" || dirID == "" || dirID != p.ID {
+	if source != "sso" || dirID == "" || dirID != p.ID && dirID != p.OldID {
 		s.auditAs(r, name, "login.confirm_failed", "single sign-on: signed in as another person ("+clip(p.Name, 64)+")")
 		return 0, errSSOConfirmOther
 	}

@@ -704,7 +704,12 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 	if len(groups) == 0 {
 		groups = attrs["http://schemas.microsoft.com/ws/2008/06/identity/claims/groups"]
 	}
-	s.ssoSignIn(w, r, c, ssoPerson{ID: samlPersonID(name), Name: name, Display: first("displayName", "http://schemas.microsoft.com/identity/claims/displayname"),
+	var nameID *saml.NameID
+	if a.Subject != nil {
+		nameID = a.Subject.NameID
+	}
+	id, byName := samlPersonID(sp.IDPMetadata.EntityID, nameID, strings.TrimSpace(name))
+	s.ssoSignIn(w, r, c, ssoPerson{ID: id, OldID: byName, Name: name, Display: first("displayName", "http://schemas.microsoft.com/identity/claims/displayname"),
 		Email: first("email", "mail", "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"), Groups: groups, At: samlAuthTime(a)}, confirm)
 }
 
@@ -739,6 +744,7 @@ func (s *Server) handleSAMLMetadata(w http.ResponseWriter, r *http.Request) {
 // ssoPerson is who the identity provider says signed in.
 type ssoPerson struct {
 	ID      string // identifier for users.directory_id
+	OldID   string // the one the account may still have; "" = none
 	Name    string
 	Display string
 	Email   string

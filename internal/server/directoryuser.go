@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/crewjam/saml"
 	"github.com/go-ldap/ldap/v3"
 	"github.com/jackc/pgx/v5"
 )
@@ -371,17 +372,19 @@ func linkDirectoryUser(ctx context.Context, tx pgx.Tx, source string, p director
 	return keep.ID, closed, err
 }
 
-// sameDirectory tells whether two identifiers can come from one directory: a
-// single sign-on identifier begins with its provider.
+// sameDirectory tells whether the identifier a of an account and b of a person
+// can come from one directory: a single sign-on identifier begins with its
+// provider. An account that a SAML provider identified by more than the name
+// does not go back to the bare name, which a new person may have by now.
 func sameDirectory(a, b string) bool {
-	if strings.HasPrefix(a, "oidc:") && strings.HasPrefix(b, "oidc:") {
-		pa, _, _ := strings.Cut(a[5:], ":")
-		pb, _, _ := strings.Cut(b[5:], ":")
+	ka, va, _ := strings.Cut(a, ":")
+	kb, vb, _ := strings.Cut(b, ":")
+	if ka == kb && (ka == "oidc" || ka == "samlid") {
+		pa, _, _ := strings.Cut(va, ":")
+		pb, _, _ := strings.Cut(vb, ":")
 		return pa == pb
 	}
-	ka, _, _ := strings.Cut(a, ":")
-	kb, _, _ := strings.Cut(b, ":")
-	return ka == kb
+	return ka == kb || ka == "samlid" && kb == "saml"
 }
 
 // oidcPersonID is the identifier of a user of an OpenID Connect provider.
@@ -391,9 +394,23 @@ func oidcPersonID(issuer, client, subject string) string {
 	return "oidc:" + hex.EncodeToString(h[:8]) + ":" + subject
 }
 
-// samlPersonID: a SAML response names the user by the configured attribute
-// only, so the name is the identifier.
-func samlPersonID(name string) string { return "saml:" + strings.ToLower(name) }
+// samlPersonID is the identifier of a user of a SAML provider: the persistent
+// NameID, which stays when the user is renamed and is never given to somebody
+// else (SAML 2.0 Core, 8.3.7), when the provider sends one (0.86). Otherwise
+// the response names the user by the configured attribute only, and byName is
+// all there is; accounts from before 0.86 have that one.
+func samlPersonID(provider string, id *saml.NameID, name string) (personID, byName string) {
+	byName = "saml:" + strings.ToLower(name)
+	if id == nil || id.Format != string(saml.PersistentNameIDFormat) {
+		return byName, byName
+	}
+	v := strings.TrimSpace(id.Value)
+	if v == "" || len(v) > 256 { // the longest one the standard allows
+		return byName, byName
+	}
+	h := sha256.Sum256([]byte(provider))
+	return "samlid:" + hex.EncodeToString(h[:8]) + ":" + v, byName
+}
 
 // ldapUser finds or creates the account of a person who signed in with LDAP.
 func (s *Server) ldapUser(ctx context.Context, l LDAPSettings, typed string, res *LDAPResult) (User, error) {
