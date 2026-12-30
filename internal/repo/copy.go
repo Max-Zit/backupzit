@@ -20,11 +20,14 @@ const CopyOfTag = "copy-of:"
 
 // CopyStats summarizes a copy.
 type CopyStats struct {
-	Snapshots   int    `json:"snapshots"`         // snapshots copied
-	Skipped     int    `json:"snapshots_skipped"` // already in the destination
-	Blobs       int    `json:"blobs"`             // blobs uploaded
-	BytesRead   uint64 `json:"bytes_read"`        // plaintext bytes copied
-	BytesStored uint64 `json:"bytes_stored"`      // bytes uploaded to the destination
+	Snapshots int `json:"snapshots"`         // snapshots copied
+	Skipped   int `json:"snapshots_skipped"` // already in the destination
+	// OtherCopies are the snapshots copied although the destination holds a
+	// copy of another job.
+	OtherCopies int    `json:"snapshots_other_copies,omitempty"`
+	Blobs       int    `json:"blobs"`        // blobs uploaded
+	BytesRead   uint64 `json:"bytes_read"`   // plaintext bytes copied
+	BytesStored uint64 `json:"bytes_stored"` // bytes uploaded to the destination
 	// 0.62 (#75): First marks the first copy of the job to the destination
 	// (everything is transferred); Packed is what was read from the
 	// source's packs; ReadSeconds and WriteSeconds the time with a read
@@ -44,6 +47,7 @@ type CopyStats struct {
 func (s *CopyStats) Add(o *CopyStats) {
 	s.Snapshots += o.Snapshots
 	s.Skipped += o.Skipped
+	s.OtherCopies += o.OtherCopies
 	s.Blobs += o.Blobs
 	s.BytesRead += o.BytesRead
 	s.BytesStored += o.BytesStored
@@ -76,14 +80,19 @@ type CopyProgress struct {
 // CopyOptions are the optional settings of Copy.
 type CopyOptions struct {
 	// JobTag is the tag of the copy job ("job:N"): without a copy of it in
-	// the destination yet, the copy is its first (CopyStats.First).
-	JobTag   string
+	// the destination yet, the copy is its first (CopyStats.First). Only the
+	// job's own copies count as copied: those of another job go when that
+	// job's retention removes them.
+	JobTag string
+	// Foreign, if set, names copies that are not the job's although they
+	// carry its tag (made by another console).
+	Foreign  func(*Snapshot) bool
 	Progress func(CopyProgress)
 }
 
 // Copy copies snapshots from src to dst (both opened with their own keys).
 // Only blobs missing in dst are transferred, so repeated copies upload just
-// the new data. Snapshots already copied earlier are skipped. Copies get
+// the new data. Snapshots already copied earlier (by the same job) are skipped. Copies get
 // tags (replacing the source's) plus "copy-of:<id>", and RecoveredTags when
 // the source is a recovered point. The caller holds
 // locks on both repositories. A snapshot that cannot be read is left out
@@ -106,15 +115,18 @@ func Copy(ctx context.Context, src, dst *Repository, sns []*Snapshot, tags []str
 	if err != nil {
 		return nil, nil, err
 	}
-	have := map[string]bool{}
+	have, others := map[string]bool{}, map[string]bool{}
 	jobSeen := false
 	for _, sn := range existing {
+		tagged := slices.Contains(sn.Tags, opts.JobTag) && (opts.Foreign == nil || !opts.Foreign(sn))
+		jobSeen = jobSeen || tagged
 		for _, t := range sn.Tags {
-			if strings.HasPrefix(t, CopyOfTag) {
-				have[strings.TrimPrefix(t, CopyOfTag)] = true
-			}
-			if t == opts.JobTag {
-				jobSeen = true
+			if id, ok := strings.CutPrefix(t, CopyOfTag); ok {
+				if tagged || opts.JobTag == "" {
+					have[id] = true
+				} else {
+					others[id] = true
+				}
 			}
 		}
 	}
@@ -266,6 +278,9 @@ func Copy(ctx context.Context, src, dst *Repository, sns []*Snapshot, tags []str
 		}
 		copied = append(copied, &c)
 		st.Snapshots++
+		if others[sn.ID.String()] {
+			st.OtherCopies++
+		}
 	}
 	if st.Snapshots > 0 {
 		planErr = nil // the others are copied; the caller reports Unreadable
