@@ -210,6 +210,11 @@ func (d dialer) DialContext(ctx context.Context, network, addr string) (net.Conn
 	if err != nil {
 		return nil, err
 	}
+	if strings.HasPrefix(network, "udp") {
+		// The question for the port of a named instance (SQL Server Browser). A
+		// wrong answer leads to a TCP connection, which is looked at below.
+		return conn, nil
+	}
 	server, err := tcpServer(conn)
 	if err == nil && server != pid {
 		err = errNotInstance("the address "+addr, server)

@@ -151,3 +151,20 @@ func TestPipeWithoutBrowser(t *testing.T) {
 		_ = db.Close()
 	}
 }
+
+// The port of a named instance is asked of the SQL Server Browser over UDP:
+// that is no connection of the instance, and refusing it left instances with
+// TCP only unreachable.
+func TestBrowserIsAsked(t *testing.T) {
+	c, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	withPID(t, 4, nil) // no process of this test
+	conn, err := (dialer{"X"}).DialContext(t.Context(), "udp", c.LocalAddr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+}
