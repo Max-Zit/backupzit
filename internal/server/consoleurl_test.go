@@ -87,6 +87,21 @@ func TestConsoleURLFromBrowser(t *testing.T) {
 		}
 	}
 
+	// A sign-in with the password moves it: the console has a new name.
+	form := url.Values{"username": {"admin"}, "password": {"admin-pass-123"}}
+	req, _ = http.NewRequest("POST", e.ts.URL+"/login", strings.NewReader(form.Encode()))
+	req.Host = "new-name.internal"
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "https://new-name.internal")
+	resp, err = admin.c.Transport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if u := e.srv.ConsoleURL(); u != "https://new-name.internal" {
+		t.Errorf("after a sign-in at a new name (%d) the console address is %s", resp.StatusCode, u)
+	}
+
 	e.srv.PublicURL = "https://backup.example"
 	if u := e.srv.ConsoleURL(); u != "https://backup.example" {
 		t.Errorf("public URL not preferred: %q", u)

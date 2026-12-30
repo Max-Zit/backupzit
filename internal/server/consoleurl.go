@@ -88,18 +88,34 @@ func loopbackURL(u string) bool {
 // noteConsoleURL remembers the address a signed-in user opened a page with.
 // The name in a request is whatever its sender writes, and the next approval
 // mail links there: once an address is known, only one the server knows as
-// its own replaces it (0.86).
+// its own replaces it (0.86), or a new sign-in (signedInAt).
 func (s *Server) noteConsoleURL(r *http.Request) {
 	if s.PublicURL != "" || r.Host == "" || !safeConsoleAddress(r.Host) {
 		return
 	}
+	if known := s.ConsoleURL(); known != "" && !loopbackURL(known) && !s.ownHost(r.Context(), r.Host) {
+		return
+	}
+	s.setConsoleURL(r)
+}
+
+// signedInAt remembers the address somebody who may change the settings signed
+// in at with a password: that is how the console moves to another name, and a
+// stolen session cannot do it.
+func (s *Server) signedInAt(r *http.Request, u User) {
+	if s.PublicURL != "" || u.Source == "sso" || !u.Can(string(PermSettings)) || r.Host == "" || !safeConsoleAddress(r.Host) || loopbackURL("https://"+r.Host) {
+		return
+	}
+	s.setConsoleURL(r)
+}
+
+func (s *Server) setConsoleURL(r *http.Request) {
 	scheme := "https"
 	if r.TLS == nil {
 		scheme = "http" // --dev-http
 	}
 	u := scheme + "://" + r.Host
-	known := s.ConsoleURL()
-	if known == u || known != "" && !loopbackURL(known) && !s.ownHost(r.Context(), r.Host) {
+	if s.ConsoleURL() == u {
 		return
 	}
 	s.seen.mu.Lock()

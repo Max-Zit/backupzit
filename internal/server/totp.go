@@ -355,6 +355,7 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request, u User, how
 		return "", false
 	}
 	s.auditAs(r, u.Username, "login", u.Source+", role "+u.Role+", "+how)
+	s.signedInAt(r, u)
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure is set when the console is reached over HTTPS (guard.Secure); HttpOnly and SameSite are set
 		Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: s.guard.Secure(r),
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sess.Lifetime().Seconds()),
