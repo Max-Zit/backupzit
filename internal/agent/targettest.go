@@ -37,7 +37,7 @@ func (a *Agent) targetTest(ctx context.Context, run api.Run) api.RunResult {
 	if err != nil {
 		return api.RunResult{Status: api.StatusFailed, Message: err.Error()}
 	}
-	d := api.TargetTest{Immutable: c.Immutable, RetentionChecked: c.RetentionChecked, RetentionMode: c.RetentionMode, RetentionDays: c.RetentionDays}
+	d := api.TargetTest{Immutable: c.Immutable, RetentionChecked: c.RetentionChecked, RetentionMode: c.RetentionMode, RetentionDays: c.RetentionDays, Unsigned: c.Unsigned}
 	if c.RetentionErr != nil {
 		d.RetentionError = c.RetentionErr.Error()
 	}

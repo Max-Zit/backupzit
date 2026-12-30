@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/max-zit/backupzit/internal/backend"
 )
 
 // The connection test of an S3 target with immutability warns when the
@@ -23,6 +25,7 @@ func TestLockNote(t *testing.T) {
 		{lockNote{checked: true, err: errors.New("AccessDenied"), lockDays: 30}, "could not be checked (AccessDenied)"},
 		// #130: the key may not read whether the bucket keeps versions.
 		{lockNote{versioningErr: errors.New("AccessDenied")}, "s3:GetBucketVersioning"},
+		{lockNoteOf(Target{Kind: "smb"}, backend.ConnCheck{Unsigned: true}), "does not sign the connection"},
 	} {
 		got := c.n.text(l)
 		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {

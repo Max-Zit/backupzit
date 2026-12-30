@@ -384,6 +384,9 @@ type TargetTest struct {
 	// VersioningError: whether the S3 bucket keeps versions could not be
 	// read (agents 0.71 and newer).
 	VersioningError string `json:"versioning_error,omitempty"`
+	// Unsigned: the connection to the SMB share is not signed (agents 0.86
+	// and newer).
+	Unsigned bool `json:"unsigned,omitempty"`
 }
 
 // RepoScan is the result of a repo-scan run.

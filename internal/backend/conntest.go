@@ -28,6 +28,8 @@ type ConnCheck struct {
 	// read (the key may not read the bucket's settings), so deletes there
 	// may only hide data behind delete markers (#130).
 	VersioningErr error
+	// Unsigned: the connection to the SMB share is not signed (0.86).
+	Unsigned bool
 }
 
 // Summary words a passed test for people (English; the console translates
@@ -95,6 +97,7 @@ func CheckConnection(ctx context.Context, be Backend, location string, lockDays 
 	if rerr := be.Remove(ctx, name); err == nil && rerr != nil {
 		err = fmt.Errorf("remove the test file: %w", rerr)
 	}
+	res.Unsigned = SMBUnsigned(be)
 	if err == nil {
 		if s := s3Of(be); s != nil {
 			_, res.VersioningErr = s.VersioningCheck(ctx)

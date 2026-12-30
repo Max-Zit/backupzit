@@ -96,6 +96,7 @@
 
 <h2>SMB share</h2>
 <p>Server, share, optional folder, user, password and (for domain accounts) the domain. Agents connect with these credentials themselves, so it works for services running as SYSTEM.</p>
+<p id="smb-signing">The connection to the share is signed (agent and console 0.86 or newer), so nobody on the network between can take it over and change or delete backups. Every SMB 2/3 server can do that, but not for a user it logs in as a guest, for example a NAS that takes unknown names as guests. Such storage goes on working without signatures; <b>Test connection</b> warns, and the message of each run says so. Enter a user that exists on the server. Once a connection was signed, BackupZit no longer accepts an unsigned one for this server and user: a run then fails with <i>the server signed the connection of … before and does not any more</i>. Check first whether the user still exists on the server. Signing takes some processor time, which can show on networks faster than 1 Gbit/s.</p>
 <p id="smb-replacement">SMB accounts must be allowed to replace existing repository files by renaming a temporary file, as well as create, read and delete files. This keeps lock refreshes visible atomically. A failed replacement is reported as a write error; the previous file is kept. If a repository lock cannot be read, maintenance stops rather than assuming it is absent.</p>
 
 <h2>Hardened repository</h2>

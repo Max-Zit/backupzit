@@ -220,6 +220,7 @@ func (p *program) Start(s service.Service) error {
 				if p.cfgPath == agent.DefaultConfigPath() {
 					// Known object lock dates survive restarts and updates (#38).
 					backend.RetainCacheFile = agent.RetainCachePath()
+					backend.SMBSignedFile = agent.SMBSignedPath()
 					// What backups create on the hypervisor is recorded until its
 					// removal is verified (snapshot clean-up, 0.56).
 					leftover.Open(agent.LeftoverPath())
@@ -230,6 +231,7 @@ func (p *program) Start(s service.Service) error {
 					// User mode keeps them in the user's own folder (#161),
 					// whatever the configuration is called; no hypervisor.
 					backend.RetainCacheFile = agent.RetainCachePath()
+					backend.SMBSignedFile = agent.SMBSignedPath()
 					ag.RepoStatePath = agent.RepoStatePath()
 				}
 				go ag.ServeLocal(ctx)

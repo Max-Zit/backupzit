@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/url"
 	"os"
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cloudsoda/go-smb2"
@@ -30,6 +32,8 @@ type SMB struct {
 	share   *smb2.Share
 	root    string
 	loc     string
+
+	unsigned atomic.Bool // the connection in use is not signed (smbsign.go)
 
 	dirs    dirCache                              // folders made already (Save)
 	handles handleCache                           // open handles of packs read recently (smbread.go)
@@ -71,28 +75,53 @@ func OpenSMB(ctx context.Context, u *url.URL, opts Options) (*SMB, error) {
 	}
 	s := &SMB{root: root, loc: fmt.Sprintf(`smb://%s@%s/%s/%s`, user, host, shareName, root)}
 	s.redial.loc, s.redial.lost = s.loc, smbLost
+	account := strings.ToLower(host + "|" + domain + ";" + user)
 	// Every connection is made the same way: server, account and share.
-	s.redial.dial = func(ctx context.Context) error {
+	var connect func(ctx context.Context, sign bool) error
+	connect = func(ctx context.Context, sign bool) error {
 		d := net.Dialer{Timeout: 30 * time.Second, Control: giveUpOnSilence}
 		conn, err := d.DialContext(ctx, "tcp", host)
 		if err != nil {
 			return fmt.Errorf("smb: connect %s: %w", host, err)
 		}
-		dialer := &smb2.Dialer{Initiator: &smb2.NTLMInitiator{User: user, Password: opts.SMBPassword, Domain: domain}}
-		session, err := dialer.DialConn(ctx, conn, u.Hostname())
+		watch := &loginWatch{Conn: conn}
+		dialer := &smb2.Dialer{Negotiator: smb2.Negotiator{RequireMessageSigning: sign}, Initiator: &smb2.NTLMInitiator{User: user, Password: opts.SMBPassword, Domain: domain}}
+		session, err := dialer.DialConn(ctx, watch, u.Hostname())
+		guest := watch.end()
+		if guest && smbSignedBefore(account) {
+			_ = conn.Close()
+			return smbUnsignedRefusal(user)
+		}
 		if err != nil {
 			_ = conn.Close()
+			if sign && guest { // refused by the library only because of the signature
+				return connect(ctx, false)
+			}
 			return fmt.Errorf("smb: login as %s: %w", user, err)
 		}
 		share, err := session.WithContext(ctx).Mount(fmt.Sprintf(`\\%s\%s`, u.Hostname(), shareName))
 		if err != nil {
+			if smbVerifyFailed(err) && sign {
+				_ = conn.Close() // no log off: its answer has no signature either
+				if smbSignedBefore(account) {
+					return smbUnsignedRefusal(user)
+				}
+				return connect(ctx, false)
+			}
 			_ = session.Logoff()
 			_ = conn.Close()
 			return fmt.Errorf("smb: open share %q: %w", shareName, err)
 		}
+		if sign && !guest {
+			noteSMBSigned(account)
+			s.unsigned.Store(false)
+		} else if !s.unsigned.Swap(true) {
+			slog.Warn("the SMB server does not sign the connection (it logs the account in as a guest, or cannot sign): somebody on the network between could change or delete the backups; use an account that exists on the server", "location", s.loc)
+		}
 		s.use(conn, session, share.WithContext(context.Background()))
 		return nil
 	}
+	s.redial.dial = func(ctx context.Context) error { return connect(ctx, true) }
 	if err := s.redial.dial(ctx); err != nil {
 		return nil, err
 	}

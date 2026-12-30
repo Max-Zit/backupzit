@@ -239,6 +239,12 @@ func RetainCachePath() string {
 	return filepath.Join(stateDir(), "retain-cache.json")
 }
 
+// SMBSignedPath is the service's file of the SMB servers and accounts whose
+// connections were signed (backend.SMBSignedFile).
+func SMBSignedPath() string {
+	return filepath.Join(stateDir(), "smb-signed.json")
+}
+
 // updateKeys are the release keys an update must be signed with (nil:
 // update.TrustedKeys; tests replace them).
 var updateKeys []string

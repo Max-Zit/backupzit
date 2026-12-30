@@ -40,12 +40,16 @@ type lockNote struct {
 	days          int
 	lockDays      int
 	versioningErr error
+	// unsigned: the connection to the SMB share is not signed.
+	unsigned bool
 }
 
 // text is the warning for the page, "" when the bucket protects its
 // objects by itself for at least the target's immutability period.
 func (n lockNote) text(l *language) string {
 	switch {
+	case n.unsigned:
+		return " " + l.T("Warning: the server does not sign the connection, because it logs the account in as a guest or cannot sign. Somebody on the network between could change or delete the backups. Use a user that exists on the server.")
 	case n.versioningErr != nil:
 		return " " + l.T("Warning: the key cannot read whether the bucket keeps old versions (%v). On a versioned bucket (Backblaze B2 always keeps versions) deleted backups then only get hidden and keep their space. Give the key the right to read the bucket settings (s3:GetBucketVersioning).", n.versioningErr)
 	case !n.checked:
@@ -62,6 +66,9 @@ func (n lockNote) text(l *language) string {
 
 // lockNoteOf is the retention note of a test of t that found c.
 func lockNoteOf(t Target, c backend.ConnCheck) lockNote {
+	if c.Unsigned {
+		return lockNote{unsigned: true}
+	}
 	if c.VersioningErr != nil {
 		return lockNote{versioningErr: c.VersioningErr}
 	}
@@ -216,7 +223,7 @@ func agentTestResult(l *language, t Target, run Run) (string, error) {
 	}
 	var d api.TargetTest
 	_ = json.Unmarshal(run.Details, &d)
-	c := backend.ConnCheck{Immutable: d.Immutable, RetentionChecked: d.RetentionChecked, RetentionMode: d.RetentionMode, RetentionDays: d.RetentionDays}
+	c := backend.ConnCheck{Immutable: d.Immutable, RetentionChecked: d.RetentionChecked, RetentionMode: d.RetentionMode, RetentionDays: d.RetentionDays, Unsigned: d.Unsigned}
 	if d.RetentionError != "" {
 		c.RetentionErr = errors.New(d.RetentionError)
 	}

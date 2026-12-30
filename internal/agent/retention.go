@@ -256,6 +256,12 @@ func (a *Agent) withRetention(ctx context.Context, r *repo.Repository, run api.R
 		res.Status = api.StatusWarning
 		res.Message = strings.TrimSpace(res.Message + " Could not extend immutability of reused data: " + err.Error())
 	}
+	if backend.SMBUnsigned(r.Backend()) {
+		if res.Message != "" {
+			res.Message = strings.TrimSuffix(res.Message, ".") + ". "
+		}
+		res.Message += "The SMB server does not sign the connection (it logs the account in as a guest, or cannot sign): use a user that exists on the server"
+	}
 	// A backup that ran on an index rebuilt from pack headers works, but the
 	// repository needs repair; prune refuses until then.
 	if bad := r.DamagedIndexFiles(); len(bad) > 0 {
