@@ -83,10 +83,7 @@ type CopyOptions struct {
 	// the destination yet, the copy is its first (CopyStats.First). Only the
 	// job's own copies count as copied: those of another job go when that
 	// job's retention removes them.
-	JobTag string
-	// Foreign, if set, names copies that are not the job's although they
-	// carry its tag (made by another console).
-	Foreign  func(*Snapshot) bool
+	JobTag   string
 	Progress func(CopyProgress)
 }
 
@@ -118,7 +115,7 @@ func Copy(ctx context.Context, src, dst *Repository, sns []*Snapshot, tags []str
 	have, others := map[string]bool{}, map[string]bool{}
 	jobSeen := false
 	for _, sn := range existing {
-		tagged := slices.Contains(sn.Tags, opts.JobTag) && (opts.Foreign == nil || !opts.Foreign(sn))
+		tagged := slices.Contains(sn.Tags, opts.JobTag)
 		jobSeen = jobSeen || tagged
 		for _, t := range sn.Tags {
 			if id, ok := strings.CutPrefix(t, CopyOfTag); ok {

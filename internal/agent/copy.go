@@ -130,7 +130,7 @@ func (a *Agent) copyRun(ctx context.Context, run api.Run) api.RunResult {
 		if k != "" {
 			tags = append(append([]string{}, base...), k)
 		}
-		s, c, err := repo.Copy(ctx, src, dst, byPart[k], tags, &repo.CopyOptions{JobTag: jobTag(run.JobID), Foreign: foreign, Progress: progress})
+		s, c, err := repo.Copy(ctx, src, dst, byPart[k], tags, &repo.CopyOptions{JobTag: jobTag(run.JobID), Progress: progress})
 		if s != nil {
 			st.Add(s)
 			doneBase, totalBase = doneBase+s.Packed, totalBase+s.Packed

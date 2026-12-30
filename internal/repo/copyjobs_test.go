@@ -36,21 +36,21 @@ func TestCopyJobsHaveTheirOwnCopies(t *testing.T) {
 		}
 		sns = append(sns, sn)
 	}
-	run := func(tag string, foreign func(*Snapshot) bool) *CopyStats {
+	run := func(tag string) *CopyStats {
 		t.Helper()
-		st, _, err := Copy(ctx, src, dst, sns, []string{tag}, &CopyOptions{JobTag: tag, Foreign: foreign})
+		st, _, err := Copy(ctx, src, dst, sns, []string{tag}, &CopyOptions{JobTag: tag})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return st
 	}
-	if st := run("job:8", nil); st.Snapshots != 2 || st.OtherCopies != 0 {
+	if st := run("job:8"); st.Snapshots != 2 || st.OtherCopies != 0 {
 		t.Fatalf("first job: %+v", st)
 	}
-	if st := run("job:9", nil); st.Snapshots != 2 || st.OtherCopies != 2 || st.Blobs != 0 || !st.First {
+	if st := run("job:9"); st.Snapshots != 2 || st.OtherCopies != 2 || st.Blobs != 0 || !st.First {
 		t.Errorf("second job: %+v", st)
 	}
-	if st := run("job:9", nil); st.Snapshots != 0 || st.Skipped != 2 {
+	if st := run("job:9"); st.Snapshots != 0 || st.Skipped != 2 {
 		t.Errorf("second job again: %+v", st)
 	}
 	all, _ := dst.ListSnapshots(ctx)
@@ -68,8 +68,5 @@ func TestCopyJobsHaveTheirOwnCopies(t *testing.T) {
 	if left, _ := dst.ListSnapshots(ctx); len(left) != 3 {
 		t.Errorf("%d copies left, want 1 of the first job and 2 of the second", len(left))
 	}
-	// Copies of another console with the same job number are not the job's.
-	if st := run("job:9", func(*Snapshot) bool { return true }); st.Snapshots != 2 {
-		t.Errorf("beside another console's copies: %+v", st)
-	}
+
 }

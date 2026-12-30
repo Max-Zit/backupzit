@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -293,7 +294,8 @@ type runQuerier interface {
 // in the folder at url, and none on a storage the console still has (a
 // copy keeps the snapshot ID of the backup it copied, so the older copies
 // a copy job made are not offered). Backups whose runs point at a deleted
-// storage only are unlisted (#154).
+// storage only are unlisted (#154). A copy job lists only the newest copy of
+// each run: the others are its own too, and its retention deals with them.
 func unlistedSnapshots(ctx context.Context, q runQuerier, url string, sns []*repo.Snapshot) ([]*repo.Snapshot, error) {
 	if len(sns) == 0 {
 		return nil, nil
@@ -321,12 +323,59 @@ func unlistedSnapshots(ctx context.Context, q runQuerier, url string, sns []*rep
 		return nil, err
 	}
 	var out []*repo.Snapshot
+	var runs []int64
 	for _, sn := range sns {
 		if !have[sn.ID.String()] {
 			out = append(out, sn)
+			if run, _ := copyTags(sn); run != 0 {
+				runs = append(runs, run)
+			}
 		}
 	}
-	return out, nil
+	if len(runs) == 0 {
+		return out, nil
+	}
+	// Those of a run that failed are offered: nothing else shows them.
+	if rows, err = q.Query(ctx, `SELECT r.id, r.job_id FROM runs r JOIN jobs j ON j.id=r.job_id AND j.kind='copy'
+		WHERE r.id = ANY($1) AND r.kind='copy' AND r.repo_url=$2 AND r.status IN ('success','warning')`, runs, url); err != nil {
+		return nil, err
+	}
+	jobOf := map[int64]int64{}
+	for rows.Next() {
+		var run, job int64
+		if err := rows.Scan(&run, &job); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		jobOf[run] = job
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(out, func(sn *repo.Snapshot) bool {
+		run, job := copyTags(sn)
+		return run != 0 && jobOf[run] == job
+	}), nil
+}
+
+// copyTags are the run and the job that made a copy, by its tags (0, 0 for
+// other backups).
+func copyTags(sn *repo.Snapshot) (run, job int64) {
+	copied := false
+	for _, t := range sn.Tags {
+		copied = copied || strings.HasPrefix(t, repo.CopyOfTag)
+		if v, ok := strings.CutPrefix(t, "run:"); ok {
+			run, _ = strconv.ParseInt(v, 10, 64)
+		}
+		if v, ok := strings.CutPrefix(t, "job:"); ok {
+			job, _ = strconv.ParseInt(v, 10, 64)
+		}
+	}
+	if !copied || run <= 0 || job <= 0 {
+		return 0, 0
+	}
+	return run, job
 }
 
 // snapshotGroup are the backups of one job in a repository.
