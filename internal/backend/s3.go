@@ -13,9 +13,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/minio/minio-go/v7"
@@ -68,6 +70,9 @@ type S3 struct {
 	// hidden counts the packs (data/) removed that way, whose versions
 	// keep their space (see HiddenKept).
 	hidden int
+	// versionsRefused: the storage does not let this key list versions, so
+	// KeepLocked extends the lock of the current version only.
+	versionsRefused atomic.Bool
 }
 
 // HiddenKept is how many packs (objects below data/) this backend removed
@@ -540,6 +545,7 @@ type s3Ver struct {
 	id     string
 	marker bool
 	size   int64
+	etag   string
 }
 
 // listVersions lists every version and delete marker of key.
@@ -552,7 +558,7 @@ func (s *S3) listVersions(ctx context.Context, name, key string) ([]s3Ver, error
 				return obj.Err
 			}
 			if obj.Key == key {
-				vs = append(vs, s3Ver{id: obj.VersionID, marker: obj.IsDeleteMarker, size: obj.Size})
+				vs = append(vs, s3Ver{id: obj.VersionID, marker: obj.IsDeleteMarker, size: obj.Size, etag: obj.ETag})
 			}
 		}
 		return nil
@@ -742,7 +748,7 @@ func (s *S3) cacheKey(name string) string { return s.loc + "|" + s.key(name) }
 func (s *S3) LockDays() int { return s.lockDays }
 
 // KeepLocked extends the COMPLIANCE retention of the named objects that
-// would be unlocked within LockDays. Extended locks get 50% extra time, so
+// would be unlocked within LockDays, of all their versions (lockVersions). Extended locks get 50% extra time, so
 // data shared by daily backups is not touched on every run. Retention can
 // only be extended, never shortened.
 func (s *S3) KeepLocked(ctx context.Context, names []string) (int, error) {
@@ -753,22 +759,153 @@ func (s *S3) KeepLocked(ctx context.Context, names []string) (int, error) {
 		return 0, ErrReadOnly
 	}
 	period := time.Duration(s.lockDays) * 24 * time.Hour
+	var mu sync.Mutex
+	held := map[string][]versionLock{} // by name, from get for put
+	var hidden, replaced []string
 	get := func(ctx context.Context, name string) (*time.Time, error) {
-		_, until, err := s.client.GetObjectRetention(ctx, s.bucket, s.key(name), "")
-		if err != nil && minio.ToErrorResponse(err).Code == "NoSuchObjectLockConfiguration" {
+		vs, err := s.lockVersions(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		var first *time.Time // when the first version is free
+		free := false
+		for i := range vs {
+			if vs[i].until, err = s.lockedUntil(ctx, name, vs[i].id); err != nil {
+				if vs[i].id == "" || noAnswer(ctx, err) {
+					return nil, err
+				}
+				// Not known: extending it shows what is wrong.
+			}
+			if u := vs[i].until; u == nil {
+				free = true
+			} else if first == nil || u.Before(*first) {
+				first = u
+			}
+		}
+		mu.Lock()
+		held[name] = vs
+		if vs[0].hidden {
+			hidden = append(hidden, name)
+		}
+		if differ(name, vs) {
+			replaced = append(replaced, name)
+		}
+		mu.Unlock()
+		if free {
 			return nil, nil
 		}
-		if err != nil {
-			return nil, s3NotFound(name, err)
-		}
-		return until, nil
+		return first, nil
 	}
 	put := func(ctx context.Context, name string, until time.Time) error {
+		mu.Lock()
+		vs := held[name]
+		mu.Unlock()
 		mode := minio.Compliance
-		return s.client.PutObjectRetention(ctx, s.bucket, s.key(name), minio.PutObjectRetentionOptions{
-			Mode: &mode, RetainUntilDate: &until})
+		var first error
+		for i := range vs {
+			if vs[i].until != nil && !vs[i].until.Before(until) {
+				continue
+			}
+			// One that is refused does not keep the others from their lock.
+			err := s.client.PutObjectRetention(ctx, s.bucket, s.key(name), minio.PutObjectRetentionOptions{
+				Mode: &mode, RetainUntilDate: &until, VersionID: vs[i].id})
+			if err == nil {
+				vs[i].until = &until
+			} else if errors.Is(s3NotFound(name, err), ErrNotFound) && len(vs) > 1 {
+				continue // a version the storage removed meanwhile
+			} else if first == nil {
+				first = err
+			}
+		}
+		return first
 	}
-	return extendLocks(ctx, names, period, s.cacheKey, get, put)
+	n, err := extendLocks(ctx, names, period, s.cacheKey, get, put)
+	return n, errors.Join(err, changedObjects(hidden, "deleted (hidden behind a delete marker)"), changedObjects(replaced, "replaced with other content"))
+}
+
+// versionLock is a version of an object and when its lock ends (nil: it has
+// none). An empty id means the current version.
+type versionLock struct {
+	id     string
+	size   int64
+	etag   string
+	until  *time.Time
+	hidden bool // the object is behind a delete marker
+}
+
+// lockVersions returns the versions of name whose lock is to be extended:
+// every data version. Whoever has the keys of the bucket can upload another
+// object of the same name; the lock of that one alone would leave the backup's
+// own version to end. A key that may not list versions leaves the current
+// version only, as before 0.86.
+func (s *S3) lockVersions(ctx context.Context, name string) ([]versionLock, error) {
+	current := []versionLock{{}}
+	if s.versionsRefused.Load() {
+		return current, nil
+	}
+	vs, err := s.listVersions(ctx, name, s.key(name))
+	if err != nil {
+		if noAnswer(ctx, err) {
+			return nil, fmt.Errorf("list its versions: %w", withClockHint(err))
+		}
+		if !s.versionsRefused.Swap(true) {
+			slog.Warn("the key may not list the versions of objects: only the lock of the current version of each object is extended, not that of an original somebody replaced (give the key the right s3:ListBucketVersions)",
+				"location", s.loc, "err", err)
+		}
+		return current, nil
+	}
+	var out []versionLock
+	for _, v := range vs {
+		if !v.marker && v.id != "" {
+			out = append(out, versionLock{id: v.id, size: v.size, etag: v.etag})
+		}
+	}
+	if len(out) == 0 {
+		return current, nil // also reports an object that is gone
+	}
+	if len(out) < len(vs) {
+		if _, err := s.client.StatObject(ctx, s.bucket, s.key(name), minio.StatObjectOptions{}); err != nil && errors.Is(s3NotFound(name, err), ErrNotFound) {
+			out[0].hidden = true
+		}
+	}
+	return out, nil
+}
+
+// lockedUntil reads when the lock of a version ends, nil when it has none.
+func (s *S3) lockedUntil(ctx context.Context, name, id string) (*time.Time, error) {
+	_, until, err := s.client.GetObjectRetention(ctx, s.bucket, s.key(name), id)
+	if err != nil && noLockConfig(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, s3NotFound(name, err)
+	}
+	return until, nil
+}
+
+// differ tells whether an object that BackupZit never writes with other content
+// has versions that are not the same.
+func differ(name string, vs []versionLock) bool {
+	if !strings.HasPrefix(name, "data/") && name != "config" {
+		return false
+	}
+	for _, v := range vs[1:] {
+		if v.size != vs[0].size || v.etag != vs[0].etag {
+			return true
+		}
+	}
+	return false
+}
+
+// changedObjects tells that somebody changed objects of the repository on the
+// storage; nil for none.
+func changedObjects(names []string, how string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	sort.Strings(names)
+	names = slices.Compact(names) // a repeated request notes them again
+	return fmt.Errorf("%d of the repository's objects were %s on the storage, e.g. %s: their earlier versions are kept and stay locked; check the data of the repository and who has the keys of the bucket", len(names), how, names[0])
 }
 
 // extendLocks extends the lock of each object that would end within period
