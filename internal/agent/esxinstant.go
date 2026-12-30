@@ -412,7 +412,9 @@ func (a *Agent) vmwareInstant(ctx context.Context, run api.Run) api.RunResult {
 	if name == "" {
 		name = g.Name + "-instant"
 	}
-	asNew := c.VMExists(ctx, g.ID)
+	// Not known counts as yes: two VMs with one MAC address and UUID would
+	// disturb the original.
+	asNew, listErr := c.VMExists(ctx, g.ID)
 	dir := strings.Trim(badDirChars.ReplaceAllString(name, "_"), "._")
 	if dir == "" {
 		dir = "vm"
@@ -484,6 +486,9 @@ func (a *Agent) vmwareInstant(ctx context.Context, run api.Run) api.RunResult {
 		return failed(err)
 	}
 	notes = append(plan.Notes, notes...)
+	if listErr != nil {
+		notes = append(notes, "the VMs of the host could not be listed ("+listErr.Error()+"), so the VM got a new UUID and new MAC addresses, as if the original still exists")
+	}
 	msg := fmt.Sprintf("VM %q runs from the backup on %s (datastore %s, served by this agent)", name, node, cfg.Datastore)
 	if len(notes) > 0 {
 		msg += ". " + strings.Join(notes, "; ")

@@ -327,16 +327,17 @@ func (c *Client) InstantUnmount(ctx context.Context, ds string) error {
 	return c.unmountNFS(ctx, ds)
 }
 
-// VMExists reports whether a VM with this instance UUID is registered.
-func (c *Client) VMExists(ctx context.Context, uuid string) bool {
+// VMExists reports whether a VM with this instance UUID is registered. With an
+// error nobody knows: the caller has to act as if it were.
+func (c *Client) VMExists(ctx context.Context, uuid string) (bool, error) {
 	vms, err := c.VMs(ctx)
 	if err != nil {
-		return false
+		return true, err
 	}
 	for _, v := range vms {
 		if strings.EqualFold(v.UUID, uuid) {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
