@@ -163,6 +163,9 @@ func TestReplicasBelongToTheirNode(t *testing.T) {
 	if g := sent(now.ID); len(g) != 0 {
 		t.Errorf("after failed updates of the other node's replica: %+v", g)
 	}
+	// A failed update on its own node names the original: the replica keeps
+	// its name, by which it is found once it was moved.
+	run(old.ID, "failed", `{"replicas":[{"vmid":100,"replica_vmid":1100,"name":"web","error":"storage away"}]}`)
 	// Moved to the new node in Proxmox VE: used on, every block compared.
 	if err := e.store.TouchAgent(ctx, now.ID, api.PollRequest{Hypervisor: json.RawMessage(`{"node":"pve3","guests":[{"vmid":1100,"name":"web-replica","node":"pve3","type":"qemu"}],"storage":[]}`)}, ""); err != nil {
 		t.Fatal(err)

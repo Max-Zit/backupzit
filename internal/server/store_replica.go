@@ -129,7 +129,12 @@ func (s *Store) replicas(ctx context.Context, jobID int64) ([]ReplicaView, error
 				v = &ReplicaView{VMID: e.VMID, AgentID: agent}
 				byVM[place{agent, e.VMID}] = v
 			}
-			v.Name, v.Error = e.Name, e.Error
+			v.Error = e.Error
+			// A failed update names the original, not the replica (addReplica
+			// looks for the replica by its name).
+			if e.Error == "" || e.Created || v.Name == "" {
+				v.Name = e.Name
+			}
 			// A failed update only repeats the number the console sent, which
 			// before 0.86 could be that of a replica on another node.
 			if e.ReplicaVMID != 0 && (e.Error == "" || e.Created) {
