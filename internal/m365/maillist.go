@@ -25,6 +25,30 @@ type folderListing struct {
 	hasMsgs     bool
 }
 
+// folderMessages lists the messages of a folder. The list comes in pages, and
+// a message that arrives or goes meanwhile can move another one past the page
+// that is read next: when fewer came than the folder holds, it is listed once
+// more, and a message counts when either list has it. Fewer than that is no
+// error: messages may have been deleted since the folder was listed.
+func (c *Client) folderMessages(ctx context.Context, user string, f MailFolder) ([]Message, error) {
+	var out []Message
+	have := map[string]bool{}
+	add := func(ms []Message) error {
+		for _, m := range ms {
+			if !have[m.ID] {
+				have[m.ID] = true
+				out = append(out, m)
+			}
+		}
+		return nil
+	}
+	err := c.messages(ctx, user, f.ID, add)
+	if err == nil && len(out) < f.TotalCount {
+		err = c.messages(ctx, user, f.ID, add)
+	}
+	return out, err
+}
+
 // listMailbox lists the folders below top and their messages.
 func (b *backup) listMailbox(ctx context.Context, user string, top []MailFolder) map[string]*folderListing {
 	var mu sync.Mutex
@@ -61,7 +85,7 @@ func (b *backup) listMailbox(ctx context.Context, user string, top []MailFolder)
 			l.children, l.childrenErr = b.c.mailFolders(ctx, user, f.ID)
 		}
 		if room && ctx.Err() == nil {
-			l.msgsErr = b.c.messages(ctx, user, f.ID, func(m []Message) error { l.msgs = append(l.msgs, m...); return nil })
+			l.msgs, l.msgsErr = b.c.folderMessages(ctx, user, f)
 			l.hasMsgs = true
 		}
 		<-slots

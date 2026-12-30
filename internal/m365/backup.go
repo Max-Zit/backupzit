@@ -455,7 +455,7 @@ func (b *backup) mailFolder(ctx context.Context, u User, l map[string]*folderLis
 		}
 	}
 	if !list.hasMsgs {
-		list.msgsErr = b.c.messages(ctx, u.ID, f.ID, func(m []Message) error { list.msgs = append(list.msgs, m...); return nil })
+		list.msgs, list.msgsErr = b.c.folderMessages(ctx, u.ID, f)
 	}
 	msgs, complete := list.msgs, true
 	if err := list.msgsErr; err != nil {
