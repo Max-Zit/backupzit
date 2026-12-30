@@ -78,9 +78,7 @@ func TestConsoleURLFromBrowser(t *testing.T) {
 		{"evil.example", "backup.internal:8443"},
 		{"192.0.2.99:8443", "backup.internal:8443"},
 		{"127.0.0.1:8443", "backup.internal:8443"},
-		{"192.0.2.10:8443", "192.0.2.10:8443"},
-		{"evil.example", "192.0.2.10:8443"},
-		{"192.0.2.11:8443", "192.0.2.11:8443"},
+		{"192.0.2.10:8443", "backup.internal:8443"}, // a name does not give way to an address
 	} {
 		if u := visit(c.host); u != c.want {
 			t.Errorf("after a visit as %s the console address is %s, want %s", c.host, u, c.want)

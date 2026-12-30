@@ -84,11 +84,11 @@ func TestNotificationSettingsNeedReauth(t *testing.T) {
 		}
 		return s
 	}
-	mail := url.Values{"action": {"save"}, "enabled": {"on"}, "host": {"mail.example.com"}, "port": {"25"}, "security": {"none"}, "from": {"b@example.com"}, "to": {"a@example.com, b@example.com"}, "on_failure": {"on"}, "on_warning": {"on"}}
+	mail := url.Values{"action": {"save"}, "enabled": {"on"}, "host": {"mail.example.com"}, "port": {"25"}, "security": {"none"}, "from": {"b@example.com"}, "to": {"a@example.com, b@example.com"}, "on_failure": {"on"}, "on_warning": {"on"}, "daily_report": {"on"}}
 	if loc, _ := post("/settings/email", mail); !strings.Contains(loc, "msg=") {
 		t.Fatalf("the first set-up asks: %s", loc)
 	}
-	for _, c := range [][2]string{{"to", "a@example.com"}, {"to", "x@example.net"}, {"enabled", ""}, {"host", "mail.example.net"}, {"port", "26"}, {"security", "starttls"}, {"from", "x@example.com"}, {"username", "x"}, {"on_failure", ""}, {"on_warning", ""}} {
+	for _, c := range [][2]string{{"to", "a@example.com"}, {"to", "x@example.net"}, {"enabled", ""}, {"host", "mail.example.net"}, {"port", "26"}, {"security", "starttls"}, {"from", "x@example.com"}, {"username", "x"}, {"on_failure", ""}, {"on_warning", ""}, {"daily_report", ""}} {
 		before := email()
 		if loc, _ := post("/settings/email", mail, c[0], c[1]); !strings.Contains(loc, "to confirm") || !reflect.DeepEqual(before, email()) {
 			t.Errorf("%s=%q: saved without a confirmation: %s", c[0], c[1], loc)

@@ -138,7 +138,7 @@ func emailQuieter(old, cur EmailSettings) bool {
 	}
 	return !cur.Enabled || !strings.EqualFold(old.Host, cur.Host) || old.Port != cur.Port || old.Security != cur.Security ||
 		old.Username != cur.Username || old.Password != cur.Password || old.From != cur.From ||
-		old.OnFailure && !cur.OnFailure || old.OnWarning && !cur.OnWarning
+		old.OnFailure && !cur.OnFailure || old.OnWarning && !cur.OnWarning || old.DailyReport && !cur.DailyReport
 }
 
 func splitAddrs(s string) []string {

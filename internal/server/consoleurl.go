@@ -88,22 +88,30 @@ func loopbackURL(u string) bool {
 // noteConsoleURL remembers the address a signed-in user opened a page with.
 // The name in a request is whatever its sender writes, and the next approval
 // mail links there: once an address is known, only one the server knows as
-// its own replaces it (0.86), or a new sign-in (signedInAt).
+// its own replaces it (0.86), or a new sign-in (signedInAt). A name never gives
+// way to an IP address: one page opened by it would send everybody there.
 func (s *Server) noteConsoleURL(r *http.Request) {
 	if s.PublicURL != "" || r.Host == "" || !safeConsoleAddress(r.Host) {
 		return
 	}
-	if known := s.ConsoleURL(); known != "" && !loopbackURL(known) && !s.ownHost(r.Context(), r.Host) {
+	if known := s.ConsoleURL(); known != "" && !loopbackURL(known) && (!s.ownHost(r.Context(), r.Host) || !ipURL(known) && ipURL("https://"+r.Host)) {
 		return
 	}
 	s.setConsoleURL(r)
 }
 
+// ipURL tells whether an address names the console by its IP address.
+func ipURL(u string) bool {
+	p, err := url.Parse(u)
+	return err == nil && net.ParseIP(p.Hostname()) != nil
+}
+
 // signedInAt remembers the address somebody who may change the settings signed
-// in at with a password: that is how the console moves to another name, and a
-// stolen session cannot do it.
+// in at: that is how the console moves to another name, and a stolen session
+// cannot do it. An identity provider answers only at an address that is
+// registered there.
 func (s *Server) signedInAt(r *http.Request, u User) {
-	if s.PublicURL != "" || u.Source == "sso" || !u.Can(string(PermSettings)) || r.Host == "" || !safeConsoleAddress(r.Host) || loopbackURL("https://"+r.Host) {
+	if s.PublicURL != "" || !u.Can(string(PermSettings)) || r.Host == "" || !safeConsoleAddress(r.Host) || loopbackURL("https://"+r.Host) {
 		return
 	}
 	s.setConsoleURL(r)
