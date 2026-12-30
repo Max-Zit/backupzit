@@ -851,11 +851,11 @@ func xmlEncode(b *bytes.Buffer, v any) error {
 // EntitiesDescriptor).
 func parseIdPMetadata(b []byte) (*saml.EntityDescriptor, error) {
 	var ed saml.EntityDescriptor
-	if err := xml.Unmarshal(b, &ed); err == nil && len(ed.IDPSSODescriptors) > 0 {
+	if err := xml.Unmarshal(b, &ed); err == nil && len(ed.IDPSSODescriptors) > 0 { // #nosec G709 -- XML into a fixed struct, of metadata an administrator entered
 		return &ed, nil
 	}
 	var eds saml.EntitiesDescriptor
-	if err := xml.Unmarshal(b, &eds); err != nil {
+	if err := xml.Unmarshal(b, &eds); err != nil { // #nosec G709 -- as above
 		return nil, err
 	}
 	for i := range eds.EntityDescriptors {
@@ -971,7 +971,7 @@ func (s *Server) handleSettingsSSO(w http.ResponseWriter, r *http.Request, user 
 	}
 	if s.store.fourEyes(r.Context()) {
 		// Identity provider groups decide roles, as with LDAP.
-		p, err := s.store.sealPayload(c)
+		p, err := s.store.sealPayload(ssoRequest{SSOSettings: c, Before: settingsPrint(old)})
 		if err != nil {
 			s.serverError(w, err)
 			return
@@ -984,7 +984,7 @@ func (s *Server) handleSettingsSSO(w http.ResponseWriter, r *http.Request, user 
 		s.serverError(w, err)
 		return
 	}
-	s.audit(r, "settings.sso", "protocol %q, issuer %q, metadata %q, default role %q", c.Protocol, c.Issuer, c.MetadataURL, c.DefaultRole)
+	s.audit(r, "settings.sso", "protocol %q, issuer %q, metadata %q, default role %q; %s", c.Protocol, c.Issuer, c.MetadataURL, c.DefaultRole, changesText(ssoChanges(old, c)))
 	redirectMsg(w, r, back, "Single sign-on settings saved.")
 }
 

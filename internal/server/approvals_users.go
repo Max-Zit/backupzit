@@ -253,18 +253,12 @@ func (s *Server) executeUserApproval(ctx context.Context, a Approval) (ok bool, 
 			s.mailFactorNoticeTo(&u, "-", noticeOff, "")
 		}
 		return true, nil
-	case "settings.ldap":
-		var l LDAPSettings
-		if err := s.store.openPayload(a.Payload, &l); err != nil {
+	case "settings.ldap", "settings.sso":
+		_, save, err := s.signInChange(ctx, a)
+		if err != nil {
 			return true, err
 		}
-		return true, s.store.SetSetting(ctx, settingLDAP, l)
-	case "settings.sso":
-		var c SSOSettings
-		if err := s.store.openPayload(a.Payload, &c); err != nil {
-			return true, err
-		}
-		return true, s.store.SetSetting(ctx, settingSSO, c)
+		return true, save()
 	case "job.disable":
 		return true, s.store.SetJobEnabled(ctx, a.ObjectID, false)
 	}

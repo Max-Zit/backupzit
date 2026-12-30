@@ -116,6 +116,10 @@ type Approval struct {
 	PasswordOwnAt *time.Time
 	// FourEyes: a second user must decide (see canDecide).
 	FourEyes bool
+	// Changes is what a request to change LDAP or single sign-on changes, for
+	// who may see these settings; ChangesErr says why that cannot be told.
+	Changes    []settingChange
+	ChangesErr string
 	// RequesterEmail is the address of the requester's account now, "" = none.
 	RequesterEmail string
 }
@@ -499,6 +503,18 @@ func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request, user st
 			}
 		}
 	}
+	if currentUser(r).Can(string(PermSettings)) {
+		for i := range pending {
+			a := &pending[i]
+			if a.Changes, _, err = s.signInChange(r.Context(), *a); err != nil {
+				s.log.Warn("approval request not shown in full", "id", a.ID, "err", err)
+				a.ChangesErr = errRequestUnreadable.Error()
+				if errors.Is(err, errSettingsChanged) {
+					a.ChangesErr = err.Error()
+				}
+			}
+		}
+	}
 	s.render(w, r, "approvals", pageData{Title: "Approvals", Nav: "approvals", User: user, Data: map[string]any{
 		"Pending": pending, "Decided": decided, "On": four}})
 }
@@ -559,6 +575,17 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 			redirectErr(w, r, "/approvals", err)
 			return
 		}
+		// What it changes, before it is changed. A request that cannot be
+		// carried out any more stays, to be rejected or cancelled.
+		changes, _, err := s.signInChange(ctx, a)
+		if err != nil {
+			if !errors.Is(err, errSettingsChanged) {
+				s.log.Warn("approval request not readable", "id", a.ID, "err", err)
+				err = errRequestUnreadable
+			}
+			redirectErr(w, r, "/approvals", err)
+			return
+		}
 		// Claim the request first so two approvers cannot run it twice.
 		if err := s.store.decideApproval(ctx, id, "approved", me.Username, ""); err != nil {
 			redirectErr(w, r, "/approvals", err)
@@ -568,7 +595,7 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		if err := s.executeApproval(ctx, a); err != nil {
 			_, _ = s.store.db.Exec(ctx, `UPDATE approvals SET status='failed', note=$2 WHERE id=$1`, id, err.Error())
 			s.audit(r, "approval.failed", "%s: %s: %v", a.Title(), a.ObjectName, err)
-			if errors.Is(err, errUserChangedMeanwhile) || errors.Is(err, errNewerSuspicious) || errors.Is(err, errM365NoSecret) {
+			if errors.Is(err, errUserChangedMeanwhile) || errors.Is(err, errSettingsChanged) || errors.Is(err, errNewerSuspicious) || errors.Is(err, errM365NoSecret) {
 				// Fixed texts: translated (X9); they say what to do.
 				redirectErr(w, r, "/approvals", err)
 				return
@@ -584,6 +611,9 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		}
 		if p := a.VMwareRequest(); p != nil {
 			s.audit(r, a.Action, "%s (requested by %s)", p.auditText(a.ObjectName), a.RequestedBy)
+		}
+		if a.Action == "settings.ldap" || a.Action == "settings.sso" {
+			s.audit(r, a.Action, "%s (requested by %s)", changesText(changes), a.RequestedBy)
 		}
 		s.audit(r, "approval.approve", "%s: %s (requested by %s)", a.Title(), a.ObjectName, a.RequestedBy)
 		redirectMsg(w, r, "/approvals", "Approved and carried out.")
