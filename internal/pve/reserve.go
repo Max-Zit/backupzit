@@ -79,6 +79,7 @@ func (v *reservation) commit(conf string) error {
 		return errors.New("the configuration this restore created was changed or removed meanwhile")
 	}
 	tmp := v.file + ".tmp." + strconv.Itoa(os.Getpid()) // as Proxmox VE replaces it
+	_ = os.Remove(tmp) // of an earlier process with this number
 	if err := createConfig(tmp, conf); err != nil {
 		return err
 	}
