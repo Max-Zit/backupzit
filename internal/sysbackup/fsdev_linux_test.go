@@ -82,8 +82,8 @@ func restoreLayout(t *testing.T, lay *repo.SystemLayout, disk, target string) (*
 		}
 	}
 	t.Cleanup(func() {
-		if j.mnt != "" {
-			_ = os.RemoveAll(j.mnt)
+		if j.tmp != "" {
+			_ = os.RemoveAll(j.tmp)
 		}
 	})
 	for _, step := range []func() error{j.lvm, j.mkfs, j.mount} { // as Restore does
@@ -105,7 +105,7 @@ func TestLayoutsOfBackups(t *testing.T) {
 	swap := func(dev string) []repo.SystemFS { return []repo.SystemFS{fs(dev, "swap", "")} }
 	vgs := func(names ...string) (l []repo.SystemVG) {
 		for _, n := range names {
-			l = append(l, repo.SystemVG{Name: n, Config: "config"})
+			l = append(l, repo.SystemVG{Name: n, Config: vgText(n, map[string]uint64{"x": 5})})
 		}
 		return l
 	}
@@ -188,7 +188,7 @@ func TestForeignVolumesNotTouched(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(devDir, "sdz1"), nil, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			lay := &repo.SystemLayout{Disks: disk(c.vg), VGs: []repo.SystemVG{{Name: c.vg}}, FileSystems: []repo.SystemFS{root}}
+			lay := &repo.SystemLayout{Disks: disk(c.vg), VGs: []repo.SystemVG{{Name: c.vg, Config: vgText(c.vg, map[string]uint64{"x": 5})}}, FileSystems: []repo.SystemFS{root}}
 			if swap {
 				lay.Swap = []repo.SystemFS{{Device: c.device, Type: "swap"}}
 			} else {

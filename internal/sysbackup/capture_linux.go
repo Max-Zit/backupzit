@@ -195,7 +195,9 @@ func Capture(ctx context.Context, r *repo.Repository) (*repo.SystemLayout, []str
 		for _, d := range lay.Disks {
 			parts = append(parts, d.Partitions...)
 		}
-		if missingVolumes(lay.VGs[len(lay.VGs)-1], parts) > 0 {
+		if n, err := missingVolumes(lay.VGs[len(lay.VGs)-1], parts); err != nil {
+			problem(lay, "the metadata of the volume group %s is not understood (%v), so it cannot be created again; the files are in the backup", vg, err)
+		} else if n > 0 {
 			problem(lay, "the volume group %s also uses a disk or partition that is not in the disk layout, so it cannot be created again; the files are in the backup", vg)
 		}
 	}

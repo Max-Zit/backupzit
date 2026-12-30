@@ -112,8 +112,12 @@ func TestCheckVGs(t *testing.T) {
 	if _, err := pick("sda2", repo.SystemLayout{VGs: two}, part(2, "fs", "", "")); err != nil {
 		t.Error(err)
 	}
-	// Metadata that cannot be read: as before.
-	if _, err := pick("vg0/root", repo.SystemLayout{VGs: []repo.SystemVG{{Name: "vg0", Config: "?"}}}, part(2, "lvm", "vg0", "A")); err != nil {
+	// Metadata that cannot be read: refused when this disk needs it.
+	unread := repo.SystemLayout{VGs: []repo.SystemVG{{Name: "vg0", Config: "?"}}}
+	if _, err := pick("vg0/root", unread, part(2, "lvm", "vg0", "A")); err == nil || !strings.Contains(err.Error(), "not understood") {
+		t.Errorf("metadata that is not understood: %v", err)
+	}
+	if _, err := pick("sda2", unread, part(2, "fs", "", "")); err != nil {
 		t.Error(err)
 	}
 	// The root on a partition of another disk: its files would go into the
@@ -128,8 +132,9 @@ func TestUniqueFS(t *testing.T) {
 	if len(got) != 2 || got[0].Device != "vg/root" || got[1].Device != "sda1" {
 		t.Errorf("%+v", got)
 	}
-	if pvs := physicalVolumes("a {\nextent_size = 99999999999\nphysical_volumes {\npv0 {\nid = \"X\"\npe_count = 99999999999999\n}\n}\n}\n}\n}"); len(pvs) != 1 || pvs[0].need != 0 {
-		t.Errorf("%+v", pvs)
+	vg := repo.SystemVG{Name: "a", Config: "a {\nextent_size = 99999999999\nphysical_volumes {\npv0 {\nid = \"X\"\npe_count = 99999999999999\n}\n}\n}\n"}
+	if pvs, err := physicalVolumes(vg); err != nil || len(pvs) != 1 || pvs[0].need != 0 {
+		t.Errorf("%+v %v", pvs, err)
 	}
 }
 

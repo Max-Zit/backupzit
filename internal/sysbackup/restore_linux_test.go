@@ -36,7 +36,7 @@ func TestSameVGExactNames(t *testing.T) {
 		command = func(context.Context, string, ...string) ([]byte, error) {
 			return []byte("  /dev/zz1|other\n  " + x.pv + "|pve\n"), nil
 		}
-		j := &restoreJob{ctx: t.Context(), dev: x.disk, disk: &repo.SystemDisk{Partitions: []repo.SystemPartition{{Content: "lvm", VG: "pve"}}}}
+		j := &restoreJob{ctx: t.Context(), dev: x.disk, parts: map[int]repo.SystemPartition{3: {Content: "lvm", VG: "pve"}}}
 		if err := j.sameVG(); (err == nil) != x.own {
 			t.Errorf("%s, restore to %s: %v", x.pv, x.disk, err)
 		}
