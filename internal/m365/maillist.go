@@ -29,7 +29,8 @@ type folderListing struct {
 // a message that arrives or goes meanwhile can move another one past the page
 // that is read next: when fewer came than the folder holds, it is listed once
 // more, and a message counts when either list has it. Fewer than that is no
-// error: messages may have been deleted since the folder was listed.
+// error: messages may have been deleted since the folder was listed. Nor is a
+// second list that fails: the first one was read to its end.
 func (c *Client) folderMessages(ctx context.Context, user string, f MailFolder) ([]Message, error) {
 	var out []Message
 	have := map[string]bool{}
@@ -44,7 +45,9 @@ func (c *Client) folderMessages(ctx context.Context, user string, f MailFolder) 
 	}
 	err := c.messages(ctx, user, f.ID, add)
 	if err == nil && len(out) < f.TotalCount {
-		err = c.messages(ctx, user, f.ID, add)
+		if c.messages(ctx, user, f.ID, add) != nil {
+			err = ctx.Err()
+		}
 	}
 	return out, err
 }

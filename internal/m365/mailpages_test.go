@@ -48,7 +48,10 @@ func TestMessagesMissedBetweenPages(t *testing.T) {
 			out(map[string]any{"value": []map[string]any{
 				{"id": "moved", "displayName": "Moved", "totalItemCount": 4},
 				{"id": "whole", "displayName": "Whole", "totalItemCount": 1},
-				{"id": "short", "displayName": "Short", "totalItemCount": 9}}})
+				{"id": "short", "displayName": "Short", "totalItemCount": 9},
+				{"id": "once", "displayName": "Once", "totalItemCount": 9}}})
+		case p == "mailFolders/once/messages" && n == 1:
+			page("", "g")
 		case p == "mailFolders/moved/messages" && !second:
 			page("2", "a", "b")
 		case p == "mailFolders/moved/messages" && n == 1:
@@ -74,10 +77,10 @@ func TestMessagesMissedBetweenPages(t *testing.T) {
 	if err != nil || len(res.Snapshot.Stats.Errors) > 0 {
 		t.Fatalf("%v %+v", err, res)
 	}
-	if res.Snapshot.Stats.Files != 6 {
-		t.Errorf("%d messages, want 6", res.Snapshot.Stats.Files)
+	if res.Snapshot.Stats.Files != 7 { // the second list of "once" fails
+		t.Errorf("%d messages, want 7", res.Snapshot.Stats.Files)
 	}
-	if lists["mailFolders/moved/messages"] != 2 || lists["mailFolders/whole/messages"] != 1 || lists["mailFolders/short/messages"] != 2 {
+	if lists["mailFolders/moved/messages"] != 2 || lists["mailFolders/whole/messages"] != 1 || lists["mailFolders/short/messages"] != 2 || lists["mailFolders/once/messages"] != 2 {
 		t.Errorf("listed %v", lists)
 	}
 }
