@@ -112,22 +112,25 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 	if run.Retention == nil || run.Retention.Empty() || run.JobID == 0 {
 		return nil, "", false
 	}
-	sns, err := r.ListSnapshots(ctx)
+	plan := func() (remove []*repo.Snapshot, note string, err error) {
+		sns, err := r.ListSnapshots(ctx)
+		if err != nil {
+			return nil, "", err
+		}
+		mine, others := splitParts(sns, run)
+		remove, held, clean := retentionPlan(mine, run, others...)
+		var notes []string
+		if len(held) > 0 {
+			notes = append(notes, "kept the newest restore point of "+strings.Join(held, ", ")+": its newer backups failed or do not have it")
+		}
+		if clean != nil {
+			notes = append(notes, "kept the newest image backup read without errors ("+clean.Time.Local().Format("2006-01-02 15:04")+"): newer ones have places the disk could not read")
+		}
+		return remove, strings.Join(notes, "; "), nil
+	}
+	remove, note, err := plan()
 	if err != nil {
 		return nil, "retention skipped: " + err.Error(), true
-	}
-	mine, others := splitParts(sns, run)
-	remove, held, clean := retentionPlan(mine, run, others...)
-	if len(held) > 0 {
-		note = "kept the newest restore point of " + strings.Join(held, ", ") + ": its newer backups failed or do not have it"
-	}
-	if clean != nil {
-		n := "kept the newest image backup read without errors (" + clean.Time.Local().Format("2006-01-02 15:04") + "): newer ones have places the disk could not read"
-		if note != "" {
-			note += "; " + n
-		} else {
-			note = n
-		}
 	}
 	if len(remove) == 0 {
 		return nil, note, false
@@ -146,7 +149,12 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 	}
 	run.KeepSnapshots = append(slices.Clip(run.KeepSnapshots), now.KeepSnapshots...)
 	run.LockedSnapshots = append(slices.Clip(run.LockedSnapshots), now.LockedSnapshots...)
-	if remove, _, _ = retentionPlan(mine, run, others...); len(remove) == 0 {
+	// From a new list: while this run waited for the lock, somebody else may
+	// have removed backups, and then others are the newest ones to keep.
+	if remove, note, err = plan(); err != nil {
+		return nil, "retention skipped: " + err.Error(), true
+	}
+	if len(remove) == 0 {
 		return nil, note, false
 	}
 	// The lock refreshed the index: while a file of it is damaged, which

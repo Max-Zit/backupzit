@@ -335,21 +335,28 @@ func (s *Server) backupConsole(ctx context.Context, cfg *ConsoleBackupSettings) 
 // keep and the newest of each of the last keep days with backups, and frees
 // their space.
 func keepNewestConsoleBackups(ctx context.Context, r *repo.Repository, keep int) error {
-	sns, err := r.ListSnapshots(ctx)
+	old := func() ([]*repo.Snapshot, error) {
+		sns, err := r.ListSnapshots(ctx)
+		if err != nil {
+			return nil, err
+		}
+		var mine []*repo.Snapshot
+		for _, x := range sns {
+			for _, tag := range x.Tags {
+				if tag == consoleTag {
+					mine = append(mine, x)
+				}
+			}
+		}
+		// Also the newest one of each of the last days: many backups in a row
+		// (Back up now) do not push out the older ones.
+		_, remove := repo.ApplyPolicy(mine, repo.RetentionPolicy{KeepLast: keep, KeepDaily: keep}, time.Local)
+		return remove, nil
+	}
+	remove, err := old()
 	if err != nil {
 		return err
 	}
-	var mine []*repo.Snapshot
-	for _, x := range sns {
-		for _, tag := range x.Tags {
-			if tag == consoleTag {
-				mine = append(mine, x)
-			}
-		}
-	}
-	// Also the newest one of each of the last days: many backups in a row
-	// (Back up now) do not push out the older ones.
-	_, remove := repo.ApplyPolicy(mine, repo.RetentionPolicy{KeepLast: keep, KeepDaily: keep}, time.Local)
 	if len(remove) > 0 {
 		lock, err := r.Lock(ctx, true, 10*time.Minute)
 		if err != nil {
@@ -360,6 +367,13 @@ func keepNewestConsoleBackups(ctx context.Context, r *repo.Repository, keep int)
 		// backups stay until repair has run (prune refuses as well).
 		if bad := r.DamagedIndexFiles(); len(bad) > 0 {
 			return fmt.Errorf("the new backup is stored, but the older console backups were kept: the repository has %d damaged index files; run repair on it", len(bad))
+		}
+		// Listed again: some may have gone while this waited for the lock.
+		if remove, err = old(); err != nil {
+			return err
+		}
+		if len(remove) == 0 {
+			return nil
 		}
 		for _, x := range remove {
 			if err := r.RemoveSnapshot(ctx, x.ID); err != nil {
