@@ -3,6 +3,7 @@ package backend
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -21,6 +22,13 @@ func TestResolveUSB(t *testing.T) {
 	vols = append(vols, Volume{"BZBACKUP3", `G:\`})
 	if _, _, err := ResolveUSB("usb://BZBACKUP*/x"); err == nil {
 		t.Error("two matching disks accepted")
+	}
+	vols = []Volume{{"BZBACKUP2", ""}, {"BZBACKUP3", `G:\`}}
+	if _, _, err := ResolveUSB("usb://BZBACKUP2/x"); !errors.Is(err, ErrNoDisk) || !strings.Contains(err.Error(), "image file") {
+		t.Errorf("mounted image file: %v", err)
+	}
+	if dir, _, err := ResolveUSB("usb://BZBACKUP*/x"); err != nil || !strings.HasPrefix(dir, "G:") {
+		t.Errorf("disk beside an image file: %q %v", dir, err)
 	}
 	if USBLabel("usb://BZBACKUP2/BackupZit/x") != "BZBACKUP2" {
 		t.Error("label")

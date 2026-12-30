@@ -12,8 +12,12 @@ import (
 
 // listVolumes maps /dev/disk/by-label to mount points from /proc/mounts.
 func listVolumes() ([]Volume, error) {
-	mounts := map[string]string{} // device -> mount point
-	if f, err := os.Open("/proc/mounts"); err == nil {
+	return volumesOf("/proc/mounts", "/dev/disk/by-label", "/sys/class/block")
+}
+
+func volumesOf(mountsFile, byLabel, sysBlock string) ([]Volume, error) {
+	mounts := map[string]string{}                  // device -> mount point
+	if f, err := os.Open(mountsFile); err == nil { // #nosec G304 -- fixed system files, others in tests only
 		sc := bufio.NewScanner(f)
 		for sc.Scan() {
 			fs := strings.Fields(sc.Text())
@@ -25,21 +29,42 @@ func listVolumes() ([]Volume, error) {
 		}
 		_ = f.Close()
 	}
-	entries, err := os.ReadDir("/dev/disk/by-label")
+	entries, err := os.ReadDir(byLabel)
 	if err != nil {
 		return nil, nil
 	}
 	var out []Volume
 	for _, e := range entries {
-		dev, err := filepath.EvalSymlinks(filepath.Join("/dev/disk/by-label", e.Name()))
+		dev, err := filepath.EvalSymlinks(filepath.Join(byLabel, e.Name()))
 		if err != nil {
 			continue
 		}
 		if mp, ok := mounts[dev]; ok {
+			if onLoopDevice(sysBlock, filepath.Base(dev), 0) {
+				mp = "" // see Volume
+			}
 			out = append(out, Volume{Label: unescapeMount(e.Name()), Path: mp})
 		}
 	}
 	return out, nil
+}
+
+// onLoopDevice tells whether the block device name is an image file, also
+// below LUKS or LVM (its slaves in sysfs).
+func onLoopDevice(sysBlock, name string, depth int) bool {
+	if strings.HasPrefix(name, "loop") {
+		return true
+	}
+	if depth > 8 {
+		return false
+	}
+	slaves, _ := os.ReadDir(filepath.Join(sysBlock, name, "slaves"))
+	for _, s := range slaves {
+		if onLoopDevice(sysBlock, s.Name(), depth+1) {
+			return true
+		}
+	}
+	return false
 }
 
 // unescapeMount decodes \040-style octal escapes (also \x20 in udev names).

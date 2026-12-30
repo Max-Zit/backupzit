@@ -21,7 +21,10 @@ import (
 // Volume is a mounted file system with a label.
 type Volume struct {
 	Label string
-	Path  string // drive root (E:\) or mount point (/media/backup)
+	// Path is the drive root (E:\) or mount point (/media/backup); empty for
+	// a mounted image file (Linux loop device), which is no disk: whoever may
+	// mount one gives it any label.
+	Path string
 }
 
 // ErrNoDisk is returned when no matching disk is connected.
@@ -40,15 +43,25 @@ func ResolveUSB(location string) (dir, resolved string, err error) {
 		return "", "", fmt.Errorf("list disks: %w", err)
 	}
 	var match []Volume
-	var seen []string
+	var seen, images []string
 	for _, v := range vols {
 		if v.Label == "" {
 			continue
 		}
+		ok, _ := path.Match(pattern, strings.ToUpper(v.Label))
+		if v.Path == "" {
+			if ok {
+				images = append(images, v.Label)
+			}
+			continue
+		}
 		seen = append(seen, v.Label)
-		if ok, _ := path.Match(pattern, strings.ToUpper(v.Label)); ok {
+		if ok {
 			match = append(match, v)
 		}
+	}
+	if len(match) == 0 && len(images) > 0 {
+		return "", "", fmt.Errorf("%w: %s is a mounted image file (loop device), not a disk; unmount it and connect the disk labeled %s", ErrNoDisk, strings.Join(images, ", "), u.Host)
 	}
 	if len(match) == 0 {
 		sort.Strings(seen)
