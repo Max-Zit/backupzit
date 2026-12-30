@@ -114,6 +114,9 @@ func (s *Server) signedInAt(r *http.Request, u User) {
 	if s.PublicURL != "" || !u.Can(string(PermSettings)) || r.Host == "" || !safeConsoleAddress(r.Host) || loopbackURL("https://"+r.Host) {
 		return
 	}
+	if known := s.ConsoleURL(); known != "" && !loopbackURL(known) && !ipURL(known) && ipURL("https://"+r.Host) {
+		return // a name stays, see noteConsoleURL
+	}
 	s.setConsoleURL(r)
 }
 

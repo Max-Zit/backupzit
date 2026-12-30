@@ -219,7 +219,10 @@ func (s *Server) checkConfirmation(r *http.Request, cfg SSOSettings, c *ssoConfi
 		c.session, idle).Scan(&userID, &name, &source, &dirID); err != nil {
 		return 0, errSSOConfirmEnded
 	}
-	if source != "sso" || dirID == "" || dirID != p.ID && dirID != p.OldID {
+	if source == "sso" && dirID == "" { // the provider was changed meanwhile (saveSSO)
+		return 0, errSSOConfirmEnded
+	}
+	if source != "sso" || dirID != p.ID && dirID != p.OldID {
 		s.auditAs(r, name, "login.confirm_failed", "single sign-on: signed in as another person ("+clip(p.Name, 64)+")")
 		return 0, errSSOConfirmOther
 	}

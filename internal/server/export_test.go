@@ -540,3 +540,9 @@ func (s *Server) ScanTargetForTest(ctx context.Context, t Target) (offered int, 
 	}
 	return offered, err
 }
+
+// DirectorySignIn is the sign-in of a person of a directory or provider.
+func (s *Store) DirectorySignIn(ctx context.Context, source, id, name, email, role string) error {
+	_, _, err := s.directoryUser(ctx, source, directoryPerson{ID: id, Typed: name, Email: email, Role: role}, nil)
+	return err
+}

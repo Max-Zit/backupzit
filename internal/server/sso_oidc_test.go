@@ -47,7 +47,7 @@ func newFakeOIDC(t *testing.T, groups ...string) *fakeOIDC {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"issuer": u, "authorization_endpoint": u + "/authorize", "token_endpoint": u + "/token",
 			"userinfo_endpoint": u + "/userinfo", "jwks_uri": u + "/jwks",
-			"claims_parameter_supported": true, "scopes_supported":                      []string{"openid", "profile", "email", "groups", "offline_access"},
+			"claims_parameter_supported": true, "scopes_supported": []string{"openid", "profile", "email", "groups", "offline_access"},
 			"id_token_signing_alg_values_supported": []string{"RS256"},
 		})
 	})

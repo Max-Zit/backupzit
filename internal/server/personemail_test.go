@@ -180,5 +180,30 @@ func TestAddressChangedAfterRequest(t *testing.T) {
 	if msg := address(dir, "dora@example.com"); !strings.Contains(msg, "User saved") {
 		t.Errorf("directory account with its address: %s", msg)
 	}
+}
 
+// A person can often change the address at the identity provider themselves:
+// the console takes it over at the next sign-in, and that counts as a change
+// like one on the user page.
+func TestAddressChangedInTheDirectory(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	changed := func() (yes bool) {
+		t.Helper()
+		if err := e.pool.QueryRow(ctx, `SELECT email_changed_at IS NOT NULL FROM users WHERE username='ana'`).Scan(&yes); err != nil {
+			t.Fatal(err)
+		}
+		return yes
+	}
+	for _, c := range []struct {
+		email string
+		want  bool
+	}{{"", false}, {"ana@example.com", false}, {"Ana@Example.com ", false}, {"other@example.com", true}} {
+		if err := e.store.DirectorySignIn(ctx, "sso", "oidc:x:1", "ana", c.email, "admin"); err != nil {
+			t.Fatal(err)
+		}
+		if got := changed(); got != c.want {
+			t.Errorf("after a sign-in with %q: changed %v", c.email, got)
+		}
+	}
 }

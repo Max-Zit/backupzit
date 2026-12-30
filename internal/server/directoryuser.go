@@ -230,7 +230,8 @@ func (s *Store) directoryUser(ctx context.Context, source string, p directoryPer
 	if err != nil {
 		return User{}, nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE users SET display_name=$2, email=$3, role=$4 WHERE id=$1`, id, p.Display, p.Email, p.Role); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE users SET display_name=$2, role=$4,
+		email_changed_at=CASE WHEN email<>'' AND lower(trim(email))<>lower(trim($3)) THEN now() ELSE email_changed_at END, email=$3 WHERE id=$1`, id, p.Display, p.Email, p.Role); err != nil {
 		return User{}, nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
