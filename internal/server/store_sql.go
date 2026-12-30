@@ -130,9 +130,16 @@ func (s *Store) queueDueSQLLogs(ctx context.Context, now time.Time) ([]int64, er
 		if err != nil {
 			continue
 		}
+		// Logs are of use only beside the full backup they follow: the
+		// repository the job writes to now needs one first.
 		var id int64
-		err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id) VALUES($1,$2,'sql-log','schedule',$3,$4) RETURNING id`,
+		err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id) SELECT $1,$2,'sql-log','schedule',$3::text,$4
+			WHERE EXISTS (SELECT 1 FROM runs b WHERE b.job_id=$2 AND b.kind='sql-backup' AND b.status IN ('success','warning')
+				AND b.target_id=$4 AND `+sameRepoSQL("b.repo_url", "$3::text")+`) RETURNING id`,
 			d.agent, d.job, repoURL(t, a), t.ID).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
 		if err != nil {
 			return queued, err
 		}
@@ -141,16 +148,26 @@ func (s *Store) queueDueSQLLogs(ctx context.Context, now time.Time) ([]int64, er
 	return queued, nil
 }
 
+// sameRepoSQL tells whether two locations are one repository: of rotating
+// USB disks the folder counts, as the label may be a pattern.
+func sameRepoSQL(a, b string) string {
+	const label = `, '^usb://[^/]*', '')`
+	return `(` + a + `=` + b + ` OR (` + a + ` LIKE 'usb://%' AND ` + b + ` LIKE 'usb://%'
+		AND regexp_replace(` + a + label + `=regexp_replace(` + b + label + `))`
+}
+
 // sqlLogRuns are the successful log backups of a job after a full backup
-// run, oldest first. Without the job (deleted, or backups found on storage)
+// run in its repository, oldest first: a job whose computer was connected
+// to another agent may have backups in two (0.86). Without the job (deleted, or backups found on storage)
 // they are the ones in the same repository of the same job by its tag
 // job:N, or by its name when the tag is not known (C10).
 func (s *Store) sqlLogRuns(ctx context.Context, full Run) ([]Run, error) {
-	const usable = ` WHERE r.kind='sql-log' AND r.status IN ('success','warning') AND coalesce(r.snapshot_id,'') <> '' AND NOT r.expired`
+	usable := ` WHERE r.kind='sql-log' AND r.status IN ('success','warning') AND coalesce(r.snapshot_id,'') <> '' AND NOT r.expired`
 	var rows pgx.Rows
 	var err error
 	if full.JobID != nil {
-		rows, err = s.db.Query(ctx, `SELECT `+runCols+runFrom+usable+` AND r.job_id=$1 AND r.id > $2 ORDER BY r.id`, *full.JobID, full.ID)
+		rows, err = s.db.Query(ctx, `SELECT `+runCols+runFrom+usable+` AND r.job_id=$1 AND r.id > $2
+			AND r.target_id IS NOT DISTINCT FROM $3 AND `+sameRepoSQL("r.repo_url", "$4::text")+` ORDER BY r.id`, *full.JobID, full.ID, full.TargetID, full.RepoURL)
 	} else {
 		rows, err = s.db.Query(ctx, `SELECT `+runCols+runFrom+` JOIN runs f ON f.id=$1`+usable+`
 			AND r.job_id IS NULL AND r.agent_id=f.agent_id AND r.repo_url=f.repo_url AND r.target_id=f.target_id

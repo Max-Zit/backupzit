@@ -44,6 +44,17 @@ type ReplicaResult struct {
 
 func replicaMarker(vmid int) string { return fmt.Sprintf("BackupZit replica of guest %d", vmid) }
 
+// isReplicaOf tells whether a guest's configuration says that it is the
+// replica of guest vmid (not of one whose number only begins like it).
+func isReplicaOf(conf string, vmid int) bool {
+	for _, after := range strings.Split(conf, replicaMarker(vmid))[1:] {
+		if after == "" || after[0] < '0' || after[0] > '9' {
+			return true
+		}
+	}
+	return false
+}
+
 // guestName is the name of a backed-up guest as it may go into a configuration
 // of Proxmox VE: unchanged when it is a valid one, else made valid. The backup
 // comes from another node, so its content is checked like any input.
@@ -134,7 +145,7 @@ func Replicate(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts 
 		return nil, err
 	}
 	conf := string(b)
-	if !strings.Contains(conf, replicaMarker(g.VMID)) {
+	if !isReplicaOf(conf, g.VMID) {
 		return nil, fmt.Errorf("guest %d is not the BackupZit replica of guest %d; it is left alone", existing.VMID, g.VMID)
 	}
 	if strings.Contains(conf, "\n[") || strings.HasPrefix(conf, "[") {
@@ -286,7 +297,7 @@ func StartReplica(ctx context.Context, replicaVMID, vmid int) error {
 		if err != nil {
 			return err
 		}
-		if !strings.Contains(string(b), replicaMarker(vmid)) {
+		if !isReplicaOf(string(b), vmid) {
 			return fmt.Errorf("guest %d is not the replica of guest %d", replicaVMID, vmid)
 		}
 		// Once started, its disks no longer hold the backup: the next update

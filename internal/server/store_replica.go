@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
@@ -62,6 +63,8 @@ type ReplicaView struct {
 	Updated           time.Time
 	Error             string
 	Status            string // of the replica guest: stopped, running, missing
+	// AgentID is the agent of the node the replica is on.
+	AgentID int64
 }
 
 type replicaDetail struct {
@@ -70,33 +73,44 @@ type replicaDetail struct {
 	Name        string `json:"name"`
 	SnapshotID  string `json:"snapshot"`
 	Error       string `json:"error"`
+	Created     bool   `json:"created"`
 }
 
 // replicas returns the replicas of a job as the vm-replica runs recorded
 // them, oldest run first so that later results win. A failover start
 // (vm-replica-start, also one that failed) forgets what the replica holds:
 // its disks may have changed, so the next update compares every block.
+// After a change of the replica node a guest has one on each: every agent
+// has its own. A removed agent's are those of the agent its computer has now.
 func (s *Store) replicas(ctx context.Context, jobID int64) ([]ReplicaView, error) {
-	rows, err := s.db.Query(ctx, `SELECT kind, coalesce(details, vm_restore), coalesce(finished_at, queued_at) FROM runs WHERE job_id=$1
-		AND ((kind='vm-replica' AND status IN ('success','warning','failed') AND details IS NOT NULL)
-		  OR (kind='vm-replica-start' AND status IN ('running','success','warning','failed') AND vm_restore IS NOT NULL)) ORDER BY id`, jobID)
+	rows, err := s.db.Query(ctx, `SELECT r.kind, coalesce(r.details, r.vm_restore), coalesce(r.finished_at, r.queued_at),
+			COALESCE((SELECT n.id FROM agents n WHERE a.removed_at IS NOT NULL AND n.removed_at IS NULL AND lower(n.hostname)=lower(a.hostname)
+				ORDER BY n.enrolled_at DESC LIMIT 1), a.id)
+		FROM runs r JOIN agents a ON a.id=r.agent_id WHERE r.job_id=$1
+		AND ((r.kind='vm-replica' AND r.status IN ('success','warning','failed') AND r.details IS NOT NULL)
+		  OR (r.kind='vm-replica-start' AND r.status IN ('running','success','warning','failed') AND r.vm_restore IS NOT NULL)) ORDER BY r.id`, jobID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	byVM := map[int]*ReplicaView{}
+	type place struct {
+		agent int64
+		vmid  int
+	}
+	byVM := map[place]*ReplicaView{}
 	for rows.Next() {
 		var kind string
 		var b []byte
 		var at time.Time
-		if err := rows.Scan(&kind, &b, &at); err != nil {
+		var agent int64
+		if err := rows.Scan(&kind, &b, &at, &agent); err != nil {
 			return nil, err
 		}
 		if kind == api.KindVMReplicaStart {
 			var o api.ReplicaRun
 			if json.Unmarshal(b, &o) == nil {
 				for _, g := range o.Guests {
-					if v := byVM[g.VMID]; v != nil {
+					if v := byVM[place{agent, g.VMID}]; v != nil {
 						v.SnapshotID = ""
 					}
 				}
@@ -110,13 +124,15 @@ func (s *Store) replicas(ctx context.Context, jobID int64) ([]ReplicaView, error
 			continue
 		}
 		for _, e := range d.Replicas {
-			v := byVM[e.VMID]
+			v := byVM[place{agent, e.VMID}]
 			if v == nil {
-				v = &ReplicaView{VMID: e.VMID}
-				byVM[e.VMID] = v
+				v = &ReplicaView{VMID: e.VMID, AgentID: agent}
+				byVM[place{agent, e.VMID}] = v
 			}
 			v.Name, v.Error = e.Name, e.Error
-			if e.ReplicaVMID != 0 {
+			// A failed update only repeats the number the console sent, which
+			// before 0.86 could be that of a replica on another node.
+			if e.ReplicaVMID != 0 && (e.Error == "" || e.Created) {
 				v.ReplicaVMID = e.ReplicaVMID
 			}
 			if e.Error == "" {
@@ -130,8 +146,40 @@ func (s *Store) replicas(ctx context.Context, jobID int64) ([]ReplicaView, error
 	for _, v := range byVM {
 		out = append(out, *v)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].VMID < out[j].VMID })
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].VMID < out[j].VMID || out[i].VMID == out[j].VMID && out[i].AgentID < out[j].AgentID
+	})
 	return out, rows.Err()
+}
+
+// currentReplicas is one replica per guest: the one on the node of agent
+// (the job's replica node), else, while that node has none yet or
+// replication is off, the one updated last.
+func currentReplicas(all []ReplicaView, agent int64) []ReplicaView {
+	better := func(a, b ReplicaView) bool {
+		if (a.ReplicaVMID != 0) != (b.ReplicaVMID != 0) {
+			return a.ReplicaVMID != 0
+		}
+		if (a.AgentID == agent) != (b.AgentID == agent) {
+			return a.AgentID == agent
+		}
+		return a.Updated.After(b.Updated)
+	}
+	var out []ReplicaView
+	for _, v := range all { // by guest
+		switch last := len(out) - 1; {
+		case last < 0 || out[last].VMID != v.VMID:
+			out = append(out, v)
+		case better(v, out[last]):
+			if out[last].AgentID == agent { // why the new node has none yet
+				v.Error = out[last].Error
+			}
+			out[last] = v
+		case v.AgentID == agent:
+			out[last].Error = v.Error
+		}
+	}
+	return out
 }
 
 // QueueReplica queues the replication of a successful VM backup run.
@@ -177,6 +225,7 @@ func (s *Store) QueueReplicaStart(ctx context.Context, jobID int64, vmid int) (i
 	if err != nil {
 		return 0, err
 	}
+	reps = currentReplicas(reps, j.Options.ReplicaAgentID)
 	var rep *ReplicaView
 	for i := range reps {
 		if reps[i].VMID == vmid && reps[i].ReplicaVMID != 0 {
@@ -186,13 +235,10 @@ func (s *Store) QueueReplicaStart(ctx context.Context, jobID int64, vmid int) (i
 	if rep == nil {
 		return 0, fmt.Errorf("guest %d has no replica", vmid)
 	}
-	agentID := j.Options.ReplicaAgentID
-	if agentID == 0 {
-		// Replication was switched off later: the replica is on the node of
-		// the last replication run.
-		if err := s.db.QueryRow(ctx, `SELECT agent_id FROM runs WHERE job_id=$1 AND kind='vm-replica' ORDER BY id DESC LIMIT 1`, jobID).Scan(&agentID); err != nil {
-			return 0, err
-		}
+	// Where it is, also after the job got another replica node or none.
+	agentID := rep.AgentID
+	if _, err := s.GetAgent(ctx, agentID); err != nil {
+		return 0, fmt.Errorf("the agent of the node with the replica of guest %d was removed; start guest %d there", vmid, rep.ReplicaVMID)
 	}
 	// Not on an agent without root (user mode, #161).
 	if err := s.refuseUserMode(ctx, agentID, api.KindVMReplicaStart); err != nil {
@@ -229,9 +275,21 @@ func (s *Server) addReplica(ctx context.Context, run *Run, ar *api.Run) error {
 		return err
 	}
 	o := &api.ReplicaRun{Storage: j.Options.ReplicaStorage}
+	own := map[int]bool{}
 	for _, r := range reps {
-		if r.ReplicaVMID != 0 {
+		if r.ReplicaVMID != 0 && r.AgentID == run.AgentID {
+			own[r.VMID] = true
 			o.Guests = append(o.Guests, api.ReplicaState{VMID: r.VMID, ReplicaVMID: r.ReplicaVMID, SnapshotID: r.SnapshotID})
+		}
+	}
+	// A replica of the node before that was moved here in Proxmox VE (the
+	// agent looks into its configuration before it writes to it).
+	if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil {
+		for _, r := range reps {
+			if r.ReplicaVMID != 0 && !own[r.VMID] && slices.ContainsFunc(a.LocalGuests(), func(g pve.Guest) bool { return g.VMID == r.ReplicaVMID && g.Name == r.Name }) {
+				own[r.VMID] = true
+				o.Guests = append(o.Guests, api.ReplicaState{VMID: r.VMID, ReplicaVMID: r.ReplicaVMID})
+			}
 		}
 	}
 	ar.Replica = o
@@ -245,16 +303,17 @@ func (s *Server) jobReplicas(ctx context.Context, j Job) []ReplicaView {
 	if err != nil || len(reps) == 0 {
 		return nil
 	}
-	var guests []pve.Guest
-	var agentID int64
-	_ = s.store.db.QueryRow(ctx, `SELECT agent_id FROM runs WHERE job_id=$1 AND kind='vm-replica' ORDER BY id DESC LIMIT 1`, j.ID).Scan(&agentID)
-	if a, err := s.store.GetAgent(ctx, agentID); err == nil {
-		guests = a.LocalGuests()
-	}
+	guests := map[int64][]pve.Guest{}
 	var out []ReplicaView
-	for _, rep := range reps {
+	for _, rep := range currentReplicas(reps, j.Options.ReplicaAgentID) {
+		if _, ok := guests[rep.AgentID]; !ok {
+			guests[rep.AgentID] = nil
+			if a, err := s.store.GetAgent(ctx, rep.AgentID); err == nil {
+				guests[rep.AgentID] = a.LocalGuests()
+			}
+		}
 		rep.Status = "missing"
-		for _, g := range guests {
+		for _, g := range guests[rep.AgentID] {
 			if g.VMID == rep.ReplicaVMID {
 				rep.Status = g.Status
 			}

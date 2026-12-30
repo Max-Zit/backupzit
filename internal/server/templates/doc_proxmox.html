@@ -87,6 +87,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>While a replica runs it is no longer updated (the run reports it). To replicate again, delete the replica guest in Proxmox; the next backup creates a new one. Replicas with Proxmox snapshots are not updated either.</li>
   <li>Disks added to a guest later are not replicated (delete the replica to start over); disks that grew are grown on the replica too. Changes to the configuration (memory, CPUs) are taken when the replica is created.</li>
   <li>Replication reads the backups like a restore: the replica node must reach the storage. Switching replication off leaves the replicas as they are.</li>
+  <li>After you choose another node, the next backup creates new replicas there. The job page shows the old ones, and <b>Start replica</b> starts them, until the new ones exist; then delete the old ones in Proxmox VE. A replica you moved to the new node in Proxmox VE is kept and updated there.</li>
 </ul>
 
 <h2>Command line</h2>
