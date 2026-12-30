@@ -515,6 +515,7 @@ func (s *Server) handler(main bool) http.Handler {
 	// Accepting a changed certificate decides where the vCenter/ESXi
 	// password goes next (U2): the storage permission's, like adding hosts.
 	mux.HandleFunc("POST /vmware/{id}/certificate", s.ui(PermStorage, s.handleVMwareCertificate))
+	mux.HandleFunc("POST /vmware/{id}/ssh-key", s.ui(PermStorage, s.handleVMwareSSHKey))
 	mux.HandleFunc("POST /vmware/{id}/delete", s.ui(PermAgents, s.handleVMwareDelete))
 	mux.HandleFunc("GET /targets", s.ui(PermView, s.handleTargets))
 	mux.HandleFunc("POST /targets", s.ui(PermStorage, s.handleTargetCreate))

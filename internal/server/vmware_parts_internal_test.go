@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -98,5 +99,16 @@ func TestVMwareHostMayRun(t *testing.T) {
 		if got := h.mayRun(Run{AgentID: c.agent, Kind: c.kind}); got != c.want {
 			t.Errorf("agent %d, %s: %v", c.agent, c.kind, got)
 		}
+	}
+}
+
+// Agents before 0.86 take any SSH host key when they get none: a host whose
+// key is not confirmed gives them a value no key matches.
+func TestVMwareSSHKeyToAgents(t *testing.T) {
+	if k := (VMwareHost{}).apiHost().SSHHostKey; k == "" || strings.HasPrefix(k, "SHA256:") {
+		t.Errorf("no key confirmed: %q", k)
+	}
+	if k := (VMwareHost{SSHHostKey: "SHA256:x"}).apiHost().SSHHostKey; k != "SHA256:x" {
+		t.Errorf("confirmed key: %q", k)
 	}
 }

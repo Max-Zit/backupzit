@@ -528,6 +528,9 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.Info("run finished", "run", id, "status", res.Status, "agent", a.Hostname)
 	s.finishM365Restore(ctx, id, res, remoteIP(r))
+	if err := s.store.noteSSHKey(ctx, id, res); err != nil {
+		s.log.Error("remember the SSH host key of the ESXi host", "run", id, "err", err)
+	}
 	if res.Status == api.StatusFailed && res.Message == api.AgentStoppedMessage {
 		// The agent stopped in the middle of the run (shutdown, reboot,
 		// service stop) and said so: the most common cut-off backup of a

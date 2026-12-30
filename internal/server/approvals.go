@@ -18,7 +18,9 @@ import (
 )
 
 // Four-eyes approval (optional, off by default): with it on, deleting
-// jobs, agents, ESXi hosts, storage targets and users, adding a storage target,
+// jobs, agents, ESXi hosts, storage targets and users, adding a storage target
+// or a VMware host (and what hands out its password: another proxy, certificate
+// or SSH host key),
 // shortening a job's retention, resuming retention after a suspicious backup, turning off or
 // reducing the console backup and turning the approval off again only take
 // effect when a second user approves them.
@@ -45,6 +47,11 @@ var approvalActions = map[string]approvalAction{
 	"job.release_hold_volume": {"Resume retention after a suspicious backup and accept its amount of new data as usual", PermJobs},
 	"agent.delete":            {"Remove agent", PermAgents},
 	"vmware.delete":           {"Remove ESXi host", PermAgents},
+	"vmware.create":           {"Add ESXi host or vCenter", PermStorage},
+	"vmware.proxy":            {"Change the proxy agent of a VMware host", PermStorage},
+	"vmware.proxies":          {"Change the further proxies of a vCenter", PermStorage},
+	"vmware.certificate":      {"Accept the new certificate of a VMware host", PermStorage},
+	"vmware.ssh_key":          {"Accept the SSH host key of a VMware host", PermStorage},
 	"storage.create":          {"Add storage target", PermStorage},
 	"storage.delete":          {"Remove storage target", PermStorage},
 	"user.delete":             {"Delete user", PermUsers},
@@ -154,8 +161,8 @@ func scanApproval(r pgx.CollectableRow) (Approval, error) {
 
 // approvalWithoutSecrets drops the secrets of a request that is decided: the
 // new secret of a Microsoft 365 job, the access data and key of a storage
-// target.
-const approvalWithoutSecrets = `payload=CASE WHEN action='job.update' THEN payload-'m365_secret' WHEN action IN ('storage.create','settings.ldap','settings.sso') THEN payload-'sealed' WHEN action='user.create' THEN payload-'hash' WHEN action='user.password' THEN '{}'::jsonb ELSE payload END` // #nosec G101 -- SQL that removes the secrets of a request
+// target, the password of a VMware host.
+const approvalWithoutSecrets = `payload=CASE WHEN action='job.update' THEN payload-'m365_secret' WHEN action IN ('storage.create','vmware.create','settings.ldap','settings.sso') THEN payload-'sealed' WHEN action='user.create' THEN payload-'hash' WHEN action='user.password' THEN '{}'::jsonb ELSE payload END` // #nosec G101 -- SQL that removes the secrets of a request
 
 // expireApprovals marks requests older than approvalTTL as expired.
 func (s *Store) expireApprovals(ctx context.Context) {
@@ -226,7 +233,7 @@ func approvalChangeKey(a Approval) string {
 	case "storage.backup_delete", "storage.vm_delete", "storage.repo_delete":
 		h := sha256.Sum256(a.Payload)
 		return hex.EncodeToString(h[:])
-	case "user.create", "storage.create":
+	case "user.create", "storage.create", "vmware.create":
 		return strings.ToLower(a.ObjectName)
 	case "job.from_template":
 		// One pending request per template and agent (the object is the
@@ -358,6 +365,8 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 		return s.executeAgentDelete(ctx, a, "")
 	case "vmware.delete":
 		return s.store.DeleteVMwareHost(ctx, id)
+	case "vmware.create", "vmware.proxy", "vmware.proxies", "vmware.certificate", "vmware.ssh_key":
+		return s.executeVMwareApproval(ctx, a)
 	case "storage.create":
 		return s.executeTargetCreate(ctx, a)
 	case "storage.delete":
@@ -543,6 +552,9 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		}
 		if groupNote != "" {
 			s.audit(r, "group.update", "%s (requested by %s)", groupNote, a.RequestedBy)
+		}
+		if p := a.VMwareRequest(); p != nil {
+			s.audit(r, a.Action, "%s (requested by %s)", p.auditText(a.ObjectName), a.RequestedBy)
 		}
 		s.audit(r, "approval.approve", "%s: %s (requested by %s)", a.Title(), a.ObjectName, a.RequestedBy)
 		redirectMsg(w, r, "/approvals", "Approved and carried out.")

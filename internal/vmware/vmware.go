@@ -42,7 +42,8 @@ type Conn struct {
 	// empty, the certificate presented is accepted and reported in
 	// Client.Thumbprint so the caller can pin it.
 	Thumbprint string `json:"thumbprint,omitempty"`
-	// SSHHostKey pins the SSH host key ("SHA256:…"), like Thumbprint.
+	// SSHHostKey pins the SSH host key ("SHA256:…"), like Thumbprint. SSH is
+	// refused without one: the error names the key to confirm.
 	SSHHostKey string `json:"ssh_host_key,omitempty"`
 	// SSHPort defaults to 22.
 	SSHPort int `json:"ssh_port,omitempty"`
@@ -247,6 +248,18 @@ func (c *Client) Logout() {
 	c.sshMu.Unlock()
 }
 
+// SSHKeyUnconfirmed is sent to agents instead of an SSH host key while none
+// is confirmed: agents before 0.86 took any key then, and refuse this one.
+const SSHKeyUnconfirmed = "none confirmed yet: accept the key on the Agents page of the console"
+
+// SSHKeyError refuses an SSH host key nobody confirmed (SSH was off when the
+// host was added). The password was not sent.
+type SSHKeyError struct{ Key string }
+
+func (e *SSHKeyError) Error() string {
+	return "the SSH host key " + e.Key + " of the ESXi host is not confirmed yet, so the password was not sent. Compare it with the host and accept it on the Agents page of the console (on the command line: --ssh-host-key)"
+}
+
 // sshClient connects (once) to the host's SSH service.
 func (c *Client) sshClient() (*ssh.Client, error) {
 	c.sshMu.Lock()
@@ -259,6 +272,7 @@ func (c *Client) sshClient() (*ssh.Client, error) {
 		port = 22
 	}
 	pw := c.conn.Password
+	var unconfirmed *SSHKeyError
 	cfg := &ssh.ClientConfig{
 		User: c.conn.User,
 		Auth: []ssh.AuthMethod{
@@ -275,7 +289,11 @@ func (c *Client) sshClient() (*ssh.Client, error) {
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			fp := ssh.FingerprintSHA256(key)
 			c.SSHHostKey = fp
-			if c.conn.SSHHostKey != "" && fp != c.conn.SSHHostKey {
+			if !strings.HasPrefix(c.conn.SSHHostKey, "SHA256:") {
+				unconfirmed = &SSHKeyError{Key: fp}
+				return unconfirmed
+			}
+			if fp != c.conn.SSHHostKey {
 				return fmt.Errorf("the ESXi SSH host key changed (%s, expected %s)", fp, c.conn.SSHHostKey)
 			}
 			return nil
@@ -287,6 +305,9 @@ func (c *Client) sshClient() (*ssh.Client, error) {
 		return nil, err
 	}
 	cl, err := tlsutil.DialSSH(context.Background(), hostPort(host, port), cfg)
+	if unconfirmed != nil {
+		return nil, unconfirmed
+	}
 	if err != nil {
 		return nil, fmt.Errorf("SSH to %s (enable SSH on the ESXi host: Host → Actions → Services → Enable Secure Shell): %w", host, err)
 	}

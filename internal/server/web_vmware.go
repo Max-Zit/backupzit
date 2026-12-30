@@ -2,8 +2,7 @@ package server
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
+
 	"errors"
 	"fmt"
 	"net/http"
@@ -123,22 +122,20 @@ func (s *Server) handleVMwareConfirm(w http.ResponseWriter, r *http.Request, use
 // createVMwareDirect connects to a host with its confirmed fingerprints
 // and stores it.
 func (s *Server) createVMwareDirect(w http.ResponseWriter, r *http.Request, h VMwareHost) {
-	inv, c, sshErr, err := probeVMware(r.Context(), h)
-	if err != nil {
-		redirectErr(w, r, "/agents#vmware", fmt.Errorf("cannot connect to %s: %v", h.Address, err))
+	if s.store.fourEyes(r.Context()) {
+		// A wrong address or password shows now, not at the approval.
+		if _, _, _, err := probeVMware(r.Context(), h); err != nil {
+			redirectErr(w, r, "/agents#vmware", fmt.Errorf("cannot connect to %s: %v", h.Address, err))
+			return
+		}
+	}
+	if s.newVMwareNeedsApproval(w, r, h) {
 		return
 	}
-	h.Thumbprint, h.SSHHostKey, h.Version, h.APIWrites, h.SSHOK, h.Inventory = c.Thumbprint, c.SSHHostKey, c.Version, c.APIWrites, sshErr == nil, inv
-	b := make([]byte, 4)
-	rand.Read(b)
-	h.RepoDir = agentRepoDir("esxi-"+h.Name, hex.EncodeToString(b))
-	id, err := s.store.CreateVMwareHost(r.Context(), h)
+	h, c, sshErr, err := s.storeVMwareDirect(r.Context(), h)
 	if err != nil {
 		redirectErr(w, r, "/agents#vmware", err)
 		return
-	}
-	if sshErr != nil {
-		_ = s.store.saveVMwareInventory(r.Context(), id, nil, "", h.APIWrites, false, "", "SSH: "+sshErr.Error())
 	}
 	s.audit(r, "vmware.create", "%s (%s), certificate %s", h.Name, h.Address, h.Thumbprint)
 	msg := fmt.Sprintf("ESXi host %s added (ESXi %s). Its certificate %s is pinned.", h.Name, h.Version, h.Thumbprint)
@@ -147,6 +144,8 @@ func (s *Server) createVMwareDirect(w http.ResponseWriter, r *http.Request, h VM
 	}
 	if c.Method() == vmware.MethodAPI {
 		msg += " It is licensed: backups and restores use the vSphere API, SSH is not needed."
+	} else if errors.As(sshErr, new(*vmware.SSHKeyError)) {
+		msg += " Its SSH host key is not confirmed yet: accept it in the host's row."
 	} else if sshErr != nil {
 		msg += " SSH is not reachable: enable it on the host (Host → Actions → Services → Enable Secure Shell) — restores and backups on the free license need it."
 	}
@@ -154,6 +153,26 @@ func (s *Server) createVMwareDirect(w http.ResponseWriter, r *http.Request, h VM
 		msg += " Choose a proxy agent before creating jobs."
 	}
 	redirectMsg(w, r, "/agents#vmware", msg)
+}
+
+// storeVMwareDirect connects to a host with its confirmed fingerprints and
+// stores it with what it read there. sshErr: SSH does not work.
+func (s *Server) storeVMwareDirect(ctx context.Context, h VMwareHost) (_ VMwareHost, c *vmware.Client, sshErr, err error) {
+	inv, c, sshErr, err := probeVMware(ctx, h)
+	if err != nil {
+		return h, nil, nil, fmt.Errorf("cannot connect to %s: %v", h.Address, err)
+	}
+	// The SSH host key stays the confirmed one: one seen only now (SSH was
+	// off a moment ago) is confirmed on the Agents page.
+	h.Thumbprint, h.Version, h.APIWrites, h.SSHOK, h.Inventory = c.Thumbprint, c.Version, c.APIWrites, sshErr == nil, inv
+	h.RepoDir = newVMwareRepoDir(h.Name)
+	if h.ID, err = s.store.CreateVMwareHost(ctx, h); err != nil {
+		return h, nil, nil, err
+	}
+	if sshErr != nil {
+		_ = s.store.saveVMwareInventory(ctx, h.ID, nil, "", h.APIWrites, false, c.SSHHostKey, "SSH: "+sshErr.Error())
+	}
+	return h, c, sshErr, nil
 }
 
 func (s *Server) handleVMwareRefresh(w http.ResponseWriter, r *http.Request, _ string) {
@@ -233,6 +252,12 @@ func (s *Server) handleVMwareMethod(w http.ResponseWriter, r *http.Request, _ st
 	s.audit(r, "vmware.method", "%s: %q, now %s", h.Name, h.Method, c.Method())
 	l := requestLanguage(r)
 	if sshErr != nil {
+		// Kept for the page: a key that is not confirmed is accepted there.
+		_ = s.store.saveVMwareInventory(r.Context(), id, nil, "", c.APIWrites, false, c.SSHHostKey, "SSH: "+sshErr.Error())
+		if errors.As(sshErr, new(*vmware.SSHKeyError)) {
+			redirectErr(w, r, "/agents#vmware", errors.New(l.T("%s now uses SSH. Its SSH host key is not confirmed yet: accept it in the host's row.", h.Name)))
+			return
+		}
 		redirectErr(w, r, "/agents#vmware", errors.New(l.T("%s now uses SSH, but SSH is not reachable: %v", h.Name, sshErr)))
 		return
 	}
@@ -247,7 +272,7 @@ func (s *Server) handleVMwareMethod(w http.ResponseWriter, r *http.Request, _ st
 // accepts the new certificate a host presented (after a reinstall, a
 // renewed certificate or when vCenter took the host over). Only the
 // fingerprint that was shown is accepted, and it is checked at once.
-func (s *Server) handleVMwareCertificate(w http.ResponseWriter, r *http.Request, _ string) {
+func (s *Server) handleVMwareCertificate(w http.ResponseWriter, r *http.Request, user string) {
 	id, _ := pathID(r)
 	h, err := s.store.GetVMwareHost(r.Context(), id)
 	if err != nil {
@@ -260,33 +285,72 @@ func (s *Server) handleVMwareCertificate(w http.ResponseWriter, r *http.Request,
 		redirectErr(w, r, "/agents#vmware", errors.New(l.T("The certificate of %s changed again: refresh it and check the new fingerprint.", h.Name)))
 		return
 	}
-	old := h.Thumbprint
-	h.Thumbprint = fp
+	// Whoever holds the accepted certificate gets the password.
+	if !s.stepUp(w, r, user, "Accept the new certificate", l.T("Accept the new certificate %v of %v? Only do this if you know why it changed: the host was reinstalled, got a new certificate or was added to vCenter.", fp, h.Name), "/agents#vmware", "thumbprint") {
+		return
+	}
+	if s.needsApproval(w, r, "/agents#vmware", "vmware.certificate", id, h.Name, vmwareRequest{Address: h.Address, Thumbprint: fp, Before: h.Thumbprint}) {
+		return
+	}
+	if err := s.acceptVMwareCertificate(r.Context(), h, fp); err != nil {
+		redirectErr(w, r, "/agents#vmware", err)
+		return
+	}
+	seen := ""
 	if h.ViaProxy {
-		// The proxy saw this fingerprint; its next check uses it (#51).
-		if err := s.store.UpdateVMwareThumbprint(r.Context(), id, fp); err != nil {
-			s.serverError(w, err)
-			return
-		}
-		_, _ = s.store.db.Exec(r.Context(), `UPDATE vmware_hosts SET last_error='' WHERE id=$1`, id)
-		s.audit(r, "vmware.certificate", "%s: certificate %s accepted (was %s), seen by the proxy agent", h.Name, fp, old)
-		_, _ = s.store.queueVMwareProbe(r.Context(), h, "manual")
-		redirectMsg(w, r, "/agents#vmware", l.T("%s: the new certificate %s is pinned.", h.Name, fp))
-		return
+		seen = ", seen by the proxy agent"
 	}
-	if err := s.store.RefreshVMwareHost(r.Context(), h); err != nil {
-		redirectErr(w, r, "/agents#vmware", fmt.Errorf("%s: %v", h.Name, err))
-		return
-	}
-	if err := s.store.UpdateVMwareThumbprint(r.Context(), id, fp); err != nil {
-		s.serverError(w, err)
-		return
-	}
-	s.audit(r, "vmware.certificate", "%s: certificate %s accepted (was %s)", h.Name, fp, old)
+	s.audit(r, "vmware.certificate", "%s: certificate %s accepted (was %s)%s", h.Name, fp, h.Thumbprint, seen)
 	redirectMsg(w, r, "/agents#vmware", l.T("%s: the new certificate %s is pinned.", h.Name, fp))
 }
 
-func (s *Server) handleVMwareProxy(w http.ResponseWriter, r *http.Request, _ string) {
+// handleVMwareSSHKey serves POST /vmware/{id}/ssh-key: an admin confirms the
+// SSH host key of a host whose SSH was off when it was added. Before that
+// the password does not go out over SSH.
+func (s *Server) handleVMwareSSHKey(w http.ResponseWriter, r *http.Request, user string) {
+	id, _ := pathID(r)
+	h, err := s.store.GetVMwareHost(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	l := requestLanguage(r)
+	key := r.FormValue("ssh_key")
+	if key == "" || key != h.NewSSHKey() {
+		redirectErr(w, r, "/agents#vmware", errors.New(l.T("The SSH host key of %s is another one now: refresh it and check the new fingerprint.", h.Name)))
+		return
+	}
+	if !s.stepUp(w, r, user, "Accept the SSH host key", l.T("SSH host key of %s: %s. Compare it with the host: the password goes to whoever holds this key. On the host: ssh-keygen -lf /etc/ssh/ssh_host_rsa_key.pub (or the ecdsa or ed25519 file).", h.Name, key), "/agents#vmware", "ssh_key") {
+		return
+	}
+	if s.needsApproval(w, r, "/agents#vmware", "vmware.ssh_key", id, h.Name, vmwareRequest{Address: h.Address, SSHHostKey: key}) {
+		return
+	}
+	if err := s.acceptVMwareSSHKey(r.Context(), h, key); err != nil {
+		redirectErr(w, r, "/agents#vmware", err)
+		return
+	}
+	s.audit(r, "vmware.ssh_key", "%s: SSH host key %s accepted", h.Name, key)
+	redirectMsg(w, r, "/agents#vmware", l.T("%s: the SSH host key %s is pinned.", h.Name, key))
+}
+
+// acceptVMwareSSHKey pins the confirmed SSH host key and checks the host
+// with it; the result of the check shows in the host's row.
+func (s *Server) acceptVMwareSSHKey(ctx context.Context, h VMwareHost, key string) error {
+	if err := s.store.confirmVMwareSSHKey(ctx, h.ID, key); err != nil {
+		return err
+	}
+	h.SSHHostKey = key
+	if h.ViaProxy {
+		_, _ = s.store.db.Exec(ctx, `UPDATE vmware_hosts SET last_error='' WHERE id=$1`, h.ID)
+		_, _ = s.store.queueVMwareProbe(ctx, h, "manual")
+		return nil
+	}
+	_ = s.store.RefreshVMwareHost(ctx, h)
+	return nil
+}
+
+func (s *Server) handleVMwareProxy(w http.ResponseWriter, r *http.Request, user string) {
 	id, _ := pathID(r)
 	h, err := s.store.GetVMwareHost(r.Context(), id)
 	if err != nil {
@@ -299,28 +363,26 @@ func (s *Server) handleVMwareProxy(w http.ResponseWriter, r *http.Request, _ str
 		redirectErr(w, r, "/agents#vmware", errors.New("unknown agent"))
 		return
 	}
-	// A recovery or removed agent never runs the backups; with four-eyes
-	// approval an offline one is refused too: a proxy switch must not stop
-	// the VMware backups quietly (0.72 review R2-2).
-	if a.Recovery || a.RemovedAt != nil || (!a.Online() && s.store.fourEyes(r.Context())) {
-		redirectFlash(w, r, "/agents#vmware", "err", "Choose an installed agent that is online as the proxy agent.")
-		return
-	}
-	if err := userModeJobErr(a, JobVM); err != nil {
+	if err := s.checkVMwareProxy(r.Context(), a); err != nil {
 		redirectErr(w, r, "/agents#vmware", err)
 		return
 	}
-	if err := s.store.UpdateVMwareProxy(r.Context(), id, aid); err != nil {
+	if !s.stepUp(w, r, user, "Proxy agent", requestLanguage(r).T("Back up %v through %v? This agent gets the password of the host and the access to its backup storage.", h.Name, a.Label()), "/agents#vmware", "proxy_agent_id") {
+		return
+	}
+	if (h.ProxyAgentID == nil || *h.ProxyAgentID != aid) &&
+		s.needsApproval(w, r, "/agents#vmware", "vmware.proxy", id, h.Name, vmwareRequest{Address: h.Address, Proxies: []vmwareProxyRef{{a.ID, a.Hostname}}}) {
+		return
+	}
+	probeErr, err := s.changeVMwareProxy(r.Context(), h, aid)
+	if err != nil {
 		s.serverError(w, err)
 		return
 	}
 	s.audit(r, "vmware.proxy", "%s via %s", h.Name, a.Hostname)
-	if h.ViaProxy {
-		h.ProxyAgentID = &aid
-		if _, err := s.store.queueVMwareProbe(r.Context(), h, "manual"); err != nil && !errors.Is(err, errProbeQueued) {
-			redirectErr(w, r, "/agents#vmware", fmt.Errorf("%s is now backed up through %s, but its VM list cannot be read through it: %v", h.Name, a.Hostname, err))
-			return
-		}
+	if probeErr != nil {
+		redirectErr(w, r, "/agents#vmware", fmt.Errorf("%s is now backed up through %s, but its VM list cannot be read through it: %v", h.Name, a.Hostname, probeErr))
+		return
 	}
 	redirectMsg(w, r, "/agents#vmware", fmt.Sprintf("%s is now backed up through %s.", h.Name, a.Hostname))
 }

@@ -17,7 +17,7 @@
     {{range .}}
     <tr>
       <td class="strong">{{T .Title}}{{if eq .Action "job.retention"}}<br><span class="muted small">{{retention .Policy}}</span>{{end}}{{if eq .Action "job.update"}}{{with .JobChange}}<ul class="small muted">{{range .Reasons}}<li>{{if .Value}}{{T .Format .Value}}{{else}}{{T .Format}}{{end}}</li>{{end}}{{if .ShorterRetention}}<li>{{T "Shorter retention:"}} {{retention .After.Retention}}</li>{{end}}</ul>{{end}}{{end}}{{if eq .Action "group.update"}}{{with .GroupUpdate.Reasons}}<ul class="small muted">{{range .}}<li>{{if .Value}}{{T .Format .Value}}{{else}}{{T .Format}}{{end}}</li>{{end}}</ul>{{end}}{{end}}{{with .PasswordBy}}<br><span class="badge warning"><i></i>{{T "The password of this account was set by %v." .}}</span>{{end}}{{with .PasswordOwnAt}}<br><span class="muted small">{{T "It was changed from the account itself after that:"}} {{when .}}</span>{{end}}</td>
-      <td>{{.ObjectName}}{{with .StorageRequest}}<div class="small muted">{{.Kind}} · <span class="mono">{{.URL}}</span><br>{{if .Encrypted}}{{T "encrypted"}}{{else}}{{T "not encrypted: whoever reads this storage reads the backups on it"}}{{end}}</div>{{end}}{{with .RestorePaths}}<details><summary>{{T "All paths"}}</summary><span class="mono small">{{join . "\n"}}</span></details>{{end}}</td>
+      <td>{{.ObjectName}}{{with .StorageRequest}}<div class="small muted">{{.Kind}} · <span class="mono">{{.URL}}</span><br>{{if .Encrypted}}{{T "encrypted"}}{{else}}{{T "not encrypted: whoever reads this storage reads the backups on it"}}{{end}}</div>{{end}}{{with .VMwareRequest}}{{template "vmware_request" .}}{{end}}{{with .RestorePaths}}<details><summary>{{T "All paths"}}</summary><span class="mono small">{{join . "\n"}}</span></details>{{end}}</td>
       <td>{{.RequestedBy}}</td>
       <td>{{when .RequestedAt}}</td>
       <td>{{when .Expires}}</td>
@@ -48,7 +48,7 @@
     {{range .}}
     <tr>
       <td>{{T .Title}}{{if eq .Action "job.retention"}}<br><span class="muted small">{{retention .Policy}}</span>{{end}}</td>
-      <td>{{.ObjectName}}{{with .StorageRequest}}<div class="small muted">{{.Kind}} · <span class="mono">{{.URL}}</span></div>{{end}}</td>
+      <td>{{.ObjectName}}{{with .StorageRequest}}<div class="small muted">{{.Kind}} · <span class="mono">{{.URL}}</span></div>{{end}}{{with .VMwareRequest}}{{template "vmware_request" .}}{{end}}</td>
       <td>{{.RequestedBy}}</td>
       <td><span class="badge {{if eq .Status "approved"}}success{{else if eq .Status "failed"}}failed{{end}}"><i></i>{{T .Status}}</span>{{with .Note}}<br><span class="muted small">{{T .}}</span>{{end}}</td>
       <td>{{with .DecidedBy}}{{.}}{{else}}—{{end}}</td>
@@ -60,3 +60,4 @@
 </div>
 {{end}}
 {{end}}
+{{define "vmware_request"}}<div class="small muted">{{with .Address}}<span class="mono">{{.}}</span>{{end}}{{with .Username}} · {{T "User"}}: {{.}}{{end}}{{if .ViaProxy}} · {{T "through the proxy"}}{{end}}{{with .ProxyNames}}<br>{{T "Proxy agent"}}: {{.}}{{end}}{{with .Thumbprint}}<br>{{T "HTTPS certificate"}}: <span class="mono wrap-any">{{.}}</span>{{end}}{{with .Before}}<br>{{T "until now"}}: <span class="mono wrap-any">{{.}}</span>{{end}}{{with .SSHHostKey}}<br>{{T "SSH host key"}}: <span class="mono wrap-any">{{.}}</span>{{end}}</div>{{end}}

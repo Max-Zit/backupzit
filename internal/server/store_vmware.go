@@ -27,6 +27,9 @@ type VMwareHost struct {
 	Password   string
 	Thumbprint string
 	SSHHostKey string
+	// SSHKeySeen is the SSH host key the host presented while none was
+	// confirmed (SSH was off when it was added).
+	SSHKeySeen string
 	// Method is how the host is changed: "" automatic, "ssh" or "api".
 	Method string
 	// ProxyAgentID is the agent that reads and writes the VMs' disks.
@@ -137,13 +140,42 @@ func (h VMwareHost) conn() vmware.Conn {
 }
 
 func (h VMwareHost) apiHost() *api.VMwareHost {
-	return &api.VMwareHost{Name: h.Name, Address: h.Address, User: h.Username, Password: h.Password, Thumbprint: h.Thumbprint, SSHHostKey: h.SSHHostKey, Method: h.Method, HotAdd: h.HotAdd}
+	key := h.SSHHostKey
+	if key == "" {
+		key = vmware.SSHKeyUnconfirmed
+	}
+	return &api.VMwareHost{Name: h.Name, Address: h.Address, User: h.Username, Password: h.Password, Thumbprint: h.Thumbprint, SSHHostKey: key, Method: h.Method, HotAdd: h.HotAdd}
+}
+
+// NewSSHKey is the SSH host key that waits for a confirmation ("" = none).
+func (h VMwareHost) NewSSHKey() string {
+	if h.SSHHostKey != "" || !h.UsesSSH() {
+		return ""
+	}
+	return h.SSHKeySeen
+}
+
+// sshKeyRefusedRe finds the SSH host key an agent refused because none was
+// confirmed; the second form is of agents before 0.86.
+var sshKeyRefusedRe = regexp.MustCompile(`SSH host key (?:changed \()?(SHA256:[A-Za-z0-9+/=]{43,44})(?: of the ESXi host is not confirmed|, expected none confirmed)`)
+
+// noteSSHKey remembers the SSH host key a run of a VMware host was refused
+// for, so that the Agents page offers it also when only the proxy agent
+// reaches the host's SSH port.
+func (s *Store) noteSSHKey(ctx context.Context, runID int64, res api.RunResult) error {
+	for _, m := range append([]string{res.Message}, res.Errors...) {
+		if k := sshKeyRefusedRe.FindStringSubmatch(m); k != nil {
+			_, err := s.db.Exec(ctx, `UPDATE vmware_hosts SET ssh_key_seen=$2 WHERE id=(SELECT vmware_host_id FROM runs WHERE id=$1) AND ssh_host_key=''`, runID, k[1])
+			return err
+		}
+	}
+	return nil
 }
 
 const ctxVMware = "vmware_hosts.password"
 
 const vmwareCols = `h.id, h.name, h.address, h.username, h.password, h.thumbprint, h.ssh_host_key, h.method, h.proxy_agent_id, ` + agentNameSQL + `, h.repo_dir,
-	h.inventory, h.inventory_at, h.version, h.api_writes, h.ssh_ok, h.last_error, h.created_at, h.hot_add, h.via_proxy,
+	h.inventory, h.inventory_at, h.version, h.api_writes, h.ssh_ok, h.last_error, h.created_at, h.hot_add, h.via_proxy, h.ssh_key_seen,
 	(SELECT coalesce(array_agg(p.agent_id ORDER BY p.agent_id), '{}') FROM vmware_proxies p JOIN agents pa ON pa.id=p.agent_id AND pa.removed_at IS NULL
 		WHERE p.host_id=h.id AND p.agent_id IS DISTINCT FROM h.proxy_agent_id)`
 
@@ -152,7 +184,7 @@ const vmwareFrom = ` FROM vmware_hosts h LEFT JOIN agents a ON a.id=h.proxy_agen
 func (s *Store) scanVMwareHost(r pgx.Row) (VMwareHost, error) {
 	var h VMwareHost
 	err := r.Scan(&h.ID, &h.Name, &h.Address, &h.Username, &h.Password, &h.Thumbprint, &h.SSHHostKey, &h.Method, &h.ProxyAgentID, &h.ProxyName, &h.RepoDir,
-		&h.Inventory, &h.InventoryAt, &h.Version, &h.APIWrites, &h.SSHOK, &h.LastError, &h.CreatedAt, &h.HotAdd, &h.ViaProxy, &h.ExtraProxies)
+		&h.Inventory, &h.InventoryAt, &h.Version, &h.APIWrites, &h.SSHOK, &h.LastError, &h.CreatedAt, &h.HotAdd, &h.ViaProxy, &h.SSHKeySeen, &h.ExtraProxies)
 	if err == nil && s.box != nil {
 		h.Password, err = s.box.open(ctxVMware, h.Password)
 	}
@@ -258,9 +290,24 @@ func (s *Store) DeleteVMwareHost(ctx context.Context, id int64) error {
 	return err
 }
 
+// confirmVMwareSSHKey pins the SSH host key of a host that has none yet.
+func (s *Store) confirmVMwareSSHKey(ctx context.Context, id int64, key string) error {
+	tag, err := s.db.Exec(ctx, `UPDATE vmware_hosts SET ssh_host_key=$2, ssh_key_seen='' WHERE id=$1 AND ssh_host_key=''`, id, key)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errVMwareChanged
+	}
+	return err
+}
+
+// errVMwareChanged refuses a confirmed key or certificate of a host that got
+// another one meanwhile.
+var errVMwareChanged = errors.New("the VMware host was changed meanwhile; check it on the Agents page and try again")
+
+// saveVMwareInventory stores the result of a check. sshKey is the SSH host
+// key the host presented: it is only shown for confirmation, never pinned.
 func (s *Store) saveVMwareInventory(ctx context.Context, id int64, inv []byte, version string, apiWrites, sshOK bool, sshKey, lastErr string) error {
 	_, err := s.db.Exec(ctx, `UPDATE vmware_hosts SET inventory=COALESCE($2, inventory), inventory_at=CASE WHEN $2::jsonb IS NULL THEN inventory_at ELSE now() END,
-		version=CASE WHEN $3='' THEN version ELSE $3 END, api_writes=$4, ssh_ok=$5, ssh_host_key=CASE WHEN ssh_host_key='' THEN $6 ELSE ssh_host_key END, last_error=$7 WHERE id=$1`,
+		version=CASE WHEN $3='' THEN version ELSE $3 END, api_writes=$4, ssh_ok=$5, ssh_key_seen=CASE WHEN $6='' THEN ssh_key_seen ELSE $6 END, last_error=$7 WHERE id=$1`,
 		id, inv, version, apiWrites, sshOK, sshKey, clip(lastErr, 500))
 	return err
 }

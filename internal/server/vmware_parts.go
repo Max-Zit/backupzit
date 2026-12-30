@@ -338,67 +338,49 @@ const maxExtraProxies = 32
 
 // handleVMwareProxies serves POST /vmware/{id}/proxies: the further proxy
 // agents of a vCenter connection (each backs up the VMs of its ESXi host).
-func (s *Server) handleVMwareProxies(w http.ResponseWriter, r *http.Request, _ string) {
+func (s *Server) handleVMwareProxies(w http.ResponseWriter, r *http.Request, user string) {
 	id, _ := pathID(r)
 	h, err := s.store.GetVMwareHost(r.Context(), id)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	if !h.IsVCenter() {
-		redirectErr(w, r, "/agents#vmware", errors.New("further proxies need a vCenter Server connection"))
-		return
-	}
 	_ = r.ParseForm()
 	var ids []int64
-	var names []string
+	added := false
 	for _, v := range r.PostForm["agent_id"] {
 		aid, err := strconv.ParseInt(v, 10, 64)
 		if err != nil || aid <= 0 || slices.Contains(ids, aid) || (h.ProxyAgentID != nil && *h.ProxyAgentID == aid) {
 			continue
 		}
-		a, err := s.store.GetAgent(r.Context(), aid)
-		if err != nil || a.RemovedAt != nil {
-			redirectErr(w, r, "/agents#vmware", errors.New("unknown agent"))
-			return
-		}
-		// As for the connection's own proxy: one that is offline would keep
-		// its part of every backup waiting, and with it the whole job.
-		if !a.Online() && !slices.Contains(h.ExtraProxies, aid) && s.store.fourEyes(r.Context()) {
-			redirectFlash(w, r, "/agents#vmware", "err", "Choose an installed agent that is online as the proxy agent.")
-			return
-		}
-		if err := userModeJobErr(a, JobVM); err != nil {
-			redirectErr(w, r, "/agents#vmware", err)
-			return
-		}
-		if !proxyAgentOK(a) {
-			redirectErr(w, r, "/agents#vmware", fmt.Errorf("%s is not a Linux agent; a proxy for hot-add runs Linux in a VM of the vCenter", a.Hostname))
-			return
-		}
-		if agentOlder(a, minPartsVersion) {
-			redirectErr(w, r, "/agents#vmware", fmt.Errorf("the agent on %s (%s) cannot be a further proxy yet; update it to %s or newer", a.Hostname, a.Version, minPartsVersion))
-			return
-		}
-		ids, names = append(ids, aid), append(names, a.Hostname)
+		ids = append(ids, aid)
+		added = added || !slices.Contains(h.ExtraProxies, aid)
 	}
-	// With further proxies even the connection's own proxy runs parts: an
-	// older one would refuse every backup of the connection.
-	if len(ids) > 0 && h.ProxyAgentID != nil {
-		if pa, err := s.store.GetAgent(r.Context(), *h.ProxyAgentID); err == nil && agentOlder(pa, minPartsVersion) {
-			redirectErr(w, r, "/agents#vmware", fmt.Errorf("update the connection's proxy agent %s (%s) to %s or newer first", pa.Hostname, pa.Version, minPartsVersion))
-			return
-		}
+	refs, err := s.checkVMwareProxies(r.Context(), h, ids)
+	if err != nil {
+		redirectErr(w, r, "/agents#vmware", err)
+		return
 	}
-	if len(ids) > maxExtraProxies {
-		redirectErr(w, r, "/agents#vmware", fmt.Errorf("at most %d further proxies", maxExtraProxies))
+	var names []string
+	for _, x := range refs {
+		names = append(names, x.Hostname)
+	}
+	l := requestLanguage(r)
+	text := l.T("Back up %v only through its proxy?", h.Name)
+	if len(names) > 0 {
+		text = l.T("Further proxies of %v: %v. These agents get the password of the host and the access to its backup storage.", h.Name, strings.Join(names, ", "))
+	}
+	if !s.stepUp(w, r, user, "Further proxies", text, "/agents#vmware", "agent_id") {
+		return
+	}
+	// Taking proxies away hands nothing out: no second user needed.
+	if added && s.needsApproval(w, r, "/agents#vmware", "vmware.proxies", id, h.Name, vmwareRequest{Address: h.Address, Proxies: refs}) {
 		return
 	}
 	if err := s.store.setVMwareExtraProxies(r.Context(), id, ids); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	l := requestLanguage(r)
 	if len(names) == 0 {
 		s.audit(r, "vmware.proxies", "%s: none", h.Name)
 		redirectMsg(w, r, "/agents#vmware", l.T("%s is backed up through its proxy only.", h.Name))

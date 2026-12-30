@@ -82,7 +82,7 @@
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Restore a VM in place (default) or as a new VM with <code>--new</code>. <code>--overwrite</code> replaces the disks of an existing VM; the old ones are kept renamed. See <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>Serve the instant VMs of ESXi hosts over NFS from <code>/var/lib/backupzit-agent/instant-esxi</code> (Linux; started by instant recovery as the systemd unit <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
-<p>Pin the host with <code>--thumbprint SHA256:…</code> and <code>--ssh-host-key SHA256:…</code> (shown by <code>vmware list</code>).</p>
+<p>Pin the host with <code>--thumbprint SHA256:…</code> and <code>--ssh-host-key SHA256:…</code> (shown by <code>vmware list</code>). Since 0.86 a host with the free license, which needs SSH, needs <code>--ssh-host-key</code>: without it the password is not sent over SSH.</p>
 
 <h2>Hyper-V (agent on the Hyper-V host, as administrator)</h2>
 <table>

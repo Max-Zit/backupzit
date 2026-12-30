@@ -115,7 +115,7 @@ echo "{{.Code}}" | sudo sh -c 'umask 077; mkdir -p "/Library/Application Support
     <tr>
       <td><b>{{.Name}}</b><br><span class="mono small">{{.Address}}</span>{{with .Inv}}{{with .Version}} <span class="muted small">{{.}}</span>{{end}}{{end}}{{if .ViaProxy}}<br><span class="badge info-badge" title="{{T "The proxy agent connects to the host; the console needs no route to it."}}">{{T "through the proxy"}}</span>{{if and (not .Inv) (not .LastError)}} <span class="muted small">{{T "waiting for the proxy agent"}}</span>{{end}}{{end}}</td>
       <td>{{with .Inv}}{{len .Guests}}{{else}}—{{end}}</td>
-      <td class="small">{{T .Mode}}{{if and .UsesSSH (not .SSHOK)}}<br><span class="badge warning"><i></i>{{T "SSH off"}}</span>{{end}}
+      <td class="small">{{T .Mode}}{{if .NewSSHKey}}<br><span class="badge warning"><i></i>{{T "SSH host key not confirmed"}}</span>{{else if and .UsesSSH (not .SSHOK)}}<br><span class="badge warning"><i></i>{{T "SSH off"}}</span>{{end}}
         {{if and ($.Me.Can "agents") (not .IsVCenter)}}<form method="post" action="/vmware/{{.ID}}/method" class="inline"><select name="method" data-autosubmit aria-label="{{T "How the host is changed"}}">
           <option value="" {{if eq .Method ""}}selected{{end}}>{{T "Automatic"}}</option><option value="ssh" {{if eq .Method "ssh"}}selected{{end}}>{{T "Always SSH"}}</option><option value="api" {{if eq .Method "api"}}selected{{end}}>{{T "Always vSphere API"}}</option></select>
           <button class="link small">{{T "Save"}}</button></form>{{end}}</td>
@@ -136,7 +136,8 @@ echo "{{.Code}}" | sudo sh -c 'umask 077; mkdir -p "/Library/Application Support
         <form method="post" action="/vmware/{{.ID}}/delete" class="inline" data-confirm="{{T "Remove %v and its backup jobs? Backups on storage stay." .Name}}"><button class="link">{{T "Remove"}}</button></form>{{end}}</td>
     </tr>
     {{with .LastError}}<tr><td colspan="6" class="small muted wrap-any">{{.}}</td></tr>{{end}}
-    {{if and ($.Me.Can "storage") .NewCertificate}}<tr><td colspan="6" class="small"><form method="post" action="/vmware/{{.ID}}/certificate" class="inline" data-confirm="{{T "Accept the new certificate %v of %v? Only do this if you know why it changed: the host was reinstalled, got a new certificate or was added to vCenter." .NewCertificate .Name}}"><input type="hidden" name="thumbprint" value="{{.NewCertificate}}"><button>{{T "Accept the new certificate"}}</button></form> <span class="mono">{{.NewCertificate}}</span></td></tr>{{end}}
+    {{if and ($.Me.Can "storage") .NewCertificate}}<tr><td colspan="6" class="small"><form method="post" action="/vmware/{{.ID}}/certificate" class="inline"><input type="hidden" name="thumbprint" value="{{.NewCertificate}}"><button>{{T "Accept the new certificate"}}</button></form> <span class="mono">{{.NewCertificate}}</span></td></tr>{{end}}
+    {{if and ($.Me.Can "storage") .NewSSHKey}}<tr><td colspan="6" class="small"><form method="post" action="/vmware/{{.ID}}/ssh-key" class="inline"><input type="hidden" name="ssh_key" value="{{.NewSSHKey}}"><button>{{T "Accept the SSH host key"}}</button></form> <span class="mono">{{.NewSSHKey}}</span></td></tr>{{end}}
     {{end}}
   </table></div>
   {{else}}<p class="muted">{{T "No ESXi host added yet."}}</p>{{end}}
