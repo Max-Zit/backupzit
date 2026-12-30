@@ -285,27 +285,48 @@ func (r *Repository) lockMissing(ctx context.Context) error {
 	}
 	r.locksMu.Unlock()
 	for _, l := range held {
-		// Twice: the refresh may be replacing the file right now.
-		var err error
-		for try := range 2 {
-			if try > 0 {
-				time.Sleep(lockLook)
-			}
-			if _, err = r.be.Size(ctx, l.name); !errors.Is(err, backend.ErrNotFound) {
-				break
-			}
-		}
-		if errors.Is(err, backend.ErrNotFound) {
-			l.mu.Lock()
-			if l.lost == nil {
-				l.lost = fmt.Errorf("%w: its lock file is no longer on the storage", ErrLockLost)
-			}
-			err = l.lost
-			l.mu.Unlock()
+		if err := l.missing(ctx); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// lockHeld is lockErr and lockMissing: before the first deletion of a prune
+// or repair, whose reading and writing may have taken hours.
+func (r *Repository) lockHeld(ctx context.Context) error {
+	if err := r.lockErr(); err != nil {
+		return err
+	}
+	return r.lockMissing(ctx)
+}
+
+// errNoRepository: the storage does not show the repository (a share or disk
+// that went away); that says nothing about the lock.
+var errNoRepository = errors.New("the repository cannot be reached")
+
+// missing marks the lock lost for good (ErrLockLost) when its file is no
+// longer on the storage. Other errors of the storage are not looked at.
+func (l *Lock) missing(ctx context.Context) error {
+	// Twice: the refresh may be replacing the file right now.
+	var err error
+	for try := range 2 {
+		if try > 0 {
+			time.Sleep(lockLook)
+		}
+		if _, err = l.r.be.Size(ctx, l.name); !errors.Is(err, backend.ErrNotFound) {
+			return nil
+		}
+	}
+	if _, err := l.r.be.Size(ctx, "config"); err != nil {
+		return fmt.Errorf("%w: %w", errNoRepository, err)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.lost == nil {
+		l.lost = fmt.Errorf("%w: its lock file is no longer on the storage", ErrLockLost)
+	}
+	return l.lost
 }
 
 // lockLook is the pause before a missing lock file is looked for again.
@@ -352,9 +373,18 @@ func (l *Lock) refreshOnce() {
 			case <-time.After(lockRetryWait):
 			}
 		}
-		l.info.Time = time.Now().UTC()
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		err = l.write(ctx)
+		// Gone from the storage: another host may hold the repository by now,
+		// and writing the file again would only hide it.
+		if err = l.missing(ctx); errors.Is(err, ErrLockLost) {
+			cancel()
+			logLock("repository lock lost", "lock", l.name, "location", l.r.be.Location(), "err", err)
+			return
+		}
+		if err == nil {
+			l.info.Time = time.Now().UTC()
+			err = l.write(ctx)
+		}
 		cancel()
 		if err == nil {
 			l.mu.Lock()

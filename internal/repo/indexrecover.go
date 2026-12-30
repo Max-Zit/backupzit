@@ -473,7 +473,7 @@ func (r *Repository) copyAside(ctx context.Context, name string) (bool, error) {
 func (r *Repository) rewriteIndex(ctx context.Context, keep map[ID][]PackedBlob) ([]string, error) {
 	// Reading the packs can take hours: once the exclusive lock was lost, a
 	// backup may have written an index file that would be removed here.
-	if err := r.lockErr(); err != nil {
+	if err := r.lockHeld(ctx); err != nil {
 		return nil, err
 	}
 	oldIndexes, err := r.oldIndexFiles(ctx)
@@ -503,6 +503,9 @@ func (r *Repository) rewriteIndex(ctx context.Context, keep map[ID][]PackedBlob)
 	}
 	for _, n := range names {
 		written[n] = true
+	}
+	if err := r.lockHeld(ctx); err != nil {
+		return nil, err
 	}
 	for _, n := range oldIndexes {
 		if written[n] {

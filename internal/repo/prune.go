@@ -594,7 +594,7 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	}
 	// Nothing is deleted once the exclusive lock was lost: a backup may
 	// have started meanwhile and rely on the packs about to go.
-	if err := r.lockErr(); err != nil {
+	if err := r.lockHeld(ctx); err != nil {
 		return nil, err
 	}
 	// Index files are named by their content, so a new file can have the
@@ -607,6 +607,9 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	for _, n := range names {
 		written[n] = true
 	}
+	if err := r.lockHeld(ctx); err != nil {
+		return nil, err
+	}
 	for _, n := range oldIndexes {
 		// Also the index files Flush wrote above: with the same content as an
 		// old file they have the same name.
@@ -618,6 +621,11 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 		}
 		if err := r.be.Remove(ctx, n); err != nil && !errors.Is(err, backend.ErrNotFound) {
 			return nil, fmt.Errorf("remove %s: %w", n, err)
+		}
+	}
+	if len(deletePacks) > 0 {
+		if err := r.lockHeld(ctx); err != nil {
+			return nil, err
 		}
 	}
 	say("deleting %d packs", len(deletePacks))

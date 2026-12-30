@@ -250,7 +250,7 @@ func (r *Repository) DropDamagedPacks(ctx context.Context, packs []ID) (*RepairR
 	// Nothing is rewritten or deleted once the exclusive lock was lost: a
 	// backup may have started meanwhile, and the index files about to go
 	// list packs it writes to (as in Prune).
-	if err := r.lockErr(); err != nil {
+	if err := r.lockHeld(ctx); err != nil {
 		return nil, err
 	}
 	// New index without the dropped packs, then the old index files go.
@@ -265,6 +265,9 @@ func (r *Repository) DropDamagedPacks(ctx context.Context, packs []ID) (*RepairR
 	}
 	for _, n := range names {
 		written[n] = true
+	}
+	if err := r.lockHeld(ctx); err != nil {
+		return nil, err
 	}
 	for _, n := range oldIndexes {
 		if written[n] {
