@@ -82,7 +82,7 @@
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Stellt eine VM an Ort und Stelle (Standard) oder mit <code>--new</code> als neue VM wieder her. <code>--overwrite</code> ersetzt die Festplatten einer vorhandenen VM; die alten werden umbenannt behalten. Siehe <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>Stellt die Sofort-VMs von ESXi-Hosts über NFS aus <code>/var/lib/backupzit-agent/instant-esxi</code> bereit (Linux; von der Sofortwiederherstellung als systemd-Unit <code>backupzit-esxi-nfs</code> gestartet).</td></tr>
 </table>
-<p>Pinnen Sie den Host mit <code>--thumbprint SHA256:…</code> und <code>--ssh-host-key SHA256:…</code> (von <code>vmware list</code> angezeigt).</p>
+<p>Pinnen Sie den Host mit <code>--thumbprint SHA256:…</code> und <code>--ssh-host-key SHA256:…</code> (von <code>vmware list</code> angezeigt). Seit 0.86 braucht ein Host mit der kostenlosen Lizenz, der SSH erfordert, <code>--ssh-host-key</code>: Ohne diese Angabe wird das Passwort nicht über SSH gesendet.</p>
 
 <h2>Hyper-V (Agent auf dem Hyper-V-Host, als Administrator)</h2>
 <table>
@@ -101,8 +101,8 @@
   <tr><td><code>pve show SNAPSHOT|latest</code></td><td>Zeigt die Gäste und Festplatten in einer VM-Sicherung.</td></tr>
   <tr><td><code>pve ls --vmid N [--disk scsi0] [--volume ID] SNAPSHOT|latest [path]</code></td><td>Listet die Partitionen und logischen Volumes einer Gastfestplatte oder die Dateien in einem Ordner auf (NTFS, ext4, XFS, btrfs, auch auf LVM).</td></tr>
   <tr><td><code>pve extract --vmid N --target DIR [--volume ID] SNAPSHOT|latest path...</code></td><td>Kopiert Dateien und Ordner von einer Gastfestplatte, ohne die VM wiederherzustellen.</td></tr>
-  <tr><td><code>pve restore --vmid N [--new-vmid -1|N] [--name X] [--storage S] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest</code></td><td>Erstellt einen Gast neu; <code>--new-vmid -1</code> nimmt die nächste freie ID, <code>--overwrite</code> ersetzt einen vorhandenen Gast mit derselben ID. Siehe <a href="/docs/proxmox">Proxmox VE</a>.</td></tr>
-  <tr><td><code>pve instant --vmid N [--new-vmid N] [--name X] SNAPSHOT|latest</code></td><td>Sofortige Wiederherstellung: startet eine VM innerhalb von Sekunden, während ihre Festplatten aus der Sicherung gelesen werden (neue VM, standardmäßig nächste freie ID).</td></tr>
+  <tr><td><code>pve restore --vmid N [--new-vmid -1|N] [--name X] [--storage S] [--overwrite [--remove-first]] [--start] [--keep-host-settings] SNAPSHOT|latest</code></td><td>Erstellt einen Gast neu; <code>--new-vmid -1</code> nimmt die nächste freie ID, <code>--overwrite</code> ersetzt einen vorhandenen Gast mit derselben ID, <code>--keep-host-settings</code> behält alle Einstellungen, die auf den Host wirken. Siehe <a href="/docs/proxmox">Proxmox VE</a>.</td></tr>
+  <tr><td><code>pve instant --vmid N [--new-vmid N] [--name X] [--keep-host-settings] SNAPSHOT|latest</code></td><td>Sofortige Wiederherstellung: startet eine VM innerhalb von Sekunden, während ihre Festplatten aus der Sicherung gelesen werden (neue VM, standardmäßig nächste freie ID).</td></tr>
   <tr><td><code>pve instant-finish --vmid N --storage S</code></td><td>Verschiebt die Festplatten einer Sofort-VM während des Betriebs auf Speicher; danach nutzt sie die Sicherung nicht mehr.</td></tr>
   <tr><td><code>pve instant-discard --vmid N</code></td><td>Stoppt und löscht eine Sofort-VM samt ihren Änderungen.</td></tr>
   <tr><td><code>nbd-serve --snapshot ID --vmid N --socket PATH</code></td><td>Stellt die Festplatten einer VM in einer Sicherung schreibgeschützt über NBD an einem Unix-Socket bereit (von der Sofortwiederherstellung als systemd-Unit gestartet).</td></tr>

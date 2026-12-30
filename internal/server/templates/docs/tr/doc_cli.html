@@ -82,7 +82,7 @@
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Bir VM'yi yerinde (varsayılan) veya <code>--new</code> ile yeni VM olarak geri yükler. <code>--overwrite</code> mevcut bir VM'nin disklerini değiştirir; eskileri yeniden adlandırılarak saklanır. Bkz. <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>Anında VM'leri ESXi ana bilgisayarlarına NFS üzerinden <code>/var/lib/backupzit-agent/instant-esxi</code> konumundan sunar (Linux; anında kurtarma tarafından <code>backupzit-esxi-nfs</code> systemd birimi olarak başlatılır).</td></tr>
 </table>
-<p>Ana bilgisayarı <code>--thumbprint SHA256:…</code> ve <code>--ssh-host-key SHA256:…</code> ile sabitleyin (<code>vmware list</code> gösterir).</p>
+<p>Ana bilgisayarı <code>--thumbprint SHA256:…</code> ve <code>--ssh-host-key SHA256:…</code> ile sabitleyin (<code>vmware list</code> gösterir). 0.86'dan beri SSH gerektiren ücretsiz lisanslı bir ana bilgisayar için <code>--ssh-host-key</code> gerekir: o olmadan parola SSH üzerinden gönderilmez.</p>
 
 <h2>Hyper-V (Hyper-V ana bilgisayarındaki aracı, yönetici olarak)</h2>
 <table>
@@ -101,8 +101,8 @@
   <tr><td><code>pve show SNAPSHOT|latest</code></td><td>Bir VM yedeğindeki konukları ve diskleri gösterir.</td></tr>
   <tr><td><code>pve ls --vmid N [--disk scsi0] [--volume ID] SNAPSHOT|latest [path]</code></td><td>Bir konuk diskinin bölümlerini ve mantıksal birimlerini ya da bir klasördeki dosyaları listeler (NTFS, ext4, XFS, btrfs, LVM üzerinde de).</td></tr>
   <tr><td><code>pve extract --vmid N --target DIR [--volume ID] SNAPSHOT|latest path...</code></td><td>VM'yi geri yüklemeden bir konuk diskinden dosya ve klasörleri kopyalar.</td></tr>
-  <tr><td><code>pve restore --vmid N [--new-vmid -1|N] [--name X] [--storage S] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest</code></td><td>Bir konuğu yeniden oluşturur; <code>--new-vmid -1</code> sonraki boş kimliği alır, <code>--overwrite</code> aynı kimliğe sahip mevcut konuğu değiştirir. Bkz. <a href="/docs/proxmox">Proxmox VE</a>.</td></tr>
-  <tr><td><code>pve instant --vmid N [--new-vmid N] [--name X] SNAPSHOT|latest</code></td><td>Anında kurtarma: diskleri yedekten okunurken bir VM'yi saniyeler içinde başlatır (yeni VM, varsayılan olarak sonraki boş kimlik).</td></tr>
+  <tr><td><code>pve restore --vmid N [--new-vmid -1|N] [--name X] [--storage S] [--overwrite [--remove-first]] [--start] [--keep-host-settings] SNAPSHOT|latest</code></td><td>Bir konuğu yeniden oluşturur; <code>--new-vmid -1</code> sonraki boş kimliği alır, <code>--overwrite</code> aynı kimliğe sahip mevcut konuğu değiştirir, <code>--keep-host-settings</code> ana makineye etki eden tüm ayarları korur. Bkz. <a href="/docs/proxmox">Proxmox VE</a>.</td></tr>
+  <tr><td><code>pve instant --vmid N [--new-vmid N] [--name X] [--keep-host-settings] SNAPSHOT|latest</code></td><td>Anında kurtarma: diskleri yedekten okunurken bir VM'yi saniyeler içinde başlatır (yeni VM, varsayılan olarak sonraki boş kimlik).</td></tr>
   <tr><td><code>pve instant-finish --vmid N --storage S</code></td><td>Anında VM'nin disklerini çalışırken depolamaya taşır; sonrasında yedeği kullanmaz.</td></tr>
   <tr><td><code>pve instant-discard --vmid N</code></td><td>Anında VM'yi değişiklikleriyle birlikte durdurur ve siler.</td></tr>
   <tr><td><code>nbd-serve --snapshot ID --vmid N --socket PATH</code></td><td>Bir yedekteki VM'nin disklerini bir Unix soketinde NBD üzerinden salt okunur sunar (anında kurtarma tarafından systemd birimi olarak başlatılır).</td></tr>

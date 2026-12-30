@@ -26,7 +26,7 @@
 <h2>其他消息</h2>
 <table>
   <tr><th>情况</th><th>处理方法</th></tr>
-  <tr><td>“no matching backup disk is connected”</td><td>插入一块轮换使用的 USB 磁盘（消息会说明需要的卷标以及已连接了哪些带卷标的磁盘）。还原需要的正是备份运行中显示的那块磁盘。</td></tr>
+  <tr><td>“no matching backup disk is connected”</td><td>插入一块轮换使用的 USB 磁盘（消息会说明需要的卷标以及已连接了哪些带卷标的磁盘）。还原需要的正是备份运行中显示的那块磁盘。如果消息中提到<i>已挂载的映像文件</i>（mounted image file），请卸载该文件：它带有该磁盘的卷标，但并不是磁盘。</td></tr>
   <tr><td>“several backup disks are connected”</td><td>每次只连接一块轮换磁盘。</td></tr>
   <tr><td>还原测试失败</td><td>打开该运行：消息会指出损坏的文件或数据块，或原因（例如存储上的备份被删除）。对存储库运行 <code>backupzit-agent check --read-data</code>，检查存储，然后启动新的备份。如果不可变存储上的备份被删除，请参见 <a href="/docs/ransomware">勒索软件防护</a>。</td></tr>
   <tr id="windows-names"><td>在 Windows 上还原：“name not allowed on Windows”</td><td>Linux 或 Mac 计算机的备份中有 Windows 无法使用的文件名：含有 <code>: * ? " &lt; &gt; |</code> 之一或控制字符、以点或空格结尾，或者是 <code>CON</code>、<code>NUL</code>、<code>COM1</code>、<code>LPT1</code> 等设备名（带扩展名也一样，如 <code>nul.txt</code>）。这些文件会被跳过并列出，其他文件照常还原。请用 Linux 或 Mac 代理还原它们，或逐个下载后以其他名称保存。Windows 上的还原测试会以临时名称校验这些文件，因此不会因文件名而失败。</td></tr>

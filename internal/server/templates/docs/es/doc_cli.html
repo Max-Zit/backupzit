@@ -82,7 +82,7 @@
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Restaura una VM en el sitio (por defecto) o como VM nueva con <code>--new</code>. <code>--overwrite</code> sustituye los discos de una VM existente; los antiguos se conservan renombrados. Consulte <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>Sirve las VM instantáneas de los hosts ESXi por NFS desde <code>/var/lib/backupzit-agent/instant-esxi</code> (Linux; la recuperación instantánea lo inicia como unidad systemd <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
-<p>Fije el host con <code>--thumbprint SHA256:…</code> y <code>--ssh-host-key SHA256:…</code> (los muestra <code>vmware list</code>).</p>
+<p>Fije el host con <code>--thumbprint SHA256:…</code> y <code>--ssh-host-key SHA256:…</code> (los muestra <code>vmware list</code>). Desde la 0.86, un host con la licencia gratuita, que necesita SSH, requiere <code>--ssh-host-key</code>: sin esa opción no se envía la contraseña por SSH.</p>
 
 <h2>Hyper-V (agente en el host Hyper-V, como administrador)</h2>
 <table>
@@ -101,8 +101,8 @@
   <tr><td><code>pve show SNAPSHOT|latest</code></td><td>Muestra los invitados y discos de una copia de VM.</td></tr>
   <tr><td><code>pve ls --vmid N [--disk scsi0] [--volume ID] SNAPSHOT|latest [path]</code></td><td>Muestra las particiones y volúmenes lógicos de un disco de invitado, o los archivos de una carpeta (NTFS, ext4, XFS, btrfs, también sobre LVM).</td></tr>
   <tr><td><code>pve extract --vmid N --target DIR [--volume ID] SNAPSHOT|latest path...</code></td><td>Copia archivos y carpetas de un disco de invitado sin restaurar la VM.</td></tr>
-  <tr><td><code>pve restore --vmid N [--new-vmid -1|N] [--name X] [--storage S] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest</code></td><td>Recrea un invitado; <code>--new-vmid -1</code> toma el siguiente ID libre, <code>--overwrite</code> sustituye un invitado existente con el mismo ID. Consulte <a href="/docs/proxmox">Proxmox VE</a>.</td></tr>
-  <tr><td><code>pve instant --vmid N [--new-vmid N] [--name X] SNAPSHOT|latest</code></td><td>Recuperación instantánea: inicia una VM en segundos mientras sus discos se leen de la copia (VM nueva, siguiente ID libre por defecto).</td></tr>
+  <tr><td><code>pve restore --vmid N [--new-vmid -1|N] [--name X] [--storage S] [--overwrite [--remove-first]] [--start] [--keep-host-settings] SNAPSHOT|latest</code></td><td>Recrea un invitado; <code>--new-vmid -1</code> toma el siguiente ID libre, <code>--overwrite</code> sustituye un invitado existente con el mismo ID, <code>--keep-host-settings</code> conserva todos los ajustes que actúan sobre el host. Consulte <a href="/docs/proxmox">Proxmox VE</a>.</td></tr>
+  <tr><td><code>pve instant --vmid N [--new-vmid N] [--name X] [--keep-host-settings] SNAPSHOT|latest</code></td><td>Recuperación instantánea: inicia una VM en segundos mientras sus discos se leen de la copia (VM nueva, siguiente ID libre por defecto).</td></tr>
   <tr><td><code>pve instant-finish --vmid N --storage S</code></td><td>Mueve los discos de una VM instantánea a un almacenamiento mientras funciona; después ya no usa la copia.</td></tr>
   <tr><td><code>pve instant-discard --vmid N</code></td><td>Detiene y elimina una VM instantánea con sus cambios.</td></tr>
   <tr><td><code>nbd-serve --snapshot ID --vmid N --socket PATH</code></td><td>Sirve los discos de una VM de una copia en solo lectura por NBD en un socket Unix (la recuperación instantánea lo inicia como unidad systemd).</td></tr>

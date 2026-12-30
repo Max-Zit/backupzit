@@ -82,7 +82,7 @@
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>就地还原虚拟机（默认），或使用 <code>--new</code> 作为新虚拟机还原。<code>--overwrite</code> 替换现有虚拟机的磁盘；旧磁盘会改名保留。参见 <a href="/docs/vmware">VMware ESXi</a>。</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>通过 NFS 从 <code>/var/lib/backupzit-agent/instant-esxi</code> 向 ESXi 主机提供即时虚拟机（Linux；由即时恢复作为 systemd 单元 <code>backupzit-esxi-nfs</code> 启动）。</td></tr>
 </table>
-<p>用 <code>--thumbprint SHA256:…</code> 和 <code>--ssh-host-key SHA256:…</code> 固定主机（由 <code>vmware list</code> 显示）。</p>
+<p>用 <code>--thumbprint SHA256:…</code> 和 <code>--ssh-host-key SHA256:…</code> 固定主机（由 <code>vmware list</code> 显示）。自 0.86 起，需要 SSH 的免费许可证主机必须使用 <code>--ssh-host-key</code>：没有它，密码不会通过 SSH 发送。</p>
 
 <h2>Hyper-V（Hyper-V 主机上的代理，以管理员身份）</h2>
 <table>
@@ -101,8 +101,8 @@
   <tr><td><code>pve show SNAPSHOT|latest</code></td><td>显示虚拟机备份中的客户机和磁盘。</td></tr>
   <tr><td><code>pve ls --vmid N [--disk scsi0] [--volume ID] SNAPSHOT|latest [path]</code></td><td>列出客户机磁盘的分区和逻辑卷，或文件夹中的文件（NTFS、ext4、XFS、btrfs，也支持 LVM 上的）。</td></tr>
   <tr><td><code>pve extract --vmid N --target DIR [--volume ID] SNAPSHOT|latest path...</code></td><td>从客户机磁盘复制文件和文件夹，无需还原虚拟机。</td></tr>
-  <tr><td><code>pve restore --vmid N [--new-vmid -1|N] [--name X] [--storage S] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest</code></td><td>重建客户机；<code>--new-vmid -1</code> 使用下一个空闲 ID，<code>--overwrite</code> 替换具有相同 ID 的现有客户机。参见 <a href="/docs/proxmox">Proxmox VE</a>。</td></tr>
-  <tr><td><code>pve instant --vmid N [--new-vmid N] [--name X] SNAPSHOT|latest</code></td><td>即时恢复：在几秒钟内启动虚拟机，同时从备份读取其磁盘（新虚拟机，默认使用下一个空闲 ID）。</td></tr>
+  <tr><td><code>pve restore --vmid N [--new-vmid -1|N] [--name X] [--storage S] [--overwrite [--remove-first]] [--start] [--keep-host-settings] SNAPSHOT|latest</code></td><td>重建客户机；<code>--new-vmid -1</code> 使用下一个空闲 ID，<code>--overwrite</code> 替换具有相同 ID 的现有客户机，<code>--keep-host-settings</code> 保留所有作用于主机的设置。参见 <a href="/docs/proxmox">Proxmox VE</a>。</td></tr>
+  <tr><td><code>pve instant --vmid N [--new-vmid N] [--name X] [--keep-host-settings] SNAPSHOT|latest</code></td><td>即时恢复：在几秒钟内启动虚拟机，同时从备份读取其磁盘（新虚拟机，默认使用下一个空闲 ID）。</td></tr>
   <tr><td><code>pve instant-finish --vmid N --storage S</code></td><td>在运行时将即时虚拟机的磁盘迁移到存储；之后不再使用备份。</td></tr>
   <tr><td><code>pve instant-discard --vmid N</code></td><td>停止并删除即时虚拟机及其更改。</td></tr>
   <tr><td><code>nbd-serve --snapshot ID --vmid N --socket PATH</code></td><td>通过 Unix 套接字上的 NBD 以只读方式提供备份中虚拟机的磁盘（由即时恢复作为 systemd 单元启动）。</td></tr>

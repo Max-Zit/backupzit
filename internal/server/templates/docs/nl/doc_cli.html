@@ -82,7 +82,7 @@
   <tr><td><code>vmware restore --host H --vmid N [--new] [--name X] [--datastore DS] [--overwrite] [--start] SNAPSHOT&#124;latest</code></td><td>Herstelt een VM ter plaatse (standaard) of als nieuwe VM met <code>--new</code>. <code>--overwrite</code> vervangt de schijven van een bestaande VM; de oude blijven hernoemd bewaard. Zie <a href="/docs/vmware">VMware ESXi</a>.</td></tr>
   <tr><td><code>esxi-nfs-serve</code></td><td>Biedt de directe VM's van ESXi-hosts via NFS aan vanuit <code>/var/lib/backupzit-agent/instant-esxi</code> (Linux; gestart door direct herstel als systemd-unit <code>backupzit-esxi-nfs</code>).</td></tr>
 </table>
-<p>Pin de host met <code>--thumbprint SHA256:…</code> en <code>--ssh-host-key SHA256:…</code> (getoond door <code>vmware list</code>).</p>
+<p>Pin de host met <code>--thumbprint SHA256:…</code> en <code>--ssh-host-key SHA256:…</code> (getoond door <code>vmware list</code>). Sinds 0.86 is voor een host met de gratis licentie, die SSH nodig heeft, <code>--ssh-host-key</code> verplicht: zonder die optie wordt het wachtwoord niet via SSH verstuurd.</p>
 
 <h2>Hyper-V (agent op de Hyper-V-host, als beheerder)</h2>
 <table>
@@ -101,8 +101,8 @@
   <tr><td><code>pve show SNAPSHOT|latest</code></td><td>Toont de gasten en schijven in een VM-back-up.</td></tr>
   <tr><td><code>pve ls --vmid N [--disk scsi0] [--volume ID] SNAPSHOT|latest [path]</code></td><td>Toont de partities en logische volumes van een gastschijf, of de bestanden in een map (NTFS, ext4, XFS, btrfs, ook op LVM).</td></tr>
   <tr><td><code>pve extract --vmid N --target DIR [--volume ID] SNAPSHOT|latest path...</code></td><td>Kopieert bestanden en mappen van een gastschijf zonder de VM te herstellen.</td></tr>
-  <tr><td><code>pve restore --vmid N [--new-vmid -1|N] [--name X] [--storage S] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest</code></td><td>Bouwt een gast opnieuw; <code>--new-vmid -1</code> neemt de volgende vrije ID, <code>--overwrite</code> vervangt een bestaande gast met dezelfde ID. Zie <a href="/docs/proxmox">Proxmox VE</a>.</td></tr>
-  <tr><td><code>pve instant --vmid N [--new-vmid N] [--name X] SNAPSHOT|latest</code></td><td>Direct herstel: start een VM binnen seconden terwijl de schijven uit de back-up worden gelezen (nieuwe VM, standaard de volgende vrije ID).</td></tr>
+  <tr><td><code>pve restore --vmid N [--new-vmid -1|N] [--name X] [--storage S] [--overwrite [--remove-first]] [--start] [--keep-host-settings] SNAPSHOT|latest</code></td><td>Bouwt een gast opnieuw; <code>--new-vmid -1</code> neemt de volgende vrije ID, <code>--overwrite</code> vervangt een bestaande gast met dezelfde ID, <code>--keep-host-settings</code> behoudt alle instellingen die op de host werken. Zie <a href="/docs/proxmox">Proxmox VE</a>.</td></tr>
+  <tr><td><code>pve instant --vmid N [--new-vmid N] [--name X] [--keep-host-settings] SNAPSHOT|latest</code></td><td>Direct herstel: start een VM binnen seconden terwijl de schijven uit de back-up worden gelezen (nieuwe VM, standaard de volgende vrije ID).</td></tr>
   <tr><td><code>pve instant-finish --vmid N --storage S</code></td><td>Verplaatst de schijven van een directe VM naar opslag terwijl ze draait; daarna gebruikt ze de back-up niet meer.</td></tr>
   <tr><td><code>pve instant-discard --vmid N</code></td><td>Stopt en verwijdert een directe VM met haar wijzigingen.</td></tr>
   <tr><td><code>nbd-serve --snapshot ID --vmid N --socket PATH</code></td><td>Biedt de schijven van een VM in een back-up alleen-lezen aan via NBD op een Unix-socket (gestart door direct herstel als systemd-unit).</td></tr>
