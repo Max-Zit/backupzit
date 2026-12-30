@@ -849,7 +849,7 @@ func (s *S3) lockVersions(ctx context.Context, name string) ([]versionLock, erro
 			return nil, fmt.Errorf("list its versions: %w", withClockHint(err))
 		}
 		if !s.versionsRefused.Swap(true) {
-			slog.Warn("the key may not list the versions of objects: only the lock of the current version of each object is extended, not that of an original somebody replaced (give the key the right s3:ListBucketVersions)",
+			slog.Warn("the storage does not list the versions of objects, or not for this key: only the lock of the current version of each object is extended, not that of an original somebody replaced (give the key the right s3:ListBucketVersions)",
 				"location", s.loc, "err", err)
 		}
 		return current, nil

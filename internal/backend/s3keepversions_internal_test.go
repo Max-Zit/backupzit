@@ -27,6 +27,7 @@ type retainingBucket struct {
 	until    map[string]time.Time // by version ID
 	current  map[string]string    // the current version by path
 	noList   bool                 // the key may not list versions
+	refusal  int                  // status of another refusal to list them
 	listings int
 }
 
@@ -50,6 +51,10 @@ func (b *retainingBucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(http.StatusOK, lockEnabled)
 	case q.Has("versions"):
 		b.listings++
+		if b.refusal != 0 {
+			answer(b.refusal, "") // some answer without a code
+			return
+		}
 		if b.noList {
 			answer(http.StatusForbidden, `<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>`)
 			return
@@ -152,6 +157,34 @@ func TestS3KeepLockedAllVersions(t *testing.T) {
 	before := listings()
 	if n, err := s.KeepLocked(ctx, names); n != 0 || err != nil || listings() != before {
 		t.Errorf("locked long enough, asked again: %d %v", n, err)
+	}
+}
+
+// A storage that does not know the request: the same, at once and without
+// asking again for every object.
+func TestS3KeepLockedVersionListUnknown(t *testing.T) {
+	fastRetries(t)
+	for _, status := range []int{http.StatusNotImplemented, http.StatusMethodNotAllowed} {
+		b, s := openRetaining(t)
+		b.refusal = status
+		var names, ids []string
+		for i := range 40 {
+			names = append(names, fmt.Sprintf("data/aa/%02d", i))
+			ids = append(ids, b.put(t, s, names[i], "x", 10))
+		}
+		if n, err := s.KeepLocked(context.Background(), names); n != len(names) || err != nil {
+			t.Errorf("%d: %d extended, %v", status, n, err)
+		}
+		for _, id := range ids {
+			if d := b.days(id); d != 45 {
+				t.Fatalf("%d: locked for %d days, want 45", status, d)
+			}
+		}
+		b.mu.Lock()
+		if b.listings > keepWorkers {
+			t.Errorf("%d: asked %d times", status, b.listings)
+		}
+		b.mu.Unlock()
 	}
 }
 

@@ -68,6 +68,11 @@ func transientS3(ctx context.Context, err error) bool {
 	if errors.As(err, &ne) && ne.Timeout() {
 		return true
 	}
+	// A server error by its number, but a definite answer: the storage does
+	// not know this request and will not learn it.
+	if notImplemented(err) {
+		return false
+	}
 	// Our own messages wrap the S3 error ("read data/…: %w"); minio's
 	// ToErrorResponse only looks at the outermost error.
 	var resp minio.ErrorResponse
@@ -88,6 +93,13 @@ func transientS3(ctx context.Context, err error) bool {
 		}
 	}
 	return false
+}
+
+// notImplemented reports the storage's answer that it does not support a
+// request (501).
+func notImplemented(err error) bool {
+	var resp minio.ErrorResponse
+	return errors.As(err, &resp) && (resp.Code == "NotImplemented" || resp.StatusCode == http.StatusNotImplemented)
 }
 
 // retryS3 runs f until it succeeds, fails for good or the retries are used
