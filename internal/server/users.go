@@ -95,6 +95,10 @@ type User struct {
 	// pwHash is the stored password hash the user was authenticated with
 	// (userWithPassword): a session is made only while it is still the one.
 	pwHash string
+
+	// ConfirmURL is where a single sign-on user confirms, for the pages;
+	// "" while a confirmation counts (set by render).
+	ConfirmURL string `json:"-"`
 }
 
 func (u *User) Can(p string) bool {

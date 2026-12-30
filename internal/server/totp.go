@@ -329,10 +329,14 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u User, ho
 // again although the user is signed in (#201). A page of this console ends
 // the chain, and opens the page itself.
 func (s *Server) startSessionPage(w http.ResponseWriter, r *http.Request, u User, how, next string) {
-	to, ok := s.openSession(w, r, u, how, next)
-	if !ok {
-		return
+	if to, ok := s.openSession(w, r, u, how, next); ok {
+		s.continuePage(w, r, to)
 	}
+}
+
+// continuePage ends a chain that another site began and opens to, a page of
+// this console.
+func (s *Server) continuePage(w http.ResponseWriter, r *http.Request, to string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	s.render(w, r, "login_continue", pageData{Title: "Sign in",

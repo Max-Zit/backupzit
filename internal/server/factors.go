@@ -442,7 +442,7 @@ func factorName(r *http.Request, def string) string {
 	return clip(n, 60)
 }
 
-// confirmFactorChange asks for the password (single sign-on: a fresh sign-in)
+// confirmFactorChange asks for the password (single sign-on: a confirming sign-in)
 // and a code of an app in use: neither an open browser nor a stolen password
 // alone may add or remove a factor. The caller calls release after the change:
 // until then no sign-in of this user goes on (L2).
@@ -453,8 +453,8 @@ func (s *Server) confirmFactorChange(r *http.Request) (release func(), err error
 		return release, fmt.Errorf("Too many failed sign-ins. Try again in %d minutes.", int(wait.Minutes())+1)
 	}
 	if me.Source == "sso" {
-		if age, ok := s.sessionAge(r); !ok || age > ssoFreshSignIn {
-			return release, errors.New("Sign in again through single sign-on, then do this within 10 minutes.")
+		if !s.ssoConfirmed(r, ssoFreshSignIn) {
+			return release, errSSOConfirm
 		}
 	} else if err := s.authenticateSelf(r.Context(), me, r.FormValue("password")); err != nil {
 		s.guard.Fail(r, me.Username, "confirmations")

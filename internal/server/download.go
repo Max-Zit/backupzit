@@ -95,8 +95,8 @@ func auditPaths(sel []string) string {
 }
 
 // confirmDownload makes the user confirm with the password or the current
-// two-factor code (single sign-on users: a sign-in less than 10 minutes
-// ago) before files of a disk image, a VM disk, a system backup or the
+// two-factor code (single sign-on users: a confirming sign-in less than
+// 10 minutes ago) before files of a disk image, a VM disk, a system backup or the
 // containers of a VM backup are downloaded: a stolen session alone must
 // not carry decrypted system files (registry hives, NTDS.dit, /etc/shadow)
 // of any machine out of the backups, just as it cannot show a recovery

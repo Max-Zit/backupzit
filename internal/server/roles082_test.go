@@ -164,7 +164,7 @@ func TestOperatorKeepsBackupsOfARemovedAgent(t *testing.T) {
 }
 
 // 0.82 review: approvers who sign in through single sign-on and have no
-// two-factor code here approve with a sign-in of the last ten minutes;
+// two-factor code here approve with a confirming sign-in of the last ten minutes;
 // deleting backups keeps asking for the code.
 func TestSingleSignOnUserApproves(t *testing.T) {
 	x := newRemoveEnv(t, "test")
@@ -196,13 +196,16 @@ func TestSingleSignOnUserApproves(t *testing.T) {
 		return loc
 	}
 	id := request(url.Values{"reauth_password": {"admin-pass-123"}, "username": {"fourth"}, "role": {"admin"}, "password": {pw}, "password2": {pw}}, "/users")
-	exec(`UPDATE sessions SET created_at=now()-interval '1 hour' WHERE user_id=(SELECT id FROM users WHERE username='sina')`)
 	if loc := approve(id); !strings.Contains(loc, "err=") {
-		t.Errorf("approved with a sign-in an hour ago: %s", loc)
+		t.Errorf("approved with an ordinary sign-in: %s", loc)
 	}
-	exec(`UPDATE sessions SET created_at=now() WHERE user_id=(SELECT id FROM users WHERE username='sina')`)
+	exec(`UPDATE sessions SET confirmed_at=now()-interval '11 minutes' WHERE user_id=(SELECT id FROM users WHERE username='sina')`)
+	if loc := approve(id); !strings.Contains(loc, "err=") {
+		t.Errorf("approved with a confirmation of eleven minutes ago: %s", loc)
+	}
+	exec(`UPDATE sessions SET confirmed_at=now() WHERE user_id=(SELECT id FROM users WHERE username='sina')`)
 	if loc := approve(id); !strings.Contains(loc, "msg=") {
-		t.Errorf("not approved with a new sign-in: %s", loc)
+		t.Errorf("not approved with a new confirmation: %s", loc)
 	}
 	del := request(url.Values{"backups": {"all"}, "confirm": {x.host}, "reauth_password": {"admin-pass-123"}}, fmt.Sprintf("/agents/%d/delete", x.agentID))
 	if loc := approve(del); !strings.Contains(loc, "err=") || !x.agentExists() {

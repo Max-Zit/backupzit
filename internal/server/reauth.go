@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 )
 
 // confirmIdentity makes the signed-in user prove again who they are before
@@ -56,8 +55,9 @@ func (s *Server) confirmIdentity(r *http.Request) error {
 // create a user or set another user's password: otherwise a stolen session
 // creates an account with a known password (or takes over another one),
 // signs in with it and passes every confirmIdentity there (H-4). The
-// current two-factor code when that is on, single sign-on users a sign-in
-// within ssoFreshSignIn, everyone else the password.
+// current two-factor code when that is on, single sign-on users a
+// confirming sign-in within ssoFreshSignIn (ssoconfirm.go), everyone else the
+// password.
 func (s *Server) confirmAdmin(r *http.Request) error {
 	me := currentUser(r)
 	if me == nil {
@@ -85,8 +85,8 @@ func (s *Server) confirmAdmin(r *http.Request) error {
 			return err
 		}
 	case me.Source == "sso":
-		if age, ok := s.sessionAge(r); !ok || age > ssoFreshSignIn {
-			return errors.New("Sign in again through single sign-on, then do this within 10 minutes.")
+		if !s.ssoConfirmed(r, ssoFreshSignIn) {
+			return errSSOConfirm
 		}
 		return nil
 	default:
@@ -106,15 +106,11 @@ func (s *Server) confirmAdmin(r *http.Request) error {
 	return nil
 }
 
-// ssoFreshSignIn is how recent a single sign-on must be before such a user
-// turns on two-factor sign-in (they have no password to confirm).
-const ssoFreshSignIn = 10 * time.Minute
-
 // confirmEnrollment makes the signed-in user prove who they are before
 // two-factor sign-in is turned on: otherwise a stolen session could enroll
 // the thief's authenticator and then pass confirmIdentity with its codes.
 // Local and LDAP users enter their password; single sign-on users must have
-// signed in within ssoFreshSignIn.
+// confirmed within ssoFreshSignIn (ssoconfirm.go).
 func (s *Server) confirmEnrollment(r *http.Request) error {
 	me := currentUser(r)
 	if me == nil {
@@ -126,8 +122,8 @@ func (s *Server) confirmEnrollment(r *http.Request) error {
 		return fmt.Errorf("Too many failed sign-ins. Try again in %d minutes.", int(wait.Minutes())+1)
 	}
 	if me.Source == "sso" {
-		if age, ok := s.sessionAge(r); !ok || age > ssoFreshSignIn {
-			return errors.New("Sign in again through single sign-on, then turn on two-factor sign-in within 10 minutes.")
+		if !s.ssoConfirmed(r, ssoFreshSignIn) { // they have no password to confirm
+			return errSSOConfirm
 		}
 		return nil
 	}
@@ -139,20 +135,6 @@ func (s *Server) confirmEnrollment(r *http.Request) error {
 		s.guard.Success(r, me.Username)
 	}
 	return nil
-}
-
-// sessionAge is how long ago the request's session was created.
-func (s *Server) sessionAge(r *http.Request) (time.Duration, bool) {
-	c, err := r.Cookie(sessionCookie)
-	if err != nil {
-		return 0, false
-	}
-	var secs float64
-	if err := s.store.db.QueryRow(r.Context(), `SELECT EXTRACT(EPOCH FROM now()-created_at)::float8 FROM sessions WHERE token_hash=$1`,
-		hashToken(c.Value)).Scan(&secs); err != nil {
-		return 0, false
-	}
-	return time.Duration(secs * float64(time.Second)), true
 }
 
 // The users page does not change the signed-in user's own password or

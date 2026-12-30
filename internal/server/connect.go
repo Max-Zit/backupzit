@@ -258,9 +258,8 @@ func (s *Server) connectPage(w http.ResponseWriter, r *http.Request, user string
 		"Ticket": connectTicket(c, me.ID, s.clock().Add(connectFormTTL))}
 	if me.Source == "sso" && !me.TwoFactor {
 		data["OwnSSO"] = known == nil && s.ssoIsAt(r, c.Origin)
-		age, ok := s.sessionAge(r)
-		data["SignInAgain"] = !ok || age > connectFresh
-		data["SignIn"] = "/login/sso?" + url.Values{"next": {c.address()}}.Encode()
+		data["SignInAgain"] = !s.ssoConfirmed(r, connectFresh)
+		data["SignIn"] = ssoConfirmURL(c.address())
 	}
 	// Chrome applies form-action to the redirect after a form as well: this
 	// page alone may go to the FullZit that asks (connectOrigin made it safe
@@ -355,7 +354,7 @@ func (s *Server) handleConnectDecision(w http.ResponseWriter, r *http.Request, u
 
 // confirmConnect makes the administrator prove who they are, like
 // confirmAdmin; an account without a password and without two-factor sign-in
-// by a single sign-on of the last minutes. When the identity provider is the
+// by a confirming single sign-on of the last minutes. When the identity provider is the
 // FullZit that asks and that one is not connected yet, its word does not
 // count: it could approve itself.
 func (s *Server) confirmConnect(r *http.Request, c connectRequest, known bool) error {
@@ -366,7 +365,7 @@ func (s *Server) confirmConnect(r *http.Request, c connectRequest, known bool) e
 	if !known && s.ssoIsAt(r, c.Origin) {
 		return errors.New("This FullZit is also your single sign-on, so it cannot confirm itself. Sign in with a local administrator account.")
 	}
-	if age, ok := s.sessionAge(r); !ok || age > connectFresh {
+	if !s.ssoConfirmed(r, connectFresh) {
 		return errors.New("Sign in again through single sign-on, then allow within 5 minutes.")
 	}
 	return nil

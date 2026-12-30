@@ -697,19 +697,31 @@ func TestConnectDirectoryAccounts(t *testing.T) {
 	if loc := signIn(alice, link); loc != link {
 		t.Errorf("after single sign-on: %s", loc)
 	}
+	// An ordinary sign-in confirms nothing.
+	if code, loc, _ := alice.do("POST", "/connect", fzForm(t, alice, fzLink(nil), nil)); code != 403 || loc != "" {
+		t.Errorf("ordinary single sign-on: %d %s", code, loc)
+	}
+	confirm := func(next string) string {
+		t.Helper()
+		_, status, loc, body := idp.visit(t, alice, "/account/confirm?"+url.Values{"next": {next}}.Encode())
+		return ssoLanding(t, status, loc, body)
+	}
+	if loc := confirm(link); loc != link {
+		t.Errorf("after the confirmation: %s", loc)
+	}
 	g := fzExchange(t, e, fzAllow(t, alice, nil))
 	if d := time.Until(g.ExpiresAt).Hours() / 24; d < 88 || d > 91 {
 		t.Errorf("single sign-on account: %.0f days", d)
 	}
 	// Older than 5 minutes: sign in again.
-	if _, err := e.pool.Exec(e.ctx, `UPDATE sessions SET created_at=now()-interval '6 minutes'`); err != nil {
+	if _, err := e.pool.Exec(e.ctx, `UPDATE sessions SET confirmed_at=now()-interval '6 minutes'`); err != nil {
 		t.Fatal(err)
 	}
 	if code, loc, _ := alice.do("POST", "/connect", fzForm(t, alice, fzLink(nil), nil)); code != 403 || loc != "" {
 		t.Errorf("old single sign-on: %d %s", code, loc)
 	}
 	// The identity provider's own host asks, on another port.
-	signIn(alice, "/")
+	confirm("/")
 	self := "https://127.0.0.1:9443"
 	own := fzLink(url.Values{"redirect_uri": {self + "/connect/callback"}})
 	if code, loc, _ := alice.do("POST", "/connect", fzForm(t, alice, own, url.Values{"address": {self}})); code != 403 || loc != "" {

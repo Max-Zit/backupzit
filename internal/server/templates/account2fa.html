@@ -63,7 +63,7 @@
 {{else}}
 <div class="panel">
   {{if .Data.Required}}<div class="callout warn"><p><b>{{T "Required for your account."}}</b> {{T "Set up two-factor authentication to continue using the console."}}</p></div>{{end}}
-  <div class="setup2fa">
+  {{if and (eq $.Me.Source "sso") $.Me.ConfirmURL}}{{template "reauth_sso" $.Me}}{{else}}<div class="setup2fa">
     <div>
       <h2>{{T "1. Scan the QR code"}}</h2>
       <p class="muted">{{T "Use Microsoft Authenticator, Google Authenticator, Authy, 1Password, Bitwarden or any TOTP app."}}</p>
@@ -79,13 +79,13 @@
       <h2>{{T "2. Enter the code"}}</h2>
       <form method="post" action="/account/2fa/enable" class="stack">
         <input type="hidden" name="setup" value="{{.Data.Setup}}">
-        {{if eq $.Me.Source "sso"}}<p class="muted small">{{T "Sign in again through single sign-on, then turn on two-factor sign-in within 10 minutes."}}</p>{{else}}<label>{{T "Current password"}} <input name="password" type="password" required autocomplete="current-password"></label>{{end}}
+        {{if eq $.Me.Source "sso"}}{{template "reauth_sso" $.Me}}{{else}}<label>{{T "Current password"}} <input name="password" type="password" required autocomplete="current-password"></label>{{end}}
         <label>{{T "6-digit code from the app"}} <input name="code" id="totp-enable" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required class="otp" placeholder="123 456"></label>
         <div><button>{{T "Turn on two-factor authentication"}}</button></div>
       </form>
       <p class="muted small mt"><a href="/account/2fa?new=1">{{T "Generate a new key"}}</a></p>
     </div>
-  </div>
+  </div>{{end}}
 </div>
 {{end}}
 {{end}}

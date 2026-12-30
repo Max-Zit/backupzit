@@ -616,6 +616,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("GET /audit", s.ui(PermUsers, s.handleAudit))
 	mux.HandleFunc("POST /audit/verify", s.ui(PermUsers, s.handleAuditVerify))
 	mux.HandleFunc("GET /account", s.ui("", s.handleAccount))
+	mux.HandleFunc("GET /account/confirm", s.ui("", s.handleSSOConfirm))
 	mux.HandleFunc("POST /account/password", s.ui("", s.handleAccountPassword))
 	mux.HandleFunc("POST /account/tokens", s.ui(PermView, s.handleTokenCreate))
 	mux.HandleFunc("POST /account/tokens/{id}/delete", s.ui(PermView, s.handleTokenDelete))
@@ -882,6 +883,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, page string, d p
 	d.Flash, d.Error = lang.T(d.Flash), lang.T(d.Error)
 	if d.Me == nil {
 		d.Me = currentUser(r)
+	}
+	if d.Me != nil && d.Me.Source == "sso" && !s.ssoConfirmed(r, ssoFreshSignIn) {
+		d.Me.ConfirmURL = ssoConfirmURL(returnPath(r))
 	}
 	if d.Me != nil && (page == "browse" || page == "vmbrowse" || page == "filebrowse") {
 		d.DownloadOK = s.downloadConfirmed(r)
