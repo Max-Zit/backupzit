@@ -33,7 +33,7 @@ func (a *Agent) m365Restore(ctx context.Context, run api.Run) api.RunResult {
 			tenant = t
 		}
 		plan, err = m365.PlanRestore(ctx, r, sn, m365.RestoreOptions{
-			Tenant: tenant, Client: src.Client, Paths: src.Paths, Destination: src.Destination, Sites: sn.M365Sites,
+			Tenant: tenant, Client: src.Client, Paths: src.Paths, Destination: src.Destination, Sites: sn.M365Sites, IDs: sn.M365IDs, Holders: src.Holders,
 			SignIn: func(s m365.SignIn) {
 				a.log.Info("waiting for the sign-in to Microsoft 365", "run", run.ID, "until", s.Until.Format(time.RFC3339))
 				a.progressStage(ctx, "m365-sign-in", 0, 0)
@@ -77,6 +77,13 @@ func m365RestoreResult(res *m365.RestoreResult, err error) api.RunResult {
 	details, _ := json.Marshal(api.M365RestoreDetails{Account: res.Account, TenantID: res.TenantID, Places: places, Total: res.Total})
 	out := api.RunResult{Status: api.StatusSuccess, Stats: stats, Details: details, Errors: res.Errors}
 	msg := []string{fmt.Sprintf("Signed in as %s. %d of %s restored into Microsoft 365", res.Account, res.Items, count(int(res.Total), "item", "items"))} // #nosec G115 -- a count
+	if n := len(res.ByAddress); n > 0 {
+		names := res.ByAddress
+		if n > 5 {
+			names = append(names[:5:5], fmt.Sprintf("%d more", n-5))
+		}
+		msg = append(msg, fmt.Sprintf("Restored by address only (%s): the backup holds no account IDs (made before 0.84), or the console could not look up who has the address now. Check that it still belongs to the same account", strings.Join(names, ", ")))
+	}
 	if res.ZonelessSeries > 0 {
 		msg = append(msg, fmt.Sprintf("%s from a backup that did not record the time zone repeat at the same UTC time: check them after a daylight saving change", count(int(res.ZonelessSeries), "recurring event", "recurring events"))) // #nosec G115 -- a count
 	}

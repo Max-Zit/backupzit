@@ -268,9 +268,13 @@ func (l *liveTenant) serve(w http.ResponseWriter, r *http.Request) bool {
 	}
 	newID := func(prefix string) string { return prefix + strconv.Itoa(len(l.folders)+len(l.made)+1) }
 	switch {
-	case p == "/users/ana@contoso.test/drive" || p == "/users/bob@contoso.test/drive":
+	case p == "/users/u-ana/drive" || p == "/users/bob@contoso.test/drive":
 		return answer(200, map[string]string{"id": "live"})
+	case p == "/users/ana@contoso.test/drive": // of whoever has the address now
+		return answer(200, map[string]string{"id": "byaddress"})
 	case p == "/sites/contoso.sharepoint.com:/sites/sales:/drives":
+		return answer(200, map[string]any{"value": []map[string]string{{"id": "libbyaddress", "name": "Documents"}}})
+	case p == "/sites/s1/drives":
 		return answer(200, map[string]any{"value": []map[string]string{{"id": "other", "name": "Archive"}, {"id": "livelib", "name": "Documents"}}})
 	case strings.HasSuffix(p, "/children"):
 		seg := strings.Split(p, "/")
@@ -480,7 +484,10 @@ func runRestore(t *testing.T, r *repo.Repository, sn *repo.Snapshot, o RestoreOp
 	if o.Tenant == "" {
 		o.Tenant = restoreTenant
 	}
-	o.Client, o.Sites = restoreApp, sn.M365Sites
+	o.Client, o.Sites, o.IDs = restoreApp, sn.M365Sites, sn.M365IDs
+	if o.Holders == nil {
+		o.Holders = map[string]string{"ana@contoso.test": "u-ana"}
+	}
 	if o.SignIn == nil {
 		o.SignIn = func(SignIn) {}
 	}
@@ -635,6 +642,49 @@ func TestRestoreRoundTrip(t *testing.T) {
 	}
 	if !strings.Contains(l.scopes[0], "https://graph.microsoft.com/Files.ReadWrite.All") || strings.Contains(strings.Join(l.scopes, " "), "Mail.") {
 		t.Errorf("scopes %q", l.scopes)
+	}
+}
+
+// The address of an account was given to somebody else: files, events and
+// contacts go to the account of the backup, mail nowhere, unless the address is
+// chosen as the other account.
+func TestRestoreAddressOfSomebodyElse(t *testing.T) {
+	const ana = "ana@contoso.test"
+	l := newLiveTenant(t)
+	r, sn := liveBackup(t)
+	for now, want := range map[string]string{"u-new": "belongs to another account now", "": "no account has the address"} {
+		res, err := runRestore(t, r, sn, RestoreOptions{Paths: []string{ana, "SharePoint"}, Holders: map[string]string{ana: now}})
+		if err != nil || len(res.Errors) != 1 || !strings.HasPrefix(res.Errors[0], ana+"/Mail: ") || !strings.Contains(res.Errors[0], want) || len(res.ByAddress) != 0 {
+			t.Fatalf("now %q: %v %+v", now, err, res)
+		}
+	}
+	if len(l.boxes) != 0 {
+		t.Errorf("mail in %v", l.boxes)
+	}
+	for k := range l.files {
+		if !strings.HasPrefix(k, "live:") && !strings.HasPrefix(k, "livelib:") {
+			t.Errorf("file by address: %s", k)
+		}
+	}
+	for _, c := range l.calls {
+		if strings.Contains(c, "/users/"+ana) || strings.Contains(c, "contoso.sharepoint.com") {
+			t.Errorf("call by address: %s", c)
+		}
+	}
+	res, err := runRestore(t, r, sn, RestoreOptions{Paths: []string{ana + "/Mail"}, Destination: ana, Holders: map[string]string{ana: "u-new"}})
+	if err != nil || len(res.Errors) > 0 || res.Items != 3 || len(res.ByAddress) != 0 {
+		t.Errorf("chosen: %v %+v", err, res)
+	}
+	// Not looked up, or a backup without IDs: by address as before, and told.
+	res, err = runRestore(t, r, sn, RestoreOptions{Paths: []string{ana + "/Mail"}, Holders: map[string]string{}})
+	if err != nil || len(res.Errors) > 0 || res.Items != 3 || !slices.Equal(res.ByAddress, []string{ana}) {
+		t.Errorf("not looked up: %v %+v", err, res)
+	}
+	old := *sn
+	old.M365IDs = nil
+	res, err = runRestore(t, r, &old, RestoreOptions{Paths: []string{ana, "SharePoint"}})
+	if err != nil || len(res.Errors) > 0 || res.Items != sn.Stats.Files || !slices.Equal(res.ByAddress, []string{"https://contoso.sharepoint.com/sites/sales", ana}) {
+		t.Errorf("without IDs: %v %+v", err, res)
 	}
 }
 

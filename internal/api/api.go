@@ -792,6 +792,10 @@ type M365Restore struct {
 	Paths []string `json:"paths"`
 	// Destination is another account or SharePoint site ("": the original).
 	Destination string `json:"destination,omitempty"`
+	// Holders are the IDs of the accounts that have the addresses of the
+	// chosen mail now ("": none has it), as the console found them with the
+	// app of the backup (0.86). An address that is missing was not looked up.
+	Holders map[string]string `json:"holders,omitempty"`
 }
 
 // M365RestoreDetails are the Details of a KindM365Restore run.

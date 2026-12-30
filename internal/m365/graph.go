@@ -475,6 +475,21 @@ func (c *Client) User(ctx context.Context, name string) (User, error) {
 	return u, err
 }
 
+// Holder returns the ID of the account that has the address now, as its user
+// principal name or as one of the addresses of its mailbox; "" when none has.
+func (c *Client) Holder(ctx context.Context, address string) (string, error) {
+	u, err := c.User(ctx, address)
+	if err == nil || !IsNotFound(err) {
+		return u.ID, err
+	}
+	q := "proxyAddresses/any(a:a eq 'smtp:" + strings.ReplaceAll(address, "'", "''") + "')"
+	us, err := listAll[User](ctx, c, "/users?$select=id&$filter="+url.QueryEscape(q))
+	if err != nil || len(us) == 0 {
+		return "", err
+	}
+	return us[0].ID, nil
+}
+
 // MailFolder is a folder of a mailbox.
 type MailFolder struct {
 	ID          string `json:"id"`

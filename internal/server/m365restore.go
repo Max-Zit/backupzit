@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -226,6 +227,7 @@ func (s *Server) handleM365Restore(w http.ResponseWriter, r *http.Request, _ str
 		redirectErr(w, r, back, err)
 		return
 	}
+	o.Holders = s.m365Holders(r.Context(), run, o)
 	rid, err := s.store.QueueM365Restore(r.Context(), run.ID, agent, o)
 	if err != nil {
 		redirectErr(w, r, back, err)
@@ -240,6 +242,60 @@ func (s *Server) handleM365Restore(w http.ResponseWriter, r *http.Request, _ str
 		s.log.Warn("remember the restore app", "err", err)
 	}
 	redirectMsg(w, r, fmt.Sprintf("/runs/%d", rid), "Restore queued. The code for the sign-in at Microsoft appears on this page in a moment.")
+}
+
+// m365HoldersTimeout bounds the look-up of the addresses of a restore.
+var m365HoldersTimeout = 15 * time.Second
+
+// m365Holders looks up which accounts have the addresses now whose mail goes
+// back to the original place: the address of somebody who left may have been
+// given to somebody else, and the restore app may not read accounts. The app of
+// the backup may. What cannot be looked up (no internet access, the job is gone)
+// is left out; the agent then says so.
+func (s *Server) m365Holders(ctx context.Context, run Run, o api.M365Restore) map[string]string {
+	j, ok := s.store.sourceJob(ctx, run)
+	if !ok || j.Kind != JobM365 || o.Destination != "" || !strings.EqualFold(j.Options.M365Tenant, o.Tenant) {
+		return nil
+	}
+	secret, err := s.store.m365Secret(j.Options)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, p := range o.Paths {
+		c := snapshotComps(p)
+		if len(c) > 0 && c[0] != m365.SharePointDir && (len(c) == 1 || c[1] == m365.MailDir) && !slices.Contains(names, c[0]) {
+			names = append(names, c[0])
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, m365HoldersTimeout)
+	defer cancel()
+	c := m365.NewClient(m365.Credentials{Tenant: j.Options.M365Tenant, Client: j.Options.M365Client, Secret: secret})
+	out := map[string]string{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 8)
+	for _, n := range names {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			id, err := c.Holder(ctx, n)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				s.log.Warn("look up who has an address of a Microsoft 365 restore", "address", n, "err", err)
+				return
+			}
+			out[n] = id
+		}()
+	}
+	wg.Wait()
+	return out
 }
 
 // m365RestoreForm is what the file browser needs to offer the restore.

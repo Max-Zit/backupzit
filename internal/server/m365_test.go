@@ -46,6 +46,8 @@ func fakeTenant(t *testing.T, roles ...string) *atomic.Int64 {
 			}
 			claims, _ := json.Marshal(map[string]any{"roles": roles})
 			j(w, map[string]any{"access_token": "e30." + base64.RawURLEncoding.EncodeToString(claims) + ".sig", "expires_in": 3600})
+		case p == "/users" && strings.Contains(r.URL.Query().Get("$filter"), "proxyAddresses"):
+			j(w, map[string]any{"value": []any{}})
 		case p == "/users":
 			j(w, map[string]any{"value": []map[string]string{{"id": "u1", "userPrincipalName": "ana@contoso.test"}}})
 		case p == "/users/ana@contoso.test":

@@ -126,12 +126,12 @@ func (x *restore) calendars(ctx context.Context, part *restorePart) error {
 		if part.calendars > 1 {
 			name += " - " + comps[2]
 		}
-		id, name, err := x.named(ctx, scope, "/users/"+url.PathEscape(part.to)+"/calendars", "name", name)
+		id, name, err := x.named(ctx, scope, part.user()+"/calendars", "name", name)
 		if err != nil {
 			return partErr(err, "no calendar can be made for "+part.to+" (the restore account needs Full Access to the mailbox)")
 		}
 		x.place("calendar %q of %s", name, part.to)
-		at := "/users/" + url.PathEscape(part.to) + "/calendars/" + url.PathEscape(id) + "/events"
+		at := part.user() + "/calendars/" + url.PathEscape(id) + "/events"
 		return x.each(ctx, pimWorkers, comps, files, func(ctx context.Context, _ int, f *repo.Node) error {
 			b, err := x.small(ctx, f)
 			if err != nil {
@@ -395,7 +395,7 @@ func graphRecurrence(rule string, start time.Time) (map[string]any, error) {
 
 func (x *restore) contacts(ctx context.Context, part *restorePart) error {
 	scope := x.plan.graphScopes()
-	user := "/users/" + url.PathEscape(part.to) + "/contactFolders"
+	user := part.user() + "/contactFolders"
 	root, name, err := x.named(ctx, scope, user, "displayName", x.name)
 	if err != nil {
 		return partErr(err, "no contact folder can be made for "+part.to+" (the restore account needs Full Access to the mailbox)")

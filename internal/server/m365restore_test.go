@@ -241,6 +241,19 @@ func TestM365RestoreIntoTenant(t *testing.T) {
 	if _, _, b := admin.do("GET", fmt.Sprintf("/runs/%d/files", rid), nil); !strings.Contains(b, `value="`+testRestoreApp+`"`) {
 		t.Error("the restore app is not remembered")
 	}
+	// Mail goes by address: the console tells the agent who has it now, and
+	// an address nobody has any more.
+	form["sel"] = []string{"ana@contoso.test/Mail/Inbox", "left@contoso.test"}
+	_, loc, _ = admin.do("POST", path, form)
+	if _, err := fmt.Sscanf(strings.TrimPrefix(loc, "/runs/"), "%d", &restore); err != nil {
+		t.Fatal(loc)
+	}
+	var holders string
+	_ = e.pool.QueryRow(ctx, `SELECT vm_restore->>'holders' FROM runs WHERE id=$1`, restore).Scan(&holders)
+	var who map[string]string
+	if json.Unmarshal([]byte(holders), &who) != nil || len(who) != 2 || who["ana@contoso.test"] != "u1" || who["left@contoso.test"] != "" {
+		t.Errorf("who has the addresses: %s", holders)
+	}
 	// Nothing secret in the database or the agent's log.
 	var hits int
 	_ = e.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM runs r WHERE r::text LIKE '%SECRET-%' OR r::text LIKE '%WXYZ-1234%')

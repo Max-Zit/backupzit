@@ -51,15 +51,15 @@ func (x *restore) drive(ctx context.Context, part *restorePart) error {
 		var a struct {
 			ID string `json:"id"`
 		}
-		if err := x.s.call(ctx, d.scope, http.MethodGet, "/users/"+url.PathEscape(part.to)+"/drive?$select=id", nil, &a); err != nil {
-			return partErr(err, "the restore account cannot open the OneDrive of "+part.to+" (it must be allowed to edit it; if the address of the account has changed since the backup, enter the new one as the destination)")
+		if err := x.s.call(ctx, d.scope, http.MethodGet, part.user()+"/drive?$select=id", nil, &a); err != nil {
+			return partErr(err, "the restore account cannot open the OneDrive of "+part.to+" (it must be allowed to edit it; if the account was deleted since the backup, or its address has changed since a backup made before 0.84, enter the account to restore to as the destination)")
 		}
 		d.id = a.ID
 	} else {
 		skip = 3
 		lib, err := x.library(ctx, d.scope, part)
 		if err != nil {
-			return partErr(err, "the restore account cannot open the SharePoint site "+part.to+" (it must be a member; if the address of the site has changed since the backup, enter the new one as the destination; otherwise, add the delegated permission Sites.Read.All to the restore app)")
+			return partErr(err, "the restore account cannot open the SharePoint site "+part.to+" (it must be a member; if the site was deleted since the backup, or its address has changed since a backup made before 0.84, enter the site to restore to as the destination; otherwise, add the delegated permission Sites.Read.All to the restore app)")
 		}
 		d.id = lib.ID
 		where = fmt.Sprintf("the library %q of %s", lib.Name, part.to)
@@ -121,7 +121,7 @@ func full(err error) bool {
 // library is the document library of the destination site with the name of
 // the one in the backup, else the site's first.
 func (x *restore) library(ctx context.Context, scope string, part *restorePart) (Drive, error) {
-	path, err := siteDrivesPath(part.to)
+	path, err := siteDrivesPath(part.to, part.id)
 	if err != nil {
 		return Drive{}, err
 	}

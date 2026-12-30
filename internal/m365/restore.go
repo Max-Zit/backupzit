@@ -41,6 +41,12 @@ type RestoreOptions struct {
 	Destination string
 	// Sites are the addresses of the backup's sites by their folder name.
 	Sites map[string]string
+	// IDs are the IDs of the backup's accounts and sites by their folder
+	// (Snapshot.M365IDs): an address may belong to somebody else by now.
+	IDs map[string]string
+	// Holders are the IDs of the accounts that have the addresses now ("":
+	// none has it). An address that is missing was not looked up.
+	Holders map[string]string
 	// SignIn gets the code to show, SignedIn who signed in.
 	SignIn   func(SignIn)
 	SignedIn func(account string)
@@ -62,8 +68,11 @@ type RestoreResult struct {
 	// ZonelessSeries counts recurring events of backups that did not record
 	// their time zone.
 	ZonelessSeries uint64
-	Throttled      int
-	Waited         time.Duration
+	// ByAddress are the accounts and sites that were restored to by their
+	// address alone: nothing told whether it is still the same one.
+	ByAddress []string
+	Throttled int
+	Waited    time.Duration
 }
 
 // restorePart is one mailbox folder tree, drive, library, calendar set or
@@ -72,9 +81,12 @@ type restorePart struct {
 	kind  string // MailDir, OneDriveDir, CalendarDir, ContactsDir, SharePointDir
 	comps []string
 	node  *repo.Node
-	// to is the account or the site it goes to.
-	to    string
-	items uint64
+	// to is the account or the site it goes to; id is its ID when it is the
+	// one of the backup and the backup knows it.
+	to, id string
+	// original: no other account or site was chosen.
+	original bool
+	items    uint64
 	// calendars with chosen events.
 	calendars int
 }
@@ -142,7 +154,7 @@ func PlanRestore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o R
 			}
 			if top.Name != SharePointDir {
 				owners[top.Name] = true
-				p.parts = append(p.parts, &restorePart{kind: n.Name, comps: comps, node: n, to: top.Name})
+				p.parts = append(p.parts, &restorePart{kind: n.Name, comps: comps, node: n, to: top.Name, id: o.IDs[top.Name], original: true})
 				continue
 			}
 			owners[SharePointDir+"/"+n.Name] = true
@@ -154,7 +166,7 @@ func PlanRestore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o R
 				l := &libs.Nodes[k]
 				lc := []string{top.Name, n.Name, l.Name}
 				if p.touches(lc) && l.Type == repo.NodeDir && l.Subtree != nil {
-					p.parts = append(p.parts, &restorePart{kind: SharePointDir, comps: lc, node: l, to: o.Sites[n.Name]})
+					p.parts = append(p.parts, &restorePart{kind: SharePointDir, comps: lc, node: l, to: o.Sites[n.Name], id: o.IDs[SharePointDir+"/"+n.Name], original: true})
 				}
 			}
 		}
@@ -164,7 +176,7 @@ func PlanRestore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, o R
 			return nil, errors.New("to restore to another account or site, choose items of one account or one site only")
 		}
 		for _, x := range p.parts {
-			x.to = o.Destination
+			x.to, x.id, x.original = o.Destination, "", false
 		}
 	}
 	for _, x := range p.parts {
@@ -276,6 +288,40 @@ func (p *RestorePlan) walk(ctx context.Context, r *repo.Repository, x *restorePa
 	return dir(x.comps, x.node)
 }
 
+// user names the account of a part in calls of Microsoft Graph: by its ID when
+// that is known, so that nothing goes to somebody who got the address since.
+func (p *restorePart) user() string {
+	if p.id != "" {
+		return "/users/" + url.PathEscape(p.id)
+	}
+	return "/users/" + url.PathEscape(p.to)
+}
+
+// checkHolder refuses mail for an address that no longer belongs to the account
+// of the backup: IMAP knows addresses only.
+func (x *restore) checkHolder(part *restorePart) error {
+	if part.id == "" {
+		return nil
+	}
+	switch now, asked := x.plan.opts.Holders[part.comps[0]]; {
+	case !asked:
+		x.byAddress(part)
+	case now == "":
+		return &stopPart{fmt.Errorf("no account has the address %s any more (renamed or deleted); enter the address to restore to as the other account", part.to)}
+	case now != part.id:
+		return &stopPart{fmt.Errorf("the address %s belongs to another account now than when the backup was made; nothing was restored there. If the mail is to go to that account, enter the address as the other account", part.to)}
+	}
+	return nil
+}
+
+func (x *restore) byAddress(part *restorePart) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if !slices.Contains(x.res.ByAddress, part.to) {
+		x.res.ByAddress = append(x.res.ByAddress, part.to)
+	}
+}
+
 type restore struct {
 	r    *repo.Repository
 	s    *session
@@ -369,6 +415,9 @@ func (rs *RestoreSession) Run(ctx context.Context, r *repo.Repository) (*Restore
 	var fatal error
 	for _, part := range x.plan.parts {
 		at := strings.Join(part.comps, "/")
+		if part.original && part.id == "" {
+			x.byAddress(part)
+		}
 		var err error
 		switch part.kind {
 		case MailDir:
@@ -555,6 +604,9 @@ type mailer struct {
 }
 
 func (x *restore) mail(ctx context.Context, part *restorePart) error {
+	if err := x.checkHolder(part); err != nil {
+		return err
+	}
 	m := &mailer{x: x, ctx: ctx, user: part.to}
 	defer func() {
 		for _, c := range m.conns {
@@ -763,8 +815,12 @@ func messageDate(f *repo.Node, head []byte) time.Time {
 
 // ---- OneDrive and SharePoint libraries
 
-// siteDrivesPath addresses a site's libraries by the site's address.
-func siteDrivesPath(site string) (string, error) {
+// siteDrivesPath addresses a site's libraries by the site's ID, or by its
+// address when id is empty.
+func siteDrivesPath(site, id string) (string, error) {
+	if id != "" {
+		return "/sites/" + url.PathEscape(id) + "/drives?$select=id,name", nil
+	}
 	u, err := url.Parse(site)
 	if err != nil || u.Host == "" {
 		return "", fmt.Errorf("%.200q is not a site address", site)
