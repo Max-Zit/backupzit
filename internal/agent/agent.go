@@ -1080,7 +1080,7 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 		return failed(err)
 	}
 	defer lock.Unlock()
-	var warns, unreadable, changed []string
+	var warns, unreadable, changed, vanished []string
 	notes := a.startRecoverNotes(r, run, paths)
 	sn, err := archiver.Run(ctx, r, archiver.Options{
 		FolderDone:  notes.folderDone,
@@ -1102,6 +1102,11 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 		ChangedWhileRead: func(p string) {
 			if len(changed) < maxChangedNames {
 				changed = append(changed, p)
+			}
+		},
+		Vanished: func(p string) {
+			if len(vanished) < maxChangedNames {
+				vanished = append(vanished, p)
 			}
 		},
 	})
@@ -1144,6 +1149,7 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 	}
 	if n := sn.Stats.FilesVanished; n > 0 {
 		// Mail and temporary files come and go: a note, no warning (#219).
+		a.log.Info("backup: files were deleted or renamed before they were read", "run", run.ID, "count", n, "first", strings.Join(vanished, ", "))
 		res.Message = addSentence(res.Message, vanishedMessage(n))
 	}
 	res.Message = strings.TrimSpace(res.Message + " " + note)
@@ -1169,7 +1175,7 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 	return a.withRetention(ctx, r, run, res)
 }
 
-// maxChangedNames is how many of the files changed while they were read
+// maxChangedNames is how many of the files changed or gone while they were read
 // the agent log names.
 const maxChangedNames = 10
 

@@ -100,6 +100,42 @@ func TestFilesThatDisappear(t *testing.T) {
 	}
 }
 
+// A folder that is gone is named as an error, a file is only counted and named
+// to the caller.
+func TestFolderThatDisappears(t *testing.T) {
+	old := openSource
+	t.Cleanup(func() { openSource = old })
+	root := t.TempDir()
+	for _, n := range []string{"a", "b", "sub/x", "sub/y"} {
+		p := filepath.Join(root, filepath.FromSlash(n))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(n), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	openSource = func(p string) (io.ReadCloser, error) {
+		if filepath.Base(p) == "a" {
+			_ = os.Remove(filepath.Join(root, "b"))
+			_ = os.RemoveAll(filepath.Join(root, "sub"))
+		}
+		return old(p)
+	}
+	var names []string
+	sn, err := Run(context.Background(), testRepo(t), Options{Paths: []string{root}, NoParent: true, FileReaders: 1,
+		Vanished: func(p string) { names = append(names, filepath.Base(p)) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sn.Stats.FilesVanished != 1 || !slices.Equal(names, []string{"b"}) {
+		t.Errorf("%d files gone, named %q", sn.Stats.FilesVanished, names)
+	}
+	if e := sn.Stats.Errors; len(e) != 1 || !strings.HasPrefix(e[0], filepath.Join(root, "sub")+": ") {
+		t.Errorf("errors %q", e)
+	}
+}
+
 // A listed name that can never be opened ends after a few tries, as an error.
 func TestNameThatNeverOpens(t *testing.T) {
 	old := openSource
