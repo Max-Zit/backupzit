@@ -326,6 +326,14 @@ func (j *restoreJob) checkTarget() error {
 			return err
 		}
 	} else {
+		if fi.Mode()&os.ModeDevice != 0 {
+			// A logical volume, multipath or RAID: the loop device made of it
+			// would hide who else uses it.
+			j.dev = t
+			if err := j.claimTarget(); err != nil {
+				return err
+			}
+		}
 		out, err := j.run("losetup", "--find", "--show", "--partscan", t)
 		if err != nil {
 			return err
@@ -566,34 +574,55 @@ func (j *restoreJob) clearStarts() error {
 // as a machine (or the recovery medium) has started with the disk: they are
 // deactivated, or LVM would refuse the new partitions once the old ones are gone.
 func (j *restoreJob) releaseTarget() error {
-	out, err := j.run("pvs", "--noheadings", "--separator", "|", "-o", "pv_name,vg_name")
+	out, err := j.run("pvs", "--noheadings", "--separator", "|", "-o", "pv_name,vg_uuid,vg_name")
 	if err != nil {
 		out = "" // no LVM here
 	}
-	groups := map[string][]string{} // physical volumes on the target by group
-	other := map[string]bool{}      // groups with physical volumes elsewhere
+	// By ID: this machine can have another group of the same name ("pve").
+	type group struct {
+		name  string
+		pvs   []string // on the target
+		other bool     // physical volumes on other disks too
+	}
+	groups := map[string]*group{}
 	for _, l := range strings.Split(out, "\n") {
-		pv, vg, _ := strings.Cut(strings.TrimSpace(l), "|")
-		switch {
-		case vg == "":
-		case onDisk(pv, j.dev):
-			groups[vg] = append(groups[vg], pv)
-		default:
-			other[vg] = true
+		f := strings.SplitN(strings.TrimSpace(l), "|", 3)
+		if len(f) != 3 || f[1] == "" || !strings.HasPrefix(f[0], "/") {
+			continue // in no group, or a missing volume ("[unknown]")
+		}
+		g := groups[f[1]]
+		if g == nil {
+			g = &group{name: f[2]}
+			groups[f[1]] = g
+		}
+		if onDisk(f[0], j.dev) || onDisk(f[0], j.opts.Target) {
+			g.pvs = append(g.pvs, f[0])
+		} else {
+			g.other = true
 		}
 	}
-	for vg, pvs := range groups {
-		if other[vg] {
-			return fmt.Errorf("the volume group %s on %s also uses other disks of this machine; choose another disk, or remove the group first", vg, j.dev)
+	for _, g := range groups {
+		if len(g.pvs) == 0 {
+			continue
 		}
-		if _, err := j.run("vgchange", "--config", lvmOnly(pvs), "-an", vg); err != nil {
-			return fmt.Errorf("%s is in use (volume group %s): %w", j.dev, vg, err)
+		if g.other {
+			return fmt.Errorf("a volume group (%s) on %s also uses other disks of this machine; nothing was written; choose another disk", g.name, j.opts.Target)
+		}
+		// Only the volumes of the target are seen, so the name is clear.
+		if _, err := j.run("vgchange", "--config", lvmOnly(g.pvs), "-an", g.name); err != nil {
+			return fmt.Errorf("%s is in use (volume group %s): %w", j.opts.Target, g.name, err)
 		}
 	}
-	// A disk whose partitions something still uses (LVM, RAID, encryption, a
-	// mount in another namespace) cannot be opened exclusively.
+	return j.claimTarget()
+}
+
+// claimTarget refuses a disk that something still uses (LVM, RAID, encryption,
+// a mount in another namespace): it cannot be opened exclusively. It is opened
+// for reading only, as udev looks for volume groups again after a disk was
+// open for writing.
+func (j *restoreJob) claimTarget() error {
 	for try := 0; ; try++ {
-		f, err := os.OpenFile(j.dev, os.O_RDWR|syscall.O_EXCL, 0) // #nosec G304 -- the target disk
+		f, err := os.OpenFile(j.dev, os.O_RDONLY|syscall.O_EXCL, 0) // #nosec G304 -- the target disk
 		if err == nil {
 			return f.Close()
 		}
@@ -601,7 +630,7 @@ func (j *restoreJob) releaseTarget() error {
 			return err
 		}
 		if try == 10 {
-			return fmt.Errorf("%s is in use by something on this machine (LVM, RAID, encryption or a mount); nothing was written; choose another disk, or stop what uses it", j.dev)
+			return fmt.Errorf("%s is in use by something on this machine (LVM, RAID, encryption or a mount); nothing was written; choose another disk, or stop what uses it", j.opts.Target)
 		}
 		time.Sleep(300 * time.Millisecond) // udev looks at the disk after every change
 	}

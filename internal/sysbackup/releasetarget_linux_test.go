@@ -26,8 +26,9 @@ func TestReleaseTarget(t *testing.T) {
 		}
 		return nil, nil
 	}
-	j := &restoreJob{ctx: context.Background(), dev: disk}
-	pvs = "  " + disk + "4|rocky\n  /dev/sda3|pve\n  " + disk + "5|\n"
+	j := &restoreJob{ctx: context.Background(), dev: disk, opts: RestoreOptions{Target: disk}}
+	// The machine has a group of the same name of its own.
+	pvs = "  " + disk + "4|u1|rocky\n  /dev/sda3|u2|rocky\n  " + disk + "5||\n  [unknown]|u1|rocky\n"
 	if err := j.releaseTarget(); err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +36,7 @@ func TestReleaseTarget(t *testing.T) {
 		t.Errorf("commands %q", cmds)
 	}
 	cmds = nil
-	pvs = "  " + disk + "4|data\n  /dev/sda3|data\n"
+	pvs = "  " + disk + "4|u3|data\n  /dev/sda3|u3|data\n"
 	if err := j.releaseTarget(); err == nil || !strings.Contains(err.Error(), "also uses other disks") || len(cmds) != 1 {
 		t.Errorf("%v, commands %q", err, cmds)
 	}
