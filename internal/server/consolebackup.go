@@ -332,7 +332,8 @@ func (s *Server) backupConsole(ctx context.Context, cfg *ConsoleBackupSettings) 
 }
 
 // keepNewestConsoleBackups removes the console backups beyond the newest
-// keep and frees their space.
+// keep and the newest of each of the last keep days with backups, and frees
+// their space.
 func keepNewestConsoleBackups(ctx context.Context, r *repo.Repository, keep int) error {
 	sns, err := r.ListSnapshots(ctx)
 	if err != nil {
@@ -346,7 +347,9 @@ func keepNewestConsoleBackups(ctx context.Context, r *repo.Repository, keep int)
 			}
 		}
 	}
-	_, remove := repo.ApplyPolicy(mine, repo.RetentionPolicy{KeepLast: keep}, time.Local)
+	// Also the newest one of each of the last days: many backups in a row
+	// (Back up now) do not push out the older ones.
+	_, remove := repo.ApplyPolicy(mine, repo.RetentionPolicy{KeepLast: keep, KeepDaily: keep}, time.Local)
 	if len(remove) > 0 {
 		lock, err := r.Lock(ctx, true, 10*time.Minute)
 		if err != nil {
