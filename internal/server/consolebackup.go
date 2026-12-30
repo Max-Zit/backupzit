@@ -641,6 +641,36 @@ func importConsoleDB(ctx context.Context, dbURL, root string, meta consoleMeta, 
 	if n > 0 {
 		logf("%d runs and requests that were pending when the backup was made were cancelled", n)
 	}
+	return dropOldAccess(ctx, pool, logf)
+}
+
+// dropOldAccess ends the access a restored database brings back although it
+// may have been revoked after the backup: sessions, codes for new agents and
+// for FullZit. API tokens and FullZit connections stay, as scripts and
+// monitoring use them, and are listed for the administrator to check.
+func dropOldAccess(ctx context.Context, pool *pgxpool.Pool, logf func(string, ...any)) error {
+	for _, q := range []string{`DELETE FROM sessions`, `DELETE FROM enrollment_tokens`, `DELETE FROM fullzit_connect_codes`} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			return fmt.Errorf("end the sessions and codes of the backup: %w", err)
+		}
+	}
+	logf("everybody signs in again; enrollment and recovery codes from before the restore no longer work: create new ones, also for recovery media that carry a code")
+	rows, err := pool.Query(ctx, `SELECT 'API token ' || quote_literal(t.name) || ' of ' || u.username FROM api_tokens t JOIN users u ON u.id=t.user_id
+			WHERE t.connection_id IS NULL AND (t.expires_at IS NULL OR t.expires_at > now())
+		UNION ALL SELECT 'FullZit connection ' || quote_literal(c.origin) FROM fullzit_connections c ORDER BY 1`)
+	if err != nil {
+		return fmt.Errorf("list the API tokens: %w", err)
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("list the API tokens: %w", err)
+	}
+	if len(list) > 0 {
+		logf("these work again as when the backup was made; revoke in the console what was revoked since then:")
+		for _, x := range list {
+			logf("  %s", x)
+		}
+	}
 	return nil
 }
 

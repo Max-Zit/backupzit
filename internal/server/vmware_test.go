@@ -406,6 +406,14 @@ func TestConsoleBackupRestore(t *testing.T) {
 		INSERT INTO api_tokens(user_id, name, token_hash, role, scope, connection_id) SELECT u.id, 'FullZit x', '\x02', 'operator', 'actions', c.id FROM users u, c WHERE u.username='ana'`); err != nil {
 		t.Fatal(err)
 	}
+	// A token of a script and a code for new agents (0.86): the first is
+	// named after the restore, the code and the sessions end.
+	if _, err := e.pool.Exec(ctx, `INSERT INTO api_tokens(user_id, name, token_hash, role) SELECT id, 'monitoring', '\x03', 'viewer' FROM users WHERE username='ana'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.store.CreateEnrollmentToken(ctx, time.Hour); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := e.store.CreateReportSchedule(ctx, server.ReportSchedule{Name: "Customer", Frequency: "weekly", Tag: "Kunde A"}); err != nil {
 		t.Fatal(err)
 	}
@@ -455,10 +463,18 @@ func TestConsoleBackupRestore(t *testing.T) {
 	e.pool.Exec(ctx, `DELETE FROM sessions`)
 	e.pool.Exec(ctx, `DELETE FROM users WHERE username='ana'`)
 	fresh := t.TempDir()
-	if _, err := server.RestoreConsole(ctx, e.pool.Config().ConnString(), fresh, r, "latest", t.Logf); err != nil {
+	var said strings.Builder
+	if _, err := server.RestoreConsole(ctx, e.pool.Config().ConnString(), fresh, r, "latest", func(f string, a ...any) { fmt.Fprintf(&said, f+"\n", a...) }); err != nil {
 		t.Fatal(err)
 	}
 	var n int
+	e.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM sessions) + (SELECT count(*) FROM enrollment_tokens) + (SELECT count(*) FROM fullzit_connect_codes)`).Scan(&n)
+	if n != 0 {
+		t.Errorf("%d sessions and codes of the backup work again", n)
+	}
+	if s := said.String(); !strings.Contains(s, "API token 'monitoring' of ana") || !strings.Contains(s, "FullZit connection 'https://fullzit.example.com'") {
+		t.Errorf("the restore does not name the access that works again:\n%s", s)
+	}
 	e.pool.QueryRow(ctx, `SELECT count(*) FROM users WHERE username IN ('admin','ana')`).Scan(&n)
 	if n != 2 {
 		t.Errorf("%d users after restore, want 2", n)
