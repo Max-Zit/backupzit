@@ -2,6 +2,8 @@ package imaging
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unsafe"
 
 	"github.com/max-zit/backupzit/internal/winenc"
 	"golang.org/x/sys/windows"
@@ -315,10 +318,38 @@ func enableBootDrivers(ctx context.Context, win string) ([]string, error) {
 
 var dismAddedRe = regexp.MustCompile(`(?i)installing\s+\d+\s+of\s+\d+`)
 
+// scratchDir creates a new folder in parent for DISM, which loads programs from
+// it: open to the system, administrators and this process only, from its
+// creation on, and never one that somebody else made before.
+func scratchDir(parent string) (string, error) {
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)")
+	if err != nil {
+		return "", err
+	}
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	dir := filepath.Join(parent, "bz-dism-"+hex.EncodeToString(b[:]))
+	name, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
+		return "", err
+	}
+	sa := windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(sa)) // #nosec G103 -- the size of a fixed structure
+	if err := windows.CreateDirectory(name, &sa); err != nil {
+		return "", fmt.Errorf("create %s: %w", dir, err)
+	}
+	return dir, nil
+}
+
 // addDrivers adds all drivers below dir to the offline Windows image.
 func addDrivers(ctx context.Context, win, dir string) (int, error) {
-	scratch := filepath.Join(os.TempDir(), "bz-dism")
-	_ = os.MkdirAll(scratch, 0o700)
+	scratch, err := scratchDir(os.TempDir())
+	if err != nil {
+		return 0, fmt.Errorf("folder for DISM: %w", err)
+	}
+	defer os.RemoveAll(scratch)
 	out, err := runRetry(ctx, "dism.exe", "/Image:"+win+`\`, "/Add-Driver", "/Driver:"+dir, "/Recurse", "/ScratchDir:"+scratch)
 	n := len(dismAddedRe.FindAllString(out, -1))
 	if err != nil {
