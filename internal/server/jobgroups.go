@@ -724,6 +724,11 @@ func (s *Server) handleGroupEdit(w http.ResponseWriter, r *http.Request, _ strin
 			reasons = append(reasons, weakenReason{Format: "New agents are no longer backed up by themselves"})
 		}
 		if len(held) > 0 || drops || narrowed {
+			// Not a reason to wait by itself, but the approver must know that
+			// the edit also changes what runs on the agents.
+			if commandsChanged(old.Options, g.Options) {
+				reasons = append(reasons, weakenReason{Format: "Commands that run on the agents or the checks of the boot test are changed too"})
+			}
 			if s.needsApproval(w, r, back, "group.update", old.ID, old.Name, groupUpdate{Group: g, Before: groupFingerprint(old), Reasons: reasons}) {
 				return
 			}

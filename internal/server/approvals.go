@@ -412,6 +412,21 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 	return fmt.Errorf("unknown action %q", a.Action)
 }
 
+// groupApprovalNote is the audit entry of an approved edit of a job for
+// several agents, with its changed commands like that of an edit saved at
+// once ("" for other requests). Read before the change is carried out.
+func (s *Server) groupApprovalNote(ctx context.Context, a Approval) string {
+	c := a.GroupUpdate()
+	if a.Action != "group.update" || c.Before == "" {
+		return ""
+	}
+	old, err := s.store.GetJobGroup(ctx, a.ObjectID)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("#%d %s (%s)%s", a.ObjectID, c.Group.Name, c.Group.Scope, commandsAudit(old.Options, c.Group.Options))
+}
+
 // canDecide reports whether user u may approve or reject a.
 // Accounts created after the request cannot decide it, so an account made
 // for the purpose does not help.
@@ -511,6 +526,7 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 			redirectErr(w, r, "/approvals", err)
 			return
 		}
+		groupNote := s.groupApprovalNote(ctx, a)
 		if err := s.executeApproval(ctx, a); err != nil {
 			_, _ = s.store.db.Exec(ctx, `UPDATE approvals SET status='failed', note=$2 WHERE id=$1`, id, err.Error())
 			s.audit(r, "approval.failed", "%s: %s: %v", a.Title(), a.ObjectName, err)
@@ -524,6 +540,9 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		}
 		if t := a.StorageRequest(); t != nil {
 			s.audit(r, "storage.create", "%s (%s) %s (requested by %s)", t.Name, t.Kind, t.URL, a.RequestedBy)
+		}
+		if groupNote != "" {
+			s.audit(r, "group.update", "%s (requested by %s)", groupNote, a.RequestedBy)
 		}
 		s.audit(r, "approval.approve", "%s: %s (requested by %s)", a.Title(), a.ObjectName, a.RequestedBy)
 		redirectMsg(w, r, "/approvals", "Approved and carried out.")

@@ -136,7 +136,7 @@ func TestFourEyesWeakenedGroup(t *testing.T) {
 	}
 	editGroup := func(paths string) string {
 		_, loc, _ := admin.do("POST", fmt.Sprintf("/job-groups/%d/edit", gid), url.Values{"name": {"Docs"}, "scope": {"all"},
-			"paths": {paths}, "keep_last": {"7"}, "sched_kind": {"manual"}})
+			"paths": {paths}, "keep_last": {"7"}, "sched_kind": {"manual"}, "pre_command": {"echo prepare-77"}, "reauth_password": {"admin-pass-123"}})
 		return loc
 	}
 	if loc := editGroup("{users}/Documents"); !strings.Contains(loc, "msg=Waiting") {
@@ -146,6 +146,8 @@ func TestFourEyesWeakenedGroup(t *testing.T) {
 	admin2.login("admin2", "correct-horse-9")
 	if _, _, page := admin2.do("GET", "/approvals", nil); !strings.Contains(page, "No longer backed up: {users}/Desktop") {
 		t.Error("approvals page lacks the removed folder")
+	} else if !strings.Contains(page, "Commands that run on the agents") {
+		t.Error("the approver is not told that the commands change too")
 	}
 	var id int64
 	e.pool.QueryRow(ctx, `SELECT id FROM approvals WHERE status='pending' AND action='group.update'`).Scan(&id)
@@ -154,6 +156,11 @@ func TestFourEyesWeakenedGroup(t *testing.T) {
 	}
 	if g, _ := e.store.GetJobGroup(ctx, gid); strings.Join(g.Paths, ",") != "{users}/Documents" {
 		t.Fatalf("group after approval: %v", g.Paths)
+	}
+	var logged int
+	e.pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action='group.update' AND detail LIKE '%commands changed: before sha256:%' AND detail LIKE '%requested by admin%'`).Scan(&logged)
+	if logged != 1 {
+		t.Errorf("%d audit entries of the approved edit with its commands", logged)
 	}
 	// Stale: the group changes after the request.
 	if loc := editGroup("{users}/Pictures"); !strings.Contains(loc, "msg=Waiting") {
