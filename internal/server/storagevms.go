@@ -523,11 +523,7 @@ func (s *Server) deleteSnapshots(ctx context.Context, t Target, url string, ids 
 		if err != nil {
 			continue
 		}
-		err = r.RemoveSnapshot(ctx, sid)
-		if errors.Is(err, backend.ErrNotFound) && !t.Immutable() {
-			err = nil // removed before, only the console did not know (immutable storage: #99)
-		}
-		if err != nil {
+		if err := r.RemoveSnapshotOrGone(ctx, sid, t.Immutable()); err != nil {
 			if len(removed) == 0 {
 				return "not deleted: " + err.Error(), nil, false
 			}

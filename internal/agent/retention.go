@@ -165,11 +165,7 @@ func (a *Agent) applyRetention(ctx context.Context, r *repo.Repository, run api.
 	}
 	url, immutable := removedURL(run.Repository.URL), backend.ImmutableLocation(run.Repository.URL, run.Repository.S3LockDays)
 	for _, sn := range remove {
-		err := r.RemoveSnapshot(ctx, sn.ID)
-		if errors.Is(err, backend.ErrNotFound) && !immutable {
-			err = nil // gone already (immutable storage: an alarm, #99)
-		}
-		if err != nil {
+		if err := r.RemoveSnapshotOrGone(ctx, sn.ID, immutable); err != nil {
 			return forgotten, "retention stopped: " + err.Error(), true
 		}
 		forgotten = append(forgotten, sn.ID.String())

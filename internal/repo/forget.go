@@ -137,6 +137,21 @@ func (r *Repository) RemoveSnapshot(ctx context.Context, id ID) error {
 	return err
 }
 
+// RemoveSnapshotOrGone is RemoveSnapshot for which a snapshot that is gone
+// already counts as removed: not on immutable storage, where that is an alarm
+// (#99), and not when the whole repository is away (a share or disk that was
+// disconnected), where every snapshot looks gone.
+func (r *Repository) RemoveSnapshotOrGone(ctx context.Context, id ID, immutable bool) error {
+	err := r.RemoveSnapshot(ctx, id)
+	if !errors.Is(err, backend.ErrNotFound) || immutable {
+		return err
+	}
+	if _, cerr := r.be.Size(ctx, "config"); cerr != nil {
+		return fmt.Errorf("%w: %w", errNoRepository, cerr)
+	}
+	return nil
+}
+
 // RetentionRemove selects the snapshots a policy removes. For SQL Server
 // jobs the policy counts full backups only; transaction log backups are
 // kept as long as they belong to a kept full backup (point-in-time

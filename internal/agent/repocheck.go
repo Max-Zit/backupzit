@@ -168,11 +168,7 @@ func (a *Agent) repoRepair(ctx context.Context, run api.Run) api.RunResult {
 				}
 				continue
 			}
-			err := r.RemoveSnapshot(ctx, sn.ID)
-			if errors.Is(err, backend.ErrNotFound) && !backend.ImmutableLocation(run.Repository.URL, run.Repository.S3LockDays) {
-				err = nil // gone already
-			}
-			if err != nil {
+			if err := r.RemoveSnapshotOrGone(ctx, sn.ID, backend.ImmutableLocation(run.Repository.URL, run.Repository.S3LockDays)); err != nil {
 				notRemoved++
 				if len(out.Errors) < maxCheckErrors {
 					out.Errors = append(out.Errors, fmt.Sprintf("%s needs lost data and was not removed: %v", describe(sn), err))
