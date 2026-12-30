@@ -194,6 +194,10 @@ type checkpointInfo struct {
 // new recovery checkpoint appeared (MED 13a).
 const ambiguousCheckpoint = "recovery checkpoint ambiguous"
 
+// checkpointNotFound is the error of recoveryScript when Hyper-V finished the
+// job but the checkpoint did not appear.
+const checkpointNotFound = "recovery checkpoint not found"
+
 // recoveryScript creates a recovery checkpoint (the checkpoint type backup
 // applications use; it switches on Resilient Change Tracking of the disks)
 // with the given consistency level (1 application, 2 crash), names it and
@@ -223,7 +227,7 @@ for ($i = 0; $i -lt 120 -and $new.Count -eq 0; $i++) {
     $new = @(Get-VMSnapshot -VM $v | Where-Object { $before -notcontains $_.Id -and "$($_.SnapshotType)" -eq 'Recovery' })
     if ($new.Count -eq 0) { Start-Sleep -Milliseconds 500 }
 }
-if ($new.Count -eq 0) { throw "recovery checkpoint not found" }
+if ($new.Count -eq 0) { throw "` + checkpointNotFound + `" }
 if ($new.Count -gt 1) { throw ("` + ambiguousCheckpoint + `: " + $new.Count) }
 $s = $new[0]
 try { Rename-VMSnapshot -VMSnapshot $s -NewName $name } catch { Remove-VMSnapshot -VMSnapshot $s; throw }
@@ -274,14 +278,6 @@ func takeCheckpoint(ctx context.Context, vm vmInfo, name string, requireApp, cra
 		} else if errors.Is(rerr, errMoved) {
 			leftover.Done(checkpointItem(vm, name))
 		}
-		if err != nil && strings.Contains(err.Error(), "recovery checkpoint not found") {
-			// Hyper-V finished the job without listing the checkpoint yet: it
-			// may still appear under its default name. The ledger item says
-			// so; the agent's janitor removes it (S-2).
-			it := checkpointItem(vm, name)
-			it.Pending = true
-			leftover.Add(ctx, it)
-		}
 		if err == nil {
 			err = ctx.Err()
 		}
@@ -310,7 +306,17 @@ func createCheckpoint(ctx, run context.Context, vm vmInfo, name string, requireA
 		if err := ctx.Err(); err != nil {
 			return ci, "", false, warns, err
 		}
+		began := time.Now().UTC()
 		out, err := ps(run, vars+`$level = `+level+"\n"+recoveryScript)
+		if err != nil && strings.Contains(err.Error(), checkpointNotFound) {
+			// Hyper-V finished the job without listing the checkpoint yet: it
+			// may still appear under its default name, also when the next
+			// attempt makes another one. An item of its own in the ledger says
+			// so; the agent's janitor removes it (S-2).
+			it := checkpointItem(vm, name+"-late"+level)
+			it.Detail, it.Pending, it.Created = "", true, began
+			leftover.Add(ctx, it)
+		}
 		if err == nil && json.Unmarshal(out, &ci) == nil && len(ci.Disks) > 0 {
 			if off {
 				return ci, "VM was off, disks read from a recovery checkpoint", true, warns, nil

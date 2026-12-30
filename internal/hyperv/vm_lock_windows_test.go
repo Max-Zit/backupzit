@@ -7,9 +7,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 func testVMGUID(t *testing.T) string {
@@ -104,4 +108,59 @@ func TestVMLockProcessExit(t *testing.T) {
 		t.Fatalf("lock leaked after process exit: %v", err)
 	}
 	unlock()
+}
+
+// A user of the computer who created the VM's mutex first, and holds it, does
+// not stop the backups; this process still keeps itself out of the VM.
+func TestVMLockOfAnotherUser(t *testing.T) {
+	oldWarn, oldTrusted := lockWarn, lockTrusted
+	defer func() { lockWarn, lockTrusted = oldWarn, oldTrusted }()
+	warned := 0
+	lockWarn = func(string, ...any) { warned++ }
+	for name, sddl := range map[string]string{"closed for others": "D:P", "open": "D:P(A;;GA;;;WD)"} {
+		id := testVMGUID(t)
+		n, err := windows.UTF16PtrFromString(`Global\BackupZit.HyperV.` + id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sd, err := windows.SecurityDescriptorFromString(sddl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sa := windows.SecurityAttributes{SecurityDescriptor: sd}
+		sa.Length = uint32(unsafe.Sizeof(sa))
+		const initialOwner = 1
+		held, release := make(chan error), make(chan struct{})
+		go func() {
+			runtime.LockOSThread() // ends with the thread, which abandons the mutex
+			h, err := windows.CreateMutexEx(&sa, n, initialOwner, windows.SYNCHRONIZE)
+			held <- err
+			<-release
+			_ = windows.CloseHandle(h)
+		}()
+		if err := <-held; err != nil {
+			t.Fatal(err)
+		}
+		lockTrusted = func(windows.Handle) bool { return false }
+		warned = 0
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		unlock, err := lockVM(ctx, id, true)
+		if err != nil || warned != 1 {
+			t.Errorf("%s: %v, %d warnings", name, err, warned)
+		} else {
+			if _, err := lockVM(ctx, id, false); !errors.Is(err, errVMBusy) {
+				t.Errorf("%s: second run in this process: %v", name, err)
+			}
+			unlock()
+		}
+		// The own mutex of this user is waited for.
+		lockTrusted = oldTrusted
+		if name == "open" {
+			if _, err := lockVM(ctx, id, false); !errors.Is(err, errVMBusy) {
+				t.Errorf("held by this user: %v", err)
+			}
+		}
+		cancel()
+		close(release)
+	}
 }

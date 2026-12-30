@@ -3,8 +3,11 @@ package hyperv
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/max-zit/backupzit/internal/leftover"
 )
 
 // MED 13a: the recovery script takes only a new checkpoint of type
@@ -65,5 +68,54 @@ func TestCreateCheckpointAmbiguous(t *testing.T) {
 	}
 	if creates != 1 {
 		t.Errorf("%d checkpoint creations, want 1 (no retry, no production checkpoint)", creates)
+	}
+}
+
+// A checkpoint that Hyper-V lists only after BackupZit stopped waiting for it
+// stays on the ledger, also when the next attempt succeeded and its checkpoint
+// was removed: the clean-up finds the late one under its default name.
+func TestLateCheckpointIsRemembered(t *testing.T) {
+	leftover.Open(filepath.Join(t.TempDir(), "leftovers.json"))
+	defer leftover.Close()
+	const name = "backupzit_late"
+	vm := vmInfo{ID: "5a86f77b-3849-4ca5-b1d6-292ce1c9d647", Name: "web01", State: "Running"}
+	original := ps
+	defer func() { ps = original }()
+	exists, lateRemoved := false, false
+	ps = func(_ context.Context, script string) ([]byte, error) {
+		switch {
+		case strings.Contains(script, "CreateSnapshot") && strings.Contains(script, "$level = 1"):
+			return nil, errors.New("exit status 1: " + checkpointNotFound)
+		case strings.Contains(script, "CreateSnapshot"):
+			exists = true
+			return []byte(`{"type":"Recovery","state":"Running","disks":[{"type":"SCSI","num":0,"loc":0,"path":"C:\\vm\\d.avhdx"}]}`), nil
+		case strings.Contains(script, ").Count }"): // checkpointExists
+			if exists && strings.Contains(script, psq(name)) {
+				return []byte("1"), nil
+			}
+			return []byte("0"), nil
+		case strings.Contains(script, "-notlike"): // removeDefaultNamed
+			lateRemoved = true
+			return []byte("removed"), nil
+		case strings.Contains(script, "Remove-VMSnapshot"):
+			exists = false
+			return nil, nil
+		}
+		t.Errorf("unexpected script: %.80s", script)
+		return nil, errors.New("unexpected")
+	}
+	leftover.Add(t.Context(), checkpointItem(vm, name))
+	if _, _, _, _, err := takeCheckpoint(t.Context(), vm, name, false, false); err != nil {
+		t.Fatal(err)
+	}
+	var warns []string
+	removeBackupCheckpoint(vm, name, &warns)
+	items := leftover.List()
+	if len(warns) != 0 || len(items) != 1 || !items[0].Pending || items[0].Name != name+"-late1" {
+		t.Fatalf("warnings %q, ledger %+v", warns, items)
+	}
+	removed, err := CleanLeftovers(t.Context(), nil)
+	if err != nil || !lateRemoved || len(removed) != 1 || len(leftover.List()) != 0 {
+		t.Errorf("clean-up: %q %v, late one removed: %v, ledger %+v", removed, err, lateRemoved, leftover.List())
 	}
 }
