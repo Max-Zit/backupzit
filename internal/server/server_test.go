@@ -1119,7 +1119,7 @@ func newClient(t *testing.T, e *env) *client {
 func (c *client) do(method, p string, form url.Values) (int, string, string) {
 	c.t.Helper()
 	asks := strings.HasPrefix(p, "/approvals/") && strings.HasSuffix(p, "/approve") ||
-		strings.HasPrefix(p, "/users/") && (strings.HasSuffix(p, "/delete") || strings.HasSuffix(p, "/2fa-reset")) || p == "/settings/ssh" || p == "/targets" ||
+		strings.HasPrefix(p, "/users/") && (strings.HasSuffix(p, "/delete") || strings.HasSuffix(p, "/2fa-reset")) || p == "/settings/ssh" || p == "/settings/network" || p == "/settings/certificate" || p == "/settings/email" || p == "/settings/chat" || p == "/targets" ||
 		strings.HasPrefix(p, "/targets/") && strings.Count(p, "/") == 3 && strings.HasSuffix(p, "/delete")
 	if method == "POST" && asks && form.Get("reauth_password") == "" && form.Get("reauth_code") == "" && !form.Has("unconfirmed") {
 		// The user confirms, as the page asks.

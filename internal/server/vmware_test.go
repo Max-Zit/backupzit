@@ -237,6 +237,9 @@ func TestCertificateSettings(t *testing.T) {
 		"acme_email": {"a@example.com"}, "challenge": {"cloudflare"}}); !strings.Contains(loc, "err=") || !strings.Contains(loc, "Cloudflare") {
 		t.Errorf("Let's Encrypt without token accepted: %s", loc)
 	}
+	if _, loc, _ := admin.do("POST", "/settings/certificate", url.Values{"mode": {"self"}, "unconfirmed": {"1"}}); !strings.Contains(unflash(loc), "to confirm") {
+		t.Errorf("certificate changed without the password: %s", loc)
+	}
 	if _, loc, _ := admin.do("POST", "/settings/certificate", url.Values{"mode": {"self"}}); !strings.Contains(loc, "msg=") {
 		t.Errorf("self mode: %s", loc)
 	}

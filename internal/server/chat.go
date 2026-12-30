@@ -336,7 +336,7 @@ func slackEscape(s string) string {
 
 // ---- settings page
 
-func (s *Server) handleSettingsChat(w http.ResponseWriter, r *http.Request, _ string) {
+func (s *Server) handleSettingsChat(w http.ResponseWriter, r *http.Request, user string) {
 	ctx := r.Context()
 	cs := s.store.chatSettings(ctx)
 	back := "/settings/chat"
@@ -377,10 +377,19 @@ func (s *Server) handleSettingsChat(w http.ResponseWriter, r *http.Request, _ st
 		c := cs.Channels[i]
 		switch r.FormValue("action") {
 		case "delete":
+			// A stolen session must not silence the alerts.
+			if !s.stepUp(w, r, user, "Remove channel", requestLanguage(r).T("Remove channel %v?", c.Name), back, "action", "id") {
+				return
+			}
 			cs.Channels = append(cs.Channels[:i], cs.Channels[i+1:]...)
 			s.audit(r, "settings.chat", "removed channel %q", c.Name)
 		case "update":
-			c.OnFailure, c.OnWarning, c.OnSuccess = r.FormValue("on_failure") == "on", r.FormValue("on_warning") == "on", r.FormValue("on_success") == "on"
+			fail, warn := r.FormValue("on_failure") == "on", r.FormValue("on_warning") == "on"
+			if (c.OnFailure && !fail || c.OnWarning && !warn) &&
+				!s.stepUp(w, r, user, "Send less to a channel", requestLanguage(r).T("The channel %v will get fewer failures or warnings.", c.Name), back, "action", "id", "on_failure", "on_warning", "on_success") {
+				return
+			}
+			c.OnFailure, c.OnWarning, c.OnSuccess = fail, warn, r.FormValue("on_success") == "on"
 			cs.Channels[i] = c
 			s.audit(r, "settings.chat", "changed channel %q", c.Name)
 		case "test":

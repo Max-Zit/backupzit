@@ -104,6 +104,11 @@ func (s *Server) handleSettingsCertificate(w http.ResponseWriter, r *http.Reques
 		redirectErr(w, r, back, err)
 		return
 	}
+	// The console's own certificate only also closes the web port.
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
 	switch c.Mode {
 	case "upload":
 		certPEM, keyPEM := readUpload(r, "cert_pem"), readUpload(r, "key_pem")

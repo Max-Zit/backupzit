@@ -47,6 +47,12 @@ func TestNetworkSettings(t *testing.T) {
 	if _, loc, _ := admin.do("POST", "/settings/network", url.Values{"mode": {"static"}, "address": {"192.168.1.20"}, "dns": {"1.1.1.1"}}); !strings.Contains(loc, "err=") {
 		t.Errorf("address without prefix accepted: %s", loc)
 	}
+	if _, loc, _ := admin.do("POST", "/settings/network", url.Values{"unconfirmed": {"1"}, "mode": {"dhcp"}}); !strings.Contains(unflash(loc), "to confirm") {
+		t.Errorf("network changed without the password: %s", loc)
+	}
+	if _, err := os.Stat(filepath.Join(data, "update", "request.json")); err == nil {
+		t.Error("the network change was requested without the password")
+	}
 	if _, loc, _ := admin.do("POST", "/settings/network", url.Values{"mode": {"static"}, "address": {"192.168.1.20/24"}, "gateway": {"192.168.1.1"}, "dns": {"192.168.1.1, 1.1.1.1"}, "hostname": {"backup01"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("network change: %s", loc)
 	}

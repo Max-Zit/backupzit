@@ -3,7 +3,8 @@
 <div class="panel">
   <p>{{T .Data.Text}}</p>
   <form method="post" action="{{.Data.Action}}" class="stack">
-    <input type="hidden" name="confirm" value="1">
+    <input type="hidden" name="confirm" value="1">{{range .Data.Fields}}
+    <input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
     {{template "reauth_admin" $.Me}}
     <div class="row"><button>{{T "Continue"}}</button> <a class="btn secondary-link" href="{{.Data.Back}}">{{T "Cancel"}}</a></div>
   </form>

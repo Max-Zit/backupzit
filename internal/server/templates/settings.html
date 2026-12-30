@@ -20,7 +20,7 @@
         <label class="check"><input type="checkbox" name="on_success" {{if .OnSuccess}}checked{{end}}> {{T "successes"}}</label>
         <button class="secondary">{{T "Save"}}</button></form></td>
       <td class="nowrap"><form method="post" action="/settings/chat" class="inline"><input type="hidden" name="action" value="test"><input type="hidden" name="id" value="{{.ID}}"><button class="secondary">{{T "Send test"}}</button></form>
-        <form method="post" action="/settings/chat" class="inline" data-confirm="{{T "Remove channel %v?" .Name}}"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="{{.ID}}"><button class="danger">{{T "Remove"}}</button></form></td>
+        <form method="post" action="/settings/chat" class="inline"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="{{.ID}}"><button class="danger">{{T "Remove"}}</button></form></td>
     </tr>{{end}}
   </table></div>
   {{else}}<p class="muted">{{T "No channels yet."}}</p>{{end}}
@@ -96,6 +96,7 @@
         <select name="daily_hour" class="narrow">{{range $h := hours}}<option value="{{$h}}" {{if eq $h $.Data.Email.DailyHour}}selected{{end}}>{{printf "%02d:00" $h}}</option>{{end}}</select>
       </div>
     </fieldset>
+    {{if .Enabled}}{{template "reauth_email" $.Me}}{{end}}
     <div class="actions">
       <button name="action" value="save">{{T "Save"}}</button>
       <button name="action" value="test" class="secondary">{{T "Send test email"}}</button>
@@ -276,6 +277,7 @@
       <label data-showfor="challenge=cloudflare">{{T "Cloudflare API token"}} <small>{{if .HasToken}}{{T "stored; leave empty to keep it."}} {{end}}{{T "Create it in Cloudflare under My Profile → API Tokens with permission Zone → DNS → Edit for the zone"}}</small><input name="cloudflare_token" type="password" autocomplete="new-password"></label>
       <label class="check"><input type="checkbox" name="staging" {{if .Staging}}checked{{end}}> {{T "Use the Let's Encrypt test system"}} <small>{{T "certificates are not trusted by browsers; for trying the setup without hitting rate limits"}}</small></label>
     </fieldset>
+    {{template "reauth_admin" $.Me}}
     <div><button>{{T "Save and install"}}</button></div>
   </form>
   {{if eq .Mode "acme"}}<form method="post" action="/settings/certificate/renew" class="mt"><button class="secondary">{{T "Renew now"}}</button> <span class="muted small">{{T "Renewal runs automatically 30 days before expiry."}}</span></form>{{end}}
@@ -412,7 +414,8 @@
         <label>{{T "Server name"}} <small>{{T "letters, digits and -"}}</small><input name="hostname" class="mono" value="{{$st.Hostname}}" maxlength="63"></label>
       </div>
     </fieldset>
-    <div><button>{{T "Apply network settings"}}</button></div>
+    {{template "reauth_admin" $.Me}}
+    <div class="mt"><button>{{T "Apply network settings"}}</button></div>
   </form>
   <p class="muted small mt">{{T "With a static address the server checks that the gateway answers; if it does not within half a minute, the previous settings come back. If the console cannot be reached after a change, sign in as bzadmin on the server's own screen and use the setup menu."}}</p>
 </div>

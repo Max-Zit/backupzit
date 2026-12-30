@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -123,6 +124,23 @@ func emailAudit(old, cur EmailSettings) string {
 	return out
 }
 
+// emailQuieter tells whether a change of the email settings may keep emails
+// from somebody who gets them now: turned off, a recipient or a kind of
+// result gone, another server, account or sender.
+func emailQuieter(old, cur EmailSettings) bool {
+	if !old.Enabled {
+		return false
+	}
+	for _, a := range old.To {
+		if !slices.ContainsFunc(cur.To, func(b string) bool { return strings.EqualFold(a, b) }) {
+			return true
+		}
+	}
+	return !cur.Enabled || !strings.EqualFold(old.Host, cur.Host) || old.Port != cur.Port || old.Security != cur.Security ||
+		old.Username != cur.Username || old.Password != cur.Password || old.From != cur.From ||
+		old.OnFailure && !cur.OnFailure || old.OnWarning && !cur.OnWarning
+}
+
 func splitAddrs(s string) []string {
 	var out []string
 	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == '\n' || r == ' ' }) {
@@ -165,7 +183,18 @@ func (s *Server) handleSettingsEmail(w http.ResponseWriter, r *http.Request, _ s
 		return
 	}
 	var before EmailSettings
-	_ = s.store.GetSetting(r.Context(), settingEmail, &before)
+	if err := s.store.GetSetting(r.Context(), settingEmail, &before); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	// A stolen session must not silence the emails about approvals and
+	// failed backups.
+	if emailQuieter(before, e) {
+		if err := s.confirmAdmin(r); err != nil {
+			redirectErr(w, r, "/settings/email", err)
+			return
+		}
+	}
 	if err := s.store.SetSetting(r.Context(), settingEmail, e); err != nil {
 		s.serverError(w, err)
 		return

@@ -186,11 +186,19 @@ func (s *Store) resetTwoFactorFor(ctx context.Context, userID int64) error {
 // 2FA code before something sensitive (security review B3): showing a
 // recovery key or sheet, creating enrollment or recovery codes. Without a
 // confirmation in the request it shows the confirmation page and returns
-// false; with a wrong one it sends the user back with the error.
-func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, user, heading, text, back string) bool {
+// false; with a wrong one it sends the user back with the error. The page
+// sends the form values named by keep again (never secrets).
+func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, user, heading, text, back string, keep ...string) bool {
 	if r.FormValue("confirm") != "1" {
+		type field struct{ Name, Value string }
+		var fields []field
+		for _, k := range keep {
+			for _, v := range r.PostForm[k] {
+				fields = append(fields, field{k, v})
+			}
+		}
 		s.render(w, r, "confirm_admin", pageData{Title: heading, User: user, Data: map[string]any{
-			"Heading": heading, "Text": text, "Action": r.URL.Path, "Back": back}})
+			"Heading": heading, "Text": text, "Action": r.URL.Path, "Back": back, "Fields": fields}})
 		return false
 	}
 	if err := s.confirmAdmin(r); err != nil {
