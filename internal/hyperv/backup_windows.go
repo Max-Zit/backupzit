@@ -194,6 +194,9 @@ type checkpointInfo struct {
 // new recovery checkpoint appeared (MED 13a).
 const ambiguousCheckpoint = "recovery checkpoint ambiguous"
 
+// lateMark is in the ledger name of a checkpoint that may still appear.
+const lateMark = "-late"
+
 // checkpointNotFound is the error of recoveryScript when Hyper-V finished the
 // job but the checkpoint did not appear.
 const checkpointNotFound = "recovery checkpoint not found"
@@ -313,7 +316,7 @@ func createCheckpoint(ctx, run context.Context, vm vmInfo, name string, requireA
 			// may still appear under its default name, also when the next
 			// attempt makes another one. An item of its own in the ledger says
 			// so; the agent's janitor removes it (S-2).
-			it := checkpointItem(vm, name+"-late"+level)
+			it := checkpointItem(vm, name+lateMark+level)
 			it.Detail, it.Pending, it.Created = "", true, began
 			leftover.Add(ctx, it)
 		}

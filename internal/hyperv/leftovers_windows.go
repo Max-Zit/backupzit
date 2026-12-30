@@ -84,6 +84,11 @@ const pendingAge = time.Hour
 func removeDefaultNamed(ctx context.Context, it leftover.Item) (bool, error) {
 	from := it.Created.Add(-time.Minute).Unix()
 	to := it.Created.Add(checkpointGrace + 15*time.Minute).Unix()
+	if strings.Contains(it.Name, lateMark) {
+		// The backup went on with another checkpoint: one that appears much
+		// later belongs to another backup program.
+		to = it.Created.Add(5 * time.Minute).Unix()
+	}
 	sel := `$vm = Get-VM -Id ` + psq(it.VM) + ` -ErrorAction Stop; $from = [DateTimeOffset]::FromUnixTimeSeconds(` + strconv.FormatInt(from, 10) + `).LocalDateTime; $to = [DateTimeOffset]::FromUnixTimeSeconds(` + strconv.FormatInt(to, 10) + `).LocalDateTime
 $c = @(Get-VMSnapshot -VM $vm | Where-Object { "$($_.SnapshotType)" -eq 'Recovery' -and $_.Name -notlike '` + snapPrefix + `*' -and $_.CreationTime -ge $from -and $_.CreationTime -le $to })
 `
