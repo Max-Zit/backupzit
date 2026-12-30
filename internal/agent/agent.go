@@ -744,7 +744,8 @@ var reportRetryWait = 3 * time.Second
 
 // report sends a run's result to the console and then runs after (the
 // update's or uninstall's installer), if any. It tells whether the console
-// has the result, or ended the run before and took from it what was removed.
+// has the result, or ended the run before and took from it what was removed
+// (not for rotating USB disks: which one it was the console does not know then).
 func (a *Agent) report(parent context.Context, run api.Run, res api.RunResult, after func()) bool {
 	// Report with a fresh context: the result must reach the server even
 	// when the agent is shutting down. Retry for a while on network errors:
@@ -783,7 +784,7 @@ func (a *Agent) report(parent context.Context, run api.Run, res api.RunResult, a
 		}
 		sent = sent || mayHaveArrived(err)
 		if strings.Contains(err.Error(), "not found or not running") {
-			return true
+			return !strings.HasPrefix(run.Repository.URL, "usb://")
 		}
 		// The console refused the result itself (too large, not readable):
 		// once more with the long lists cut, then give up (the console marks

@@ -96,6 +96,28 @@ func TestReportAfterLostAnswer(t *testing.T) {
 	}
 }
 
+// A run the console ended already: it takes the removed backups from the
+// report, but not for rotating USB disks, where the note stays.
+func TestRemovedNoteOfAnEndedRun(t *testing.T) {
+	for url, want := range map[string]bool{"sftp://u@nas/x": true, "usb://BACKUP*/x": false} {
+		cert, err := tlsutil.LoadOrCreateCert(t.TempDir(), []string{"127.0.0.1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(api.Error{Error: "run not found or not running"})
+		}))
+		s.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+		s.StartTLS()
+		a := New(&Config{ServerURL: s.URL, Fingerprint: tlsutil.CertFingerprint(cert), AgentUUID: "u", Secret: "s"}, slog.New(slog.DiscardHandler), "test")
+		if got := a.report(context.Background(), api.Run{ID: 7, Kind: api.KindBackup, Repository: api.Repository{URL: url}}, api.RunResult{Forgotten: []string{"x"}}, nil); got != want {
+			t.Errorf("%s: delivered %v, want %v", url, got, want)
+		}
+		s.Close()
+	}
+}
+
 // A report that never left the machine (no connection) is not taken for
 // one that may have arrived.
 func TestMayHaveArrived(t *testing.T) {
