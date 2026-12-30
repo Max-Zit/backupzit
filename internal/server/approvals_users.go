@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -55,30 +55,70 @@ func gainsApproval(oldRole string, oldOff bool, newRole string, newOff bool) boo
 	return false
 }
 
-// enabledAdmins counts enabled administrators other than id.
-func (s *Store) enabledAdmins(ctx context.Context, except int64) (int, error) {
-	var n int
-	err := s.db.QueryRow(ctx, `SELECT count(*) FROM users WHERE role='admin' AND NOT disabled AND id<>$1`, except).Scan(&n)
-	return n, err
+// adminEmails are the e-mail addresses of the enabled administrators by the ID
+// of the account.
+type adminEmails map[int64]string
+
+// people counts the persons behind the accounts: accounts with the same
+// address are one, an account without an address is one of its own.
+func (m adminEmails) people() int {
+	seen, n := map[string]bool{}, 0
+	for _, e := range m {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e == "" || !seen[e] {
+			n++
+		}
+		seen[e] = true
+	}
+	return n
+}
+
+func (s *Store) enabledAdmins(ctx context.Context) (adminEmails, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, email FROM users WHERE role='admin' AND NOT disabled`)
+	if err != nil {
+		return nil, err
+	}
+	m := adminEmails{}
+	var id int64
+	var email string
+	_, err = pgx.ForEachRow(rows, []any{&id, &email}, func() error {
+		m[id] = email
+		return nil
+	})
+	return m, err
 }
 
 // errTwoAdmins: four-eyes approval keeps two administrators to decide.
-var errTwoAdmins = errors.New("four-eyes approval needs at least two enabled administrators; add another administrator first, or turn four-eyes approval off")
+var (
+	errTwoAdmins      = errors.New("four-eyes approval needs at least two enabled administrators; add another administrator first, or turn four-eyes approval off")
+	errOneAdminPerson = errors.New("Four-eyes approval needs two administrators with different email addresses: accounts with the same address count as one person. Enter each administrator's own address under Users (for directory and single sign-on accounts, in the directory).")
+)
 
 // keepsTwoAdmins refuses, with four-eyes approval on, a change that leaves
-// fewer than two enabled administrators (no one could approve then).
+// fewer than two people as enabled administrators (no one could approve then).
+// What does not make it worse is allowed: they may have shared one address
+// before, and entering their own is the way out.
 func (s *Store) keepsTwoAdmins(ctx context.Context, changed User) error {
-	if !s.fourEyes(ctx) || (changed.Role == "admin" && !changed.Disabled) {
+	if !s.fourEyes(ctx) {
 		return nil
 	}
-	n, err := s.enabledAdmins(ctx, changed.ID)
+	admins, err := s.enabledAdmins(ctx)
 	if err != nil {
 		return err
 	}
-	if n < 2 {
-		return errTwoAdmins
+	before := admins.people()
+	delete(admins, changed.ID)
+	stays := changed.Role == "admin" && !changed.Disabled
+	if stays {
+		admins[changed.ID] = changed.Email
 	}
-	return nil
+	switch after := admins.people(); {
+	case after >= 2 || stays && after >= before:
+		return nil
+	case len(admins) >= 2:
+		return errOneAdminPerson
+	}
+	return errTwoAdmins
 }
 
 // newUserRequest is the payload of "user.create".
@@ -234,11 +274,12 @@ func (s *Server) executeUserApproval(ctx context.Context, a Approval) (ok bool, 
 // approverStatus describes who can decide requests, for the settings page.
 type approverStatus struct {
 	Admins int
+	People int // accounts with the same e-mail address are one
 }
 
 func (s *Server) approvers(ctx context.Context) approverStatus {
-	n, _ := s.store.enabledAdmins(ctx, 0)
-	return approverStatus{Admins: n}
+	admins, _ := s.store.enabledAdmins(ctx)
+	return approverStatus{Admins: len(admins), People: admins.people()}
 }
 
 // raisesRights tells whether saving u gives the account a permission it

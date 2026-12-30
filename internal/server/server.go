@@ -180,14 +180,15 @@ var funcs = template.FuncMap{
 	"zone": func() string { return time.Now().Format("MST, UTC-07:00") },
 	// clock, ago, ts, nextrun: English here; langFuncs replaces them with
 	// the page language's (datetime.go).
-	"clock":     func() map[string]any { return clockData(languages[0]) },
-	"ago":       func(t any) string { return agoText(languages[0], t) },
-	"canDecide": canDecide,
-	"ts":        func(t any) string { return tsText(languages[0], t) },
-	"bytes":     humanBytes,
-	"twice":     func(n uint64) uint64 { return 2 * n },
-	"ratio":     compressionRatio,
-	"saved":     dedupSaved,
+	"clock":      func() map[string]any { return clockData(languages[0]) },
+	"ago":        func(t any) string { return agoText(languages[0], t) },
+	"canDecide":  canDecide,
+	"samePerson": samePerson,
+	"ts":         func(t any) string { return tsText(languages[0], t) },
+	"bytes":      humanBytes,
+	"twice":      func(n uint64) uint64 { return 2 * n },
+	"ratio":      compressionRatio,
+	"saved":      dedupSaved,
 	"signedbytes": func(f float64) string {
 		if f < 0 {
 			return "−" + humanBytes(uint64(-f))

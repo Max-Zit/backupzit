@@ -28,6 +28,7 @@
         {{if canDecide $.Me .}}
         <form method="post" action="/approvals/{{.ID}}/approve" class="inline" data-confirm="{{T "Approve and carry out this change now?"}}">{{if .DeletesBackups}}{{template "reauth" $.Me}}{{else}}{{template "reauth_admin" $.Me}}{{end}} <button class="danger">{{T "Approve"}}</button></form>
         <form method="post" action="/approvals/{{.ID}}/reject" class="inline"><button class="secondary">{{T "Reject"}}</button></form>
+        {{else if samePerson $.Me .}}<span class="muted small">{{T "Your account has the same email address as the requester's, so both count as one person. Another person must decide. If you are two people, enter each one's own address under Users (for directory and single sign-on accounts, in the directory)."}}</span>
         {{else if ne .RequestedBy $.User}}<span class="muted small">{{T "another user with the right role, whose account existed before the request, decides"}}</span>{{end}}
       </td>
     </tr>

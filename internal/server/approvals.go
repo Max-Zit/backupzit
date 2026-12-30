@@ -116,6 +116,8 @@ type Approval struct {
 	PasswordOwnAt *time.Time
 	// FourEyes: a second user must decide (see canDecide).
 	FourEyes bool
+	// RequesterEmail is the address of the requester's account now, "" = none.
+	RequesterEmail string
 }
 
 // perm is what who approves the request may do too: who deletes an agent's
@@ -151,11 +153,12 @@ func (s *Store) fourEyes(ctx context.Context) bool {
 	return on
 }
 
-const approvalCols = `id, action, object_id, object_name, payload, requested_by, requested_at, status, decided_by, decided_at, note`
+const approvalCols = `id, action, object_id, object_name, payload, requested_by, requested_at, status, decided_by, decided_at, note,
+	COALESCE((SELECT u.email FROM users u WHERE lower(u.username)=lower(requested_by)), '')`
 
 func scanApproval(r pgx.CollectableRow) (Approval, error) {
 	var a Approval
-	err := r.Scan(&a.ID, &a.Action, &a.ObjectID, &a.ObjectName, &a.Payload, &a.RequestedBy, &a.RequestedAt, &a.Status, &a.DecidedBy, &a.DecidedAt, &a.Note)
+	err := r.Scan(&a.ID, &a.Action, &a.ObjectID, &a.ObjectName, &a.Payload, &a.RequestedBy, &a.RequestedAt, &a.Status, &a.DecidedBy, &a.DecidedAt, &a.Note, &a.RequesterEmail)
 	return a, err
 }
 
@@ -451,8 +454,34 @@ func canDecide(u *User, a Approval) bool {
 			return u.Can(string(a.perm()))
 		}
 	}
-	return u != nil && u.Username != a.RequestedBy && u.Can(string(a.perm())) && u.CreatedAt.Before(a.RequestedAt)
+	return u != nil && u.Username != a.RequestedBy && !samePerson(u, a) && u.Can(string(a.perm())) && u.CreatedAt.Before(a.RequestedAt)
 }
+
+// samePerson tells whether u is another account of the requester: one person
+// can have an account of the directory, one of single sign-on and a local one.
+// What they have in common is the e-mail address.
+func samePerson(u *User, a Approval) bool {
+	return u != nil && u.Username != a.RequestedBy && sameEmail(u.Email, a.RequesterEmail)
+}
+
+func sameEmail(a, b string) bool {
+	a, b = strings.TrimSpace(a), strings.TrimSpace(b)
+	return a != "" && strings.EqualFold(a, b)
+}
+
+// decideError says why u may not decide a (nil: they may).
+func decideError(u *User, a Approval) error {
+	if canDecide(u, a) {
+		return nil
+	}
+	if samePerson(u, a) {
+		return errSamePerson
+	}
+	return errors.New("a different user with the right role, whose account existed before the request, must decide")
+}
+
+// errSamePerson refuses a decision by an account with the requester's address.
+var errSamePerson = errors.New("Your account has the same email address as the requester's, so both count as one person. Another person must decide. If you are two people, enter each one's own address under Users (for directory and single sign-on accounts, in the directory).")
 
 func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request, user string) {
 	pending, decided, err := s.store.ListApprovals(r.Context())
@@ -499,8 +528,8 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		s.audit(r, "approval.cancel", "%s: %s", a.Title(), a.ObjectName)
 		redirectMsg(w, r, "/approvals", "Request cancelled.")
 	case "reject":
-		if !canDecide(me, a) {
-			redirectErr(w, r, "/approvals", errors.New("a different user with the right role, whose account existed before the request, must decide"))
+		if err := decideError(me, a); err != nil {
+			redirectErr(w, r, "/approvals", err)
 			return
 		}
 		if err := s.store.decideApproval(ctx, id, "rejected", me.Username, ""); err != nil {
@@ -510,8 +539,8 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		s.audit(r, "approval.reject", "%s: %s (requested by %s)", a.Title(), a.ObjectName, a.RequestedBy)
 		redirectMsg(w, r, "/approvals", "Request rejected; nothing was changed.")
 	case "approve":
-		if !canDecide(me, a) {
-			redirectErr(w, r, "/approvals", errors.New("a different user with the right role, whose account existed before the request, must decide"))
+		if err := decideError(me, a); err != nil {
+			redirectErr(w, r, "/approvals", err)
 			return
 		}
 		if !s.store.requesterActive(ctx, a.RequestedBy) {
@@ -574,13 +603,17 @@ func (s *Server) handleSettingsFourEyes(w http.ResponseWriter, r *http.Request, 
 		redirectMsg(w, r, "/settings/security", "Settings saved.")
 		return
 	case on:
-		var n int
-		if err := s.store.db.QueryRow(ctx, `SELECT count(*) FROM users WHERE role='admin' AND NOT disabled`).Scan(&n); err != nil {
+		admins, err := s.store.enabledAdmins(ctx)
+		if err != nil {
 			s.serverError(w, err)
 			return
 		}
-		if n < 2 {
+		if len(admins) < 2 {
 			redirectErr(w, r, "/settings/security", errors.New("four-eyes approval needs at least two enabled administrators"))
+			return
+		}
+		if admins.people() < 2 {
+			redirectErr(w, r, "/settings/security", errOneAdminPerson)
 			return
 		}
 	default:
