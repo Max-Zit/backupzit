@@ -121,7 +121,11 @@ type Approval struct {
 	Changes    []settingChange
 	ChangesErr string
 	// RequesterEmail is the address of the requester's account now, "" = none.
-	RequesterEmail string
+	// RequestEmail is the one it had when the request was made.
+	RequesterEmail, RequestEmail string
+	// DeciderEmailAt is when the address of the account that looks at the
+	// request was changed on the user page (nil: never).
+	DeciderEmailAt *time.Time
 }
 
 // perm is what who approves the request may do too: who deletes an agent's
@@ -158,11 +162,11 @@ func (s *Store) fourEyes(ctx context.Context) bool {
 }
 
 const approvalCols = `id, action, object_id, object_name, payload, requested_by, requested_at, status, decided_by, decided_at, note,
-	COALESCE((SELECT u.email FROM users u WHERE lower(u.username)=lower(requested_by)), '')`
+	COALESCE((SELECT u.email FROM users u WHERE lower(u.username)=lower(requested_by)), ''), requester_email`
 
 func scanApproval(r pgx.CollectableRow) (Approval, error) {
 	var a Approval
-	err := r.Scan(&a.ID, &a.Action, &a.ObjectID, &a.ObjectName, &a.Payload, &a.RequestedBy, &a.RequestedAt, &a.Status, &a.DecidedBy, &a.DecidedAt, &a.Note, &a.RequesterEmail)
+	err := r.Scan(&a.ID, &a.Action, &a.ObjectID, &a.ObjectName, &a.Payload, &a.RequestedBy, &a.RequestedAt, &a.Status, &a.DecidedBy, &a.DecidedAt, &a.Note, &a.RequesterEmail, &a.RequestEmail)
 	return a, err
 }
 
@@ -221,8 +225,8 @@ func (s *Store) requestApproval(ctx context.Context, a Approval) (int64, error) 
 		a.Payload = json.RawMessage(`{}`)
 	}
 	var id int64
-	err := s.db.QueryRow(ctx, `INSERT INTO approvals(action, object_id, object_name, payload, requested_by, change_key)
-		VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (action, object_id, change_key) WHERE status='pending' DO NOTHING RETURNING id`,
+	err := s.db.QueryRow(ctx, `INSERT INTO approvals(action, object_id, object_name, payload, requested_by, change_key, requester_email)
+		VALUES($1,$2,$3,$4,$5,$6,COALESCE((SELECT u.email FROM users u WHERE lower(u.username)=lower($5)), '')) ON CONFLICT (action, object_id, change_key) WHERE status='pending' DO NOTHING RETURNING id`,
 		a.Action, a.ObjectID, a.ObjectName, a.Payload, a.RequestedBy, approvalChangeKey(a)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, errAlreadyRequested
@@ -458,14 +462,25 @@ func canDecide(u *User, a Approval) bool {
 			return u.Can(string(a.perm()))
 		}
 	}
-	return u != nil && u.Username != a.RequestedBy && !samePerson(u, a) && u.Can(string(a.perm())) && u.CreatedAt.Before(a.RequestedAt)
+	return u != nil && u.Username != a.RequestedBy && !samePerson(u, a) && !a.DeciderMoved() && u.Can(string(a.perm())) && u.CreatedAt.Before(a.RequestedAt)
 }
 
 // samePerson tells whether u is another account of the requester: one person
 // can have an account of the directory, one of single sign-on and a local one.
 // What they have in common is the e-mail address.
 func samePerson(u *User, a Approval) bool {
-	return u != nil && u.Username != a.RequestedBy && sameEmail(u.Email, a.RequesterEmail)
+	return u != nil && u.Username != a.RequestedBy && (sameEmail(u.Email, a.RequesterEmail) || sameEmail(u.Email, a.RequestEmail))
+}
+
+// DeciderMoved tells whether the account that looks at the request got another
+// address after it was made: with the old one it may have been the requester's.
+func (a Approval) DeciderMoved() bool {
+	return a.DeciderEmailAt != nil && !a.DeciderEmailAt.Before(a.RequestedAt)
+}
+
+func (s *Store) emailChangedAt(ctx context.Context, userID int64) (at *time.Time, err error) {
+	err = s.db.QueryRow(ctx, `SELECT email_changed_at FROM users WHERE id=$1`, userID).Scan(&at)
+	return at, err
 }
 
 func sameEmail(a, b string) bool {
@@ -481,11 +496,17 @@ func decideError(u *User, a Approval) error {
 	if samePerson(u, a) {
 		return errSamePerson
 	}
+	if u != nil && u.Username != a.RequestedBy && a.DeciderMoved() {
+		return errDeciderMoved
+	}
 	return errors.New("a different user with the right role, whose account existed before the request, must decide")
 }
 
+// errDeciderMoved refuses a decision by an account with a new address.
+var errDeciderMoved = errors.New("The email address of your account was changed after this request, so your account cannot decide it. Another person must decide, or the request must be made again.")
+
 // errSamePerson refuses a decision by an account with the requester's address.
-var errSamePerson = errors.New("Your account has the same email address as the requester's, so both count as one person. Another person must decide. If you are two people, enter each one's own address under Users (for directory and single sign-on accounts, in the directory).")
+var errSamePerson = errors.New("Your account has the same email address as the requester's, so both count as one person. Another person must decide. If you are two people, enter each one's own address under Users (for directory and single sign-on accounts, in the directory), and make the request again.")
 
 func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request, user string) {
 	pending, decided, err := s.store.ListApprovals(r.Context())
@@ -494,7 +515,13 @@ func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request, user st
 		return
 	}
 	four := s.store.fourEyes(r.Context())
+	moved, err := s.store.emailChangedAt(r.Context(), currentUser(r).ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	for i := range pending {
+		pending[i].DeciderEmailAt = moved
 		pending[i].FourEyes = four
 		if a := &pending[i]; a.Action == "user.role" {
 			if a.PasswordBy, a.PasswordAt, a.PasswordOwnAt, err = s.store.passwordSetBy(r.Context(), a.ObjectID); err != nil {
@@ -531,6 +558,10 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 	}
 	a.FourEyes = s.store.fourEyes(ctx) // turned on since the request?
 	me := currentUser(r)
+	if a.DeciderEmailAt, err = s.store.emailChangedAt(ctx, me.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	switch r.PathValue("decision") {
 	case "cancel":
 		if me.Username != a.RequestedBy {

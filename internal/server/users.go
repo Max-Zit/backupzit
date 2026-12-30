@@ -216,6 +216,7 @@ func (s *Store) UpdateUser(ctx context.Context, u User) error {
 		}
 	}
 	_, err := s.db.Exec(ctx, `UPDATE users SET display_name=$2, email=$3, role=$4, disabled=$5,
+		email_changed_at=CASE WHEN lower(trim(email))<>lower($3) THEN now() ELSE email_changed_at END,
 		directory_id=CASE WHEN NOT $5 AND directory_id LIKE '`+closedAccount+`%' THEN '' ELSE directory_id END WHERE id=$1`,
 		u.ID, strings.TrimSpace(u.DisplayName), u.Email, u.Role, u.Disabled)
 	if err == nil && u.Disabled {
@@ -669,7 +670,11 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, _ stri
 	// sessions, tokens and requests of another administrator, and another
 	// e-mail address, where notices about the account go. No second person: a
 	// misused account must be stopped at once.
-	newEmail := strings.TrimSpace(u.Email) != old.Email
+	newEmail := strings.TrimSpace(u.Email) != strings.TrimSpace(old.Email)
+	if newEmail && old.Source != "local" {
+		redirectErr(w, r, back, errors.New("The email address of this account comes from the directory or the identity provider. Change it there; the console takes it over at the next sign-in."))
+		return
+	}
 	if raisesRights(old, u) || u.Role != old.Role || u.Disabled != old.Disabled || newEmail {
 		if err := s.confirmAdmin(r); err != nil {
 			redirectErr(w, r, back, err)

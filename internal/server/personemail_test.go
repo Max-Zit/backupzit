@@ -97,3 +97,88 @@ func TestOnePersonWithTwoAccounts(t *testing.T) {
 		t.Errorf("three accounts without an address: %s", loc)
 	}
 }
+
+// The address counts as it was when the request was made, too: changing one of
+// the two between request and approval does not make two people of one.
+func TestAddressChangedAfterRequest(t *testing.T) {
+	e := setup(t)
+	const pw = "correct-horse-9"
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.pool.Exec(e.ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ana2, dir := addUser(t, e, "ana2", "admin"), addUser(t, e, "dora", "admin")
+	addUser(t, e, "bob", "admin")
+	exec(`UPDATE users SET created_at=now()-interval '1 day', email=username || '@example.com'`)
+	exec(`UPDATE users SET email='ana@example.com' WHERE username IN ('admin', 'ana2')`)
+	exec(`UPDATE users SET source='ldap' WHERE id=$1`, dir)
+	admin, second, other := newClient(t, e), newClient(t, e), newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	second.login("ana2", pw)
+	other.login("bob", pw)
+	if err := e.store.SetSetting(e.ctx, "four_eyes", true); err != nil {
+		t.Fatal(err)
+	}
+	address := func(id int64, mail string) string {
+		t.Helper()
+		_, loc, _ := admin.do("POST", fmt.Sprintf("/users/%d", id), url.Values{"role": {"admin"}, "email": {mail}, "reauth_password": {"admin-pass-123"}})
+		return unflash(loc)
+	}
+	request := func() int64 {
+		t.Helper()
+		id := addUser(t, e, fmt.Sprintf("v%d", e.count(t, `SELECT count(*) FROM users`)), "viewer")
+		if _, loc, _ := admin.do("POST", fmt.Sprintf("/users/%d/delete", id), url.Values{}); !strings.Contains(loc, "msg=Waiting") {
+			t.Fatalf("not held: %s", loc)
+		}
+		return int64(e.count(t, `SELECT max(id) FROM approvals`))
+	}
+	approve := func(c *client, id int64) string {
+		_, loc, _ := c.do("POST", fmt.Sprintf("/approvals/%d/approve", id), url.Values{"reauth_password": {pw}})
+		return unflash(loc)
+	}
+	self := int64(e.count(t, `SELECT id FROM users WHERE username='admin'`))
+
+	// The requester's own address changes.
+	req := request()
+	if msg := address(self, "someone@example.com"); !strings.Contains(msg, "User saved") {
+		t.Fatalf("own address: %s", msg)
+	}
+	if msg := approve(second, req); !strings.Contains(msg, "same email address") {
+		t.Errorf("the requester's address changed after the request: %s", msg)
+	}
+	// The approver's address changes.
+	exec(`UPDATE users SET email='ana@example.com' WHERE id=$1`, self)
+	if msg := address(ana2, "someone@example.com"); !strings.Contains(msg, "User saved") {
+		t.Fatalf("second address: %s", msg)
+	}
+	if msg := approve(second, req); !strings.Contains(msg, "changed after this request") {
+		t.Errorf("the approver's address changed after the request: %s", msg)
+	}
+	if _, _, page := second.do("GET", "/approvals", nil); strings.Contains(page, fmt.Sprintf("/approvals/%d/approve", req)) || !strings.Contains(page, "was changed after this request") {
+		t.Error("the page does not say why the account cannot decide")
+	}
+	if msg := approve(other, req); !strings.Contains(msg, "carried out") {
+		t.Errorf("another person: %s", msg)
+	}
+	// A request made after the change can be decided, and a new name alone or
+	// another spelling of the address is no change.
+	exec(`UPDATE users SET email_changed_at=email_changed_at-interval '1 second'`)
+	req = request()
+	if msg := address(ana2, "Someone@example.com"); !strings.Contains(msg, "User saved") {
+		t.Fatalf("spelling: %s", msg)
+	}
+	if msg := approve(second, req); !strings.Contains(msg, "carried out") {
+		t.Errorf("request after the change: %s", msg)
+	}
+
+	// The directory owns the address of its accounts.
+	if msg := address(dir, "thief@example.com"); !strings.Contains(msg, "comes from the directory") {
+		t.Errorf("address of a directory account: %s", msg)
+	}
+	if msg := address(dir, "dora@example.com"); !strings.Contains(msg, "User saved") {
+		t.Errorf("directory account with its address: %s", msg)
+	}
+
+}
