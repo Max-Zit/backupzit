@@ -246,6 +246,10 @@ func (s *Store) adoptBackups(ctx context.Context, agentID, removedID int64, rest
 			return false, err
 		}
 	}
+	// Backups that were still to be deleted stay (cleanupRepo looks).
+	if _, err := tx.Exec(ctx, `DELETE FROM repo_cleanups c USING runs r WHERE r.agent_id=$1 AND r.target_id=c.target_id AND r.repo_url=c.repo_url`, removedID); err != nil {
+		return false, err
+	}
 	if _, err := tx.Exec(ctx, `UPDATE runs SET agent_id=$1 WHERE agent_id=$2`, agentID, removedID); err != nil {
 		return false, err
 	}
@@ -696,9 +700,24 @@ var (
 	cleanupResumeWait  = 45 * time.Minute
 )
 
-// usedSince tells whether a current agent works in the repository again
-// (Connect gave it to a reinstalled computer): then nothing in it is deleted
-// because of what was asked for before.
+// cleanupWanted tells whether the clean-up is still to be done: Connect
+// (adoptBackups) takes its entry away.
+func (s *Store) cleanupWanted(ctx context.Context, id int64) error {
+	if id == 0 { // it could not be noted
+		return nil
+	}
+	var ok bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM repo_cleanups WHERE id=$1)`, id).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("the backups were connected to another agent meanwhile")
+	}
+	return nil
+}
+
+// usedSince tells whether a current agent works in the repository again:
+// then nothing in it is deleted because of what was asked for before.
 func (s *Store) usedSince(ctx context.Context, x agentRepo, since time.Time) error {
 	var used bool
 	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs r JOIN agents a ON a.id=r.agent_id WHERE r.target_id=$1 AND r.repo_url=$2
@@ -748,7 +767,7 @@ func (s *Server) cleanupRepos(list []repoCleanup, remote string) {
 		}
 		for _, c := range list {
 			x := c.Repo
-			detail, removed, gone := s.cleanupRepo(cctx, x, c.Backups, c.Since)
+			detail, removed, gone := s.cleanupRepo(cctx, c)
 			// By repository, not by agent: further proxies of a vCenter
 			// connection stored their parts there too, under their own agent
 			// (HIGH 3); those restore points are gone just the same.
@@ -806,8 +825,9 @@ func (s *Server) agentUninstalled(ctx context.Context, a Agent, runID int64, res
 
 // cleanupRepo deletes backups of a removed agent in one repository and
 // describes the outcome: the IDs of the backups deleted, or gone when the
-// whole repository was deleted. since: see repoCleanup.
-func (s *Server) cleanupRepo(ctx context.Context, x agentRepo, mode string, since time.Time) (detail string, removed []string, gone bool) {
+// whole repository was deleted.
+func (s *Server) cleanupRepo(ctx context.Context, c repoCleanup) (detail string, removed []string, gone bool) {
+	x, mode, since := c.Repo, c.Backups, c.Since
 	if x.Local() {
 		return "not deleted: the storage is a disk of the agent's computer", nil, false
 	}
@@ -850,6 +870,9 @@ func (s *Server) cleanupRepo(ctx context.Context, x agentRepo, mode string, sinc
 		wait = cleanupResumeWait
 	}
 	locked := func() error {
+		if err := s.store.cleanupWanted(ctx, c.ID); err != nil {
+			return err
+		}
 		if !since.IsZero() {
 			if err := s.store.usedSince(ctx, x, since); err != nil {
 				return err

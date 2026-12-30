@@ -1,10 +1,14 @@
 package server_test
 
 import (
+	"fmt"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/archiver"
 	"github.com/max-zit/backupzit/internal/backend"
 	"github.com/max-zit/backupzit/internal/repo"
@@ -80,6 +84,31 @@ func TestCleanupGoesOnAfterRestart(t *testing.T) {
 	}
 	if n := x.e.count(t, `SELECT count(*) FROM repo_cleanups`); n != 0 {
 		t.Errorf("%d clean-ups still noted", n)
+	}
+
+	// Connected to a reinstalled computer: nothing is deleted any more.
+	noted := x.e.count(t, `INSERT INTO repo_cleanups(agent, target_id, repo_url, backups) SELECT DISTINCT 'PC-17', target_id, repo_url, 'all' FROM runs RETURNING id`)
+	if err := x.e.store.CleanupStillWantedForTest(ctx, int64(noted)); err != nil {
+		t.Errorf("a noted clean-up: %v", err)
+	}
+	token, _, _ := x.e.store.CreateEnrollmentToken(ctx, time.Hour)
+	if _, err := x.e.store.EnrollAgent(ctx, api.EnrollRequest{Token: token, Hostname: x.host, OS: "windows", Arch: "amd64", Version: "0.85.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.e.pool.Exec(ctx, `UPDATE agents SET removed_at=now() WHERE id=$1`, x.agentID); err != nil {
+		t.Fatal(err)
+	}
+	again := x.e.count(t, `SELECT id FROM agents WHERE removed_at IS NULL`)
+	if _, loc, _ := x.admin.do("POST", fmt.Sprintf("/agents/%d/adopt", again), url.Values{"removed": {fmt.Sprint(x.agentID)}}); !strings.Contains(loc, "msg=") {
+		t.Fatalf("connect: %s", loc)
+	}
+	if err := x.e.store.CleanupStillWantedForTest(ctx, int64(noted)); err == nil {
+		t.Error("the clean-up goes on after Connect")
+	}
+	x.e.srv.ResumeCleanups(ctx)
+	x.e.srv.WaitCleanups()
+	if n := x.snapshots(t); n != 1 {
+		t.Errorf("%d backups left after Connect, want 1", n)
 	}
 
 	// Another agent works in the repository since: nothing is deleted.

@@ -100,6 +100,25 @@ func TestStoredHugeNumbersAreDropped(t *testing.T) {
 	if h, err := x.e.store.GetVMwareHost(ctx, host); err != nil || len(h.Inventory) != 0 {
 		t.Errorf("VMware connection: %d bytes, %v", len(h.Inventory), err)
 	}
+	// The runs are left to the background, newest first: the start does not
+	// wait for them.
+	if n := x.e.count(t, `SELECT count(*) FROM runs WHERE pg_column_size(stats) > 0 AND stats @? '$.a.b[*] ? (@ > 1e50)'`); n != 1 {
+		t.Errorf("%d unreadable runs after the migration, want 1", n)
+	}
+	exec(`INSERT INTO runs(id, agent_id, kind, status, trigger, repo_url, stats) SELECT 5000, id, 'backup', 'success', 'manual', '', $1::text::jsonb FROM agents`, wild)
+	exec(`CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id < 5000 AND NEW.stats IS NULL THEN RAISE 'stop'; END IF; RETURN NEW; END $$`)
+	exec(`CREATE TRIGGER refuse BEFORE UPDATE ON runs FOR EACH ROW EXECUTE FUNCTION refuse()`)
+	below, done, err := x.e.store.CleanRunNumbersForTest(ctx, 2)
+	if err == nil || done || below != runs[0].ID+1 {
+		t.Errorf("stopped at %d, done %v, %v; want %d", below, done, err, runs[0].ID+1)
+	}
+	if n := x.e.count(t, `SELECT count(*) FROM runs WHERE id=5000 AND stats IS NULL`); n != 1 {
+		t.Error("the newest run was not the first")
+	}
+	exec(`DROP TRIGGER refuse ON runs`)
+	if _, done, err = x.e.store.CleanRunNumbersForTest(ctx, 2); err != nil || !done {
+		t.Errorf("going on: done %v, %v", done, err)
+	}
 	bad, _ := x.e.store.GetRun(ctx, runs[0].ID)
 	if len(bad.Stats) != 0 || len(bad.Details) != 0 || len(bad.Errors) != 2 {
 		t.Errorf("run: %d and %d bytes, errors %q", len(bad.Stats), len(bad.Details), bad.Errors)

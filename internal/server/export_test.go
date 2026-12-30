@@ -490,6 +490,26 @@ func ResumeCleanupsAtOnce(t interface{ Cleanup(func()) }) {
 	t.Cleanup(func() { cleanupResumeAfter, cleanupResumeWait = after, wait })
 }
 
+// CleanRunNumbersForTest looks through the stored runs, batch IDs at a time,
+// and tells where it was when it stopped.
+func (s *Store) CleanRunNumbersForTest(ctx context.Context, batch int64) (below int64, done bool, err error) {
+	old := runNumbersBatch
+	runNumbersBatch = batch
+	defer func() { runNumbersBatch = old }()
+	err = s.cleanRunNumbers(ctx)
+	var st runNumbers
+	if e := s.GetSetting(context.Background(), settingRunNumbers, &st); e != nil {
+		return 0, false, e
+	}
+	return st.Below, st.Done, err
+}
+
+// CleanupStillWantedForTest is what a clean-up asks once it has the
+// repository for itself.
+func (s *Store) CleanupStillWantedForTest(ctx context.Context, id int64) error {
+	return s.cleanupWanted(ctx, id)
+}
+
 // DeleteSnapshotsForTest removes restore points as deleteInBackground does,
 // without what follows once the space is freed.
 func (s *Server) DeleteSnapshotsForTest(ctx context.Context, t Target, url string, ids []string) (string, []string) {
@@ -509,4 +529,14 @@ func (s *Server) ToAPIRunForTest(ctx context.Context, id int64) (*api.Run, error
 // SQLRestorePointsForTest is sqlRestorePoints.
 func (s *Store) SQLRestorePointsForTest(ctx context.Context, full Run) []SQLRestorePoint {
 	return s.sqlRestorePoints(ctx, full)
+}
+
+// ScanTargetForTest counts the backups in folders of enrolled agents that a
+// search on t offers.
+func (s *Server) ScanTargetForTest(ctx context.Context, t Target) (offered int, err error) {
+	res, err := s.scanTarget(ctx, t)
+	for _, f := range res.Enrolled {
+		offered += f.Backups
+	}
+	return offered, err
 }
