@@ -612,13 +612,28 @@ func openSnapshot(ctx context.Context, st storage, vol, volid, snap string) (*so
 		s := &source{path: dev}
 		s.cleanup = append(s.cleanup, func() { c, cancel := bg(); defer cancel(); _, _ = command(c, "rbd", "unmap", dev) })
 		return s, nil
-	default: // file based: qcow2 internal snapshot
+	default: // file based: qcow2 internal snapshot, or a file of its own
 		file, err := volumePath(ctx, volid)
 		if err != nil {
 			return nil, err
 		}
+		if own := chainSnapshot(file, snap); own != "" {
+			return nbdConnect(ctx, own, volumeFormat(vol), "")
+		}
 		return nbdConnect(ctx, file, volumeFormat(vol), snap)
 	}
+}
+
+// chainSnapshot is the file of a snapshot on a storage with "snapshots as
+// volume chains" (Proxmox VE 9): the disk goes on in a new file and the
+// snapshot is the old one beside it, renamed. It is "" for a snapshot inside
+// the disk's own file.
+func chainSnapshot(file, snap string) string {
+	own := filepath.Join(filepath.Dir(file), "snap-"+snap+"-"+filepath.Base(file))
+	if _, err := os.Stat(own); err != nil {
+		return ""
+	}
+	return own
 }
 
 // openLive opens a volume of a stopped guest.
