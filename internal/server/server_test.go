@@ -1286,7 +1286,7 @@ func TestUsersAndRoles(t *testing.T) {
 	}
 
 	// Disabling a user ends its session immediately.
-	if _, loc, _ := admin.do("POST", fmt.Sprintf("/users/%d", viewerID), url.Values{"role": {"viewer"}, "disabled": {"on"}}); !strings.Contains(loc, "msg=") {
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/users/%d", viewerID), url.Values{"role": {"viewer"}, "disabled": {"on"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("disable: %s", loc)
 	}
 	if code, loc, _ := viewer.do("GET", "/", nil); code != http.StatusSeeOther || loc != "/login" {
@@ -1841,7 +1841,7 @@ func TestRESTAPI(t *testing.T) {
 	users, _ := e.store.ListUsers(ctx)
 	for _, u := range users {
 		if u.Username == "mon" {
-			admin.do("POST", fmt.Sprintf("/users/%d", u.ID), url.Values{"role": {"viewer"}, "disabled": {"on"}})
+			admin.do("POST", fmt.Sprintf("/users/%d", u.ID), url.Values{"role": {"viewer"}, "disabled": {"on"}, "reauth_password": {"admin-pass-123"}})
 		}
 	}
 	if code, _, _ := call(viewTok, "GET", "/api/v1/status"); code != 401 {

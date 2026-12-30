@@ -54,7 +54,7 @@ func TestFourEyesStaleUserRequests(t *testing.T) {
 		t.Fatalf("role change not held: %s", loc)
 	}
 	roleReq := pending()
-	if _, loc, _ := admin.do("POST", fmt.Sprintf("/users/%d", bob), url.Values{"role": {"viewer"}, "disabled": {"on"}}); !strings.Contains(loc, "msg=") {
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/users/%d", bob), url.Values{"role": {"viewer"}, "disabled": {"on"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("disable bob: %s", loc)
 	}
 	// X9: the fixed text alone, so that the page translates it.
@@ -73,7 +73,7 @@ func TestFourEyesStaleUserRequests(t *testing.T) {
 		t.Fatalf("four-eyes off not held: %s", loc)
 	}
 	offReq := pending()
-	if _, loc, _ := admin.do("POST", fmt.Sprintf("/users/%d", userID("admin3")), url.Values{"role": {"admin"}, "disabled": {"on"}}); !strings.Contains(loc, "msg=") {
+	if _, loc, _ := admin.do("POST", fmt.Sprintf("/users/%d", userID("admin3")), url.Values{"role": {"admin"}, "disabled": {"on"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("disable admin3: %s", loc)
 	}
 	if s := status(offReq); s != "cancelled" {

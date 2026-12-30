@@ -665,8 +665,12 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, _ stri
 	}
 	// More rights for a user (a higher role, or enabling the account) need
 	// the current password: a stolen session could raise an account it
-	// knows the password of (M-N1).
-	if raisesRights(old, u) {
+	// knows the password of (M-N1). So does taking them away, which ends the
+	// sessions, tokens and requests of another administrator, and another
+	// e-mail address, where notices about the account go. No second person: a
+	// misused account must be stopped at once.
+	newEmail := strings.TrimSpace(u.Email) != old.Email
+	if raisesRights(old, u) || u.Role != old.Role || u.Disabled != old.Disabled || newEmail {
 		if err := s.confirmAdmin(r); err != nil {
 			redirectErr(w, r, back, err)
 			return
@@ -682,7 +686,11 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, _ stri
 		redirectErr(w, r, back, err)
 		return
 	}
-	s.audit(r, "user.update", "%s: role %s→%s, disabled %v", u.Username, old.Role, u.Role, u.Disabled)
+	detail := ""
+	if newEmail {
+		detail = fmt.Sprintf(", email %q→%q", old.Email, strings.TrimSpace(u.Email))
+	}
+	s.audit(r, "user.update", "%s: role %s→%s, disabled %v%s", u.Username, old.Role, u.Role, u.Disabled, detail)
 	redirectMsg(w, r, back, "User saved.")
 }
 
