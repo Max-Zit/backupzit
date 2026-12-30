@@ -36,6 +36,8 @@ type ldapRequest struct {
 type ssoRequest struct {
 	SSOSettings
 	Before string `json:"before,omitempty"`
+	// Accounts is for saveSSO.
+	Accounts string `json:"accounts,omitempty"`
 }
 
 // settingsPrint identifies settings; it is stored only sealed.
@@ -189,7 +191,7 @@ func (s *Server) signInChange(ctx context.Context, a Approval) (changes []settin
 		if p.Before != "" && p.Before != settingsPrint(cur) {
 			return nil, nil, errSettingsChanged
 		}
-		return ssoChanges(cur, p.SSOSettings), func() error { return s.store.SetSetting(ctx, settingSSO, p.SSOSettings) }, nil
+		return ssoChanges(cur, p.SSOSettings), func() error { return s.store.saveSSO(ctx, p.SSOSettings, p.Accounts) }, nil
 	}
 	return nil, nil, nil
 }

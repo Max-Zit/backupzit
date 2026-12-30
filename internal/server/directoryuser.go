@@ -399,7 +399,7 @@ func oidcPersonID(issuer, client, subject string) string {
 // else (SAML 2.0 Core, 8.3.7), when the provider sends one (0.86). Otherwise
 // the response names the user by the configured attribute only, and byName is
 // all there is; accounts from before 0.86 have that one.
-func samlPersonID(provider string, id *saml.NameID, name string) (personID, byName string) {
+func samlPersonID(accounts string, id *saml.NameID, name string) (personID, byName string) {
 	byName = "saml:" + strings.ToLower(name)
 	if id == nil || id.Format != string(saml.PersistentNameIDFormat) {
 		return byName, byName
@@ -408,8 +408,27 @@ func samlPersonID(provider string, id *saml.NameID, name string) (personID, byNa
 	if v == "" || len(v) > 256 { // the longest one the standard allows
 		return byName, byName
 	}
-	h := sha256.Sum256([]byte(provider))
-	return "samlid:" + hex.EncodeToString(h[:8]) + ":" + v, byName
+	return accounts + v, byName
+}
+
+// samlAccounts begins the identifiers of a provider's persistent NameIDs. They
+// may differ for every service provider, so the console's own name counts.
+func samlAccounts(sp *saml.ServiceProvider) string {
+	h := sha256.Sum256([]byte(sp.IDPMetadata.EntityID + "\n" + sp.EntityID))
+	return "samlid:" + hex.EncodeToString(h[:8]) + ":"
+}
+
+// saveSSO saves the settings of single sign-on. With SAML, accounts (see
+// samlAccounts) begins the identifiers that hold from now on: accounts linked
+// to another provider, or to another name of the console, link again by the
+// user name at the next sign-in, also when the new provider sends no
+// persistent NameID. Those of an unchanged provider stay linked.
+func (s *Store) saveSSO(ctx context.Context, c SSOSettings, accounts string) error {
+	if err := s.SetSetting(ctx, settingSSO, c); err != nil || c.Protocol != "saml" || accounts == "" {
+		return err
+	}
+	_, err := s.db.Exec(ctx, `UPDATE users SET directory_id='' WHERE source='sso' AND starts_with(directory_id, 'samlid:') AND NOT starts_with(directory_id, $1)`, accounts)
+	return err
 }
 
 // ldapUser finds or creates the account of a person who signed in with LDAP.

@@ -708,7 +708,7 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 	if a.Subject != nil {
 		nameID = a.Subject.NameID
 	}
-	id, byName := samlPersonID(sp.IDPMetadata.EntityID, nameID, strings.TrimSpace(name))
+	id, byName := samlPersonID(samlAccounts(sp), nameID, strings.TrimSpace(name))
 	s.ssoSignIn(w, r, c, ssoPerson{ID: id, OldID: byName, Name: name, Display: first("displayName", "http://schemas.microsoft.com/identity/claims/displayname"),
 		Email: first("email", "mail", "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"), Groups: groups, At: samlAuthTime(a)}, confirm)
 }
@@ -957,6 +957,7 @@ func (s *Server) handleSettingsSSO(w http.ResponseWriter, r *http.Request, user 
 	// Check the identity provider now, so a typo shows here and not at
 	// the next sign-in.
 	ssoProviders.forget()
+	accounts := ""
 	switch c.Protocol {
 	case "oidc":
 		if _, _, err := s.oidcConfig(r.Context(), c, r); err != nil {
@@ -964,14 +965,16 @@ func (s *Server) handleSettingsSSO(w http.ResponseWriter, r *http.Request, user 
 			return
 		}
 	case "saml":
-		if _, err := s.serviceProvider(r.Context(), c, r); err != nil {
+		sp, err := s.serviceProvider(r.Context(), c, r)
+		if err != nil {
 			redirectErr(w, r, back, err)
 			return
 		}
+		accounts = samlAccounts(sp)
 	}
 	if s.store.fourEyes(r.Context()) {
 		// Identity provider groups decide roles, as with LDAP.
-		p, err := s.store.sealPayload(ssoRequest{SSOSettings: c, Before: settingsPrint(old)})
+		p, err := s.store.sealPayload(ssoRequest{SSOSettings: c, Before: settingsPrint(old), Accounts: accounts})
 		if err != nil {
 			s.serverError(w, err)
 			return
@@ -980,7 +983,7 @@ func (s *Server) handleSettingsSSO(w http.ResponseWriter, r *http.Request, user 
 			return
 		}
 	}
-	if err := s.store.SetSetting(r.Context(), settingSSO, c); err != nil {
+	if err := s.store.saveSSO(r.Context(), c, accounts); err != nil {
 		s.serverError(w, err)
 		return
 	}
