@@ -365,40 +365,27 @@ func (l *Lock) refreshOnce() {
 		return
 	}
 	var err error
-	// broken: the file was there and a write of ours failed since. Servers
-	// that cannot replace a file have the old one deleted first, so it may be
-	// gone because of us.
-	broken, unchecked := false, false
-	for try := 0; try < lockRetries+1; try++ {
+	for try := 0; try < lockRetries; try++ {
 		if try > 0 {
-			wait := lockRetryWait
-			if try == 1 && broken {
-				wait = 0 // at once: without the file others see no lock
-			}
 			select {
 			case <-l.stop:
 				return
-			case <-time.After(wait):
+			case <-time.After(lockRetryWait):
 			}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		if broken {
-			unchecked, err = l.writeAgain(ctx, unchecked)
-		} else {
-			// Gone from the storage: another host may hold the repository by
-			// now, and writing the file again would only hide it.
-			_, look := l.r.be.Size(ctx, l.name)
-			if err = l.missing(ctx); err == nil {
-				l.info.Time = time.Now().UTC()
-				err = l.write(ctx)
-				broken = err != nil && look == nil
-			}
-		}
-		cancel()
-		if errors.Is(err, ErrLockLost) {
+		// Gone from the storage: another host may hold the repository by now,
+		// and writing the file again would only hide it.
+		if err = l.missing(ctx); errors.Is(err, ErrLockLost) {
+			cancel()
 			logLock("repository lock lost", "lock", l.name, "location", l.r.be.Location(), "err", err)
 			return
 		}
+		if err == nil {
+			l.info.Time = time.Now().UTC()
+			err = l.write(ctx)
+		}
+		cancel()
 		if err == nil {
 			l.mu.Lock()
 			if l.lost == nil {
@@ -410,34 +397,9 @@ func (l *Lock) refreshOnce() {
 	}
 	l.mu.Lock()
 	l.lastErr = err
-	if unchecked && l.lost == nil { // the file is back, but not known to hold
-		l.lost = fmt.Errorf("%w: %w", ErrLockLost, err)
-	}
 	since := time.Now().Round(0).Sub(l.lastOK).Round(time.Second)
 	l.mu.Unlock()
 	logLock("repository lock refresh failed", "lock", l.name, "location", l.r.be.Location(), "last_written", since.String()+" ago", "err", err)
-}
-
-// writeAgain writes the lock file after a failed write that may have deleted
-// it, and then looks whether somebody locked the repository meanwhile, as
-// tryLock does: only then the lock is lost. unchecked: it was written, now or
-// by an earlier call, and nobody could look yet.
-func (l *Lock) writeAgain(ctx context.Context, before bool) (unchecked bool, err error) {
-	l.info.Time = time.Now().UTC()
-	if err := l.write(ctx); err != nil {
-		return before, err
-	}
-	c, err := l.r.conflicting(ctx, l.info.Exclusive, l.name)
-	if err != nil || c == "" {
-		return err != nil, err
-	}
-	_ = l.r.be.Remove(ctx, l.name)
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.lost == nil {
-		l.lost = fmt.Errorf("%w in time: %s", ErrLockLost, c)
-	}
-	return false, l.lost
 }
 
 // Unlock releases the lock. It is safe to call more than once.
