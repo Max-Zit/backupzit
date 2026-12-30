@@ -154,7 +154,7 @@ func (s *Store) QueueVMInstant(ctx context.Context, backupRunID, agentID int64, 
 	if len(o.Name) > 63 || strings.ContainsAny(o.Name, " \t\r\n:,=") {
 		return 0, errors.New("the name may not contain spaces or : , = and has at most 63 characters")
 	}
-	o = api.VMRestore{VMID: o.VMID, NewVMID: o.NewVMID, Name: o.Name, Start: true}
+	o = api.VMRestore{VMID: o.VMID, NewVMID: o.NewVMID, Name: o.Name, Start: true, KeepHostKeys: o.KeepHostKeys}
 	opts, _ := json.Marshal(o)
 	var id int64
 	err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, target_id, snapshot_id, vm_restore)

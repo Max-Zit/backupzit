@@ -603,12 +603,12 @@ func TestInstantRecovery(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `UPDATE agents SET recovery=false WHERE id=$1`, a.ID); err != nil {
 		t.Fatal(err)
 	}
-	ir, err := e.store.QueueVMInstant(ctx, backupRun, a.ID, api.VMRestore{VMID: 100, NewVMID: -1, Name: "web-instant"})
+	ir, err := e.store.QueueVMInstant(ctx, backupRun, a.ID, api.VMRestore{VMID: 100, NewVMID: -1, Name: "web-instant", KeepHostKeys: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := poll()
-	if r == nil || r.ID != ir || r.Kind != api.KindVMInstant || r.SnapshotID != snap || r.VMRestore == nil || r.VMRestore.VMID != 100 || r.Repository.URL == "" {
+	if r == nil || r.ID != ir || r.Kind != api.KindVMInstant || r.SnapshotID != snap || r.VMRestore == nil || r.VMRestore.VMID != 100 || !r.VMRestore.KeepHostKeys || r.Repository.URL == "" {
 		t.Fatalf("instant run: %+v", r)
 	}
 	if _, err := e.store.QueueInstantEnd(ctx, ir, false, ""); err == nil {

@@ -265,3 +265,43 @@ func TestInstantStorageOnEveryNode(t *testing.T) {
 		}
 	}
 }
+
+// The VM was deleted and its ID is the next free one: the instant VM is the
+// only one, so it keeps its MAC addresses (the reservation of the ID is not the
+// original). While the original exists, the copy gets new ones.
+func TestInstantKeepsMACsOfADeletedVM(t *testing.T) {
+	serve := func(_ context.Context, _ int, socket string) error { return os.WriteFile(socket, nil, 0o600) }
+	for _, c := range []struct {
+		next  string
+		other bool // the original exists
+	}{{"100", false}, {"105", true}} {
+		dir, _ := idEnv(t, c.next)
+		fake := command
+		command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			if !strings.HasPrefix(name+" "+strings.Join(args, " "), "pvesh get /cluster/resources") {
+				return fake(ctx, name, args...)
+			}
+			var list []string // Proxmox VE lists every configuration there is
+			files, _ := filepath.Glob(filepath.Join(dir, "*.conf"))
+			for _, f := range files {
+				list = append(list, fmt.Sprintf(`{"vmid":%s,"type":"qemu","node":%q,"status":"stopped"}`, strings.TrimSuffix(filepath.Base(f), ".conf"), LocalNode()))
+			}
+			return []byte("[" + strings.Join(list, ",") + "]"), nil
+		}
+		if c.other {
+			if err := os.WriteFile(filepath.Join(dir, "100.conf"), []byte("name: web\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sn := idSnapshot()
+		const mac = "BC:24:11:00:00:01"
+		sn.Guests[0].Config += "net0: virtio=" + mac + ",bridge=vmbr0\n"
+		res, err := InstantStart(context.Background(), sn, InstantOptions{VMID: 100, NewVMID: -1, ServeCommand: serve})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kept := strings.Contains(confOf(t, dir, res.VMID), mac); kept == c.other || res.NewMACs != c.other {
+			t.Errorf("ID %s, original exists %v: MAC kept %v, new MACs %v", c.next, c.other, kept, res.NewMACs)
+		}
+	}
+}

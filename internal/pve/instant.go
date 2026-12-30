@@ -138,7 +138,8 @@ func InstantStart(ctx context.Context, sn *repo.Snapshot, opts InstantOptions) (
 		if x.VMID == target && opts.NewVMID >= 0 {
 			return nil, fmt.Errorf("guest %d exists; instant recovery creates a new guest", target)
 		}
-		clone = clone || x.VMID == g.VMID
+		// The target itself is only this reservation (or a guest just removed).
+		clone = clone || x.VMID == g.VMID && x.VMID != target
 	}
 	if held == nil {
 		if held, err = reserveID(inv.Node, g.Type, target); errors.Is(err, os.ErrExist) {
