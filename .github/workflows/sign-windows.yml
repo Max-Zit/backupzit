@@ -1,6 +1,6 @@
 name: Sign Windows artifacts
 
-# Signs the Windows agent, tray, recovery executables and MSI with Azure
+# Signs the Windows agent, tray, and recovery executables with Azure
 # Trusted Signing. Opt-in: triggered manually or on release tags. When the
 # signing secrets are not configured, the workflow logs a warning and the
 # release ships unsigned (same as before this workflow was added).
