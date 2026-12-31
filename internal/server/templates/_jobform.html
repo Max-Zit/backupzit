@@ -57,7 +57,7 @@
       <div data-sched="daily interval" {{if and (ne .S.Kind "daily") (ne .S.Kind "interval")}}hidden{{end}}>
         <label>{{T "On these days"}}</label>
         <div class="days">{{$days := .Days}}
-          {{range $i, $d := weekdays}}<label class="check"><input type="checkbox" name="sched_days" value="{{$d.Num}}" {{if index $days $d.Num}}checked{{end}}> {{$d.Name}}</label>{{end}}
+          {{range $i, $d := weekdays}}<label class="check"><input type="checkbox" name="sched_days" value="{{$d.Num}}" {{if index $days $d.Num}}checked{{end}}> {{T $d.Name}}</label>{{end}}
         </div>
       </div>
 

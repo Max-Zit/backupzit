@@ -692,7 +692,7 @@ systemctl start backupzit-server</pre></li>
       <select name="check_to" class="narrow" aria-label="{{T "to"}}">{{range $h := hours}}<option value="{{$h}}" {{if eq $h $ct}}selected{{end}}>{{printf "%02d:00" $h}}</option>{{end}}</select>
     </div>
     <div class="days" role="group" aria-label="{{T "Days for data checks"}}">
-      {{range $i, $d := weekdays}}<label class="check"><input type="checkbox" name="check_days" value="{{$d.Num}}" {{if $x.CheckDayOn $d.Num}}checked{{end}}> {{$d.Name}}</label>{{end}}
+      {{range $i, $d := weekdays}}<label class="check"><input type="checkbox" name="check_days" value="{{$d.Num}}" {{if $x.CheckDayOn $d.Num}}checked{{end}}> {{T $d.Name}}</label>{{end}}
     </div>
     <p class="muted small">{{T "A check that is due waits for the next chosen day and time, and each storage is checked for one computer at a time. A night belongs to the day it begins on; the same hour twice means the whole day. A check that is running when the time ends goes on until it is done. Check data on a job's page always starts at once."}}</p>
     {{with $.Data.NeverChecked}}<div class="flash err">{{template "icon" "warn"}}<span>{{T "These jobs have a backup window that is never open during the hours for data checks, so their storage is not checked:"}} {{range $i, $j := .}}{{if $i}}, {{end}}<a href="/jobs/{{$j.ID}}">{{$j.Name}}</a>{{end}}</span></div>{{end}}
