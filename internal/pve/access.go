@@ -165,6 +165,9 @@ func openAccess(ctx context.Context, g Guest, keys []string, temp *tempStorage, 
 	if err := dropAccess(ctx, g.VMID, a.devices()); err != nil {
 		return a, nil, fmt.Errorf("remove what an earlier backup left in QEMU: %w", err)
 	}
+	if err := temp.clear(ctx, g); err != nil {
+		return a, nil, fmt.Errorf("remove the temporary images of an earlier backup: %w", err)
+	}
 	for i, k := range a.order {
 		d := a.disks[k]
 		if d.temp, err = temp.create(ctx, g, i, d.size); err != nil {

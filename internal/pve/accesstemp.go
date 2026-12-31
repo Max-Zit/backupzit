@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -224,6 +225,48 @@ func tempPrefix(vmid int) string {
 	return fmt.Sprintf("vm-%d-%s-%08x-", vmid, tempMark, crc32.ChecksumIEEE([]byte(LocalNode())))
 }
 
+// clear removes what an interrupted backup of the guest left on the storage;
+// QEMU has let go of it. Once for all disks: every call of pvesm looks at the
+// volume groups of the node, which takes long on a busy SAN.
+func (s *tempStorage) clear(ctx context.Context, g Guest) error {
+	if s.ID == "" {
+		old, _ := filepath.Glob(filepath.Join(tempDir, tempPrefix(g.VMID)+"*"))
+		for _, f := range old {
+			if err := removeTemp(ctx, g, f); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	vols, err := listVolumes(ctx, s.ID, g.VMID)
+	if err != nil {
+		return err
+	}
+	for _, v := range vols {
+		if ourTemp(g.VMID, v) {
+			if err := removeTemp(ctx, g, v); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// listVolumes are the volume IDs of a guest on a storage.
+func listVolumes(ctx context.Context, sid string, vmid int) ([]string, error) {
+	out, err := command(ctx, "pvesm", "list", sid, "--vmid", strconv.Itoa(vmid))
+	if err != nil {
+		return nil, err
+	}
+	var vols []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if f := strings.Fields(line); len(f) > 0 && strings.HasPrefix(f[0], sid+":") {
+			vols = append(vols, f[0])
+		}
+	}
+	return vols, nil
+}
+
 // create makes the temporary image number i for a disk of size bytes. On an
 // error the image may exist: the caller removes a non-nil one.
 func (s *tempStorage) create(ctx context.Context, g Guest, i int, size uint64) (*tempImage, error) {
@@ -233,7 +276,6 @@ func (s *tempStorage) create(ctx context.Context, g Guest, i int, size uint64) (
 		t := &tempImage{path: filepath.Join(tempDir, name+".raw")}
 		t.name = t.path
 		leftover.Add(ctx, tempItem(g, t.name))
-		_ = os.Remove(t.path) // of an interrupted backup; QEMU has let go of it
 		f, err := os.OpenFile(t.path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 		if err != nil {
 			return t, err
@@ -247,9 +289,6 @@ func (s *tempStorage) create(ctx context.Context, g Guest, i int, size uint64) (
 	}
 	t := &tempImage{name: s.ID + ":" + vol}
 	leftover.Add(ctx, tempItem(g, t.name))
-	if err := freeVolume(ctx, t.name); err != nil { // of an interrupted backup
-		return t, err
-	}
 	if _, err := command(ctx, "pvesm", "alloc", s.ID, strconv.Itoa(g.VMID), name, strconv.FormatUint(kib, 10), "--format", "raw"); err != nil {
 		return t, err
 	}
@@ -299,7 +338,7 @@ func removeTemp(ctx context.Context, g Guest, name string) error {
 			err = nil
 		}
 	} else {
-		err = freeVolume(ctx, name)
+		err = freeVolume(ctx, g.VMID, name)
 	}
 	if err != nil {
 		return err
@@ -308,18 +347,16 @@ func removeTemp(ctx context.Context, g Guest, name string) error {
 	return nil
 }
 
-// freeVolume removes a volume; one that does not exist is fine.
-func freeVolume(ctx context.Context, volid string) error {
-	sid, vol, _ := strings.Cut(volid, ":")
-	out, err := command(ctx, "pvesm", "list", sid)
-	if err != nil {
-		return err
+// freeVolume removes a volume of a guest; one that does not exist is fine.
+func freeVolume(ctx context.Context, vmid int, volid string) error {
+	_, err := command(ctx, "pvesm", "free", volid)
+	if err == nil {
+		return nil
 	}
-	for _, line := range strings.Split(string(out), "\n") {
-		if f := strings.Fields(line); len(f) > 0 && f[0] == sid+":"+vol {
-			_, err := command(ctx, "pvesm", "free", volid)
-			return err
-		}
+	sid, _, _ := strings.Cut(volid, ":")
+	vols, lerr := listVolumes(ctx, sid, vmid)
+	if lerr != nil || slices.Contains(vols, volid) {
+		return err
 	}
 	return nil
 }
