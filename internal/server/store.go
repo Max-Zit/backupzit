@@ -1339,6 +1339,8 @@ func (s *Store) GetRun(ctx context.Context, id int64) (Run, error) {
 var runStatuses = []string{api.StatusQueued, api.StatusRunning, api.StatusSuccess, api.StatusWarning, api.StatusFailed, api.StatusCancelled}
 
 type RunFilter struct {
+	// JobKind keeps runs associated with jobs of this kind (empty: all).
+	JobKind string
 	JobID   int64
 	AgentID int64
 	// Since keeps runs queued at or after it (zero: all).
@@ -1379,8 +1381,9 @@ func (s *Store) ListRuns(ctx context.Context, f RunFilter) ([]Run, error) {
 		AND ($4::timestamptz IS NULL OR r.queued_at >= $4) AND ($5::text='' OR r.status=$5)
 		AND (cardinality($6::text[])=0 OR r.kind = ANY($6::text[])) AND NOT (r.kind = ANY($7::text[]))
 		AND ($8::timestamptz IS NULL OR r.queued_at < $8)
+		AND ($10::text='' OR j.kind=$10)
 		ORDER BY r.queued_at DESC, r.id DESC LIMIT $3 OFFSET $9`
-	rows, err := s.db.Query(ctx, q, f.JobID, f.AgentID, f.Limit, since, f.Status, kinds, notKinds, until, max(f.Offset, 0))
+	rows, err := s.db.Query(ctx, q, f.JobID, f.AgentID, f.Limit, since, f.Status, kinds, notKinds, until, max(f.Offset, 0), f.JobKind)
 	if err != nil {
 		return nil, err
 	}

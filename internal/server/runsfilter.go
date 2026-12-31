@@ -36,6 +36,28 @@ var runTypes = []runType{
 	{"agent", "Agent updates and logs", []string{api.KindAgentUpdate, api.KindAgentUninstall, api.KindAgentLog}},
 }
 
+// jobTypes are the job kinds offered by the activity filters.
+var jobTypes = []struct{ Key, Title string }{
+	{JobFiles, "Files and folders"},
+	{JobNAS, "NAS / file share"},
+	{JobM365, "Microsoft 365"},
+	{JobImage, "Disk image"},
+	{JobVM, "Virtual machines"},
+	{JobSQL, "Databases"},
+	{JobSystem, "Linux system"},
+	{JobCopy, "Backup copy"},
+}
+
+// queryJobType ignores unknown job kinds, like the run type filter.
+func queryJobType(v url.Values) string {
+	for _, jt := range jobTypes {
+		if jt.Key == v.Get("job_type") {
+			return jt.Key
+		}
+	}
+	return ""
+}
+
 // runTypeKinds returns the kinds of a run type choice (nil: unknown key).
 func runTypeKinds(key string) []string {
 	for _, t := range runTypes {
@@ -48,9 +70,9 @@ func runTypeKinds(key string) []string {
 
 // runsQuery is the Activity filter as the page shows it.
 type runsQuery struct {
-	Status, Type, From, To string
-	JobID, AgentID         int64
-	Page                   int // 1: the newest runs
+	Status, Type, JobType, From, To string
+	JobID, AgentID                 int64
+	Page                           int // 1: the newest runs
 }
 
 // parseRunsQuery reads the filter from the query string. Unknown or
@@ -59,6 +81,8 @@ type runsQuery struct {
 func parseRunsQuery(v url.Values, loc *time.Location) (runsQuery, RunFilter) {
 	var q runsQuery
 	var f RunFilter
+	q.JobType = queryJobType(v)
+	f.JobKind = q.JobType
 	if st := v.Get("status"); slices.Contains(runStatuses, st) {
 		q.Status, f.Status = st, st
 	}
@@ -89,7 +113,7 @@ func parseRunsQuery(v url.Values, loc *time.Location) (runsQuery, RunFilter) {
 
 // Filtered reports whether any filter is set.
 func (q runsQuery) Filtered() bool {
-	return q.Status != "" || q.Type != "" || q.From != "" || q.To != "" || q.JobID != 0 || q.AgentID != 0
+	return q.Status != "" || q.Type != "" || q.JobType != "" || q.From != "" || q.To != "" || q.JobID != 0 || q.AgentID != 0
 }
 
 // URL returns the Activity address of this filter on page.
@@ -100,6 +124,9 @@ func (q runsQuery) URL(page int) string {
 	}
 	if q.Type != "" {
 		v.Set("type", q.Type)
+	}
+	if q.JobType != "" {
+		v.Set("job_type", q.JobType)
 	}
 	if q.JobID != 0 {
 		v.Set("job", strconv.FormatInt(q.JobID, 10))
@@ -123,9 +150,10 @@ func (q runsQuery) URL(page int) string {
 }
 
 // dashboardRunFilter is the filter of the dashboard's Recent activity:
-// a run type, and agent updates hidden unless asked for (#171).
+// run and job types, and agent updates hidden unless asked for (#171).
 func dashboardRunFilter(v url.Values) (typ string, updates bool, f RunFilter) {
 	f.Limit = 15
+	f.JobKind = queryJobType(v)
 	if k := runTypeKinds(v.Get("type")); k != nil {
 		typ, f.Kinds = v.Get("type"), k
 	}

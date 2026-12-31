@@ -1101,7 +1101,8 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user st
 	prog := s.withProgress(ctx, runs)
 	s.render(w, r, "dashboard", pageData{Title: "Dashboard", Nav: "dashboard", User: user,
 		Data: map[string]any{"Summary": sum, "Runs": prog, "Instant": instant, "Attention": att, "Protection": prot, "RPO": rpo,
-			"RunType": runType, "ShowUpdates": showUpdates, "RunTypes": runTypes, "AttentionFailed": attentionFailed(att)}})
+			"RunType": runType, "ShowUpdates": showUpdates, "RunTypes": runTypes, "AttentionFailed": attentionFailed(att),
+			"JobType": runFilter.JobKind, "JobTypes": jobTypes, "ActivityURL": (runsQuery{Type: runType, JobType: runFilter.JobKind}).URL(1)}})
 }
 
 // ---- agents
@@ -1799,7 +1800,7 @@ func (s *Server) handleRuns(w http.ResponseWriter, r *http.Request, user string)
 		return
 	}
 	s.render(w, r, "runs", pageData{Title: "Activity", Nav: "runs", User: user, Data: map[string]any{"Runs": s.withProgress(r.Context(), runs), "Cancellable": cancellableRuns(runs),
-		"Filter": q, "Jobs": jobs, "Agents": agents, "RunTypes": runTypes, "Statuses": runStatuses, "Older": older, "Newer": newer}})
+		"Filter": q, "Jobs": jobs, "Agents": agents, "RunTypes": runTypes, "JobTypes": jobTypes, "Statuses": runStatuses, "Older": older, "Newer": newer}})
 }
 
 func (s *Server) handleRun(w http.ResponseWriter, r *http.Request, user string) {

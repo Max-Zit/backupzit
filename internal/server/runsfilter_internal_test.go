@@ -106,6 +106,34 @@ func TestDashboardRunFilter(t *testing.T) {
 			t.Errorf("%q: limit %d", c.query, f.Limit)
 		}
 	}
+	// Job categories are independent of run types: files, NAS and M365
+	// all use the same backup run kind.
+	for _, jt := range jobTypes {
+		v := url.Values{"job_type": {jt.Key}, "type": {"restore"}, "updates": {"1"}}
+		q, f := parseRunsQuery(v, time.UTC)
+		if q.JobType != jt.Key || f.JobKind != jt.Key || !q.Filtered() {
+			t.Errorf("%s: activity query %+v, filter %+v", jt.Key, q, f)
+		}
+		typ, updates, f := dashboardRunFilter(v)
+		if f.JobKind != jt.Key || typ != "restore" || !updates || f.Limit != 15 || !slices.Contains(f.Kinds, "restore") {
+			t.Errorf("%s: dashboard type %q, updates %v, filter %+v", jt.Key, typ, updates, f)
+		}
+	}
+	for _, bad := range []string{"bogus", "backup", "FILES", "files'--"} {
+		v := url.Values{"job_type": {bad}}
+		q, f := parseRunsQuery(v, time.UTC)
+		if q.JobType != "" || f.JobKind != "" || q.Filtered() {
+			t.Errorf("invalid job type %q: query %+v, filter %+v", bad, q, f)
+		}
+		_, _, f = dashboardRunFilter(v)
+		if f.JobKind != "" {
+			t.Errorf("invalid dashboard job type %q: filter %+v", bad, f)
+		}
+	}
+	q := runsQuery{JobType: JobNAS}
+	if !q.Filtered() || q.URL(1) != "/runs?job_type=nas" || q.URL(2) != "/runs?job_type=nas&page=2" {
+		t.Errorf("job type not preserved: %+v, %s", q, q.URL(2))
+	}
 	// Every run type has a title in the catalogs (checked by the i18n
 	// tests) and only known kinds.
 	for _, rt := range runTypes {
