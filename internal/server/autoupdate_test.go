@@ -66,6 +66,7 @@ func TestAutomaticUpdate(t *testing.T) {
 	set := func(f url.Values) string {
 		f.Set("auto_form", "1")
 		f.Set("source", filepath.ToSlash(t.TempDir()))
+		f.Set("reauth_password", "admin-pass-123")
 		_, loc, _ := admin.do("POST", "/settings/updates", f)
 		return loc
 	}

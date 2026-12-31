@@ -52,7 +52,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Blokada migawki (<code>lock: snapshot</code>) pozostawiona przez przerwane tworzenie jest usuwana razem z migawką; urządzenia Ceph RBD migawki są wcześniej odmapowywane (unmap).</li>
   <li>Migawki <code>backupzit_…</code> starsze niż jeden dzień, o których agent nie ma wpisu (na przykład ze starszych wersji), także są usuwane. Twoje własne migawki nigdy nie są ruszane.</li>
   <li>Blokada kopii zapasowej jest usuwana tylko wtedy, gdy wpis pokazuje, że założył ją BackupZit. Blokada, której nie założył, jest zgłaszana wraz z poleceniem, które ją usuwa (<code>qm unlock</code>, <code>pct unlock</code>), ponieważ vzdump używa tej samej blokady.</li>
-  <li>Obrazy tymczasowe działającej maszyny (o nazwie <code>vm-&lt;ID&gt;-bzfleece-N</code>) są odłączane od maszyny i usuwane przed zdjęciem blokady.</li>
+  <li>Obrazy tymczasowe działającej maszyny (o nazwie <code>vm-&lt;ID&gt;-bzfleece-…</code>) są odłączane od maszyny i usuwane przed zdjęciem blokady.</li>
   <li>To, czego nie da się usunąć, pojawia się na pulpicie w sekcji <i>Wymaga uwagi</i> z przyciskiem <b>Usuń teraz</b> i jest zgłaszane jeden raz.</li>
 </ul>
 

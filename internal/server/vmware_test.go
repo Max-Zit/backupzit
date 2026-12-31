@@ -275,7 +275,7 @@ func TestConsoleUpdate(t *testing.T) {
 	e.srv.EnableUpdateHelper()
 	admin := newClient(t, e)
 	admin.login("admin", "admin-pass-123")
-	if _, loc, _ := admin.do("POST", "/settings/updates", url.Values{"source": {src}, "notify": {"on"}, "auto_agents": {"on"}}); !strings.Contains(loc, "msg=") {
+	if _, loc, _ := admin.do("POST", "/settings/updates", url.Values{"source": {src}, "notify": {"on"}, "auto_agents": {"on"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("save source: %s", loc)
 	}
 	if _, _, body := admin.do("GET", "/settings/updates", nil); !strings.Contains(body, "BackupZit 9.9.9 is available") || !strings.Contains(body, "Better everything.") {

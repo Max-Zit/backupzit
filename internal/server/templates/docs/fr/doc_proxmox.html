@@ -52,7 +52,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Un verrou d'instantané (<code>lock: snapshot</code>) laissé par une création interrompue est supprimé avec l'instantané ; les périphériques Ceph RBD de l'instantané sont d'abord démappés (unmap).</li>
   <li>Les instantanés <code>backupzit_…</code> de plus d'un jour dont l'agent n'a aucun enregistrement (par exemple issus de versions plus anciennes) sont également supprimés. Vos propres instantanés ne sont jamais touchés.</li>
   <li>Un verrou de sauvegarde n'est supprimé que si l'enregistrement montre que BackupZit l'a posé. Un verrou qu'il n'a pas posé est signalé avec la commande qui le supprime (<code>qm unlock</code>, <code>pct unlock</code>), car vzdump utilise le même verrou.</li>
-  <li>Les images temporaires d'une VM en marche (nommées <code>vm-&lt;ID&gt;-bzfleece-N</code>) sont détachées de la VM et supprimées avant que le verrou soit retiré.</li>
+  <li>Les images temporaires d'une VM en marche (nommées <code>vm-&lt;ID&gt;-bzfleece-…</code>) sont détachées de la VM et supprimées avant que le verrou soit retiré.</li>
   <li>Ce qui ne peut pas être supprimé est listé dans le tableau de bord sous <i>Nécessite votre attention</i> avec <b>Supprimer maintenant</b>, et notifié une fois.</li>
 </ul>
 

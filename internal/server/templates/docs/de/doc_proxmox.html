@@ -52,7 +52,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Eine Snapshot-Sperre (<code>lock: snapshot</code>), die eine unterbrochene Erstellung hinterlassen hat, wird zusammen mit dem Snapshot entfernt; Ceph-RBD-Geräte des Snapshots werden vorher getrennt (unmap).</li>
   <li><code>backupzit_…</code>-Snapshots, die älter als einen Tag sind und zu denen der Agent keinen Vermerk hat (etwa von älteren Versionen), werden ebenfalls entfernt. Ihre eigenen Snapshots werden nie angetastet.</li>
   <li>Eine Sicherungssperre wird nur entfernt, wenn der Vermerk zeigt, dass BackupZit sie gesetzt hat. Eine Sperre, die es nicht gesetzt hat, wird mit dem Befehl gemeldet, der sie entfernt (<code>qm unlock</code>, <code>pct unlock</code>), denn vzdump verwendet dieselbe Sperre.</li>
-  <li>Temporäre Images einer laufenden VM (mit dem Namen <code>vm-&lt;ID&gt;-bzfleece-N</code>) werden von der VM getrennt und gelöscht, bevor die Sperre aufgehoben wird.</li>
+  <li>Temporäre Images einer laufenden VM (mit dem Namen <code>vm-&lt;ID&gt;-bzfleece-…</code>) werden von der VM getrennt und gelöscht, bevor die Sperre aufgehoben wird.</li>
   <li>Was sich nicht entfernen lässt, steht im Dashboard unter <i>Benötigt Aufmerksamkeit</i> mit <b>Jetzt entfernen</b> und wird einmal gemeldet.</li>
 </ul>
 

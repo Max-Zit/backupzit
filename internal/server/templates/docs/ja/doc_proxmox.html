@@ -52,7 +52,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>中断された作成が残したスナップショット ロック（<code>lock: snapshot</code>）はスナップショットと一緒に削除され、その前にスナップショットの Ceph RBD デバイスのマップが解除（unmap）されます。</li>
   <li>エージェントに記録がない、1 日より古い <code>backupzit_…</code> スナップショット（以前のバージョンのものなど）も削除されます。ご自身で作成したスナップショットには決して触れません。</li>
   <li>バックアップ ロックは、BackupZit が設定したことが記録で確認できる場合にのみ削除されます。BackupZit が設定していないロックは、vzdump も同じロックを使うため、削除するためのコマンド（<code>qm unlock</code>、<code>pct unlock</code>）とともに報告されます。</li>
-  <li>稼働中の VM の一時イメージ（名前は <code>vm-&lt;ID&gt;-bzfleece-N</code>）は、ロックを解除する前に VM から切り離して削除されます。</li>
+  <li>稼働中の VM の一時イメージ（名前は <code>vm-&lt;ID&gt;-bzfleece-…</code>）は、ロックを解除する前に VM から切り離して削除されます。</li>
   <li>削除できないものはダッシュボードの<i>要対応</i>に<b>今すぐ削除</b>とともに表示され、1 回通知されます。</li>
 </ul>
 

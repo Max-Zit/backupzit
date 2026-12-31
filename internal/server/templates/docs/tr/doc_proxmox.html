@@ -52,7 +52,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Yarıda kalan bir oluşturmanın bıraktığı anlık görüntü kilidi (<code>lock: snapshot</code>) anlık görüntüyle birlikte kaldırılır; anlık görüntünün Ceph RBD aygıtlarının eşlemesi önce kaldırılır (unmap).</li>
   <li>Aracının kaydı olmayan, bir günden eski <code>backupzit_…</code> anlık görüntüleri (örneğin eski sürümlerden) de kaldırılır. Kendi anlık görüntülerinize asla dokunulmaz.</li>
   <li>Bir yedekleme kilidi yalnızca kayıt onu BackupZit'in koyduğunu gösteriyorsa kaldırılır. BackupZit'in koymadığı bir kilit, vzdump aynı kilidi kullandığı için, onu kaldıran komutla (<code>qm unlock</code>, <code>pct unlock</code>) birlikte bildirilir.</li>
-  <li>Çalışan bir VM'nin geçici görüntüleri (<code>vm-&lt;ID&gt;-bzfleece-N</code> adıyla), kilit kaldırılmadan önce VM'den ayrılır ve silinir.</li>
+  <li>Çalışan bir VM'nin geçici görüntüleri (<code>vm-&lt;ID&gt;-bzfleece-…</code> adıyla), kilit kaldırılmadan önce VM'den ayrılır ve silinir.</li>
   <li>Kaldırılamayanlar panoda <i>İlgi gerekiyor</i> altında <b>Şimdi kaldır</b> ile listelenir ve bir kez bildirilir.</li>
 </ul>
 

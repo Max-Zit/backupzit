@@ -62,7 +62,7 @@ func TestCheckWindow(t *testing.T) {
 		return jobs
 	}
 	form := func(v url.Values) string {
-		f := url.Values{"enabled": {""}, "every": {"weekly"}, "files": {"10"}, "max_mb": {"100"}, "blocks": {"100"}, "boot_minutes": {"5"}, "check_every": {"monthly"}}
+		f := url.Values{"enabled": {""}, "every": {"weekly"}, "files": {"10"}, "max_mb": {"100"}, "blocks": {"100"}, "boot_minutes": {"5"}, "check_every": {"monthly"}, "reauth_password": {"admin-pass-123"}}
 		for k, x := range v {
 			f[k] = x
 		}

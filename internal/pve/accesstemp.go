@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -216,11 +217,18 @@ func tempItem(g Guest, name string) leftover.Item {
 	return leftover.Item{Platform: leftover.Proxmox, Kind: leftover.KindDiskCopy, VM: strconv.Itoa(g.VMID), VMName: g.Name, Name: name, Detail: g.Type}
 }
 
+// tempPrefix begins the names of this node's temporary images of a guest. On
+// a storage the nodes share, the clean-up of one node must not take away the
+// images of a backup that another node makes of the same VM.
+func tempPrefix(vmid int) string {
+	return fmt.Sprintf("vm-%d-%s-%08x-", vmid, tempMark, crc32.ChecksumIEEE([]byte(LocalNode())))
+}
+
 // create makes the temporary image number i for a disk of size bytes. On an
 // error the image may exist: the caller removes a non-nil one.
 func (s *tempStorage) create(ctx context.Context, g Guest, i int, size uint64) (*tempImage, error) {
 	kib := (size + 1023) / 1024
-	name := fmt.Sprintf("vm-%d-%s-%d", g.VMID, tempMark, i)
+	name := tempPrefix(g.VMID) + strconv.Itoa(i)
 	if s.ID == "" {
 		t := &tempImage{path: filepath.Join(tempDir, name+".raw")}
 		t.name = t.path
@@ -267,12 +275,12 @@ func (t *tempImage) node(device string, size uint64) map[string]any {
 }
 
 // tempVolume is the volume ID of a temporary image of BackupZit.
-var tempVolume = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*:(\d+/)?vm-\d+-` + tempMark + `-\d+(\.raw)?$`)
+var tempVolume = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*:(\d+/)?vm-\d+-` + tempMark + `-[0-9a-f]{8}-\d+(\.raw)?$`)
 
 // ourTemp tells whether name is a temporary image of guest vmid: the
 // clean-up removes nothing else, whatever the ledger says.
 func ourTemp(vmid int, name string) bool {
-	base := fmt.Sprintf("vm-%d-%s-", vmid, tempMark)
+	base := tempPrefix(vmid)
 	if isFile(name) {
 		return filepath.Dir(name) == filepath.Clean(tempDir) && strings.HasPrefix(filepath.Base(name), base)
 	}

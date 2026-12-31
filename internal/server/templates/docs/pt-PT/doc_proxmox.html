@@ -52,7 +52,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Um bloqueio de snapshot (<code>lock: snapshot</code>) deixado por uma criação interrompida é removido junto com o snapshot; antes, os dispositivos Ceph RBD do snapshot são desmapeados (unmap).</li>
   <li>Snapshots <code>backupzit_…</code> com mais de um dia dos quais o agente não tem registo (por exemplo, de versões mais antigas) também são removidos. Os seus próprios snapshots nunca são tocados.</li>
   <li>Um bloqueio de cópia de segurança só é removido quando o registo mostra que o BackupZit o definiu. Um bloqueio que ele não definiu é informado com o comando que o remove (<code>qm unlock</code>, <code>pct unlock</code>), porque o vzdump usa o mesmo bloqueio.</li>
-  <li>As imagens temporárias de uma VM em execução (com o nome <code>vm-&lt;ID&gt;-bzfleece-N</code>) são desligadas da VM e eliminadas antes de o bloqueio ser retirado.</li>
+  <li>As imagens temporárias de uma VM em execução (com o nome <code>vm-&lt;ID&gt;-bzfleece-…</code>) são desligadas da VM e eliminadas antes de o bloqueio ser retirado.</li>
   <li>O que não pode ser removido aparece no painel em <i>Requer atenção</i> com <b>Remover agora</b> e é notificado uma vez.</li>
 </ul>
 

@@ -546,3 +546,8 @@ func (s *Store) DirectorySignIn(ctx context.Context, source, id, name, email, ro
 	_, _, err := s.directoryUser(ctx, source, directoryPerson{ID: id, Typed: name, Email: email, Role: role}, nil)
 	return err
 }
+
+// EndDirectorySessions is endDirectorySessions for tests.
+func (s *Store) EndDirectorySessions(ctx context.Context, source string) error {
+	return s.endDirectorySessions(ctx, source)
+}

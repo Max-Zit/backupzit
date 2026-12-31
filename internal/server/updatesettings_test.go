@@ -20,7 +20,7 @@ func TestUpdateSettingsPage(t *testing.T) {
 		t.Error("defaults not shown")
 	}
 	src := t.TempDir()
-	if _, loc, _ := admin.do("POST", "/settings/updates", url.Values{"source": {src}, "auto_agents": {"on"}}); !strings.Contains(loc, "msg=") {
+	if _, loc, _ := admin.do("POST", "/settings/updates", url.Values{"source": {src}, "auto_agents": {"on"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "msg=") {
 		t.Fatalf("save: %s", loc)
 	}
 	_, _, body = admin.do("GET", "/settings/updates", nil)

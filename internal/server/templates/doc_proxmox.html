@@ -52,7 +52,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>A snapshot lock (<code>lock: snapshot</code>) left by an interrupted creation is removed with it, and Ceph RBD devices of the snapshot are unmapped first.</li>
   <li><code>backupzit_…</code> snapshots older than a day that the agent has no record of (for example from older versions) are removed too. Snapshots of your own are never touched.</li>
   <li>A backup lock is removed only when the record shows that BackupZit set it. One it did not set is reported with the command that removes it (<code>qm unlock</code>, <code>pct unlock</code>), because vzdump uses the same lock.</li>
-  <li>Temporary images of a running VM (named <code>vm-&lt;ID&gt;-bzfleece-N</code>) are detached from the VM and deleted before the lock is taken off.</li>
+  <li>Temporary images of a running VM (named <code>vm-&lt;ID&gt;-bzfleece-…</code>) are detached from the VM and deleted before the lock is taken off.</li>
   <li>What cannot be removed is listed on the dashboard under <i>Needs attention</i> with <b>Remove now</b>, and notified once.</li>
 </ul>
 

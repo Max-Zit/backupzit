@@ -52,7 +52,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Een snapshotvergrendeling (<code>lock: snapshot</code>) die een onderbroken aanmaak heeft achtergelaten, wordt samen met de snapshot verwijderd; Ceph RBD-apparaten van de snapshot worden eerst ontkoppeld (unmap).</li>
   <li><code>backupzit_…</code>-snapshots ouder dan een dag waarvan de agent geen vastlegging heeft (bijvoorbeeld van oudere versies), worden ook verwijderd. Uw eigen snapshots blijven altijd onaangeroerd.</li>
   <li>Een back-upvergrendeling wordt alleen verwijderd als de vastlegging laat zien dat BackupZit die heeft gezet. Een vergrendeling die BackupZit niet heeft gezet, wordt gemeld met de opdracht die haar verwijdert (<code>qm unlock</code>, <code>pct unlock</code>), omdat vzdump dezelfde vergrendeling gebruikt.</li>
-  <li>Tijdelijke images van een draaiende VM (met de naam <code>vm-&lt;ID&gt;-bzfleece-N</code>) worden van de VM losgekoppeld en verwijderd voordat de vergrendeling wordt opgeheven.</li>
+  <li>Tijdelijke images van een draaiende VM (met de naam <code>vm-&lt;ID&gt;-bzfleece-…</code>) worden van de VM losgekoppeld en verwijderd voordat de vergrendeling wordt opgeheven.</li>
   <li>Wat niet te verwijderen is, staat op het dashboard onder <i>Vraagt aandacht</i> met <b>Nu verwijderen</b> en wordt één keer gemeld.</li>
 </ul>
 

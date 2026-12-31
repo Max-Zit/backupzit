@@ -47,15 +47,17 @@ func TestOurTemp(t *testing.T) {
 	old := tempDir
 	tempDir = "/var/lib/backupzit/fleece"
 	defer func() { tempDir = old }()
+	base := tempPrefix(100)
 	for name, want := range map[string]bool{
-		"local-lvm:vm-100-bzfleece-0":                        true,
-		"local:100/vm-100-bzfleece-1.raw":                    true,
-		"local-lvm:vm-100-disk-0":                            false,
-		"local-lvm:vm-1001-bzfleece-0":                       false,
-		"local-lvm:vm-100-bzfleece-0 x":                      false,
-		"local:100/../200/vm-100-bzfleece-0.raw":             false,
-		"/etc/passwd":                                        false,
-		"/var/lib/backupzit/fleece/../vm-100-bzfleece-0.raw": false,
+		"local-lvm:" + base + "0":                    true,
+		"local:100/" + base + "1.raw":                true,
+		"local-lvm:vm-100-disk-0":                    false,
+		"local-lvm:vm-100-bzfleece-00000000-0":       false, // of another node
+		"local-lvm:" + tempPrefix(1001) + "0":        false,
+		"local-lvm:" + base + "0 x":                  false,
+		"local:100/../200/" + base + "0.raw":         false,
+		"/etc/passwd":                                false,
+		"/var/lib/backupzit/fleece/../" + base + "0": false,
 	} {
 		if got := ourTemp(100, name); got != want {
 			t.Errorf("%q: %v", name, got)

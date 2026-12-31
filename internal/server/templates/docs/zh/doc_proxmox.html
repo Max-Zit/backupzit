@@ -52,7 +52,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>中断的创建所留下的快照锁（<code>lock: snapshot</code>）会与快照一起删除；在此之前会先取消映射（unmap）该快照的 Ceph RBD 设备。</li>
   <li>代理没有记录的、超过一天的 <code>backupzit_…</code> 快照（例如来自旧版本）也会被删除。您自己的快照绝不会被触及。</li>
   <li>只有当记录表明备份锁是 BackupZit 设置的时，才会删除该锁。不是 BackupZit 设置的锁会连同删除它的命令（<code>qm unlock</code>、<code>pct unlock</code>）一起报告，因为 vzdump 使用同一个锁。</li>
-  <li>运行中虚拟机的临时映像（名称为 <code>vm-&lt;ID&gt;-bzfleece-N</code>）会在解除锁定之前与虚拟机分离并删除。</li>
+  <li>运行中虚拟机的临时映像（名称为 <code>vm-&lt;ID&gt;-bzfleece-…</code>）会在解除锁定之前与虚拟机分离并删除。</li>
   <li>无法删除的内容会列在仪表板的<i>需要关注</i>下并提供<b>立即移除</b>，且只通知一次。</li>
 </ul>
 

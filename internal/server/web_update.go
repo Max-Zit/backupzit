@@ -387,6 +387,14 @@ func (s *Server) updatePageData(ctx context.Context) updatePage {
 	return p
 }
 
+// sourceOf is the update source, also when it is left empty.
+func sourceOf(c UpdateSettings) string {
+	if c.Source == "" {
+		return DefaultUpdateSource
+	}
+	return c.Source
+}
+
 func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request, _ string) {
 	const back = "/settings/updates"
 	src := strings.TrimSpace(r.FormValue("source"))
@@ -431,7 +439,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request, _ 
 	}
 	// Without updates known holes stay open, and another source decides which
 	// (signed) release is offered: a stolen session must not be enough.
-	if cfg.Source != old.Source || old.AutoInstall && !cfg.AutoInstall || old.Notify && !cfg.Notify {
+	if sourceOf(cfg) != sourceOf(old) || old.AutoInstall && !cfg.AutoInstall || old.Notify && !cfg.Notify {
 		if err := s.confirmAdmin(r); err != nil {
 			redirectErr(w, r, back, err)
 			return

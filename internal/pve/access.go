@@ -76,7 +76,6 @@ type accessDisk struct {
 	device string // of QEMU, e.g. drive-scsi0
 	size   uint64
 	temp   *tempImage
-	client *nbd.Client
 }
 
 // access is the view of a running VM's disks at one moment.

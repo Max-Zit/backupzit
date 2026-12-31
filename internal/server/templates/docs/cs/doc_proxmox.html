@@ -52,7 +52,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Zámek snímku (<code>lock: snapshot</code>), který zanechalo přerušené vytváření, se odstraní spolu se snímkem; zařízení Ceph RBD snímku se předtím odmapují (unmap).</li>
   <li>Snímky <code>backupzit_…</code> starší než jeden den, o kterých agent nemá záznam (například ze starších verzí), se odstraní také. Vašich vlastních snímků se nikdy nedotkne.</li>
   <li>Zámek zálohy se odstraní jen tehdy, když záznam ukazuje, že ho nastavil BackupZit. Zámek, který BackupZit nenastavil, se nahlásí s příkazem, který ho odstraní (<code>qm unlock</code>, <code>pct unlock</code>), protože vzdump používá stejný zámek.</li>
-  <li>Dočasné obrazy běžící VM (s názvem <code>vm-&lt;ID&gt;-bzfleece-N</code>) se odpojí od VM a smažou dříve, než se odstraní zámek.</li>
+  <li>Dočasné obrazy běžící VM (s názvem <code>vm-&lt;ID&gt;-bzfleece-…</code>) se odpojí od VM a smažou dříve, než se odstraní zámek.</li>
   <li>Co nelze odstranit, se vypíše na řídicím panelu v části <i>Vyžaduje pozornost</i> s tlačítkem <b>Odebrat nyní</b> a jednou se na to upozorní.</li>
 </ul>
 

@@ -23,7 +23,7 @@ func TestLanguageSwitch(t *testing.T) {
 	if !strings.Contains(body, `<html lang="sr"`) || !strings.Contains(body, "Kontrolna tabla") || !strings.Contains(body, "Poslovi bekapa") {
 		t.Error("dashboard not in Serbian")
 	}
-	_, loc, _ := admin.do("POST", "/settings/updates", url.Values{"auto_agents": {"on"}})
+	_, loc, _ := admin.do("POST", "/settings/updates", url.Values{"auto_agents": {"on"}, "reauth_password": {"admin-pass-123"}})
 	if _, _, body = admin.do("GET", loc, nil); !strings.Contains(body, "Podešavanja ažuriranja su sačuvana.") {
 		t.Error("message not translated")
 	}

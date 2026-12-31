@@ -52,7 +52,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Zaključavanje snimka (<code>lock: snapshot</code>) koje je ostavilo prekinuto pravljenje uklanja se zajedno sa snimkom, a Ceph RBD uređaji snimka se pre toga odmapiraju (unmap).</li>
   <li>Snimci <code>backupzit_…</code> stariji od jednog dana o kojima agent nema zapis (na primer iz starijih verzija) takođe se uklanjaju. Vaši sopstveni snimci se nikad ne diraju.</li>
   <li>Zaključavanje za bekap uklanja se samo kada zapis pokazuje da ga je postavio BackupZit. Zaključavanje koje on nije postavio prijavljuje se uz komandu koja ga uklanja (<code>qm unlock</code>, <code>pct unlock</code>), jer vzdump koristi isto zaključavanje.</li>
-  <li>Privremene slike uključene VM (pod imenom <code>vm-&lt;ID&gt;-bzfleece-N</code>) odvajaju se od VM i brišu pre skidanja zaključavanja.</li>
+  <li>Privremene slike uključene VM (pod imenom <code>vm-&lt;ID&gt;-bzfleece-…</code>) odvajaju se od VM i brišu pre skidanja zaključavanja.</li>
   <li>Ono što ne može da se ukloni navodi se na kontrolnoj tabli pod <i>Zahteva pažnju</i> sa <b>Ukloni sada</b> i za to se jednom šalje obaveštenje.</li>
 </ul>
 

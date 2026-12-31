@@ -73,7 +73,7 @@ func TestNoIndexAfterLostLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	big := randBlobs(40, 1<<20)
-	n := saveFile(t, a, big)
+	saveFile(t, a, big)
 	a.mu.Lock()
 	_ = a.waitUploadsLocked()
 	waiting := len(a.unindexed)
@@ -121,7 +121,7 @@ func TestNoIndexAfterLostLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	n = saveFile(t, a, big)
+	n := saveFile(t, a, big)
 	if err := a.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}

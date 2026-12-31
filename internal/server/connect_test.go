@@ -272,7 +272,7 @@ func TestConnectFlow(t *testing.T) {
 	if g3.ActionToken != nil || e.count(t, `SELECT count(*) FROM api_tokens`) != 1 {
 		t.Error("actions after a renewal for reading only")
 	}
-	if n := len(smtpSrv.Messages()); n != 1 {
+	if n := len(smtpSrv.Messages()); n != 2 || !strings.Contains(fmt.Sprint(smtpSrv.Messages()[1]), "more rights") { // the second for the right to create jobs
 		t.Errorf("%d notices after renewals", n)
 	}
 
