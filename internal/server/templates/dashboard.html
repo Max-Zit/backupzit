@@ -65,8 +65,8 @@
   <div class="panelhead">
     <h2>{{T "Recent activity"}}</h2>
     <form method="get" action="/" class="inline-filter noprint">
+      <label class="inline-select">{{T "Job type"}} <select name="job_type" data-autosubmit><option value="">{{T "All types"}}</option>{{range .Data.JobTypes}}<option value="{{.Key}}" {{if eq .Key $.Data.JobType}}selected{{end}}>{{T .Title}}</option>{{end}}</select></label>
       <select name="type" data-autosubmit aria-label="{{T "Run type"}}"><option value="">{{T "All types"}}</option>{{range .Data.RunTypes}}<option value="{{.Key}}" {{if eq .Key $.Data.RunType}}selected{{end}}>{{T .Title}}</option>{{end}}</select>
-      <label>{{T "Job type"}} <select name="job_type" data-autosubmit><option value="">{{T "All types"}}</option>{{range .Data.JobTypes}}<option value="{{.Key}}" {{if eq .Key $.Data.JobType}}selected{{end}}>{{T .Title}}</option>{{end}}</select></label>
       <label class="check"><input type="checkbox" name="updates" value="1" data-autosubmit {{if .Data.ShowUpdates}}checked{{end}}> {{T "Show agent updates"}}</label>
       <noscript><button class="secondary sm">{{T "Filter"}}</button></noscript>
       <a href="{{.Data.ActivityURL}}" class="small">{{T "All activity"}}</a>
