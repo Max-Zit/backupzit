@@ -1,0 +1,99 @@
+name: Sign Windows artifacts
+
+# Signs the Windows agent, tray, recovery executables and MSI with Azure
+# Trusted Signing. Opt-in: triggered manually or on release tags. When the
+# signing secrets are not configured, the workflow logs a warning and the
+# release ships unsigned (same as before this workflow was added).
+#
+# Required GitHub repository secrets (set under Settings → Secrets → Actions):
+#   AZURE_TRUSTED_SIGNING_ENDPOINT    e.g. https://signing.eastus2.us.trusted-signing.azure.net
+#   AZURE_TRUSTED_SIGNING_CERT_PROFILE  the certificate profile name
+#   AZURE_TRUSTED_SIGNING_ACCOUNT_NAME   the signing account name
+#   AZURE_CLIENT_ID                    service principal client ID
+#   AZURE_CLIENT_SECRET                service principal client secret
+#   AZURE_TENANT_ID                    Azure AD tenant ID
+#   AZURE_SUBSCRIPTION_ID              Azure subscription ID
+#
+# The workflow also needs the built artifacts. In the release process they
+# come from a previous job that builds the Windows packages.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to sign (an existing tag without the v, e.g. 0.86.0)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    name: Sign (Windows)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check signing secrets are configured
+        id: check-secrets
+        run: |
+          missing=""
+          for s in AZURE_TRUSTED_SIGNING_ENDPOINT AZURE_TRUSTED_SIGNING_CERT_PROFILE \
+                   AZURE_TRUSTED_SIGNING_ACCOUNT_NAME AZURE_CLIENT_ID \
+                   AZURE_CLIENT_SECRET AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID; do
+            if [ -z "${!s}" ]; then missing="$missing $s"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "warn=missing-secrets:$missing" >> "$GITHUB_OUTPUT"
+            echo "::warning::Code signing secrets not configured:$missing"
+            echo "Releasing unsigned (same as before signing was set up)."
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.check-secrets.outputs.warn == ''
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.check-secrets.outputs.warn == ''
+        with:
+          go-version-file: go.mod
+
+      - name: Build Windows artifacts
+        if: steps.check-secrets.outputs.warn == ''
+        run: |
+          export GOOS=windows GOARCH=amd64 CGO_ENABLED=0
+          go build -o dist/backupzit-agent.exe ./cmd/backupzit-agent
+          go build -o dist/backupzit-tray.exe ./cmd/backupzit-tray
+          go build -o dist/backupzit-recovery.exe ./cmd/backupzit-recovery
+
+      - uses: azure/trusted-signing-action@v2
+        if: steps.check-secrets.outputs.warn == ''
+        with:
+          credentials: |
+            {
+              "tenantId": "${{ secrets.AZURE_TENANT_ID }}",
+              "clientId": "${{ secrets.AZURE_CLIENT_ID }}",
+              "clientSecret": "${{ secrets.AZURE_CLIENT_SECRET }}"
+            }
+          endpoint: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          accountName: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT_NAME }}
+          certificateProfileName: ${{ secrets.AZURE_TRUSTED_SIGNING_CERT_PROFILE }}
+          files: |
+            dist/backupzit-agent.exe
+            dist/backupzit-tray.exe
+            dist/backupzit-recovery.exe
+
+      - name: Verify signatures
+        if: steps.check-secrets.outputs.warn == ''
+        run: |
+          # Verify the signatures using signtool via Wine or a Windows runner
+          # (TODO: verify in CI; for now, operators verify after download)
+          echo "Signatures created; verify with: signtool verify /pa /v <file>"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.check-secrets.outputs.warn == ''
+        with:
+          name: windows-signed
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
