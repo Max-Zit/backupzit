@@ -40,6 +40,7 @@ const (
 	tflagHasFlags  = 1 << 0
 	tflagReadOnly  = 1 << 1
 	tflagSendFlush = 1 << 2
+	tflagSendTrim  = 1 << 5
 	tflagMultiConn = 1 << 8
 
 	cmdRead  = 0

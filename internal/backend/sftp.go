@@ -261,9 +261,14 @@ func (s *SFTP) saveOnce(name string, data []byte) error {
 		_ = client.Remove(tmp)
 		return fmt.Errorf("sftp write %s: %w", tmp, err)
 	}
-	// Best effort: on the disk before the rename makes the file visible
-	// (servers without the fsync extension skip it).
-	_ = f.Sync()
+	// On the disk before the rename makes the file visible. Servers without
+	// the fsync extension skip it; one that has it and reports a failure (a
+	// disk error, a full quota) has not stored the data.
+	if err := f.Sync(); err != nil && syncFailed(client, err) {
+		_ = f.Close()
+		_ = client.Remove(tmp)
+		return fmt.Errorf("sftp fsync %s: %w", tmp, err)
+	}
 	if err := f.Close(); err != nil {
 		_ = client.Remove(tmp)
 		return fmt.Errorf("sftp close %s: %w", tmp, err)
@@ -279,11 +284,11 @@ func (s *SFTP) saveOnce(name string, data []byte) error {
 					_ = client.Remove(tmp)
 					return overwriteInPlace(client, p, st.Size(), data)
 				}
-				if contentAddressed(name) && st.Size() == int64(len(data)) {
-					// The name is the hash of the content: the existing
-					// file holds the same data. One of another size is a
-					// cut-off copy (a crash on a server without atomic
-					// renames) and is replaced below.
+				if contentAddressed(name) && st.Size() == int64(len(data)) && sftpHolds(client, p, data) {
+					// The name is the hash of the content and the file still
+					// holds it. A cut-off copy (a crash on a server without
+					// atomic renames) or one damaged on the disk, which a
+					// repair wants stored again, is replaced below.
 					_ = client.Remove(tmp)
 					return nil
 				}
@@ -330,6 +335,27 @@ func overwriteInPlace(client *sftp.Client, p string, size int64, data []byte) er
 
 // contentAddressed tells whether a repository file is named by the hash of
 // its content (it never changes once written).
+// syncFailed tells a real failure of fsync from a server or file system that
+// has none.
+func syncFailed(c *sftp.Client, err error) bool {
+	if _, ok := c.HasExtension("fsync@openssh.com"); !ok {
+		return false
+	}
+	var st *sftp.StatusError
+	return errors.As(err, &st) && st.FxCode() == sftp.ErrSSHFxFailure
+}
+
+// sftpHolds tells whether the file p holds data.
+func sftpHolds(c *sftp.Client, p string, data []byte) bool {
+	f, err := c.Open(p)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, int64(len(data))+1))
+	return err == nil && bytes.Equal(b, data)
+}
+
 func contentAddressed(name string) bool {
 	for _, d := range []string{"data/", "index/", "snapshots/", "keys/", "recover/"} {
 		if strings.HasPrefix(name, d) {

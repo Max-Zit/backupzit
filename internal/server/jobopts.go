@@ -65,6 +65,10 @@ type JobOptions struct {
 	// CrashConsistentOK: Hyper-V VMs (names or patterns) that cannot prepare
 	// a checkpoint themselves; a crash-consistent one is no warning for them.
 	CrashConsistentOK []string `json:"crash_consistent_ok,omitempty"`
+	// PVETempStorage: Proxmox VE storage for the temporary data while a
+	// running VM on storage without snapshots is backed up (#221; "": chosen
+	// by the agent).
+	PVETempStorage string `json:"pve_temp_storage,omitempty"`
 	// VMwareNoQuiesce: VMware VM jobs take their snapshots without VMware
 	// Tools quiescing (crash-consistent), for guests whose quiescing fails
 	// or misbehaves (#59). Off by default: application-consistent.
@@ -194,6 +198,9 @@ func (o JobOptions) Validate() error {
 		if len(p) > 1000 || strings.ContainsFunc(p, unicode.IsControl) {
 			return fmt.Errorf("%q is not a disk file or pattern (one per line)", p)
 		}
+	}
+	if o.PVETempStorage != "" && !pveStorageName.MatchString(o.PVETempStorage) {
+		return errors.New("the storage for temporary data must be the name of a Proxmox VE storage, e.g. local-lvm")
 	}
 	if len(o.CrashConsistentOK) > 200 {
 		return errors.New("list at most 200 VMs that may be crash-consistent")
@@ -500,6 +507,7 @@ func optionsFromForm(r *http.Request, old JobOptions, canCommands bool) JobOptio
 		o.ImageExclude = diskKeysFromForm(r.Form["image_exclude"])
 	}
 	o.CrashConsistentOK = lines(r.FormValue("crash_consistent_ok"))
+	o.PVETempStorage = strings.TrimSpace(r.FormValue("pve_temp_storage"))
 	o.VMwareNoQuiesce = r.FormValue("vmware_no_quiesce") == "on"
 	// Only files jobs of Windows agents show the choice; other forms keep
 	// Automatic.

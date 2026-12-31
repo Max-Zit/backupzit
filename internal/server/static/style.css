@@ -623,7 +623,8 @@ form.wide .stack { display: grid; gap: 16px; max-width: 720px; }
 .busybar { display: inline-block; vertical-align: middle; width: 110px; height: 8px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
 .busybar::before { content: ""; display: block; width: 40%; height: 100%; border-radius: 999px; background: var(--accent); animation: busybar 1.6s ease-in-out infinite alternate; }
 @keyframes busybar { from { transform: translateX(0); } to { transform: translateX(150%); } }
-@media (prefers-reduced-motion: reduce) { .busybar::before { animation: none; width: 100%; opacity: .4; } }
+/* Without motion it would look like a full bar that is stuck (#223): the numbers beside it tell the progress. */
+@media (prefers-reduced-motion: reduce) { .busybar { display: none; } }
 /* Rows grouped by agent (app.js) */
 .grouphead > td { background: var(--panel-2); padding: 0; }
 li.grouphead { display: block; padding: 0; background: var(--panel-2); border-radius: var(--radius-sm); }

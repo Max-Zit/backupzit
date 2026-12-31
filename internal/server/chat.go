@@ -97,9 +97,16 @@ func (c ChatChannel) wantsStatus(status string, anomaly bool) bool {
 }
 
 func (s *Store) chatSettings(ctx context.Context) ChatSettings {
-	var c ChatSettings
-	_ = s.GetSetting(ctx, settingChat, &c)
+	c, _ := s.readChatSettings(ctx)
 	return c
+}
+
+// readChatSettings also tells when the channels cannot be read (a database
+// error, another secrets key): who saves them again or marks a notification
+// as sent must not take that for "no channels".
+func (s *Store) readChatSettings(ctx context.Context) (c ChatSettings, err error) {
+	err = s.GetSetting(ctx, settingChat, &c)
+	return c, err
 }
 
 // webhookEvent is the JSON body of generic webhooks.
@@ -338,8 +345,12 @@ func slackEscape(s string) string {
 
 func (s *Server) handleSettingsChat(w http.ResponseWriter, r *http.Request, user string) {
 	ctx := r.Context()
-	cs := s.store.chatSettings(ctx)
 	back := "/settings/chat"
+	cs, err := s.store.readChatSettings(ctx)
+	if err != nil {
+		redirectErr(w, r, back, fmt.Errorf("the saved channels cannot be read, so nothing was changed: %w", err))
+		return
+	}
 	switch r.FormValue("action") {
 	case "add":
 		c := ChatChannel{Name: r.FormValue("name"), Kind: r.FormValue("kind"), URL: r.FormValue("url"), Secret: strings.TrimSpace(r.FormValue("secret")),

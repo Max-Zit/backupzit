@@ -550,8 +550,8 @@ func (s *Server) handleConnectToken(w http.ResponseWriter, r *http.Request) {
 	if g.New {
 		what = "connected"
 	}
-	s.auditAs(r, g.Approver, "connect.exchange", fmt.Sprintf("%s %s: %s, until %s", g.Origin, what, connectRights(g.Actions, g.CreateJobs), g.ExpiresAt.Format(time.DateOnly)))
-	if g.New {
+	s.auditAs(r, g.Approver, "connect.exchange", fmt.Sprintf("%s %s: %s, until %s", g.Origin, what, connectRights(g.Actions, g.CreateJobs)+g.audit(), g.ExpiresAt.Format(time.DateOnly)))
+	if g.New || g.Wider {
 		s.noticeConnected(r.Context(), g, ip)
 	}
 	out := map[string]any{"product": "backupzit", "instance_id": instance, "read_token": g.ReadToken, "action_token": nil, "expires_at": g.ExpiresAt, "service": nil}
@@ -626,7 +626,20 @@ func (s *Server) noticeConnected(ctx context.Context, g connectGrant, ip string)
 	if g.CreateJobs {
 		rights = append(rights, l.T("Create jobs from job templates"))
 	}
-	subject := "[BackupZit] " + l.T("A FullZit was connected: %s", strings.TrimPrefix(g.Origin, "https://"))
+	if g.RestoreFiles {
+		rights = append(rights, l.T("Restore files beside the original"))
+		if g.RestoreOther {
+			rights = append(rights, l.T("Restore files on another computer"))
+		}
+		if !g.RestoreAsk {
+			rights = append(rights, l.T("Restore files without asking an administrator each time"))
+		}
+	}
+	title := l.T("A FullZit was connected: %s", strings.TrimPrefix(g.Origin, "https://"))
+	if g.Wider {
+		title = l.T("A FullZit got more rights: %s", strings.TrimPrefix(g.Origin, "https://"))
+	}
+	subject := "[BackupZit] " + title
 	body := l.T("%s allowed the FullZit at %s to use this console.", g.Approver, g.Origin) + "\n\n" +
 		l.T("Rights:") + " " + strings.Join(rights, ", ") + "\n" +
 		l.T("Address that fetched the tokens:") + " " + ip + "\n" +

@@ -34,6 +34,12 @@ type RestoreTestSettings struct {
 	// (downloading everything costs there).
 	CheckEvery string `json:"check_every"`
 	CheckCloud bool   `json:"check_cloud"`
+	// CheckWindow: scheduled checks start only on CheckDays (0=Sunday) from
+	// CheckFrom to CheckTo o'clock, one per storage at a time (#224).
+	CheckWindow bool  `json:"check_window,omitempty"`
+	CheckDays   []int `json:"check_days,omitempty"`
+	CheckFrom   int   `json:"check_from,omitempty"`
+	CheckTo     int   `json:"check_to,omitempty"`
 }
 
 var defaultRestoreTests = RestoreTestSettings{Enabled: true, Every: "weekly", Files: 10, MaxMB: 100, Blocks: 100, BootMinutes: 5, CheckEvery: "monthly"}
@@ -48,10 +54,19 @@ func (x RestoreTestSettings) Validate() error {
 	if x.CheckEvery != "off" && x.CheckEvery != "monthly" && x.CheckEvery != "quarterly" {
 		return errors.New("choose how often the stored data is checked")
 	}
+	if err := x.validateCheckWindow(); err != nil {
+		return err
+	}
 	if x.BootMinutes < 1 || x.BootMinutes > 60 {
 		return errors.New("the boot test waits between 1 and 60 minutes")
 	}
 	return nil
+}
+
+// weakerThan tells whether x tests or checks less often than cur.
+func (x RestoreTestSettings) weakerThan(cur RestoreTestSettings) bool {
+	rank := map[string]int{"off": 0, "quarterly": 1, "monthly": 2}
+	return cur.Enabled && (!x.Enabled || x.interval() > cur.interval()) || rank[x.CheckEvery] < rank[cur.CheckEvery]
 }
 
 func (x RestoreTestSettings) interval() time.Duration {
@@ -174,19 +189,26 @@ func (s *Server) handleSettingsRestoreTests(w http.ResponseWriter, r *http.Reque
 		Files: atoi("files"), MaxMB: atoi("max_mb"), Blocks: atoi("blocks"),
 		BootVMs: r.FormValue("boot_vms") == "on", BootMinutes: atoi("boot_minutes"),
 		CheckEvery: r.FormValue("check_every"), CheckCloud: r.FormValue("check_cloud") == "on"}
+	cur := s.store.restoreTestSettings(r.Context())
+	x.checkWindowForm(r, cur)
 	if r.FormValue("check_every") == "" { // a form without the data check keeps it
-		cur := s.store.restoreTestSettings(r.Context())
 		x.CheckEvery, x.CheckCloud = cur.CheckEvery, cur.CheckCloud
 	}
 	if err := x.Validate(); err != nil {
 		redirectErr(w, r, "/settings/tests", err)
 		return
 	}
+	if x.weakerThan(cur) { // nobody would notice that backups went bad
+		if err := s.confirmAdmin(r); err != nil {
+			redirectErr(w, r, "/settings/tests", err)
+			return
+		}
+	}
 	if err := s.store.SetSetting(r.Context(), settingRestoreTests, x); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	s.audit(r, "settings.restore_tests", "enabled=%v every=%s files=%d", x.Enabled, x.Every, x.Files)
+	s.audit(r, "settings.restore_tests", "enabled=%v every=%s files=%d check=%s window=%v days=%v hours=%d-%d", x.Enabled, x.Every, x.Files, x.CheckEvery, x.CheckWindow, x.CheckDays, x.CheckFrom, x.CheckTo)
 	redirectMsg(w, r, "/settings/tests", "Restore test settings saved.")
 }
 
@@ -258,3 +280,37 @@ func bootTests(run Run) []pve.BootResult {
 	_ = json.Unmarshal(run.Details, &d)
 	return d.Boot
 }
+
+// refreshVerify gives a restore test that waited the job's newest backup when
+// the one it was queued for is gone meanwhile (a job that keeps one backup and
+// ran again before the test): the test would only fail with "not found".
+func (s *Store) refreshVerify(ctx context.Context, run *Run) error {
+	if run.JobID == nil {
+		return nil
+	}
+	var gone bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE job_id=$1 AND snapshot_id=$2 AND kind<>'verify' AND expired)
+		AND NOT EXISTS (SELECT 1 FROM runs WHERE job_id=$1 AND snapshot_id=$2 AND kind<>'verify' AND NOT expired)`, *run.JobID, run.SnapshotID).Scan(&gone); err != nil || !gone {
+		return err
+	}
+	var target int64
+	var url, snapshot string
+	err := s.db.QueryRow(ctx, newestTestable, *run.JobID).Scan(&target, &url, &snapshot)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errors.New("the backup this test was meant for was removed by the job's retention, and there is no newer one yet")
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE runs SET target_id=$2, repo_url=$3, snapshot_id=$4 WHERE id=$1`, run.ID, target, url, snapshot); err != nil {
+		return err
+	}
+	run.TargetID, run.RepoURL, run.SnapshotID = &target, url, snapshot
+	return nil
+}
+
+// newestTestable is the newest backup of a job that a restore test can read.
+const newestTestable = `SELECT r.target_id, r.repo_url, r.snapshot_id FROM runs r
+	WHERE r.job_id=$1 AND r.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log') AND r.status IN ('success','warning')
+	AND r.snapshot_id<>'' AND NOT r.expired AND r.target_id IS NOT NULL
+	ORDER BY r.finished_at DESC LIMIT 1`

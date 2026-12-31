@@ -76,21 +76,44 @@ func removeCheckpointVerified(ctx context.Context, vm vmInfo, name string, waits
 // its default name for this long; then the record goes.
 const pendingAge = time.Hour
 
+// pendingWindow is the time in which a checkpoint made for a pending item was
+// created: from the start of the attempt until some time after its end (the
+// cancel, or the end of the job), however long the creation took.
+func pendingWindow(it leftover.Item) (from, until time.Time) {
+	end := pendingEnd(it)
+	if strings.Contains(it.Name, lateMark) {
+		// The backup went on with another checkpoint: one that appears much
+		// later belongs to another backup program.
+		return it.Created.Truncate(time.Second), end.Add(5 * time.Minute)
+	}
+	return it.Created.Truncate(time.Second), end.Add(checkpointGrace + 15*time.Minute)
+}
+
+// pendingEnd is when the attempt ended (items of agents before 0.87 only know
+// its start).
+func pendingEnd(it leftover.Item) time.Time {
+	if it.Ended.After(it.Created) {
+		return it.Ended
+	}
+	return it.Created
+}
+
 // removeDefaultNamed removes the checkpoint Hyper-V made under its default
 // name ("VM - (date time)") for a creation that was cancelled before the
 // checkpoint got its BackupZit name: a recovery checkpoint (only backup
 // software makes those) created in the time of that creation, and only
 // when there is exactly one. It reports whether one was removed.
 func removeDefaultNamed(ctx context.Context, it leftover.Item) (bool, error) {
-	from := it.Created.Add(-time.Minute).Unix()
-	to := it.Created.Add(checkpointGrace + 15*time.Minute).Unix()
-	if strings.Contains(it.Name, lateMark) {
-		// The backup went on with another checkpoint: one that appears much
-		// later belongs to another backup program.
-		to = it.Created.Add(5 * time.Minute).Unix()
+	from, until := pendingWindow(it)
+	var known []string
+	for _, id := range it.Known {
+		if guidRe.MatchString(id) {
+			known = append(known, psq(strings.ToLower(id)))
+		}
 	}
-	sel := `$vm = Get-VM -Id ` + psq(it.VM) + ` -ErrorAction Stop; $from = [DateTimeOffset]::FromUnixTimeSeconds(` + strconv.FormatInt(from, 10) + `).LocalDateTime; $to = [DateTimeOffset]::FromUnixTimeSeconds(` + strconv.FormatInt(to, 10) + `).LocalDateTime
-$c = @(Get-VMSnapshot -VM $vm | Where-Object { "$($_.SnapshotType)" -eq 'Recovery' -and $_.Name -notlike '` + snapPrefix + `*' -and $_.CreationTime -ge $from -and $_.CreationTime -le $to })
+	sel := `$vm = Get-VM -Id ` + psq(it.VM) + ` -ErrorAction Stop; $from = [DateTimeOffset]::FromUnixTimeSeconds(` + strconv.FormatInt(from.Unix(), 10) + `).LocalDateTime; $to = [DateTimeOffset]::FromUnixTimeSeconds(` + strconv.FormatInt(until.Unix(), 10) + `).LocalDateTime
+$known = @(` + strings.Join(known, ",") + `)
+$c = @(Get-VMSnapshot -VM $vm | Where-Object { "$($_.SnapshotType)" -eq 'Recovery' -and $_.Name -notlike '` + snapPrefix + `*' -and $_.CreationTime -ge $from -and $_.CreationTime -le $to -and $known -notcontains "$($_.Id)".ToLower() })
 `
 	out, err := ps(ctx, sel+`if ($c.Count -eq 1) { $c[0] | Remove-VMSnapshot -ErrorAction Stop; 'removed' } else { "$($c.Count)" }`)
 	if err != nil {
@@ -175,7 +198,7 @@ func cleanCheckpoint(ctx context.Context, vm vmInfo, it leftover.Item) (done str
 			leftover.Done(it)
 			return "the checkpoint with the default name made for " + it.Name, nil
 		}
-		if time.Since(it.Created) < pendingAge {
+		if time.Since(pendingEnd(it)) < pendingAge {
 			return "", nil // Hyper-V may still be making it
 		}
 	}

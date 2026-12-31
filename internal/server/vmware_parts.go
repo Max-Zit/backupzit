@@ -374,7 +374,7 @@ func (s *Server) handleVMwareProxies(w http.ResponseWriter, r *http.Request, use
 		return
 	}
 	// Taking proxies away hands nothing out: no second user needed.
-	if added && s.needsApproval(w, r, "/agents#vmware", "vmware.proxies", id, h.Name, vmwareRequest{Address: h.Address, Proxies: refs}) {
+	if added && s.needsApproval(w, r, "/agents#vmware", "vmware.proxies", id, h.Name, vmwareRequest{Address: h.Address, Proxies: refs, Had: proxiesNow(h)}) {
 		return
 	}
 	if err := s.store.setVMwareExtraProxies(r.Context(), id, ids); err != nil {

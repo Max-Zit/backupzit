@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -72,7 +73,7 @@ func (s *Store) queueRepoCheckOf(ctx context.Context, jobID, agentID, targetID i
 func (s *Store) queueDueRepoChecks(ctx context.Context, now time.Time) ([]int64, error) {
 	x := s.restoreTestSettings(ctx)
 	every := x.repoCheckInterval()
-	if every == 0 {
+	if every == 0 || !x.checkOpen(now) {
 		return nil, nil
 	}
 	// The due pair itself is checked: a job with runs under two repository
@@ -82,32 +83,65 @@ func (s *Store) queueDueRepoChecks(ctx context.Context, now time.Time) ([]int64,
 	// was removed since (a check queued there would never start, C10).
 	// Checks are queued while the job's backup window (if any) is open, and
 	// one the console cancelled itself does not count as done (MED 9).
-	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (r.target_id, r.repo_url) r.job_id, j.agent_id, r.target_id, r.repo_url FROM runs r
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (r.target_id, r.repo_url) r.job_id, j.agent_id, r.target_id, r.repo_url,
+		(SELECT max(c.queued_at) FROM runs c WHERE c.kind='repo-check' AND c.target_id=r.target_id AND c.repo_url=r.repo_url AND NOT `+cancelledByConsole("c")+`),
+		EXISTS (SELECT 1 FROM agents a WHERE a.id=j.agent_id AND a.last_seen_at > $4)
+		FROM runs r
 		JOIN jobs j ON j.id=r.job_id JOIN storage_targets t ON t.id=r.target_id
 		WHERE j.enabled AND NOT `+jobWindowClosed(3)+` AND r.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
 		AND r.status IN ('success','warning') AND r.repo_url<>''
 		AND ($1 OR t.kind NOT IN ('s3','azure'))
 		AND NOT EXISTS (SELECT 1 FROM runs c WHERE c.kind='repo-check' AND c.target_id=r.target_id AND c.repo_url=r.repo_url AND c.queued_at > $2 AND NOT `+cancelledByConsole("c")+`)
 		AND EXISTS (SELECT 1 FROM runs o WHERE o.target_id=r.target_id AND o.repo_url=r.repo_url AND o.status IN ('success','warning') AND o.finished_at < $2)
-		ORDER BY r.target_id, r.repo_url, r.finished_at DESC`, x.CheckCloud, now.Add(-every), now.Hour())
+		ORDER BY r.target_id, r.repo_url, r.finished_at DESC`, x.CheckCloud, now.Add(-every), now.Hour(), now.Add(-5*time.Minute))
 	if err != nil {
 		return nil, err
 	}
 	type due struct {
 		Job, Agent, Target int64
 		URL                string
+		Last               *time.Time // the check before
+		Online             bool
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (due, error) {
 		var d due
-		return d, r.Scan(&d.Job, &d.Agent, &d.Target, &d.URL)
+		return d, r.Scan(&d.Job, &d.Agent, &d.Target, &d.URL, &d.Last, &d.Online)
 	})
 	if err != nil {
 		return nil, err
 	}
+	var busy []int64 // storages with a check now
+	if x.CheckWindow {
+		// One check per storage at a time: side by side they would only slow each
+		// other down. The one checked longest ago goes first; an agent that is
+		// off now does not hold up the others.
+		rows, err := s.db.Query(ctx, `SELECT DISTINCT target_id FROM runs WHERE kind='repo-check' AND status IN ('queued','running') AND target_id IS NOT NULL`)
+		if err != nil {
+			return nil, err
+		}
+		if busy, err = pgx.CollectRows(rows, pgx.RowTo[int64]); err != nil {
+			return nil, err
+		}
+		slices.SortStableFunc(list, func(a, b due) int {
+			switch {
+			case a.Last == nil && b.Last == nil:
+				return 0
+			case a.Last == nil:
+				return -1
+			case b.Last == nil:
+				return 1
+			}
+			return a.Last.Compare(*b.Last)
+		})
+	}
 	var queued []int64
 	for _, d := range list {
+		if x.CheckWindow && (!d.Online || slices.Contains(busy, d.Target)) {
+			continue
+		}
 		if id, err := s.queueRepoCheckOf(ctx, d.Job, d.Agent, d.Target, d.URL, "schedule"); err == nil {
 			queued = append(queued, id)
+			busy = append(busy, d.Target)
 		} else {
 			slog.Warn("scheduled data check not started", "job", d.Job, "err", err)
 		}

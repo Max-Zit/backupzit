@@ -13,6 +13,8 @@ type BackupOptions struct {
 	Version  string
 	Tags     []string
 	Progress func(path string, s *repo.SnapshotStats)
+	// Counted: archiver.Options.Counted.
+	Counted func(files, bytes uint64)
 }
 
 // Backup captures the disk layout and backs up every local file system.
@@ -37,6 +39,7 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 		Version:       opts.Version,
 		Tags:          append([]string{"system"}, opts.Tags...),
 		Progress:      opts.Progress,
+		Counted:       opts.Counted,
 		OneFileSystem: true,
 		System:        lay,
 	})

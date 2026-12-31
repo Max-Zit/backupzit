@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/vmware/govmomi/object"
+	"github.com/vmware/govmomi/property"
 	"github.com/vmware/govmomi/vim25/mo"
 	"github.com/vmware/govmomi/vim25/types"
 
@@ -146,7 +147,11 @@ func (c *Client) InstantStart(ctx context.Context, ds, nfsHost, dir, name, node 
 	if err := c.needSSH(ctx); err != nil {
 		return "", nil, err
 	}
-	if !c.datastoreExists(ctx, ds) {
+	mounted, err := c.hostHasDatastore(ctx, ds, node)
+	if err != nil {
+		return "", nil, fmt.Errorf("look for datastore %s on the host: %w", ds, err)
+	}
+	if !mounted {
 		if err := c.mountNFS(ctx, ds, nfsHost, node); err != nil {
 			return "", nil, fmt.Errorf("mount the backup as datastore %s: %w", ds, err)
 		}
@@ -164,11 +169,41 @@ func (c *Client) InstantStart(ctx context.Context, ds, nfsHost, dir, name, node 
 	return moid, notes, nil
 }
 
+// hostHasDatastore tells whether the host that is to run the VM has the
+// datastore ds: another host of the same vCenter that has it mounted for an
+// instant VM of its own does not count.
+func (c *Client) hostHasDatastore(ctx context.Context, ds, node string) (bool, error) {
+	if !c.useAPI {
+		return c.datastoreExists(ctx, ds), nil
+	}
+	h, _, err := c.hostAndPool(ctx, node)
+	if err != nil {
+		return false, err
+	}
+	var host mo.HostSystem
+	if err := h.Properties(ctx, h.Reference(), []string{"datastore"}, &host); err != nil {
+		return false, err
+	}
+	if len(host.Datastore) == 0 {
+		return false, nil
+	}
+	var list []mo.Datastore
+	if err := property.DefaultCollector(c.vim).Retrieve(ctx, host.Datastore, []string{"name"}, &list); err != nil {
+		return false, err
+	}
+	for _, d := range list {
+		if d.Name == ds {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // InstantFinish shuts the VM down, copies its disks and configuration from
 // the NFS datastore to datastore target and registers it from there; it is
 // started again if it was running. An ID returned with an error is the new ID
 // of the instant VM, which still runs from the backup.
-func (c *Client) InstantFinish(ctx context.Context, ds, dir, moid, target string, log func(string, ...any)) (string, error) {
+func (c *Client) InstantFinish(ctx context.Context, ds, dir, moid, target string, log func(string, ...any)) (id string, err error) {
 	if err := c.needSSH(ctx); err != nil {
 		return "", err
 	}
@@ -197,25 +232,29 @@ func (c *Client) InstantFinish(ctx context.Context, ds, dir, moid, target string
 		return moid, nil
 	}
 	wasOn := c.powerState(ctx, moid) == "poweredOn"
-	dstDir := dir
-	for i := 2; c.exists(ctx, target, dstDir); i++ {
-		dstDir = fmt.Sprintf("%s_%d", dir, i)
+	// A folder of its own, made exclusively: the clean-up below deletes it when
+	// the copy fails, so it must never be one that another VM uses.
+	dstDir, err := c.newDir(ctx, target, dir)
+	if err != nil {
+		return "", err
 	}
 	// Shut down cleanly through VMware Tools if possible.
 	if wasOn {
 		log("shutting the VM down for the copy")
 		c.shutdown(ctx, moid)
 	}
-	if err := c.mkdir(ctx, target, dstDir); err != nil {
-		return "", err
-	}
 	// On failure the VM keeps running from the backup as before.
 	copied := false
 	defer func() {
-		if !copied {
-			_ = c.removeDir(context.Background(), target, dstDir)
-			if wasOn {
-				_ = c.powerOn(context.Background(), moid)
+		if copied {
+			return
+		}
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+		defer cancel()
+		_ = c.removeDir(bg, target, dstDir)
+		if wasOn {
+			if perr := c.powerOn(bg, moid); perr != nil {
+				err = fmt.Errorf("%w; the instant VM was shut down for the copy and could not be started again: %v", err, perr)
 			}
 		}
 	}()
@@ -262,10 +301,22 @@ func (c *Client) InstantFinish(ctx context.Context, ds, dir, moid, target string
 		return oldID, err
 	}
 	if wasOn {
-		_ = c.powerOn(ctx, newID)
+		if err := c.powerOn(ctx, newID); err != nil {
+			return newID, &NotStartedError{Err: err}
+		}
 	}
 	return newID, nil
 }
+
+// NotStartedError: the VM was moved to its datastore, but it was shut down for
+// the copy and could not be started again.
+type NotStartedError struct{ Err error }
+
+func (e *NotStartedError) Error() string {
+	return "the VM is on its new datastore, but it could not be started after the copy: " + e.Err.Error()
+}
+
+func (e *NotStartedError) Unwrap() error { return e.Err }
 
 // movePortFiles points file-backed serial and parallel ports that write to
 // datastore ds into the folder of the VM's configuration file.

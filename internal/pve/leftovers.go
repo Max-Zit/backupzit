@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -233,8 +234,23 @@ func CleanLeftovers(ctx context.Context, log func(string, ...any)) (removed []st
 			}
 		}
 	}
+	// Temporary images before the lock: while the guest is locked nobody else
+	// uses QEMU's backup functions.
+	slices.SortStableFunc(items, func(a, b leftover.Item) int {
+		last := func(it leftover.Item) int {
+			if it.Kind == leftover.KindLock {
+				return 1
+			}
+			return 0
+		}
+		return last(a) - last(b)
+	})
+	stuck := map[string]bool{} // guests that keep their lock for now
 	var errs []error
 	for _, it := range items {
+		if it.Kind == leftover.KindLock && stuck[it.VM] {
+			continue
+		}
 		vmid, err := strconv.Atoi(it.VM)
 		if err != nil {
 			leftover.Done(it)
@@ -252,6 +268,7 @@ func CleanLeftovers(ctx context.Context, log func(string, ...any)) (removed []st
 		unlock()
 		switch {
 		case rerr != nil:
+			stuck[it.VM] = stuck[it.VM] || it.Kind == leftover.KindDiskCopy
 			errs = append(errs, fmt.Errorf("guest %d %s: %w", vmid, it.Name, rerr))
 		case done:
 			removed = append(removed, fmt.Sprintf("%d/%s", vmid, it.Name))
@@ -269,6 +286,10 @@ func cleanItem(ctx context.Context, g Guest, it leftover.Item) (done bool, err e
 		return false, err
 	}
 	if !ok {
+		if it.Kind == leftover.KindDiskCopy {
+			err := removeTemp(ctx, g, it.Name)
+			return err == nil, err
+		}
 		leftover.Done(it) // the guest is gone, and with it what it had
 		return false, nil
 	}
@@ -287,6 +308,20 @@ func cleanItem(ctx context.Context, g Guest, it leftover.Item) (done bool, err e
 		}
 		_, err := removeGuestSnapshot(ctx, g, it.Name, nil)
 		return err == nil, err
+	case leftover.KindDiskCopy:
+		// A running QEMU lets go of the image first. The lock record stays until
+		// the images are gone (CleanLeftovers takes them in this order).
+		if guestRunning(ctx, g) {
+			if err := dropView(ctx, g.VMID); err != nil {
+				leftover.Failed(it, err)
+				return false, err
+			}
+		}
+		if err := removeTemp(ctx, g, it.Name); err != nil {
+			leftover.Failed(it, err)
+			return false, err
+		}
+		return true, nil
 	case leftover.KindLock:
 		// Only a lock the ledger says BackupZit set; vzdump's would show as
 		// a running task above.

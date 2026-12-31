@@ -34,6 +34,9 @@ type BackupOptions struct {
 	// on and the result of each, for the run's progress (0.57).
 	VMStarted  func(name string, total int)
 	VMFinished func(name string, failed bool)
+	// TempStorage (optional) is the storage for the temporary images of
+	// running VMs without storage snapshots (access.go).
+	TempStorage string
 }
 
 // Backup snapshots the selected guests and stores their disks and
@@ -157,7 +160,7 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 		if opts.VMStarted != nil {
 			opts.VMStarted(guestLabel(g), len(guests))
 		}
-		gi, trk, warns, err := backupGuest(ctx, r, stores, g, sn, guestRun{prev: prev, prevVolumes: prevVolumes, volumes: volumes, progress: progress, read: &bytesRead, log: opts.Log})
+		gi, trk, warns, err := backupGuest(ctx, r, stores, g, sn, guestRun{prev: prev, prevVolumes: prevVolumes, volumes: volumes, progress: progress, read: &bytesRead, log: opts.Log, temp: opts.TempStorage})
 		for _, w := range warns {
 			addErr(guestLabel(g), errors.New(w))
 		}
@@ -230,6 +233,7 @@ type guestRun struct {
 	progress    func(uint64) // bytes done (read or taken from the previous backup)
 	read        *uint64      // bytes actually read
 	log         func(string, ...any)
+	temp        string // BackupOptions.TempStorage
 }
 
 // guestLabel names a guest in messages and in Stats.Failed. Retention
@@ -316,9 +320,12 @@ func backupGuestDisks(ctx context.Context, r *repo.Repository, stores map[string
 			useSnap = false
 		}
 	}
-	if !useSnap && running {
-		return nil, nil, warns, errors.New("the guest is running and one of its disks is on storage without snapshot support (" +
-			"supported: LVM-thin, ZFS, Ceph RBD, qcow2 files); stop it during the backup or move the disk")
+	// A running VM with a disk that cannot be read from a storage snapshot:
+	// QEMU keeps the state of one moment for the backup (access.go).
+	useView := !useSnap && running && g.Type == "qemu"
+	if !useSnap && running && !useView {
+		return nil, nil, warns, errors.New("the container is running and one of its volumes is on storage without snapshot support (" +
+			"supported: LVM-thin, ZFS, Ceph RBD); stop it during the backup or move the volume")
 	}
 
 	gi = &repo.Guest{
@@ -328,7 +335,76 @@ func backupGuestDisks(ctx context.Context, r *repo.Repository, stores map[string
 	// backupGuest holds the guest's vmlock: the sweep below cannot remove
 	// the live snapshot of a parallel run.
 	snap := ""
-	if useSnap {
+	var view *access
+	switch {
+	case useView:
+		if err := lockRunning(ctx, g); err != nil {
+			return nil, nil, warns, err
+		}
+		defer unlockGuest(g)
+		// Read again under the lock: nobody can change the disks now.
+		if now, ok, err := guestConf(g); err != nil || !ok || !sameConfig(now, conf) {
+			return nil, nil, warns, errors.Join(errors.New("the VM's configuration changed while its backup began; run the backup again"), err)
+		}
+		var keys []string
+		for _, d := range disks {
+			if !d.CloudInit && d.Key != "tpmstate0" {
+				keys = append(keys, d.Key)
+			}
+		}
+		temp, tempErr := chooseTemp(ctx, stores, run.temp)
+		if tempErr != nil {
+			return nil, nil, warns, tempErr
+		}
+		outer := ctx
+		vctx, giveUp := context.WithCancelCause(ctx)
+		defer giveUp(nil)
+		// The clean-up below runs with the VM still locked and its image
+		// guard stopped.
+		defer func() {
+			if cause := context.Cause(vctx); err != nil && outer.Err() == nil && cause != nil {
+				err = cause
+			} else if err != nil && outer.Err() == nil && !guestRunning(outer, g) {
+				err = fmt.Errorf("the VM was shut down during its backup: %w", err)
+			}
+		}()
+		var terr error
+		if trk, terr = startTracking(ctx, g.VMID, keys, run.log); terr != nil {
+			run.log("no changed block tracking for this VM; its disks are read completely", "vmid", g.VMID, "err", terr)
+			trk = nil
+		}
+		stop := temp.guard(vctx, giveUp)
+		freeze := freezeWanted(conf) && agentRunning(ctx, g.VMID)
+		v, vwarns, verr := openAccess(vctx, g, keys, temp, freeze, run.log)
+		warns = append(warns, vwarns...)
+		if verr != nil {
+			stop()
+			return nil, trk, warns, verr
+		}
+		view = v
+		defer func() {
+			stop()
+			warns = append(warns, view.close()...)
+			if trk != nil {
+				trk.started = false // the server was the view's
+			}
+		}()
+		if trk != nil {
+			trk.sock, trk.started = view.sock, true
+		}
+		trk.verify(ctx)
+		run.log("the running VM is read through QEMU, without a storage snapshot", "vmid", g.VMID, "temporary data", temp.String())
+		ctx = vctx
+		switch {
+		case view.frozen:
+			gi.Consistency = "state of one moment kept by QEMU, file systems frozen by the QEMU guest agent"
+		case view.freezeErr != "":
+			gi.Consistency = "crash-consistent state of one moment kept by QEMU"
+			warns = append(warns, "the QEMU guest agent could not freeze the file systems, so the backup is only crash-consistent: "+view.freezeErr)
+		default:
+			gi.Consistency = "crash-consistent state of one moment kept by QEMU (file systems not frozen: no QEMU guest agent running in the VM, or switched off for backups)"
+		}
+	case useSnap:
 		// Remove snapshots left behind by an interrupted backup.
 		for _, n := range snapshotNames(conf) {
 			if strings.HasPrefix(n, snapPrefix) {
@@ -395,7 +471,7 @@ func backupGuestDisks(ctx context.Context, r *repo.Repository, stores map[string
 		default:
 			gi.Consistency = "crash-consistent snapshot (no QEMU guest agent running in the VM)"
 		}
-	} else {
+	default:
 		gi.Consistency = "stopped guest, disks read directly"
 		if g.Template {
 			gi.Consistency = "template, disks read directly"
@@ -436,9 +512,17 @@ func backupGuestDisks(ctx context.Context, r *repo.Repository, stores map[string
 			continue
 		}
 		var src *source
-		if snap != "" {
+		switch {
+		case view != nil && d.Key == "tpmstate0":
+			// Written by a process of its own beside QEMU.
+			if src, err = openLive(ctx, st, vol, d.Volume); err == nil {
+				src, err = settledSource(ctx, src)
+			}
+		case view != nil:
+			src, err = view.source(ctx, d.Key)
+		case snap != "":
 			src, err = openSnapshot(ctx, st, vol, d.Volume, snap)
-		} else {
+		default:
 			src, err = openLive(ctx, st, vol, d.Volume)
 		}
 		if err != nil {
@@ -507,7 +591,7 @@ func (run guestRun) imageGuestDisk(ctx context.Context, r *repo.Repository, src 
 				run.progress(size - min(n, size)) // the rest came from the previous backup
 				return img, nil
 			}
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || src.reader != nil { // a view is read only once
 				return img, err
 			}
 			run.log("changed blocks could not be used; the disk is read completely", "disk", model, "err", err)
@@ -555,10 +639,29 @@ func agentRunning(ctx context.Context, vmid int) bool {
 	return err == nil
 }
 
-// source is a readable disk: a snapshot device or file.
+// source is a readable disk: a snapshot device or file, or a reader.
 type source struct {
 	path    string
+	reader  io.ReaderAt // instead of path
+	size    uint64      // of reader
 	cleanup []func()
+}
+
+// open returns the disk with its size; closing it leaves the source as it is.
+func (s *source) open() (f io.ReaderAt, size uint64, done func(), err error) {
+	if s.reader != nil {
+		return s.reader, s.size, func() {}, nil
+	}
+	file, err := os.Open(s.path)
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	end, err := file.Seek(0, io.SeekEnd)
+	if err != nil {
+		_ = file.Close()
+		return nil, 0, nil, fmt.Errorf("size of %s: %w", s.path, err)
+	}
+	return file, uint64(end), func() { _ = file.Close() }, nil // #nosec G115 -- disk sizes are below 2^63
 }
 
 func (s *source) close() {
@@ -646,10 +749,26 @@ func chainSnapshot(file, snap string) string {
 
 // openLive opens a volume of a stopped guest.
 func openLive(ctx context.Context, st storage, vol, volid string) (*source, error) {
+	var undo []func()
 	switch st.Type {
-	case "lvmthin", "lvm":
+	case "lvmthin":
 		vg := st.Props["vgname"]
 		_, _ = command(ctx, "lvchange", "-ay", vg+"/"+vol)
+	case "lvm":
+		// Proxmox VE itself activates it, with the volumes a qcow2 disk builds
+		// on, and lets go of what this node did not use before: on a shared SAN
+		// the guest may start on another node next.
+		active, _ := command(ctx, "lvs", "--noheadings", "-o", "lv_active", st.Props["vgname"]+"/"+vol)
+		if _, err := command(ctx, "perl", "-e", volumesScript, "activate", volid); err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(string(active)) != "active" {
+			undo = append(undo, func() {
+				c, cancel := bg()
+				defer cancel()
+				_, _ = command(c, "perl", "-e", volumesScript, "deactivate", volid)
+			})
+		}
 	case "rbd":
 		args := append([]string{"map", "--read-only"}, rbdArgs(st)...)
 		args = append(args, rbdImage(st, vol))
@@ -662,18 +781,29 @@ func openLive(ctx context.Context, st storage, vol, volid string) (*source, erro
 		s.cleanup = append(s.cleanup, func() { c, cancel := bg(); defer cancel(); _, _ = command(c, "rbd", "unmap", dev) })
 		return s, nil
 	}
+	s := &source{cleanup: undo}
 	p, err := volumePath(ctx, volid)
+	if err == nil {
+		if f := volumeFormat(vol); f == "qcow2" || f == "vmdk" {
+			var img *source
+			if img, err = nbdConnect(ctx, p, f, ""); err == nil {
+				s.path, s.cleanup = img.path, append(s.cleanup, img.cleanup...)
+			}
+		} else if err = waitPath(ctx, p); err == nil {
+			s.path = p
+		}
+	}
 	if err != nil {
+		s.close()
 		return nil, err
 	}
-	if f := volumeFormat(vol); f == "qcow2" || f == "vmdk" {
-		return nbdConnect(ctx, p, f, "")
-	}
-	if err := waitPath(ctx, p); err != nil {
-		return nil, err
-	}
-	return &source{path: p}, nil
+	return s, nil
 }
+
+// volumesScript activates or deactivates a volume like Proxmox VE does.
+const volumesScript = `use strict; use warnings; use PVE::Storage;
+my ($what, $volid) = @ARGV; my $cfg = PVE::Storage::config();
+if ($what eq 'activate') { PVE::Storage::activate_volumes($cfg, [$volid]) } else { PVE::Storage::deactivate_volumes($cfg, [$volid]) }`
 
 func volumePath(ctx context.Context, volid string) (string, error) {
 	out, err := command(ctx, "pvesm", "path", volid)
@@ -757,23 +887,22 @@ func nbdArgs(ctx context.Context, file, format, snap, dev string) []string {
 	if help, _ := command(ctx, "qemu-nbd", "--help"); strings.Contains(string(help), "--force-share") {
 		return append(args, "--force-share", "--format", format, file)
 	}
-	opts := "driver=" + format + ",file.driver=file,file.filename=" + strings.ReplaceAll(file, ",", ",,") + ",file.locking=off"
+	driver := "file"
+	if fi, err := os.Stat(file); err == nil && fi.Mode()&os.ModeDevice != 0 {
+		driver = "host_device" // qcow2 on a logical volume
+	}
+	opts := "driver=" + format + ",file.driver=" + driver + ",file.filename=" + strings.ReplaceAll(file, ",", ",,") + ",file.locking=off"
 	return append(args, "--image-opts", opts)
 }
 
 // imageDisk stores a disk block by block. All-zero blocks are recorded as
 // null IDs and not stored.
 func imageDisk(ctx context.Context, r *repo.Repository, src *source, number int, model string, progress func(uint64)) (repo.DiskImage, error) {
-	f, err := os.Open(src.path)
+	f, size, done, err := src.open()
 	if err != nil {
 		return repo.DiskImage{}, err
 	}
-	defer f.Close()
-	end, err := f.Seek(0, io.SeekEnd)
-	if err != nil {
-		return repo.DiskImage{}, fmt.Errorf("size of %s: %w", src.path, err)
-	}
-	size := uint64(end) // #nosec G115 -- disk sizes are below 2^63
+	defer done()
 	if size == 0 {
 		return repo.DiskImage{}, fmt.Errorf("%s is empty", src.path)
 	}
@@ -784,16 +913,12 @@ func imageDisk(ctx context.Context, r *repo.Repository, src *source, number int,
 // prev. It returns how many bytes it read.
 func imageDiskAreas(ctx context.Context, r *repo.Repository, src *source, size uint64, areas []diskimg.Area, prev *repo.DiskImage,
 	number int, model string, progress func(uint64)) (repo.DiskImage, uint64, error) {
-	f, err := os.Open(src.path)
+	f, end, done, err := src.open()
 	if err != nil {
 		return repo.DiskImage{}, 0, err
 	}
-	defer f.Close()
-	end, err := f.Seek(0, io.SeekEnd)
-	if err != nil {
-		return repo.DiskImage{}, 0, err
-	}
-	if uint64(end) != size { // #nosec G115 -- disk sizes are below 2^63
+	defer done()
+	if end != size {
 		return repo.DiskImage{}, 0, fmt.Errorf("the snapshot has %d bytes, the running disk %d", end, size)
 	}
 	var n uint64

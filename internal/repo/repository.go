@@ -728,7 +728,7 @@ func (r *Repository) writeIndexInBackgroundLocked(ctx context.Context) {
 		r.inflight++
 		r.upDone.Broadcast()
 		r.mu.Unlock()
-		names, err := r.saveIndexFiles(ctx, batch)
+		names, err := r.saveNewIndex(ctx, batch)
 		r.mu.Lock()
 		r.idxWriting = false
 		r.inflight--
@@ -782,15 +782,29 @@ func (r *Repository) writeIndexLocked(ctx context.Context) error {
 	if len(r.unindexed) == 0 {
 		return nil
 	}
-	names, err := r.saveIndexFiles(ctx, r.unindexed)
+	names, err := r.saveNewIndex(ctx, r.unindexed)
 	for _, n := range names {
 		r.noteIndexFile(n)
 	}
 	if err != nil {
+		if errors.Is(err, ErrLockLost) && r.upErr == nil {
+			r.upErr = err // nothing of this run can be used any more
+		}
 		return err
 	}
 	r.unindexed, r.unindexedBlobs = nil, 0
 	return nil
+}
+
+// saveNewIndex writes index files for packs this value uploaded, but only
+// while its lock holds. After a lost lock (the computer slept) another client
+// may have pruned those packs, which no index listed yet: an index file that
+// names them would make the next backup take their data for stored.
+func (r *Repository) saveNewIndex(ctx context.Context, packs []indexPack) ([]string, error) {
+	if err := r.lockHeld(ctx); err != nil {
+		return nil, err
+	}
+	return r.saveIndexFiles(ctx, packs)
 }
 
 // Flush uploads the current pack and writes an index for all new packs.

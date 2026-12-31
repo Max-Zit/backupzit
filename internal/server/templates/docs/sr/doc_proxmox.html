@@ -30,16 +30,29 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>ZFS (diskovi VM-a / zvol-ovi)</td><td>da, snimak</td><td>da</td></tr>
   <tr><td>Ceph RBD</td><td>da, snimak</td><td>da</td></tr>
   <tr><td>Directory, NFS, CIFS sa <b>qcow2</b> diskovima</td><td>da, snimak</td><td>da</td></tr>
-  <tr><td>Directory, NFS, CIFS sa raw diskovima, thick LVM</td><td>ne — zaustavite gosta ili premestite disk</td><td>da</td></tr>
+  <tr><td>LVM (thick, i deljen preko iSCSI, Fibre Channel ili SAS), raw diskovi na skladištu Directory, NFS ili CIFS</td><td>VM: da, <a href="#running-without-snapshots">bez snapshota</a> (0.87); kontejneri: ne — zaustavite kontejner ili premestite disk</td><td>da</td></tr>
   <tr><td>ZFS podvolumeni kontejnera (LXC)</td><td>da, snimak, fajl po fajl</td><td>da, fajl po fajl</td></tr>
 </table>
 <p>Diskovi označeni sa <i>Backup: no</i> (<code>backup=0</code>) u Proxmoxu, prosleđeni fizički diskovi i bind mount-ovi se preskaču i navode kao upozorenja. Cloud-init diskovi se ne čuvaju; pri vraćanju se ponovo prave iz konfiguracije. Zaustavljeni gost čiji se diskovi čitaju bez snimka za to vreme nosi Proxmox VE zaključavanje za bekap, kao kod vzdump-a: ne može da se pokrene (ni preko HA) dok se diskovi ne pročitaju.</p>
+<h3 id="running-without-snapshots">Uključene VM na skladištu bez snapshota</h3>
+<p>Od 0.87 (konzola i agent) bekapuje se i uključena VM čiji je neki disk na skladištu koje ne može da da snapshot za čitanje, na primer na LVM-u na SAN-u koji dele čvorovi klastera. Snapshot se ne pravi; sam QEMU čuva stanje jednog trenutka za bekap:</p>
+<ul>
+  <li>Agent postavlja Proxmox VE zaključavanje za bekap, kao vzdump. Dok bekap te VM traje, ona ne može da se migrira ni da dobije snapshot, i ne počinje nijedan drugi njen bekap.</li>
+  <li>Svi diskovi VM uzimaju se u istom trenutku. Ako u njoj radi QEMU guest agent, fajl sistemi se za taj trenutak zamrzavaju, kao kod snapshota.</li>
+  <li>VM nastavlja da radi. Pre nego što prepiše nešto što bekap još nije pročitao, QEMU stare podatke kopira u <b>privremenu sliku</b>. Pročitani delovi se odmah vraćaju, pa privremene slike sadrže samo ono što VM promeni ispred bekapa, a ne cele diskove.</li>
+  <li>Praćenje promenjenih blokova radi i ovde: od drugog bekapa čitaju se samo promenjeni delovi.</li>
+</ul>
+<p><b>Gde idu privremeni podaci.</b> U poslu, pod <i>Privremeni podaci</i>, upišite ime Proxmox VE skladišta: LVM-thin, ZFS sa thin provisioning ili skladište Directory, NFS ili CIFS koje prima slike diskova. Ako je prazno, agent uzima lokalno skladište sa najviše slobodnog prostora, ili svoj folder <code>/var/lib/backupzit/fleece</code> kad takvog nema. Najbolji je brz lokalni disk, jer upisi VM čekaju kopiju. Debeli LVM nije pogodan: rezervisao bi punu veličinu svakog diska.</p>
+<p><b>Kad ponestane prostora.</b> Bekap ostavlja slobodnih 5 % tog skladišta (najmanje 2 GiB, najviše 20 GiB), jer ga mogu koristiti i druge VM. Ako ostane manje, ili kopija ne može da se upiše, ne uspeva samo bekap te VM, uz navedeni razlog; VM radi dalje. Tada izaberite drugo skladište ili pokrenite bekap kad VM manje piše.</p>
+<p><b>Potrebno je</b> Proxmox VE 8.4 ili noviji, a VM mora biti pokrenuta posle ažuriranja čvora na tu verziju. Za stariju to piše u rezultatu; takva VM može da se bekapuje dok je zaustavljena. Kontejneri nemaju QEMU: na takvom skladištu bekapuju se samo dok su zaustavljeni.</p>
+
 <p id="leftovers"><b>Snimci i zaključavanja koji zaostanu.</b> Agent beleži svaki snimak za bekap pre nego što ga napravi, kao i zaključavanje za bekap zaustavljenog gosta čim se postavi, a zapis briše tek kada konfiguracija gosta pokaže da ga više nema (snimak se uklanja sa <code>--force</code> kada obično uklanjanje ne uspe, do tri pokušaja tokom desetak minuta). Posle pada agenta ili nestanka struje agent ih sam uklanja, pri pokretanju i na svakih 15 minuta:</p>
 <ul>
   <li>Gosti na kojima upravo radi bekap ili vraćanje agenta, kao i gosti za koje Proxmox VE izvršava zadatak (vzdump bekap, migraciju), ostaju netaknuti.</li>
   <li>Zaključavanje snimka (<code>lock: snapshot</code>) koje je ostavilo prekinuto pravljenje uklanja se zajedno sa snimkom, a Ceph RBD uređaji snimka se pre toga odmapiraju (unmap).</li>
   <li>Snimci <code>backupzit_…</code> stariji od jednog dana o kojima agent nema zapis (na primer iz starijih verzija) takođe se uklanjaju. Vaši sopstveni snimci se nikad ne diraju.</li>
   <li>Zaključavanje za bekap uklanja se samo kada zapis pokazuje da ga je postavio BackupZit. Zaključavanje koje on nije postavio prijavljuje se uz komandu koja ga uklanja (<code>qm unlock</code>, <code>pct unlock</code>), jer vzdump koristi isto zaključavanje.</li>
+  <li>Privremene slike uključene VM (pod imenom <code>vm-&lt;ID&gt;-bzfleece-N</code>) odvajaju se od VM i brišu pre skidanja zaključavanja.</li>
   <li>Ono što ne može da se ukloni navodi se na kontrolnoj tabli pod <i>Zahteva pažnju</i> sa <b>Ukloni sada</b> i za to se jednom šalje obaveštenje.</li>
 </ul>
 

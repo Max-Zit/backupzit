@@ -178,7 +178,7 @@ func (s *Server) signInChange(ctx context.Context, a Approval) (changes []settin
 		if p.Before != "" && p.Before != settingsPrint(cur) {
 			return nil, nil, errSettingsChanged
 		}
-		return ldapChanges(cur, p.LDAPSettings), func() error { return s.store.SetSetting(ctx, settingLDAP, p.LDAPSettings) }, nil
+		return ldapChanges(cur, p.LDAPSettings), func() error { return s.store.saveLDAP(ctx, p.LDAPSettings) }, nil
 	case "settings.sso":
 		var p ssoRequest
 		var cur SSOSettings

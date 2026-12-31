@@ -29,7 +29,7 @@ func TestOffVMCheckpoint(t *testing.T) {
 		return checkpoint, nil
 	}
 	ctx := context.Background()
-	ci, consistency, rct, warns, err := createCheckpoint(ctx, ctx, vm, "backupzit_off", false, true)
+	ci, consistency, rct, warns, err := createCheckpoint(ctx, ctx, vm, "backupzit_off", nil, false, true)
 	if err != nil || !rct || len(ci.Disks) != 1 || consistency != "VM was off, disks read from a recovery checkpoint" || len(warns) != 0 {
 		t.Fatalf("checkpoint: %+v %q rct=%v warns=%v err=%v", ci, consistency, rct, warns, err)
 	}
@@ -38,7 +38,7 @@ func TestOffVMCheckpoint(t *testing.T) {
 	}
 
 	scripts, fail = nil, true
-	_, _, _, warns, err = createCheckpoint(ctx, ctx, vm, "backupzit_off", false, true)
+	_, _, _, warns, err = createCheckpoint(ctx, ctx, vm, "backupzit_off", nil, false, true)
 	if err == nil || len(warns) != 0 || len(scripts) != 1 {
 		t.Fatalf("failed checkpoint: err=%v warns=%v scripts=%d", err, warns, len(scripts))
 	}
@@ -46,7 +46,7 @@ func TestOffVMCheckpoint(t *testing.T) {
 	// A running VM still tries application-consistent first.
 	scripts, fail = nil, false
 	vm.State = "Running"
-	if _, c, _, _, err := createCheckpoint(ctx, ctx, vm, "backupzit_on", false, false); err != nil || !strings.HasPrefix(c, "recovery checkpoint, application-consistent") || !strings.Contains(scripts[0], "$level = 1") {
+	if _, c, _, _, err := createCheckpoint(ctx, ctx, vm, "backupzit_on", nil, false, false); err != nil || !strings.HasPrefix(c, "recovery checkpoint, application-consistent") || !strings.Contains(scripts[0], "$level = 1") {
 		t.Fatalf("running VM: %q %v", c, err)
 	}
 }

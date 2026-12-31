@@ -70,7 +70,7 @@ Then open `https://<address>:8443`, sign in as `admin`, add storage, enroll an a
 | **Macs** (Apple silicon and Intel, macOS 13+) | files and folders from an APFS local snapshot, with owners, permissions, extended attributes, BSD file flags, creation times and sparse files; a menu bar app with a permission assistant for Full Disk Access | like other file backups, metadata included |
 | **Whole disks** (Windows) | disk images of one, several or all disks, changed blocks only | bare metal from the recovery ISO (graphical, also without the console), onto different hardware or a smaller or larger disk, single partitions, GPT↔MBR, boot repair; single files from the image; a restore onto a disk that already holds the same data writes only the differing blocks (delta restore); one disk cloned straight onto another, without a backup, in the recovery environment |
 | **Linux systems** | all file systems and the disk layout | bare metal from the Linux recovery ISO, or as a new Proxmox VM (P2V) |
-| **Proxmox VE** VMs and containers | agentless, changed blocks only (containers on ZFS file by file, changed files only); the node's own configuration (`/etc/pve`, `config.db`) with a files job | new VM or in place, **instant recovery** (the VM runs from the backup in seconds), replication, automatic boot tests |
+| **Proxmox VE** VMs and containers | agentless, changed blocks only (containers on ZFS file by file, changed files only), also running VMs on storage without snapshots such as LVM on a shared SAN; the node's own configuration (`/etc/pve`, `config.db`) with a files job | new VM or in place, **instant recovery** (the VM runs from the backup in seconds), replication, automatic boot tests |
 | **VMware ESXi** and **vCenter** VMs | agentless through a proxy agent (one per ESXi host under vCenter, all at once), changed block tracking, hot-add (no copy on the datastore), data disks left out per job (independent disks are left out automatically); the console needs no route to the host when the proxy connects to it | new VM or in place (thin disks, also through vCenter), instant recovery over NFS |
 | **Hyper-V** VMs, also **failover clusters** | agentless, resilient change tracking (also for VMs that are off); optionally application-consistent only (VSS in the guest, for AD and SQL Server); all VMs except chosen ones; data disks can be left out; a clustered VM keeps its history when it moves to another node, also during a backup | new VM on the same or another Hyper-V host, also onto a Cluster Shared Volume as a cluster role; restored over the existing VM, the vTPM (BitLocker) is kept |
 | **Databases** | SQL Server, PostgreSQL, MySQL/MariaDB with native tools; log backups; MySQL/MariaDB tables without their data | a single database to any point in time, under a new name or in place |
@@ -414,8 +414,9 @@ not even an attacker holding the storage keys or the bucket owner, can delete or
 overwrite it before then. After each backup the agent extends the lock of all data
 that the job's retention still keeps (also old data the new backup reuses through
 deduplication), so every kept restore point stays locked, e.g. a monthly backup
-kept for a year. Also give the bucket a default retention in compliance mode of at
-least N days (`mc retention set --default COMPLIANCE 30d`): the bucket then locks
+kept for a year. The lock covers every version of a file (since 0.86); the access
+key needs the right to list versions for that (`s3:ListBucketVersions`). Also give the
+bucket a default retention in compliance mode of at least N days (`mc retention set --default COMPLIANCE 30d`): the bucket then locks
 new objects itself, even ones a compromised computer writes without a lock. The
 console's connection test warns when it is missing.
 
@@ -573,7 +574,7 @@ BackupZit is a young project: the first public release was 4 October 2026, and n
 
 Not supported yet (see *Not yet included* in each chapter of the built-in guide):
 - macOS: the agent is new. NAS share jobs are not available on a Mac yet (use a Windows or Linux agent), and PostgreSQL and MySQL jobs have not been validated on macOS. Packages are signed with an Apple Developer ID and notarized since 0.79.1; after the update from an older version, Full Disk Access must be granted once more.
-- Proxmox VE: container volumes that are directories on non-ZFS storage, and replicas of containers on ZFS; raw disks on directory/NFS/CIFS storage and thick LVM only while the guest is stopped.
+- Proxmox VE: container volumes that are directories on non-ZFS storage, and replicas of containers on ZFS; containers on directory/NFS/CIFS storage and thick LVM only while they are stopped (VMs also while they run, with Proxmox VE 8.4 or newer).
 - VMware: a vCenter with several datacenters (add the hosts of the others directly), raw device mappings and independent disks, VMs with snapshots of their own, instant recovery through a Windows proxy agent.
 - Hyper-V: shared VHDX, VHD Set and pass-through disks.
 - XCP-ng.

@@ -30,16 +30,29 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>ZFS (VM-schijven / zvols)</td><td>ja, snapshot</td><td>ja</td></tr>
   <tr><td>Ceph RBD</td><td>ja, snapshot</td><td>ja</td></tr>
   <tr><td>Directory, NFS, CIFS met <b>qcow2</b>-schijven</td><td>ja, snapshot</td><td>ja</td></tr>
-  <tr><td>Directory, NFS, CIFS met raw-schijven, thick LVM</td><td>nee — stop de gast of verplaats de schijf</td><td>ja</td></tr>
+  <tr><td>LVM (thick, ook gedeeld via iSCSI, Fibre Channel of SAS), raw-schijven op map-, NFS- of CIFS-opslag</td><td>VM's: ja, <a href="#running-without-snapshots">zonder snapshot</a> (0.87); containers: nee — stop de container of verplaats het volume</td><td>ja</td></tr>
   <tr><td>ZFS-subvolumes van containers (LXC)</td><td>ja, snapshot, bestand voor bestand</td><td>ja, bestand voor bestand</td></tr>
 </table>
 <p>Schijven die in Proxmox als <i>Backup: no</i> (<code>backup=0</code>) zijn gemarkeerd, doorgegeven fysieke schijven en bind mounts worden overgeslagen en als waarschuwingen vermeld. Cloud-init-stations worden niet opgeslagen; ze worden bij het herstel uit de configuratie opnieuw gemaakt. Een gestopte gast waarvan de schijven zonder snapshot worden gelezen, heeft intussen de back-upvergrendeling van Proxmox VE, zoals bij vzdump: hij kan pas worden gestart (ook niet door HA) als zijn schijven zijn gelezen.</p>
+<h3 id="running-without-snapshots">Draaiende VM's op opslag zonder snapshots</h3>
+<p>Sinds 0.87 (console en agent) wordt een draaiende VM ook geback-upt als een van haar schijven op opslag staat die geen leesbare snapshot kan geven, zoals LVM op een SAN dat de nodes van een cluster delen. Er wordt geen snapshot gemaakt; QEMU bewaart zelf de toestand van één moment voor de back-up:</p>
+<ul>
+  <li>De agent zet de back-upvergrendeling van Proxmox VE, net als vzdump. Tot de back-up van de VM klaar is, kan ze niet worden gemigreerd of een snapshot krijgen, en begint er geen andere back-up van haar.</li>
+  <li>Alle schijven van de VM worden op hetzelfde moment vastgelegd. Als de QEMU-gastagent draait, worden de bestandssystemen daarvoor bevroren, net als bij een snapshot.</li>
+  <li>De VM werkt door. Voordat ze iets overschrijft dat de back-up nog niet heeft gelezen, kopieert QEMU de oude gegevens naar een <b>tijdelijke image</b>. Gelezen delen worden meteen vrijgegeven, zodat de tijdelijke images alleen bevatten wat de VM vóór de back-up uit wijzigt, niet hele schijven.</li>
+  <li>Gewijzigde blokken worden ook hier gevolgd: vanaf de tweede back-up worden alleen de gewijzigde delen gelezen.</li>
+</ul>
+<p><b>Waar de tijdelijke gegevens komen.</b> Voer in de taak onder <i>Tijdelijke gegevens</i> de naam van een Proxmox VE-opslag in: LVM-thin, ZFS met thin provisioning, of een map-, NFS- of CIFS-opslag die schijfimages aanneemt. Blijft het veld leeg, dan neemt de agent de lokale opslag met de meeste vrije ruimte, of zijn eigen map <code>/var/lib/backupzit/fleece</code> als er geen is. Een snelle lokale schijf is het best, omdat schrijfacties van de VM op de kopie wachten. Thick LVM is niet geschikt: dat zou de volledige grootte van elke schijf reserveren.</p>
+<p><b>Als de ruimte opraakt.</b> De back-up laat 5 % van die opslag vrij (minstens 2 GiB, hoogstens 20 GiB), omdat andere VM's die kunnen gebruiken. Blijft er minder over, of kan een kopie niet worden geschreven, dan mislukt alleen de back-up van deze VM, met de reden; de VM draait door. Kies dan een andere opslag of maak de back-up wanneer de VM minder schrijft.</p>
+<p><b>Nodig zijn</b> Proxmox VE 8.4 of nieuwer en een VM die is gestart nadat de node daarnaar is bijgewerkt. Bij een oudere versie meldt de uitvoering dat; zo'n VM kan worden geback-upt terwijl ze is gestopt. Containers hebben geen QEMU: op zulke opslag worden ze alleen geback-upt terwijl ze zijn gestopt.</p>
+
 <p id="leftovers"><b>Achtergebleven snapshots en vergrendelingen.</b> De agent legt elke back-upsnapshot vast voordat hij die maakt, en de back-upvergrendeling van een gestopte gast zodra die is gezet, en wist de vastlegging pas als de configuratie van de gast laat zien dat die weg is (een snapshot wordt met <code>--force</code> verwijderd als het gewone verwijderen mislukt, tot drie pogingen in ongeveer tien minuten). Na een crash van de agent of een stroomuitval verwijdert de agent ze zelf, bij het starten en elke 15 minuten:</p>
 <ul>
   <li>Gasten waaraan een back-up of herstel van de agent werkt, en gasten waarvoor Proxmox VE een taak uitvoert (een vzdump-back-up, een migratie), blijven ongemoeid.</li>
   <li>Een snapshotvergrendeling (<code>lock: snapshot</code>) die een onderbroken aanmaak heeft achtergelaten, wordt samen met de snapshot verwijderd; Ceph RBD-apparaten van de snapshot worden eerst ontkoppeld (unmap).</li>
   <li><code>backupzit_…</code>-snapshots ouder dan een dag waarvan de agent geen vastlegging heeft (bijvoorbeeld van oudere versies), worden ook verwijderd. Uw eigen snapshots blijven altijd onaangeroerd.</li>
   <li>Een back-upvergrendeling wordt alleen verwijderd als de vastlegging laat zien dat BackupZit die heeft gezet. Een vergrendeling die BackupZit niet heeft gezet, wordt gemeld met de opdracht die haar verwijdert (<code>qm unlock</code>, <code>pct unlock</code>), omdat vzdump dezelfde vergrendeling gebruikt.</li>
+  <li>Tijdelijke images van een draaiende VM (met de naam <code>vm-&lt;ID&gt;-bzfleece-N</code>) worden van de VM losgekoppeld en verwijderd voordat de vergrendeling wordt opgeheven.</li>
   <li>Wat niet te verwijderen is, staat op het dashboard onder <i>Vraagt aandacht</i> met <b>Nu verwijderen</b> en wordt één keer gemeld.</li>
 </ul>
 

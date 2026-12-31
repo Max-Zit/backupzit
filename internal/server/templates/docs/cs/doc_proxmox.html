@@ -30,16 +30,29 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>ZFS (disky VM / zvoly)</td><td>ano, snímek</td><td>ano</td></tr>
   <tr><td>Ceph RBD</td><td>ano, snímek</td><td>ano</td></tr>
   <tr><td>Adresář, NFS, CIFS s disky <b>qcow2</b></td><td>ano, snímek</td><td>ano</td></tr>
-  <tr><td>Adresář, NFS, CIFS s disky raw, tlusté LVM</td><td>ne — zastavte hosta nebo přesuňte disk</td><td>ano</td></tr>
+  <tr><td>LVM (thick, i sdílené přes iSCSI, Fibre Channel nebo SAS), disky raw na úložišti typu adresář, NFS nebo CIFS</td><td>VM: ano, <a href="#running-without-snapshots">bez snímku</a> (0.87); kontejnery: ne — zastavte kontejner nebo přesuňte svazek</td><td>ano</td></tr>
   <tr><td>Subvolumy ZFS kontejnerů (LXC)</td><td>ano, snímek, soubor po souboru</td><td>ano, soubor po souboru</td></tr>
 </table>
 <p>Disky označené v Proxmoxu <i>Backup: no</i> (<code>backup=0</code>), průchozí fyzické disky a bind mounty se přeskočí a uvedou jako varování. Jednotky cloud-init se neukládají; při obnově se znovu vytvoří z konfigurace. Zastavený host, jehož disky se čtou bez snímku, má mezitím zámek zálohy Proxmox VE jako u vzdump: nelze ho spustit (ani přes HA), dokud se jeho disky nepřečtou.</p>
+<h3 id="running-without-snapshots">Běžící VM na úložišti bez snímků</h3>
+<p>Od verze 0.87 (konzole i agent) se běžící VM zálohuje i tehdy, když je některý její disk na úložišti, které neumí poskytnout snímek ke čtení, například na LVM v síti SAN sdílené uzly clusteru. Žádný snímek se nevytváří; stav jednoho okamžiku pro zálohu uchovává samo QEMU:</p>
+<ul>
+  <li>Agent nastaví zámek zálohy Proxmox VE stejně jako vzdump. Dokud záloha VM neskončí, nelze ji migrovat ani vytvořit její snímek a nezačne žádná jiná její záloha.</li>
+  <li>Všechny disky VM se zachytí ve stejném okamžiku. Běží-li agent hosta QEMU, souborové systémy se pro to zmrazí, stejně jako u snímku.</li>
+  <li>VM pracuje dál. Než přepíše něco, co záloha ještě nepřečetla, zkopíruje QEMU stará data do <b>dočasného obrazu</b>. Přečtené části se hned uvolňují, takže dočasné obrazy obsahují jen to, co VM změní před zálohou, ne celé disky.</li>
+  <li>Sledování změněných bloků funguje i zde: od druhé zálohy se čtou jen změněné oblasti.</li>
+</ul>
+<p><b>Kam jdou dočasná data.</b> V úloze zadejte v poli <i>Dočasná data</i> název úložiště Proxmox VE: LVM-thin, ZFS s thin provisioningem nebo úložiště typu adresář, NFS či CIFS, které přijímá obrazy disků. Zůstane-li pole prázdné, agent použije místní úložiště s největším volným místem, nebo svou vlastní složku <code>/var/lib/backupzit/fleece</code>, když žádné není. Nejlepší je rychlý místní disk, protože zápisy VM čekají na kopírování. Thick LVM se nehodí: rezervovalo by plnou velikost každého disku.</p>
+<p><b>Když dochází místo.</b> Záloha nechává 5 % tohoto úložiště volných (nejméně 2 GiB, nejvýše 20 GiB), protože je mohou používat i jiné VM. Zbývá-li méně nebo nelze-li kopii zapsat, selže jen záloha této VM s uvedením důvodu; VM běží dál. Pak zvolte jiné úložiště nebo zálohujte v době, kdy VM méně zapisuje.</p>
+<p><b>Potřebujete</b> Proxmox VE 8.4 nebo novější a VM musí být spuštěna až po aktualizaci uzlu. U starší verze to běh oznámí; takovou VM lze zálohovat, když je zastavená. Kontejnery nemají QEMU: na takovém úložišti se zálohují, jen když jsou zastavené.</p>
+
 <p id="leftovers"><b>Snímky a zámky, které zůstanou.</b> Agent si každý zálohovací snímek zaznamená dřív, než ho pořídí, a zámek zálohy zastaveného hosta hned po jeho nastavení, a záznam smaže teprve tehdy, když konfigurace hosta ukáže, že zmizel (snímek se odstraní s <code>--force</code>, když běžné odstranění selže, nejvýše tři pokusy během zhruba deseti minut). Po pádu agenta nebo výpadku napájení je agent odstraní sám, při startu a každých 15 minut:</p>
 <ul>
   <li>Hosté, se kterými právě pracuje záloha nebo obnova agenta, a hosté, pro které Proxmox VE právě vykonává úlohu (zálohu vzdump, migraci), zůstanou nedotčení.</li>
   <li>Zámek snímku (<code>lock: snapshot</code>), který zanechalo přerušené vytváření, se odstraní spolu se snímkem; zařízení Ceph RBD snímku se předtím odmapují (unmap).</li>
   <li>Snímky <code>backupzit_…</code> starší než jeden den, o kterých agent nemá záznam (například ze starších verzí), se odstraní také. Vašich vlastních snímků se nikdy nedotkne.</li>
   <li>Zámek zálohy se odstraní jen tehdy, když záznam ukazuje, že ho nastavil BackupZit. Zámek, který BackupZit nenastavil, se nahlásí s příkazem, který ho odstraní (<code>qm unlock</code>, <code>pct unlock</code>), protože vzdump používá stejný zámek.</li>
+  <li>Dočasné obrazy běžící VM (s názvem <code>vm-&lt;ID&gt;-bzfleece-N</code>) se odpojí od VM a smažou dříve, než se odstraní zámek.</li>
   <li>Co nelze odstranit, se vypíše na řídicím panelu v části <i>Vyžaduje pozornost</i> s tlačítkem <b>Odebrat nyní</b> a jednou se na to upozorní.</li>
 </ul>
 

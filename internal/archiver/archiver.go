@@ -100,6 +100,9 @@ type Options struct {
 	// Vanished, if set, is called for each file that was deleted or renamed
 	// before it could be read (counted in FilesVanished).
 	Vanished func(path string)
+	// Counted, if set, is called once with the number of files in the sources
+	// and their size, counted beside the backup; not when the backup ends first.
+	Counted func(files, bytes uint64)
 }
 
 // Archiver performs one backup run.
@@ -348,6 +351,18 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 	bw, err := repo.NewBlobWriter(ctx, r, writeWorkers(opts.FileReaders))
 	if err != nil {
 		return nil, err
+	}
+	if opts.Counted != nil {
+		cctx, stop := context.WithCancel(ctx)
+		counted := make(chan struct{})
+		copts, pseudo, skips := opts, a.pseudo, a.skips
+		go func() {
+			defer close(counted)
+			if files, bytes, ok := countSource(cctx, copts, pseudo, skips); ok {
+				copts.Counted(files, bytes)
+			}
+		}()
+		defer func() { stop(); <-counted }()
 	}
 	defer func() { _ = bw.Close() }()
 	a.bw = bw
@@ -785,6 +800,7 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 			a.sourceFailed(p, err)
 			// Keep the directory itself so the structure is restorable.
 		}
+		maildirOrder(entries)
 		t := &repo.Tree{}
 		// The files of this folder that readers read; none is left running
 		// when the folder is done, also not after an error.
@@ -864,6 +880,21 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 	default:
 		// Sockets (and devices on Windows): not backed up.
 		return n, false, nil
+	}
+}
+
+// maildirOrder puts the folder new of a Maildir before cur: a mail server
+// moves a message from new to cur when somebody opens the mailbox, and one
+// moved during the backup would otherwise be in neither of them.
+func maildirOrder(entries []fs.DirEntry) {
+	at := map[string]int{}
+	for i, e := range entries {
+		if e.IsDir() && (e.Name() == "cur" || e.Name() == "new" || e.Name() == "tmp") {
+			at[e.Name()] = i
+		}
+	}
+	if len(at) == 3 && at["cur"] < at["new"] {
+		entries[at["cur"]], entries[at["new"]] = entries[at["new"]], entries[at["cur"]]
 	}
 }
 

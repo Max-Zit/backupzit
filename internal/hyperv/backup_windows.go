@@ -260,13 +260,16 @@ func takeCheckpoint(ctx context.Context, vm vmInfo, name string, requireApp, cra
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { time.AfterFunc(checkpointGrace, cancel) })
 	defer stop()
-	ci, consistency, rct, warns, err = createCheckpoint(ctx, run, vm, name, requireApp, crashOK)
+	// The checkpoints that are there now belong to others: the clean-up of one
+	// that Hyper-V finishes late never touches them.
+	known := checkpointIDs(run, vm)
+	ci, consistency, rct, warns, err = createCheckpoint(ctx, run, vm, name, known, requireApp, crashOK)
 	if err != nil && ctx.Err() != nil && run.Err() != nil {
 		// The grace ran out while PowerShell created it: Hyper-V may still
 		// add the checkpoint under its default name. The ledger item says
 		// so; the agent's janitor removes it (S-2).
 		it := checkpointItem(vm, name)
-		it.Pending = true
+		it.Pending, it.Ended, it.Known = true, time.Now().UTC(), known
 		leftover.Add(ctx, it)
 		warns = append(warns, fmt.Sprintf("the backup was cancelled while Hyper-V created a checkpoint, which did not finish within %s; the agent removes it when it appears (the dashboard lists it until then)", checkpointGrace))
 		return ci, consistency, rct, warns, err
@@ -289,9 +292,19 @@ func takeCheckpoint(ctx context.Context, vm vmInfo, name string, requireApp, cra
 	return ci, consistency, rct, warns, nil
 }
 
+// checkpointIDs are the IDs of a VM's checkpoints (nil when they cannot be
+// listed; the clean-up then goes by the time alone).
+var checkpointIDs = func(ctx context.Context, vm vmInfo) []string {
+	out, err := ps(ctx, `Get-VMSnapshot -VM (Get-VM -Id `+psq(vm.ID)+` -ErrorAction Stop) | ForEach-Object { "$($_.Id)" }`)
+	if err != nil {
+		return nil
+	}
+	return strings.Fields(string(out))
+}
+
 // createCheckpoint does the work of takeCheckpoint. PowerShell runs under
 // run; ctx only stops it from starting another attempt.
-func createCheckpoint(ctx, run context.Context, vm vmInfo, name string, requireApp, crashOK bool) (ci checkpointInfo, consistency string, rct bool, warns []string, err error) {
+func createCheckpoint(ctx, run context.Context, vm vmInfo, name string, known []string, requireApp, crashOK bool) (ci checkpointInfo, consistency string, rct bool, warns []string, err error) {
 	vars := `$id = ` + psq(vm.ID) + `; $name = ` + psq(name) + `; `
 	levels := []string{"1", "2"}
 	if requireApp {
@@ -317,7 +330,7 @@ func createCheckpoint(ctx, run context.Context, vm vmInfo, name string, requireA
 			// attempt makes another one. An item of its own in the ledger says
 			// so; the agent's janitor removes it (S-2).
 			it := checkpointItem(vm, name+lateMark+level)
-			it.Detail, it.Pending, it.Created = "", true, began
+			it.Detail, it.Pending, it.Created, it.Ended, it.Known = "", true, began, time.Now().UTC(), known
 			leftover.Add(ctx, it)
 		}
 		if err == nil && json.Unmarshal(out, &ci) == nil && len(ci.Disks) > 0 {

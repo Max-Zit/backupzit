@@ -283,6 +283,15 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	if len(opts.Without) > 0 && !opts.DryRun {
 		return nil, errors.New("prune: snapshots to leave out are for a dry run only; remove them first")
 	}
+	if !opts.DryRun {
+		// Packs this value uploaded and no index file lists yet, such as those
+		// of a copy that met damaged data halfway: listed now, they are judged
+		// like all others. Written by the Flush below they would name packs
+		// that are deleted meanwhile, and the next backup would rely on them.
+		if err := r.Flush(ctx); err != nil {
+			return nil, err
+		}
+	}
 	st := &PruneStats{}
 	// Only what this prune writes is protected from its own deletions below;
 	// packs this value stored for earlier backups may be garbage by now. The

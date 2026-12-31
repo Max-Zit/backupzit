@@ -1093,6 +1093,7 @@ func (a *Agent) backupPaths(ctx context.Context, run api.Run, paths []string, us
 		VSS:         useVSS,
 		VSSRequired: vssRequired,
 		FileReaders: run.FileReaders,
+		Counted:     a.counter(ctx, run),
 		Progress: func(p string, s *repo.SnapshotStats) {
 			a.progressPath(ctx, p)
 			a.progressScanned(ctx, s.BytesRead, 0, s.Files, s.Bytes)

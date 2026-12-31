@@ -364,6 +364,12 @@ func (a *Agent) vmwareInstant(ctx context.Context, run api.Run) api.RunResult {
 		var msg string
 		if run.Kind == api.KindVMInstantFinish {
 			id, err := c.InstantFinish(ctx, cfg.Datastore, cfg.Dir, cfg.MoID, o.Storage, logf)
+			var stays *vmware.NotStartedError
+			if errors.As(err, &stays) {
+				removeESXiInstant(*cfg)
+				note := a.endESXiInstant(ctx, c, cfg.Datastore)
+				return api.RunResult{Status: api.StatusWarning, Message: fmt.Sprintf("VM %q was moved to datastore %s (VM ID %s), but it is switched off: it could not be started after the copy", cfg.Name, o.Storage, id) + note, Errors: []string{stays.Err.Error()}}
+			}
 			if err != nil {
 				if id != "" { // registered again from the backup, with another ID
 					cfg.MoID = id
@@ -381,12 +387,7 @@ func (a *Agent) vmwareInstant(ctx context.Context, run api.Run) api.RunResult {
 			msg = fmt.Sprintf("VM %q stopped and deleted", cfg.Name)
 		}
 		removeESXiInstant(*cfg)
-		if len(loadESXiInstants()) == 0 {
-			if err := c.InstantUnmount(ctx, cfg.Datastore); err != nil {
-				msg += "; the datastore " + cfg.Datastore + " could not be removed: " + err.Error()
-			}
-			_ = exec.CommandContext(ctx, "systemctl", "stop", esxiInstantUnit).Run()
-		}
+		msg += a.endESXiInstant(ctx, c, cfg.Datastore)
 		return api.RunResult{Status: api.StatusSuccess, Message: msg}
 	}
 
@@ -545,4 +546,17 @@ func instantAllowList(hosts func() []string, lookup func(string) ([]net.IP, erro
 		}
 		return false
 	}
+}
+
+// endESXiInstant removes the datastore and the NFS server of instant VMs when
+// the last one is gone; note tells what could not be removed.
+func (a *Agent) endESXiInstant(ctx context.Context, c *vmware.Client, ds string) (note string) {
+	if len(loadESXiInstants()) > 0 {
+		return ""
+	}
+	if err := c.InstantUnmount(ctx, ds); err != nil {
+		note = "; the datastore " + ds + " could not be removed: " + err.Error()
+	}
+	_ = exec.CommandContext(ctx, "systemctl", "stop", esxiInstantUnit).Run()
+	return note
 }

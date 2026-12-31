@@ -30,16 +30,29 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>ZFS (dischi VM / zvol)</td><td>sì, snapshot</td><td>sì</td></tr>
   <tr><td>Ceph RBD</td><td>sì, snapshot</td><td>sì</td></tr>
   <tr><td>Directory, NFS, CIFS con dischi <b>qcow2</b></td><td>sì, snapshot</td><td>sì</td></tr>
-  <tr><td>Directory, NFS, CIFS con dischi raw, LVM thick</td><td>no — arresta il guest o sposta il disco</td><td>sì</td></tr>
+  <tr><td>LVM (thick, anche condiviso tramite iSCSI, Fibre Channel o SAS), dischi raw su storage directory, NFS o CIFS</td><td>VM: sì, <a href="#running-without-snapshots">senza snapshot</a> (0.87); container: no — arresti il container o sposti il volume</td><td>sì</td></tr>
   <tr><td>Subvolumi ZFS dei container (LXC)</td><td>sì, snapshot, file per file</td><td>sì, file per file</td></tr>
 </table>
 <p>I dischi contrassegnati con <i>Backup: no</i> (<code>backup=0</code>) in Proxmox, i dischi fisici in passthrough e i bind mount vengono saltati e indicati come avvisi. Le unità cloud-init non vengono salvate; vengono ricreate dalla configurazione al ripristino. Un guest fermo i cui dischi vengono letti senza snapshot porta nel frattempo il blocco di backup di Proxmox VE, come con vzdump: non può essere avviato (neanche dall'HA) finché i suoi dischi non sono stati letti.</p>
+<h3 id="running-without-snapshots">VM in esecuzione su storage senza snapshot</h3>
+<p>Dalla 0.87 (console e agente) il backup di una VM in esecuzione riesce anche quando uno dei suoi dischi si trova su uno storage che non può fornire uno snapshot leggibile, come LVM su una SAN condivisa dai nodi di un cluster. Non viene creato alcuno snapshot; è QEMU stesso a conservare lo stato di un istante per il backup:</p>
+<ul>
+  <li>L'agente imposta il blocco di backup di Proxmox VE, come vzdump. Finché il backup non è finito, la VM non può essere migrata né ricevere uno snapshot, e nessun altro suo backup parte.</li>
+  <li>Tutti i dischi della VM vengono presi nello stesso istante. Se è attivo l'agente guest QEMU, i file system vengono congelati per questo, come con uno snapshot.</li>
+  <li>La VM continua a lavorare. Prima che sovrascriva qualcosa che il backup non ha ancora letto, QEMU copia i vecchi dati in un'<b>immagine temporanea</b>. Le parti lette vengono liberate subito, quindi le immagini temporanee contengono solo ciò che la VM modifica prima che il backup vi arrivi, non dischi interi.</li>
+  <li>Il tracciamento dei blocchi modificati funziona anche qui: dal secondo backup vengono lette solo le aree modificate.</li>
+</ul>
+<p><b>Dove vanno i dati temporanei.</b> Nel processo, sotto <i>Dati temporanei</i>, inserisca il nome di uno storage di Proxmox VE: LVM-thin, ZFS con thin provisioning, oppure uno storage directory, NFS o CIFS che accetta immagini disco. Se il campo è vuoto, l'agente usa lo storage locale con più spazio libero, o la propria cartella <code>/var/lib/backupzit/fleece</code> se non ce n'è nessuno. L'ideale è un disco locale veloce, perché le scritture della VM attendono la copia. LVM thick non è adatto: riserverebbe la dimensione intera di ogni disco.</p>
+<p><b>Quando lo spazio scarseggia.</b> Il backup lascia libero il 5 % di quello storage (almeno 2 GiB, al massimo 20 GiB), perché altre VM possono usarlo. Se ne resta di meno, o se una copia non può essere scritta, fallisce solo il backup di questa VM, con il motivo; la VM continua. In tal caso scelga un altro storage o esegua il backup quando la VM scrive meno.</p>
+<p><b>Servono</b> Proxmox VE 8.4 o successivo e una VM avviata dopo l'aggiornamento del nodo. Con una versione precedente l'esecuzione lo segnala; di quella VM si può fare il backup mentre è arrestata. I container non hanno QEMU: su uno storage del genere il backup è possibile solo mentre sono arrestati.</p>
+
 <p id="leftovers"><b>Snapshot e blocchi rimasti.</b> L'agente registra ogni snapshot di backup prima di crearlo, e il blocco di backup di un guest fermo appena viene impostato, e cancella la registrazione solo quando la configurazione del guest mostra che non c'è più (uno snapshot viene rimosso con <code>--force</code> quando la rimozione normale non riesce, fino a tre tentativi nell'arco di una decina di minuti). Dopo un arresto anomalo dell'agente o un'interruzione di corrente l'agente li rimuove da solo, all'avvio e ogni 15 minuti:</p>
 <ul>
   <li>I guest su cui sta lavorando un backup o un ripristino dell'agente, e i guest per cui Proxmox VE esegue un task (un backup vzdump, una migrazione), non vengono toccati.</li>
   <li>Un blocco di snapshot (<code>lock: snapshot</code>) lasciato da una creazione interrotta viene rimosso insieme allo snapshot; prima vengono scollegati (unmap) i dispositivi Ceph RBD dello snapshot.</li>
   <li>Vengono rimossi anche gli snapshot <code>backupzit_…</code> più vecchi di un giorno di cui l'agente non ha registrazione (per esempio di versioni precedenti). I tuoi snapshot non vengono mai toccati.</li>
   <li>Un blocco di backup viene rimosso solo quando la registrazione mostra che l'ha impostato BackupZit. Un blocco che non ha impostato viene segnalato con il comando che lo rimuove (<code>qm unlock</code>, <code>pct unlock</code>), perché vzdump usa lo stesso blocco.</li>
+  <li>Le immagini temporanee di una VM in esecuzione (con il nome <code>vm-&lt;ID&gt;-bzfleece-N</code>) vengono staccate dalla VM ed eliminate prima di togliere il blocco.</li>
   <li>Ciò che non si può rimuovere compare nella dashboard in <i>Richiede attenzione</i> con <b>Rimuovi ora</b> e viene notificato una volta.</li>
 </ul>
 

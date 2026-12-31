@@ -237,26 +237,11 @@ func (t *tracker) changes(ctx context.Context, key, prev string) ([]diskimg.Area
 		return nil, 0, errors.New("the bitmap of the previous backup is gone (the VM was restarted or moved)")
 	}
 	if !t.started {
-		dir := nbdSocketDir
-		if err := os.MkdirAll(dir, 0o700); err != nil {
+		sock, err := startNBD(ctx, t.vmid)
+		if err != nil {
 			return nil, 0, err
 		}
-		t.sock = fmt.Sprintf("%s/nbd-%d.sock", dir, t.vmid)
-		// A backup whose agent was killed left QEMU's NBD server running, and no
-		// other can start until it is stopped. It is ours when it answers on our
-		// socket; one that a migration uses does not.
-		if c, err := net.DialTimeout("unix", t.sock, 5*time.Second); err == nil {
-			_ = c.Close()
-			if _, err := qmpOne(ctx, t.vmid, "nbd-server-stop", nil); err != nil {
-				return nil, 0, err
-			}
-		}
-		_ = os.Remove(t.sock)
-		if _, err := qmpOne(ctx, t.vmid, "nbd-server-start", map[string]any{
-			"addr": map[string]any{"type": "unix", "data": map[string]any{"path": t.sock}}}); err != nil {
-			return nil, 0, err // e.g. a migration uses QEMU's NBD server now
-		}
-		t.started = true
+		t.sock, t.started = sock, true
 	}
 	// QEMU exports only bitmaps that no longer record: a stopped copy of
 	// the previous bitmap is read, the bitmap itself stays as it is (still
@@ -287,6 +272,31 @@ func (t *tracker) changes(ctx context.Context, key, prev string) ([]diskimg.Area
 		out[i] = diskimg.Area{Offset: a.Offset, Length: a.Length}
 	}
 	return out, size, nil
+}
+
+func nbdSocket(vmid int) string { return fmt.Sprintf("%s/nbd-%d.sock", nbdSocketDir, vmid) }
+
+// startNBD starts QEMU's NBD server on a socket of our own.
+func startNBD(ctx context.Context, vmid int) (string, error) {
+	if err := os.MkdirAll(nbdSocketDir, 0o700); err != nil {
+		return "", err
+	}
+	sock := nbdSocket(vmid)
+	// A backup whose agent was killed left QEMU's NBD server running, and no
+	// other can start until it is stopped. It is ours when it answers on our
+	// socket; one that a migration uses does not.
+	if c, err := net.DialTimeout("unix", sock, 5*time.Second); err == nil {
+		_ = c.Close()
+		if _, err := qmpOne(ctx, vmid, "nbd-server-stop", nil); err != nil {
+			return "", err
+		}
+	}
+	_ = os.Remove(sock)
+	if _, err := qmpOne(ctx, vmid, "nbd-server-start", map[string]any{
+		"addr": map[string]any{"type": "unix", "data": map[string]any{"path": sock}}}); err != nil {
+		return "", err // e.g. a migration uses QEMU's NBD server now
+	}
+	return sock, nil
 }
 
 // finish stops the NBD server and removes the bitmaps no longer needed:

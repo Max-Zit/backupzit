@@ -425,10 +425,57 @@ func samlAccounts(sp *saml.ServiceProvider) string {
 // user name at the next sign-in, also when the new provider sends no
 // persistent NameID. Those of an unchanged provider stay linked.
 func (s *Store) saveSSO(ctx context.Context, c SSOSettings, accounts string) error {
-	if err := s.SetSetting(ctx, settingSSO, c); err != nil || c.Protocol != "saml" || accounts == "" {
+	var old SSOSettings
+	if err := s.GetSetting(ctx, settingSSO, &old); err != nil {
 		return err
 	}
+	if err := s.SetSetting(ctx, settingSSO, c); err != nil {
+		return err
+	}
+	if old.Protocol != "" && old.provider() != c.provider() {
+		if err := s.endDirectorySessions(ctx, "sso"); err != nil {
+			return err
+		}
+	}
+	if c.Protocol != "saml" || accounts == "" {
+		return nil
+	}
 	_, err := s.db.Exec(ctx, `UPDATE users SET directory_id='' WHERE source='sso' AND starts_with(directory_id, 'samlid:') AND NOT starts_with(directory_id, $1)`, accounts)
+	return err
+}
+
+// provider names who vouches for the people that sign in ("" when off).
+func (c SSOSettings) provider() string {
+	switch c.Protocol {
+	case "oidc":
+		return "oidc " + strings.TrimRight(c.Issuer, "/")
+	case "saml":
+		return "saml " + c.MetadataURL + " " + c.MetadataXML
+	}
+	return ""
+}
+
+// saveLDAP saves the settings of the directory.
+func (s *Store) saveLDAP(ctx context.Context, l LDAPSettings) error {
+	var old LDAPSettings
+	if err := s.GetSetting(ctx, settingLDAP, &old); err != nil {
+		return err
+	}
+	if err := s.SetSetting(ctx, settingLDAP, l); err != nil {
+		return err
+	}
+	if old.Enabled && !l.Enabled {
+		return s.endDirectorySessions(ctx, "ldap")
+	}
+	return nil
+}
+
+// endDirectorySessions signs out everybody whose account comes from a
+// directory or identity provider that was turned off or exchanged: it is
+// often turned off because it can no longer be trusted, and their sessions
+// would go on for days.
+func (s *Store) endDirectorySessions(ctx context.Context, source string) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE source=$1)`, source)
 	return err
 }
 

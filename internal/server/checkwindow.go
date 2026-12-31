@@ -1,0 +1,139 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"time"
+)
+
+// When the scheduled checks of the stored data may start (#224): days of the
+// week and hours, for storage that is busy with other work the rest of the
+// time. Without a window a check starts as soon as it is due.
+
+// validateCheckWindow checks the window's fields.
+func (x RestoreTestSettings) validateCheckWindow() error {
+	if x.CheckFrom < 0 || x.CheckFrom > 23 || x.CheckTo < 0 || x.CheckTo > 23 {
+		return errors.New("the hours of the data check are between 0 and 23")
+	}
+	for _, d := range x.CheckDays {
+		if d < 0 || d > 6 {
+			return errors.New("choose days of the week for the data check")
+		}
+	}
+	if x.CheckWindow && len(x.CheckDays) == 0 {
+		return errors.New("choose at least one day of the week for the data check")
+	}
+	return nil
+}
+
+// checkOpen tells whether a scheduled check may start at t (the console's
+// time). The day is the one the window begins on: Saturday 22:00 to 06:00
+// goes on into Sunday morning. The same hour twice means the whole day.
+func (x RestoreTestSettings) checkOpen(t time.Time) bool {
+	return !x.CheckWindow || x.checkOpenAt(int(t.Weekday()), t.Hour())
+}
+
+func (x RestoreTestSettings) checkOpenAt(day, hour int) bool {
+	on := func(d int) bool { return slices.Contains(x.CheckDays, d) }
+	switch {
+	case x.CheckFrom == x.CheckTo:
+		return on(day)
+	case x.CheckFrom < x.CheckTo:
+		return on(day) && hour >= x.CheckFrom && hour < x.CheckTo
+	case hour >= x.CheckFrom:
+		return on(day)
+	default:
+		return hour < x.CheckTo && on((day+6)%7)
+	}
+}
+
+// neverChecked are the enabled jobs whose backup window is never open while
+// data checks may start: their storage would never be checked, and nothing
+// else would say so.
+func (x RestoreTestSettings) neverChecked(jobs []Job) []Job {
+	if !x.CheckWindow || x.repoCheckInterval() == 0 {
+		return nil
+	}
+	var out []Job
+	for _, j := range jobs {
+		o := j.Options
+		if !j.Enabled || !o.Window {
+			continue
+		}
+		meet := false
+		for h := 0; h < 7*24 && !meet; h++ {
+			hour := h % 24
+			open := hour >= o.WindowFrom && hour < o.WindowTo
+			if o.WindowFrom >= o.WindowTo {
+				open = hour >= o.WindowFrom || hour < o.WindowTo
+			}
+			meet = open && x.checkOpenAt(h/24, hour)
+		}
+		if !meet {
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
+// checkWindowForm reads the window from the settings form; a form without it
+// keeps the current one.
+func (x *RestoreTestSettings) checkWindowForm(r *http.Request, cur RestoreTestSettings) {
+	x.CheckWindow, x.CheckDays, x.CheckFrom, x.CheckTo = cur.CheckWindow, cur.CheckDays, cur.CheckFrom, cur.CheckTo
+	if r.FormValue("check_window_form") == "" {
+		return
+	}
+	x.CheckWindow = r.FormValue("check_window") == "on"
+	x.CheckDays = nil
+	for _, v := range r.Form["check_days"] {
+		if d, err := strconv.Atoi(v); err == nil && !slices.Contains(x.CheckDays, d) {
+			x.CheckDays = append(x.CheckDays, d)
+		}
+	}
+	slices.Sort(x.CheckDays)
+	hour := func(k string) int {
+		h, err := strconv.Atoi(r.FormValue(k))
+		if err != nil {
+			return -1 // rejected by Validate
+		}
+		return h
+	}
+	x.CheckFrom, x.CheckTo = hour("check_from"), hour("check_to")
+}
+
+// expireRepoChecks cancels scheduled checks that are still queued when the
+// window closes (the agent was off or busy): they would start at any time
+// later. Cancelled by the console they do not count as done, so they are
+// queued again when the window opens. A running check goes on.
+func (s *Store) expireRepoChecks(ctx context.Context, now time.Time) (int64, error) {
+	if x := s.restoreTestSettings(ctx); x.checkOpen(now) {
+		return 0, nil
+	}
+	tag, err := s.db.Exec(ctx, `UPDATE runs SET status='cancelled', finished_at=now(), notified=true,
+		message='Not started within the hours for data checks (Settings → Restore tests); it is queued again when they begin'
+		WHERE kind='repo-check' AND trigger='schedule' AND status='queued'`)
+	return tag.RowsAffected(), err
+}
+
+// neverCheckedJobs is neverChecked for the settings page.
+func (s *Server) neverCheckedJobs(ctx context.Context, tab string) []Job {
+	x := s.store.restoreTestSettings(ctx)
+	if tab != "tests" || !x.CheckWindow {
+		return nil
+	}
+	jobs, err := s.store.ListJobs(ctx)
+	if err != nil {
+		s.log.Error("list jobs", "err", err)
+		return nil
+	}
+	return x.neverChecked(jobs)
+}
+
+// CheckDayOn tells the form whether a day is chosen: all of them until a
+// window was saved.
+func (x RestoreTestSettings) CheckDayOn(day int) bool {
+	return len(x.CheckDays) == 0 || slices.Contains(x.CheckDays, day)
+}

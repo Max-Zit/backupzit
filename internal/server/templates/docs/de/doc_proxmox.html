@@ -30,16 +30,29 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>ZFS (VM-Festplatten / zvols)</td><td>ja, Snapshot</td><td>ja</td></tr>
   <tr><td>Ceph RBD</td><td>ja, Snapshot</td><td>ja</td></tr>
   <tr><td>Verzeichnis, NFS, CIFS mit <b>qcow2</b>-Festplatten</td><td>ja, Snapshot</td><td>ja</td></tr>
-  <tr><td>Verzeichnis, NFS, CIFS mit Raw-Festplatten, Thick-LVM</td><td>nein — Gast stoppen oder Festplatte verschieben</td><td>ja</td></tr>
+  <tr><td>LVM (thick, auch über iSCSI, Fibre Channel oder SAS geteilt), Raw-Festplatten auf Verzeichnis-, NFS- oder CIFS-Speicher</td><td>VMs: ja, <a href="#running-without-snapshots">ohne Snapshot</a> (0.87); Container: nein — Container stoppen oder Volume verschieben</td><td>ja</td></tr>
   <tr><td>ZFS-Subvolumes von Containern (LXC)</td><td>ja, Snapshot, Datei für Datei</td><td>ja, Datei für Datei</td></tr>
 </table>
 <p>In Proxmox mit <i>Backup: no</i> (<code>backup=0</code>) markierte Festplatten, durchgereichte physische Festplatten und Bind-Mounts werden übersprungen und als Warnungen aufgeführt. Cloud-Init-Laufwerke werden nicht gespeichert; sie werden bei der Wiederherstellung aus der Konfiguration neu erstellt. Ein angehaltener Gast, dessen Datenträger ohne Snapshot gelesen werden, trägt währenddessen die Sicherungssperre von Proxmox VE, wie bei vzdump: Er lässt sich (auch durch HA) erst starten, wenn seine Datenträger gelesen sind.</p>
+<h3 id="running-without-snapshots">Laufende VMs auf Speicher ohne Snapshots</h3>
+<p>Seit 0.87 (Konsole und Agent) wird eine laufende VM auch dann gesichert, wenn eine ihrer Festplatten auf einem Speicher liegt, der keinen lesbaren Snapshot liefert, etwa LVM auf einem SAN, das sich die Knoten eines Clusters teilen. Es wird kein Snapshot erstellt; QEMU selbst hält für die Sicherung den Stand eines Augenblicks fest:</p>
+<ul>
+  <li>Der Agent setzt die Sicherungssperre von Proxmox VE, wie vzdump. Bis die Sicherung der VM fertig ist, kann sie nicht migriert werden und keinen Snapshot erhalten, und keine andere Sicherung von ihr beginnt.</li>
+  <li>Alle Festplatten der VM werden im selben Augenblick festgehalten. Läuft der QEMU-Gastagent, werden die Dateisysteme dafür eingefroren, wie bei einem Snapshot.</li>
+  <li>Die VM arbeitet weiter. Bevor sie etwas überschreibt, das die Sicherung noch nicht gelesen hat, kopiert QEMU die alten Daten in ein <b>temporäres Image</b>. Gelesene Teile werden sofort freigegeben; die temporären Images enthalten daher nur, was die VM der Sicherung voraus ändert, nicht ganze Festplatten.</li>
+  <li>Auch hier werden geänderte Blöcke verfolgt: Ab der zweiten Sicherung werden nur die geänderten Bereiche gelesen.</li>
+</ul>
+<p><b>Wohin die temporären Daten kommen.</b> Geben Sie im Auftrag unter <i>Temporäre Daten</i> den Namen eines Proxmox-VE-Speichers ein: LVM-thin, ZFS mit Thin Provisioning oder ein Verzeichnis-, NFS- oder CIFS-Speicher, der Festplatten-Images aufnimmt. Bleibt das Feld leer, nimmt der Agent den lokalen Speicher mit dem meisten freien Platz oder, wenn es keinen gibt, seinen eigenen Ordner <code>/var/lib/backupzit/fleece</code>. Am besten ist eine schnelle lokale Festplatte, weil Schreibzugriffe der VM auf die Kopie warten. Thick-LVM eignet sich nicht: Es würde die volle Größe jeder Festplatte reservieren.</p>
+<p><b>Wenn der Platz knapp wird.</b> Die Sicherung lässt 5 % dieses Speichers frei (mindestens 2 GiB, höchstens 20 GiB), weil andere VMs ihn nutzen können. Bleibt weniger oder kann eine Kopie nicht geschrieben werden, schlägt nur die Sicherung dieser VM fehl, mit Angabe des Grundes; die VM läuft weiter. Wählen Sie dann einen anderen Speicher oder sichern Sie, wenn die VM weniger schreibt.</p>
+<p><b>Voraussetzung</b> ist Proxmox VE 8.4 oder neuer, und die VM muss seit der Aktualisierung des Knotens neu gestartet worden sein. Bei einer älteren Version sagt der Lauf das; eine solche VM kann im gestoppten Zustand gesichert werden. Container haben kein QEMU: Auf solchem Speicher werden sie nur gesichert, während sie gestoppt sind.</p>
+
 <p id="leftovers"><b>Zurückgebliebene Snapshots und Sperren.</b> Der Agent vermerkt jeden Sicherungs-Snapshot, bevor er ihn erstellt, und die Sicherungssperre eines angehaltenen Gastes, sobald sie gesetzt ist, und löscht den Vermerk erst, wenn die Konfiguration des Gastes zeigt, dass sie weg sind (ein Snapshot wird mit <code>--force</code> entfernt, wenn das normale Entfernen fehlschlägt, bis zu drei Versuche über etwa zehn Minuten). Nach einem Absturz des Agenten oder einem Stromausfall entfernt der Agent sie selbst, beim Start und alle 15 Minuten:</p>
 <ul>
   <li>Gäste, an denen eine Sicherung oder Wiederherstellung des Agenten gerade arbeitet, und Gäste, für die Proxmox VE eine Aufgabe ausführt (eine vzdump-Sicherung, eine Migration), bleiben unberührt.</li>
   <li>Eine Snapshot-Sperre (<code>lock: snapshot</code>), die eine unterbrochene Erstellung hinterlassen hat, wird zusammen mit dem Snapshot entfernt; Ceph-RBD-Geräte des Snapshots werden vorher getrennt (unmap).</li>
   <li><code>backupzit_…</code>-Snapshots, die älter als einen Tag sind und zu denen der Agent keinen Vermerk hat (etwa von älteren Versionen), werden ebenfalls entfernt. Ihre eigenen Snapshots werden nie angetastet.</li>
   <li>Eine Sicherungssperre wird nur entfernt, wenn der Vermerk zeigt, dass BackupZit sie gesetzt hat. Eine Sperre, die es nicht gesetzt hat, wird mit dem Befehl gemeldet, der sie entfernt (<code>qm unlock</code>, <code>pct unlock</code>), denn vzdump verwendet dieselbe Sperre.</li>
+  <li>Temporäre Images einer laufenden VM (mit dem Namen <code>vm-&lt;ID&gt;-bzfleece-N</code>) werden von der VM getrennt und gelöscht, bevor die Sperre aufgehoben wird.</li>
   <li>Was sich nicht entfernen lässt, steht im Dashboard unter <i>Benötigt Aufmerksamkeit</i> mit <b>Jetzt entfernen</b> und wird einmal gemeldet.</li>
 </ul>
 

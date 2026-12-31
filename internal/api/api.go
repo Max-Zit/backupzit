@@ -56,6 +56,10 @@ type RunProgress struct {
 	// (file backups, 0.44.0 and newer); with the previous backup's size it
 	// gives a better estimate than the file count alone.
 	Scanned uint64 `json:"scanned,omitempty"`
+	// FilesAll and SizeAll are what the agent counted in the sources beside a
+	// first backup (Run.CountSource); 0 until it is done.
+	FilesAll uint64 `json:"files_all,omitempty"`
+	SizeAll  uint64 `json:"size_all,omitempty"`
 	// Stage names a step after the data, with its own count (0.55): "locks"
 	// is extending object locks (StageDone of StageTotal objects).
 	Stage      string `json:"stage,omitempty"`
@@ -456,6 +460,9 @@ type Run struct {
 	// KeepSnapshots are never removed by retention or by a repair: VMs run from them
 	// (instant recovery).
 	KeepSnapshots []string `json:"keep_snapshots,omitempty"`
+	// CountSource asks for RunProgress.FilesAll and SizeAll: there is no
+	// earlier backup to estimate the percentage from (0.87, #223).
+	CountSource bool `json:"count_source,omitempty"`
 	// LockedSnapshots are those of KeepSnapshots somebody locked (0.84, #212):
 	// they take no place of the retention rules, so that a lock does not push
 	// another backup out. Older agents count them.
@@ -642,6 +649,9 @@ type Run struct {
 	// VMCrashConsistentOK lists Hyper-V VMs (names or patterns) whose
 	// crash-consistent checkpoint is expected: no warning for them (0.53.0).
 	VMCrashConsistentOK []string `json:"vm_crash_consistent_ok,omitempty"`
+	// VMTempStorage: Proxmox VE storage for the temporary data of running VMs
+	// on storage without snapshots (agents 0.87 and newer, #221).
+	VMTempStorage string `json:"vm_temp_storage,omitempty"`
 	// VMwareNoQuiesce: VMware snapshots of running VMs without VMware Tools
 	// quiescing (crash-consistent), set in the job (0.58.0).
 	VMwareNoQuiesce bool `json:"vmware_no_quiesce,omitempty"`

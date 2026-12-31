@@ -247,6 +247,11 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) {
 	} else if len(ids) > 0 {
 		s.log.Info("queued restore tests", "runs", ids)
 	}
+	if n, err := s.store.expireRepoChecks(ctx, now); err != nil {
+		s.log.Error("cancel data checks outside their hours", "err", err)
+	} else if n > 0 {
+		s.log.Info("data checks not started within their hours", "runs", n)
+	}
 	if ids, err := s.store.queueDueRepoChecks(ctx, now); err != nil {
 		s.log.Error("queue data checks", "err", err)
 	} else if len(ids) > 0 {

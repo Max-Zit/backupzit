@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -99,9 +100,14 @@ func (v *reservation) release() {
 
 // reserved tells whether a configuration only holds an ID for a restore: one
 // that runs now, or that was cut short when nothing holds the guest's vmlock.
-func reserved(conf string) bool {
-	return strings.HasPrefix(conf, reservedNote)
-}
+//
+// Only a configuration that holds nothing else counts: Proxmox VE keeps the
+// notes of a guest as such lines at the top of the file, so a note with this
+// text must not take a real guest out of the backups or have its
+// configuration removed.
+func reserved(conf string) bool { return reservedConf.MatchString(conf) }
+
+var reservedConf = regexp.MustCompile(`^` + regexp.QuoteMeta(reservedNote) + ` \([0-9a-f]{16}\)\s*(?:lock: create\s*)?$`)
 
 // takeNextID locks and reserves the next free ID of the cluster. Another
 // restore or a user can take the same one first: then the next one is asked for.

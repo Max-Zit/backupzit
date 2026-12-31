@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/backend"
@@ -187,6 +188,17 @@ func (a *Agent) repoRepair(ctx context.Context, run api.Run) api.RunResult {
 				break
 			}
 			out.Errors = append(out.Errors, describe(sn)+" needs lost data")
+		}
+		copies := 0
+		for _, sn := range rep.Snapshots {
+			if slices.ContainsFunc(sn.Tags, func(t string) bool { return strings.HasPrefix(t, repo.CopyOfTag) }) {
+				copies++
+			}
+		}
+		if copies > 0 {
+			// The copy job goes by the backups that are there: it would never
+			// bring their data again.
+			out.Message += fmt.Sprintf(". %d of the affected backups are copies: a copy job does not copy them again while they are listed. Repair with \"also remove the backups that need the lost data\" (or delete them), and the next run of the copy job brings them back from the original storage", copies)
 		}
 	}
 	if n := len(rep.Unchecked); n > 0 {

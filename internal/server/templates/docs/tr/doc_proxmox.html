@@ -30,16 +30,29 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>ZFS (VM diskleri / zvol'lar)</td><td>evet, anlık görüntü</td><td>evet</td></tr>
   <tr><td>Ceph RBD</td><td>evet, anlık görüntü</td><td>evet</td></tr>
   <tr><td><b>qcow2</b> diskli dizin, NFS, CIFS</td><td>evet, anlık görüntü</td><td>evet</td></tr>
-  <tr><td>Ham (raw) diskli dizin, NFS, CIFS, kalın LVM</td><td>hayır — konuğu durdurun veya diski taşıyın</td><td>evet</td></tr>
+  <tr><td>LVM (thick, iSCSI, Fibre Channel veya SAS üzerinden paylaşılan da dahil), dizin, NFS veya CIFS depolamasındaki raw diskler</td><td>VM'ler: evet, <a href="#running-without-snapshots">anlık görüntüsüz</a> (0.87); kapsayıcılar: hayır — kapsayıcıyı durdurun veya birimi taşıyın</td><td>evet</td></tr>
   <tr><td>Kapsayıcıların (LXC) ZFS alt birimleri</td><td>evet, anlık görüntü, dosya dosya</td><td>evet, dosya dosya</td></tr>
 </table>
 <p>Proxmox'ta <i>Backup: no</i> (<code>backup=0</code>) olarak işaretlenmiş diskler, doğrudan aktarılan fiziksel diskler ve bind bağlamaları atlanır ve uyarı olarak listelenir. Cloud-init sürücüleri saklanmaz; geri yüklemede yapılandırmadan yeniden oluşturulur. Diskleri anlık görüntü olmadan okunan durdurulmuş bir konuk, bu sırada vzdump'taki gibi Proxmox VE yedekleme kilidini taşır: diskleri okunana kadar (HA ile de) başlatılamaz.</p>
+<h3 id="running-without-snapshots">Anlık görüntüsü olmayan depolamada çalışan VM'ler</h3>
+<p>0.87'den itibaren (konsol ve aracı) çalışan bir VM, disklerinden biri okunabilir bir anlık görüntü veremeyen bir depolamada olsa da yedeklenir; örneğin bir kümenin düğümlerinin paylaştığı SAN üzerindeki LVM. Anlık görüntü alınmaz; yedekleme için tek bir anın durumunu QEMU'nun kendisi saklar:</p>
+<ul>
+  <li>Aracı, vzdump gibi Proxmox VE'nin yedekleme kilidini koyar. VM'nin yedeklemesi bitene kadar VM taşınamaz, anlık görüntüsü alınamaz ve başka bir yedeklemesi başlamaz.</li>
+  <li>VM'nin tüm diskleri aynı anda yakalanır. QEMU konuk aracısı çalışıyorsa dosya sistemleri, anlık görüntüde olduğu gibi bunun için dondurulur.</li>
+  <li>VM çalışmaya devam eder. Yedeklemenin henüz okumadığı bir şeyin üzerine yazmadan önce QEMU eski verileri <b>geçici bir görüntüye</b> kopyalar. Okunan bölümler hemen serbest bırakılır; bu yüzden geçici görüntüler tüm diskleri değil, yalnızca VM'nin yedeklemeden önce değiştirdiklerini içerir.</li>
+  <li>Değişen blok izleme burada da çalışır: ikinci yedeklemeden itibaren yalnızca değişen alanlar okunur.</li>
+</ul>
+<p><b>Geçici verilerin yeri.</b> İşte, <i>Geçici veriler</i> alanına bir Proxmox VE depolamasının adını girin: LVM-thin, thin provisioning kullanan ZFS ya da disk görüntüsü kabul eden bir dizin, NFS veya CIFS depolaması. Boş bırakılırsa aracı en çok boş alanı olan yerel depolamayı, hiç yoksa kendi klasörü <code>/var/lib/backupzit/fleece</code> yolunu kullanır. En iyisi hızlı bir yerel disktir, çünkü VM'nin yazmaları kopyayı bekler. Thick LVM uygun değildir: her diskin tam boyutunu ayırırdı.</p>
+<p><b>Yer azaldığında.</b> Yedekleme, bu depolamanın % 5'ini boş bırakır (en az 2 GiB, en çok 20 GiB), çünkü başka VM'ler de kullanabilir. Daha az kalırsa veya bir kopya yazılamazsa yalnızca bu VM'nin yedeklemesi, nedeni belirtilerek başarısız olur; VM çalışmaya devam eder. Bu durumda başka bir depolama seçin veya yedeklemeyi VM'nin daha az yazdığı bir zamanda çalıştırın.</p>
+<p><b>Gerekenler:</b> Proxmox VE 8.4 veya daha yenisi ve VM'nin, düğüm bu sürüme güncellendikten sonra başlatılmış olması. Daha eski bir sürümde çalıştırma bunu bildirir; böyle bir VM durdurulmuşken yedeklenebilir. Kapsayıcılarda QEMU yoktur: böyle bir depolamada yalnızca durdurulmuşken yedeklenirler.</p>
+
 <p id="leftovers"><b>Geride kalan anlık görüntüler ve kilitler.</b> Aracı her yedekleme anlık görüntüsünü almadan önce, durdurulmuş bir konuğun yedekleme kilidini de konduğu anda kaydeder ve kaydı ancak konuğun yapılandırması bunların gittiğini gösterdiğinde siler (normal kaldırma başarısız olursa anlık görüntü <code>--force</code> ile kaldırılır; yaklaşık on dakika içinde en fazla üç deneme). Aracı çökmesi veya elektrik kesintisinden sonra aracı bunları başlangıçta ve 15 dakikada bir kendisi kaldırır:</p>
 <ul>
   <li>Aracının bir yedeklemesinin veya geri yüklemesinin üzerinde çalıştığı konuklara ve Proxmox VE'nin bir görev (vzdump yedeği, geçiş) yürüttüğü konuklara dokunulmaz.</li>
   <li>Yarıda kalan bir oluşturmanın bıraktığı anlık görüntü kilidi (<code>lock: snapshot</code>) anlık görüntüyle birlikte kaldırılır; anlık görüntünün Ceph RBD aygıtlarının eşlemesi önce kaldırılır (unmap).</li>
   <li>Aracının kaydı olmayan, bir günden eski <code>backupzit_…</code> anlık görüntüleri (örneğin eski sürümlerden) de kaldırılır. Kendi anlık görüntülerinize asla dokunulmaz.</li>
   <li>Bir yedekleme kilidi yalnızca kayıt onu BackupZit'in koyduğunu gösteriyorsa kaldırılır. BackupZit'in koymadığı bir kilit, vzdump aynı kilidi kullandığı için, onu kaldıran komutla (<code>qm unlock</code>, <code>pct unlock</code>) birlikte bildirilir.</li>
+  <li>Çalışan bir VM'nin geçici görüntüleri (<code>vm-&lt;ID&gt;-bzfleece-N</code> adıyla), kilit kaldırılmadan önce VM'den ayrılır ve silinir.</li>
   <li>Kaldırılamayanlar panoda <i>İlgi gerekiyor</i> altında <b>Şimdi kaldır</b> ile listelenir ve bir kez bildirilir.</li>
 </ul>
 

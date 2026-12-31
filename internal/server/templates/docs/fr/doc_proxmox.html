@@ -30,16 +30,29 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>ZFS (disques de VM / zvols)</td><td>oui, instantané</td><td>oui</td></tr>
   <tr><td>Ceph RBD</td><td>oui, instantané</td><td>oui</td></tr>
   <tr><td>Répertoire, NFS, CIFS avec disques <b>qcow2</b></td><td>oui, instantané</td><td>oui</td></tr>
-  <tr><td>Répertoire, NFS, CIFS avec disques raw, LVM épais</td><td>non — arrêtez l'invité ou déplacez le disque</td><td>oui</td></tr>
+  <tr><td>LVM (thick, aussi partagé par iSCSI, Fibre Channel ou SAS), disques raw sur stockage répertoire, NFS ou CIFS</td><td>VM : oui, <a href="#running-without-snapshots">sans instantané</a> (0.87) ; conteneurs : non — arrêtez le conteneur ou déplacez le volume</td><td>oui</td></tr>
   <tr><td>Sous-volumes ZFS des conteneurs (LXC)</td><td>oui, snapshot, fichier par fichier</td><td>oui, fichier par fichier</td></tr>
 </table>
 <p>Les disques marqués <i>Backup: no</i> (<code>backup=0</code>) dans Proxmox, les disques physiques en passthrough et les montages bind sont ignorés et listés comme avertissements. Les lecteurs cloud-init ne sont pas stockés ; ils sont recréés à partir de la configuration lors de la restauration. Un invité arrêté dont les disques sont lus sans instantané porte pendant ce temps le verrou de sauvegarde de Proxmox VE, comme avec vzdump : il ne peut pas être démarré (pas non plus par la HA) tant que ses disques ne sont pas lus.</p>
+<h3 id="running-without-snapshots">VM en marche sur un stockage sans instantanés</h3>
+<p>Depuis la 0.87 (console et agent), une VM en marche est aussi sauvegardée lorsqu'un de ses disques se trouve sur un stockage qui ne peut pas fournir d'instantané lisible, par exemple LVM sur un SAN partagé par les nœuds d'un cluster. Aucun instantané n'est créé ; QEMU conserve lui-même l'état d'un instant précis pour la sauvegarde :</p>
+<ul>
+  <li>L'agent pose le verrou de sauvegarde de Proxmox VE, comme vzdump. Jusqu'à la fin de la sauvegarde, la VM ne peut être ni migrée ni recevoir d'instantané, et aucune autre sauvegarde de cette VM ne démarre.</li>
+  <li>Tous les disques de la VM sont pris au même instant. Si l'agent invité QEMU fonctionne, les systèmes de fichiers sont figés pour cela, comme avec un instantané.</li>
+  <li>La VM continue à travailler. Avant qu'elle n'écrase quelque chose que la sauvegarde n'a pas encore lu, QEMU copie les anciennes données dans une <b>image temporaire</b>. Les parties lues sont libérées aussitôt ; les images temporaires ne contiennent donc que ce que la VM modifie en avance sur la sauvegarde, pas des disques entiers.</li>
+  <li>Le suivi des blocs modifiés fonctionne ici aussi : à partir de la deuxième sauvegarde, seules les zones modifiées sont lues.</li>
+</ul>
+<p><b>Où vont les données temporaires.</b> Dans la tâche, sous <i>Données temporaires</i>, saisissez le nom d'un stockage Proxmox VE : LVM-thin, ZFS avec allocation dynamique, ou un stockage répertoire, NFS ou CIFS qui accepte des images de disque. Si le champ est vide, l'agent prend le stockage local qui a le plus d'espace libre, ou son propre dossier <code>/var/lib/backupzit/fleece</code> s'il n'y en a pas. Un disque local rapide est préférable, car les écritures de la VM attendent la copie. LVM thick ne convient pas : il réserverait la taille complète de chaque disque.</p>
+<p><b>Quand l'espace vient à manquer.</b> La sauvegarde laisse 5 % de ce stockage libres (au moins 2 GiB, au plus 20 GiB), car d'autres VM peuvent l'utiliser. S'il reste moins, ou si une copie ne peut pas être écrite, seule la sauvegarde de cette VM échoue, avec la raison ; la VM continue. Choisissez alors un autre stockage ou lancez la sauvegarde quand la VM écrit moins.</p>
+<p><b>Il faut</b> Proxmox VE 8.4 ou plus récent, et la VM doit avoir été démarrée depuis la mise à jour du nœud. Pour une version plus ancienne, l'exécution l'indique ; une telle VM peut être sauvegardée à l'arrêt. Les conteneurs n'ont pas de QEMU : sur un tel stockage, ils ne sont sauvegardés qu'à l'arrêt.</p>
+
 <p id="leftovers"><b>Instantanés et verrous restés en place.</b> L'agent enregistre chaque instantané de sauvegarde avant de le prendre, ainsi que le verrou de sauvegarde d'un invité arrêté dès qu'il est posé, et n'efface l'enregistrement que lorsque la configuration de l'invité montre qu'il a disparu (un instantané est supprimé avec <code>--force</code> quand la suppression normale échoue, jusqu'à trois essais en une dizaine de minutes). Après un crash de l'agent ou une coupure de courant, l'agent les supprime lui-même, au démarrage et toutes les 15 minutes :</p>
 <ul>
   <li>Les invités sur lesquels travaille une sauvegarde ou une restauration de l'agent, ainsi que ceux pour lesquels Proxmox VE exécute une tâche (une sauvegarde vzdump, une migration), ne sont pas touchés.</li>
   <li>Un verrou d'instantané (<code>lock: snapshot</code>) laissé par une création interrompue est supprimé avec l'instantané ; les périphériques Ceph RBD de l'instantané sont d'abord démappés (unmap).</li>
   <li>Les instantanés <code>backupzit_…</code> de plus d'un jour dont l'agent n'a aucun enregistrement (par exemple issus de versions plus anciennes) sont également supprimés. Vos propres instantanés ne sont jamais touchés.</li>
   <li>Un verrou de sauvegarde n'est supprimé que si l'enregistrement montre que BackupZit l'a posé. Un verrou qu'il n'a pas posé est signalé avec la commande qui le supprime (<code>qm unlock</code>, <code>pct unlock</code>), car vzdump utilise le même verrou.</li>
+  <li>Les images temporaires d'une VM en marche (nommées <code>vm-&lt;ID&gt;-bzfleece-N</code>) sont détachées de la VM et supprimées avant que le verrou soit retiré.</li>
   <li>Ce qui ne peut pas être supprimé est listé dans le tableau de bord sous <i>Nécessite votre attention</i> avec <b>Supprimer maintenant</b>, et notifié une fois.</li>
 </ul>
 

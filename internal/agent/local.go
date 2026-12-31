@@ -143,6 +143,24 @@ func (a *Agent) progressScanned(ctx context.Context, done, total, files, scanned
 	ls.mu.Unlock()
 }
 
+// progressCounted records what the sources of a backup hold.
+func (a *Agent) progressCounted(ctx context.Context, files, size uint64) {
+	ls := a.local()
+	ls.mu.Lock()
+	if c := ls.running[runIDOf(ctx)]; c != nil {
+		c.FilesAll, c.SizeAll = files, size
+	}
+	ls.mu.Unlock()
+}
+
+// counter is the archiver's Counted for a run that asks for it.
+func (a *Agent) counter(ctx context.Context, run api.Run) func(files, size uint64) {
+	if !run.CountSource {
+		return nil
+	}
+	return func(files, size uint64) { a.progressCounted(ctx, files, size) }
+}
+
 // runProgress is the progress of the runs in progress, for the console.
 func (a *Agent) runProgress() []api.RunProgress {
 	ls := a.local()
@@ -153,7 +171,7 @@ func (a *Agent) runProgress() []api.RunProgress {
 		st := ls.stages[id]
 		vm := ls.vms[id]
 		if r.Done > 0 || r.Total > 0 || r.Files > 0 || st.Stage != "" || vm != nil || ls.signIns[id] != nil || ls.paths[id] != nil {
-			p := api.RunProgress{RunID: id, Done: r.Done, Total: r.Total, Files: r.Files, Scanned: r.Scanned,
+			p := api.RunProgress{RunID: id, Done: r.Done, Total: r.Total, Files: r.Files, Scanned: r.Scanned, FilesAll: r.FilesAll, SizeAll: r.SizeAll,
 				Stage: st.Stage, StageDone: st.StageDone, StageTotal: st.StageTotal, Backup: st.Backup, First: st.First, M365SignIn: ls.signIns[id]}
 			if w := ls.paths[id]; w != nil && st.Stage == "" {
 				p.Path = shortPath(w.path)

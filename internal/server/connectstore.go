@@ -134,6 +134,8 @@ type connectGrant struct {
 	restoreRights
 	// New: the address was not connected before.
 	New bool
+	// Wider: a connection that existed got a right it did not have.
+	Wider bool
 }
 
 // lockConnections lets one change of the connections run at a time: of two
@@ -268,8 +270,13 @@ func (s *Store) exchangeConnectCode(ctx context.Context, userID int64, code, ver
 		}
 	}
 	var actionID int64
-	err = tx.QueryRow(ctx, `SELECT id FROM api_tokens WHERE connection_id=$1 AND id<>$2`, conn, readID).Scan(&actionID)
+	var jobsBefore bool
+	var before restoreRights
+	err = tx.QueryRow(ctx, `SELECT id, COALESCE(may_create_jobs, false), COALESCE(restore_files, false), COALESCE(restore_other, false), COALESCE(restore_ask, true)
+		FROM api_tokens WHERE connection_id=$1 AND id<>$2`, conn, readID).Scan(&actionID, &jobsBefore, &before.RestoreFiles, &before.RestoreOther, &before.RestoreAsk)
 	had := err == nil
+	g.Wider = !g.New && (g.Actions && !had || g.CreateJobs && !jobsBefore || g.RestoreFiles && !before.RestoreFiles ||
+		g.RestoreOther && !before.RestoreOther || g.RestoreFiles && !g.RestoreAsk && before.RestoreAsk)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return g, err
 	}

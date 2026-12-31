@@ -318,7 +318,7 @@ func (s *Server) handleSettingsLDAP(w http.ResponseWriter, r *http.Request, _ st
 			return
 		}
 	}
-	if err := s.store.SetSetting(r.Context(), settingLDAP, l); err != nil {
+	if err := s.store.saveLDAP(r.Context(), l); err != nil {
 		s.serverError(w, err)
 		return
 	}

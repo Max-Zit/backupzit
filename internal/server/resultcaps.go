@@ -76,12 +76,16 @@ func capResult(res *api.RunResult) {
 	}()
 	n := 0
 	for i, e := range res.Errors {
-		if n+len(e) > maxResultField {
+		// The number counts too: empty ones have no size of their own.
+		if n+len(e) > maxResultField || i >= maxResultErrors {
 			more := len(res.Errors) - i
 			res.Errors = append(res.Errors[:i:i], fmt.Sprintf("… and %d more errors (not kept)", more))
 			break
 		}
 		n += len(e)
+	}
+	if len(res.Commands) > maxResultCommands {
+		res.Commands = res.Commands[:maxResultCommands:maxResultCommands]
 	}
 	left := maxResultField
 	for i := range res.Commands {
@@ -94,6 +98,13 @@ func capResult(res *api.RunResult) {
 		left -= len(c.Output)
 	}
 }
+
+// maxResultErrors and maxResultCommands bound the lists of a result, which
+// every list of runs reads (a run has a command before and one after it).
+const (
+	maxResultErrors   = 5000
+	maxResultCommands = 16
+)
 
 // maxNumberLen and maxNumberExp bound a number in JSON an agent reports.
 const (

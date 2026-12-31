@@ -355,13 +355,14 @@ func attachmentDisposition(name string) string {
 
 // Notifier sends run alerts and daily reports.
 type Notifier struct {
-	store     *Store
-	log       *slog.Logger
-	publicURL func() string
-	mu        sync.Mutex // one pass of alerts at a time
-	reportMu  sync.Mutex // one pass of reports at a time
-	send      func(ctx context.Context, e EmailSettings, subject, body string) error
-	sendWith  func(ctx context.Context, e EmailSettings, subject, body string, atts []attachment) error
+	chatFailed time.Time // since when the chat channels cannot be read
+	store      *Store
+	log        *slog.Logger
+	publicURL  func() string
+	mu         sync.Mutex // one pass of alerts at a time
+	reportMu   sync.Mutex // one pass of reports at a time
+	send       func(ctx context.Context, e EmailSettings, subject, body string) error
+	sendWith   func(ctx context.Context, e EmailSettings, subject, body string, atts []attachment) error
 	// sendRun sends a run alert with its X-BackupZit headers and, when its
 	// job asks for it, the report of the run (runAttachments).
 	sendRun func(ctx context.Context, e EmailSettings, subject, body string, atts []attachment, hdr []mailHeader) error
@@ -405,13 +406,26 @@ func (n *Notifier) Alerts(ctx context.Context, now time.Time) {
 		n.log.Error("load email settings", "err", err)
 		return
 	}
+	chat, err := n.store.readChatSettings(ctx)
+	if err != nil {
+		n.log.Error("load the chat channels", "err", err)
+		if n.chatFailed.IsZero() {
+			n.chatFailed = now
+		}
+		if now.Sub(n.chatFailed) < 10*time.Minute {
+			return // nothing is marked as sent; the next round tries again
+		}
+		// It stays so: the emails must not wait for it.
+	} else {
+		n.chatFailed = time.Time{}
+	}
 	l := notifyLanguage(e)
-	n.runAlerts(ctx, l, e, n.store.chatSettings(ctx))
-	n.rpoAlerts(ctx, l, e, n.store.chatSettings(ctx), now)
-	n.leftoverAlerts(ctx, l, e, n.store.chatSettings(ctx), now)
-	n.sizeAlerts(ctx, l, e, n.store.chatSettings(ctx), now)
-	n.scheduleMissAlerts(ctx, l, e, n.store.chatSettings(ctx))
-	n.copyStallAlerts(ctx, l, e, n.store.chatSettings(ctx))
+	n.runAlerts(ctx, l, e, chat)
+	n.rpoAlerts(ctx, l, e, chat, now)
+	n.leftoverAlerts(ctx, l, e, chat, now)
+	n.sizeAlerts(ctx, l, e, chat, now)
+	n.scheduleMissAlerts(ctx, l, e, chat)
+	n.copyStallAlerts(ctx, l, e, chat)
 }
 
 // Reports sends the scheduled reports and the daily one when they are due. It

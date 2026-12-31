@@ -44,6 +44,7 @@ func cmdPVE(ctx context.Context, args []string) error {
 		rf.addVMBlockSizeFlag(fs)
 		ids := fs.String("vmid", "", "comma-separated guest IDs (default: all guests on this node)")
 		excl := fs.String("exclude", "", "comma-separated guest IDs to skip when backing up all guests")
+		temp := fs.String("temp-storage", "", "storage for the temporary data of running VMs on storage without snapshots (default: the local storage with the most free space)")
 		_ = fs.Parse(args[1:])
 		if err := noArguments(fs, "choose guests with --vmid"); err != nil {
 			return err
@@ -71,7 +72,8 @@ func cmdPVE(ctx context.Context, args []string) error {
 		}
 		defer lock.Unlock()
 		sn, err := pve.Backup(ctx, r, pve.BackupOptions{VMIDs: sel, Exclude: ex, Version: version, Progress: progressPrinter("read"),
-			Log: func(msg string, kv ...any) { fmt.Println(append([]any{" ", msg}, kv...)...) }})
+			TempStorage: *temp,
+			Log:         func(msg string, kv ...any) { fmt.Println(append([]any{" ", msg}, kv...)...) }})
 		if err != nil {
 			return err
 		}

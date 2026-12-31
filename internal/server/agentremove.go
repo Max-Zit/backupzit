@@ -779,9 +779,65 @@ func (s *Server) cleanupRepos(list []repoCleanup, remote string) {
 			}
 			s.appendAudit(cctx, c.By, "agent.backups", fmt.Sprintf("%s, %s on %s: %s", c.Agent, x.URL, x.TargetName, detail), remote)
 			s.log.Info("backups of a removed agent", "agent", c.Agent, "repo", x.URL, "result", detail)
+			if !gone && s.retryCleanup(cctx, c) {
+				continue
+			}
 			_, _ = s.store.db.Exec(cctx, `DELETE FROM repo_cleanups WHERE id=$1`, c.ID)
 		}
 	}()
+}
+
+// cleanupRetryEvery and cleanupGiveUp: a clean-up whose storage does not
+// answer is tried again this often and for this long. Variables for tests.
+var (
+	cleanupRetryEvery = time.Hour
+	cleanupGiveUp     = 7 * 24 * time.Hour
+)
+
+// retryCleanup keeps a clean-up that failed because its storage does not
+// answer (also after a power cut that took both down) and tries it again
+// later; without it, backups that are already half deleted would stay listed
+// as restore points.
+func (s *Server) retryCleanup(ctx context.Context, c repoCleanup) bool {
+	if c.ID == 0 || s.store.cleanupWanted(ctx, c.ID) != nil || !s.storageDown(ctx, c.Repo) {
+		return false
+	}
+	if c.Since.IsZero() {
+		c.Since = time.Now()
+	}
+	if time.Since(c.Since) > cleanupGiveUp {
+		return false
+	}
+	time.AfterFunc(cleanupRetryEvery, func() { s.cleanupRepos([]repoCleanup{c}, "") })
+	return true
+}
+
+// storageDown tells whether the storage of a repository does not answer now.
+func (s *Server) storageDown(ctx context.Context, x agentRepo) bool {
+	t, err := s.store.GetTarget(ctx, x.TargetID)
+	if err != nil || x.Local() || t.SFTPKey != "" || t.AgentsOnly {
+		return false
+	}
+	cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	be, err := backend.Open(cctx, x.URL, targetOptions(t))
+	if err != nil {
+		return true
+	}
+	defer be.Close()
+	_, err = be.Size(cctx, "config")
+	return err != nil && !errors.Is(err, backend.ErrNotFound)
+}
+
+// targetOptions are the credentials of a storage target.
+func targetOptions(t Target) backend.Options {
+	return backend.Options{
+		SFTPPassword: t.SFTPPassword, SFTPHostKey: t.SFTPHostKey,
+		S3AccessKey: t.S3AccessKey, S3SecretKey: t.S3SecretKey, S3Region: t.S3Region, S3LockDays: t.S3LockDays,
+		SMBPassword: t.SMBPassword, SMBDomain: t.SMBDomain,
+		HardenedKey: t.HardenedKey, HardenedFingerprint: t.HardenedFingerprint,
+		AzureKey: t.AzureKey, AzureSAS: t.AzureSAS, Uploads: t.Uploads,
+	}
 }
 
 // removalBlocked says why the agent's backups must not be deleted now (nil:
@@ -852,13 +908,7 @@ func (s *Server) cleanupRepo(ctx context.Context, c repoCleanup) (detail string,
 		return "not deleted: " + err.Error(), nil, false
 	}
 	s.cache.drop(x.URL)
-	be, err := backend.Open(ctx, x.URL, backend.Options{
-		SFTPPassword: t.SFTPPassword, SFTPHostKey: t.SFTPHostKey,
-		S3AccessKey: t.S3AccessKey, S3SecretKey: t.S3SecretKey, S3Region: t.S3Region, S3LockDays: t.S3LockDays,
-		SMBPassword: t.SMBPassword, SMBDomain: t.SMBDomain,
-		HardenedKey: t.HardenedKey, HardenedFingerprint: t.HardenedFingerprint,
-		AzureKey: t.AzureKey, AzureSAS: t.AzureSAS, Uploads: t.Uploads,
-	})
+	be, err := backend.Open(ctx, x.URL, targetOptions(t))
 	if err != nil {
 		return "not deleted: " + err.Error(), nil, false
 	}

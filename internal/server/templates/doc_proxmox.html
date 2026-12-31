@@ -30,16 +30,29 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>ZFS (VM disks / zvols)</td><td>yes, snapshot</td><td>yes</td></tr>
   <tr><td>Ceph RBD</td><td>yes, snapshot</td><td>yes</td></tr>
   <tr><td>Directory, NFS, CIFS with <b>qcow2</b> disks</td><td>yes, snapshot</td><td>yes</td></tr>
-  <tr><td>Directory, NFS, CIFS with raw disks, thick LVM</td><td>no — stop the guest or move the disk</td><td>yes</td></tr>
+  <tr><td>LVM (thick, also shared over iSCSI, Fibre Channel or SAS), raw disks on Directory, NFS or CIFS</td><td>VMs: yes, <a href="#running-without-snapshots">without a snapshot</a> (0.87); containers: no — stop the container or move the volume</td><td>yes</td></tr>
   <tr><td>ZFS subvolumes of containers (LXC)</td><td>yes, snapshot, file by file</td><td>yes, file by file</td></tr>
 </table>
 <p>Disks marked <i>Backup: no</i> (<code>backup=0</code>) in Proxmox, passed-through physical disks and bind mounts are skipped and listed as warnings. Cloud-init drives are not stored; they are recreated from the configuration on restore. A stopped guest whose disks are read without a snapshot carries Proxmox VE's backup lock meanwhile, as with vzdump: it cannot be started (also not by HA) until its disks are read.</p>
+<h3 id="running-without-snapshots">Running VMs on storage without snapshots</h3>
+<p>Since 0.87 (console and agent) a running VM is also backed up when one of its disks is on storage that cannot give a snapshot to read from, such as LVM on a SAN shared by the nodes of a cluster. No snapshot is taken; QEMU itself keeps the state of one moment for the backup:</p>
+<ul>
+  <li>The agent sets Proxmox VE's backup lock, as vzdump does. Until the backup of the VM is done it cannot be migrated or get a snapshot, and no other backup of it starts.</li>
+  <li>All disks of the VM are taken at the same moment. With the QEMU guest agent running, the file systems are frozen for it, as with a snapshot.</li>
+  <li>The VM goes on working. Before it overwrites something the backup has not read yet, QEMU copies the old data to a <b>temporary image</b>. Parts that were read are given back at once, so the temporary images hold only what the VM changes ahead of the backup, not whole disks.</li>
+  <li>Changed block tracking works here too: from the second backup on, only the changed areas are read.</li>
+</ul>
+<p><b>Where the temporary data goes.</b> Under <i>Temporary data</i> in the job, enter the name of a Proxmox VE storage: LVM-thin, ZFS with thin provisioning, or a directory, NFS or CIFS storage that takes disk images. Left empty, the agent takes the local storage with the most free space, or its own folder <code>/var/lib/backupzit/fleece</code> when there is none. A fast local disk is best, because writes of the VM wait for the copy. Thick LVM does not fit: it would reserve the full size of every disk.</p>
+<p><b>When space runs short.</b> The backup leaves 5 % of that storage free (at least 2 GiB, at most 20 GiB), because other VMs may use it. When less is left, or when a copy cannot be written, only the backup of this VM fails, with the reason; the VM goes on. Choose another storage then, or run the backup when the VM writes less.</p>
+<p><b>Needs</b> Proxmox VE 8.4 or newer, and the VM must have been started since the node was updated to it. For an older one the run says so; that VM can be backed up while it is stopped. Containers have no QEMU: on such storage they are backed up only while they are stopped.</p>
+
 <p id="leftovers"><b>Snapshots and locks that stay behind.</b> The agent records each backup snapshot before it takes it, and the backup lock of a stopped guest once it is set, and drops the record only when the guest's configuration shows it gone (a snapshot is removed with <code>--force</code> when the plain removal fails, up to three tries over about ten minutes). After an agent crash or a power loss the agent removes them itself, when it starts and every 15 minutes:</p>
 <ul>
   <li>Guests a backup or restore of the agent works on, and guests for which Proxmox VE runs a task (a vzdump backup, a migration), are left alone.</li>
   <li>A snapshot lock (<code>lock: snapshot</code>) left by an interrupted creation is removed with it, and Ceph RBD devices of the snapshot are unmapped first.</li>
   <li><code>backupzit_…</code> snapshots older than a day that the agent has no record of (for example from older versions) are removed too. Snapshots of your own are never touched.</li>
   <li>A backup lock is removed only when the record shows that BackupZit set it. One it did not set is reported with the command that removes it (<code>qm unlock</code>, <code>pct unlock</code>), because vzdump uses the same lock.</li>
+  <li>Temporary images of a running VM (named <code>vm-&lt;ID&gt;-bzfleece-N</code>) are detached from the VM and deleted before the lock is taken off.</li>
   <li>What cannot be removed is listed on the dashboard under <i>Needs attention</i> with <b>Remove now</b>, and notified once.</li>
 </ul>
 

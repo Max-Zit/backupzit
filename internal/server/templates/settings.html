@@ -334,6 +334,7 @@
       {{if .Container}}<label>{{T "Copies before updates to keep"}} <small>{{T "copies of the console made before a new image changed the database"}}</small>
         <input type="number" name="keep_pre_upgrade" min="1" max="100" value="{{.Settings.PreUpgradeKept}}"></label>{{end}}
     </div>
+    {{template "reauth_weaken" $.Me}}
     <div class="row"><div><button>{{T "Save"}}</button></div></div>
   </form>
   <div class="mt">
@@ -374,7 +375,8 @@
   {{if .Pending}}<div class="callout tip mt" data-autorefresh><p>{{T "A task is running on the server; this page reloads by itself."}}</p></div>{{end}}
   <div class="row mt">
     <form method="post" action="/settings/os" class="inline"><input type="hidden" name="action" value="status"><button class="secondary">{{T "Check now"}}</button></form>
-    {{with .Status}}{{if .AutoSecurity}}<form method="post" action="/settings/os" class="inline"><input type="hidden" name="action" value="auto-off"><button class="secondary">{{T "Switch off automatic security updates"}}</button></form>{{else}}<form method="post" action="/settings/os" class="inline"><input type="hidden" name="action" value="auto-on"><button>{{T "Switch on automatic security updates"}}</button></form>{{end}}{{end}}
+    {{with .Status}}{{if .AutoSecurity}}<details><summary>{{T "Switch off automatic security updates"}}</summary>
+      <form method="post" action="/settings/os" class="stack mt"><input type="hidden" name="action" value="auto-off">{{template "reauth_admin" $.Me}}<div><button class="danger">{{T "Switch off"}}</button></div></form></details>{{else}}<form method="post" action="/settings/os" class="inline"><input type="hidden" name="action" value="auto-on"><button>{{T "Switch on automatic security updates"}}</button></form>{{end}}{{end}}
     <form method="post" action="/settings/os" class="inline" data-confirm="{{T "Install all operating system updates now? Services such as PostgreSQL may restart briefly."}}"><input type="hidden" name="action" value="upgrade"><button class="secondary">{{T "Install all updates now"}}</button></form>
     <form method="post" action="/settings/os" class="inline" data-confirm="{{T "Restart the console server now? The console is unavailable for a few minutes; agents continue and report later."}}"><input type="hidden" name="action" value="reboot"><button class="danger">{{T "Restart server"}}</button></form>
   </div>
@@ -682,7 +684,20 @@ systemctl start backupzit-server</pre></li>
         <option value="quarterly" {{if eq .CheckEvery "quarterly"}}selected{{end}}>{{T "every three months"}}</option>
         <option value="off" {{if eq .CheckEvery "off"}}selected{{end}}>{{T "never"}}</option>
       </select></label>
+    <input type="hidden" name="check_window_form" value="1">
+    <div class="window-line">{{$x := .}}{{$cf := .CheckFrom}}{{$ct := .CheckTo}}{{if not .CheckWindow}}{{$cf = 22}}{{$ct = 6}}{{end}}
+      <label class="check"><input type="checkbox" name="check_window" {{if .CheckWindow}}checked{{end}}> {{T "Start scheduled checks only between"}}</label>
+      <select name="check_from" class="narrow" aria-label="{{T "from"}}">{{range $h := hours}}<option value="{{$h}}" {{if eq $h $cf}}selected{{end}}>{{printf "%02d:00" $h}}</option>{{end}}</select>
+      <span>{{T "and"}}</span>
+      <select name="check_to" class="narrow" aria-label="{{T "to"}}">{{range $h := hours}}<option value="{{$h}}" {{if eq $h $ct}}selected{{end}}>{{printf "%02d:00" $h}}</option>{{end}}</select>
+    </div>
+    <div class="days" role="group" aria-label="{{T "Days for data checks"}}">
+      {{range $i, $d := weekdays}}<label class="check"><input type="checkbox" name="check_days" value="{{$d.Num}}" {{if $x.CheckDayOn $d.Num}}checked{{end}}> {{$d.Name}}</label>{{end}}
+    </div>
+    <p class="muted small">{{T "A check that is due waits for the next chosen day and time, and each storage is checked for one computer at a time. A night belongs to the day it begins on; the same hour twice means the whole day. A check that is running when the time ends goes on until it is done. Check data on a job's page always starts at once."}}</p>
+    {{with $.Data.NeverChecked}}<div class="flash err">{{template "icon" "warn"}}<span>{{T "These jobs have a backup window that is never open during the hours for data checks, so their storage is not checked:"}} {{range $i, $j := .}}{{if $i}}, {{end}}<a href="/jobs/{{$j.ID}}">{{$j.Name}}</a>{{end}}</span></div>{{end}}
     <label class="check"><input type="checkbox" name="check_cloud" {{if .CheckCloud}}checked{{end}}> {{T "Also on cloud storage (S3, Azure)"}} <small>{{T "downloads all data each time, which the provider may charge for"}}</small></label>
+    {{template "reauth_weaken" $.Me}}
     <div><button>{{T "Save restore test settings"}}</button></div>
   </form>
 </div>

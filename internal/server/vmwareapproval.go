@@ -34,7 +34,10 @@ type vmwareRequest struct {
 	Before     string           `json:"before,omitempty"` // the certificate until now
 	SSHHostKey string           `json:"ssh_host_key,omitempty"`
 	Proxies    []vmwareProxyRef `json:"proxies,omitempty"`
-	Sealed     string           `json:"sealed,omitempty"`
+	// Had are the proxies at the time of the request (nil in requests of
+	// consoles before 0.87): one removed meanwhile must not come back.
+	Had    *[]int64 `json:"had,omitempty"`
+	Sealed string   `json:"sealed,omitempty"`
 }
 
 // vmwareSecret is what Sealed holds: the request once more, so that nothing
@@ -189,6 +192,9 @@ func (s *Server) executeVMwareApproval(ctx context.Context, a Approval) error {
 	if err != nil {
 		return errors.New("unknown VMware host")
 	}
+	if p.Had != nil && !sameIDs(*p.Had, proxyIDs(h)) {
+		return errVMwareChanged
+	}
 	switch a.Action {
 	case "vmware.proxy":
 		if len(agents) != 1 {
@@ -220,6 +226,25 @@ func (s *Server) executeVMwareApproval(ctx context.Context, a Approval) error {
 		return s.acceptVMwareSSHKey(ctx, h, p.SSHHostKey)
 	}
 	return fmt.Errorf("unknown action %q", a.Action)
+}
+
+// proxyIDs are the agents that work for a connection now.
+func proxyIDs(h VMwareHost) []int64 {
+	ids := []int64{}
+	if h.ProxyAgentID != nil {
+		ids = append(ids, *h.ProxyAgentID)
+	}
+	return append(ids, h.ExtraProxies...)
+}
+
+// proxiesNow is proxyIDs for vmwareRequest.Had.
+func proxiesNow(h VMwareHost) *[]int64 { ids := proxyIDs(h); return &ids }
+
+func sameIDs(a, b []int64) bool {
+	a, b = slices.Clone(a), slices.Clone(b)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(a, b)
 }
 
 // errProxyOffline refuses a proxy that would never run the backups.

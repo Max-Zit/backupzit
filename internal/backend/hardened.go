@@ -96,13 +96,20 @@ func (h *Hardened) path(kind, name string) string {
 }
 
 func (h *Hardened) do(ctx context.Context, method, path string, body []byte, hdr map[string]string) (*http.Response, error) {
+	resp, _, err := h.doRepeated(ctx, method, path, body, hdr)
+	return resp, err
+}
+
+// doRepeated also tells whether an earlier try ended without an answer: the
+// service may have carried it out all the same.
+func (h *Hardened) doRepeated(ctx context.Context, method, path string, body []byte, hdr map[string]string) (_ *http.Response, repeated bool, _ error) {
 	var lastErr error
 	waits := 0
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 && lastErr != nil {
 			select {
 			case <-ctx.Done():
-				return nil, ctx.Err()
+				return nil, repeated, ctx.Err()
 			case <-time.After(time.Duration(attempt) * 2 * time.Second):
 			}
 		}
@@ -112,7 +119,7 @@ func (h *Hardened) do(ctx context.Context, method, path string, body []byte, hdr
 		}
 		req, err := http.NewRequestWithContext(ctx, method, h.base+path, rd)
 		if err != nil {
-			return nil, err
+			return nil, repeated, err
 		}
 		req.Header.Set("Authorization", "Bearer "+h.key)
 		for k, v := range hdr {
@@ -121,11 +128,11 @@ func (h *Hardened) do(ctx context.Context, method, path string, body []byte, hdr
 		resp, err := h.client.Do(req)
 		if err != nil {
 			if errors.Is(err, tlsutil.ErrFingerprintMismatch) || ctx.Err() != nil {
-				return nil, err
+				return nil, repeated, err
 			}
 			// All requests are safe to repeat: uploading identical content
 			// again succeeds.
-			lastErr = err
+			lastErr, repeated = err, true
 			continue
 		}
 		if resp.StatusCode == http.StatusTooManyRequests && waits < maxRateWaits {
@@ -137,19 +144,19 @@ func (h *Hardened) do(ctx context.Context, method, path string, body []byte, hdr
 			attempt--
 			select {
 			case <-ctx.Done():
-				return nil, ctx.Err()
+				return nil, repeated, ctx.Err()
 			case <-time.After(wait):
 			}
 			continue
 		}
 		// 507 is the key's quota or daily limit: repeating does not help.
 		if resp.StatusCode >= 500 && resp.StatusCode != http.StatusInsufficientStorage {
-			lastErr = statusError(resp)
+			lastErr, repeated = statusError(resp), true
 			continue
 		}
-		return resp, nil
+		return resp, repeated, nil
 	}
-	return nil, lastErr
+	return nil, repeated, lastErr
 }
 
 // maxRateWaits bounds how often one request waits for a rate limit.
@@ -278,13 +285,16 @@ func (h *Hardened) Remove(ctx context.Context, name string) error {
 	if h.asOf > 0 {
 		return ErrReadOnly
 	}
-	resp, err := h.do(ctx, http.MethodDelete, h.path("files", h.name(name)), nil, nil)
+	resp, repeated, err := h.doRepeated(ctx, http.MethodDelete, h.path("files", h.name(name)), nil, nil)
 	if err != nil {
 		return err
 	}
 	if resp.StatusCode != http.StatusNoContent {
 		err := statusError(resp)
 		if errors.Is(err, ErrNotFound) {
+			if repeated {
+				return nil // the try before removed it, only its answer was lost
+			}
 			return fmt.Errorf("%s: %w", name, ErrNotFound)
 		}
 		return fmt.Errorf("remove %s: %w", name, err)

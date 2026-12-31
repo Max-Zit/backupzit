@@ -77,6 +77,9 @@ type Run struct {
 	Done     uint64     `json:"done,omitempty"`
 	Total    uint64     `json:"total,omitempty"`
 	Scanned  uint64     `json:"scanned,omitempty"` // size of the files processed (file backups)
+	// FilesAll and SizeAll: api.RunProgress.
+	FilesAll uint64 `json:"files_all,omitempty"`
+	SizeAll  uint64 `json:"size_all,omitempty"`
 }
 
 // Job is a backup job of this machine.

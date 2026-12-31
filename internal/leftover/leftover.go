@@ -54,7 +54,11 @@ type Item struct {
 	Detail string `json:"detail,omitempty"`
 	// Pending (Hyper-V): the creation was cancelled while Hyper-V still
 	// worked on it, so the checkpoint may carry its default name.
-	Pending bool      `json:"pending,omitempty"`
+	Pending bool `json:"pending,omitempty"`
+	// Ended is when the attempt of a pending item ended, Known the IDs of the
+	// checkpoints that were there before it (others' ones).
+	Ended   time.Time `json:"ended,omitzero"`
+	Known   []string  `json:"known,omitempty"`
 	Created time.Time `json:"created"`
 	// RunID is the run that made it (0: found, not made by this agent).
 	RunID int64 `json:"run_id,omitempty"`

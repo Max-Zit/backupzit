@@ -370,7 +370,7 @@ func (s *Server) handleVMwareProxy(w http.ResponseWriter, r *http.Request, user 
 		return
 	}
 	if (h.ProxyAgentID == nil || *h.ProxyAgentID != aid) &&
-		s.needsApproval(w, r, "/agents#vmware", "vmware.proxy", id, h.Name, vmwareRequest{Address: h.Address, Proxies: []vmwareProxyRef{{a.ID, a.Hostname}}}) {
+		s.needsApproval(w, r, "/agents#vmware", "vmware.proxy", id, h.Name, vmwareRequest{Address: h.Address, Proxies: []vmwareProxyRef{{a.ID, a.Hostname}}, Had: proxiesNow(h)}) {
 		return
 	}
 	probeErr, err := s.changeVMwareProxy(r.Context(), h, aid)

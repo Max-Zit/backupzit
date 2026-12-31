@@ -77,14 +77,21 @@ func mountNAS(ctx context.Context, s nasShare, cred *api.NASShare, writable bool
 		}
 		args = []string{"-t", "cifs", "-o", opts, "--", "//" + s.Host + "/" + s.Share, dir}
 	case "nfs":
-		args = []string{"-t", "nfs", "-o", mode + ",nolock", "--", s.Host + ":" + s.Share, dir}
+		opts := mode + ",nolock"
+		if !writable {
+			// A server that goes away gives read errors after about three
+			// minutes. Mounted hard, as is the default, a read would wait for
+			// ever, and neither cancelling nor a time limit could end the run.
+			opts += ",soft,timeo=600,retrans=2"
+		}
+		args = []string{"-t", "nfs", "-o", opts, "--", s.Host + ":" + s.Share, dir}
 	}
 	if out, err := exec.CommandContext(ctx, "mount", args...).CombinedOutput(); err != nil { // #nosec G204 -- fixed program; arguments are separate values, no shell
 		return "", nil, fmt.Errorf("mount: %s", strings.TrimSpace(string(out)))
 	}
 	unmount := func() {
 		if err := exec.Command("umount", dir).Run(); err != nil { // #nosec G204 -- fixed program; arguments are separate values, no shell
-			_ = exec.Command("umount", "-l", dir).Run() // #nosec G204 -- fixed program; arguments are separate values, no shell
+			_ = exec.Command("umount", "-f", "-l", dir).Run() // #nosec G204 -- fixed program; arguments are separate values, no shell
 		}
 	}
 	return dir, unmount, nil

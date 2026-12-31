@@ -30,16 +30,29 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>ZFS (dyski maszyn / zvole)</td><td>tak, migawka</td><td>tak</td></tr>
   <tr><td>Ceph RBD</td><td>tak, migawka</td><td>tak</td></tr>
   <tr><td>Katalog, NFS, CIFS z dyskami <b>qcow2</b></td><td>tak, migawka</td><td>tak</td></tr>
-  <tr><td>Katalog, NFS, CIFS z dyskami raw, gruby LVM</td><td>nie — zatrzymaj gościa lub przenieś dysk</td><td>tak</td></tr>
+  <tr><td>LVM (thick, także współdzielony przez iSCSI, Fibre Channel lub SAS), dyski raw w pamięci typu katalog, NFS lub CIFS</td><td>maszyny wirtualne: tak, <a href="#running-without-snapshots">bez migawki</a> (0.87); kontenery: nie — zatrzymaj kontener lub przenieś wolumin</td><td>tak</td></tr>
   <tr><td>Podwoluminy ZFS kontenerów (LXC)</td><td>tak, migawka, plik po pliku</td><td>tak, plik po pliku</td></tr>
 </table>
 <p>Dyski oznaczone w Proxmox jako <i>Backup: no</i> (<code>backup=0</code>), przekazane dyski fizyczne i montowania bind są pomijane i wymieniane jako ostrzeżenia. Napędy cloud-init nie są zapisywane; przy przywracaniu są odtwarzane z konfiguracji. Zatrzymany gość, którego dyski są czytane bez migawki, ma w tym czasie blokadę kopii zapasowej Proxmox VE, jak przy vzdump: nie można go uruchomić (także przez HA), dopóki jego dyski nie zostaną przeczytane.</p>
+<h3 id="running-without-snapshots">Działające maszyny wirtualne w pamięci bez migawek</h3>
+<p>Od wersji 0.87 (konsola i agent) kopię zapasową działającej maszyny wirtualnej można wykonać także wtedy, gdy jeden z jej dysków leży w pamięci, która nie daje migawki do odczytu, np. LVM w sieci SAN współdzielonej przez węzły klastra. Migawka nie jest tworzona; to QEMU przechowuje dla kopii stan jednej chwili:</p>
+<ul>
+  <li>Agent zakłada blokadę kopii zapasowej Proxmox VE, tak jak vzdump. Do końca kopii maszyny nie można migrować ani utworzyć jej migawki i nie rozpoczyna się żadna inna jej kopia.</li>
+  <li>Wszystkie dyski maszyny są ujmowane w tej samej chwili. Jeśli działa agent gościa QEMU, systemy plików są na ten moment zamrażane, tak jak przy migawce.</li>
+  <li>Maszyna pracuje dalej. Zanim nadpisze coś, czego kopia jeszcze nie odczytała, QEMU kopiuje stare dane do <b>obrazu tymczasowego</b>. Odczytane części są od razu zwalniane, więc obrazy tymczasowe zawierają tylko to, co maszyna zmienia przed odczytem, a nie całe dyski.</li>
+  <li>Śledzenie zmienionych bloków działa i tutaj: od drugiej kopii czytane są tylko zmienione obszary.</li>
+</ul>
+<p><b>Gdzie trafiają dane tymczasowe.</b> W zadaniu, w polu <i>Dane tymczasowe</i>, podaj nazwę pamięci Proxmox VE: LVM-thin, ZFS z thin provisioning albo pamięć typu katalog, NFS lub CIFS, która przyjmuje obrazy dysków. Gdy pole jest puste, agent wybiera pamięć lokalną z największą ilością wolnego miejsca albo własny folder <code>/var/lib/backupzit/fleece</code>, jeśli takiej nie ma. Najlepszy jest szybki dysk lokalny, bo zapisy maszyny czekają na kopiowanie. Thick LVM się nie nadaje: zarezerwowałby pełny rozmiar każdego dysku.</p>
+<p><b>Gdy zaczyna brakować miejsca.</b> Kopia zostawia wolne 5 % tej pamięci (co najmniej 2 GiB, najwyżej 20 GiB), bo mogą z niej korzystać inne maszyny. Gdy zostaje mniej lub gdy danych nie da się zapisać, nie udaje się tylko kopia tej maszyny, z podaniem przyczyny; maszyna działa dalej. Wybierz wtedy inną pamięć albo uruchamiaj kopię, gdy maszyna mniej zapisuje.</p>
+<p><b>Wymagane</b> są Proxmox VE 8.4 lub nowszy oraz uruchomienie maszyny po aktualizacji węzła do tej wersji. Przy starszej wersji przebieg o tym informuje; kopię takiej maszyny można wykonać, gdy jest zatrzymana. Kontenery nie mają QEMU: w takiej pamięci ich kopia jest możliwa tylko po zatrzymaniu.</p>
+
 <p id="leftovers"><b>Pozostawione migawki i blokady.</b> Agent zapisuje każdą migawkę kopii zapasowej, zanim ją utworzy, oraz blokadę kopii zapasowej zatrzymanego gościa, gdy tylko zostanie założona, i usuwa wpis dopiero wtedy, gdy konfiguracja gościa pokazuje, że jej już nie ma (migawka jest usuwana z <code>--force</code>, gdy zwykłe usunięcie się nie powiedzie, do trzech prób w ciągu mniej więcej dziesięciu minut). Po awarii agenta lub zaniku zasilania agent sam je usuwa, przy starcie i co 15 minut:</p>
 <ul>
   <li>Goście, nad którymi pracuje kopia lub przywracanie agenta, oraz goście, dla których Proxmox VE wykonuje operację (kopię vzdump, migrację), pozostają nietknięci.</li>
   <li>Blokada migawki (<code>lock: snapshot</code>) pozostawiona przez przerwane tworzenie jest usuwana razem z migawką; urządzenia Ceph RBD migawki są wcześniej odmapowywane (unmap).</li>
   <li>Migawki <code>backupzit_…</code> starsze niż jeden dzień, o których agent nie ma wpisu (na przykład ze starszych wersji), także są usuwane. Twoje własne migawki nigdy nie są ruszane.</li>
   <li>Blokada kopii zapasowej jest usuwana tylko wtedy, gdy wpis pokazuje, że założył ją BackupZit. Blokada, której nie założył, jest zgłaszana wraz z poleceniem, które ją usuwa (<code>qm unlock</code>, <code>pct unlock</code>), ponieważ vzdump używa tej samej blokady.</li>
+  <li>Obrazy tymczasowe działającej maszyny (o nazwie <code>vm-&lt;ID&gt;-bzfleece-N</code>) są odłączane od maszyny i usuwane przed zdjęciem blokady.</li>
   <li>To, czego nie da się usunąć, pojawia się na pulpicie w sekcji <i>Wymaga uwagi</i> z przyciskiem <b>Usuń teraz</b> i jest zgłaszane jeden raz.</li>
 </ul>
 

@@ -131,8 +131,9 @@ type loginGuard struct {
 	store *Store
 	now   func() time.Time
 
-	mu    sync.Mutex
-	fails map[string][]time.Time
+	mu         sync.Mutex
+	fails      map[string][]time.Time
+	blockMails []time.Time // when emails about blocks went out
 	// slots serialize the checks per address and username (Begin).
 	slots map[string]*slot
 	// cached settings
@@ -293,7 +294,7 @@ func (g *loginGuard) Begin(r *http.Request, username string) (release func(), wa
 	ip := g.ClientIP(r)
 	var keys []string
 	if !inPrefixes(ip, g.settings(r.Context()).TrustedNetworks) {
-		keys = append(keys, "ip:"+ip)
+		keys = append(keys, "ip:"+guardAddr(ip))
 	}
 	if username != "" {
 		keys = append(keys, userKey(username))
@@ -323,6 +324,23 @@ func (g *loginGuard) Begin(r *http.Request, username string) (release func(), wa
 	return release, g.Blocked(r, username)
 }
 
+// guardAddr is what the failed sign-ins of an address are counted under: an
+// IPv6 address of the internet counts with its whole /64, which one computer
+// has to itself and can change its address in for every try. IPv4, private
+// (fd00::/8) and link-local addresses count one by one: there a /64 is a
+// whole office.
+func guardAddr(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || !a.Is6() || a.Is4In6() || a.IsPrivate() || a.IsLinkLocalUnicast() || a.IsLoopback() {
+		return ip
+	}
+	p, err := a.WithZone("").Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return p.String()
+}
+
 // Blocked returns how long a sign-in from r for username has to wait, or 0.
 // An empty username checks only the address.
 func (g *loginGuard) Blocked(r *http.Request, username string) time.Duration {
@@ -332,7 +350,7 @@ func (g *loginGuard) Blocked(r *http.Request, username string) time.Duration {
 	var wait time.Duration
 	if !inPrefixes(ip, cfg.TrustedNetworks) && g.store != nil {
 		var until time.Time
-		err := g.store.db.QueryRow(ctx, `SELECT until FROM login_blocks WHERE ip=$1`, ip).Scan(&until)
+		err := g.store.db.QueryRow(ctx, `SELECT until FROM login_blocks WHERE ip=$1`, guardAddr(ip)).Scan(&until)
 		if err == nil && until.After(g.now()) {
 			wait = until.Sub(g.now())
 		}
@@ -367,7 +385,7 @@ func (g *loginGuard) Fail(r *http.Request, username, what string) {
 	}
 	block := false
 	if !inPrefixes(ip, cfg.TrustedNetworks) {
-		k := "ip:" + ip
+		k := "ip:" + guardAddr(ip)
 		g.fails[k] = append(g.recent(k, cfg.Window()), now)
 		if len(g.fails[k]) >= cfg.MaxAttempts {
 			block = true
@@ -382,12 +400,12 @@ func (g *loginGuard) Fail(r *http.Request, username, what string) {
 	if username != "" {
 		reason += fmt.Sprintf(", last as %q", clip(username, 64))
 	}
-	until, strikes, err := g.store.blockAddress(ctx, ip, cfg, now, reason)
+	until, strikes, err := g.store.blockAddress(ctx, guardAddr(ip), cfg, now, reason)
 	if err != nil {
 		return
 	}
 	if g.onBlock != nil {
-		go g.onBlock(ip, until, strikes, reason)
+		go g.onBlock(guardAddr(ip), until, strikes, reason)
 	}
 }
 
@@ -451,12 +469,36 @@ func (s *Store) UnblockAddress(ctx context.Context, ip string) (int64, error) {
 	if ip == "all" {
 		tag, err = s.db.Exec(ctx, `DELETE FROM login_blocks`)
 	} else {
-		tag, err = s.db.Exec(ctx, `DELETE FROM login_blocks WHERE ip=$1`, ip)
+		tag, err = s.db.Exec(ctx, `DELETE FROM login_blocks WHERE ip=$1 OR ip=$2`, ip, guardAddr(ip))
 	}
 	if err != nil {
 		return 0, err
 	}
 	return tag.RowsAffected(), nil
+}
+
+// maxBlockMails is how many emails about blocked addresses go out in an hour:
+// an attack from many addresses must not flood the mailboxes.
+const maxBlockMails = 10
+
+// mailBlock tells whether an email about one more block may be sent, and
+// whether it is the last one for now.
+func (g *loginGuard) mailBlock() (ok, last bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	now := g.now()
+	kept := g.blockMails[:0]
+	for _, t := range g.blockMails {
+		if now.Sub(t) < time.Hour {
+			kept = append(kept, t)
+		}
+	}
+	g.blockMails = kept
+	if len(kept) >= maxBlockMails {
+		return false, false
+	}
+	g.blockMails = append(g.blockMails, now)
+	return true, len(g.blockMails) == maxBlockMails
 }
 
 // notifyBlock writes the audit log and, if enabled, emails the administrators.
@@ -471,12 +513,22 @@ func (s *Server) notifyBlock(ip string, until time.Time, strikes int, reason str
 	if !s.guard.settings(ctx).Notify {
 		return
 	}
+	mail, last := s.guard.mailBlock()
+	if !mail {
+		return // in the audit log and under Settings
+	}
+	more := func(l *language) string {
+		if !last {
+			return ""
+		}
+		return l.T("Many addresses were blocked within an hour. No more emails about blocks are sent for now; all of them are listed under Settings → Sign-in & security and in the audit log.") + "\n\n"
+	}
 	s.mailAdmins(ctx, func(l *language) (string, string) {
 		return "[BackupZit] " + l.T("Sign-in blocked for %s", ip),
 			l.T("BackupZit blocked the address %s after repeated failed sign-ins to the console.", ip) + "\n\n" +
 				l.T("Reason:") + " " + reason + "\n" +
 				l.T("Blocked until:") + " " + until.Local().Format("2006-01-02 15:04:05") + "\n" +
-				l.T("Block number: %d (repeated blocks last longer)", strikes) + "\n\n" +
+				l.T("Block number: %d (repeated blocks last longer)", strikes) + "\n\n" + more(l) +
 				l.T("If this was you or a colleague, lift the block under Settings → Sign-in & security.") + "\n" +
 				l.T("Otherwise someone is trying to guess passwords: make sure the console is not reachable from the internet and that every account has a strong password and two-factor authentication.") + "\n"
 	})

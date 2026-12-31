@@ -177,6 +177,7 @@ func (s *Store) SaveCreated(name string, r io.Reader) (bool, error) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.lockLog()()
 	s.reloadLogLocked()
 	lock := isLockFile(name)
 	if fi, err := os.Lstat(p); err == nil && !lock {
@@ -335,6 +336,7 @@ func (s *Store) Remove(name string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.lockLog()()
 	s.reloadLogLocked()
 	if !s.visibleLocked(name, 0) {
 		return ErrNotFound
@@ -428,6 +430,7 @@ func (s *Store) HiddenCount(names []string) int {
 func (s *Store) Sweep() (removed int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.lockLog()()
 	s.reloadLogLocked()
 	// On a full disk the time cannot be written down: the files whose time has
 	// come must go all the same, or it stays full. The time in memory holds.
@@ -496,6 +499,7 @@ func (s *Store) Sweep() (removed int, err error) {
 func (s *Store) Undelete(since time.Time) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.lockLog()()
 	s.reloadLogLocked()
 	n := 0
 	for name, t := range s.deleted {

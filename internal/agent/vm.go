@@ -85,7 +85,7 @@ func (a *Agent) vmBackup(ctx context.Context, run api.Run) api.RunResult {
 			VMStarted: vmStarted, VMFinished: vmFinished, NoQuiesce: run.VMwareNoQuiesce, ExcludeDisks: run.VMExcludeDisks})
 	} else if isPVE {
 		sn, err = pve.Backup(ctx, r, pve.BackupOptions{VMIDs: sel, Exclude: excl, Version: a.version, Tags: tags, Progress: prog, Log: logf,
-			VMStarted: vmStarted, VMFinished: vmFinished})
+			VMStarted: vmStarted, VMFinished: vmFinished, TempStorage: run.VMTempStorage})
 	} else {
 		sn, err = hyperv.Backup(ctx, r, hyperv.BackupOptions{VMIDs: sel, Exclude: excl, Cluster: run.HVCluster != "", RequireAppConsistent: run.AppConsistent, ExcludeDisks: run.VMExcludeDisks, CrashConsistentOK: run.VMCrashConsistentOK,
 			Version: a.version, Tags: tags, Progress: prog, Log: logf, VMStarted: vmStarted, VMFinished: vmFinished})

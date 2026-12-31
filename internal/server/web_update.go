@@ -429,6 +429,14 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request, _ 
 		}
 		*f.dst = &n
 	}
+	// Without updates known holes stay open, and another source decides which
+	// (signed) release is offered: a stolen session must not be enough.
+	if cfg.Source != old.Source || old.AutoInstall && !cfg.AutoInstall || old.Notify && !cfg.Notify {
+		if err := s.confirmAdmin(r); err != nil {
+			redirectErr(w, r, back, err)
+			return
+		}
+	}
 	if err := s.store.SetSetting(r.Context(), settingUpdates, cfg); err != nil {
 		s.serverError(w, err)
 		return
@@ -678,6 +686,10 @@ func (s *Server) handleOSAction(w http.ResponseWriter, r *http.Request, user str
 	case "auto-on":
 		action, enable, msg = update.ActionOSAuto, true, "Switching on automatic security updates."
 	case "auto-off":
+		if err := s.confirmAdmin(r); err != nil {
+			redirectErr(w, r, back, err)
+			return
+		}
 		action, msg = update.ActionOSAuto, "Switching off automatic security updates."
 	case "upgrade":
 		action, msg = update.ActionOSUpgrade, "Installing all operating system updates; this can take a few minutes."
