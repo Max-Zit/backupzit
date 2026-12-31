@@ -50,11 +50,13 @@ This adds operational overhead for MSPs managing hundreds of Windows Server VMs.
 
 **Azure Trusted Signing Basic tier.**
 
+The Basic tier costs approximately $9.99/month at the time of writing (December 2026). Pricing may change — see the [Azure Trusted Signing pricing page](https://azure.microsoft.com/en-us/pricing/details/trusted-signing/) for current rates.
+
 This meets all five requirements:
 
 | Requirement | How Azure Trusted Signing satisfies it |
 |---|---|
-| Low recurring cost | $9.99/month is the cheapest company-usable option |
+| Low recurring cost | The Basic tier is ~$9.99/month (at the time of writing, December 2026 — verify on the current pricing page). See [Azure Trusted Signing pricing](https://azure.microsoft.com/en-us/pricing/details/trusted-signing/). |
 | Publisher name right first time | Azure validates the legal entity (MaxZit) and pins the certificate subject to that identity. Once set up, the publisher name does not change across renewals. |
 | Company-usable | Issued to a legal entity, not an individual |
 | Works from CI | Official GitHub Action (`azure/trusted-signing-action@v2`) signs from GitHub-hosted runners |
@@ -71,7 +73,7 @@ This meets all five requirements:
 
 ## Integration with Existing Build
 
-The existing build script (`packaging/windows/build-msi.ps1`) already supports code signing via the `-SignThumbprint` parameter. The new GitHub workflow signs the artifacts directly in CI after the build, without modifying the build script.
+The existing build script (`packaging/windows/build-msi.ps1`) already supports code signing via the `-SignThumbprint` parameter and can sign both the executables and the MSI installer. The new GitHub workflow signs the executables directly in CI. The MSI installer is built separately by `build-msi.ps1` (which bundles the signed executables) and can be signed by that script as well, using the same Azure Trusted Signing endpoint via a separate signing pass.
 
 ## Verification
 

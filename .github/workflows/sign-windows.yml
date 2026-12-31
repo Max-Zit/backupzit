@@ -14,8 +14,10 @@ name: Sign Windows artifacts
 #   AZURE_TENANT_ID                    Azure AD tenant ID
 #   AZURE_SUBSCRIPTION_ID              Azure subscription ID
 #
-# The workflow also needs the built artifacts. In the release process they
-# come from a previous job that builds the Windows packages.
+# The workflow builds and signs the Windows executables (agent, tray, recovery).
+# The MSI installer is built separately by packaging/windows/build-msi.ps1, which
+# can also sign the MSI itself. The executables signed here are the components
+# that would be bundled into the MSI.
 
 on:
   push:
