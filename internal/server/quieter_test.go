@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/max-zit/backupzit/internal/agent"
 	"github.com/max-zit/backupzit/internal/server"
+	"github.com/max-zit/backupzit/internal/testutil"
 )
 
 // What ends a warning asks for the password, also of an operator, who confirms
@@ -116,5 +118,32 @@ func TestUnblockFromPage(t *testing.T) {
 	}
 	if admin.do("POST", "/settings/unblock", url.Values{"ip": {"all"}}); left() != "" {
 		t.Errorf("left: %s", left())
+	}
+	// From a blocked address nothing is lifted; the page names the ways out.
+	if _, err := e.pool.Exec(e.ctx, `INSERT INTO login_blocks(ip, until) VALUES('127.0.0.1', now()+interval '1 hour')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, loc, _ := admin.do("POST", "/settings/unblock", url.Values{"ip": {"all"}}); left() != "127.0.0.1" || !strings.Contains(unflash(loc), "another address") || !strings.Contains(unflash(loc), "--unblock-ip") {
+		t.Errorf("from the blocked address: %s, %s", left(), unflash(loc))
+	}
+}
+
+// The mail about a block names the ways to lift it.
+func TestBlockMailNamesTheWayOut(t *testing.T) {
+	e := setup(t)
+	smtp, err := testutil.StartSMTPServer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer smtp.Close()
+	host, port, _ := net.SplitHostPort(smtp.Addr)
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	admin.do("POST", "/settings/email", url.Values{"action": {"save"}, "enabled": {"on"}, "host": {host}, "port": {port}, "security": {"none"},
+		"from": {"backup@example.com"}, "to": {"it@example.com"}, "on_failure": {"on"}})
+	e.srv.NotifyBlock("2001:db8:1:2::/64")
+	msgs := smtp.Messages()
+	if len(msgs) != 1 || !strings.Contains(strings.ReplaceAll(msgs[0].Data, "=\r\n", ""), "backupzit-server --unblock-ip 2001:db8:1:2::/64") {
+		t.Errorf("mail: %+v", msgs)
 	}
 }

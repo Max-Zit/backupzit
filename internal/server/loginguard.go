@@ -530,6 +530,7 @@ func (s *Server) notifyBlock(ip string, until time.Time, strikes int, reason str
 				l.T("Blocked until:") + " " + until.Local().Format("2006-01-02 15:04:05") + "\n" +
 				l.T("Block number: %d (repeated blocks last longer)", strikes) + "\n\n" + more(l) +
 				l.T("If this was you or a colleague, lift the block under Settings → Sign-in & security.") + "\n" +
+				l.T("That does not work from the blocked address itself: use another one, or run this on the server: %s", "backupzit-server --unblock-ip "+ip) + "\n" +
 				l.T("Otherwise someone is trying to guess passwords: make sure the console is not reachable from the internet and that every account has a strong password and two-factor authentication.") + "\n"
 	})
 }
@@ -572,6 +573,8 @@ func (s *Server) handleSettingsLoginProtection(w http.ResponseWriter, r *http.Re
 	redirectMsg(w, r, "/settings/security", "Brute-force protection saved.")
 }
 
+var errOwnAddressBlocked = errors.New("Your own address is blocked, so nothing can be confirmed from it. Lift the block from another address, or on the server with: backupzit-server --unblock-ip all")
+
 func (s *Server) handleUnblockAddress(w http.ResponseWriter, r *http.Request, user string) {
 	ip := strings.TrimSpace(r.FormValue("ip"))
 	l := requestLanguage(r)
@@ -585,7 +588,12 @@ func (s *Server) handleUnblockAddress(w http.ResponseWriter, r *http.Request, us
 		text = l.T("Lift the block of %v?", ip)
 	}
 	// A stolen session could otherwise go on guessing the password or the
-	// code that the confirmations ask for.
+	// code that the confirmations ask for. So nobody confirms from a blocked
+	// address, its owner neither.
+	if s.guard.Blocked(r, "") > 0 {
+		redirectErr(w, r, "/settings/security", errOwnAddressBlocked)
+		return
+	}
 	if !s.stepUp(w, r, user, "Unblock", text, "/settings/security", "ip") {
 		return
 	}

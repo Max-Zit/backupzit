@@ -572,5 +572,8 @@ func (s *Server) TokenStops(ctx context.Context) (out []string) {
 	return out
 }
 
+// NotifyBlock is notifyBlock for tests.
+func (s *Server) NotifyBlock(ip string) { s.notifyBlock(ip, time.Now().Add(time.Hour), 1, "test") }
+
 // SaveSSO is saveSSO for tests.
 func (s *Store) SaveSSO(ctx context.Context, c SSOSettings) error { return s.saveSSO(ctx, c, "") }
