@@ -1,6 +1,10 @@
 package server
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
 
 func TestRestoreTestsWeaker(t *testing.T) {
 	base := RestoreTestSettings{Enabled: true, Every: "weekly", Files: 10, MaxMB: 100, Blocks: 100, BootVMs: true, BootMinutes: 5,
@@ -67,5 +71,50 @@ func TestUpdateSettingsWeaker(t *testing.T) {
 	}
 	if (UpdateSettings{AutoAfterDays: n(60)}).weakerThan(UpdateSettings{}) {
 		t.Error("a longer wait without automatic installation counts as weaker")
+	}
+}
+
+// The RPO switched off and the command before the backup removed wait for the
+// second person, who is told; the request holds no text of the command.
+func TestHoldRPOAndPreCommand(t *testing.T) {
+	old := Job{Kind: JobFiles, Name: "db", Paths: []string{"/dump"}, Options: JobOptions{RPOHours: 26, PreCommand: "dump --password=s3cret", CommandMinutes: 90}}
+	cur := old
+	cur.Options.RPOHours, cur.Options.PreCommand, cur.Options.CommandMinutes = 0, "", 0
+	wanted := cur
+	c, ok := holdWeakened(old, &cur)
+	if !ok || strings.Join(c.Held, ",") != "rpo,pre_command" || len(c.Reasons) != 2 {
+		t.Fatalf("held %v %+v", c.Held, c.Reasons)
+	}
+	if !sameJSON(cur.Options, old.Options) {
+		t.Errorf("saved before the approval: %+v", cur.Options)
+	}
+	b, err := json.Marshal(c)
+	if err != nil || strings.Contains(string(b), "s3cret") {
+		t.Fatalf("payload %s %v", b, err)
+	}
+	var got jobChange
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	j := cur
+	if err := applyHeld(&j, got); err != nil || !sameJSON(j.Options, wanted.Options) {
+		t.Errorf("carried out: %v %+v", err, j.Options)
+	}
+	for name, change := range map[string]func(*JobOptions){
+		"another command": func(o *JobOptions) { o.PreCommand = "dump --all" },
+		"another RPO":     func(o *JobOptions) { o.RPOHours = 48 },
+	} {
+		j := old
+		change(&j.Options)
+		if err := applyHeld(&j, got); err != errJobChangedMeanwhile {
+			t.Errorf("%s since the request: %v", name, err)
+		}
+	}
+	// Only the command before the backup goes: the time limit of the other stays.
+	old.Options.PostCommand = "sync"
+	cur = old
+	cur.Options.PreCommand = ""
+	if c, _ = holdWeakened(old, &cur); applyHeld(&cur, c) != nil || cur.Options.PreCommand != "" || cur.Options.CommandMinutes != 90 {
+		t.Errorf("one of two commands: %+v", cur.Options)
 	}
 }

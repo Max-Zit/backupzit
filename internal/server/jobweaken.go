@@ -30,7 +30,9 @@ import (
 // storage. Since 0.80 (S9) also another database server or tenant, log
 // backups off or less often, an interval schedule whose starts fall outside
 // the backup window, and backups that read open files less reliably; jobs
-// for several agents compare the same settings. Only the weakened
+// for several agents compare the same settings. Since 0.88 also the RPO
+// switched off and the command before the backup removed (a job that dumps a
+// database first would go on saving the last dump). Only the weakened
 // settings wait; the rest of the edit is saved at once. The request names
 // what changes, holds no secrets (of the job options only the disks left
 // out), and is refused when the job was changed again meanwhile, so an
@@ -71,7 +73,18 @@ type protectSet struct {
 	// Replica: the node and storage a Proxmox VM job keeps replicas on (nil:
 	// none). Switched off, no replica is kept any more (0.73).
 	Replica *replicaTarget `json:"replica,omitempty"`
+	// RPOHours: 0 when nobody is told that backups get too old (0.88).
+	RPOHours int `json:"rpo_hours,omitempty"`
+	// PreCommand is the mark of the command before the backup, never its
+	// text, which may hold a password; "" for none (0.88).
+	PreCommand string `json:"pre_command,omitempty"`
 }
+
+// rpoOff and preCommandGone tell whether an edit of a job switches its RPO off
+// or removes the command before its backup.
+func rpoOff(old, cur JobOptions) bool { return old.RPOHours > 0 && cur.RPOHours <= 0 }
+
+func preCommandGone(old, cur JobOptions) bool { return old.PreCommand != "" && cur.PreCommand == "" }
 
 // replicaTarget is where a Proxmox VM job keeps its replicas.
 type replicaTarget struct {
@@ -372,7 +385,10 @@ func protectOf(j Job) protectSet {
 	p := protectSet{Schedule: j.Schedule, Paths: nonNilStrings(j.Paths), Excludes: nonNilStrings(j.Excludes), Retention: j.Retention,
 		ImageExclude: j.Options.ImageExclude, ExcludeDisks: j.Options.ExcludeDisks, ImageDisk: diskChoiceOf(j),
 		MaxHours: j.Options.MaxHours, Limit: speedLimitOf(j.Options), Window: windowOf(j.Options), Replica: replicaOf(j.Options),
-		Consistency: consistencyOf(j.Options)}
+		Consistency: consistencyOf(j.Options), RPOHours: j.Options.RPOHours}
+	if j.Options.PreCommand != "" {
+		p.PreCommand = commandMark(j.Options.PreCommand)
+	}
 	switch j.Kind {
 	case JobM365:
 		p.M365 = m365ScopeOf(j.Options)
@@ -404,7 +420,7 @@ type weakenReason struct {
 // settings that wait ("schedule", "paths", "excludes", "retention",
 // "image_exclude", "exclude_disks", "image_disk", "max_hours", "limit",
 // "window", "m365", "m365_app", "nas_url", "sql_server", "sql_logs",
-// "sql_system", "consistency", "replica");
+// "sql_system", "consistency", "replica", "rpo", "pre_command");
 // Before has their values when it was requested, After the requested ones.
 type jobChange struct {
 	Held    []string       `json:"held"`
@@ -584,6 +600,14 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 		held = append(held, "consistency")
 		reasons = append(reasons, weakenReason{Format: "Open files and running programs are backed up less reliably from now on"})
 	}
+	if old.RPOHours > 0 && cur.RPOHours <= 0 {
+		held = append(held, "rpo")
+		reasons = append(reasons, weakenReason{Format: "The RPO is switched off: nobody is told any more when the backups get too old"})
+	}
+	if old.PreCommand != "" && cur.PreCommand == "" {
+		held = append(held, "pre_command")
+		reasons = append(reasons, weakenReason{Format: "The command before the backup is removed"})
+	}
 	switch {
 	case old.Replica != nil && cur.Replica == nil:
 		held = append(held, "replica")
@@ -730,6 +754,13 @@ func holdWeakenedIdle(old Job, cur *Job, idle func(jobID int64) bool) (jobChange
 			cur.Options.VSSMode, cur.Options.AppConsistent, cur.Options.VMwareNoQuiesce = old.Options.VSSMode, old.Options.AppConsistent, old.Options.VMwareNoQuiesce
 		case "replica":
 			cur.Options.ReplicaAgentID, cur.Options.ReplicaStorage = old.Options.ReplicaAgentID, old.Options.ReplicaStorage
+		case "rpo":
+			cur.Options.RPOHours = old.Options.RPOHours
+		case "pre_command":
+			if !cur.Options.HasCommands() {
+				cur.Options.CommandMinutes = old.Options.CommandMinutes
+			}
+			cur.Options.PreCommand = old.Options.PreCommand
 		}
 	}
 	return jobChange{Held: held, Before: before, After: after, Reasons: reasons}, true
@@ -847,6 +878,15 @@ func applyHeld(j *Job, c jobChange) error {
 			j.Options.ReplicaAgentID, j.Options.ReplicaStorage = 0, ""
 			if a := c.After.Replica; a != nil {
 				j.Options.ReplicaAgentID, j.Options.ReplicaStorage = a.Agent, a.Storage
+			}
+		case "rpo":
+			same = cur.RPOHours == c.Before.RPOHours
+			j.Options.RPOHours = c.After.RPOHours
+		case "pre_command":
+			same = cur.PreCommand == c.Before.PreCommand
+			j.Options.PreCommand = ""
+			if !j.Options.HasCommands() {
+				j.Options.CommandMinutes = 0
 			}
 		default:
 			return errors.New("unknown setting " + f)

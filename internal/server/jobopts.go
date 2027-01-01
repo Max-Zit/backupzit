@@ -372,8 +372,9 @@ type jobForm struct {
 	S           Schedule
 	Edit        bool
 	CanCommands bool
-	// StepUpRetention: an edit that shortens the retention asks for the
-	// password or two-factor code (four-eyes approval is off, 0.78 S3).
+	// StepUpRetention: an edit that shortens the retention, switches the RPO
+	// off or removes the command before the backup asks for the password or
+	// two-factor code (four-eyes approval is off, 0.78 S3, 0.88).
 	StepUpRetention bool
 	Times           [3]string
 	Days            map[int]bool
@@ -630,10 +631,13 @@ func (s *Server) confirmCommands(r *http.Request, old, cur JobOptions) error {
 // several agents that also asks for the password or two-factor code when
 // the edit shortens the retention while four-eyes approval is off: a
 // stolen session would otherwise have the next run delete backups (0.78
-// S3). With four-eyes approval such an edit waits for a second user
-// instead. One confirmation covers both (a two-factor code is used once).
+// S3). Switching the RPO off and removing the command before the backup ask
+// too: both make backups worse without anybody being told (0.88). With
+// four-eyes approval such an edit waits for a second user
+// instead. One confirmation covers all (a two-factor code is used once).
 func (s *Server) confirmJobEdit(r *http.Request, old, cur JobOptions, oldRet, curRet repo.RetentionPolicy) error {
-	if commandsChanged(old, cur) || shorterRetention(oldRet, curRet) && !s.store.fourEyes(r.Context()) {
+	less := shorterRetention(oldRet, curRet) || rpoOff(old, cur) || preCommandGone(old, cur)
+	if commandsChanged(old, cur) || less && !s.store.fourEyes(r.Context()) {
 		return s.confirmAdmin(r)
 	}
 	return nil
