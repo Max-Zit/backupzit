@@ -53,7 +53,7 @@ func TestM365AppThatMayWrite(t *testing.T) {
 		return msg
 	}
 	refused := func(msg string) bool {
-		return strings.Contains(msg, "err=") && strings.Contains(msg, "more in Microsoft 365 than read: Mail.ReadWrite.") && strings.Contains(msg, "Revoke admin consent")
+		return strings.Contains(msg, "err=") && strings.Contains(msg, "more in Microsoft 365 than read: Microsoft Graph: Mail.ReadWrite.") && strings.Contains(msg, "Revoke admin consent") && !strings.Contains(msg, "Roles & admins")
 	}
 	if msg := post("/jobs", testClient); !refused(msg) || !strings.Contains(msg, `consent": Mail.Read.`) {
 		t.Fatalf("a new job: %s", msg)
@@ -118,9 +118,35 @@ func TestM365AppThatMayWrite(t *testing.T) {
 		t.Errorf("after the permission is gone: %s %q", run.Status, run.Message)
 	}
 
+	// Another API and a directory role; an API that gives no answer later does
+	// not take back what it said.
+	defer clear(fakeAPIs)
+	fakeAPIs[fakeExchange] = map[string]any{"roles": []string{"full_access_as_app"}, "wids": []string{"29232cdf-9323-42fd-ade2-1d097af3e4de"}}
+	if msg := post("/jobs", testClient); !strings.Contains(msg, "read: Directory role: Exchange Administrator, Office 365 Exchange Online: full_access_as_app.") ||
+		!strings.Contains(msg, "API permissions") || !strings.Contains(msg, "Roles & admins") {
+		t.Errorf("a new job with an app that may change mailboxes: %s", msg)
+	}
+	if run := backup(); run.Status != api.StatusWarning || !strings.Contains(run.Message, "full_access_as_app") || !shown() {
+		t.Errorf("Exchange: %s %q", run.Status, run.Message)
+	}
+	fakeAPIs[fakeExchange] = nil
+	if run := backup(); run.Status != api.StatusSuccess || !shown() {
+		t.Errorf("Exchange gives no answer: %s %q", run.Status, run.Message)
+	}
+	if got := e.val(t, `SELECT rights::text FROM m365_rights`); got != `{"Office 365 Exchange Online: full_access_as_app"}` {
+		t.Errorf("kept: %s", got)
+	}
+	if msg := post("/jobs", testClient); !strings.Contains(msg, "msg=Job created") || !strings.Contains(msg, "could not be asked: Office 365 Exchange Online.") {
+		t.Errorf("saved without an answer of Exchange: %s", msg)
+	}
+	clear(fakeAPIs)
+	if run := backup(); run.Status != api.StatusSuccess || shown() {
+		t.Errorf("all gone: %s %q", run.Status, run.Message)
+	}
+
 	// An agent that does not look: the console asks itself.
 	copy(roles[1:], []string{"Mail.ReadWrite"})
-	if _, err := e.pool.Exec(ctx, `UPDATE runs SET details = details - 'm365_app' - 'm365_extra_rights'`); err != nil {
+	if _, err := e.pool.Exec(ctx, `UPDATE runs SET details = details - 'm365_app' - 'm365_extra_rights' - 'm365_unasked_apis'`); err != nil {
 		t.Fatal(err)
 	}
 	var last int64
@@ -147,5 +173,10 @@ func TestM365AppApprovedLater(t *testing.T) {
 	copy(roles[1:], []string{"Mail.Read"})
 	if err := e.srv.M365AppRefusal(e.ctx, payload); err != nil {
 		t.Errorf("an app that only reads: %v", err)
+	}
+	defer clear(fakeAPIs)
+	fakeAPIs[fakeSharePoint] = map[string]any{"roles": []string{"Sites.FullControl.All"}}
+	if err := e.srv.M365AppRefusal(e.ctx, payload); err == nil || !strings.Contains(err.Error(), "SharePoint: Sites.FullControl.All") {
+		t.Errorf("approved with full control of SharePoint: %v", err)
 	}
 }

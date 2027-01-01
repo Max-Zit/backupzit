@@ -33,7 +33,7 @@ func (r M365Rights) List() string { return strings.Join(r.Rights, ", ") }
 
 const maxM365Rights = 50
 
-var m365RightRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
+var m365RightRE = regexp.MustCompile(`^(Microsoft Graph|Office 365 Exchange Online|SharePoint|Directory role): [A-Za-z0-9 ._-]{1,100}$`)
 
 // m365RightsOf are the ones noted for the app the job uses now, nil for none.
 func (s *Store) m365RightsOf(ctx context.Context, j Job) (*M365Rights, error) {
@@ -56,38 +56,6 @@ func (s *Store) m365RightsTold(ctx context.Context, j Job) ([]string, error) {
 		return nil, nil
 	}
 	return told, err
-}
-
-// noteM365Rights records what was seen of the app client; told: a run warned
-// about it.
-func (s *Store) noteM365Rights(ctx context.Context, jobID int64, client string, rights []string, told bool) error {
-	clean := []string{}
-	for _, r := range rights { // an agent's word
-		if m365RightRE.MatchString(r) && len(clean) < maxM365Rights && !slices.Contains(clean, r) {
-			clean = append(clean, r)
-		}
-	}
-	client = strings.ToLower(client)
-	if len(clean) == 0 {
-		_, err := s.db.Exec(ctx, `DELETE FROM m365_rights WHERE job_id=$1`, jobID)
-		return err
-	}
-	slices.Sort(clean)
-	_, err := s.db.Exec(ctx, `INSERT INTO m365_rights AS m (job_id, client, rights, told) VALUES($1, $2, $3, CASE WHEN $4 THEN $3::text[] ELSE '{}' END)
-		ON CONFLICT (job_id) DO UPDATE SET client=EXCLUDED.client, rights=EXCLUDED.rights,
-			told=CASE WHEN $4 THEN EXCLUDED.rights WHEN m.client=EXCLUDED.client THEN m.told ELSE '{}' END,
-			noted_at=CASE WHEN m.client=EXCLUDED.client AND m.rights=EXCLUDED.rights THEN m.noted_at ELSE now() END`, jobID, client, clean, told)
-	return err
-}
-
-// m365RightsText tells what an app may do besides reading and how to take it
-// away. need are the permissions for reading it would lack then.
-func m365RightsText(l *language, rights, need []string) string {
-	text := l.T("The app may do more in Microsoft 365 than read: %s. A backup needs only reading permissions, and whoever takes over the agent or the console could use the others to change or delete data there. In the Microsoft Entra admin center open App registrations → the app → API permissions, choose Revoke admin consent and then Remove permission for each of them.", strings.Join(rights, ", "))
-	if len(need) > 0 {
-		text += " " + l.T("Then add these application permissions and click \"Grant admin consent\": %s.", strings.Join(need, ", "))
-	}
-	return text
 }
 
 // m365Need are the application permissions a job with these options reads with.
@@ -137,20 +105,14 @@ func (s *Server) m365AppRefusal(ctx context.Context, c jobChange) error {
 	if err != nil {
 		return err
 	}
-	roles, err := s.m365Roles(ctx, c.After.M365App.Tenant, c.After.M365App.Client, secret)
+	rights, err := s.m365RightsNow(ctx, c.After.M365App.Tenant, c.After.M365App.Client, secret)
 	if err != nil {
 		return nil
 	}
-	if x := m365.ExtraRights(roles); len(x) > 0 {
-		return errors.New(m365RightsText(&language{}, x, nil))
+	if len(rights.Extra) > 0 {
+		return errors.New(m365RightsText(&language{}, rights.Extra, nil))
 	}
 	return nil
-}
-
-func (s *Server) m365Roles(ctx context.Context, tenant, client, secret string) ([]string, error) {
-	ctx, cancel := context.WithTimeout(ctx, m365TestTimeout)
-	defer cancel()
-	return m365.NewClient(m365.Credentials{Tenant: tenant, Client: client, Secret: secret}).Roles(ctx)
 }
 
 // m365RightsAfter notes what a finished backup said about the app. An agent
@@ -168,14 +130,14 @@ func (s *Server) m365RightsAfter(ctx context.Context, runID int64) {
 	if len(run.Details) > 0 {
 		_ = json.Unmarshal(run.Details, &d)
 	}
-	note := func(ctx context.Context, rights []string, told bool) {
-		if err := s.store.noteM365Rights(ctx, j.ID, j.Options.M365Client, rights, told); err != nil {
+	note := func(ctx context.Context, rights, unasked []string, told bool) {
+		if err := s.store.noteM365Rights(ctx, j.ID, j.Options.M365Client, rights, unasked, told); err != nil {
 			s.log.Error("note the permissions of a Microsoft 365 app", "job", j.ID, "err", err)
 		}
 	}
 	if d.App != "" {
 		if strings.EqualFold(d.App, j.Options.M365Client) { // else the job got another app meanwhile
-			note(ctx, d.ExtraRights, true)
+			note(ctx, d.ExtraRights, d.UnaskedAPIs, true)
 		}
 		return
 	}
@@ -187,8 +149,8 @@ func (s *Server) m365RightsAfter(ctx context.Context, runID int64) {
 	go func() { // #nosec G118 -- a look-up that outlives the request on purpose
 		defer s.cleanups.Done()
 		bctx := context.WithoutCancel(ctx)
-		if roles, err := s.m365Roles(bctx, j.Options.M365Tenant, j.Options.M365Client, secret); err == nil && len(roles) > 0 {
-			note(bctx, m365.ExtraRights(roles), false)
+		if rights, err := s.m365RightsNow(bctx, j.Options.M365Tenant, j.Options.M365Client, secret); err == nil {
+			note(bctx, rights.Extra, rights.Unasked, false)
 		}
 	}()
 }
@@ -212,4 +174,66 @@ func (s *Server) m365RightsAttention(ctx context.Context, l *language) []Attenti
 		out = append(out, Attention{Severity: "warning", Title: name, Detail: l.T("The app of the Microsoft 365 backup may do more than read: %s", r.List()), Link: fmt.Sprintf("/jobs/%d#m365-rights", id)})
 	}
 	return out
+}
+
+// noteM365Rights records what was seen of the app client: rights beyond reading,
+// and the APIs that gave no answer (unasked), of which the earlier ones stay.
+// told: a run warned about rights.
+func (s *Store) noteM365Rights(ctx context.Context, jobID int64, client string, rights, unasked []string, told bool) error {
+	client = strings.ToLower(client)
+	var before, beforeTold []string
+	err := s.db.QueryRow(ctx, `SELECT rights, told FROM m365_rights WHERE job_id=$1 AND client=$2`, jobID, client).Scan(&before, &beforeTold)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	now, nowTold := []string{}, []string{}
+	add := func(r string, told bool) {
+		if !m365RightRE.MatchString(r) || slices.Contains(now, r) || len(now) >= maxM365Rights { // an agent may have sent it
+			return
+		}
+		now = append(now, r)
+		if told {
+			nowTold = append(nowTold, r)
+		}
+	}
+	for _, r := range rights {
+		add(r, told || slices.Contains(beforeTold, r))
+	}
+	for _, r := range before {
+		if api, _, _ := strings.Cut(r, ": "); slices.Contains(unasked, api) {
+			add(r, slices.Contains(beforeTold, r))
+		}
+	}
+	if len(now) == 0 {
+		_, err := s.db.Exec(ctx, `DELETE FROM m365_rights WHERE job_id=$1`, jobID)
+		return err
+	}
+	slices.Sort(now)
+	_, err = s.db.Exec(ctx, `INSERT INTO m365_rights AS m (job_id, client, rights, told) VALUES($1, $2, $3, $4)
+		ON CONFLICT (job_id) DO UPDATE SET client=EXCLUDED.client, rights=EXCLUDED.rights, told=EXCLUDED.told,
+			noted_at=CASE WHEN m.client=EXCLUDED.client AND m.rights=EXCLUDED.rights THEN m.noted_at ELSE now() END`, jobID, client, now, nowTold)
+	return err
+}
+
+// m365RightsText tells what an app may do besides reading and how to take it
+// away. need are the permissions for reading it would lack then.
+func m365RightsText(l *language, rights, need []string) string {
+	text := l.T("The app may do more in Microsoft 365 than read: %s. A backup needs only reading permissions, and whoever takes over the agent or the console could use the others to change or delete data there.", strings.Join(rights, ", "))
+	isRole := func(r string) bool { return strings.HasPrefix(r, m365.DirectoryRole+": ") }
+	if slices.ContainsFunc(rights, func(r string) bool { return !isRole(r) }) {
+		text += " " + l.T("Remove the permissions in the Microsoft Entra admin center: open App registrations → the app → API permissions, where each one stands under its API, and choose Revoke admin consent and then Remove permission.")
+	}
+	if slices.ContainsFunc(rights, isRole) {
+		text += " " + l.T("Remove the directory roles in the Microsoft Entra admin center: open Roles & admins → the role → Assignments, and remove the app there.")
+	}
+	if len(need) > 0 {
+		text += " " + l.T("Then add these application permissions and click \"Grant admin consent\": %s.", strings.Join(need, ", "))
+	}
+	return text
+}
+
+func (s *Server) m365RightsNow(ctx context.Context, tenant, client, secret string) (m365.Rights, error) {
+	ctx, cancel := context.WithTimeout(ctx, m365TestTimeout)
+	defer cancel()
+	return m365.NewClient(m365.Credentials{Tenant: tenant, Client: client, Secret: secret}).Rights(ctx)
 }

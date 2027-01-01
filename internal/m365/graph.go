@@ -7,7 +7,6 @@ package m365
 import (
 	"compress/gzip"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -117,21 +116,33 @@ func (c *Client) accessToken(ctx context.Context) (string, error) {
 	if c.token != "" && time.Until(c.expires) > 5*time.Minute {
 		return c.token, nil
 	}
+	tok, life, err := c.requestToken(ctx, "https://graph.microsoft.com/.default")
+	if err != nil {
+		return "", err
+	}
+	c.token = tok
+	c.expires = time.Now().Add(life)
+	c.roles, _, _ = tokenRights(tok)
+	return c.token, nil
+}
+
+// requestToken asks for a token of the API that scope names.
+func (c *Client) requestToken(ctx context.Context, scope string) (token string, life time.Duration, err error) {
 	form := url.Values{
 		"client_id":     {c.cred.Client},
 		"client_secret": {c.cred.Secret},
 		"grant_type":    {"client_credentials"},
-		"scope":         {"https://graph.microsoft.com/.default"},
+		"scope":         {scope},
 	}
 	u := LoginURL + "/" + url.PathEscape(c.cred.Tenant) + "/oauth2/v2.0/token"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("sign in to Microsoft 365: %w", err)
+		return "", 0, fmt.Errorf("sign in to Microsoft 365: %w", err)
 	}
 	defer resp.Body.Close()
 	var tr struct {
@@ -141,35 +152,15 @@ func (c *Client) accessToken(ctx context.Context) (string, error) {
 		Description string `json:"error_description"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&tr); err != nil {
-		return "", fmt.Errorf("sign in to Microsoft 365: HTTP %d", resp.StatusCode)
+		return "", 0, fmt.Errorf("sign in to Microsoft 365: HTTP %d", resp.StatusCode)
 	}
 	if tr.AccessToken == "" {
 		// Keep the explanation, not the trace and correlation IDs.
 		msg, _, _ := strings.Cut(tr.Description, "\r\n")
 		msg, _, _ = strings.Cut(msg, " Trace ID:")
-		return "", &Error{Status: resp.StatusCode, Code: tr.Error, Message: "sign in to Microsoft 365: " + msg}
+		return "", 0, &Error{Status: resp.StatusCode, Code: tr.Error, Message: "sign in to Microsoft 365: " + msg}
 	}
-	c.token = tr.AccessToken
-	c.expires = time.Now().Add(time.Duration(tr.ExpiresIn) * time.Second)
-	c.roles = tokenRoles(tr.AccessToken)
-	return c.token, nil
-}
-
-// tokenRoles reads the "roles" claim (application permissions).
-func tokenRoles(tok string) []string {
-	parts := strings.Split(tok, ".")
-	if len(parts) < 2 {
-		return nil
-	}
-	b, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
-	if err != nil {
-		return nil
-	}
-	var claims struct {
-		Roles []string `json:"roles"`
-	}
-	_ = json.Unmarshal(b, &claims)
-	return claims.Roles
+	return tr.AccessToken, time.Duration(tr.ExpiresIn) * time.Second, nil
 }
 
 // maxTries bounds retries of throttled (429) and unavailable (5xx) calls.

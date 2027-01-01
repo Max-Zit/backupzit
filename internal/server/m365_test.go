@@ -27,6 +27,15 @@ import (
 // downloaded ("": none).
 var fakeBrokenMessage string
 
+// fakeAPIs are the claims of the app's tokens of the APIs besides Graph, by
+// scope; one that is missing has no permissions, nil refuses the token.
+var fakeAPIs = map[string]map[string]any{}
+
+const (
+	fakeExchange   = "https://outlook.office365.com/.default"
+	fakeSharePoint = "https://contoso.sharepoint.com/.default"
+)
+
 // fakeTenant is a Microsoft 365 tenant with one mailbox (ana) holding two
 // messages and a OneDrive with one file. roles are the granted permissions.
 func fakeTenant(t *testing.T, roles ...string) *atomic.Int64 {
@@ -44,7 +53,16 @@ func fakeTenant(t *testing.T, roles ...string) *atomic.Int64 {
 				j(w, map[string]string{"error": "invalid_client", "error_description": "AADSTS7000215: Invalid client secret provided."})
 				return
 			}
-			claims, _ := json.Marshal(map[string]any{"roles": roles})
+			claims, _ := json.Marshal(map[string]any{"roles": roles, "wids": []string{"0997a1d0-0d1d-4acb-b408-d5ca73121e90"}})
+			if scope := r.Form.Get("scope"); !strings.HasPrefix(scope, "https://graph.") {
+				c, set := fakeAPIs[scope]
+				if set && c == nil {
+					w.WriteHeader(400)
+					j(w, map[string]string{"error": "invalid_resource", "error_description": "AADSTS500011: The resource principal was not found in the tenant."})
+					return
+				}
+				claims, _ = json.Marshal(c)
+			}
 			j(w, map[string]any{"access_token": "e30." + base64.RawURLEncoding.EncodeToString(claims) + ".sig", "expires_in": 3600})
 		case p == "/users" && strings.Contains(r.URL.Query().Get("$filter"), "proxyAddresses"):
 			j(w, map[string]any{"value": []any{}})
@@ -61,6 +79,8 @@ func fakeTenant(t *testing.T, roles ...string) *atomic.Int64 {
 			j(w, map[string]any{"value": []map[string]any{{"id": "k1", "displayName": "Marko", "lastModifiedDateTime": day}}})
 		case p == "/users/u1/contactFolders":
 			j(w, map[string]any{"value": []any{}})
+		case p == "/sites/root":
+			j(w, map[string]string{"webUrl": "https://contoso.sharepoint.com"})
 		case p == "/sites/getAllSites":
 			j(w, map[string]any{"value": []map[string]string{{"id": "s1", "displayName": "Sales", "webUrl": "https://contoso.sharepoint.com/sites/sales"}}})
 		case p == "/sites/contoso.sharepoint.com:/sites/sales:":

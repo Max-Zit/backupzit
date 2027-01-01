@@ -730,7 +730,7 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 		return
 	}
 	if rights != nil && sameM365App(check.Options, j.Options) {
-		if err := s.store.noteM365Rights(r.Context(), id, j.Options.M365Client, rights, false); err != nil {
+		if err := s.store.noteM365Rights(r.Context(), id, j.Options.M365Client, rights.Extra, rights.Unasked, false); err != nil {
 			s.log.Error("note the permissions of a Microsoft 365 app", "job", id, "err", err)
 		}
 	}

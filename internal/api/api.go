@@ -797,9 +797,11 @@ type M365Details struct {
 	Back      []string   `json:"m365_back,omitempty"`
 	GoneKnown bool       `json:"m365_gone_known,omitempty"`
 	// App is the client ID of the app whose permissions the agent looked at
-	// (0.88), ExtraRights those that do more than read.
+	// (0.88), ExtraRights those that do more than read ("<API>: <name>"),
+	// UnaskedAPIs the APIs that gave no answer.
 	App         string   `json:"m365_app,omitempty"`
 	ExtraRights []string `json:"m365_extra_rights,omitempty"`
+	UnaskedAPIs []string `json:"m365_unasked_apis,omitempty"`
 }
 
 // M365Gone is an account (address) or site (web address) that is no longer in

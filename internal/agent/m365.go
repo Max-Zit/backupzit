@@ -99,13 +99,16 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 		// The console names them once; every run only says how many.
 		out.Message += fmt.Sprintf(". %s no longer in Microsoft 365, their last state is kept", count(len(d.Gone), "account or site", "accounts or sites"))
 	}
-	// The token of the backup tells what the app may do.
-	if roles, err := c.Roles(ctx); err == nil && len(roles) > 0 {
-		d.App, d.ExtraRights = src.Client, m365.ExtraRights(roles)
+	// What the app may do besides reading.
+	if rights, err := c.Rights(ctx); err == nil {
+		d.App, d.ExtraRights, d.UnaskedAPIs = src.Client, rights.Extra, rights.Unasked
 		out.Details, _ = json.Marshal(d)
+		if len(rights.Unasked) > 0 {
+			a.log.Info("Microsoft 365: what the app may do could not be asked", "run", run.ID, "apis", strings.Join(rights.Unasked, ", "))
+		}
 	}
 	if len(d.ExtraRights) > 0 {
-		out.Message += fmt.Sprintf(". The app may do more in Microsoft 365 than read (%s): remove these permissions, see the page of the job", strings.Join(d.ExtraRights, ", "))
+		out.Message += fmt.Sprintf(". The app may do more in Microsoft 365 than read (%s): remove these rights, see the page of the job", strings.Join(d.ExtraRights, ", "))
 		if src.RightsKnown && slices.ContainsFunc(d.ExtraRights, func(r string) bool { return !slices.Contains(src.ToldRights, r) }) {
 			out.Status = api.StatusWarning // once; the console goes on showing it
 		}

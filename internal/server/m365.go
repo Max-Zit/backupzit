@@ -267,7 +267,7 @@ var m365TestTimeout = 20 * time.Second
 // the page. old is the job before (nil: a new one): an app that may do more
 // than read is refused unless the job has it already; rights are what it may
 // do then (nil: not looked at).
-func (s *Server) m365Precheck(ctx context.Context, l *language, j Job, old *Job) (note string, rights []string, err error) {
+func (s *Server) m365Precheck(ctx context.Context, l *language, j Job, old *Job) (note string, rights *m365.Rights, err error) {
 	if j.Kind != JobM365 {
 		return "", nil, nil
 	}
@@ -281,7 +281,7 @@ func (s *Server) m365Precheck(ctx context.Context, l *language, j Job, old *Job)
 // named accounts, so mistakes show when the job is saved and not at the
 // first backup. A console without internet access cannot check; then the
 // note says so and err is nil.
-func (s *Server) checkM365Access(ctx context.Context, l *language, j Job, known bool) (note string, rights []string, err error) {
+func (s *Server) checkM365Access(ctx context.Context, l *language, j Job, known bool) (note string, rights *m365.Rights, err error) {
 	secret, err := s.store.m365Secret(j.Options)
 	if err != nil {
 		return "", nil, err
@@ -303,11 +303,12 @@ func (s *Server) checkM365Access(ctx context.Context, l *language, j Job, known 
 	}
 	o := j.Options
 	need := m365Need(o)
-	if len(roles) > 0 {
-		rights = append([]string{}, m365.ExtraRights(roles)...)
+	app, err := c.Rights(ctx)
+	if err != nil {
+		return "", nil, err
 	}
-	if len(rights) > 0 && !known {
-		return "", nil, errors.New(m365RightsText(l, rights, m365ReadMissing(roles, need)))
+	if len(app.Extra) > 0 && !known {
+		return "", nil, errors.New(m365RightsText(l, app.Extra, m365ReadMissing(roles, need)))
 	}
 	var missing []string
 	for _, n := range need {
@@ -334,10 +335,14 @@ func (s *Server) checkM365Access(ctx context.Context, l *language, j Job, known 
 			return "", nil, fmt.Errorf("%s: %w", raw, err)
 		}
 	}
-	if len(rights) > 0 {
-		return m365RightsText(l, rights, m365ReadMissing(roles, need)), rights, nil
+	if len(app.Extra) > 0 {
+		return m365RightsText(l, app.Extra, m365ReadMissing(roles, need)), &app, nil
 	}
-	return l.T("Microsoft 365 checked: the app signs in and has the permissions %s.", strings.Join(need, ", ")), rights, nil
+	note = l.T("Microsoft 365 checked: the app signs in and has the permissions %s.", strings.Join(need, ", "))
+	if len(app.Unasked) > 0 {
+		note += " " + l.T("What the app may do there could not be asked: %s.", strings.Join(app.Unasked, ", "))
+	}
+	return note, &app, nil
 }
 
 // m365Hint explains the usual sign-in errors (AADSTS codes).
@@ -454,10 +459,10 @@ func (s *Server) handleM365Directory(w http.ResponseWriter, r *http.Request, _ s
 		return
 	}
 	out := map[string]any{"accounts": []m365DirEntry{}, "sites": []m365DirEntry{}}
-	if x := m365.ExtraRights(roles); len(x) > 0 {
+	if app, err := c.Rights(ctx); err == nil && len(app.Extra) > 0 {
 		// The permissions depend on what the form has ticked: only the ones to
 		// remove are named here.
-		out["rights_error"] = m365RightsText(l, x, nil)
+		out["rights_error"] = m365RightsText(l, app.Extra, nil)
 	}
 	if hasRole(roles, "User.Read.All") {
 		users, err := c.Users(ctx)
