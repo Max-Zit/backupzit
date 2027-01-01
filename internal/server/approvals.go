@@ -120,6 +120,10 @@ type Approval struct {
 	// who may see these settings; ChangesErr says why that cannot be told.
 	Changes    []settingChange
 	ChangesErr string
+	// Details are more facts for the approver, as text in their language
+	// (approvalDetails); Retention is how an edit shortens it.
+	Details   []string
+	Retention *retentionChange
 	// RequesterEmail is the address of the requester's account now, "" = none.
 	// RequestEmail is the one it had when the request was made.
 	RequesterEmail, RequestEmail string
@@ -299,7 +303,7 @@ func (s *Server) needsApproval(w http.ResponseWriter, r *http.Request, back, act
 		redirectErr(w, r, back, err)
 		return true
 	}
-	s.audit(r, "approval.request", "%s: %s", a.Title(), objectName)
+	s.audit(r, "approval.request", "%s: %s%s", a.Title(), objectName, s.auditDetails(ctx, a))
 	s.mailApproval(ctx, a)
 	redirectMsg(w, r, back, "Waiting for approval: another user must approve this change under Approvals.")
 	return true
@@ -308,8 +312,19 @@ func (s *Server) needsApproval(w http.ResponseWriter, r *http.Request, back, act
 // mailApproval tells the administrators that a request waits for them.
 func (s *Server) mailApproval(ctx context.Context, a Approval) {
 	s.mailAdmins(ctx, func(l *language) (string, string) {
+		details, err := s.approvalDetails(ctx, l, a)
+		if err != nil {
+			s.log.Warn("approval request not described in full in the mail", "action", a.Action, "object", a.ObjectID, "err", err)
+		}
+		more := ""
+		for _, d := range details {
+			more += "- " + d + "\n"
+		}
+		if more != "" {
+			more += "\n"
+		}
 		return "BackupZit: " + l.T("approval needed — %s", l.T(a.Title())),
-			l.T("%s requested: %s (%s).", a.RequestedBy, l.T(a.Title()), a.ObjectName) + "\n\n" +
+			l.T("%s requested: %s (%s).", a.RequestedBy, l.T(a.Title()), a.ObjectName) + "\n\n" + more +
 				l.T("Another user must approve or reject it in the console under Approvals:") + "\n" + s.ConsoleURL() + "/approvals\n\n" +
 				l.T("The request expires after 7 days.")
 	})
@@ -447,7 +462,7 @@ func (s *Server) groupApprovalNote(ctx context.Context, a Approval) string {
 	if err != nil {
 		return ""
 	}
-	return fmt.Sprintf("#%d %s (%s)%s", a.ObjectID, c.Group.Name, c.Group.Scope, commandsAudit(old.Options, c.Group.Options))
+	return fmt.Sprintf("#%d %s (%s)%s%s", a.ObjectID, c.Group.Name, c.Group.Scope, commandsAudit(old.Options, c.Group.Options), retentionAudit(old.Retention, c.Group.Retention))
 }
 
 // canDecide reports whether user u may approve or reject a.
@@ -532,10 +547,24 @@ func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request, user st
 				return
 			}
 		}
+		// The address of an account only for who manages users.
+		a := &pending[i]
+		a.Retention = s.retentionOf(r.Context(), *a)
+		if strings.HasPrefix(a.Action, "user.") && !currentUser(r).Can(string(PermUsers)) {
+			continue
+		}
+		if a.Details, err = s.approvalDetails(r.Context(), requestLanguage(r), *a); err != nil {
+			// An approver must not decide without knowing that.
+			s.log.Warn("approval request not shown in full", "id", a.ID, "err", err)
+			a.ChangesErr = errRequestUnreadable.Error()
+		}
 	}
 	if currentUser(r).Can(string(PermSettings)) {
 		for i := range pending {
 			a := &pending[i]
+			if a.Action != "settings.ldap" && a.Action != "settings.sso" {
+				continue
+			}
 			if a.Changes, _, err = s.signInChange(r.Context(), *a); err != nil {
 				s.log.Warn("approval request not shown in full", "id", a.ID, "err", err)
 				a.ChangesErr = errRequestUnreadable.Error()
@@ -625,7 +654,10 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 			redirectErr(w, r, "/approvals", err)
 			return
 		}
-		groupNote := s.groupApprovalNote(ctx, a)
+		groupNote, userNote := s.groupApprovalNote(ctx, a), ""
+		if a.Action == "user.role" {
+			userNote = a.ObjectName + s.auditDetails(ctx, a)
+		}
 		if err := s.executeApproval(ctx, a); err != nil {
 			_, _ = s.store.db.Exec(ctx, `UPDATE approvals SET status='failed', note=$2 WHERE id=$1`, id, err.Error())
 			s.audit(r, "approval.failed", "%s: %s: %v", a.Title(), a.ObjectName, err)
@@ -642,6 +674,9 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		}
 		if groupNote != "" {
 			s.audit(r, "group.update", "%s (requested by %s)", groupNote, a.RequestedBy)
+		}
+		if userNote != "" {
+			s.audit(r, "user.update", "%s (requested by %s)", userNote, a.RequestedBy)
 		}
 		if p := a.VMwareRequest(); p != nil {
 			s.audit(r, a.Action, "%s (requested by %s)", p.auditText(a.ObjectName), a.RequestedBy)

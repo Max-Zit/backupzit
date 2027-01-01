@@ -682,7 +682,8 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, _ stri
 		}
 	}
 	if s.store.fourEyes(r.Context()) && gainsApproval(old.Role, old.Disabled, u.Role, u.Disabled) {
-		p := userRoleRequest{User: User{DisplayName: u.DisplayName, Email: u.Email, Role: u.Role, Disabled: u.Disabled}, BeforeRole: &old.Role, BeforeDisabled: &old.Disabled}
+		p := userRoleRequest{User: User{DisplayName: u.DisplayName, Email: u.Email, Role: u.Role, Disabled: u.Disabled}, BeforeRole: &old.Role, BeforeDisabled: &old.Disabled,
+			BeforeEmail: &old.Email, BeforeName: &old.DisplayName}
 		if s.needsApproval(w, r, back, "user.role", u.ID, u.Username+" → "+u.RoleName(), p) {
 			return
 		}

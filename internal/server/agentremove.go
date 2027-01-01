@@ -502,14 +502,12 @@ func (s *Server) handleAgentRemovePage(w http.ResponseWriter, r *http.Request, u
 	d := agentRemoveData{Agent: a, Repos: repos, CanUninstall: canUninstall(a)}
 	_, _, _, d.Pending = s.store.agentRemoval(r.Context(), id)
 	if jobs, err := s.store.ListJobs(r.Context()); err == nil {
+		d.ProxyJobs = proxyJobs(jobs, id)
 		agentOf := map[int64]int64{}
 		for _, j := range jobs {
 			agentOf[j.ID] = j.AgentID
 		}
 		for _, j := range jobs {
-			if j.AgentID == id && (j.Kind == JobVM || j.Kind == JobM365 || j.Kind == JobNAS) {
-				d.ProxyJobs = append(d.ProxyJobs, j.Name)
-			}
 			if j.Kind == JobCopy && j.SourceJobID != nil && (j.AgentID == id) != (agentOf[*j.SourceJobID] == id) {
 				d.CopyJobs = append(d.CopyJobs, j.Name)
 			}
@@ -522,14 +520,7 @@ func (s *Server) handleAgentRemovePage(w http.ResponseWriter, r *http.Request, u
 			}
 		}
 	}
-	for _, x := range repos {
-		for _, n := range x.OtherAgents {
-			if !slices.Contains(d.SharedWith, n) {
-				d.SharedWith = append(d.SharedWith, n)
-			}
-		}
-	}
-	sort.Strings(d.SharedWith)
+	d.SharedWith = sharedWith(repos)
 	seen := map[int64]bool{}
 	for _, x := range repos {
 		if seen[x.TargetID] {
