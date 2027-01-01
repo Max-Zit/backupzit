@@ -114,7 +114,7 @@ func ListDisks() ([]Disk, error) {
 	return disks, err
 }
 
-// diskProblem is a disk Windows has but does not open.
+// diskProblem is a disk Windows has but does not open, or not read.
 type diskProblem struct {
 	number int
 	err    error
@@ -180,6 +180,10 @@ func readDisks(numbers []int, read func(int) (Disk, error)) (disks []Disk, left 
 			// A drive without a medium (a card reader, the storage of a USB
 			// printer) is no disk to back up and must not hide the others
 			// (#193).
+		case !errors.As(err, &open) && n >= 64:
+			// Nobody looked at these before: one that cannot be read does not
+			// stop the backup of the others.
+			left = append(left, diskProblem{n, err})
 		case !errors.As(err, &open):
 			return nil, nil, fmt.Errorf("disk %d: %w", n, err)
 		case errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) || noMedia(err):

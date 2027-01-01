@@ -139,7 +139,7 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 	addErr := func(item string, err error) { stats.Errors = append(stats.Errors, fmt.Sprintf("%s: %v", item, err)) }
 	if opts.Disk == AllDisks {
 		for _, d := range unopened {
-			addErr(fmt.Sprintf("disk %d", d.number), fmt.Errorf("could not be opened (%w): it is not in this backup", d.err))
+			addErr(fmt.Sprintf("disk %d", d.number), fmt.Errorf("could not be read (%w): it is not in this backup", d.err))
 		}
 	}
 	for _, d := range gone {

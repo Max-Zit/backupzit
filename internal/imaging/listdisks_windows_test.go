@@ -14,13 +14,13 @@ import (
 // numbers without a disk and drives without a medium are not. Numbers above 63
 // are looked at.
 func TestReadDisksNamesWhatItCannotOpen(t *testing.T) {
-	answers := map[int]error{0: nil, 1: openError{windows.ERROR_FILE_NOT_FOUND}, 2: openError{windows.ERROR_SHARING_VIOLATION}, 3: openError{windows.ERROR_NOT_READY}, 4: errNoMedia, 70: nil}
+	answers := map[int]error{0: nil, 1: openError{windows.ERROR_FILE_NOT_FOUND}, 2: openError{windows.ERROR_SHARING_VIOLATION}, 3: openError{windows.ERROR_NOT_READY}, 4: errNoMedia, 70: nil, 71: windows.ERROR_CRC}
 	read := func(n int) (Disk, error) { return Disk{Number: n}, answers[n] }
-	disks, left, err := readDisks([]int{0, 1, 2, 3, 4, 70}, read)
+	disks, left, err := readDisks([]int{0, 1, 2, 3, 4, 70, 71}, read)
 	if err != nil || len(disks) != 2 || disks[1].Number != 70 {
 		t.Fatalf("disks %+v, %v", disks, err)
 	}
-	if len(left) != 1 || left[0].number != 2 || !errors.Is(left[0].err, windows.ERROR_SHARING_VIOLATION) {
+	if len(left) != 2 || left[1].number != 71 || left[0].number != 2 || !errors.Is(left[0].err, windows.ERROR_SHARING_VIOLATION) {
 		t.Errorf("not opened: %+v", left)
 	}
 	for _, e := range []error{windows.ERROR_CRC, openError{windows.ERROR_ACCESS_DENIED}} {
