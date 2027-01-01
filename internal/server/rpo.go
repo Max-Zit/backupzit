@@ -131,6 +131,7 @@ func (n *Notifier) rpoAlerts(ctx context.Context, l *language, e EmailSettings, 
 		}
 	}
 	next, nextChat := map[string]bool{}, map[string]bool{}
+	mailBroken := false // the mail server failed in this pass: no further tries
 	for _, j := range jobs {
 		st := rpoState(j, cov[j.ID], now)
 		key := strconv.FormatInt(j.ID, 10)
@@ -149,9 +150,12 @@ func (n *Notifier) rpoAlerts(ctx context.Context, l *language, e EmailSettings, 
 			fmt.Fprintf(&b, "\n%s %s/jobs/%d\n", l.T("Details:"), u, j.ID)
 		}
 		if !sent[key] && e.Enabled && e.OnFailure && e.Host != "" && len(e.To) > 0 {
-			if err := n.send(ctx, e, subject, b.String()); err != nil {
+			if mailBroken {
+				delete(next, key)
+			} else if err := n.send(ctx, e, subject, b.String()); err != nil {
 				n.log.Warn("send RPO notification", "job", j.ID, "err", err)
 				delete(next, key) // try again on the next pass
+				mailBroken = true
 			}
 		}
 		if chatSent[key] {

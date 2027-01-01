@@ -365,51 +365,101 @@ func (s *Store) autoLeftoverCleanup(ctx context.Context, now time.Time) {
 	}
 }
 
+// leftoverAgain is how long the next notice about an agent's leftovers waits:
+// those found meanwhile come together. maxLeftoverLines is how many a notice
+// names.
+const (
+	leftoverAgain    = 6 * time.Hour
+	maxLeftoverLines = 30
+)
+
 // leftoverAlerts notifies each leftover once (email on warnings, chat
-// channels on failures and warnings), like the RPO alerts.
+// channels on failures and warnings), like the RPO alerts; several at once in
+// one notice.
 func (n *Notifier) leftoverAlerts(ctx context.Context, l *language, e EmailSettings, chat ChatSettings, now time.Time) {
 	sent := map[string]bool{}
 	_ = n.store.GetSetting(ctx, settingLeftoverAlerts, &sent)
 	next := map[string]bool{}
+	var fresh []freshLeftover
 	for _, x := range n.store.listLeftovers(ctx, now) {
 		// Only what stays: a crash leftover the agent removes in its next
 		// pass is not worth a message.
 		if !x.Found && x.Item.Error == "" && now.Sub(x.Item.Created) < time.Hour {
 			continue
 		}
-		next[x.Key] = true
 		if sent[x.Key] {
+			next[x.Key] = true
+			continue
+		}
+		if at, ok := n.leftoverTold[x.AgentID]; ok && now.Sub(at) < leftoverAgain && !now.Before(at) {
 			continue
 		}
 		title := x.Item.VMName
 		if title == "" {
 			title = x.Item.VM
 		}
-		subject := "[BackupZit] " + l.T("Leftover on VM %s", title)
-		text := leftoverText(l, x, now)
-		body := text + "\n\n" + l.T("While it stays, the VM's disks grow (snapshot, checkpoint) or the VM cannot start (lock). Remove now on the dashboard asks the agent to remove it.") + "\n"
-		if u := n.publicURL(); u != "" {
-			body += "\n" + l.T("Details:") + " " + u + "/\n"
+		fresh = append(fresh, freshLeftover{x, title, leftoverText(l, x, now)})
+	}
+	if len(fresh) > 0 && n.sendLeftovers(ctx, l, e, chat, fresh) {
+		if n.leftoverTold == nil {
+			n.leftoverTold = map[int64]time.Time{}
 		}
-		if e.Enabled && (e.OnWarning || e.OnFailure) && e.Host != "" && len(e.To) > 0 {
-			if err := n.send(ctx, e, subject, body); err != nil {
-				n.log.Warn("send leftover notification", "key", x.Key, "err", err)
-				delete(next, x.Key) // again on the next pass
-				continue
+		for i, f := range fresh {
+			next[f.x.Key], n.leftoverTold[f.x.AgentID] = true, now
+			if i < maxLeftoverLines {
+				n.log.Warn("leftover of a backup on a hypervisor", "vm", f.title, "item", f.x.Item.Kind+" "+f.x.Item.Name)
 			}
 		}
-		for _, c := range chat.Channels {
-			if !c.OnFailure && !c.OnWarning {
-				continue
-			}
-			if err := n.sendChatText(ctx, l, c, strings.TrimPrefix(subject, "[BackupZit] "), text, "/", map[string]any{
-				"event": "leftover", "vm": title, "kind": x.Item.Kind, "name": x.Item.Name, "agent": x.Agent, "host": x.Host, "since": x.Item.Created}); err != nil {
-				n.log.Warn("send leftover chat notification", "key", x.Key, "channel", c.Name, "err", err)
-			}
-		}
-		n.log.Warn("leftover of a backup on a hypervisor", "vm", title, "item", x.Item.Kind+" "+x.Item.Name)
 	}
 	if b1, _ := json.Marshal(sent); string(b1) != mustJSON(next) {
 		_ = n.store.SetSetting(ctx, settingLeftoverAlerts, next)
 	}
+}
+
+// freshLeftover is a leftover nobody was told about yet.
+type freshLeftover struct {
+	x           Leftover
+	title, text string
+}
+
+// sendLeftovers sends one notice about them; false: the email failed, and it is
+// tried again on the next pass.
+func (n *Notifier) sendLeftovers(ctx context.Context, l *language, e EmailSettings, chat ChatSettings, fresh []freshLeftover) bool {
+	title, text := fresh[0].title, fresh[0].text
+	var event map[string]any
+	subject := "[BackupZit] " + l.T("Leftover on VM %s", title)
+	if x := fresh[0].x; len(fresh) == 1 {
+		event = map[string]any{"event": "leftover", "vm": title, "kind": x.Item.Kind, "name": x.Item.Name, "agent": x.Agent, "host": x.Host, "since": x.Item.Created}
+	} else {
+		subject = "[BackupZit] " + l.T("Leftovers of backups on VMs: %d", len(fresh))
+		var lines, vms []string
+		for i, f := range fresh {
+			if i == maxLeftoverLines {
+				lines = append(lines, l.T("... and %d more", len(fresh)-i))
+				break
+			}
+			lines, vms = append(lines, f.title+": "+f.text), append(vms, f.title)
+		}
+		text = strings.Join(lines, "\n")
+		event = map[string]any{"event": "leftover", "count": len(fresh), "vms": vms}
+	}
+	body := text + "\n\n" + l.T("While it stays, the VM's disks grow (snapshot, checkpoint) or the VM cannot start (lock). Remove now on the dashboard asks the agent to remove it.") + "\n"
+	if u := n.publicURL(); u != "" {
+		body += "\n" + l.T("Details:") + " " + u + "/\n"
+	}
+	if e.Enabled && (e.OnWarning || e.OnFailure) && e.Host != "" && len(e.To) > 0 {
+		if err := n.send(ctx, e, subject, body); err != nil {
+			n.log.Warn("send leftover notification", "count", len(fresh), "err", err)
+			return false // again on the next pass
+		}
+	}
+	for _, c := range chat.Channels {
+		if !c.OnFailure && !c.OnWarning {
+			continue
+		}
+		if err := n.sendChatText(ctx, l, c, strings.TrimPrefix(subject, "[BackupZit] "), text, "/", event); err != nil {
+			n.log.Warn("send leftover chat notification", "count", len(fresh), "channel", c.Name, "err", err)
+		}
+	}
+	return true
 }

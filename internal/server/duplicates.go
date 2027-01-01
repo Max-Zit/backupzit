@@ -194,8 +194,9 @@ func (s *Server) agentDuplicate(ctx context.Context, a Agent, instance, host str
 	if fresh {
 		m := s.dups.current(s.clock())[a.ID].Machines
 		s.log.Warn("two machines use one agent enrollment; its runs are held", "agent", a.Hostname, "machines", m)
-		if _, err := s.store.AppendAudit(ctx, "", "agent.duplicate", fmt.Sprintf("agent %s is used by two machines: %v; runs are held", a.Hostname, m), ip); err != nil {
-			s.log.Error("audit log", "err", err)
+		s.auditAgent(ctx, a.ID, "agent.duplicate", fmt.Sprintf("agent %s is used by two machines: %v; runs are held", a.Hostname, m), ip)
+		if ok, _ := s.agentNotices.take(a.ID, "mail duplicate", 3, s.clock()); !ok {
+			return held // the dashboard shows it
 		}
 		go s.mailAdmins(context.WithoutCancel(ctx), func(l *language) (string, string) {
 			return "[BackupZit] " + l.T("Two machines use one agent: %s", strings.Join(m, ", ")),

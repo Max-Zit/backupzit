@@ -140,9 +140,7 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 	// A new host name is audited: the offer to connect the backups of a
 	// removed agent goes by the name (S25).
 	if ch.OldHostname != "" && ch.Hostname != ch.OldHostname {
-		if _, err := s.store.AppendAudit(r.Context(), "", "agent.rename", fmt.Sprintf("agent %d reports the host name %s (was %s, enrolled as %s)", a.ID, ch.Hostname, ch.OldHostname, a.EnrollHostname), remoteIP(r)); err != nil {
-			s.log.Error("audit log", "err", err)
-		}
+		s.auditAgent(r.Context(), a.ID, "agent.rename", fmt.Sprintf("agent %d reports the host name %s (was %s, enrolled as %s)", a.ID, ch.Hostname, ch.OldHostname, a.EnrollHostname), remoteIP(r))
 	}
 	if len(req.Progress) > 0 {
 		if own, err := s.store.ownProgress(r.Context(), a.ID, req.Progress); err != nil {

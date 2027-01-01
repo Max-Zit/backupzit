@@ -360,9 +360,11 @@ type Notifier struct {
 	log        *slog.Logger
 	publicURL  func() string
 	mu         sync.Mutex // one pass of alerts at a time
-	reportMu   sync.Mutex // one pass of reports at a time
-	send       func(ctx context.Context, e EmailSettings, subject, body string) error
-	sendWith   func(ctx context.Context, e EmailSettings, subject, body string, atts []attachment) error
+	// leftoverTold is when the leftovers of an agent were last notified.
+	leftoverTold map[int64]time.Time
+	reportMu     sync.Mutex // one pass of reports at a time
+	send         func(ctx context.Context, e EmailSettings, subject, body string) error
+	sendWith     func(ctx context.Context, e EmailSettings, subject, body string, atts []attachment) error
 	// sendRun sends a run alert with its X-BackupZit headers and, when its
 	// job asks for it, the report of the run (runAttachments).
 	sendRun func(ctx context.Context, e EmailSettings, subject, body string, atts []attachment, hdr []mailHeader) error

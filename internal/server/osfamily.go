@@ -33,7 +33,7 @@ func (a Agent) OtherOS() bool {
 }
 
 // noteOtherOS audits and mails a poll that reports a system of another
-// family than the pinned one (once per change).
+// family than the pinned one (once per change, one email a day).
 func (s *Server) noteOtherOS(ctx context.Context, a Agent, ch agentChange, ip string) {
 	if !ch.reportsOtherOS() {
 		return
@@ -41,8 +41,9 @@ func (s *Server) noteOtherOS(ctx context.Context, a Agent, ch agentChange, ip st
 	name := a.Name()
 	first, now := familyName(ch.OSFamily), familyName(osFamily(ch.OS))
 	s.log.Warn("an agent reports another operating system family", "agent", name, "first", first, "now", ch.OS)
-	if _, err := s.store.AppendAudit(ctx, "", "agent.os_family", fmt.Sprintf("agent %s (agent %d) reports %q (%s) now, but reported a %s system first; jobs for several agents keep going by %s", name, a.ID, ch.OS, now, first, first), ip); err != nil {
-		s.log.Error("audit log", "err", err)
+	s.auditAgent(ctx, a.ID, "agent.os_family", fmt.Sprintf("agent %s (agent %d) reports %q (%s) now, but reported a %s system first; jobs for several agents keep going by %s", name, a.ID, ch.OS, now, first, first), ip)
+	if ok, _ := s.agentNotices.take(a.ID, "mail os", 1, s.clock()); !ok {
+		return // told within the last day; the dashboard shows it
 	}
 	go s.mailAdmins(context.WithoutCancel(ctx), func(l *language) (string, string) {
 		return "[BackupZit] " + l.T("Agent %s reports another operating system", name),

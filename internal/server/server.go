@@ -69,7 +69,9 @@ type Server struct {
 	seen       seenURL // the address users open the console with (ConsoleURL)
 	store      *Store
 	// dups finds agent enrollments used by two machines at once.
-	dups *dupTracker
+	// agentNotices bounds the notices one agent can cause (agentnotices.go).
+	agentNotices noticeLimit
+	dups         *dupTracker
 	// repoVersions: what the hardened repositories run (repoversion.go).
 	repoVersions repoVersions
 	// noJob caches the dashboard's VM backups without a job (#73).
