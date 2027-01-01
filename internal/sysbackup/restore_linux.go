@@ -1130,7 +1130,10 @@ func (j *restoreJob) defaultLoader(r *os.Root, esp string) error {
 // the Proxmox host or the machine that restores (0.80): it gets namespaces of
 // its own, a /dev with only the harmless devices, a read-only /sys, a /proc
 // whose switches for the whole machine are read-only (/proc/sysrq-trigger
-// restarts it, whatever the namespace), an empty /run, and few capabilities (no mounts, devices, modules or tracing). The
+// restarts it, whatever the namespace), an empty /run, and few capabilities (no
+// mounts, devices, modules or tracing). It has no terminal: setsid (in
+// rebuildInitramfs) takes it out of the session of the shell that started the
+// restore, and there is no /dev/tty: a program could type into that shell. The
 // restored root is moved over / first, so that leaving the chroot leads
 // nowhere else. The mounts end with the command; the host's own, such as
 // /sys/fs/cgroup, are never touched (unmounting them kept every VM of a node
@@ -1139,7 +1142,7 @@ const initramfsScript = `set -e
 cd "$1"
 for d in dev proc sys run; do [ -L "$d" ] && exit 1; mkdir -p "$d"; done
 mount -t tmpfs -o mode=755,nosuid tmpfs dev
-for n in null zero full random urandom tty; do : > "dev/$n"; mount --bind "/dev/$n" "dev/$n"; done
+for n in null zero full random urandom; do : > "dev/$n"; mount --bind "/dev/$n" "dev/$n"; done
 ln -s /proc/self/fd dev/fd; ln -s fd/0 dev/stdin; ln -s fd/1 dev/stdout; ln -s fd/2 dev/stderr; mkdir dev/shm
 mount -t proc -o nosuid,nodev,noexec proc proc
 for p in sys sysrq-trigger irq bus fs acpi scsi; do
@@ -1162,7 +1165,7 @@ func (j *restoreJob) rebuildInitramfs() {
 	if _, err := os.Stat(filepath.Join(j.mnt, "usr/bin/dracut")); err != nil {
 		return // Debian/Ubuntu include the common drivers by default
 	}
-	if out, err := j.run("unshare", "--mount", "--propagation", "private", "--pid", "--fork", "--net", "--ipc", "--uts", "sh", "-c", initramfsScript, "sh", j.mnt); err != nil {
+	if out, err := j.run("setsid", "--wait", "unshare", "--mount", "--propagation", "private", "--pid", "--fork", "--net", "--ipc", "--uts", "sh", "-c", initramfsScript, "sh", j.mnt); err != nil {
 		j.res.Notes = append(j.res.Notes, "initramfs not rebuilt: "+strings.TrimSpace(out)+" "+err.Error())
 	} else {
 		j.res.Notes = append(j.res.Notes, "initramfs rebuilt with all drivers (dracut)")
@@ -1270,7 +1273,7 @@ func (j *restoreJob) adaptNetworkIn(r *os.Root) {
 // checkTools makes sure the programs needed for this layout exist (a Linux
 // live system may lack some) and names the packages to install.
 func (j *restoreJob) checkTools() error {
-	need := map[string]string{"wipefs": "util-linux", "blockdev": "util-linux", "losetup": "util-linux", "mount": "util-linux", "lsblk": "util-linux", "unshare": "util-linux"}
+	need := map[string]string{"wipefs": "util-linux", "blockdev": "util-linux", "losetup": "util-linux", "mount": "util-linux", "lsblk": "util-linux", "unshare": "util-linux", "setsid": "util-linux"}
 	if j.disk.Table == "gpt" {
 		need["sgdisk"] = "gdisk"
 	} else {
