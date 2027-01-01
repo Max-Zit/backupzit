@@ -185,7 +185,7 @@ func (s *Server) handleVMBrowse(w http.ResponseWriter, r *http.Request, user str
 		}
 	}
 	data["Label"] = label
-	pd := pageData{Title: "Files of " + label, Nav: "runs", User: user, Data: data}
+	pd := pageData{Title: requestLanguage(r).T("Files of %s", label), Nav: "runs", User: user, Data: data}
 	if err == nil {
 		var c *cachedVMDisk
 		c, err = s.vmDisk(r.Context(), p.run, p.vmid, p.disk)

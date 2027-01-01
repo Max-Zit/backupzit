@@ -10,9 +10,9 @@
   {{if .Data.Network}}<p>{{T "This storage is reachable by agents only. Choose an agent that reaches it (agent 0.60.0 or newer): it signs in with the credentials of the target, searches the storage and reads the backups on it."}}</p>
   {{else}}<p>{{T "A local or USB disk is only reachable by the agent of the computer it is connected to. Choose that agent: it searches the disk and reads the backups on it."}}</p>{{end}}
   {{if .Data.Agents}}
-  <form method="post" action="/targets/{{$t.ID}}/scan" class="row">
+  <form method="post" action="/targets/{{$t.ID}}/scan" class="row end">
     <label>{{T "Agent"}} <select name="agent_id">{{range .Data.Agents}}<option value="{{.ID}}">{{.Label}}{{if not .Online}} ({{T "offline"}}){{end}}</option>{{end}}</select></label>
-    <div class="actions"><button>{{if .Data.Network}}{{T "Search the storage"}}{{else}}{{T "Search the disk"}}{{end}}</button> <a class="btn secondary-link" href="/targets">{{T "Cancel"}}</a></div>
+    <div class="btns"><button>{{if .Data.Network}}{{T "Search the storage"}}{{else}}{{T "Search the disk"}}{{end}}</button> <a class="btn secondary-link" href="/targets">{{T "Cancel"}}</a></div>
   </form>
   {{else}}<p class="muted">{{T "No agents yet."}}</p>{{end}}
   {{else if and .Data.Local (or (eq .Data.Run.Status "queued") (eq .Data.Run.Status "running"))}}

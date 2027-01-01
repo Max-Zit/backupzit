@@ -969,7 +969,7 @@ func (s *Server) handleDeployPage(w http.ResponseWriter, r *http.Request, user s
 		http.NotFound(w, r)
 		return
 	}
-	s.render(w, r, "deploy", pageData{Title: "Installing agent on " + d.Host, Nav: "agents", User: user, Data: d.view()})
+	s.render(w, r, "deploy", pageData{Title: requestLanguage(r).T("Installing agent on %s", d.Host), Nav: "agents", User: user, Data: d.view()})
 }
 
 // shellQuote quotes s as one word for sh: in single quotes, each single

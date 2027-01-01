@@ -335,7 +335,7 @@ func (s *Server) handleBrowse(w http.ResponseWriter, r *http.Request, user strin
 		return
 	}
 	data["Agents"] = agents
-	pd := pageData{Title: fmt.Sprintf("Browse image #%d", run.ID), Nav: "runs", User: user, Data: data}
+	pd := pageData{Title: requestLanguage(r).T("Browse image #%d", run.ID), Nav: "runs", User: user, Data: data}
 	if err != nil {
 		pd.Error = err.Error()
 	}

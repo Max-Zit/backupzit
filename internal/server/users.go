@@ -639,7 +639,7 @@ func (s *Server) handleUser(w http.ResponseWriter, r *http.Request, user string)
 	if !ok {
 		return
 	}
-	s.render(w, r, "user", pageData{Title: "User " + u.Username, Nav: "users", User: user, Data: map[string]any{
+	s.render(w, r, "user", pageData{Title: requestLanguage(r).T("User %s", u.Username), Nav: "users", User: user, Data: map[string]any{
 		"U": u, "Roles": Roles, "Self": u.ID == currentUser(r).ID, "MinPassword": MinPasswordLength}})
 }
 

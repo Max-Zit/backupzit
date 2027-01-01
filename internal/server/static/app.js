@@ -399,7 +399,7 @@ function renderVMPicker() {
   box.textContent = "";
   var guests = inv[agentSel.value];
   if (!guests) {
-    box.appendChild(el("p", { "class": "muted" }, "This agent is not on a Proxmox VE or Hyper-V host. Select the agent installed on the hypervisor host."));
+    box.appendChild(el("p", { "class": "muted" }, box.getAttribute("data-no-host")));
     return;
   }
   if (!guests.length) {

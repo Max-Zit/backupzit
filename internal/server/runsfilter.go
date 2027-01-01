@@ -71,8 +71,8 @@ func runTypeKinds(key string) []string {
 // runsQuery is the Activity filter as the page shows it.
 type runsQuery struct {
 	Status, Type, JobType, From, To string
-	JobID, AgentID                 int64
-	Page                           int // 1: the newest runs
+	JobID, AgentID                  int64
+	Page                            int // 1: the newest runs
 }
 
 // parseRunsQuery reads the filter from the query string. Unknown or

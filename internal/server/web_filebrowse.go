@@ -201,7 +201,7 @@ func (s *Server) handleFileBrowse(w http.ResponseWriter, r *http.Request, user s
 	if comps := snapshotComps(dir); len(comps) > 0 {
 		data["Up"], data["Parent"] = true, strings.Join(comps[:len(comps)-1], "/")
 	}
-	pd := pageData{Title: fmt.Sprintf("Files of backup #%d", run.ID), Nav: "runs", User: user, Data: data}
+	pd := pageData{Title: requestLanguage(r).T("Files of backup #%d", run.ID), Nav: "runs", User: user, Data: data}
 	repoR, sn, err := s.fileSnapshot(r.Context(), run)
 	if err == nil {
 		var entries []fileEntry
