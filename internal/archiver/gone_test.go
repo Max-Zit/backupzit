@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/max-zit/backupzit/internal/repo"
@@ -59,18 +60,21 @@ func TestFilesThatDisappear(t *testing.T) {
 	for _, readers := range []int{1, 4} {
 		// b is renamed while a is read, or just before b itself is opened.
 		for _, at := range []string{"a", "b"} {
-			did := false
+			renamed := make(chan struct{})
+			var once sync.Once
 			sn, names := run(t, readers, func(dir, name string) {
-				if name == at && !did {
-					did = true
-					must(os.Rename(filepath.Join(dir, "b"), filepath.Join(dir, "b_S")))
+				if name == "b" && at == "a" {
+					// Windows renames no file another reader has open.
+					<-renamed
+				}
+				if name == at {
+					once.Do(func() {
+						defer close(renamed)
+						must(os.Rename(filepath.Join(dir, "b"), filepath.Join(dir, "b_S")))
+					})
 				}
 			})
-			ok := slices.Equal(names, []string{"a", "b_S", "c", "d"})
-			if readers > 1 && at == "a" { // another reader may have read b before
-				ok = ok || slices.Equal(names, []string{"a", "b", "c", "d"})
-			}
-			if !ok || len(sn.Stats.Errors) != 0 || sn.Stats.FilesVanished > 1 {
+			if !slices.Equal(names, []string{"a", "b_S", "c", "d"}) || len(sn.Stats.Errors) != 0 || sn.Stats.FilesVanished > 1 {
 				t.Errorf("%d readers, renamed at %s: %v, errors %q, vanished %d", readers, at, names, sn.Stats.Errors, sn.Stats.FilesVanished)
 			}
 		}

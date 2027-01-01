@@ -573,6 +573,7 @@ func copyRegular(src, dst string) error {
 	if !fi.Mode().IsRegular() {
 		return fmt.Errorf("%s is not a regular file", src)
 	}
+	_ = os.SameFile(fi, fi) // Windows looks up which file it is only now, not before
 	in, err := os.Open(src) // #nosec G304 -- files of our own update or package directory
 	if err != nil {
 		return err

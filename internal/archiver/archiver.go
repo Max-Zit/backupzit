@@ -794,6 +794,10 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 		if parent != nil && parent.Type == repo.NodeDir && parent.Subtree != nil {
 			ptree, _ = a.r.LoadTree(ctx, *parent.Subtree)
 		}
+		// Windows looks up which folder fi is only when it is first compared,
+		// by its path: asked now, or lookAgain would compare a folder put in
+		// its place with itself and take all its files for deleted ones.
+		known := os.SameFile(fi, fi)
 		entries, err := os.ReadDir(a.src(p))
 		if err != nil {
 			a.addError(p, err)
@@ -841,7 +845,7 @@ func (a *Archiver) archivePath(ctx context.Context, p, name string, parent *repo
 			if err != nil {
 				return n, false, err
 			}
-			entries = a.lookAgain(gone, fi, done)
+			entries = a.lookAgain(gone, fi, known, done)
 		}
 		t.Sort()
 		id, err := a.bw.SaveTree(ctx, t)
@@ -1016,8 +1020,9 @@ const maxLooks = 3
 // name. What is still missing was deleted, which is no error and only counted;
 // a folder that is gone is one: nobody can tell how much was in it.
 // But when the folder itself is not the one that was listed (fi), such as after
-// a disk was unmounted, each file is an error as any that cannot be read.
-func (a *Archiver) lookAgain(g *goneFiles, fi fs.FileInfo, done map[string]bool) []fs.DirEntry {
+// a disk was unmounted, or that is not known, each file is an error as any that
+// cannot be read.
+func (a *Archiver) lookAgain(g *goneFiles, fi fs.FileInfo, known bool, done map[string]bool) []fs.DirEntry {
 	if len(g.files) == 0 {
 		return nil
 	}
@@ -1028,7 +1033,7 @@ func (a *Archiver) lookAgain(g *goneFiles, fi fs.FileInfo, done map[string]bool)
 		g.files = nil
 	}
 	now, err := os.Lstat(a.src(g.dir))
-	if g.rounds++; err != nil || !os.SameFile(fi, now) || g.rounds > maxLooks {
+	if g.rounds++; err != nil || !known || !os.SameFile(fi, now) || g.rounds > maxLooks {
 		asErrors()
 		return nil
 	}
