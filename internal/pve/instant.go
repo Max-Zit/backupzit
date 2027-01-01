@@ -167,7 +167,7 @@ func InstantStart(ctx context.Context, sn *repo.Snapshot, opts InstantOptions) (
 	ok := false
 	defer func() {
 		if !ok {
-			stopInstantServer(context.Background(), target)
+			endInstantServer(context.Background(), target, false)
 		}
 	}()
 	if err := opts.ServeCommand(ctx, target, sock); err != nil {
@@ -273,9 +273,14 @@ func stripDescription(conf string) string {
 
 // InstantFinish moves the disks of an instant VM to storage while it runs
 // and stops serving the backup.
+//
+// ErrInstantMoved: none of its disks is on the backup any more.
 func InstantFinish(ctx context.Context, vmid int, storage string, log func(string, ...any)) ([]string, error) {
 	p, err := configPath("qemu", vmid)
 	if err != nil {
+		if gone, gerr := guestGone(ctx, vmid); gerr == nil && gone {
+			return nil, fmt.Errorf("guest %d: %w; discard it in the console", vmid, ErrInstantGone)
+		}
 		return nil, fmt.Errorf("guest %d: %w", vmid, err)
 	}
 	conf, err := os.ReadFile(p) // #nosec G304 -- Proxmox VE configuration files and the agent's work files
@@ -310,29 +315,63 @@ func InstantFinish(ctx context.Context, vmid int, storage string, log func(strin
 		}
 	}
 	if moved == 0 && kept == 0 {
+		if !strings.Contains(string(conf), InstantStorage+":") {
+			// An earlier finish got this far, but its result never arrived.
+			endInstantServer(ctx, vmid, true)
+			return nil, ErrInstantMoved
+		}
 		return nil, fmt.Errorf("guest %d has no disks running from a backup", vmid)
 	}
-	stopInstantServer(ctx, vmid)
-	if kept == 0 {
-		_ = os.RemoveAll(filepath.Join(instantDir, "images", strconv.Itoa(vmid)))
-	}
+	endInstantServer(ctx, vmid, kept == 0)
 	return notes, nil
 }
 
-// stopInstantServer ends the disk server of an instant VM and removes its
-// socket and the access to the storage.
-func stopInstantServer(ctx context.Context, vmid int) {
+// ErrInstantMoved: no disk of the VM reads from the backup any more (moved
+// before, or another VM has the ID now). ErrInstantGone: Proxmox VE knows no
+// guest with the ID.
+var (
+	ErrInstantMoved = errors.New("the VM does not run from a backup any more")
+	ErrInstantGone  = errors.New("the VM does not exist any more")
+)
+
+// guestGone asks Proxmox VE whether no guest of the node or cluster has the
+// ID. A configuration file that is not there proves nothing: the whole folder
+// is missing while its file system is not mounted.
+func guestGone(ctx context.Context, vmid int) (bool, error) {
+	inv, err := GetInventory(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, g := range inv.Guests {
+		if g.VMID == vmid {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// endInstantServer stops the disk server of an instant VM and removes its
+// files, with disks also the changes of its disks.
+func endInstantServer(ctx context.Context, vmid int, disks bool) {
 	_, _ = command(ctx, "systemctl", "stop", InstantUnit(vmid))
 	_ = os.Remove(InstantSocket(vmid))
 	for _, f := range []string{".env", ".key"} {
 		_ = os.Remove(filepath.Join(InstantRunDir, strconv.Itoa(vmid)+f))
 	}
+	if disks {
+		_ = os.RemoveAll(filepath.Join(instantDir, "images", strconv.Itoa(vmid)))
+	}
 }
 
-// InstantDiscard stops and deletes an instant VM.
+// InstantDiscard stops and deletes an instant VM. With ErrInstantGone there
+// was none any more, with ErrInstantMoved the VM was left alone.
 func InstantDiscard(ctx context.Context, vmid int) error {
 	p, err := configPath("qemu", vmid)
 	if err != nil {
+		if gone, gerr := guestGone(ctx, vmid); gerr == nil && gone {
+			endInstantServer(ctx, vmid, true)
+			return fmt.Errorf("guest %d: %w", vmid, ErrInstantGone)
+		}
 		return fmt.Errorf("guest %d: %w", vmid, err)
 	}
 	conf, err := os.ReadFile(p) // #nosec G304 -- Proxmox VE configuration files and the agent's work files
@@ -340,14 +379,14 @@ func InstantDiscard(ctx context.Context, vmid int) error {
 		return fmt.Errorf("guest %d: %w", vmid, err)
 	}
 	if !strings.Contains(string(conf), InstantStorage+":") {
-		return fmt.Errorf("guest %d does not run from a backup", vmid)
+		endInstantServer(ctx, vmid, true)
+		return fmt.Errorf("guest %d: %w", vmid, ErrInstantMoved)
 	}
 	_, _ = command(ctx, "qm", "stop", strconv.Itoa(vmid))
 	if _, err := command(ctx, "qm", "destroy", strconv.Itoa(vmid), "--purge", "1"); err != nil {
 		return err
 	}
-	stopInstantServer(ctx, vmid)
-	_ = os.RemoveAll(filepath.Join(instantDir, "images", strconv.Itoa(vmid)))
+	endInstantServer(ctx, vmid, true)
 	return nil
 }
 

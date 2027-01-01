@@ -54,12 +54,15 @@ func discardBootTest(ctx context.Context, vmid int, mark string) error {
 		if _, err := configPath("lxc", vmid); err == nil {
 			return nil
 		}
-		stopInstantServer(ctx, vmid)
+		endInstantServer(ctx, vmid, false)
 		return os.RemoveAll(filepath.Join(instantDir, "images", strconv.Itoa(vmid)))
 	case !strings.Contains(mainSection(conf), "BackupZit "+mark+" ") || !strings.Contains(mainSection(conf), InstantStorage+":"):
 		return nil
 	}
-	return InstantDiscard(ctx, vmid)
+	if err := InstantDiscard(ctx, vmid); err != nil && !errors.Is(err, ErrInstantGone) {
+		return err
+	}
+	return nil
 }
 
 // BootTest starts a VM of a backup as an isolated instant VM (network cards

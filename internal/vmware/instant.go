@@ -140,6 +140,10 @@ func InstantDatastore(agentHost string) string {
 	return instantDSPrefix + strings.ToLower(badNameChars.ReplaceAllString(strings.Split(agentHost, ".")[0], "_"))
 }
 
+// OnInstantDatastore tells whether the VM runs from a backup: its configuration
+// is on the datastore an agent serves.
+func (v VM) OnInstantDatastore() bool { return strings.HasPrefix(v.VMX, "["+instantDSPrefix) }
+
 // InstantStart mounts the agent's NFS export as datastore ds (unless
 // mounted), registers the VM in dir and starts it; on vCenter on the ESXi
 // host node (default: the first connected host).

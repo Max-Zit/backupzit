@@ -589,6 +589,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /runs/{id}/files-pick-restore", s.ui(PermRestore, s.handleFilePickRestore))
 	mux.HandleFunc("POST /runs/{id}/files-m365-restore", s.ui(PermRestore, s.handleM365Restore))
 	mux.HandleFunc("POST /runs/{id}/instant", s.ui(PermRestore, s.handleInstantEnd))
+	mux.HandleFunc("POST /runs/{id}/instant-forget", s.ui(PermRestore, s.handleInstantForget))
 	mux.HandleFunc("GET /runs/{id}/browse", s.ui(PermRestore, s.handleBrowse))
 	mux.HandleFunc("POST /runs/{id}/files-restore", s.ui(PermRestore, s.handleFilesRestore))
 	mux.HandleFunc("POST /runs/{id}/image-download", s.ui(PermRestore, s.handleImageDownload))

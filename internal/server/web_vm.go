@@ -213,6 +213,33 @@ func (s *Server) handleInstantEnd(w http.ResponseWriter, r *http.Request, _ stri
 	redirectMsg(w, r, fmt.Sprintf("/runs/%d", rid), "Queued.")
 }
 
+// handleInstantForget serves POST /runs/{id}/instant-forget: the console
+// forgets an instant VM that can be neither finished nor discarded.
+func (s *Server) handleInstantForget(w http.ResponseWriter, r *http.Request, _ string) {
+	id, _ := pathID(r)
+	back := fmt.Sprintf("/runs/%d", id)
+	run, err := s.store.GetRun(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	d := runInstant(run)
+	if d == nil {
+		redirectErr(w, r, back, errors.New("this run did not start a VM from a backup"))
+		return
+	}
+	if err := s.confirmAdmin(r); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
+	if err := s.store.forgetInstant(r.Context(), id); err != nil {
+		redirectErr(w, r, back, err)
+		return
+	}
+	s.audit(r, "restore.vm-instant-forget", "run #%d: VM %d (%s) on %s forgotten, its backup %s is no longer kept for it; nothing was changed on the host", id, d.InstantVMID, d.Name, d.Node, run.SnapshotID)
+	redirectMsg(w, r, back, "The console no longer counts this VM as running from the backup. On the host nothing was changed.")
+}
+
 // jobGuests are the VMs a VM job can select, for its edit form.
 func (s *Server) jobGuests(ctx context.Context, j Job) []pve.Guest {
 	if j.Kind != JobVM {

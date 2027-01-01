@@ -359,7 +359,11 @@ func (a *Agent) vmwareInstant(ctx context.Context, run api.Run) api.RunResult {
 	if run.Kind != api.KindVMInstant {
 		cfg := findESXiInstant(loadESXiInstants(), o.InstantRun, strconv.Itoa(o.InstantVMID))
 		if cfg == nil {
-			return failed(fmt.Errorf("instant VM %d is not served by this agent", o.InstantVMID))
+			vms, err := c.VMs(ctx)
+			if err != nil {
+				return failed(fmt.Errorf("instant VM %d is not served by this agent, and the VMs of the host could not be listed: %w", o.InstantVMID, err))
+			}
+			return instantWithoutRecord(vms, o.InstantVMID)
 		}
 		var msg string
 		if run.Kind == api.KindVMInstantFinish {
@@ -501,6 +505,22 @@ func (a *Agent) vmwareInstant(ctx context.Context, run api.Run) api.RunResult {
 	id, _ := strconv.Atoi(strings.TrimPrefix(moid, "vm-"))
 	details, _ := json.Marshal(map[string]any{"instant_vmid": id, "node": node, "name": name, "state": "running", "disks": disks, "platform": "vmware"})
 	return api.RunResult{Status: api.StatusSuccess, Message: msg, Details: details}
+}
+
+// instantWithoutRecord is the result of finishing or discarding an instant VM
+// this agent serves no more, by what the host lists: one that was finished or
+// deleted before is at its end.
+func instantWithoutRecord(vms []vmware.VM, id int) api.RunResult {
+	for _, v := range vms {
+		if strings.TrimPrefix(v.MoID, "vm-") != strconv.Itoa(id) {
+			continue
+		}
+		if v.OnInstantDatastore() {
+			return failed(fmt.Errorf("instant VM %d is not served by this agent", id))
+		}
+		return api.RunResult{Status: api.StatusWarning, Message: fmt.Sprintf("VM %d (%s) does not run from the backup any more (it was moved, or another VM has this ID now): it was left as it is", id, v.Name)}
+	}
+	return api.RunResult{Status: api.StatusSuccess, Message: fmt.Sprintf("VM %d is not on the host any more (finished or deleted before): nothing to do", id)}
 }
 
 var badDirChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)

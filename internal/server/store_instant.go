@@ -23,7 +23,7 @@ type instantDetails struct {
 	InstantVMID int      `json:"instant_vmid"`
 	Node        string   `json:"node"`
 	Name        string   `json:"name"`
-	State       string   `json:"state"`
+	State       string   `json:"state"` // running, finished, discarded or forgotten
 	Disks       []string `json:"disks,omitempty"`
 	// Platform is "vmware" for ESXi (InstantVMID is then the VM's ID on
 	// the host), empty for Proxmox VE.
@@ -286,6 +286,35 @@ func (s *Store) QueueInstantEnd(ctx context.Context, instantRunID int64, finish 
 		return 0, errors.New("finishing or discarding this VM is already queued")
 	}
 	return id, err
+}
+
+// errInstantEnded: there is no running instant VM to forget.
+var errInstantEnded = errors.New("this VM is not listed as running from a backup, or finishing or discarding it is queued or running")
+
+// forgetInstant takes an instant VM out of the console whose end its agent can
+// no longer report: its backup is then kept and deleted like any other. On the
+// host nothing changes.
+func (s *Store) forgetInstant(ctx context.Context, runID int64) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// The key of QueueInstantEnd: not in the middle of a finish.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, hashtext($2))`, runOnceLock, fmt.Sprintf("instant-end:%d", runID)); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE runs SET details=jsonb_set(details, '{state}', '"forgotten"') WHERE id=$1 AND kind='vm-instant'
+		AND status='success' AND details->>'state'='running'
+		AND NOT EXISTS (SELECT 1 FROM runs WHERE kind IN ('vm-instant-finish','vm-instant-discard')
+			AND status IN ('queued','running') AND vm_restore->>'instant_run'=$2)`, runID, strconv.FormatInt(runID, 10))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errInstantEnded
+	}
+	return tx.Commit(ctx)
 }
 
 // endInstant records that the VM of a vm-instant run was finished or

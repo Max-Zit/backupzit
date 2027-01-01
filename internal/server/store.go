@@ -1559,7 +1559,8 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 	// The result is saved: a step below that fails is logged and retried a
 	// few times, never answered as an error (the agent's retry would only
 	// get "not running", and the rest would never happen; 0.70 review L2).
-	if res.Status == api.StatusSuccess {
+	// With a warning too: the VM was moved, but not started again.
+	if res.Status != api.StatusFailed {
 		if err := s.afterFinish(ctx, "end instant recovery", func(ctx context.Context) error { return s.endInstant(ctx, runID) }); err != nil {
 			slog.Error("end instant recovery after a finished run", "run", runID, "err", err)
 		}

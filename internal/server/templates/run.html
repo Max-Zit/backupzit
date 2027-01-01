@@ -96,6 +96,12 @@
     <input type="hidden" name="action" value="discard">
     <button class="danger">{{T "Discard VM"}}</button>
   </form>
+  <details class="mt"><summary>{{T "Neither works: forget this instant VM"}}</summary>
+  <p class="muted">{{T "Only for a VM that is gone or was moved by hand. The console then no longer keeps the backup for it, so retention may remove the backup: a VM that still runs from it loses its disks."}} {{if eq .Platform "vmware"}}{{T "On the host everything stays as it is: remove the VM, its NFS datastore and its files on the proxy agent yourself if they are still there."}}{{else}}{{T "On the node everything stays as it is: remove the VM, its disks on the storage backupzit-instant and its service yourself if they are still there."}}{{end}}</p>
+  <form method="post" action="/runs/{{$.Data.Run.ID}}/instant-forget" class="stack" data-confirm="{{T "Forget VM %v? If it still runs from the backup, it loses its disks when the backup is removed." .InstantVMID}}">
+    {{template "reauth_admin" $.Me}}
+    <div><button class="danger">{{T "Forget this VM"}}</button></div>
+  </form></details>
 </div>
 {{end}}{{end}}
 

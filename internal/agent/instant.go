@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -82,6 +83,9 @@ func (a *Agent) vmInstant(ctx context.Context, run api.Run) api.RunResult {
 	switch run.Kind {
 	case api.KindVMInstantFinish:
 		notes, err := pve.InstantFinish(ctx, o.InstantVMID, o.Storage, logf)
+		if errors.Is(err, pve.ErrInstantMoved) {
+			return api.RunResult{Status: api.StatusSuccess, Message: fmt.Sprintf("VM %d has no disk on the backup any more (its disks were moved before, or another VM has this ID now): nothing to move", o.InstantVMID)}
+		}
 		if err != nil {
 			return failed(err)
 		}
@@ -91,7 +95,12 @@ func (a *Agent) vmInstant(ctx context.Context, run api.Run) api.RunResult {
 		}
 		return api.RunResult{Status: api.StatusSuccess, Message: msg}
 	case api.KindVMInstantDiscard:
-		if err := pve.InstantDiscard(ctx, o.InstantVMID); err != nil {
+		switch err := pve.InstantDiscard(ctx, o.InstantVMID); {
+		case errors.Is(err, pve.ErrInstantGone):
+			return api.RunResult{Status: api.StatusSuccess, Message: fmt.Sprintf("VM %d does not exist any more: nothing to delete", o.InstantVMID)}
+		case errors.Is(err, pve.ErrInstantMoved):
+			return api.RunResult{Status: api.StatusWarning, Message: fmt.Sprintf("VM %d does not run from the backup any more (its disks were moved, or another VM has this ID now): it was not deleted", o.InstantVMID)}
+		case err != nil:
 			return failed(err)
 		}
 		return api.RunResult{Status: api.StatusSuccess, Message: fmt.Sprintf("VM %d stopped and deleted", o.InstantVMID)}
