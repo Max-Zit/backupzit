@@ -81,7 +81,7 @@ func (a *Agent) systemRestore(ctx context.Context, run api.Run) api.RunResult {
 	if sn.System == nil {
 		return failed(fmt.Errorf("backup %s is not a system backup", sn.ID.Short()))
 	}
-	target, newHW, vmid := o.Device, o.NewHardware, 0
+	target, newHW, vmid, release := o.Device, o.NewHardware, 0, func() {}
 	if o.Mode == "pve-vm" {
 		if !pve.Available() {
 			return failed(fmt.Errorf("this agent is not on a Proxmox VE node"))
@@ -94,7 +94,7 @@ func (a *Agent) systemRestore(ctx context.Context, run api.Run) api.RunResult {
 		if name == "" {
 			name = sn.System.Hostname
 		}
-		vmid, target, err = pve.CreateSystemVM(ctx, pve.SystemVMOptions{VMID: o.VMID, Name: name, Storage: o.Storage, DiskSize: size,
+		vmid, target, release, err = pve.CreateSystemVM(ctx, pve.SystemVMOptions{VMID: o.VMID, Name: name, Storage: o.Storage, DiskSize: size,
 			UEFI: sn.System.UEFI, Memory: o.Memory, Cores: o.Cores, Bridge: o.Bridge})
 		if err != nil {
 			if vmid > 0 {
@@ -104,6 +104,7 @@ func (a *Agent) systemRestore(ctx context.Context, run api.Run) api.RunResult {
 		}
 		newHW = true
 	}
+	defer release()
 	var lastLog time.Time
 	res, err := sysbackup.Restore(ctx, r, sn, sysbackup.RestoreOptions{Target: target, NewHardware: newHW, DisableAgent: vmid > 0,
 		Log: func(s string) { a.log.Info("system restore", "run", run.ID, "step", s) },
@@ -114,6 +115,7 @@ func (a *Agent) systemRestore(ctx context.Context, run api.Run) api.RunResult {
 				a.log.Info("system restore", "run", run.ID, "files", s.Files)
 			}
 		}})
+	release() // Proxmox VE neither starts nor destroys a locked VM
 	if err != nil {
 		if vmid > 0 {
 			pve.DestroyVM(context.Background(), vmid)

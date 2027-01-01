@@ -6,6 +6,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+
+	"github.com/max-zit/backupzit/internal/vmlock"
 )
 
 // SystemVMOptions describe a new VM for restoring a physical or virtual
@@ -23,15 +26,30 @@ type SystemVMOptions struct {
 }
 
 // CreateSystemVM creates a stopped VM with one empty VirtIO SCSI disk and
-// returns its ID and the disk's device or file path.
-func CreateSystemVM(ctx context.Context, o SystemVMOptions) (int, string, error) {
+// returns its ID and the disk's device or file path. The VM has Proxmox VE's backup
+// lock while the caller writes the disk, so that nobody starts it and no backup
+// reads it half written: release gives it free, before the VM is started or
+// destroyed. It is never nil and may be called more than once. With an error
+// the VM is free already; an ID then is that of a VM to destroy.
+func CreateSystemVM(ctx context.Context, o SystemVMOptions) (vmid int, disk string, release func(), err error) {
+	release = func() {}
+	defer func() {
+		if err != nil {
+			release()
+		}
+	}()
 	if o.VMID <= 0 {
 		id, err := NextID(ctx)
 		if err != nil {
-			return 0, "", err
+			return 0, "", release, err
 		}
 		o.VMID = id
 	}
+	unlockVM, err := vmlock.Lock(ctx, vmLockKey(o.VMID))
+	if err != nil {
+		return 0, "", release, err
+	}
+	release = sync.OnceFunc(unlockVM)
 	if o.Memory <= 0 {
 		o.Memory = 2048
 	}
@@ -46,11 +64,11 @@ func CreateSystemVM(ctx context.Context, o SystemVMOptions) (int, string, error)
 	}
 	stores, err := readStorage()
 	if err != nil {
-		return 0, "", err
+		return 0, "", release, err
 	}
 	st, ok := stores[o.Storage]
 	if !ok || !st.usable(LocalNode()) || !st.has("images") {
-		return 0, "", fmt.Errorf("storage %q cannot hold VM disks on this node", o.Storage)
+		return 0, "", release, fmt.Errorf("storage %q cannot hold VM disks on this node", o.Storage)
 	}
 	// Round up with some room for the backup GPT and alignment.
 	gib := (o.DiskSize + 64<<20 + (1<<30 - 1)) >> 30
@@ -74,29 +92,34 @@ func CreateSystemVM(ctx context.Context, o SystemVMOptions) (int, string, error)
 	// not know it and keep their default.
 	if _, err := command(ctx, "qm", append(args, "--cpu", "x86-64-v2-AES")...); err != nil {
 		if !cpuRefused(err) {
-			return 0, "", err
+			return 0, "", release, err
 		}
 		if _, err := command(ctx, "qm", args...); err != nil {
-			return 0, "", err
+			return 0, "", release, err
 		}
 	}
+	g := Guest{VMID: o.VMID, Name: o.Name, Type: "qemu", Status: "stopped"}
+	if err := lockGuest(ctx, g); err != nil {
+		return o.VMID, "", release, err
+	}
+	release = sync.OnceFunc(func() { unlockGuest(g); unlockVM() })
 	cfg, err := command(ctx, "qm", "config", strconv.Itoa(o.VMID))
 	if err != nil {
-		return o.VMID, "", err
+		return o.VMID, "", release, err
 	}
 	m := regexp.MustCompile(`(?m)^scsi0: ([^,\s]+)`).FindSubmatch(cfg)
 	if m == nil {
-		return o.VMID, "", fmt.Errorf("new VM %d has no disk", o.VMID)
+		return o.VMID, "", release, fmt.Errorf("new VM %d has no disk", o.VMID)
 	}
 	path, err := volumePath(ctx, string(m[1]))
 	if err != nil {
-		return o.VMID, "", err
+		return o.VMID, "", release, err
 	}
 	if st.Type == "lvm" || st.Type == "lvmthin" {
 		_, vol, _ := strings.Cut(string(m[1]), ":")
 		_, _ = command(ctx, "lvchange", "-ay", st.Props["vgname"]+"/"+vol)
 	}
-	return o.VMID, path, nil
+	return o.VMID, path, release, nil
 }
 
 // DestroyVM removes a VM created for a restore that failed.
