@@ -10,7 +10,7 @@ import (
 	"github.com/max-zit/backupzit/internal/testutil"
 )
 
-// 0.67: the access data of a storage target changes on its Access data
+// 0.67: the access data of a storage target changes on its "Change credentials"
 // page: tested before saving (wrong data never replaces working data), with
 // the password confirmed again, empty fields kept, secrets never shown, the
 // location unchanged and the audit log naming the fields, not the values.
@@ -40,7 +40,7 @@ func TestTargetAccessChange(t *testing.T) {
 		t.Fatal("the page shows the saved password")
 	}
 	if _, _, list := admin.do("GET", "/targets", nil); !strings.Contains(list, page) {
-		t.Error("the storage list has no Access data link")
+		t.Error("the storage list has no link to change the credentials")
 	}
 	post := func(v url.Values) string {
 		_, loc, _ := admin.do("POST", page, v)
@@ -62,7 +62,7 @@ func TestTargetAccessChange(t *testing.T) {
 	if loc := post(url.Values{"sftp_host_key": {"not a fingerprint"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "SHA256") {
 		t.Fatalf("bad fingerprint: %s", loc)
 	}
-	if loc := post(url.Values{"sftp_password": {"new-secret"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "Access data of nas saved") {
+	if loc := post(url.Values{"sftp_password": {"new-secret"}, "reauth_password": {"admin-pass-123"}}); !strings.Contains(loc, "Credentials of nas saved") {
 		t.Fatalf("change: %s", loc)
 	}
 	x, _ := e.store.GetTarget(ctx, id)

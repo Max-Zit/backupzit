@@ -18,7 +18,7 @@ import (
 
 // #185: restore points deleted in the console whose backups are on the
 // storage again (undelete on a hardened repository, the locked versions of
-// an S3 bucket) are offered by Find backups and reactivated: the same run,
+// an S3 bucket) are offered by Find existing backups and reactivated: the same run,
 // nothing imported twice, an audit entry. One whose backup is really gone
 // is neither offered nor reactivated.
 func TestReactivateRecoveredPoints(t *testing.T) {
@@ -205,7 +205,7 @@ func TestImmutableDeleteSaysHidden(t *testing.T) {
 }
 
 // X2: a folder the console already knows (here of a removed agent, whose
-// runs still hold restore points) is not read by Find backups on storage
+// runs still hold restore points) is not read by Find existing backups on storage
 // that is not immutable: deleted restore points do not come back there,
 // and every folder with a retention has expired runs.
 func TestFindBackupsSkipsKnownFoldersOnMutableStorage(t *testing.T) {

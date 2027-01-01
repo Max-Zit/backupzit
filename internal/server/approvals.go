@@ -74,7 +74,7 @@ var approvalActions = map[string]approvalAction{
 	"repair.forget":           {"Repair and remove the backups that need the lost data", PermJobs},
 	"storage.vm_delete":       {"Delete restore points of a VM", PermStorage},
 	"storage.backup_delete":   {"Delete restore points of a backup job", PermStorage},
-	"storage.free_versions":   {"Free hidden versions", PermStorage},
+	"storage.free_versions":   {"Delete hidden old versions", PermStorage},
 	"backup.unlock":           {"Unlock a restore point", PermStorage},
 	"storage.repo_delete":     {"Delete a repository without restore points", PermStorage},
 	"missing.forget":          {"Remove backups missing from immutable storage from the console", PermJobs},

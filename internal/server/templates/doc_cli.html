@@ -164,7 +164,7 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>backupzit-repo keys</code> / <code>remove-key NAME</code></td><td>List / revoke access keys.</td></tr>
   <tr><td><code>backupzit-repo fingerprint</code></td><td>Certificate fingerprint for the console.</td></tr>
   <tr><td><code>backupzit-repo status</code></td><td>Stored and hidden (deleted, still retained) data.</td></tr>
-  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>Make files deleted since TIME visible again. Restore points deleted in the console then come back with <i>Find backups</i> → <i>Reactivate</i> (<a href="/docs/ransomware#deleted-by-mistake">more</a>).</td></tr>
+  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>Make files deleted since TIME visible again. Restore points deleted in the console then come back with <i>Find existing backups</i> → <i>Reactivate</i> (<a href="/docs/ransomware#deleted-by-mistake">more</a>).</td></tr>
   <tr><td><code>backupzit-repo clock [--accept]</code></td><td>Show whether the clock of the server differs from the time of the service; <code>--accept</code> trusts it again.</td></tr>
   <tr><td><code>backupzit-repo update [--check] [--now] [--source FOLDER]</code></td><td>Install the newest signed release (as root); settings, keys and backups stay. <code>--check</code> only tells whether there is one, <code>--now</code> does not wait for connected clients, <code>--source</code> takes a folder with the files of a release.</td></tr>
 </table>

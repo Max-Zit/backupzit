@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$t := .Data.Target}}
-<h1>{{T "Free hidden versions on %v" $t.Name}}</h1>
+<h1>{{T "Delete hidden old versions on %v" $t.Name}}</h1>
 <div class="panel">
   <p>{{T "On an S3 bucket that keeps old versions (versioning, as Backblaze B2 always has it), backups deleted before BackupZit 0.71, or while the key could not read the bucket settings, may only have been hidden behind delete markers: their data still takes space. This finds the old versions of files below the repositories of this storage that have no current version any more, and deletes them."}} <a href="/docs/storage#hidden-versions">{{T "More"}}</a></p>
   <p class="muted small">{{T "Files in use, other folders of the bucket and versions that an Object Lock retention or legal hold protects are never touched. What the provider then really frees depends on its own versioning and lifecycle rules."}}</p>
@@ -18,7 +18,7 @@
   <form method="post" action="/targets/{{$t.ID}}/versions" class="stack" data-confirm="{{T "Delete these hidden versions? They cannot be restored afterwards."}}">
     <input type="hidden" name="confirm" value="1">
     {{template "reauth_admin" $.Me}}
-    <div class="actions"><button class="danger">{{T "Free hidden versions"}}</button></div>
+    <div class="actions"><button class="danger">{{T "Delete hidden old versions"}}</button></div>
   </form>
   {{end}}
   {{end}}{{else}}

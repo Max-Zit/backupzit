@@ -19,7 +19,7 @@ import (
 // recoveredPoint is a restore point the console lists as deleted or
 // expired whose backup is on the storage again (#185): brought back on a
 // hardened repository (backupzit-repo undelete) or from the locked
-// versions of an S3 bucket. Find backups offers to reactivate it: the same
+// versions of an S3 bucket. Find existing backups offers to reactivate it: the same
 // run becomes a restore point again, nothing is added.
 type recoveredPoint struct {
 	RunID    int64

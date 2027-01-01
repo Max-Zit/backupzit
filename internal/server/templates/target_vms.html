@@ -1,6 +1,7 @@
 {{define "content"}}
 {{$t := .Data.Target}}
-<h1>{{T "VM backups on %v" $t.Name}}</h1>
+<h1>{{T "Backups on %v" $t.Name}}</h1>
+<nav class="tabs"><a href="/targets/{{$t.ID}}/backups">{{T "Files and other backups"}}</a><a href="/targets/{{$t.ID}}/vms" class="on" aria-current="page">{{T "Virtual machines"}}</a></nav>
 <div class="panel">
   <p>{{T "Every virtual machine and container with restore points on this storage, also those whose job is gone or no longer selects them."}}{{if .Data.NoJob}} <span class="badge warning"><i></i>{{T "%d VMs without a job" .Data.NoJob}}</span>{{end}}</p>
   <p class="muted small">{{T "A restore point that holds only this VM can be deleted here. One that also holds other VMs of the same run stays until the job's retention removes it, so the history of the other VMs is not touched."}} {{T "If that job was deleted, no retention removes it any more: then the whole restore point can be deleted here, with the backups of all VMs in it."}} <a href="/docs/storage#vms">{{T "More"}}</a></p>

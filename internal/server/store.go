@@ -272,7 +272,7 @@ func (s *Store) CreateTarget(ctx context.Context, t Target) (int64, error) {
 	return id, err
 }
 
-// SetTargetAgentsOnly turns the option "Reachable by agents only" of a
+// SetTargetAgentsOnly turns the option "Connect through agents only" of a
 // network storage target on or off.
 func (s *Store) SetTargetAgentsOnly(ctx context.Context, id int64, on bool) error {
 	t, err := s.GetTarget(ctx, id)

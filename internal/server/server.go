@@ -530,6 +530,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /targets/{id}/uploads", s.ui(PermStorage, s.handleTargetUploads))
 	mux.HandleFunc("POST /targets/{id}/warn-size", s.ui(PermStorage, s.handleTargetWarnSize))
 	mux.HandleFunc("POST /targets/{id}/agents-only", s.ui(PermStorage, s.handleTargetAgentsOnly))
+	mux.HandleFunc("GET /targets/{id}/stored", s.ui(PermView, s.handleTargetStored))
 	mux.HandleFunc("GET /targets/{id}/backups", s.ui(PermView, s.handleTargetBackups))
 	mux.HandleFunc("POST /targets/{id}/backups/delete", s.ui(PermStorage, s.handleTargetBackupsDelete))
 	mux.HandleFunc("POST /targets/{id}/repos/delete", s.ui(PermStorage, s.handleEmptyRepoDelete))
@@ -1390,7 +1391,7 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 }
 
 // handleTargetAgentsOnly serves POST /targets/{id}/agents-only: the option
-// "Reachable by agents only" of an existing target, on or off (#63).
+// "Connect through agents only" of an existing target, on or off (#63).
 func (s *Server) handleTargetAgentsOnly(w http.ResponseWriter, r *http.Request, _ string) {
 	id, _ := pathID(r)
 	t, err := s.store.GetTarget(r.Context(), id)
@@ -2040,5 +2041,5 @@ func Shutdown(srv *http.Server) {
 
 // kindTitleEN names a run kind for people (English).
 func kindTitleEN(k string) string {
-	return map[string]string{"backup": "Backup", "restore": "Restore", "image-backup": "Image backup", "image-restore": "Image restore", "image-file-restore": "File restore from image", "copy": "Backup copy", "verify": "Restore test", "vm-backup": "VM backup", "vm-restore": "VM restore", "agent-update": "Agent update", "agent-log": "Agent log", "agent-uninstall": "Agent uninstall", "repo-check": "Data check", "repo-repair": "Data repair", "repo-scan": "Find backups", "target-test": "Connection test", "system-backup": "System backup", "system-restore": "System restore", "vm-file-restore": "File restore from VM", "vm-instant": "Instant VM recovery", "vm-instant-finish": "Instant recovery finish", "vm-instant-discard": "Instant recovery discard", "vm-replica": "Replication", "vm-replica-start": "Replica start", "sql-backup": "Database backup", "sql-log": "Database log backup", "sql-restore": "Database restore", "m365-restore": "Restore into Microsoft 365", "leftover-cleanup": "Leftover clean-up", "recover": "Recovery of an interrupted backup"}[k]
+	return map[string]string{"backup": "Backup", "restore": "Restore", "image-backup": "Image backup", "image-restore": "Image restore", "image-file-restore": "File restore from image", "copy": "Backup copy", "verify": "Restore test", "vm-backup": "VM backup", "vm-restore": "VM restore", "agent-update": "Agent update", "agent-log": "Agent log", "agent-uninstall": "Agent uninstall", "repo-check": "Data check", "repo-repair": "Data repair", "repo-scan": "Find existing backups", "target-test": "Connection test", "system-backup": "System backup", "system-restore": "System restore", "vm-file-restore": "File restore from VM", "vm-instant": "Instant VM recovery", "vm-instant-finish": "Instant recovery finish", "vm-instant-discard": "Instant recovery discard", "vm-replica": "Replication", "vm-replica-start": "Replica start", "sql-backup": "Database backup", "sql-log": "Database log backup", "sql-restore": "Database restore", "m365-restore": "Restore into Microsoft 365", "leftover-cleanup": "Leftover clean-up", "recover": "Recovery of an interrupted backup"}[k]
 }

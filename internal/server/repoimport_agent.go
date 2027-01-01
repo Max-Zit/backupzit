@@ -17,7 +17,7 @@ import (
 
 // Local and USB disks are only reachable by the agent of the machine they
 // are connected to, and network storage marked reachable by agents only
-// (#63) by the agents at its site: Find backups asks such an agent to
+// (#63) by the agents at its site: Find existing backups asks such an agent to
 // search the storage (a repo-scan run) and shows what it found.
 
 // minRepoScanVersion is the first agent version that searches its disks.
@@ -26,7 +26,7 @@ const minRepoScanVersion = "0.44.0"
 // localTarget: a disk of an agent's computer.
 func localTarget(t Target) bool { return t.Kind == "local" || t.Kind == "usb" }
 
-// agentSearched: Find backups on t runs on an agent, since the console
+// agentSearched: Find existing backups on t runs on an agent, since the console
 // cannot reach the storage.
 func agentSearched(t Target) bool { return localTarget(t) || t.AgentsOnly }
 

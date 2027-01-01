@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$t := .Data.Target}}
-<h1>{{T "Find backups on %v" $t.Name}}</h1>
+<h1>{{T "Find existing backups on %v" $t.Name}}</h1>
 <div class="panel">
   <p class="mono small muted wrap-any">{{$t.URL}}</p>
   {{if .Data.Local}}{{with .Data.Run}}<p class="muted small">{{T "Searched by the agent on %s" .Hostname}} · <a href="/runs/{{.ID}}">{{T "run"}} #{{.ID}}</a> · <a href="/targets/{{$t.ID}}/scan">{{T "search again"}}</a></p>{{end}}{{end}}

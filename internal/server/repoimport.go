@@ -838,7 +838,7 @@ func (s *Server) handleTargetScan(w http.ResponseWriter, r *http.Request, user s
 	if err != nil {
 		data["Error"] = requestLanguage(r).T(err.Error())
 	}
-	s.render(w, r, "target_scan", pageData{Title: "Find backups", Nav: "targets", User: user, Data: data})
+	s.render(w, r, "target_scan", pageData{Title: "Find existing backups", Nav: "targets", User: user, Data: data})
 }
 
 func (s *Server) handleTargetImport(w http.ResponseWriter, r *http.Request, user string) {
@@ -972,7 +972,7 @@ func (s *Server) importEnrolled(ctx context.Context, w http.ResponseWriter, r *h
 
 // joblessPoints counts the restore points like those of job j, of the same
 // computer on the same storage, that belong to no job: their job was deleted,
-// or they were added with Find backups. The page of the job says so, or one
+// or they were added with Find existing backups. The page of the job says so, or one
 // who moved to another storage looks for them in vain (#230).
 func (s *Store) joblessPoints(ctx context.Context, j Job) (n int, err error) {
 	kinds, source := []string{}, ""

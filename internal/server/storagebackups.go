@@ -351,11 +351,11 @@ func (s *Server) executeBackupDelete(ctx context.Context, ap Approval) error {
 
 // emptyRepo is a repository on a target that once held backups but has no
 // restore point left (#126): neither listed with its backups nor offered by
-// Find backups while it is known.
+// Find existing backups while it is known.
 type emptyRepo struct {
 	RepoURL   string
 	Hostname  string
-	AgentGone bool // the agent was removed (Find backups can add the folder again)
+	AgentGone bool // the agent was removed (Find existing backups can add the folder again)
 	Last      time.Time
 	// RecoverUntil: a files backup in it that failed or was cancelled can
 	// still be recovered until then (#151; zero: none). The repository is
@@ -400,4 +400,31 @@ func (s *Store) emptyRepos(ctx context.Context, targetID int64) ([]emptyRepo, er
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// handleTargetStored serves GET /targets/{id}/stored, the Backups button of the
+// storage list: the tab with the VMs when there is nothing on the other one.
+func (s *Server) handleTargetStored(w http.ResponseWriter, r *http.Request, _ string) {
+	id, _ := pathID(r)
+	if _, err := s.store.GetTarget(r.Context(), id); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	list, err := s.store.storageBackups(r.Context(), id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	tab := "backups"
+	if len(list) == 0 {
+		vms, err := s.store.storageVMs(r.Context(), id)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if len(vms) > 0 {
+			tab = "vms"
+		}
+	}
+	http.Redirect(w, r, fmt.Sprintf("/targets/%d/%s", id, tab), http.StatusSeeOther)
 }

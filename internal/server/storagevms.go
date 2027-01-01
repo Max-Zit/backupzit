@@ -265,7 +265,7 @@ func (s *Server) handleTargetVMs(w http.ResponseWriter, r *http.Request, user st
 			noJob++
 		}
 	}
-	s.render(w, r, "target_vms", pageData{Title: "VM backups", Nav: "targets", User: user, Data: map[string]any{
+	s.render(w, r, "target_vms", pageData{Title: "Backups", Nav: "targets", User: user, Data: map[string]any{
 		"Target": t, "VMs": vms, "NoJob": noJob, "Deletable": vmDeleteRefusal(t) == ""}})
 }
 

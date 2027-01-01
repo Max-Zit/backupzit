@@ -9,7 +9,7 @@ import (
 )
 
 // Changing the access data of a storage target (0.67): a rotated password,
-// key or token is entered on the target's Access data page instead of
+// key or token is entered on the target's "Change credentials" page instead of
 // creating the target again (which would start new repositories). The
 // location (URL) stays, so the jobs, backups and runs of the target stay
 // connected to it; only the secrets and settings that say how to sign in
@@ -19,7 +19,7 @@ import (
 // (or two-factor code) again, and the audit log records which fields
 // changed, never their values. Agents get the new data with their next run.
 
-// accessChange is what the Access data form changes; empty: unchanged.
+// accessChange is what the credentials form changes; empty: unchanged.
 type accessChange struct {
 	SFTPPassword, SFTPKey, SFTPHostKey string
 	S3AccessKey, S3SecretKey, S3Region string
@@ -115,7 +115,7 @@ func (s *Server) handleTargetAccessPage(w http.ResponseWriter, r *http.Request, 
 		http.NotFound(w, r)
 		return
 	}
-	s.render(w, r, "target_access", pageData{Title: "Access data", Nav: "targets", User: user, Data: map[string]any{"Target": t, "AzureSAS": t.AzureSAS != ""}})
+	s.render(w, r, "target_access", pageData{Title: "Change credentials", Nav: "targets", User: user, Data: map[string]any{"Target": t, "AzureSAS": t.AzureSAS != ""}})
 }
 
 // handleTargetAccess serves POST /targets/{id}/access.
@@ -160,5 +160,5 @@ func (s *Server) handleTargetAccess(w http.ResponseWriter, r *http.Request, _ st
 		return
 	}
 	s.audit(r, "storage.access", "%s: changed %s", t.Name, strings.Join(changed, ", "))
-	redirectMsg(w, r, "/targets", l.T("Access data of %s saved; backups, copies and restores use it from their next run.", t.Name)+note)
+	redirectMsg(w, r, "/targets", l.T("Credentials of %s saved; backups, copies and restores use it from their next run.", t.Name)+note)
 }

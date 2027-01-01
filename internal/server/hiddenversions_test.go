@@ -14,7 +14,7 @@ import (
 	"github.com/max-zit/backupzit/internal/server"
 )
 
-// #130 V3: "Free hidden versions" on an S3 target counts the old versions
+// #130 V3: "Delete hidden old versions" on an S3 target counts the old versions
 // of files without a current version below its repositories and deletes
 // them after the administrator confirms; repositories in use, other
 // folders and immutable targets stay untouched.

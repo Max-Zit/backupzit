@@ -213,11 +213,11 @@ func (s *Server) deleteEmptyRepo(ctx context.Context, t Target, url string) (det
 	}
 	defer unlock()
 	// Restore points the console does not know (written by a backup it
-	// has no run of): Find backups adds them; nothing is deleted.
+	// has no run of): Find existing backups adds them; nothing is deleted.
 	if sns, err := be.List(ctx, "snapshots"); err != nil {
 		return "not deleted: " + err.Error(), false
 	} else if len(sns) > 0 {
-		return fmt.Sprintf("not deleted: the repository holds %d restore points the console does not know about; Find backups adds them", len(sns)), false
+		return fmt.Sprintf("not deleted: the repository holds %d restore points the console does not know about; Find existing backups adds them", len(sns)), false
 	}
 	// Notes of an interrupted backup whose data prune still keeps (#151):
 	// also those of a run the console does not know as recoverable.

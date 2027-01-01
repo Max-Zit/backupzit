@@ -15,7 +15,7 @@ import (
 	"github.com/max-zit/backupzit/internal/repo"
 )
 
-// Free hidden versions (#130 V3): on an S3 bucket that keeps versions,
+// Delete hidden old versions (#130 V3): on an S3 bucket that keeps versions,
 // deletes before 0.71 (or while the key could not read the bucket's
 // versioning setting) only added delete markers, so the data of deleted
 // backups still takes space as old versions nobody sees. Per S3 target an
@@ -219,7 +219,7 @@ func (s *Server) handleHiddenVersionsPage(w http.ResponseWriter, r *http.Request
 		http.NotFound(w, r)
 		return
 	}
-	s.render(w, r, "target_versions", pageData{Title: "Free hidden versions", Nav: "targets", User: user, Data: map[string]any{
+	s.render(w, r, "target_versions", pageData{Title: "Delete hidden old versions", Nav: "targets", User: user, Data: map[string]any{
 		"Target": t, "Refusal": hiddenRefusal(t)}})
 }
 
@@ -248,7 +248,7 @@ func (s *Server) handleHiddenVersions(w http.ResponseWriter, r *http.Request, us
 			redirectErr(w, r, back, err)
 			return
 		}
-		s.render(w, r, "target_versions", pageData{Title: "Free hidden versions", Nav: "targets", User: user, Data: map[string]any{
+		s.render(w, r, "target_versions", pageData{Title: "Delete hidden old versions", Nav: "targets", User: user, Data: map[string]any{
 			"Target": t, "Preview": sum}})
 		return
 	}
@@ -293,7 +293,7 @@ func (s *Server) startFreeHidden(ctx context.Context, t Target, by, remote strin
 	return nil
 }
 
-// executeFreeHidden carries out an approved "Free hidden versions".
+// executeFreeHidden carries out an approved "Delete hidden old versions".
 func (s *Server) executeFreeHidden(ctx context.Context, a Approval) error {
 	t, err := s.store.GetTarget(ctx, a.ObjectID)
 	if err != nil {

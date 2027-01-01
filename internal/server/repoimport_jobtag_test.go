@@ -18,7 +18,7 @@ import (
 )
 
 // G3: backups an earlier console made carry its tags job:N. After they are
-// added (Find backups), new jobs get IDs past the highest such tag, and a
+// added (Find existing backups), new jobs get IDs past the highest such tag, and a
 // backup into the folder names them to its agent, so that a job with a
 // colliding ID never takes them for its own.
 func TestImportedJobTagsNeverOwned(t *testing.T) {

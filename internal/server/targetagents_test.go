@@ -240,7 +240,7 @@ func TestTargetReachableByAgentsOnly(t *testing.T) {
 		t.Fatalf("download: %s", loc)
 	}
 
-	// Find backups goes through an agent that signs in with the target's
+	// Find existing backups goes through an agent that signs in with the target's
 	// credentials.
 	be, err := backend.Open(ctx, "s3://"+s3.Host+"/backups/site/old-pc_1a2b?tls=false", backend.Options{S3AccessKey: "AK", S3SecretKey: "SK"})
 	if err != nil {

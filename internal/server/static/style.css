@@ -416,7 +416,7 @@ table.roles td, table.roles th { padding: 7px 8px; font-size: 12.5px; }
 label.check.top { align-self: end; padding-bottom: 10px; }
 
 /* ---- tabs */
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: -4px 0 22px; overflow-x: auto; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: -4px 0 22px; overflow-x: auto; overflow-y: hidden; }
 .tabs a { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; border-radius: 8px 8px 0 0; }
 .tabs a:hover { color: var(--text); background: var(--panel); text-decoration: none; }
 .tabs a.on { color: var(--accent); border-bottom-color: var(--accent); }
@@ -598,7 +598,7 @@ a.danger-link:hover { text-decoration: underline; }
 .row-menu > summary:hover, .row-menu[open] > summary { border-color: var(--accent); color: var(--text); }
 .row-menu .menu { position: absolute; right: 0; top: 100%; z-index: 20; display: flex; flex-direction: column; align-items: stretch; min-width: 150px; padding: 6px; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--radius-sm); box-shadow: var(--shadow); }
 .row-menu .menu form { margin: 0; }
-.row-menu .menu button.link, .row-menu .menu a { display: block; width: 100%; text-align: left; padding: 6px 10px; border-radius: 6px; }
+.row-menu .menu button.link, .row-menu .menu a { display: block; width: 100%; text-align: left; padding: 6px 10px; border-radius: 6px; font-weight: 400; }
 .row-menu .menu button.link:hover, .row-menu .menu a:hover { background: var(--panel-2); text-decoration: none; }
 .row-menu .menu a.danger-link { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; border-radius: 0 0 6px 6px; }
 @media (max-width: 700px) { .row-menu .menu { left: 0; right: auto; } }
@@ -664,3 +664,9 @@ li.grouphead { display: block; padding: 0; background: var(--panel-2); border-ra
 .factor-name { display: flex; align-items: center; gap: 8px; max-width: 420px; }
 .factor-name input { padding: 6px 8px; }
 .script-box { max-height: 260px; overflow: auto; white-space: pre; }
+
+/* the actions of a storage target: a button and a menu side by side */
+.row-buttons { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.row-menu .menu .danger-form { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.row-menu .menu .danger-form button.link { color: var(--bad); }
+@media (max-width: 700px) { .row-buttons { justify-content: flex-start; } }

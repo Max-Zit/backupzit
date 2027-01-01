@@ -58,7 +58,7 @@
     {{if $.Data.AnomalyChecked}}<dt>{{T "Suspicious backups"}}</dt><dd>{{T $.Data.AnomalyTitle}}{{if $.Me.Can "settings"}} <a class="small" href="/jobs/{{.ID}}/suspicious">{{T "Edit"}}</a>{{end}}</dd>{{end}}
     <dt>{{T "Next run"}}</dt><dd>{{if .Enabled}}{{nextrun .Schedule}}{{else}}—{{end}}</dd>
     {{with $.Data.Coverage}}<dt>{{T "Last successful backup"}}</dt><dd>{{if .LastOK}}{{ts .LastOK}} <span class="muted">({{ago .LastOK}}{{if .Size}}, {{bytes .Size}}{{end}})</span>{{else}}<span class="muted">{{T "none yet"}}</span>{{end}}</dd>
-    <dt>{{T "Restore points"}}</dt><dd>{{.Points}}{{with $.Data.OtherPoints}}<br><span class="muted small">{{T "%d more of this computer on this storage are not of this job: of deleted jobs, or added with Find backups." .}}{{if $.Me.Can "restore"}} <a href="/restore">{{T "Restore"}}</a> ·{{end}} <a href="/runs?agent={{$.Data.Job.AgentID}}">{{T "Activity"}}</a></span>{{end}}</dd>{{end}}
+    <dt>{{T "Restore points"}}</dt><dd>{{.Points}}{{with $.Data.OtherPoints}}<br><span class="muted small">{{T "%d more of this computer on this storage are not of this job: of deleted jobs, or added with Find existing backups." .}}{{if $.Me.Can "restore"}} <a href="/restore">{{T "Restore"}}</a> ·{{end}} <a href="/runs?agent={{$.Data.Job.AgentID}}">{{T "Activity"}}</a></span>{{end}}</dd>{{end}}
     {{if .Options.ReplicaAgentID}}<dt>{{T "Replicas"}}</dt><dd>{{T "kept up to date after each backup"}}{{if .Options.ReplicaStorage}}{{T ", on storage"}} {{.Options.ReplicaStorage}}{{end}}</dd>{{end}}
     {{if .Options.LimitMBps}}<dt>{{T "Speed limit"}}</dt><dd>{{.Options.LimitText}}</dd>{{end}}
     {{with $.Data.AfterJob}}<dt>{{T "Runs after"}}</dt><dd><a href="/jobs/{{.ID}}">{{.Name}}</a> ({{.Hostname}})</dd>{{end}}

@@ -9,7 +9,7 @@ import (
 	"github.com/minio/minio-go/v7"
 )
 
-// V3/V4: with four-eyes approval on, "Free hidden versions" and deleting a
+// V3/V4: with four-eyes approval on, "Delete hidden old versions" and deleting a
 // repository without restore points wait for a second user, like deleting
 // restore points: the requester still confirms with password, the approver
 // confirms too, and nothing is deleted before the approval.
@@ -49,7 +49,7 @@ func TestStorageFreeVersionsAndRepoDeleteNeedApproval(t *testing.T) {
 	}
 	before := f.versions(t)
 
-	// Free hidden versions.
+	// Delete hidden old versions.
 	versionsPath := fmt.Sprintf("/targets/%d/versions", f.targetID)
 	if loc := post(admin, versionsPath, url.Values{"confirm": {"1"}, "reauth_password": {"wrong"}}); !strings.Contains(loc, "err=") || pending() != 0 {
 		t.Fatalf("free with a wrong password: %s", loc)
