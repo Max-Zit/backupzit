@@ -78,6 +78,9 @@ func (s *System) IsAppliance() bool {
 	return s.Root != "" || ownedByRoot(fi)
 }
 
+// zoneNameRe is the name of a network interface.
+var zoneNameRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,15}$`)
+
 var hostnameRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
 
 // Validate checks c and normalises its addresses.
@@ -91,7 +94,8 @@ func (c *Config) Validate() error {
 			continue
 		}
 		a, err := netip.ParseAddr(d)
-		if err != nil {
+		// The zone (fe80::1%ens18) may hold any character, a line break too.
+		if err != nil || a.Zone() != "" && !zoneNameRe.MatchString(a.Zone()) {
 			return fmt.Errorf("DNS server %q is not an IP address", d)
 		}
 		dns = append(dns, a.String())

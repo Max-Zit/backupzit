@@ -34,6 +34,20 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+// An address with a zone is taken as it is, but nothing in it ends the line of
+// the file.
+func TestDNSZone(t *testing.T) {
+	for dns, ok := range map[string]bool{"fe80::1%ens18": true, "fe80::1%eth0.10": true, "fe80::1%x\nGateway=10.0.0.9": false, "fe80::1%a b": false, "fe80::1%x\r": true} {
+		c := Config{DHCP: true, DNS: []string{dns}}
+		if err := c.Validate(); (err == nil) != ok {
+			t.Errorf("%q: %v", dns, err)
+		}
+		if f := networkFile(c); ok && strings.Count(f, "\n") != strings.Count(networkFile(Config{DHCP: true}), "\n")+1 {
+			t.Errorf("%q gives\n%s", dns, f)
+		}
+	}
+}
+
 func TestNetworkFileRoundTrip(t *testing.T) {
 	c := Config{Address: "10.0.0.5/24", Gateway: "10.0.0.1", DNS: []string{"10.0.0.1", "1.1.1.1"}}
 	got := parseNetworkFile(networkFile(c))
