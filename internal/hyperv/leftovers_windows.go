@@ -19,9 +19,12 @@ func checkpointItem(vm vmInfo, name string) leftover.Item {
 // errMoved: the VM is no longer on this host (live migration).
 var errMoved = errors.New("the VM moved to another node")
 
-// checkpointExists tells whether the VM has a checkpoint of that name.
+// checkpointExists tells whether the VM has a checkpoint of that name. "moved"
+// and "none" end the record of a checkpoint, so both need a clear answer of
+// Hyper-V: while its service does not run (the agent can start before it) or a
+// query fails, the script ends with an error.
 func checkpointExists(ctx context.Context, id, name string) (bool, error) {
-	out, err := ps(ctx, `$vm = Get-VM -Id `+psq(id)+` -ErrorAction SilentlyContinue; if (-not $vm) { 'moved' } else { @(Get-VMSnapshot -VM $vm -Name `+psq(name)+` -ErrorAction SilentlyContinue).Count }`)
+	out, err := ps(ctx, `$vm = Get-VM -Id `+psq(id)+` -ErrorAction SilentlyContinue; if (-not $vm) { $null = Get-VMHost -ErrorAction Stop; if (@(Get-VM -ErrorAction Stop | Where-Object { $_.Id.Guid -eq `+psq(id)+` })) { throw 'Hyper-V did not show the VM' }; 'moved' } else { @(Get-VMSnapshot -VM $vm -ErrorAction Stop | Where-Object { $_.Name -eq `+psq(name)+` }).Count }`)
 	if err != nil {
 		return false, err
 	}
