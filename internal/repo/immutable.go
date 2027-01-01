@@ -97,6 +97,10 @@ func (r *Repository) KeepImmutable(ctx context.Context, sns ...*Snapshot) (int, 
 	// 10,000 packs on a slow provider takes a while, #38).
 	progress, _ := ctx.Value(keepProgressKey{}).(func(done, total int))
 	n := 0
+	// Objects somebody uploaded so often that listing their versions takes long
+	// wait until all others are done (0.88): they held up every batch behind
+	// theirs until the locks there ended.
+	var many []string
 	for start := 0; start < len(names); start += keepBatch {
 		end := min(start+keepBatch, len(names))
 		k, err := ret.KeepLocked(ctx, names[start:end])
@@ -107,12 +111,26 @@ func (r *Repository) KeepImmutable(ctx context.Context, sns ...*Snapshot) (int, 
 		if err == nil {
 			continue
 		}
+		var mv *backend.ErrManyVersions
+		if errors.As(err, &mv) {
+			many = append(many, mv.Names...)
+			if error(mv) == err {
+				continue
+			}
+		}
 		problems = append(problems, err)
 		// A few objects that fail keep their current lock and the others
 		// are extended; only a storage that keeps failing (the backend
 		// says so) stops the step. The next run tries again.
 		if ctx.Err() != nil || errors.Is(err, backend.ErrKeepStopped) {
 			break
+		}
+	}
+	if len(many) > 0 && ctx.Err() == nil {
+		k, err := ret.KeepLocked(backend.WithManyVersions(ctx), many)
+		n += k
+		if err != nil {
+			problems = append(problems, err)
 		}
 	}
 	return n, errors.Join(problems...)

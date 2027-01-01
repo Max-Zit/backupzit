@@ -203,3 +203,54 @@ func TestS3KeepLockedWithoutVersionList(t *testing.T) {
 		t.Errorf("a missing object: %d %v", n, err)
 	}
 }
+
+// Hundreds of versions somebody put over an object: the lock of the oldest
+// ones and of the current one is extended, the others are only told.
+func TestS3KeepLockedManyVersions(t *testing.T) {
+	b, s := openRetaining(t)
+	own := b.put(t, s, "data/aa/own", "pack", 10)
+	var planted []string
+	for range 60 {
+		planted = append(planted, b.put(t, s, "data/aa/own", "junk!", 10))
+	}
+	last := planted[len(planted)-1]
+	n, err := s.KeepLocked(context.Background(), []string{"data/aa/own"})
+	if n != 1 || err == nil || !strings.Contains(err.Error(), "more than 21 versions") || !strings.Contains(err.Error(), "were replaced") {
+		t.Errorf("%d %v", n, err)
+	}
+	if b.days(own) != 45 || b.days(last) != 45 {
+		t.Errorf("the backup's version is locked for %d days, the current one for %d", b.days(own), b.days(last))
+	}
+	extended := 0
+	for _, id := range planted {
+		if b.days(id) == 45 {
+			extended++
+		}
+	}
+	if extended != keepOldest { // 19 of the oldest besides the own one, and the current
+		t.Errorf("%d planted versions extended", extended)
+	}
+}
+
+// An object with more versions than are listed at once waits, the others of the
+// call are extended; asked for again it is listed to the end.
+func TestS3KeepLockedListsManyVersionsLater(t *testing.T) {
+	old := keepListFirst
+	keepListFirst = 10
+	defer func() { keepListFirst = old }()
+	ctx := context.Background()
+	b, s := openRetaining(t)
+	own := b.put(t, s, "config", "config", 10)
+	for range 15 {
+		b.put(t, s, "config", "junk!", 10)
+	}
+	pack := b.put(t, s, "data/aa/pack", "pack", 10)
+	n, err := s.KeepLocked(ctx, []string{"config", "data/aa/pack"})
+	mv, ok := err.(*ErrManyVersions)
+	if n != 1 || !ok || len(mv.Names) != 1 || mv.Names[0] != "config" || b.days(pack) != 45 || b.days(own) != 10 {
+		t.Fatalf("%d %v, pack %d days, config %d", n, err, b.days(pack), b.days(own))
+	}
+	if n, err := s.KeepLocked(WithManyVersions(ctx), mv.Names); n != 1 || b.days(own) != 45 || err == nil || !strings.Contains(err.Error(), "were replaced") {
+		t.Errorf("asked again: %d %v, config %d days", n, err, b.days(own))
+	}
+}

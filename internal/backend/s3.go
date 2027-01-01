@@ -761,7 +761,7 @@ func (s *S3) KeepLocked(ctx context.Context, names []string) (int, error) {
 	period := time.Duration(s.lockDays) * 24 * time.Hour
 	var mu sync.Mutex
 	held := map[string][]versionLock{} // by name, from get for put
-	var hidden, replaced []string
+	var hidden, replaced, many []string
 	get := func(ctx context.Context, name string) (*time.Time, error) {
 		vs, err := s.lockVersions(ctx, name)
 		if err != nil {
@@ -787,8 +787,11 @@ func (s *S3) KeepLocked(ctx context.Context, names []string) (int, error) {
 		if vs[0].hidden {
 			hidden = append(hidden, name)
 		}
-		if differ(name, vs) {
+		if vs[0].replaced {
 			replaced = append(replaced, name)
+		}
+		if vs[0].left > 0 {
+			many = append(many, name)
 		}
 		mu.Unlock()
 		if free {
@@ -820,31 +823,68 @@ func (s *S3) KeepLocked(ctx context.Context, names []string) (int, error) {
 		return first
 	}
 	n, err := extendLocks(ctx, names, period, s.cacheKey, get, put)
-	return n, errors.Join(err, changedObjects(hidden, "deleted (hidden behind a delete marker)"), changedObjects(replaced, "replaced with other content"))
+	if seen := errors.Join(changedObjects(hidden, "deleted (hidden behind a delete marker)"), changedObjects(replaced, "replaced with other content"), manyVersions(many)); seen != nil {
+		err = errors.Join(err, seen)
+	}
+	return n, err
 }
 
 // versionLock is a version of an object and when its lock ends (nil: it has
 // none). An empty id means the current version.
 type versionLock struct {
-	id     string
-	size   int64
-	etag   string
-	until  *time.Time
-	hidden bool // the object is behind a delete marker
+	id    string
+	at    time.Time // when it was written
+	until *time.Time
+	// Of the object, in the first entry: it is behind a delete marker; its
+	// versions are not the same although BackupZit never writes it with other
+	// content; how many more versions it has than are returned.
+	hidden, replaced bool
+	left             int
 }
 
-// lockVersions returns the versions of name whose lock is to be extended:
-// every data version. Whoever has the keys of the bucket can upload another
-// object of the same name; the lock of that one alone would leave the backup's
-// own version to end. A key that may not list versions leaves the current
-// version only, as before 0.86.
+// keepOldest is how many of the oldest versions of an object have their lock
+// extended besides the current one. The backup's own version comes before those
+// somebody puts over it, and thousands of these must not take hours to extend
+// (0.88).
+const keepOldest = 20
+
+// keepListFirst is how many versions of one object KeepLocked lists before it
+// leaves the object for later (ErrManyVersions); a variable for tests.
+var keepListFirst = 5000
+
+// ErrManyVersions marks objects that KeepLocked left out because they have more
+// versions than it lists at once: the caller asks for them again with
+// WithManyVersions when all others are done.
+type ErrManyVersions struct{ Names []string }
+
+func (e *ErrManyVersions) Error() string {
+	return fmt.Sprintf("%d objects have very many versions, e.g. %s", len(e.Names), e.Names[0])
+}
+
+type manyVersionsKey struct{}
+
+// WithManyVersions makes KeepLocked list objects with any number of versions.
+func WithManyVersions(ctx context.Context) context.Context {
+	return context.WithValue(ctx, manyVersionsKey{}, true)
+}
+
+var errListLater = errors.New("very many versions")
+
+// lockVersions returns the versions of name whose lock is to be extended: the
+// current one and the oldest (keepOldest). Whoever has the keys of the bucket
+// can upload another object of the same name; the lock of that one alone would
+// leave the backup's own version to end. A key that may not list versions leaves
+// the current version only, as before 0.86.
 func (s *S3) lockVersions(ctx context.Context, name string) ([]versionLock, error) {
 	current := []versionLock{{}}
 	if s.versionsRefused.Load() {
 		return current, nil
 	}
-	vs, err := s.listVersions(ctx, name, s.key(name))
+	out, markers, err := s.oldestVersions(ctx, name)
 	if err != nil {
+		if errors.Is(err, errListLater) {
+			return nil, err
+		}
 		if noAnswer(ctx, err) {
 			return nil, fmt.Errorf("list its versions: %w", withClockHint(err))
 		}
@@ -854,16 +894,10 @@ func (s *S3) lockVersions(ctx context.Context, name string) ([]versionLock, erro
 		}
 		return current, nil
 	}
-	var out []versionLock
-	for _, v := range vs {
-		if !v.marker && v.id != "" {
-			out = append(out, versionLock{id: v.id, size: v.size, etag: v.etag})
-		}
-	}
 	if len(out) == 0 {
 		return current, nil // also reports an object that is gone
 	}
-	if len(out) < len(vs) {
+	if markers > 0 {
 		if _, err := s.client.StatObject(ctx, s.bucket, s.key(name), minio.StatObjectOptions{}); err != nil && errors.Is(s3NotFound(name, err), ErrNotFound) {
 			out[0].hidden = true
 		}
@@ -883,18 +917,81 @@ func (s *S3) lockedUntil(ctx context.Context, name, id string) (*time.Time, erro
 	return until, nil
 }
 
-// differ tells whether an object that BackupZit never writes with other content
-// has versions that are not the same.
-func differ(name string, vs []versionLock) bool {
-	if !strings.HasPrefix(name, "data/") && name != "config" {
-		return false
-	}
-	for _, v := range vs[1:] {
-		if v.size != vs[0].size || v.etag != vs[0].etag {
-			return true
+// oldestVersions lists the data versions of name and returns the newest and the
+// keepOldest oldest ones (the newest first), and how many delete markers there
+// are. Only those are kept in memory.
+func (s *S3) oldestVersions(ctx context.Context, name string) (out []versionLock, markers int, err error) {
+	patient := ctx.Value(manyVersionsKey{}) != nil
+	key := s.key(name)
+	// BackupZit never writes these with other content.
+	fixed := strings.HasPrefix(name, "data/") || name == "config"
+	err = retryS3(ctx, "list versions of "+name, func() error {
+		lctx, cancel := context.WithCancel(ctx)
+		defer cancel() // ends the listing when it is left early
+		out, markers = nil, 0
+		var newest versionLock
+		var oldest []versionLock // the oldest first
+		var size int64
+		var etag string
+		n, other := 0, false
+		for obj := range s.client.ListObjects(lctx, s.bucket, minio.ListObjectsOptions{Prefix: key, WithVersions: true}) {
+			if obj.Err != nil {
+				return obj.Err
+			}
+			if obj.Key != key {
+				continue
+			}
+			if n+markers >= keepListFirst && !patient {
+				return errListLater
+			}
+			if obj.IsDeleteMarker {
+				markers++
+				continue
+			}
+			if obj.VersionID == "" {
+				continue
+			}
+			v := versionLock{id: obj.VersionID, at: obj.LastModified}
+			if n == 0 {
+				size, etag = obj.Size, obj.ETag
+			} else if obj.Size != size || obj.ETag != etag {
+				other = fixed
+			}
+			// The storage lists the newest first; of two of one second the one
+			// listed later is the older.
+			if n == 0 || v.at.After(newest.at) {
+				newest = v
+			}
+			n++
+			i := sort.Search(len(oldest), func(i int) bool { return !oldest[i].at.Before(v.at) })
+			if i < keepOldest {
+				oldest = slices.Insert(oldest, i, v)
+				oldest = oldest[:min(len(oldest), keepOldest)]
+			}
 		}
+		if n == 0 {
+			return nil
+		}
+		out = []versionLock{newest}
+		for _, v := range slices.Backward(oldest) {
+			if v.id != newest.id {
+				out = append(out, v)
+			}
+		}
+		out[0].replaced, out[0].left = other, n-len(out)
+		return nil
+	})
+	return out, markers, err
+}
+
+// manyVersions reports objects somebody uploaded many times; nil for none.
+func manyVersions(names []string) error {
+	if len(names) == 0 {
+		return nil
 	}
-	return false
+	sort.Strings(names)
+	names = slices.Compact(names)
+	return fmt.Errorf("%d of the repository's objects have more than %d versions, e.g. %s: the locks of the %d oldest and of the current one were extended, those of the others end; check who has the keys of the bucket", len(names), keepOldest+1, names[0], keepOldest)
 }
 
 // changedObjects tells that somebody changed objects of the repository on the
@@ -925,6 +1022,7 @@ func extendLocks(ctx context.Context, names []string, period time.Duration, cach
 	var mu sync.Mutex
 	var extended, failed, inARow int
 	var firstErr, stopErr error
+	var later []string
 	fail := func(err error) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -954,6 +1052,12 @@ func extendLocks(ctx context.Context, names []string, period time.Duration, cach
 			until, err = get(wctx, name)
 			return err
 		})
+		if errors.Is(err, errListLater) {
+			mu.Lock()
+			later = append(later, name)
+			mu.Unlock()
+			return
+		}
 		if err != nil {
 			fail(fmt.Errorf("s3 retention of %s: %w", name, err))
 			return
@@ -998,15 +1102,19 @@ feed:
 	}
 	close(jobs)
 	wg.Wait()
+	var err error
+	if len(later) > 0 {
+		err = &ErrManyVersions{Names: later}
+	}
 	switch {
 	case ctx.Err() != nil:
 		return extended, ctx.Err()
 	case stopErr != nil:
 		return extended, stopErr
 	case failed > 0:
-		return extended, fmt.Errorf("the lock of %d of %d objects could not be extended (they keep their current lock; the next run tries again): %w", failed, len(names), firstErr)
+		return extended, errors.Join(err, fmt.Errorf("the lock of %d of %d objects could not be extended (they keep their current lock; the next run tries again): %w", failed, len(names), firstErr))
 	}
-	return extended, nil
+	return extended, err
 }
 
 // ErrKeepStopped marks extending locks that stopped because the storage
