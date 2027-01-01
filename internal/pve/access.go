@@ -46,6 +46,9 @@ var errAccessOld = errors.New("the VM runs with a disk on storage without snapsh
 // accessScript sets the view up with the file systems of the guest frozen for
 // that moment. It is one process that ignores the signals of a stopping
 // service: a guest must not stay frozen because the agent ends in between.
+// TimeoutStopSec of backupzit-agent.service gives it the time for the freeze,
+// the setup and a thaw at their limits (TestServiceWaitsForTheThaw); what is
+// killed all the same is thawed by the janitor (thawLeft).
 const accessScript = `use strict; use warnings; use JSON;
 use PVE::QemuServer::Monitor qw(mon_cmd);
 $SIG{$_} = 'IGNORE' for qw(TERM INT HUP PIPE);
@@ -385,7 +388,34 @@ func dropView(ctx context.Context, vmid int) error {
 		_, _ = qmpOne(ctx, vmid, "nbd-server-stop", nil)
 	}
 	_ = os.Remove(sock)
+	nodes, err := blockNodes(ctx, vmid)
+	if err != nil {
+		return err
+	}
+	for _, file := range nodes {
+		if strings.Contains(file, tempMark) {
+			// The backup may have been killed while it held the guest still.
+			if err := thawLeft(ctx, vmid); err != nil {
+				return err // while the guest stands still the image does not grow
+			}
+			break
+		}
+	}
 	return dropAccess(ctx, vmid, nil)
+}
+
+// thawLeft makes the file systems of a guest writable again that are still
+// frozen. The caller holds the guest's backup lock: no other backup froze them.
+func thawLeft(ctx context.Context, vmid int) error {
+	raw, err := qmpOne(ctx, vmid, "guest-fsfreeze-status", map[string]any{"timeout": 10})
+	var status string
+	if err != nil || json.Unmarshal(raw, &status) != nil || status != "frozen" {
+		return nil // no guest agent runs there: it froze nothing
+	}
+	if _, err := qmpOne(ctx, vmid, "guest-fsfreeze-thaw", map[string]any{"timeout": 180}); err != nil {
+		return fmt.Errorf("the file systems of guest %d are still frozen by a backup that was cut short; `qm guest cmd %d fsfreeze-thaw` makes them writable again: %w", vmid, vmid, err)
+	}
+	return nil
 }
 
 // dropAccess removes BackupZit's view and the nodes of temporary images from

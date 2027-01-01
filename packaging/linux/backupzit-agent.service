@@ -9,6 +9,10 @@ Type=simple
 ExecStart=/usr/bin/backupzit-agent service run
 Restart=always
 RestartSec=30
+# A backup of a running Proxmox VE guest may hold its file systems still right
+# now: the step that makes them writable again goes on after the order to stop
+# (at most 7 minutes). Usually the service stops within seconds.
+TimeoutStopSec=7min
 # Backups need to read everything on the machine.
 User=root
 Nice=10

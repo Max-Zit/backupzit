@@ -95,3 +95,49 @@ func TestImageStaysWhileNobodyKnows(t *testing.T) {
 		t.Errorf("image: %v, ledger %v", err, leftover.List())
 	}
 }
+
+// A backup killed while the guest's file systems were frozen: the janitor makes
+// them writable again before it takes the image away, and says it when it cannot.
+func TestJanitorThaws(t *testing.T) {
+	status, fail := "frozen", "VM 100 qga command 'guest-fsfreeze-thaw' failed - got timeout"
+	thaws := 0
+	image := viewLeft(t, func() ([]byte, error) { return []byte("status: running\n"), nil }, func(c qmpCmd) (any, string) {
+		switch c.Execute {
+		case "guest-fsfreeze-status":
+			return status, ""
+		case "guest-fsfreeze-thaw":
+			if thaws++; fail == "" {
+				status = "thawed"
+			}
+			return 1, fail
+		}
+		return map[string]any{}, ""
+	})
+	if _, err := CleanLeftovers(context.Background(), nil); err == nil || !strings.Contains(err.Error(), "still frozen") {
+		t.Errorf("clean-up: %v", err)
+	}
+	if _, err := os.Stat(image); err != nil || len(leftover.List()) != 2 {
+		t.Errorf("given up although the guest is frozen: %v, ledger %v", err, leftover.List())
+	}
+	fail = ""
+	if _, err := CleanLeftovers(context.Background(), nil); err != nil || status != "thawed" || thaws != 2 || len(leftover.List()) != 0 {
+		t.Errorf("second clean-up: %v, %s after %d thaws, ledger %v", err, status, thaws, leftover.List())
+	}
+}
+
+// The limits in accessScript fit into the time the service has to stop.
+func TestServiceWaitsForTheThaw(t *testing.T) {
+	unit, err := os.ReadFile("../../packaging/linux/backupzit-agent.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const limits = 180 + 60 + 180 // freeze, setup, one thaw
+	for _, l := range []string{"guest-fsfreeze-freeze', timeout => 180", "decode_json($in)}, timeout => 60", "guest-fsfreeze-thaw', timeout => 180"} {
+		if !strings.Contains(accessScript, l) {
+			t.Errorf("the limit %q changed: look at TimeoutStopSec", l)
+		}
+	}
+	if !strings.Contains(string(unit), "\nTimeoutStopSec=7min\n") || limits > 7*60 {
+		t.Error("the service is killed before the script has ended")
+	}
+}
