@@ -123,3 +123,79 @@ func TestActivityFilters(t *testing.T) {
 		t.Error("dashboard: run type filter")
 	}
 }
+
+// TestDashboardJobTypeFilter distinguishes jobs whose runs share the backup
+// kind, filters before the dashboard limit, and retains the filter in Activity.
+func TestDashboardJobTypeFilter(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	tid, err := e.store.CreateTarget(ctx, server.Target{Name: "nas", Kind: "local", URL: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+	if _, err := e.store.EnrollAgent(ctx, api.EnrollRequest{Token: token, Hostname: "pc", OS: "linux", Arch: "amd64", Version: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	agents, _ := e.store.ListAgents(ctx)
+	ids := map[string]int64{}
+	now := time.Now()
+	for n, kind := range []string{server.JobFiles, server.JobNAS, server.JobM365} {
+		id, err := e.store.CreateJob(ctx, server.Job{Kind: server.JobFiles, AgentID: agents[0].ID, TargetID: tid,
+			Name: "category-" + kind, Paths: []string{"/srv"}, Enabled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The fixture only exercises classification, without setting up a
+		// share or a Microsoft tenant.
+		if _, err := e.pool.Exec(ctx, "UPDATE jobs SET kind=$1 WHERE id=$2", kind, id); err != nil {
+			t.Fatal(err)
+		}
+		ids[kind] = id
+		for i := range 20 {
+			if _, err := e.pool.Exec(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, status, repo_url, queued_at, started_at, finished_at)
+				VALUES ($1, $2, 'backup', 'manual', 'success', '', $3, $3, $3)`,
+				agents[0].ID, id, now.Add(-time.Duration(n*20+i)*time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	for kind, id := range ids {
+		t.Run(kind, func(t *testing.T) {
+			runs, err := e.store.ListRuns(ctx, server.RunFilter{JobKind: kind, Limit: 15})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(runs) != 15 {
+				t.Fatalf("got %d runs, want 15", len(runs))
+			}
+			for _, run := range runs {
+				if run.JobID == nil || *run.JobID != id {
+					t.Errorf("wrong job for %s: %+v", kind, run)
+				}
+			}
+			code, _, body := admin.do("GET", "/?type=backup&job_type="+kind, nil)
+			_, recent, ok := strings.Cut(body, `id="recent"`)
+			if code != 200 || !ok || strings.Count(recent, `class="idlink"`) != 15 {
+				t.Fatalf("dashboard: status %d, recent found %v, runs %d", code, ok, strings.Count(recent, `class="idlink"`))
+			}
+			if !strings.Contains(recent, fmt.Sprintf(`<option value="%s" selected>`, kind)) ||
+				!strings.Contains(recent, "category-"+kind) ||
+				!strings.Contains(recent, "/runs?job_type="+kind+"&amp;type=backup") {
+				t.Error("dashboard selection, matching job, or Activity link missing")
+			}
+			for other := range ids {
+				if other != kind && strings.Contains(recent, "category-"+other) {
+					t.Errorf("dashboard includes %s while filtering %s", other, kind)
+				}
+			}
+			code, _, body = admin.do("GET", "/runs?type=backup&job_type="+kind, nil)
+			if code != 200 || strings.Count(body, `class="idlink"`) != 20 ||
+				!strings.Contains(body, fmt.Sprintf(`<option value="%s" selected>`, kind)) {
+				t.Errorf("Activity lost job type %s: status %d, runs %d", kind, code, strings.Count(body, `class="idlink"`))
+			}
+		})
+	}
+}

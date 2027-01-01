@@ -8,6 +8,9 @@
   <label>{{T "Run type"}}
     <select name="type"><option value="">{{T "All types"}}</option>{{range $.Data.RunTypes}}<option value="{{.Key}}" {{if eq .Key $.Data.Filter.Type}}selected{{end}}>{{T .Title}}</option>{{end}}</select>
   </label>
+  <label>{{T "Job type"}}
+    <select name="job_type"><option value="">{{T "All job types"}}</option>{{range $.Data.JobTypes}}<option value="{{.Key}}" {{if eq .Key $.Data.Filter.JobType}}selected{{end}}>{{T .Title}}</option>{{end}}</select>
+  </label>
   <label>{{T "Job"}}
     <select name="job"><option value="">{{T "All jobs"}}</option>{{range $.Data.Jobs}}<option value="{{.ID}}" {{if eq .ID $.Data.Filter.JobID}}selected{{end}}>{{.Name}} ({{.Hostname}})</option>{{end}}</select>
   </label>
@@ -16,7 +19,7 @@
   </label>
   <label>{{T "From"}} <input type="date" name="from" value="{{.From}}"></label>
   <label>{{T "To"}} <input type="date" name="to" value="{{.To}}"></label>
-  <div><button>{{T "Filter"}}</button>{{if .Filtered}} <a class="btn secondary-link" href="/runs">{{T "Show all"}}</a>{{end}}</div>
+  <div class="btns"><button>{{T "Filter"}}</button>{{if .Filtered}} <a class="btn secondary-link" href="/runs">{{T "Show all"}}</a>{{end}}</div>
 </form>
 {{end}}
 {{if and ($.Me.Can "run") $.Data.Cancellable}}{{$n := len $.Data.Cancellable}}
