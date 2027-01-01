@@ -999,7 +999,7 @@ func (r *Repository) SaveRecovered(ctx context.Context, res *RecoverResult, o Sa
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].ID.String() < list[j].ID.String() })
 	if len(list) > 0 {
-		names, err := r.saveIndexFiles(ctx, list)
+		names, err := r.saveNewIndex(ctx, list)
 		if err != nil {
 			return nil, err
 		}

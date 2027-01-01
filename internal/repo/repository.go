@@ -804,7 +804,14 @@ func (r *Repository) saveNewIndex(ctx context.Context, packs []indexPack) ([]str
 	if err := r.lockHeld(ctx); err != nil {
 		return nil, err
 	}
-	return r.saveIndexFiles(ctx, packs)
+	names, err := r.saveIndexFiles(ctx, packs)
+	if err != nil {
+		return names, err
+	}
+	if err := r.lostMeanwhile(ctx, names...); err != nil {
+		return nil, err
+	}
+	return names, nil
 }
 
 // Flush uploads the current pack and writes an index for all new packs.
@@ -1105,6 +1112,9 @@ func (r *Repository) SaveSnapshot(ctx context.Context, sn *Snapshot) (ID, error)
 	}
 	id, err := r.saveJSONFile(ctx, "snapshots", sn)
 	if err == nil {
+		if err := r.lostMeanwhile(ctx, "snapshots/"+id.String()); err != nil {
+			return ID{}, err
+		}
 		sn.ID = id
 		r.noteSnapshots("snapshots/" + id.String())
 	}

@@ -151,9 +151,15 @@ func (r *Repository) Lock(ctx context.Context, exclusive bool, wait time.Duratio
 // conflicting returns a description of a live lock that conflicts with
 // the requested kind, ignoring ignore.
 func (r *Repository) conflicting(ctx context.Context, exclusive bool, ignore string) (string, error) {
+	c, _, err := r.conflicts(ctx, exclusive, ignore)
+	return c, err
+}
+
+// conflicts is conflicting, and the names of the stale locks it passed over.
+func (r *Repository) conflicts(ctx context.Context, exclusive bool, ignore string) (conflict string, stale []string, err error) {
 	names, err := r.be.List(ctx, "locks")
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	for _, n := range names {
 		if n == ignore {
@@ -164,7 +170,7 @@ func (r *Repository) conflicting(ctx context.Context, exclusive bool, ignore str
 			if errors.Is(err, backend.ErrNotFound) {
 				continue // removed meanwhile
 			}
-			return "", fmt.Errorf("read repository lock %s: %w", n, err)
+			return "", nil, fmt.Errorf("read repository lock %s: %w", n, err)
 		}
 		var lf lockFile
 		if json.Unmarshal(b, &lf) != nil {
@@ -177,6 +183,7 @@ func (r *Repository) conflicting(ctx context.Context, exclusive bool, ignore str
 		// Its holder refreshes it every few minutes; a planted one counts
 		// for staleLockAge at most.
 		if age := time.Since(lf.Time); (age > staleLockAge || age < -staleLockAge) && !r.lockSeenRecently(ctx, n, ignore) {
+			stale = append(stale, n)
 			continue
 		}
 		if exclusive || lf.Exclusive {
@@ -184,10 +191,10 @@ func (r *Repository) conflicting(ctx context.Context, exclusive bool, ignore str
 			if lf.Exclusive {
 				kind = "exclusive"
 			}
-			return fmt.Sprintf("%s lock held by %s (pid %d) since %s", kind, lf.Hostname, lf.PID, lf.Time.Local().Format(time.DateTime)), nil
+			return fmt.Sprintf("%s lock held by %s (pid %d) since %s", kind, lf.Hostname, lf.PID, lf.Time.Local().Format(time.DateTime)), nil, nil
 		}
 	}
-	return "", nil
+	return "", stale, nil
 }
 
 // lockSeenRecently asks the storage whether the lock file was written within
@@ -232,7 +239,11 @@ func (r *Repository) tryLock(ctx context.Context, exclusive bool, host string) (
 	l.lastOK = time.Now().Round(0)
 	// Two clients may have checked at the same time; re-check now that our
 	// lock is visible and back off if there is a conflict.
-	if c, err := r.conflicting(ctx, exclusive, l.name); err != nil || c != "" {
+	c, stale, err := r.conflicts(ctx, exclusive, l.name)
+	if err == nil && c == "" && exclusive && len(stale) > 0 {
+		c, err = r.removeStale(ctx, stale, l.name)
+	}
+	if err != nil || c != "" {
 		_ = r.be.Remove(ctx, l.name)
 		if err != nil {
 			return nil, err
@@ -243,6 +254,43 @@ func (r *Repository) tryLock(ctx context.Context, exclusive bool, host string) (
 	go l.refresh() // #nosec G118 -- background work that outlives the request on purpose
 	r.addLock(l)
 	return l, nil
+}
+
+// removeStale removes the stale locks an exclusive lock passes over, before
+// anything is read or deleted under it. Their holder may only have stood still
+// (a paused VM, a suspended host) with a clock that did not notice: when it
+// goes on, the missing file tells it that its uploads may be pruned
+// (lockMissing). Left there, it refreshed the file and saved a backup without
+// its data (0.88 S1). A holder that woke up just now may have written its lock
+// again meanwhile, so the conflicts are looked at once more.
+func (r *Repository) removeStale(ctx context.Context, stale []string, own string) (string, error) {
+	for _, n := range stale {
+		if err := r.be.Remove(ctx, n); err != nil && !errors.Is(err, backend.ErrNotFound) {
+			return "", fmt.Errorf("remove the stale repository lock %s: %w", n, err)
+		}
+		logLock("stale repository lock removed", "lock", n, "location", r.be.Location())
+	}
+	return r.conflicting(ctx, true, own)
+}
+
+// lostMeanwhile tells, after files were written that rely on the lock, whether
+// it was lost while they were written (a computer that slept in the middle of
+// an upload that then went through). A storage that cannot be asked says
+// nothing about the lock. The files are removed again: they may name data that
+// a prune deleted.
+func (r *Repository) lostMeanwhile(ctx context.Context, written ...string) error {
+	err := r.lockHeld(ctx)
+	if !errors.Is(err, ErrLockLost) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
+	for _, n := range written {
+		if rerr := r.be.Remove(ctx, n); rerr != nil && !errors.Is(rerr, backend.ErrNotFound) {
+			err = fmt.Errorf("%w; %s could not be removed again: %v", err, n, rerr)
+		}
+	}
+	return err
 }
 
 // addLock and dropLock track the locks this repository holds (lockErr).
