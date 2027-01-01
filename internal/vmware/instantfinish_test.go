@@ -3,6 +3,7 @@ package vmware
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/max-zit/backupzit/internal/vmspec"
@@ -54,5 +55,24 @@ func TestInstantFinishLeavesOtherFolders(t *testing.T) {
 	_, _ = c.InstantFinish(cctx, "LocalDS_0", "web01", moid, "LocalDS_0", func(string, ...any) {})
 	if files("web01_2") != two || files("web01_3") != three {
 		t.Error("a failed finish removed the folder of another VM")
+	}
+}
+
+// An instant VM that stays off after a copy that failed: both errors are told.
+func TestInstantVMThatStaysOff(t *testing.T) {
+	c := newSpecSim(t, false).c
+	failed := errors.New("register VM on LocalDS_0: refused")
+	if err := c.startAgain(context.Background(), "no-such-vm", failed); !errors.Is(err, failed) || !strings.Contains(err.Error(), "could not be started again") {
+		t.Errorf("%v", err)
+	}
+	vms, err := c.VMs(context.Background())
+	if err != nil || len(vms) == 0 {
+		t.Fatal(vms, err)
+	}
+	if err := c.powerOff(context.Background(), vms[0].MoID); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.startAgain(context.Background(), vms[0].MoID, failed); err != failed || c.powerState(context.Background(), vms[0].MoID) != "poweredOn" {
+		t.Errorf("started again: %v", err)
 	}
 }

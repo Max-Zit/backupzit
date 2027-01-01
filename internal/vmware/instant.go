@@ -253,9 +253,7 @@ func (c *Client) InstantFinish(ctx context.Context, ds, dir, moid, target string
 		defer cancel()
 		_ = c.removeDir(bg, target, dstDir)
 		if wasOn {
-			if perr := c.powerOn(bg, moid); perr != nil {
-				err = fmt.Errorf("%w; the instant VM was shut down for the copy and could not be started again: %v", err, perr)
-			}
+			err = c.startAgain(bg, moid, err)
 		}
 	}()
 	files, err := c.listDir(ctx, ds, dir)
@@ -296,7 +294,7 @@ func (c *Client) InstantFinish(ctx context.Context, ds, dir, moid, target string
 		}
 		_ = c.removeDir(bg, target, dstDir)
 		if wasOn {
-			_ = c.powerOn(bg, oldID)
+			err = c.startAgain(bg, oldID, err)
 		}
 		return oldID, err
 	}
@@ -306,6 +304,15 @@ func (c *Client) InstantFinish(ctx context.Context, ds, dir, moid, target string
 		}
 	}
 	return newID, nil
+}
+
+// startAgain starts the instant VM that was shut down for a copy that failed with
+// err; when that fails too, the error says it.
+func (c *Client) startAgain(ctx context.Context, moid string, err error) error {
+	if perr := c.powerOn(ctx, moid); perr != nil {
+		return fmt.Errorf("%w; the instant VM was shut down for the copy and could not be started again: %v", err, perr)
+	}
+	return err
 }
 
 // NotStartedError: the VM was moved to its datastore, but it was shut down for
