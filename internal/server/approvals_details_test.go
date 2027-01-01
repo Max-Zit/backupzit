@@ -229,6 +229,30 @@ func TestNewAddressWaits(t *testing.T) {
 	}
 }
 
+// An account that lost its rights, got another address and is to have them
+// again: the approver is told about the address.
+func TestRoleRequestTellsRecentAddress(t *testing.T) {
+	x := newFourEyes(t)
+	second := x.user("ana2", "operator", "ana@example.com")
+	save := func(role, mail string) string {
+		_, loc, _ := x.admin.do("POST", fmt.Sprintf("/users/%d", second), url.Values{"role": {role}, "email": {mail}, "reauth_password": {"admin-pass-123"}})
+		return unflash(loc)
+	}
+	const hint = "The email address of this account was changed on " // and the time
+	save("viewer", "ana@example.com")
+	save("viewer", "other@example.com")
+	if got := save("operator", "other@example.com"); !strings.Contains(got, "Waiting") {
+		t.Fatal(got)
+	}
+	if !strings.Contains(x.page(x.second), hint+time.Now().Format("2006-01-02")) || !x.audited("approval.request", hint) {
+		t.Error("the approver is not told that the address is new")
+	}
+	x.exec(`UPDATE users SET email_changed_at=now()-interval '31 days' WHERE id=$1`, second)
+	if strings.Contains(x.page(x.second), hint) {
+		t.Error("an address of more than 30 days is pointed out")
+	}
+}
+
 // A request for more rights shows a changed address and name, and is not
 // carried out over newer ones.
 func TestRoleRequestShowsAddress(t *testing.T) {

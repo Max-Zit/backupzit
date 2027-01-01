@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/max-zit/backupzit/internal/repo"
 )
@@ -30,7 +31,17 @@ func (s *Server) approvalDetails(ctx context.Context, l *language, a Approval) (
 		if err != nil {
 			return nil, err
 		}
-		return userChangeDetails(l, cur, p.User), nil
+		out := userChangeDetails(l, cur, p.User)
+		// An account without rights gets another address alone: who gives it
+		// rights again should know that it may have been somebody's second one.
+		at, err := s.store.emailChangedAt(ctx, cur.ID)
+		if err != nil {
+			return nil, err
+		}
+		if at != nil && time.Since(*at) < addressRecent {
+			out = append(out, l.T("The email address of this account was changed on %s. Accounts with one address count as one person.", at.Local().Format("2006-01-02 15:04")))
+		}
+		return out, nil
 	case "user.email":
 		var p userEmailRequest
 		if err := json.Unmarshal(a.Payload, &p); err != nil {
@@ -40,6 +51,9 @@ func (s *Server) approvalDetails(ctx context.Context, l *language, a Approval) (
 	}
 	return nil, nil
 }
+
+// addressRecent is how long a changed address is pointed out to the approver.
+const addressRecent = 30 * 24 * time.Hour
 
 // changeLine names a value before and after a change, or the value when it
 // stays. label is an English catalog key.
