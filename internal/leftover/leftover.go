@@ -34,6 +34,7 @@ const (
 	KindCheckpoint = "checkpoint" // Hyper-V checkpoint
 	KindDiskCopy   = "disk-copy"  // VMware temporary copy of a disk on a datastore
 	KindLock       = "lock"       // Proxmox VE backup lock set by BackupZit
+	KindBootTest   = "boot-test"  // VM of a boot test on Proxmox VE (Name has its mark)
 )
 
 // Item is one object a backup created.

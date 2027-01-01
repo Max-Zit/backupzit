@@ -54,6 +54,10 @@ type InstantOptions struct {
 	// socket path; it must return once the unit was started.
 	ServeCommand func(ctx context.Context, vmid int, socket string) error
 	Log          func(msg string, args ...any)
+	// A boot test: mark is put into the VM's description, and held is called
+	// with the VM's ID before anything of it exists.
+	mark string
+	held func(vmid int)
 }
 
 // ensureInstantStorage makes the directory storage for overlays usable on this
@@ -148,6 +152,9 @@ func InstantStart(ctx context.Context, sn *repo.Snapshot, opts InstantOptions) (
 			return nil, err
 		}
 	}
+	if opts.held != nil {
+		opts.held(target)
+	}
 	if err := ensureInstantStorage(ctx, inv.Node); err != nil {
 		return nil, fmt.Errorf("storage for instant recovery: %w", err)
 	}
@@ -157,15 +164,15 @@ func InstantStart(ctx context.Context, sn *repo.Snapshot, opts InstantOptions) (
 	sock := InstantSocket(target)
 	_ = os.Remove(sock)
 	opts.Log("starting the disk server", "vmid", target, "socket", sock)
-	if err := opts.ServeCommand(ctx, target, sock); err != nil {
-		return nil, fmt.Errorf("start the disk server: %w", err)
-	}
 	ok := false
 	defer func() {
 		if !ok {
-			_, _ = command(context.Background(), "systemctl", "stop", InstantUnit(target))
+			stopInstantServer(context.Background(), target)
 		}
 	}()
+	if err := opts.ServeCommand(ctx, target, sock); err != nil {
+		return nil, fmt.Errorf("start the disk server: %w", err)
+	}
 	for i := 0; i < 100; i++ {
 		if _, err := os.Stat(sock); err == nil {
 			break
@@ -220,8 +227,12 @@ func InstantStart(ctx context.Context, sn *repo.Snapshot, opts InstantOptions) (
 	if opts.Name != "" {
 		res.Name = opts.Name
 	}
-	conf = "description: BackupZit instant recovery from backup " + sn.ID.Short() + " of " + sn.Time.Local().Format("2006-01-02 15:04") +
-		". Finish (move the disks to their storage) or discard it in the BackupZit console.\n" + stripDescription(conf)
+	about := "BackupZit instant recovery from backup " + sn.ID.Short() + " of " + sn.Time.Local().Format("2006-01-02 15:04") +
+		". Finish (move the disks to their storage) or discard it in the BackupZit console."
+	if opts.mark != "" {
+		about = "BackupZit " + opts.mark + " of backup " + sn.ID.Short() + ". It is deleted when the test ends."
+	}
+	conf = "description: " + about + "\n" + stripDescription(conf)
 	if opts.Isolated {
 		conf, _ = isolateConfig(conf)
 		// Named by the backup: some were left out above already.
@@ -301,15 +312,21 @@ func InstantFinish(ctx context.Context, vmid int, storage string, log func(strin
 	if moved == 0 && kept == 0 {
 		return nil, fmt.Errorf("guest %d has no disks running from a backup", vmid)
 	}
+	stopInstantServer(ctx, vmid)
+	if kept == 0 {
+		_ = os.RemoveAll(filepath.Join(instantDir, "images", strconv.Itoa(vmid)))
+	}
+	return notes, nil
+}
+
+// stopInstantServer ends the disk server of an instant VM and removes its
+// socket and the access to the storage.
+func stopInstantServer(ctx context.Context, vmid int) {
 	_, _ = command(ctx, "systemctl", "stop", InstantUnit(vmid))
 	_ = os.Remove(InstantSocket(vmid))
 	for _, f := range []string{".env", ".key"} {
 		_ = os.Remove(filepath.Join(InstantRunDir, strconv.Itoa(vmid)+f))
 	}
-	if kept == 0 {
-		_ = os.RemoveAll(filepath.Join(instantDir, "images", strconv.Itoa(vmid)))
-	}
-	return notes, nil
 }
 
 // InstantDiscard stops and deletes an instant VM.
@@ -329,11 +346,7 @@ func InstantDiscard(ctx context.Context, vmid int) error {
 	if _, err := command(ctx, "qm", "destroy", strconv.Itoa(vmid), "--purge", "1"); err != nil {
 		return err
 	}
-	_, _ = command(ctx, "systemctl", "stop", InstantUnit(vmid))
-	_ = os.Remove(InstantSocket(vmid))
-	for _, f := range []string{".env", ".key"} {
-		_ = os.Remove(filepath.Join(InstantRunDir, strconv.Itoa(vmid)+f))
-	}
+	stopInstantServer(ctx, vmid)
 	_ = os.RemoveAll(filepath.Join(instantDir, "images", strconv.Itoa(vmid)))
 	return nil
 }

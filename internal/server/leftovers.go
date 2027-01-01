@@ -171,6 +171,7 @@ func leftoverText(l *language, x Leftover, now time.Time) string {
 		leftover.KindCheckpoint: l.T("backup checkpoint %s", x.Item.Name),
 		leftover.KindDiskCopy:   l.T("temporary disk copy %s", x.Item.Name),
 		leftover.KindLock:       l.T("backup lock"),
+		leftover.KindBootTest:   l.T("VM of a boot test"),
 	}[x.Item.Kind]
 	if what == "" {
 		what = x.Item.Kind + " " + x.Item.Name

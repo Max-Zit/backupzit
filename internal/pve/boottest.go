@@ -2,12 +2,18 @@ package pve
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/max-zit/backupzit/internal/leftover"
 	"github.com/max-zit/backupzit/internal/repo"
 )
 
@@ -28,6 +34,32 @@ type BootResult struct {
 	// LeftOut are the settings the isolated copy was started without
 	// (hookscript, args, passed-through devices, …, 0.62).
 	LeftOut []string `json:"left_out,omitempty"`
+	// CleanupError: the test VM could not be removed; the agent tries again.
+	CleanupError string `json:"cleanup_error,omitempty"`
+}
+
+// bootTests are the IDs of the test VMs of this process: the janitor removes
+// only those of one that ended.
+var bootTests sync.Map
+
+// discardBootTest removes the test VM vmid with the given mark and what belongs
+// to it. Another guest that has the ID by now, or a test VM somebody moved to a
+// storage of his own to keep it, is left alone.
+func discardBootTest(ctx context.Context, vmid int, mark string) error {
+	conf, ok, err := guestConf(Guest{VMID: vmid, Type: "qemu"})
+	switch {
+	case err != nil:
+		return err
+	case !ok:
+		if _, err := configPath("lxc", vmid); err == nil {
+			return nil
+		}
+		stopInstantServer(ctx, vmid)
+		return os.RemoveAll(filepath.Join(instantDir, "images", strconv.Itoa(vmid)))
+	case !strings.Contains(mainSection(conf), "BackupZit "+mark+" ") || !strings.Contains(mainSection(conf), InstantStorage+":"):
+		return nil
+	}
+	return InstantDiscard(ctx, vmid)
 }
 
 // BootTest starts a VM of a backup as an isolated instant VM (network cards
@@ -35,8 +67,8 @@ type BootResult struct {
 // again. VMs without the guest agent count as running when they did not
 // stop within a minute. checks run in the booted VM through the guest agent;
 // each may take until timeout after the agent answered.
-func BootTest(ctx context.Context, sn *repo.Snapshot, vmid int, timeout time.Duration, checks []Check, opts InstantOptions) BootResult {
-	res := BootResult{VMID: vmid, Snapshot: sn.ID.String()}
+func BootTest(ctx context.Context, sn *repo.Snapshot, vmid int, timeout time.Duration, checks []Check, opts InstantOptions) (res BootResult) {
+	res = BootResult{VMID: vmid, Snapshot: sn.ID.String()}
 	g, err := FindGuest(sn, vmid)
 	if err != nil {
 		res.Error = err.Error()
@@ -47,13 +79,41 @@ func BootTest(ctx context.Context, sn *repo.Snapshot, vmid int, timeout time.Dur
 	if opts.Name == "" {
 		opts.Name = "boot-test-" + strconv.Itoa(vmid)
 	}
+	// In the ledger before the VM exists: the VM and its disk server live on
+	// when the agent is killed in the middle of the test.
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	it := leftover.Item{Platform: leftover.Proxmox, Kind: leftover.KindBootTest, VMName: opts.Name, Name: "boot test " + hex.EncodeToString(b[:]), Detail: "qemu"}
+	opts.mark = it.Name
+	opts.held = func(id int) {
+		it.VM = strconv.Itoa(id)
+		bootTests.Store(id, true)
+		leftover.Add(ctx, it)
+	}
+	defer func() {
+		id, err := strconv.Atoi(it.VM)
+		if err != nil {
+			return // no ID was taken
+		}
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+		defer cancel()
+		if err := discardBootTest(c, id, it.Name); err != nil {
+			leftover.Failed(it, err)
+			res.CleanupError = fmt.Sprintf("the test VM %d could not be removed (%v); the agent tries again and the dashboard lists it until it is gone", id, err)
+		} else {
+			leftover.Done(it)
+		}
+		bootTests.Delete(id)
+	}()
 	start := time.Now()
 	ir, err := InstantStart(ctx, sn, opts)
 	if err != nil {
 		res.Error = err.Error()
 		return res
 	}
-	defer InstantDiscard(context.Background(), ir.VMID)
 	res.LeftOut = ir.LeftOut
 	if !ir.Started {
 		res.Error = "the VM did not start: " + strings.Join(ir.Notes, "; ")

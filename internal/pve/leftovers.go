@@ -285,6 +285,17 @@ func cleanItem(ctx context.Context, g Guest, it leftover.Item) (done bool, err e
 	if err != nil {
 		return false, err
 	}
+	if it.Kind == leftover.KindBootTest {
+		if _, runs := bootTests.Load(g.VMID); runs || ok && activeTask(ctx, g.VMID) {
+			return false, nil
+		}
+		if err := discardBootTest(ctx, g.VMID, it.Name); err != nil {
+			leftover.Failed(it, err)
+			return false, err
+		}
+		leftover.Done(it)
+		return true, nil
+	}
 	if !ok {
 		if it.Kind == leftover.KindDiskCopy {
 			err := removeTemp(ctx, g, it.Name)

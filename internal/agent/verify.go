@@ -100,7 +100,7 @@ func (a *Agent) bootTests(ctx context.Context, run api.Run, sn *repo.Snapshot, r
 		}
 	}
 	var results []pve.BootResult
-	var failures []string
+	var failures, left []string
 	for _, p := range points {
 		var vms []int
 		for _, g := range p.sn.Guests {
@@ -122,6 +122,9 @@ func (a *Agent) bootTests(ctx context.Context, run api.Run, sn *repo.Snapshot, r
 				Log: func(msg string, kv ...any) { a.log.Info(msg, append([]any{"run", run.ID}, kv...)...) },
 			})
 			results = append(results, br)
+			if br.CleanupError != "" {
+				left = append(left, br.CleanupError)
+			}
 			where := ""
 			if p.label != "" {
 				where = ", " + p.label
@@ -152,6 +155,11 @@ func (a *Agent) bootTests(ctx context.Context, run api.Run, sn *repo.Snapshot, r
 	}
 	details, _ := json.Marshal(map[string]any{"boot": results})
 	res.Details = details
+	if len(left) > 0 { // the test itself may be good
+		res.Status = api.StatusWarning
+		res.Errors = append(res.Errors, left...)
+		res.Message += "; " + strings.Join(left, "; ")
+	}
 	if len(failures) > 0 {
 		res.Status = api.StatusFailed
 		res.Errors = append(res.Errors, failures...)
