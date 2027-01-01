@@ -98,15 +98,15 @@ func TestScheduledReportWaitsAfterFailure(t *testing.T) {
 	now = time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, time.Local)
 	now = now.AddDate(0, 0, -((int(now.Weekday()) + 6) % 7)) // Monday
 	n.Reports(x.ctx, now)
-	if s := sched(); s.Failures != 1 || s.LastError == "" || s.RetryAt == nil || !s.RetryAt.Equal(now.Add(time.Hour)) {
+	if s := sched(); s.Failures != 1 || s.LastError == "" || s.RetryAt == nil || !s.RetryAt.Equal(now.Add(5*time.Minute)) {
 		t.Fatalf("after the first failure: %+v", s)
 	}
 	n.Reports(x.ctx, now.Add(20*time.Second))
 	if s := sched(); s.Failures != 1 {
 		t.Errorf("tried again at once: %d", s.Failures)
 	}
-	n.Reports(x.ctx, now.Add(61*time.Minute))
-	if s := sched(); s.Failures != 2 || !s.RetryAt.Equal(now.Add(61*time.Minute+2*time.Hour)) {
+	n.Reports(x.ctx, now.Add(6*time.Minute))
+	if s := sched(); s.Failures != 2 || !s.RetryAt.Equal(now.Add(21*time.Minute)) {
 		t.Errorf("second failure: %+v", s)
 	}
 	admin := newClient(t, x.env)
@@ -131,8 +131,8 @@ func TestScheduledReportWaitsAfterFailure(t *testing.T) {
 	if s := sched(); s.Failures != 0 || s.LastError != "" || len(srv.Messages()) != 1 {
 		t.Errorf("after it was sent: %+v, %d emails", s, len(srv.Messages()))
 	}
-	for i, want := range []time.Duration{1, 2, 4, 8, 12, 12} {
-		if got := server.ReportRetry(i + 1); got != want*time.Hour {
+	for i, want := range []time.Duration{5, 15, 30, 60, 120, 240, 480, 720, 720} {
+		if got := server.ReportRetry(i + 1); got != want*time.Minute {
 			t.Errorf("after %d failures: %s", i+1, got)
 		}
 	}

@@ -668,12 +668,31 @@ type ReportSchedule struct {
 	Failures           int
 	AttemptAt, RetryAt *time.Time
 	LastError          string
+	// BegunAt is when the first of them began: the report stays the one of
+	// that day, also when a later try is after midnight.
+	BegunAt *time.Time
 }
 
-// reportRetry is how long a report waits after n failed tries: an hour, then
-// longer.
+// reportRetries is how long a report waits after each failed try: a mail server
+// that restarts is back in minutes. The last one repeats.
+var reportRetries = []time.Duration{5 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour, 4 * time.Hour, 8 * time.Hour, 12 * time.Hour}
+
 func reportRetry(n int) time.Duration {
-	return min(time.Hour<<min(max(n-1, 0), 5), 12*time.Hour)
+	return reportRetries[min(max(n, 1), len(reportRetries))-1]
+}
+
+// due is the period to report on at now: the one begun before and not sent yet,
+// until the next report is due; then that one, with tries of its own.
+func (rs *ReportSchedule) due(now time.Time) (p Period, key string, ok bool) {
+	p, key = rs.periodFor(now)
+	next := key != rs.LastPeriod && now.Local().Hour() >= rs.Hour
+	if rs.BegunAt != nil && !rs.BegunAt.After(now.Add(clockSlack)) {
+		if old, oldKey := rs.periodFor(*rs.BegunAt); oldKey == key || !next {
+			return old, oldKey, true
+		}
+	}
+	rs.Failures, rs.BegunAt, rs.RetryAt = 0, &now, nil
+	return p, key, next
 }
 
 // periodFor returns the completed period a schedule reports on at now.
@@ -699,14 +718,14 @@ func (rs ReportSchedule) DescribeIn(l *language) string {
 }
 
 func (s *Store) ListReportSchedules(ctx context.Context) ([]ReportSchedule, error) {
-	rows, err := s.db.Query(ctx, `SELECT rs.id, rs.name, rs.frequency, rs.agent_id, rs.job_id, `+agentNameSQL+`, j.name, rs.tag, rs.recipients, rs.hour, rs.last_period, rs.failures, rs.attempt_at, rs.retry_at, rs.last_error
+	rows, err := s.db.Query(ctx, `SELECT rs.id, rs.name, rs.frequency, rs.agent_id, rs.job_id, `+agentNameSQL+`, j.name, rs.tag, rs.recipients, rs.hour, rs.last_period, rs.failures, rs.attempt_at, rs.retry_at, rs.last_error, rs.begun_at
 		FROM report_schedules rs LEFT JOIN agents a ON a.id=rs.agent_id LEFT JOIN jobs j ON j.id=rs.job_id ORDER BY rs.name`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ReportSchedule, error) {
 		var x ReportSchedule
-		err := r.Scan(&x.ID, &x.Name, &x.Frequency, &x.AgentID, &x.JobID, &x.AgentName, &x.JobName, &x.Tag, &x.Recipients, &x.Hour, &x.LastPeriod, &x.Failures, &x.AttemptAt, &x.RetryAt, &x.LastError)
+		err := r.Scan(&x.ID, &x.Name, &x.Frequency, &x.AgentID, &x.JobID, &x.AgentName, &x.JobName, &x.Tag, &x.Recipients, &x.Hour, &x.LastPeriod, &x.Failures, &x.AttemptAt, &x.RetryAt, &x.LastError, &x.BegunAt)
 		return x, err
 	})
 }
@@ -787,17 +806,21 @@ func (n *Notifier) scheduledReports(ctx context.Context, l *language, e EmailSet
 		return
 	}
 	for _, rs := range list {
-		p, key := rs.periodFor(now)
-		if key == rs.LastPeriod || now.Local().Hour() < rs.Hour {
+		given := rs.Failures
+		p, key, due := rs.due(now)
+		if !due {
 			continue
+		}
+		if given > 0 && rs.Failures == 0 {
+			n.log.Error("a scheduled report was never sent: the next one is due", "report", rs.Name, "tries", given)
 		}
 		if rs.RetryAt != nil && now.Before(*rs.RetryAt) && !rs.RetryAt.After(now.Add(12*time.Hour+clockSlack)) {
 			continue
 		}
 		// Noted before it begins: a report that takes the console down with it
 		// must not be tried again at once after the restart.
-		if _, err := n.store.db.Exec(ctx, `UPDATE report_schedules SET failures=failures+1, attempt_at=$2, retry_at=$3, last_error='' WHERE id=$1`,
-			rs.ID, now, now.Add(reportRetry(rs.Failures+1))); err != nil {
+		if _, err := n.store.db.Exec(ctx, `UPDATE report_schedules SET failures=$4, attempt_at=$2, retry_at=$3, last_error='', begun_at=$5 WHERE id=$1`,
+			rs.ID, now, now.Add(reportRetry(rs.Failures+1)), rs.Failures+1, rs.BegunAt); err != nil {
 			n.log.Error("note the try of a scheduled report", "report", rs.Name, "err", err)
 			continue
 		}
@@ -833,7 +856,7 @@ func (n *Notifier) scheduledReports(ctx context.Context, l *language, e EmailSet
 			failed("send scheduled report", err)
 			continue
 		}
-		if _, err := n.store.db.Exec(ctx, `UPDATE report_schedules SET last_period=$2, failures=0, retry_at=NULL, last_error='' WHERE id=$1`, rs.ID, key); err != nil {
+		if _, err := n.store.db.Exec(ctx, `UPDATE report_schedules SET last_period=$2, failures=0, retry_at=NULL, last_error='', begun_at=NULL WHERE id=$1`, rs.ID, key); err != nil {
 			n.log.Error("note a sent report", "report", rs.Name, "err", err)
 		}
 		n.log.Info("scheduled report sent", "report", rs.Name, "period", p.Label)
