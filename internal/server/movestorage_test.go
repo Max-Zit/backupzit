@@ -207,3 +207,29 @@ func TestMoveToAnotherStorage(t *testing.T) {
 		}
 	}
 }
+
+// The storage list has a button for a new target; the form is a page of its own
+// that only those who may add one see, and a mistake leads back to it.
+func TestNewStoragePage(t *testing.T) {
+	e := setup(t)
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	if _, _, b := admin.do("GET", "/targets", nil); !strings.Contains(b, `href="/targets/new"`) || strings.Contains(b, `name="s3_bucket"`) {
+		t.Error("the list has no button, or still the form")
+	}
+	if code, _, b := admin.do("GET", "/targets/new", nil); code != 200 || !strings.Contains(b, `name="s3_bucket"`) {
+		t.Errorf("the form: %d", code)
+	}
+	if _, loc, _ := admin.do("POST", "/targets", url.Values{"name": {"x"}, "kind": {"s3"}}); !strings.HasPrefix(loc, "/targets/new?err=") && !strings.Contains(loc, "/targets/new?err=") {
+		t.Errorf("a mistake leads to %s", loc)
+	}
+	admin.do("POST", "/users", url.Values{"reauth_password": {"admin-pass-123"}, "username": {"vera"}, "role": {"viewer"}, "password": {"correct-horse-9"}, "password2": {"correct-horse-9"}})
+	vera := newClient(t, e)
+	vera.login("vera", "correct-horse-9")
+	if _, _, b := vera.do("GET", "/targets", nil); strings.Contains(b, "/targets/new") {
+		t.Error("a viewer gets the button")
+	}
+	if code, _, b := vera.do("GET", "/targets/new", nil); code == 200 && strings.Contains(b, `name="s3_bucket"`) {
+		t.Error("a viewer gets the form")
+	}
+}

@@ -136,7 +136,7 @@ func TestStorageBackups(t *testing.T) {
 			t.Errorf("database backup %s of an existing job can be ticked", name)
 		}
 	}
-	if _, _, list := admin.do("GET", "/targets", nil); !strings.Contains(list, fmt.Sprintf(`href="/targets/%d/backups"`, targetID)) {
+	if _, _, list := admin.do("GET", "/targets", nil); !strings.Contains(list, fmt.Sprintf(`href="/targets/%d/stored"`, targetID)) {
 		t.Error("the storage list does not link the page")
 	}
 

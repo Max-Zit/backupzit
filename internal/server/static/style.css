@@ -666,6 +666,7 @@ li.grouphead { display: block; padding: 0; background: var(--panel-2); border-ra
 .script-box { max-height: 260px; overflow: auto; white-space: pre; }
 
 /* the actions of a storage target: a button and a menu side by side */
+.target-url { min-width: 230px; }
 .row-buttons { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
 .row-menu .menu .danger-form { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
 .row-menu .menu .danger-form button.link { color: var(--bad); }

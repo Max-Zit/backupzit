@@ -530,6 +530,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /targets/{id}/uploads", s.ui(PermStorage, s.handleTargetUploads))
 	mux.HandleFunc("POST /targets/{id}/warn-size", s.ui(PermStorage, s.handleTargetWarnSize))
 	mux.HandleFunc("POST /targets/{id}/agents-only", s.ui(PermStorage, s.handleTargetAgentsOnly))
+	mux.HandleFunc("GET /targets/new", s.ui(PermStorage, s.handleTargetNew))
 	mux.HandleFunc("GET /targets/{id}/stored", s.ui(PermView, s.handleTargetStored))
 	mux.HandleFunc("GET /targets/{id}/backups", s.ui(PermView, s.handleTargetBackups))
 	mux.HandleFunc("POST /targets/{id}/backups/delete", s.ui(PermStorage, s.handleTargetBackupsDelete))
@@ -1226,6 +1227,18 @@ func (s *Server) handleTargets(w http.ResponseWriter, r *http.Request, user stri
 		s.serverError(w, err)
 		return
 	}
+	outdated := map[int64]*outdatedRepo{}
+	for _, t := range targets {
+		if o := s.outdatedRepo(t); o != nil {
+			outdated[t.ID] = o
+		}
+	}
+	s.render(w, r, "targets", pageData{Title: "Storage", Nav: "targets", User: user,
+		Data: map[string]any{"Targets": targets, "Usage": usage, "Outdated": outdated}})
+}
+
+// handleTargetNew serves GET /targets/new, the form for another storage target.
+func (s *Server) handleTargetNew(w http.ResponseWriter, r *http.Request, user string) {
 	// Agents a new target can be tested from (recovery media cannot).
 	all, err := s.store.ListAgents(r.Context())
 	if err != nil {
@@ -1238,14 +1251,7 @@ func (s *Server) handleTargets(w http.ResponseWriter, r *http.Request, user stri
 			agents = append(agents, a)
 		}
 	}
-	outdated := map[int64]*outdatedRepo{}
-	for _, t := range targets {
-		if o := s.outdatedRepo(t); o != nil {
-			outdated[t.ID] = o
-		}
-	}
-	s.render(w, r, "targets", pageData{Title: "Storage", Nav: "targets", User: user,
-		Data: map[string]any{"Targets": targets, "Usage": usage, "Agents": agents, "Outdated": outdated}})
+	s.render(w, r, "target_new", pageData{Title: "Add storage target", Nav: "targets", User: user, Data: map[string]any{"Agents": agents}})
 }
 
 func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ string) {
@@ -1262,12 +1268,12 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 	if t.Kind == "s3" {
 		u, err := s3Location(r.FormValue("s3_endpoint"), r.FormValue("s3_bucket"), r.FormValue("s3_prefix"), r.FormValue("s3_http") == "on")
 		if err != nil {
-			redirectErr(w, r, "/targets", err)
+			redirectErr(w, r, "/targets/new", err)
 			return
 		}
 		t.URL = u
 		if t.Uploads, err = parseUploads(r.FormValue("s3_uploads")); err != nil {
-			redirectErr(w, r, "/targets", err)
+			redirectErr(w, r, "/targets/new", err)
 			return
 		}
 		// Pasted keys often carry a space or a line break (#68).
@@ -1277,20 +1283,20 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 		if r.FormValue("s3_immutable") == "on" {
 			t.S3LockDays = atoiDefault(r.FormValue("s3_lock_days"))
 			if t.S3LockDays < 1 || t.S3LockDays > 3650 {
-				redirectErr(w, r, "/targets", errors.New("immutability period must be 1 to 3650 days"))
+				redirectErr(w, r, "/targets/new", errors.New("immutability period must be 1 to 3650 days"))
 				return
 			}
 		}
 	}
 	var err error
 	if t.WarnBytes, err = parseWarnSize(r.FormValue("warn_size"), r.FormValue("warn_unit")); err != nil {
-		redirectErr(w, r, "/targets", err)
+		redirectErr(w, r, "/targets/new", err)
 		return
 	}
 	if t.Kind == "usb" {
 		u, err := usbLocation(r.FormValue("usb_label"), r.FormValue("usb_path"))
 		if err != nil {
-			redirectErr(w, r, "/targets", err)
+			redirectErr(w, r, "/targets/new", err)
 			return
 		}
 		t.URL = u
@@ -1298,11 +1304,11 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 	if t.Kind == "azure" {
 		u, err := azureLocation(r.FormValue("azure_account"), r.FormValue("azure_container"), r.FormValue("azure_path"), r.FormValue("azure_endpoint"))
 		if err != nil {
-			redirectErr(w, r, "/targets", err)
+			redirectErr(w, r, "/targets/new", err)
 			return
 		}
 		if t.Uploads, err = parseUploads(r.FormValue("azure_uploads")); err != nil {
-			redirectErr(w, r, "/targets", err)
+			redirectErr(w, r, "/targets/new", err)
 			return
 		}
 		t.URL = u
@@ -1315,7 +1321,7 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 	if t.Kind == "hardened" {
 		u, err := hardenedLocation(r.FormValue("hardened_host"), r.FormValue("hardened_path"))
 		if err != nil {
-			redirectErr(w, r, "/targets", err)
+			redirectErr(w, r, "/targets/new", err)
 			return
 		}
 		t.URL = u
@@ -1325,7 +1331,7 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 	if t.Kind == "smb" {
 		u, err := smbLocation(r.FormValue("smb_host"), r.FormValue("smb_share"), r.FormValue("smb_path"), r.FormValue("smb_user"))
 		if err != nil {
-			redirectErr(w, r, "/targets", err)
+			redirectErr(w, r, "/targets/new", err)
 			return
 		}
 		t.URL = u
@@ -1335,19 +1341,19 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 	if k := r.FormValue("recovery_key"); t.Encrypted && strings.TrimSpace(k) != "" {
 		key, err := parseRecoveryKey(k)
 		if err != nil {
-			redirectErr(w, r, "/targets", err)
+			redirectErr(w, r, "/targets/new", err)
 			return
 		}
 		t.RecoveryKey = key
 	}
 	if err := checkTarget(&t); err != nil {
-		redirectErr(w, r, "/targets", err)
+		redirectErr(w, r, "/targets/new", err)
 		return
 	}
 	// A stolen session alone must not add storage of its own and copy the
 	// backups there: confirmed, and approved when four-eyes approval is on.
 	if err := s.confirmAdmin(r); err != nil {
-		redirectErr(w, r, "/targets", err)
+		redirectErr(w, r, "/targets/new", err)
 		return
 	}
 	if s.targetNeedsApproval(w, r, t) {
@@ -1355,7 +1361,7 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 	}
 	id, err := s.store.CreateTarget(r.Context(), t)
 	if err != nil {
-		redirectErr(w, r, "/targets", err)
+		redirectErr(w, r, "/targets/new", err)
 		return
 	}
 	agentsOnly := ""

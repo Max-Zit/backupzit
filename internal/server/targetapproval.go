@@ -34,7 +34,7 @@ func (s *Server) targetNeedsApproval(w http.ResponseWriter, r *http.Request, t T
 		return true
 	}
 	if exists {
-		redirectErr(w, r, "/targets", errTargetExists)
+		redirectErr(w, r, "/targets/new", errTargetExists)
 		return true
 	}
 	p := requestOfTarget(t)

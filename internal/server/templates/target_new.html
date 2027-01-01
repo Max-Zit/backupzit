@@ -1,0 +1,112 @@
+{{define "content"}}
+<h1>{{T "Add storage target"}}</h1>
+<div class="panel">
+  <form method="post" action="/targets" class="stack">
+    <label>{{T "Name"}} <input name="name" required placeholder="{{T "Office NAS"}}"></label>
+    <label>{{T "Type"}}
+      <select name="kind" id="kind">
+        <option value="sftp">{{T "SFTP"}}</option>
+        <option value="s3">{{T "S3 compatible (AWS, Wasabi, Backblaze B2, MinIO, …)"}}</option>
+        <option value="azure">{{T "Azure Blob Storage"}}</option>
+        <option value="hardened">{{T "Hardened repository (backupzit-repo on Linux, immutable)"}}</option>
+        <option value="smb">{{T "SMB share (Windows server, NAS)"}}</option>
+        <option value="usb">{{T "Rotating USB / removable disks (offline copies)"}}</option>
+        <option value="local">{{T "Local / mounted path (on the agent machine)"}}</option>
+      </select>
+    </label>
+    <div data-kind="hardened" hidden class="stack">
+      <div class="row">
+        <label>{{T "Server"}} <small>{{T "host or host:port (default port 8500)"}}</small><input name="hardened_host" placeholder="10.0.0.30"></label>
+        <label>{{T "Folder"}} <small>{{T "optional, default backupzit"}}</small><input name="hardened_path" placeholder="{{T "backupzit"}}"></label>
+      </div>
+      <div class="row">
+        <label>{{T "Access key"}} <small>{{T "backupzit-repo add-key <name>"}}</small><input name="hardened_key" type="password" autocomplete="new-password" placeholder="{{T "bzr_..."}}"></label>
+        <label>{{T "Certificate fingerprint"}} <small>{{T "backupzit-repo fingerprint"}}</small><input name="hardened_fingerprint" placeholder="{{T "SHA256:..."}}"></label>
+      </div>
+      <small class="muted">{{T "A Linux server running backupzit-repo. Backups written there cannot be changed or deleted by agents, this console or anyone holding the access key until the immutability period set on that server ends — protection against ransomware and compromised credentials. Disable SSH and other remote access to that server after setup."}}</small>
+    </div>
+    <div data-kind="smb" hidden class="stack">
+      <div class="row">
+        <label>{{T "Server"}} <small>{{T "name or IP, e.g. nas01 or 10.0.0.20"}}</small><input name="smb_host" placeholder="10.0.0.20"></label>
+        <label>{{T "Share"}} <small>{{T "e.g. Backups"}}</small><input name="smb_share" placeholder="{{T "Backups"}}"></label>
+      </div>
+      <label>{{T "Folder in share"}} <small>{{T "optional"}}</small><input name="smb_path" placeholder="{{T "backupzit"}}"></label>
+      <div class="row">
+        <label>{{T "User"}} <input name="smb_user" autocomplete="off"></label>
+        <label>{{T "Password"}} <input name="smb_password" type="password" autocomplete="new-password"></label>
+      </div>
+      <label>{{T "Domain"}} <small>{{T "optional, for domain accounts"}}</small><input name="smb_domain"></label>
+      <small class="muted">{{T "Agents connect with these credentials themselves (SMB 2/3), so the share does not need to be mapped on the machines."}}</small>
+    </div>
+    <div data-kind="azure" hidden class="stack">
+      <div class="row">
+        <label>{{T "Storage account"}} <small>{{T "e.g. contosobackups"}}</small><input name="azure_account" placeholder="{{T "contosobackups"}}"></label>
+        <label>{{T "Container"}} <small>{{T "create it first in the Azure portal"}}</small><input name="azure_container" placeholder="{{T "backups"}}"></label>
+      </div>
+      <label>{{T "Folder in container"}} <small>{{T "optional"}}</small><input name="azure_path" placeholder="{{T "backupzit"}}"></label>
+      <div class="row">
+        <label>{{T "Authentication"}}
+          <select name="azure_auth">
+            <option value="key">{{T "Storage account access key"}}</option>
+            <option value="sas">{{T "SAS token (read, write, delete, list)"}}</option>
+          </select>
+        </label>
+        <label>{{T "Key or SAS token"}} <input name="azure_secret" type="password" autocomplete="new-password"></label>
+      </div>
+      <details>
+        <summary>{{T "Advanced"}}</summary>
+      <label>{{T "Uploads at once"}} <small>{{T "2 to 16, default 4. More help on providers that limit each connection, such as Backblaze B2; each upload holds about 20 MiB of memory on the agent."}}</small><input name="azure_uploads" type="number" min="2" max="16" value="4" class="narrow"></label>
+        <label>{{T "Endpoint"}} <small>{{T "only for Azure Government/China, Azure Stack or the Azurite emulator, e.g. http://10.0.0.5:10000/devstoreaccount1"}}</small><input name="azure_endpoint"></label>
+      </details>
+      <small class="muted">{{T "For ransomware protection, enable"}} <i>{{T "version-level immutability"}}</i> {{T "(a time-based retention policy) on the container in Azure; deleted or overwritten backups then remain recoverable."}}</small>
+    </div>
+    <div data-kind="usb" hidden class="stack">
+      <div class="row">
+        <label>{{T "Disk label"}} <small>{{T "volume label of the disks, e.g. BZBACKUP* for BZBACKUP1, BZBACKUP2 …"}}</small><input name="usb_label" placeholder="{{T "BZBACKUP*"}}"></label>
+        <label>{{T "Folder on the disk"}} <small>{{T "optional, default BackupZit"}}</small><input name="usb_path" placeholder="{{T "BackupZit"}}"></label>
+      </div>
+      <small class="muted">{{T "For offline copies on rotating USB disks: name each disk's volume BZBACKUP1, BZBACKUP2 … (Windows: right-click the drive → Properties). The agent finds the connected disk by its label, whatever drive letter it gets. Each disk holds a complete, independent backup; take one home or to a safe and swap them regularly. Connect only one disk at a time."}}</small>
+    </div>
+    <div data-kind="s3" hidden class="stack">
+      <div class="row">
+        <label>{{T "Endpoint"}} <small>{{T "host[:port], e.g. s3.eu-central-1.amazonaws.com, s3.wasabisys.com, 10.0.0.5:9000"}}</small><input name="s3_endpoint" placeholder="{{T "s3.eu-central-1.amazonaws.com"}}"></label>
+        <label>{{T "Region"}} <small>{{T "optional, e.g. eu-central-1"}}</small><input name="s3_region"></label>
+      </div>
+      <div class="row">
+        <label>{{T "Bucket"}} <input name="s3_bucket" placeholder="{{T "company-backups"}}"></label>
+        <label>{{T "Folder in bucket"}} <small>{{T "optional"}}</small><input name="s3_prefix" placeholder="{{T "backupzit"}}"></label>
+      </div>
+      <div class="row">
+        <label>{{T "Access key"}} <input name="s3_access_key" autocomplete="off"></label>
+        <label>{{T "Secret key"}} <input name="s3_secret_key" type="password" autocomplete="new-password"></label>
+      </div>
+      <label>{{T "Uploads at once"}} <small>{{T "2 to 16, default 4. More help on providers that limit each connection, such as Backblaze B2; each upload holds about 20 MiB of memory on the agent."}}</small><input name="s3_uploads" type="number" min="2" max="16" value="4" class="narrow"></label>
+      <label class="check"><input type="checkbox" name="s3_http"> {{T "Plain HTTP (no TLS) — only for a local S3 server such as MinIO without a certificate"}}</label>
+      <label class="check"><input type="checkbox" name="s3_immutable"> {{T "Immutable backups (S3 Object Lock, compliance mode) for"}} <input name="s3_lock_days" type="number" min="1" max="3650" value="30" class="narrow"> {{T "days"}}</label>
+      <small class="muted">{{T "Protects against ransomware and deleted backups: nobody, not even with the storage keys, can delete or change backup data before the period ends. The bucket must be created with Object Lock enabled. Deleted or expired backups free space only after the period ends — add a lifecycle rule that removes noncurrent versions. Choose a period at least as long as your retention."}}</small>
+    </div>
+    <label data-kind="sftp">{{T "Location"}} <small>{{T "sftp://user@host:22/path — use /~/path for a path relative to the user's home"}}</small>
+      <input name="url" placeholder="{{T "sftp://backup@10.0.0.5:22/srv/backups"}}">
+    </label>
+    <div data-kind="sftp" class="row">
+      <label>{{T "Password"}} <input name="sftp_password" type="password" autocomplete="new-password"></label>
+      <label>{{T "Host key fingerprint"}} <small>{{T "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"}}</small><input name="sftp_host_key" placeholder="{{T "SHA256:..."}}"></label>
+    </div>
+    <label data-kind="sftp">{{T "Private key (optional, instead of password)"}} <textarea name="sftp_key" placeholder="{{T "-----BEGIN OPENSSH PRIVATE KEY-----"}}"></textarea></label>
+    <label data-kind="local" hidden>{{T "Path on the agent"}} <small>{{T "e.g. D:\\Backups or /mnt/backup"}}</small><input name="url" disabled></label>
+    <label class="check" data-kind="sftp s3 azure hardened smb"><input type="checkbox" name="agents_only"> {{T "Connect through agents only"}} <small>{{T "for storage the console cannot reach, e.g. a NAS on a customer's network: the console never connects to it, agents test it and search it for backups, the console backup cannot use it, and the files of its backups are browsed through an agent"}}</small></label>
+    <label>{{T "Warn when the backups take more than (optional)"}} <small>{{T "a warning on the dashboard and one notification; backups go on and nothing is deleted"}}</small><span class="btns"><input name="warn_size" inputmode="decimal" maxlength="12" class="narrow"> <select name="warn_unit" class="narrow" aria-label="{{T "Unit"}}"><option>GiB</option><option>TiB</option></select></span></label>
+    <label data-kind="sftp s3 azure hardened smb">{{T "Test the connection from"}} <small>{{T "the console, or an agent that reaches the storage (agent 0.60.0 or newer)"}}</small>
+      <select name="test_from">
+        <option value="console">{{T "This console"}}</option>
+        {{if .Data.Agents}}<optgroup label="{{T "Agents"}}">{{range .Data.Agents}}<option value="{{.ID}}">{{.Label}}{{if not .Online}} ({{T "offline"}}){{end}}</option>{{end}}</optgroup>{{end}}
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" name="encrypted" checked> {{T "Encrypt backups (AES-256)"}} <small>{{T "recommended — a recovery key is created; without it encrypted backups cannot be read"}}</small></label>
+    <label>{{T "Existing recovery key (optional)"}} <small>{{T "only to read backups made earlier with this key, e.g. after reinstalling the console; empty creates a new key"}}</small><input name="recovery_key" autocomplete="off" placeholder="K7QM-2XRD-…"></label>
+    {{template "reauth_admin" $.Me}}
+    {{if $.FourEyes}}<p class="muted small">{{T "Four-eyes approval is on: a second user approves the new storage target."}}</p>{{end}}
+    <div class="actions"><button>{{T "Add target"}}</button> <a class="btn secondary-link" href="/targets">{{T "Cancel"}}</a></div>
+  </form>
+</div>
+{{end}}
