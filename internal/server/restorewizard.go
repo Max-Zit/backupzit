@@ -97,7 +97,7 @@ func (s *Store) ListRestorePoints(ctx context.Context, before int64) (runs []Run
 	if err != nil {
 		return nil, false, err
 	}
-	runs, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Run, error) { return scanRun(r) })
+	runs, err = pgx.CollectRows(rows, boundedRun())
 	if more = len(runs) > maxWizardPoints; more {
 		runs = runs[:maxWizardPoints]
 	}

@@ -1359,6 +1359,7 @@ type RunFilter struct {
 	Offset int
 }
 
+// ListRuns lists runs, the newest first, without their details (listCols).
 func (s *Store) ListRuns(ctx context.Context, f RunFilter) ([]Run, error) {
 	if f.Limit <= 0 {
 		f.Limit = 100
@@ -1377,7 +1378,7 @@ func (s *Store) ListRuns(ctx context.Context, f RunFilter) ([]Run, error) {
 	if notKinds == nil {
 		notKinds = []string{}
 	}
-	q := `SELECT ` + runCols + runFrom + ` WHERE r.kind <> 'vmware-probe' AND ($1::bigint=0 OR r.job_id=$1) AND ($2::bigint=0 OR r.agent_id=$2)
+	q := `SELECT ` + listCols + runFrom + ` WHERE r.kind <> 'vmware-probe' AND ($1::bigint=0 OR r.job_id=$1) AND ($2::bigint=0 OR r.agent_id=$2)
 		AND ($4::timestamptz IS NULL OR r.queued_at >= $4) AND ($5::text='' OR r.status=$5)
 		AND (cardinality($6::text[])=0 OR r.kind = ANY($6::text[])) AND NOT (r.kind = ANY($7::text[]))
 		AND ($8::timestamptz IS NULL OR r.queued_at < $8)
@@ -1387,7 +1388,7 @@ func (s *Store) ListRuns(ctx context.Context, f RunFilter) ([]Run, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Run, error) { return scanRun(r) })
+	return pgx.CollectRows(rows, boundedRun())
 }
 
 // ClaimRun atomically assigns the oldest queued run of an agent.

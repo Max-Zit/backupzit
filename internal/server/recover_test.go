@@ -78,10 +78,14 @@ func TestRecoverInterruptedBackup(t *testing.T) {
 			t.Fatal(err)
 		}
 		runs, _ := e.store.ListRuns(ctx, server.RunFilter{JobID: jobID, Limit: 1})
-		if r := runs[0]; r.Kind != "backup" || r.Status != "failed" || r.SnapshotID != "" || !strings.Contains(strings.ReplaceAll(string(r.Details), " ", ""), `"noted_folders":1`) {
+		r, err := e.store.GetRun(ctx, runs[0].ID) // with its details
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Kind != "backup" || r.Status != "failed" || r.SnapshotID != "" || !strings.Contains(strings.ReplaceAll(string(r.Details), " ", ""), `"noted_folders":1`) {
 			t.Fatalf("interrupted backup: %s %s %q %s", r.Kind, r.Status, r.Message, r.Details)
 		}
-		return runs[0]
+		return r
 	}
 	failed := interrupted()
 	page := fmt.Sprintf("/runs/%d", failed.ID)

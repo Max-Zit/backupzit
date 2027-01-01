@@ -68,6 +68,7 @@
 
 <div class="panel">
   <h2>{{T "Jobs"}}</h2>
+  {{with reportleftout $.Data.Report}}<p class="muted small">{{.}}</p>{{end}}
   {{if .Jobs}}
   <div class="table-wrap"><table>
     <thead><tr><th>{{T "Job"}}</th><th>{{T "Agent"}}</th><th>{{T "Runs"}}</th><th>{{T "Success rate"}}</th><th>{{T "OK / warn / failed"}}</th><th>{{T "Last result"}}</th><th>{{T "Last good backup"}}</th><th>{{T "Restore test"}}</th><th>{{T "Protected"}}</th><th>{{T "Uploaded"}}</th></tr></thead>

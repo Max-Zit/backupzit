@@ -36,6 +36,10 @@ const (
 // those of virtual machines and storage scans can fill a whole report.
 const maxResultDetails = 1 << 20
 
+// maxBigDetails bounds them as the database writes them out: the report itself
+// is at most 4 MiB, but numbers with an exponent get longer.
+const maxBigDetails = 6 << 20
+
 // bigDetails are the kinds whose details stay whole.
 var bigDetails = map[string]bool{api.KindVMBackup: true, api.KindCopy: true, api.KindVMwareProbe: true, api.KindRepoScan: true, api.KindRecover: true}
 
@@ -45,9 +49,13 @@ func capDetails(kind string, res *api.RunResult) {
 		res.Details = nil
 		res.Errors = append(res.Errors, "the details the agent reported held numbers the console cannot store and are not kept")
 	}
-	if len(res.Details) > maxResultDetails && !bigDetails[kind] {
+	limit := maxResultDetails
+	if bigDetails[kind] {
+		limit = maxBigDetails
+	}
+	if writtenSize(res.Details) > limit {
 		res.Details = nil
-		res.Errors = append(res.Errors, fmt.Sprintf("the details the agent reported were larger than %d KiB and are not kept", maxResultDetails>>10))
+		res.Errors = append(res.Errors, fmt.Sprintf("the details the agent reported were larger than %d KiB and are not kept", limit>>10))
 	}
 }
 
@@ -65,7 +73,7 @@ func capResult(res *api.RunResult) {
 		res.StorageTotal, res.StorageFree = 0, 0
 	}
 	defer func() { // after the errors are bounded, so the note is kept
-		if len(res.Stats) > maxResultField {
+		if writtenSize(res.Stats) > maxResultField {
 			res.Stats = nil
 			res.Errors = append(res.Errors, fmt.Sprintf("the statistics the agent reported were larger than %d KiB and are not kept", maxResultField>>10))
 		}
@@ -112,11 +120,40 @@ const (
 	maxNumberExp = 30
 )
 
+// writtenSize is about how long the JSON raw gets when PostgreSQL writes it
+// out: 1e30 comes back as all its 31 digits.
+func writtenSize(raw []byte) int {
+	size := len(raw)
+	eachNumber(raw, func(num []byte) bool {
+		if e := bytes.IndexAny(num, "eE"); e >= 0 {
+			n, _ := strconv.Atoi(string(num[e+1:]))
+			size += max(n, -n)
+		}
+		return true
+	})
+	return size
+}
+
 // storableJSON reports whether every number in raw (valid JSON) is of a
 // sane length and exponent. PostgreSQL keeps a jsonb number like 1e100000 in
 // a few bytes and writes out all its digits when the row is read: a small
 // report could make a row, and every list with it, unreadable.
 func storableJSON(raw []byte) bool {
+	return eachNumber(raw, func(num []byte) bool {
+		if len(num) > maxNumberLen {
+			return false
+		}
+		if e := bytes.IndexAny(num, "eE"); e >= 0 {
+			if n, err := strconv.Atoi(string(num[e+1:])); err != nil || n > maxNumberExp || n < -maxNumberExp {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// eachNumber calls f for the numbers in the JSON raw until it returns false.
+func eachNumber(raw []byte, f func(num []byte) bool) bool {
 	for i := 0; i < len(raw); i++ {
 		switch c := raw[i]; {
 		case c == '"':
@@ -132,13 +169,8 @@ func storableJSON(raw []byte) bool {
 			}
 			num := raw[start:i]
 			i-- // the loop steps over it
-			if len(num) > maxNumberLen {
+			if !f(num) {
 				return false
-			}
-			if e := bytes.IndexAny(num, "eE"); e >= 0 {
-				if n, err := strconv.Atoi(string(num[e+1:])); err != nil || n > maxNumberExp || n < -maxNumberExp {
-					return false
-				}
 			}
 		}
 	}

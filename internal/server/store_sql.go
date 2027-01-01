@@ -179,7 +179,7 @@ func (s *Store) sqlLogRuns(ctx context.Context, full Run) ([]Run, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Run, error) { return scanRun(r) })
+	return pgx.CollectRows(rows, boundedRun())
 }
 
 // SQLRestorePoint is what the restore form offers for one database.

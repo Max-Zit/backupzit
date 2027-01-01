@@ -1,11 +1,14 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/max-zit/backupzit/internal/api"
 )
@@ -115,15 +118,12 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request, user str
 	if start.Before(now) {
 		// By when they started, with those still running (reports count the
 		// finished ones).
-		runs, err := s.store.ListRuns(ctx, RunFilter{Since: start, Until: minTime(end, now), AgentID: agentID, Limit: 50000})
+		runs, err := s.store.calendarRuns(ctx, start, minTime(end, now), agentID)
 		if err != nil {
 			s.serverError(w, err)
 			return
 		}
 		for _, run := range runs {
-			if !(isBackupKind(run.Kind) || run.Kind == api.KindCopy) || run.JobID == nil {
-				continue
-			}
 			add(run.QueuedAt.Local(), CalEntry{JobID: *run.JobID, JobName: deref(run.JobName), Hostname: run.Hostname, Status: run.Status, Kind: run.Kind})
 		}
 	}
@@ -175,6 +175,21 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request, user str
 	data := calendarData{Month: month, Weeks: weeks, Upcoming: upcoming, Agents: agents, AgentID: agentID, Planned: planned,
 		Prev: month.AddDate(0, -1, 0).Format("2006-01"), Next: month.AddDate(0, 1, 0).Format("2006-01")}
 	s.render(w, r, "calendar", pageData{Title: "Calendar", Nav: "calendar", User: user, Data: data})
+}
+
+// calendarRuns are the backups and copies queued in [from, to): only what the
+// calendar shows of them.
+func (s *Store) calendarRuns(ctx context.Context, from, to time.Time, agentID int64) ([]Run, error) {
+	rows, err := s.db.Query(ctx, `SELECT r.job_id, COALESCE(j.name, NULLIF(r.job_name,'')), `+agentNameSQL+`, r.kind, r.status, r.queued_at`+runFrom+`
+		WHERE r.job_id IS NOT NULL AND r.kind IN `+jobBackupKinds+` AND r.queued_at >= $1 AND r.queued_at < $2 AND ($3::bigint=0 OR r.agent_id=$3)
+		ORDER BY r.queued_at DESC, r.id DESC LIMIT 50000`, from, to, agentID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (r Run, err error) {
+		err = row.Scan(&r.JobID, &r.JobName, &r.Hostname, &r.Kind, &r.Status, &r.QueuedAt)
+		return r, err
+	})
 }
 
 func minTime(a, b time.Time) time.Time {

@@ -267,6 +267,12 @@ func (rep *Report) makePDF(ctx context.Context, l *language, consoleURL string) 
 		w.font("B", 9)
 		w.cell(180, 5, w.fit(note, 178), "L", false, 1)
 	}
+	if note := rep.LeftOutIn(l); note != "" {
+		pdf.Ln(2)
+		color(pdfMuted)
+		w.font("", 8)
+		w.cell(180, 5, w.fit(note, 178), "L", false, 1)
+	}
 	pdf.Ln(4)
 
 	// Key figures.
@@ -433,14 +439,22 @@ func (rep *Report) makePDF(ctx context.Context, l *language, consoleURL string) 
 			w.font("", 8)
 		}
 		// The job's VMs with size and consistency (#107).
-		for _, v := range j.VMs {
+		vms, more := j.shownVMs()
+		lines := make([]string, 0, len(vms)+1)
+		for _, v := range vms {
+			lines = append(lines, vmFigures(l, v))
+		}
+		if more > 0 {
+			lines = append(lines, l.T("... and %d more", more))
+		}
+		for _, v := range lines {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
 			fill(pdfZebra)
 			w.font("", 7)
 			color(pdfMuted)
-			w.cell(180, 4.5, w.fit("        "+vmFigures(l, v), 178), "L", zebra, 0)
+			w.cell(180, 4.5, w.fit("        "+v, 178), "L", zebra, 0)
 			pdf.Ln(-1)
 			pdf.SetX(15)
 			w.font("", 8)
@@ -500,20 +514,39 @@ func (rep *Report) makePDF(ctx context.Context, l *language, consoleURL string) 
 	return b.Bytes(), nil
 }
 
+// maxReportAttachments is how large the files of a report email may be
+// together (a variable for tests): mail servers refuse more, and the report
+// would never arrive.
+var maxReportAttachments = 10 << 20
+
 // reportAttachments are the files attached to a report email: the PDF and
-// the CSV of every run.
-func reportAttachments(ctx context.Context, rep *Report, l *language, consoleURL string) []attachment {
-	atts := []attachment{}
+// the CSV of every run. note ends the text of the email when one is missing.
+func reportAttachments(ctx context.Context, rep *Report, l *language, consoleURL string) (atts []attachment, note string) {
+	size := 0
+	var left []string
+	add := func(name, contentType string, b []byte) {
+		if size+len(b) > maxReportAttachments {
+			slog.Warn("file left out of a report email: too large", "file", name, "bytes", len(b), "limit", maxReportAttachments)
+			left = append(left, name)
+			return
+		}
+		size += len(b)
+		atts = append(atts, attachment{Name: name, ContentType: contentType, Data: b})
+	}
 	if b, err := rep.PDF(ctx, l, consoleURL); err == nil {
-		atts = append(atts, attachment{Name: rep.PDFFileName(), ContentType: "application/pdf", Data: b})
+		add(rep.PDFFileName(), "application/pdf", b)
 	} else {
 		slog.Error("PDF of a report left out of its email", "file", rep.PDFFileName(), "err", err)
+		note = "\n" + l.T("The PDF could not be made; the console log says why.") + "\n"
 	}
-	atts = append(atts, attachment{Name: rep.FileName(), ContentType: "text/csv; charset=utf-8", Data: rep.CSV()})
+	add(rep.FileName(), "text/csv; charset=utf-8", rep.CSV())
 	if len(rep.VMs) > 0 { // #107
-		atts = append(atts, attachment{Name: rep.VMFileName(), ContentType: "text/csv; charset=utf-8", Data: rep.VMCSV()})
+		add(rep.VMFileName(), "text/csv; charset=utf-8", rep.VMCSV())
 	}
-	return atts
+	if len(left) > 0 {
+		note += "\n" + l.T("Not attached because of their size: %s. Download them in the console under Reports.", strings.Join(left, ", ")) + "\n"
+	}
+	return atts, note
 }
 
 // handleReportPDF serves GET /reports/pdf.

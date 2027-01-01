@@ -121,6 +121,8 @@ type Report struct {
 	// VMs are the guests of the period's VM backups and VM copies, one line
 	// per guest and run (#107), oldest first.
 	VMs []VMLine
+	// VMsLeftOut is how many guests are not listed (maxRunGuests).
+	VMsLeftOut int
 	// RunID: the report of one run (runReport), from RunFrom to RunTo.
 	RunID          int64
 	RunFrom, RunTo time.Time
@@ -156,6 +158,8 @@ type JobReport struct {
 	// VMs are the job's guests as its newest good run in the period saw
 	// them (#107), by name.
 	VMs []VMLine
+	// VMsLeftOut is how many more that run has.
+	VMsLeftOut int
 }
 
 type DayReport struct {
@@ -170,12 +174,12 @@ func isBackupKind(k string) bool {
 // ListRunsBetween returns the runs that finished in [from, to), newest first:
 // each belongs to one period, also when it ran past the end of one (C9).
 func (s *Store) ListRunsBetween(ctx context.Context, from, to time.Time, agentID, jobID int64) ([]Run, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+runCols+runFrom+` WHERE r.finished_at >= $1 AND r.finished_at < $2 AND r.kind <> 'vmware-probe'
+	rows, err := s.db.Query(ctx, `SELECT `+reportCols+runFrom+` WHERE r.finished_at >= $1 AND r.finished_at < $2 AND r.kind <> 'vmware-probe'
 		AND ($3::bigint=0 OR r.agent_id=$3) AND ($4::bigint=0 OR r.job_id=$4) ORDER BY r.finished_at DESC, r.id DESC LIMIT 50000`, from, to, agentID, jobID)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Run, error) { return scanRun(r) })
+	return pgx.CollectRows(rows, reportRun())
 }
 
 type runStats struct {
@@ -306,9 +310,10 @@ func reportOf(p Period, runs []Run) *Report {
 		if r.Status != api.StatusFailed {
 			jr.LastSuccess = &at
 			jr.ProtectedBytes, jr.ProtectedFiles = st.Bytes, st.Files
-			if lines := vmLines(r, origKind, at, jr.Name); len(lines) > 0 {
+			if lines, left := vmLines(r, origKind, at, jr.Name); len(lines)+left > 0 {
 				rep.VMs = append(rep.VMs, lines...)
-				jr.VMs = lines // the newest good run wins
+				rep.VMsLeftOut += left
+				jr.VMs, jr.VMsLeftOut = lines, left // the newest good run wins
 			}
 		}
 		if r.Anomaly != "" {
@@ -461,6 +466,9 @@ func (rep *Report) Text(l *language, consoleURL string) string {
 	if note := rep.NoteIn(l); note != "" {
 		b.WriteString(note + "\n\n")
 	}
+	if note := rep.LeftOutIn(l); note != "" {
+		b.WriteString(note + "\n\n")
+	}
 	b.WriteString(l.T("Backups: %d (successful %d, with warnings %d, failed %d)", rep.Backups, rep.Success, rep.Warning, rep.Failed) + "\n")
 	b.WriteString(l.T("Success rate: %.1f %%", rep.SuccessRate) + "\n")
 	b.WriteString(l.T("Data read: %s", humanBytes(rep.BytesRead)) + "\n")
@@ -479,8 +487,12 @@ func (rep *Report) Text(l *language, consoleURL string) string {
 			if j.Runs > 0 {
 				fmt.Fprintf(&b, "%-49s %s\n", "", jobFigures(l, j))
 			}
-			for _, v := range j.VMs { // #107
+			vms, more := j.shownVMs()
+			for _, v := range vms { // #107
 				fmt.Fprintf(&b, "%-49s %s\n", "", vmFigures(l, v))
+			}
+			if more > 0 {
+				fmt.Fprintf(&b, "%-49s %s\n", "", l.T("... and %d more", more))
 			}
 		}
 		b.WriteString("\n")
@@ -617,8 +629,8 @@ func (s *Server) handleReportEmail(w http.ResponseWriter, r *http.Request, _ str
 		redirectErr(w, r, back, err)
 		return
 	}
-	if err := sendMailWith(r.Context(), e, rep.Subject(notifyLanguage(e)), rep.Text(notifyLanguage(e), s.consoleURL()),
-		reportAttachments(r.Context(), rep, notifyLanguage(e), s.consoleURL())); err != nil {
+	atts, note := reportAttachments(r.Context(), rep, notifyLanguage(e), s.consoleURL())
+	if err := sendMailWith(r.Context(), e, rep.Subject(notifyLanguage(e)), rep.Text(notifyLanguage(e), s.consoleURL())+note, atts); err != nil {
 		redirectErr(w, r, back, fmt.Errorf("send report: %w", err))
 		return
 	}
@@ -651,6 +663,17 @@ type ReportSchedule struct {
 	Recipients []string
 	Hour       int
 	LastPeriod string
+	// Failures counts the tries of the present period that failed, LastError
+	// says why; the next one is at RetryAt. AttemptAt is when the last began.
+	Failures           int
+	AttemptAt, RetryAt *time.Time
+	LastError          string
+}
+
+// reportRetry is how long a report waits after n failed tries: an hour, then
+// longer.
+func reportRetry(n int) time.Duration {
+	return min(time.Hour<<min(max(n-1, 0), 5), 12*time.Hour)
 }
 
 // periodFor returns the completed period a schedule reports on at now.
@@ -676,14 +699,14 @@ func (rs ReportSchedule) DescribeIn(l *language) string {
 }
 
 func (s *Store) ListReportSchedules(ctx context.Context) ([]ReportSchedule, error) {
-	rows, err := s.db.Query(ctx, `SELECT rs.id, rs.name, rs.frequency, rs.agent_id, rs.job_id, `+agentNameSQL+`, j.name, rs.tag, rs.recipients, rs.hour, rs.last_period
+	rows, err := s.db.Query(ctx, `SELECT rs.id, rs.name, rs.frequency, rs.agent_id, rs.job_id, `+agentNameSQL+`, j.name, rs.tag, rs.recipients, rs.hour, rs.last_period, rs.failures, rs.attempt_at, rs.retry_at, rs.last_error
 		FROM report_schedules rs LEFT JOIN agents a ON a.id=rs.agent_id LEFT JOIN jobs j ON j.id=rs.job_id ORDER BY rs.name`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ReportSchedule, error) {
 		var x ReportSchedule
-		err := r.Scan(&x.ID, &x.Name, &x.Frequency, &x.AgentID, &x.JobID, &x.AgentName, &x.JobName, &x.Tag, &x.Recipients, &x.Hour, &x.LastPeriod)
+		err := r.Scan(&x.ID, &x.Name, &x.Frequency, &x.AgentID, &x.JobID, &x.AgentName, &x.JobName, &x.Tag, &x.Recipients, &x.Hour, &x.LastPeriod, &x.Failures, &x.AttemptAt, &x.RetryAt, &x.LastError)
 		return x, err
 	})
 }
@@ -768,6 +791,22 @@ func (n *Notifier) scheduledReports(ctx context.Context, l *language, e EmailSet
 		if key == rs.LastPeriod || now.Local().Hour() < rs.Hour {
 			continue
 		}
+		if rs.RetryAt != nil && now.Before(*rs.RetryAt) && !rs.RetryAt.After(now.Add(12*time.Hour+clockSlack)) {
+			continue
+		}
+		// Noted before it begins: a report that takes the console down with it
+		// must not be tried again at once after the restart.
+		if _, err := n.store.db.Exec(ctx, `UPDATE report_schedules SET failures=failures+1, attempt_at=$2, retry_at=$3, last_error='' WHERE id=$1`,
+			rs.ID, now, now.Add(reportRetry(rs.Failures+1))); err != nil {
+			n.log.Error("note the try of a scheduled report", "report", rs.Name, "err", err)
+			continue
+		}
+		failed := func(what string, err error) {
+			n.log.Error(what, "report", rs.Name, "failures", rs.Failures+1, "err", err)
+			if _, err := n.store.db.Exec(ctx, `UPDATE report_schedules SET last_error=$2 WHERE id=$1`, rs.ID, clip(err.Error(), 500)); err != nil {
+				n.log.Error("note a failed scheduled report", "report", rs.Name, "err", err)
+			}
+		}
 		f := ReportFilter{Tag: rs.Tag}
 		if rs.AgentID != nil {
 			f.AgentID = *rs.AgentID
@@ -777,24 +816,55 @@ func (n *Notifier) scheduledReports(ctx context.Context, l *language, e EmailSet
 		}
 		rep, err := n.store.BuildReport(ctx, p, f)
 		if err != nil {
-			n.log.Error("build scheduled report", "report", rs.Name, "err", err)
+			failed("build scheduled report", err)
 			continue
 		}
 		to := e
 		if len(rs.Recipients) > 0 {
 			to.To = rs.Recipients
 		}
-		atts := reportAttachments(ctx, rep, l, n.publicURL())
+		atts, note := reportAttachments(ctx, rep, l, n.publicURL())
 		if ctx.Err() != nil {
-			return // the console stops: sent whole after the next start
+			// The console stops: sent whole after the next start.
+			_, _ = n.store.db.Exec(context.WithoutCancel(ctx), `UPDATE report_schedules SET failures=$2, retry_at=NULL WHERE id=$1`, rs.ID, rs.Failures)
+			return
 		}
-		if err := n.sendWith(ctx, to, rep.Subject(l), rep.Text(l, n.publicURL()), atts); err != nil {
-			n.log.Error("send scheduled report", "report", rs.Name, "err", err)
+		if err := n.sendWith(ctx, to, rep.Subject(l), rep.Text(l, n.publicURL())+note, atts); err != nil {
+			failed("send scheduled report", err)
 			continue
 		}
-		_, _ = n.store.db.Exec(ctx, `UPDATE report_schedules SET last_period=$2 WHERE id=$1`, rs.ID, key)
+		if _, err := n.store.db.Exec(ctx, `UPDATE report_schedules SET last_period=$2, failures=0, retry_at=NULL, last_error='' WHERE id=$1`, rs.ID, key); err != nil {
+			n.log.Error("note a sent report", "report", rs.Name, "err", err)
+		}
 		n.log.Info("scheduled report sent", "report", rs.Name, "period", p.Label)
 	}
+}
+
+// reportAttention lists the scheduled reports that could not be sent.
+func (s *Server) reportAttention(ctx context.Context, l *language, now time.Time) []Attention {
+	list, err := s.store.ListReportSchedules(ctx)
+	if err != nil {
+		s.log.Error("dashboard: read the report schedules", "err", err)
+		return nil
+	}
+	var out []Attention
+	for _, rs := range list {
+		// One without an error is being made now, or ended with the console.
+		if rs.Failures == 0 || rs.LastError == "" && rs.AttemptAt != nil && now.Sub(*rs.AttemptAt) < 15*time.Minute {
+			continue
+		}
+		why := rs.LastError
+		if why == "" {
+			why = l.T("the console stopped while it was being made")
+		}
+		next := now
+		if rs.RetryAt != nil && rs.RetryAt.After(now) {
+			next = *rs.RetryAt
+		}
+		out = append(out, Attention{Severity: "warning", Title: l.T("Report %s", rs.Name), Link: "/reports#scheduled",
+			Detail: l.T("could not be sent (%d tries): %s. Next try: %s", rs.Failures, why, next.Local().Format("2006-01-02 15:04"))})
+	}
+	return out
 }
 
 // Bar is one stacked column of the daily chart, in SVG units (viewBox
@@ -836,14 +906,13 @@ func (rep *Report) Bars() []Bar {
 	return out
 }
 
-// vmLines lists the guests of a good VM backup or copy run (#107).
-func vmLines(r Run, kind string, at time.Time, job string) []VMLine {
-	if (kind != api.KindVMBackup && kind != api.KindCopy) || len(r.Details) == 0 {
-		return nil
-	}
-	var d vmBackupDetails
-	if json.Unmarshal(r.Details, &d) != nil || len(d.Guests) == 0 {
-		return nil
+// vmLines lists the guests of a good VM backup or copy run (#107), and how
+// many more it has.
+func vmLines(r Run, kind string, at time.Time, job string) ([]VMLine, int) {
+	r.Kind = kind
+	d := reportGuests(r, maxReportGuests)
+	if d == nil {
+		return nil, 0
 	}
 	out := make([]VMLine, 0, len(d.Guests))
 	for _, g := range d.Guests {
@@ -851,7 +920,26 @@ func vmLines(r Run, kind string, at time.Time, job string) []VMLine {
 			Consistency: g.Consistency, Size: g.Size, Stored: g.Stored, Disks: g.Disks})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].VM < out[j].VM })
-	return out
+	return out, d.LeftOut
+}
+
+// maxListedVMs is how many guests of a job the text and the PDF of a report
+// list.
+const maxListedVMs = 500
+
+// shownVMs are the guests of the job for the text and the PDF, and how many
+// more there are.
+func (j JobReport) shownVMs() ([]VMLine, int) {
+	n := min(len(j.VMs), maxListedVMs)
+	return j.VMs[:n], len(j.VMs) - n + j.VMsLeftOut
+}
+
+// LeftOutIn says that the report does not list every guest ("" when it does).
+func (rep *Report) LeftOutIn(l *language) string {
+	if rep.VMsLeftOut == 0 {
+		return ""
+	}
+	return l.T("%d lines of virtual machines are left out of this report: of one backup it lists at most %d.", rep.VMsLeftOut, maxRunGuests)
 }
 
 // VMCSV lists every guest of the period's VM backups and copies, one line
