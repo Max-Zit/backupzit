@@ -650,6 +650,11 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 			redirectErr(w, r, "/approvals", err)
 			return
 		}
+		since, err := s.store.ssoProviderSince(ctx)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
 		// Claim the request first so two approvers cannot run it twice.
 		if err := s.store.decideApproval(ctx, id, "approved", me.Username, ""); err != nil {
 			redirectErr(w, r, "/approvals", err)
@@ -686,7 +691,11 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 			s.audit(r, a.Action, "%s (requested by %s)", changesText(changes), a.RequestedBy)
 		}
 		s.audit(r, "approval.approve", "%s: %s (requested by %s)", a.Title(), a.ObjectName, a.RequestedBy)
-		redirectMsg(w, r, "/approvals", "Approved and carried out.")
+		msg := "Approved and carried out."
+		if a.Action == "settings.sso" {
+			msg = s.ssoSavedMsg(r, msg, since)
+		}
+		redirectMsg(w, r, "/approvals", msg)
 	default:
 		http.NotFound(w, r)
 	}

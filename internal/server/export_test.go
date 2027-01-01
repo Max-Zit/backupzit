@@ -560,5 +560,17 @@ func (s *Server) M365AppRefusal(ctx context.Context, payload string) error {
 	return s.m365AppRefusal(ctx, Approval{Payload: []byte(payload)}.JobChange())
 }
 
+// SSOSavedMsg and TokenStops are ssoSavedMsg and tokenStopAttention for tests.
+func (s *Server) SSOSavedMsg(r *http.Request, since time.Time) string {
+	return s.ssoSavedMsg(r, "Saved.", since)
+}
+
+func (s *Server) TokenStops(ctx context.Context) (out []string) {
+	for _, a := range s.tokenStopAttention(ctx, languages[0], time.Now()) {
+		out = append(out, a.Detail)
+	}
+	return out
+}
+
 // SaveSSO is saveSSO for tests.
 func (s *Store) SaveSSO(ctx context.Context, c SSOSettings) error { return s.saveSSO(ctx, c, "") }

@@ -995,12 +995,17 @@ func (s *Server) handleSettingsSSO(w http.ResponseWriter, r *http.Request, user 
 			return
 		}
 	}
+	since, err := s.store.ssoProviderSince(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	if err := s.store.saveSSO(r.Context(), c, accounts); err != nil {
 		s.serverError(w, err)
 		return
 	}
 	s.audit(r, "settings.sso", "protocol %q, issuer %q, metadata %q, default role %q; %s", c.Protocol, c.Issuer, c.MetadataURL, c.DefaultRole, changesText(ssoChanges(old, c)))
-	redirectMsg(w, r, back, "Single sign-on settings saved.")
+	redirectMsg(w, r, back, s.ssoSavedMsg(r, "Single sign-on settings saved.", since))
 }
 
 // usedSSOStates remembers sign-in states (OpenID Connect state, SAML

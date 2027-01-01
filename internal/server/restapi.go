@@ -41,6 +41,8 @@ type APIToken struct {
 	ownerSource string
 	StopsAt     *time.Time
 	Stopped     bool
+	// OtherProvider: it stopped because the identity provider was exchanged.
+	OtherProvider bool
 }
 
 func (t APIToken) RoleName() string {

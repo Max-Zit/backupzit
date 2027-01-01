@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"time"
 )
 
@@ -50,6 +51,34 @@ func (s *Store) noteSSOProvider(ctx context.Context) error {
 func (s *Store) ssoProviderSince(ctx context.Context) (t time.Time, err error) {
 	err = s.GetSetting(ctx, settingSSOProviderSince, &t)
 	return t, err
+}
+
+// waitingSSOUsers is how many single sign-on users have API tokens that do not
+// work before they sign in again, when the provider changed after since (the
+// one known before settings were saved); 0 when it did not.
+func (s *Store) waitingSSOUsers(ctx context.Context, since time.Time) (n int, err error) {
+	now, err := s.ssoProviderSince(ctx)
+	if err != nil || !now.After(since) {
+		return 0, err
+	}
+	err = s.db.QueryRow(ctx, `SELECT count(DISTINCT u.id) FROM users u JOIN api_tokens t ON t.user_id=u.id
+		WHERE u.source='sso' AND NOT u.disabled AND (t.expires_at IS NULL OR t.expires_at > now()) AND GREATEST(u.last_login_at, u.created_at) < $1`, now).Scan(&n)
+	return n, err
+}
+
+// ssoSavedMsg is the message msg after single sign-on was saved, with how many
+// users' tokens wait for a sign-in now. A renewed certificate in pasted SAML
+// metadata counts as another provider too: who made the metadata is not known.
+func (s *Server) ssoSavedMsg(r *http.Request, msg string, since time.Time) string {
+	n, err := s.store.waitingSSOUsers(r.Context(), since)
+	if err != nil {
+		s.log.Error("API tokens of single sign-on users: count the stopped ones", "err", err)
+	}
+	if n == 0 {
+		return msg
+	}
+	l := requestLanguage(r)
+	return l.T(msg) + " " + l.T("The identity provider changed: users whose API tokens do not work until they sign in again: %d.", n)
 }
 
 // ssoTokenStop is when the tokens of a single sign-on user stop: days after
@@ -126,7 +155,7 @@ func (s *Server) tokenStops(ctx context.Context, tokens []APIToken) {
 			continue
 		}
 		if t.ownerSource == "sso" && t.OwnerSeen.Before(provider) {
-			t.StopsAt, t.Stopped = &provider, true
+			t.StopsAt, t.Stopped, t.OtherProvider = &provider, true, true
 			continue
 		}
 		if stop := ssoTokenStop(t.ownerSource, t.OwnerSeen, since, days); !stop.IsZero() {
@@ -156,7 +185,10 @@ func (s *Server) tokenStopAttention(ctx context.Context, l *language, now time.T
 		}
 		seen := dayMonthText(l, t.OwnerSeen, false)
 		text := l.T("stopped: its owner %s has not signed in since %s", t.Username, seen)
-		if left > 0 {
+		switch {
+		case t.OtherProvider:
+			text = l.T("stopped: single sign-on uses another identity provider since %s. It works again after its owner %s signs in there", dayMonthText(l, *t.StopsAt, false), t.Username)
+		case left > 0:
 			text = l.T("stops in %d days unless its owner %s signs in (last sign-in: %s)", int(left.Hours()/24)+1, t.Username, seen)
 		}
 		out = append(out, Attention{Severity: "warning", Title: l.T("API token %s", t.Name), Detail: text, Link: "/users", ViewPerm: PermUsers})

@@ -3,9 +3,11 @@ package server_test
 import (
 	"html"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/max-zit/backupzit/internal/server"
 )
@@ -186,8 +188,19 @@ func TestSSOTokensStopWithProvider(t *testing.T) {
 	works("same provider", true)
 	second := first
 	second.Issuer = "https://two.example"
+	before := time.Now().Add(-time.Hour)
 	save(second)
 	works("another provider", false)
+	r := httptest.NewRequest("GET", "/", nil)
+	if got := e.srv.SSOSavedMsg(r, before); !strings.Contains(got, "sign in again: 1.") {
+		t.Errorf("message: %s", got)
+	}
+	if got := e.srv.SSOSavedMsg(r, time.Now().Add(time.Hour)); got != "Saved." {
+		t.Errorf("message without a change: %s", got)
+	}
+	if got := strings.Join(e.srv.TokenStops(ctx), "|"); !strings.Contains(got, "uses another identity provider since") || strings.Contains(got, "has not signed in since") {
+		t.Errorf("needs attention: %s", got)
+	}
 	signIn()
 	works("signed in there", true)
 	save(server.SSOSettings{})
