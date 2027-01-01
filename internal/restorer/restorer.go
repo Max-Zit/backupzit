@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -106,9 +108,12 @@ type restorer struct {
 	r       *repo.Repository
 	opts    Options
 	include [][]string
-	stats   Stats
-	buf     []byte
-	chk     *chunker.Chunker
+	// unmet are the includes that no entry of the backup met yet, by their
+	// place in include, with the path as it was asked for (noteMet).
+	unmet map[int]string
+	stats Stats
+	buf   []byte
+	chk   *chunker.Chunker
 	// links maps hard link keys to the first restored file.
 	links map[string]firstLink
 	// lsrc is the folder of the first file linked to last (lsrcPath).
@@ -135,6 +140,16 @@ func Run(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Option
 		rs.include = append(rs.include, comps)
 	}
 	rs.include = append(rs.include, opts.IncludeComps...)
+	rs.unmet = make(map[int]string, len(rs.include))
+	for i, inc := range rs.include {
+		if len(inc) == 0 {
+			continue // everything
+		}
+		rs.unmet[i] = strings.Join(inc, "/")
+		if i < len(opts.Include) {
+			rs.unmet[i] = opts.Include[i]
+		}
+	}
 	if opts.Into != nil {
 		rs.opts.Target, opts.Target = opts.Into.Path(), opts.Into.Path()
 	}
@@ -230,6 +245,11 @@ func Run(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Option
 		}
 		return &rs.stats, errors.New("no snapshot entries matched the include paths")
 	}
+	// A path that is not in the backup beside others that are: the restore
+	// must not look complete (0.88).
+	for _, i := range slices.Sorted(maps.Keys(rs.unmet)) {
+		rs.addError(rs.unmet[i], errNotInBackup)
+	}
 	rs.stats.Duration = time.Since(start)
 	return &rs.stats, nil
 }
@@ -318,6 +338,18 @@ func (rs *restorer) match(comps []string, names map[string]bool) (selected, desc
 		descend = true // ancestor of an include
 	}
 	return false, descend
+}
+
+// errNotInBackup: a path that was asked for matched nothing.
+var errNotInBackup = errors.New("not in the backup, nothing was restored for it")
+
+// noteMet takes the includes that name the entry comps off unmet.
+func (rs *restorer) noteMet(comps []string, names map[string]bool) {
+	for i := range rs.unmet {
+		if inc := rs.include[i]; len(inc) == len(comps) && samePath(comps, inc, names, runtime.GOOS == "windows") {
+			delete(rs.unmet, i)
+		}
+	}
 }
 
 // samePath reports whether comps and inc agree on their common components:

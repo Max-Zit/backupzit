@@ -74,6 +74,7 @@ func (rs *restorer) entries(t *repo.Tree, prefix []string, dir *fsutil.Dir) []en
 		comps := append(prefix[:len(prefix):len(prefix)], n.Name)
 		var descend bool
 		e.selected, descend = rs.match(comps, names)
+		rs.noteMet(comps, names)
 		if !e.selected && !descend {
 			e.ignore = true
 			continue
