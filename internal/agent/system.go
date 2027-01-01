@@ -125,6 +125,9 @@ func (a *Agent) systemRestore(ctx context.Context, run api.Run) api.RunResult {
 	msg := fmt.Sprintf("%s restored onto %s: %d files; %s", sn.System.OS, target, res.Files, res.Boot)
 	if vmid > 0 {
 		msg = fmt.Sprintf("%s restored as Proxmox VM %d: %d files; %s", sn.System.OS, vmid, res.Files, res.Boot)
+		if err := pve.FinishSystemVM(context.WithoutCancel(ctx), vmid); err != nil {
+			res.Notes = append(res.Notes, "the restore is complete, but the notes of the VM still say that it was not finished: "+err.Error())
+		}
 		if o.Start {
 			if err := pve.StartVM(ctx, vmid); err != nil {
 				res.Notes = append(res.Notes, "VM not started: "+err.Error())

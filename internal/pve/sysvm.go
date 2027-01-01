@@ -82,7 +82,7 @@ func CreateSystemVM(ctx context.Context, o SystemVMOptions) (vmid int, disk stri
 	args := []string{"create", strconv.Itoa(o.VMID), "--name", o.Name, "--memory", strconv.Itoa(o.Memory), "--cores", strconv.Itoa(o.Cores),
 		"--ostype", ostype, "--scsihw", "virtio-scsi-single", "--net0", "virtio,bridge=" + o.Bridge,
 		"--scsi0", fmt.Sprintf("%s:%d", o.Storage, gib), "--boot", "order=scsi0", "--agent", "enabled=1",
-		"--description", "Restored by BackupZit"}
+		"--description", systemVMUnfinished}
 	if o.UEFI {
 		args = append(args, "--bios", "ovmf", "--machine", "q35", "--efidisk0", o.Storage+":1,efitype=4m,pre-enrolled-keys=0")
 	}
@@ -120,6 +120,17 @@ func CreateSystemVM(ctx context.Context, o SystemVMOptions) (vmid int, disk stri
 		_, _ = command(ctx, "lvchange", "-ay", st.Props["vgname"]+"/"+vol)
 	}
 	return o.VMID, path, release, nil
+}
+
+// systemVMUnfinished is the description of the VM until its restore has ended: after
+// a crash or power loss in between it says what the VM is.
+const systemVMUnfinished = "The restore by BackupZit into this VM was not finished. If none is running, delete the VM and restore again."
+
+// FinishSystemVM says in the description of the VM, which is free again, that the
+// restore is complete.
+func FinishSystemVM(ctx context.Context, vmid int) error {
+	_, err := command(ctx, "qm", "set", strconv.Itoa(vmid), "--description", "Restored by BackupZit")
+	return err
 }
 
 // DestroyVM removes a VM created for a restore that failed.
