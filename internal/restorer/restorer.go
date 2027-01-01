@@ -352,6 +352,16 @@ func (rs *restorer) noteMet(comps []string, names map[string]bool) {
 	}
 }
 
+// notReached takes the includes below the folder comps off unmet: it is an
+// error itself, and nobody looked whether they are in the backup.
+func (rs *restorer) notReached(comps []string) {
+	for i := range rs.unmet {
+		if inc := rs.include[i]; len(inc) > len(comps) && samePath(comps, inc, nil, runtime.GOOS == "windows") {
+			delete(rs.unmet, i)
+		}
+	}
+}
+
 // samePath reports whether comps and inc agree on their common components:
 // case-insensitively if fold is set, except that the last component of
 // comps must match exactly if its folder holds inc's name exactly (names),
@@ -455,6 +465,7 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 		e := &entries[i]
 		if e.skip != nil {
 			rs.addError(e.skipPath, e.skip)
+			rs.notReached(append(prefix[:len(prefix):len(prefix)], e.n.Name))
 			continue
 		}
 		if e.ignore {
@@ -475,6 +486,7 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 			sub, err := rs.openSub(dir, comps, name, dst, selected)
 			if err != nil {
 				rs.addError(dst, err)
+				rs.notReached(comps)
 				continue
 			}
 			// A folder locked by an earlier restore takes no new entries
@@ -488,6 +500,7 @@ func (rs *restorer) restoreTree(ctx context.Context, t *repo.Tree, prefix []stri
 				} else if ctx.Err() == nil {
 					// What is in this folder is lost; the rest is restored.
 					rs.addError(dst, fmt.Errorf("the list of this folder cannot be read, nothing in it is restored: %w", err))
+					rs.notReached(comps)
 					err = nil
 				}
 				if err != nil {
