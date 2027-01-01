@@ -34,6 +34,7 @@ jobs:
         run: |
           sh -n packaging/appliance/backupzit-appliance-boot
           sh packaging/appliance/test-boot.sh
+          sh packaging/appliance/test-build-images.sh
       - name: Cache the test PostgreSQL (downloaded from Maven by embedded-postgres)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

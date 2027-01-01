@@ -204,6 +204,11 @@ function Invoke-Dism([string[]]$dismArgs, [string]$what) {
 }
 
 if (Test-Path $WorkDir) {
+    # It is deleted: only a folder that an earlier build made (copype puts
+    # media, mount and fwfiles there), or an empty one.
+    if (@(Get-ChildItem -Force $WorkDir).Count -gt 0 -and -not ((Test-Path "$WorkDir\media") -and (Test-Path "$WorkDir\mount")) -and $PSBoundParameters.ContainsKey("WorkDir")) {
+        throw "$WorkDir is not empty and not from an earlier build; choose another folder with -WorkDir"
+    }
     # Leftover mount from an interrupted build.
     & dism.exe /Unmount-Image /MountDir:"$WorkDir\mount" /Discard 2>$null | Out-Null
     Remove-Item -Recurse -Force $WorkDir

@@ -22,6 +22,11 @@ OUT=$(pwd)
 WORK=${WORK:-/var/tmp/backupzit-live}
 SRC=$(cd "$(dirname "$0")" && pwd)
 
+# WORK is emptied: only a folder an earlier build made, or none.
+if [ -n "$(ls -A "$WORK" 2>/dev/null)" ] && [ ! -d "$WORK/config/includes.chroot" ] && [ ! -d "$WORK/.build" ]; then
+    echo "$WORK is not empty and not from an earlier build; choose another folder with WORK=..." >&2
+    exit 1
+fi
 rm -rf "$WORK" && mkdir -p "$WORK" && cd "$WORK"
 lb config \
     --distribution bookworm \

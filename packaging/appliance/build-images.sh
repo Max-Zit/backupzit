@@ -18,9 +18,20 @@ NAME=backupzit-appliance-$VERSION
 ISO=/var/lib/vz/template/iso/backupzit-image-installer-$VERSION.iso
 DISK_GB=16
 
+# The ID must be free in the whole cluster: the clean-up below deletes the VM.
+# A question that gets no answer counts as taken.
+USED=$(pvesh get /cluster/resources --type vm --output-format json) || { echo "the guests of the cluster cannot be listed" >&2; exit 1; }
+if printf '%s' "$USED" | grep -Eq "\"vmid\":[[:space:]]*\"?$VMID[^0-9]" || [ -n "$(ls /etc/pve/nodes/*/*/"$VMID.conf" 2>/dev/null)" ]; then
+    echo "guest $VMID exists already; choose a free ID with VMID=..." >&2
+    exit 1
+fi
+
+CREATED=""
 cleanup() {
-    qm stop "$VMID" >/dev/null 2>&1 || true
-    qm destroy "$VMID" --purge >/dev/null 2>&1 || true
+    if [ -n "$CREATED" ]; then
+        qm stop "$VMID" >/dev/null 2>&1 || true
+        qm destroy "$VMID" --purge >/dev/null 2>&1 || true
+    fi
     rm -f "$ISO"
 }
 trap cleanup EXIT
@@ -29,6 +40,7 @@ IMAGE=1 OUT="$ISO" "$HERE/build-iso.sh" "$DEB" >/dev/null
 qm create "$VMID" --name "bz-image-build" --memory 2048 --cores 2 --net0 "virtio,bridge=$BRIDGE" \
     --scsihw virtio-scsi-pci --scsi0 "$STORAGE:$DISK_GB" --ide2 "local:iso/$(basename "$ISO"),media=cdrom" \
     --boot 'order=scsi0;ide2' --ostype l26 >/dev/null
+CREATED=1
 qm start "$VMID"
 echo "installing into VM $VMID (the installer powers off when done)..."
 i=0
