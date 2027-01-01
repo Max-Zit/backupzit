@@ -4,7 +4,7 @@
 
 <h2>Setup</h2>
 <ol>
-  <li>Install the <b>Windows agent</b> MSI from <a href="/agents">Agents</a> on the Hyper-V host and enroll it. Supported hosts: Windows Server 2016 or newer with the Hyper-V role, or Windows 10/11 with Hyper-V. In a cluster, install the agent on every host.</li>
+  <li>Install the <b>Windows agent</b> MSI from <a href="/agents/new">Agents → Add agents</a> on the Hyper-V host and enroll it. Supported hosts: Windows Server 2016 or newer with the Hyper-V role, or Windows 10/11 with Hyper-V. In a cluster, install the agent on every host.</li>
   <li>Within a minute the host appears on the Agents page with the badge <b>Hyper-V · N VMs</b>. On a host with many VMs this can take some minutes. If the agent cannot read the list, the page shows <b>VM list failed</b> with the reason (agent 0.80.0 or newer).</li>
   <li>In <a href="/jobs">Backup jobs</a> click <b>New backup job</b>, select that agent and choose <b>Virtual machines (Proxmox VE, Hyper-V, VMware)</b>. Then pick one:
     <ul>
@@ -56,9 +56,9 @@
   <li>merges its checkpoints;</li>
   <li>swaps its disks for the restored ones.</li>
 </ul>
-<p>The VM keeps its ID, network adapters and MAC addresses, so jobs, monitoring and the guest's network keep working.</p>
+<p>The VM keeps its ID, network adapters and MAC addresses, so jobs, monitoring and the guest's network keep working. CPU and memory are set as in the backup. If no VM with the original's ID exists, a VM with the same name counts as the original: restore as a new VM if that is another machine.</p>
 <p id="restore-staging">Before stopping the original VM or merging its checkpoints, BackupZit reconstructs every disk in a unique <code>backupzit-restore-*</code> subfolder of the selected disk folder (the original disk folder by default). Preparation failures leave the VM unchanged. After the swap, old disk files keep their paths; delete them only after verifying the restored VM. Once cutover starts, an error may require manual recovery: reconstructed disks are retained, their folder is reported in the error, and there is no automatic rollback of VM settings or checkpoints.</p>
-<p>If the original VM no longer exists, it is created again, with a new Hyper-V ID. With the default folder it comes back where it was, if the backup was made by agent 0.64 or newer and the VM was not in the host's default folder: its configuration, its disks (also one outside the VM's folder), its checkpoints and its smart paging file go into their original folders. Where a folder cannot be used or other users may change it, the disks go into a new <code>backupzit-restore-…</code> folder (or the host's default folder) and the configuration and checkpoints into the host's default folders; the restore says so. This happens on the host the backup was made on, or for a VM on a Cluster Shared Volume; restored on another host, the VM goes into that host's default folders. The folders of checkpoints and of the smart paging file are recorded by agents 0.65 and newer. On a Cluster Shared Volume the VM goes back into its folder only when its configuration file is gone from the folder and no other node of the cluster answers that it has the VM. Otherwise the restore stops and says why: restore the VM in place on the node that has it, choose a folder, or restore it as a new VM. A node that is down or cannot be asked (the agent asks as the node's computer account, which the other nodes may refuse) does not stop the restore: its notes name that node and why, so make sure there that the VM does not exist twice.</p>
+<p>If the original VM no longer exists, it is created again, with a new Hyper-V ID (a VM with a vTPM keeps its ID). With the default folder it comes back where it was, if the backup was made by agent 0.64 or newer and the VM was not in the host's default folder: its configuration, its disks (also one outside the VM's folder), its checkpoints and its smart paging file go into their original folders. Where a folder cannot be used or other users may change it, the disks go into a new <code>backupzit-restore-…</code> folder (or the host's default folder) and the configuration and checkpoints into the host's default folders; the restore says so. This happens on the host the backup was made on, or for a VM on a Cluster Shared Volume; restored on another host, the VM goes into that host's default folders. The folders of checkpoints and of the smart paging file are recorded by agents 0.65 and newer. On a Cluster Shared Volume the VM goes back into its folder only when its configuration file is gone from the folder and no other node of the cluster answers that it has the VM. Otherwise the restore stops and says why: restore the VM in place on the node that has it, choose a folder, or restore it as a new VM. A node that is down or cannot be asked (the agent asks as the node's computer account, which the other nodes may refuse) does not stop the restore: its notes name that node and why, so make sure there that the VM does not exist twice.</p>
 
 <h3>Options</h3>
 <ul>
@@ -109,7 +109,7 @@
   <li><i>As a new VM</i>: choose a folder on a Cluster Shared Volume (<code>C:\ClusterStorage\…</code>). The VM's configuration goes there too, and the VM is added to the cluster as a role.</li>
 </ul>
 <h2>Restoring single files</h2>
-<p>In the VM table of the run, click <b>Browse files</b> to see the partitions and volumes on the VM's disks. You can browse NTFS, ext2/3/4, XFS and btrfs, also inside LVM. From there you can download files or restore them to any agent. It works exactly as for <a href="/docs/proxmox">Proxmox VE</a>.</p>
+<p>In the VM table of the run, click <b>Browse files</b> to see the partitions and volumes on the VM's disks. You can browse NTFS, ext2/3/4, XFS and btrfs, also inside LVM (which LVM volumes are shown: <a href="/docs/restore">Restore</a>). From there you can download files or restore them to any agent. It works exactly as for <a href="/docs/proxmox">Proxmox VE</a>.</p>
 
 <h2>Command line</h2>
 <p>Run these on the Hyper-V host, as administrator:</p>
@@ -127,6 +127,7 @@ backupzit-agent hyperv restore --repo ... --vmid N [--new] [--name NAME] [--fold
 <h2>Not yet included</h2>
 <ul>
   <li><b>Some disk types.</b> Shared VHDX, VHD Set and pass-through disks are not backed up. The run warns about each one, and an in-place restore keeps them attached unchanged.</li>
+  <li><b>Instant recovery, replicas and the boot test of restore tests.</b> They are for Proxmox VE; instant recovery also for VMware.</li>
 </ul>
 <h2 id="rct-diagnostics">Diagnosing full disk reads</h2>
 <p>The agent log (Agents → Get log) and CLI output record <code>hyperv disk read</code> for each disk, with <code>vm_id</code>, <code>disk</code>, <code>mode</code> (full or incremental), <code>reason</code> and <code>disk_bytes</code>. After a successful disk read, <code>hyperv disk read complete</code> adds <code>bytes_read</code>: source bytes read in whole backup blocks, not bytes uploaded after deduplication. The first backup or unavailable tracking can require a full read; a VM that is off is read incrementally from agent 0.58 on (before, every backup read again everything changed since it last ran). An RCT API failure includes <code>error</code> and safely falls back to a full read; that fallback alone does not make the backup fail or add a warning. A replaced disk can produce an RCT query error, but this error does not prove replacement. Reason codes:</p>

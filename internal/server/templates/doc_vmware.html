@@ -33,7 +33,7 @@
 <ul>
   <li>A VM moved to another host with vMotion keeps being backed up: VMs are recognised by their instance UUID, not by their host.</li>
   <li>A restore can choose the <b>ESXi host</b> that runs the VM (default: the host of the original VM) and the datastore.</li>
-  <li>Instant recovery starts the VM on the chosen host; <b>Finish</b> moves it to a datastore with <b>Storage vMotion while it keeps running</b>, without downtime.</li>
+  <li>Instant recovery starts the VM on the chosen host; <b>Finish</b> moves it to a datastore with <b>Storage vMotion while it keeps running</b>, without downtime. This needs a vSphere license with Storage vMotion.</li>
   <li>A vCenter with several datacenters cannot be added yet; add the hosts of the other datacenters directly.</li>
 </ul>
 <p>Do not add the same ESXi host both directly and through vCenter: each connection has its own repository, so its VMs would be backed up twice. If a host that BackupZit backs up directly is later added to vCenter, accept its new certificate on the Agents page; its jobs keep working — vCenter gives VMs that were created on the standalone host a new ID, and BackupZit moves the jobs to it at the next refresh.</p>
@@ -79,7 +79,7 @@
 <h3 id="hot-add">Hot-add: no copy on the datastore</h3>
 <p>Copying the disks of a running VM costs time and I/O on the production datastore at every backup, incremental ones too, and needs free space for the disks' used blocks. With large VMs on slow disks that matters. With <b>Hot-add</b> (<a href="/agents#vmware">Agents → VMware ESXi hosts</a>, the checkbox under the proxy agent) the proxy reads them in place instead:</p>
 <ul>
-  <li><b>Requirements:</b> the proxy is a <b>Linux agent in a VM</b> that sees the VM's datastores (on the same host, or on a host of the same vCenter with access to them), and the host is changed through the vSphere API (vCenter or a licensed host). The proxy finds its own VM by its BIOS UUID.</li>
+  <li><b>Requirements:</b> the proxy is a <b>Linux agent in a VM</b> that sees the VM's datastores (on the same host, or on a host of the same vCenter with access to them), and the host is changed through the vSphere API (vCenter or a licensed host). The proxy finds its own VM by its BIOS UUID. That VM needs a SCSI controller with a free slot.</li>
   <li><b>How:</b> while the snapshot exists, each disk is attached to the proxy's VM <b>independent-nonpersistent</b>. The proxy opens it read-only; anything written to it would go to a redo log that vSphere discards when the disk is detached, so the VM's disk is never changed. The proxy reads only the blocks changed block tracking reports, detaches the disk, and then the snapshot is removed.</li>
   <li><b>What it saves:</b> no temporary copy and no extra space on the datastore. An incremental backup of a 2 TB VM with 20 GB of changes reads 20 GB. The snapshot stays for as long as the disks are read (instead of only for the copy), so the VM writes into the snapshot a little longer.</li>
   <li><b>Fallback:</b> if the proxy is not a VM of the host, or attaching or reading a disk fails, that disk is copied on the datastore as before, and the run shows a warning with the reason. Hot-add is off by default; agents before 0.54 ignore it. The run page shows how many disks were read through hot-add.</li>
@@ -110,14 +110,14 @@
   <li><b>In place of the original VM:</b> with <i>turn it off and replace its disks</i>, BackupZit:
     <ul>
       <li>turns the VM off and deletes its snapshots;</li>
-      <li>renames the current disks to <code>….replaced-DATE.vmdk</code> (delete them once the restored VM works);</li>
-      <li>writes the backup into new disks with the original names, and sets CPU and memory as in the backup.</li>
+      <li>writes the backup into new disks beside the current ones; if that fails, the VM keeps its disks and stays turned off;</li>
+      <li>once all new disks are complete, renames the current ones to <code>….replaced-DATE.vmdk</code> (delete them once the restored VM works), gives the new ones the original names, and sets CPU and memory as in the backup.</li>
     </ul>
     The VM keeps its UUID, network adapters and MAC addresses. If the VM was deleted, it is recreated with its original identity.</li>
   <li><b>ESXi host and datastore:</b> another host, or another datastore of the same host.</li>
   <li><b>Start the VM after the restore.</b></li>
 </ul>
-<p>Disks are restored thin, and only blocks with data are written. Through vCenter each disk is imported (as an OVF import would): the proxy agent uploads it straight to an ESXi host that has the datastore, over HTTPS (port 443), and accepts only the certificate vCenter names for that host. A temporary VM named <code>bzrestore-…</code> holds the disk during the upload and is deleted afterwards. The datastore needs free space for the restored disks (through the API of an ESXi host temporarily about twice their data during the upload); BackupZit checks it before the restore starts and refuses a restore that would fill the datastore, since a full datastore pauses every VM on it. ISO images that were connected to CD/DVD drives are not part of the backup, so those drives are left empty. Disks that are not in the backup (<a href="#exclude-disks">left out by the job</a> or <a href="#independent">independent</a>) are not part of a VM restored as a new VM; a restore in place leaves them attached unchanged, and the run's message names them.</p>
+<p>Disks are restored thin, and only blocks with data are written. Through vCenter each disk is imported (as an OVF import would): the proxy agent uploads it straight to an ESXi host that has the datastore, over HTTPS (port 443), and accepts only the certificate vCenter names for that host. A temporary VM named <code>bzrestore-…</code> holds the disk during the upload and is deleted afterwards. The datastore needs free space for the restored disks (through the API of an ESXi host temporarily about twice their data during the upload), and 10 % of the datastore (at most 4 GiB) stays free; BackupZit checks it before the restore starts and refuses a restore that would fill the datastore, since a full datastore pauses every VM on it. ISO images that were connected to CD/DVD drives are not part of the backup, so those drives are left empty. Disks that are not in the backup (<a href="#exclude-disks">left out by the job</a> or <a href="#independent">independent</a>) are not part of a VM restored as a new VM; a restore in place leaves them attached unchanged, and the run's message names them.</p>
 
 <p id="cross-hypervisor"><b>From or to another hypervisor:</b> VMs backed up on Proxmox VE or Hyper-V can be restored on an ESXi host or vCenter as new VMs (on <b>Automatic</b> PVSCSI and VMXNET3 for Linux, LSI Logic SAS and E1000E for Windows and others; each can also be chosen), and VMware VMs on Proxmox VE or Hyper-V (<b>Restore to another hypervisor</b> below the restore form; the proxy agent needs 0.74 or newer). See <a href="/docs/restore#cross-hypervisor">Restore a VM to another hypervisor</a>.</p>
 
@@ -129,7 +129,7 @@
   <li><b>Discard</b> stops and deletes the VM with all its changes.</li>
   <li>If the VM was deleted or moved by hand, <b>Discard</b> ends the recovery. If neither Finish nor Discard works, <b>Forget this VM</b> takes it out of the console (0.88); on the host nothing is changed.</li>
 </ul>
-<p>The agent answers NFS on port 2049 (and registers it with the machine's rpcbind on port 111, or answers port 111 itself) only for the ESXi host's address; open these ports from the host to the agent if a firewall is in between. When the last instant VM is finished or discarded, the datastore is removed and the NFS server stops. NFS itself carries no authentication: run an instant recovery where the network between the agent and the host is trusted, such as the host's own management network.</p>
+<p>The agent answers NFS on port 2049 (and registers it with the machine's rpcbind on port 111, or answers port 111 itself) only for the ESXi host's address; open these ports from the host to the agent if a firewall is in between. When the last instant VM is finished or discarded, the datastore is removed and the NFS server stops. The agent's machine must not run an NFS server of its own. NFS itself carries no authentication: run an instant recovery where the network between the agent and the host is trusted, such as the host's own management network.</p>
 
 <h3>Single files</h3>
 <p><b>Browse files</b> on the backup's page (or <i>Files from a VM or container</i> in the restore wizard) opens the VM's disks. You can browse NTFS, ext2/3/4, XFS and btrfs, also on LVM, and download files or restore them to any agent.</p>
@@ -145,8 +145,9 @@ backupzit-agent vmware restore --host … --repo … --vmid N [--new] [--name NA
 <ul>
   <li><b>vCenter with several datacenters.</b> Only a vCenter with one datacenter can be added; add the hosts of the others directly.</li>
   <li><b>VMs with snapshots of their own.</b> Their disks are deltas; delete or consolidate the snapshots first. (The small delta a quiesced snapshot writes is the backup's own and is read with it.)</li>
-  <li><b>Some disk types.</b> Raw device mappings (RDM). Independent disks are left out automatically (see <a href="#independent">Independent disks</a>).</li>
+  <li><b>Raw device mappings (RDM).</b> A VM with such a disk is not backed up (<i>… is a snapshot delta disk</i>) until the disk is <a href="#exclude-disks">left out of the job</a>. Back its data up with an agent inside the VM. Independent disks are left out automatically (see <a href="#independent">Independent disks</a>).</li>
   <li><b>Instant recovery through a Windows proxy agent.</b> Instant recovery needs a Linux proxy agent.</li>
+  <li><b>Replicas and the boot test of restore tests.</b> They are for Proxmox VE.</li>
 </ul>
 {{template "docpager" .}}
 </article></div>{{end}}

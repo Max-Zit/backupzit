@@ -69,24 +69,24 @@ Then open `https://<address>:8443`, sign in as `admin`, add storage, enroll an a
 | **Files and folders** (Windows, Linux, macOS) | incremental, from a VSS snapshot on Windows (per job: automatic, required or off); `{users}` paths (e.g. the Documents of every user) and wildcards; one job can cover several or all agents; files that are only in the cloud (OneDrive online-only, iCloud Drive) are never downloaded | single files from the browser (download), into a folder or to the original location |
 | **Macs** (Apple silicon and Intel, macOS 13+) | files and folders from an APFS local snapshot, with owners, permissions, extended attributes, BSD file flags, creation times and sparse files; a menu bar app with a permission assistant for Full Disk Access | like other file backups, metadata included |
 | **Whole disks** (Windows) | disk images of one, several or all disks, changed blocks only | bare metal from the recovery ISO (graphical, also without the console), onto different hardware or a smaller or larger disk, single partitions, GPT↔MBR, boot repair; single files from the image; a restore onto a disk that already holds the same data writes only the differing blocks (delta restore); one disk cloned straight onto another, without a backup, in the recovery environment |
-| **Linux systems** | all file systems and the disk layout | bare metal from the Linux recovery ISO, or as a new Proxmox VM (P2V) |
+| **Linux systems** | all ext2/3/4, XFS and vfat file systems (also on LVM) and the disk layout | bare metal from the Linux recovery ISO, or as a new Proxmox VM (P2V) |
 | **Proxmox VE** VMs and containers | agentless, changed blocks only (containers on ZFS file by file, changed files only), also running VMs on storage without snapshots such as LVM on a shared SAN; the node's own configuration (`/etc/pve`, `config.db`) with a files job | new VM or in place, **instant recovery** (the VM runs from the backup in seconds), replication, automatic boot tests |
 | **VMware ESXi** and **vCenter** VMs | agentless through a proxy agent (one per ESXi host under vCenter, all at once), changed block tracking, hot-add (no copy on the datastore), data disks left out per job (independent disks are left out automatically); the console needs no route to the host when the proxy connects to it | new VM or in place (thin disks, also through vCenter), instant recovery over NFS |
 | **Hyper-V** VMs, also **failover clusters** | agentless, resilient change tracking (also for VMs that are off); optionally application-consistent only (VSS in the guest, for AD and SQL Server); all VMs except chosen ones; data disks can be left out; a clustered VM keeps its history when it moves to another node, also during a backup | new VM on the same or another Hyper-V host, also onto a Cluster Shared Volume as a cluster role; restored over the existing VM, the vTPM (BitLocker) is kept |
 | **Databases** | SQL Server, PostgreSQL, MySQL/MariaDB with native tools; log backups; MySQL/MariaDB tables without their data | a single database to any point in time, under a new name or in place |
-| **NAS shares** | SMB or NFS share read by any agent, nothing installed on the NAS | into a folder or back onto the share |
+| **NAS shares** | SMB or NFS share read by a Windows or Linux agent (NFS: Linux), nothing installed on the NAS | into a folder or back onto the share |
 | **Microsoft 365** | Exchange Online mail (.eml), calendars (.ics), contacts (.vcf), OneDrive and SharePoint through Microsoft Graph, read-only permissions | browse and download, restore into a folder, or put back into Microsoft 365 (always into new folders and calendars, with a sign-in for each restore) |
 
 VMs of all three hypervisors can also be restored on another one: a Hyper-V, Proxmox VE or VMware VM becomes a new VM on any of the other two, with its CPUs, memory, firmware (BIOS/UEFI, Secure Boot), disks and network adapters converted and disk controllers the guest has drivers for.
 
 Single files and folders are restored straight from the disks of VM backups of all three hypervisors, without restoring the VM: NTFS, ext2/3/4, XFS and btrfs (subvolumes and snapshots as folders, zstd/LZO/zlib compression), also inside LVM.
 
-**Storage:** SFTP, S3-compatible storage (AWS, Wasabi, Backblaze B2, MinIO, Google Cloud Storage) with a settable number of uploads at once, SMB shares, Azure Blob Storage, rotating USB disks, local disks, and the **BackupZit hardened repository** (a write-once Linux server). Backup copy jobs keep a second copy elsewhere (3-2-1), can be run by another agent than the source job's (for example the one on the BackupZit server, so a copy between two disks of the server stays there) and show their progress, speed and time left while they run; copies of file, NAS, Microsoft 365 and Linux system backups are browsed and restored like the original, from the copy's storage (whole Linux system included). *VM backups* on a storage target lists every VM with restore points there, marks VMs that no job backs up any more (also on the dashboard), and deletes their restore points: those that hold only one VM, and those of a deleted job with all their VMs. *Backups* does the same for file, disk image, Linux system, database, NAS and Microsoft 365 backups, by computer and job (database backups of an existing job stay for its retention, so the log chain stays restorable). *Find backups* adds backups that are already on a storage target (for example after a reinstall of the console), so they can be restored. A target can be marked *reachable by agents only* (for example a NAS at a site the console cannot reach): the console then never connects to it, its connection test runs on an agent, and the files of its backups are browsed in the console through an agent that uses it (agents 0.61 and newer).
+**Storage:** SFTP, S3-compatible storage (AWS, Wasabi, Backblaze B2, MinIO, Google Cloud Storage) with a settable number of uploads at once, SMB shares, Azure Blob Storage, rotating USB disks, local disks, and the **BackupZit hardened repository** (a write-once Linux server). Backup copy jobs keep a second copy elsewhere (3-2-1), can be run by another agent than the source job's (for example the one on the BackupZit server, so a copy between two disks of the server stays there) and show their progress, speed and time left while they run; copies of file, NAS, Microsoft 365 and Linux system backups are browsed and restored like the original, from the copy's storage (whole Linux system included). *Backups* of a storage target has two tabs. *Virtual machines* lists every VM with restore points there, marks VMs that no job backs up any more (also on the dashboard), and deletes their restore points: those that hold only one VM, and those of a deleted job with all their VMs. *Files and other backups* does the same for file, disk image, Linux system, database, NAS and Microsoft 365 backups, by computer and job (database backups of an existing job stay for its retention, so the log chain stays restorable). *Find existing backups* adds backups that are already on a storage target (for example after a reinstall of the console), so they can be restored. A target can be set to *Connect through agents only* (for example a NAS at a site the console cannot reach): the console then never connects to it, its connection test runs on an agent, and the files of its backups are browsed in the console through an agent that uses it (agents 0.61 and newer).
 
 **Protection against ransomware and mistakes:**
 - AES-256 encryption with a recovery key.
 - Immutable backups: S3 Object Lock or the hardened repository; the data check reports backups that disappeared from them.
-- Detection of backups that look like ransomware or mass deletion; retention pauses automatically.
+- Detection of backups that look like ransomware or mass deletion; retention pauses automatically (an administrator can reduce this per job).
 - Automatic restore tests, and a check (monthly by default) that reads and verifies all stored data. Proxmox VMs can also be booted from the backup, isolated from the network, with checks inside them (a service, a file, a port or a command of your own), also for the oldest backup kept; backups that pass are marked *verified*.
 - Deleting backups, creating users, setting another user's password, turning on two-factor sign-in and downloading files from whole-machine backups ask for your password (or two-factor code), so a stolen browser session is not enough. A page left open goes to the sign-in page when its session ends.
 - Optional four-eyes approval for destructive changes (also for switching off or moving a Proxmox replica).
@@ -535,7 +535,7 @@ snapshots/<id>         one JSON document per backup run
   an interrupted backup never produces a snapshot that references missing data. What it
   finished can still be found and restored with `backupzit-agent recover`
   (until the next prune of that repository).
-- Incremental backups skip files whose size and mtime are unchanged since the
+- Incremental backups skip files whose size, mtime and (Linux, macOS) ctime are unchanged since the
   parent snapshot; changed files are re-read but only new chunks are uploaded.
   Every snapshot is a full, independent restore point.
 
@@ -575,8 +575,10 @@ BackupZit is a young project: the first public release was 4 October 2026, and n
 Not supported yet (see *Not yet included* in each chapter of the built-in guide):
 - macOS: the agent is new. NAS share jobs are not available on a Mac yet (use a Windows or Linux agent), and PostgreSQL and MySQL jobs have not been validated on macOS. Packages are signed with an Apple Developer ID and notarized since 0.79.1; after the update from an older version, Full Disk Access must be granted once more.
 - Proxmox VE: container volumes that are directories on non-ZFS storage, and replicas of containers on ZFS; containers on directory/NFS/CIFS storage and thick LVM only while they are stopped (VMs also while they run, with Proxmox VE 8.4 or newer).
+- Linux systems: encrypted disks (LUKS), software RAID (mdadm) and btrfs; ZFS and NTFS data disks are left out with a warning; MBR disks with logical partitions and systems spread over several disks cannot be restored as a whole from the console.
+- Windows disk images: MBR disks with an extended partition (logical drives) are backed up, but cannot be restored as a whole disk.
 - VMware: a vCenter with several datacenters (add the hosts of the others directly), raw device mappings and independent disks, VMs with snapshots of their own, instant recovery through a Windows proxy agent.
-- Hyper-V: shared VHDX, VHD Set and pass-through disks.
+- Hyper-V: shared VHDX, VHD Set and pass-through disks, instant recovery.
 - XCP-ng.
 
 ## FAQ
@@ -585,13 +587,13 @@ Not supported yet (see *Not yet included* in each chapter of the built-in guide)
 Yes. It is free and open source under the GNU AGPLv3, with no limits on machines, VMs or storage. [MaxZit](https://github.com/Max-Zit) offers optional commercial support.
 
 **How do I back up Proxmox VE virtual machines?**
-Install the agent on a Proxmox node and create a *Proxmox VE* job: VMs and containers are backed up agentless with changed blocks only, can be restored as new guests and started directly from the backup (instant recovery).
+Install the agent on a Proxmox node and create a job of the kind *Virtual machines*: VMs and containers are backed up agentless with changed blocks only, can be restored as new guests and started directly from the backup (instant recovery).
 
 **Can it back up VMware ESXi with the free ESXi license?**
 Yes, through a proxy agent; changed block tracking keeps incremental backups small, and VMs can be restored as new VMs, in place, or started over NFS (instant recovery).
 
 **How do I back up Hyper-V?**
-Install the Windows agent on the Hyper-V host and create a *Hyper-V* job; VMs are backed up agentless with resilient change tracking. For a failover cluster, install the agent on every node and choose the cluster: one job covers all clustered VMs, wherever they run.
+Install the Windows agent on the Hyper-V host and create a job of the kind *Virtual machines*; VMs are backed up agentless with resilient change tracking. For a failover cluster, install the agent on every node and choose the cluster: one job covers all clustered VMs, wherever they run.
 
 **Can I restore a whole Windows or Linux server onto new hardware (bare-metal recovery)?**
 Yes. Boot the Windows recovery ISO (built with `build-winpe.ps1`) or the Linux recovery ISO, pick the backup in the console and restore the disks; drivers for different hardware are handled.

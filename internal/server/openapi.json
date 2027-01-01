@@ -847,7 +847,7 @@
       "Target": {
         "properties": {
           "agents_only": {
-            "description": "Reachable by agents only (0.60): the console does not connect to this storage; agents test it and search it for backups.",
+            "description": "Connect through agents only (0.60): the console does not connect to this storage; agents test it and search it for backups.",
             "type": "boolean"
           },
           "encrypted": {
@@ -1791,7 +1791,7 @@
     },
     "/api/v1/runs/{id}": {
       "get": {
-        "description": "Role: viewer. The result, errors, statistics and the output of the commands before and after a backup.",
+        "description": "Role: viewer. The result, errors, statistics and, only with an administrator token, the output of the commands before and after a backup.",
         "operationId": "getRun",
         "parameters": [
           {

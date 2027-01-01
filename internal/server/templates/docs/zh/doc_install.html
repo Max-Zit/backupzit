@@ -122,8 +122,8 @@ docker compose exec backupzit backupzit-server --initial-password</pre>
 <p id="docker-logs"><b>日志：</b><code>docker compose logs -f backupzit</code> 显示控制台的日志。同一日志以 <code>logs/server.log</code> 保存在数据卷中，并包含在 <a href="/settings/diagnostics">设置 → 诊断</a> 下的下载内容中。该镜像不含 shell；<code>docker compose run --rm backupzit --restore-pre-upgrade list</code> 显示更新前创建的副本，最新的在前。</p>
 
 <h2 id="truenas">6. TrueNAS SCALE</h2>
-<p>BackupZit 已收录在 TrueNAS 社区应用目录中：打开 <i>Apps → Discover Apps</i>，搜索 <b>BackupZit</b> 并安装。设置数据库密码和用户 <code>admin</code> 的密码；该应用自带 PostgreSQL，并把控制台数据和数据库保存在应用的存储中。控制台监听端口 <b>30646</b>，代理也连接同一端口（可在 <i>Network Configuration</i> 中更改）。在 <i>Public URL</i> 中填写代理使用的地址，例如 <code>https://truenas.example.com:30646</code>。</p>
-<p>打开 <code>https://&lt;TrueNAS 地址&gt;:30646</code>，以 <code>admin</code> 登录。安装时设置的 admin 密码只在首次启动时使用，之后请在控制台中修改。更新通过 TrueNAS 完成（<i>Apps → Update</i>）。请备份应用的存储，或使用<a href="#console-backup">控制台备份</a>。</p>
+<p>BackupZit 已收录在 TrueNAS 社区应用目录中：打开 <i>Apps → Discover Apps</i>，搜索 <b>BackupZit</b> 并安装。设置数据库密码和用户 <code>admin</code> 的密码；该应用自带 PostgreSQL，并把控制台数据和数据库保存在应用的存储中。控制台监听端口 <b>30648</b>，代理也连接同一端口（可在 <i>Network Configuration</i> 中更改）。在 <i>Public URL</i> 中填写代理使用的地址，例如 <code>https://truenas.example.com:30648</code>。</p>
+<p>打开 <code>https://&lt;TrueNAS 地址&gt;:30648</code>，以 <code>admin</code> 登录。安装时设置的 admin 密码只在首次启动时使用，之后请在控制台中修改。更新通过 TrueNAS 完成（<i>Apps → Update</i>）。请备份应用的存储，或使用<a href="#console-backup">控制台备份</a>。</p>
 
 <h2 id="first">首次登录</h2>
 <p>打开 <code>https://&lt;server&gt;:8443</code>。初始管理员是 <b>admin</b>；密码位于 <code>/var/lib/backupzit/initial-admin-password.txt</code>（或在首次启动前设置 <code>BACKUPZIT_ADMIN_PASSWORD</code>）。登录后请更改密码。在服务器上重置忘记的密码：</p>

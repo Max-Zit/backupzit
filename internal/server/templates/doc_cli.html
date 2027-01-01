@@ -26,7 +26,7 @@
   <tr><td><code>ls SNAPSHOT|latest</code></td><td>List all files in a snapshot.</td></tr>
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Restore files below DIR (the original folder structure is recreated). <code>--original</code> instead writes them back to their original location, overwriting existing files.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Verify the repository structure; with <code>--read-data</code> every byte is downloaded and checked.</td></tr>
-  <tr><td><code>repair [--dry-run]</code></td><td>Read all data and take damaged data packs out of the index, so that the next backups store that data again; lists the backups that need the lost data. <code>--dry-run</code> only lists.</td></tr>
+  <tr><td><code>repair [--dry-run]</code></td><td>Read all data and take damaged data packs out of the index, so that the next backups store that data again; lists the backups that need the lost data. Damaged index files are replaced by a new index. <code>--dry-run</code> only lists.</td></tr>
   <tr><td><code>recover [--restore DIR | --save [--host NAME] [--path PATH]…] [--root ID]…</code></td><td>Find the data of a file backup that was cut off before it saved its snapshot, and restore it or keep it as a snapshot; see <a href="#recover">below</a>.</td></tr>
   <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Remove snapshots (by ID, at least its first 8 characters) and free the space only they used. Without <code>--yes</code> it only shows what would be removed and how much space it would free.</td></tr>
   <tr><td><code>prune [--dry-run | --yes]</code></td><td>Delete the data no snapshot uses, e.g. packs a backup left when it failed on a full storage. Without <code>--yes</code> it only shows how much space it would free.</td></tr>
@@ -45,8 +45,8 @@
   <tr><td><code>disks [--json]</code></td><td>Show disks and partitions with their numbers.</td></tr>
   <tr><td><code>image-backup --disk N [--partitions 1,2] [--no-vss]</code><br><code>image-backup --all-disks</code></td><td>Back up a whole disk or selected partitions, or every internal disk into one snapshot.</td></tr>
   <tr><td><code>image-restore --target-disk N --yes-erase-target [--keep-offline] [--source-disk N] [--partitions 1,3] [--verify] [--delta auto|on|off] [--fit [--resize 3=200G] [--drop-others]] [--style gpt|mbr] SNAPSHOT|latest</code></td><td>Write an image onto a disk; <b>erases the disk</b>. <code>--keep-offline</code> when the original disk is in the same machine; <code>--source-disk</code> chooses the disk of an all-disks backup. <code>--partitions</code> restores only some partitions; <code>--verify</code> checks every block of the snapshot first; <code>--fit</code> fits the partitions to a smaller or larger disk (NTFS is shrunk, also by moving data); <code>--style</code> converts the partition table (a converted disk cannot stay offline). The target is checked again right before writing, by size, model, serial number and partition table ID: a disk that got the chosen number in the meantime is refused, as are the disks holding the repository or the recovery medium. Exit code <code>3</code>: the data was written, but finishing the disk (file systems, boot files, new hardware) failed; the warnings say what to do.</td></tr>
-  <tr><td><code>image-layout [--target-disk N | --target-size 256G] [--partitions 1,3] [--drop-others] [--resize 3=40G] [--as-source] [--json] SNAPSHOT|latest</code></td><td>Show how the partitions would be placed on a target disk and the smallest size each can get, with the reason when a partition cannot be made smaller. <code>--as-source</code> shows the layout of the backup instead of fitting it.</td></tr>
-  <tr><td><code>partition-restore --partition N --target-disk N [--replace N | --offset 120G] [--size 40G] [--verify] [--delta auto|on|off] --yes-overwrite SNAPSHOT|latest</code></td><td>Restore one partition onto a disk whose other partitions stay: over an existing partition or into free space. <code>--yes-overwrite</code> is needed with <code>--replace</code>. Also on the disk of the running Windows, except over its system or Windows partition. Exit code <code>3</code> as for <code>image-restore</code>.</td></tr>
+  <tr><td><code>image-layout [--target-disk N | --target-size 256G] [--partitions 1,3] [--drop-others] [--resize 3=40G] [--as-source] [--json] [--source-disk N] SNAPSHOT|latest</code></td><td>Show how the partitions would be placed on a target disk and the smallest size each can get, with the reason when a partition cannot be made smaller. <code>--as-source</code> shows the layout of the backup instead of fitting it. <code>--source-disk</code> chooses the disk when the backup holds several.</td></tr>
+  <tr><td><code>partition-restore --partition N --target-disk N [--replace N | --offset 120G] [--size 40G] [--verify] [--delta auto|on|off] [--source-disk N] --yes-overwrite SNAPSHOT|latest</code></td><td>Restore one partition onto a disk whose other partitions stay: over an existing partition or into free space. <code>--yes-overwrite</code> is needed with <code>--replace</code>. Also on the disk of the running Windows, except over its system or Windows partition. Exit code <code>3</code> as for <code>image-restore</code>.</td></tr>
   <tr><td><code>disk-clone --source-disk N --target-disk M --yes-erase-target [--keep-offline] [--partitions 1,3] [--delta auto|on|off] [--fit [--resize 3=200G] [--drop-others]] [--style gpt|mbr]</code></td><td>Clone a disk onto another one without a backup (Windows PE, or a disk without mounted volumes), with the layout options of <code>image-restore</code>. All data on the target disk is lost.</td></tr>
   <tr><td><code>image-ls [--disk N] --partition N SNAPSHOT|latest [\path]</code></td><td>List files inside an imaged NTFS partition (<code>--disk</code>: the backed up disk, for all-disks backups).</td></tr>
   <tr><td><code>image-extract [--disk N] --partition N --target DIR SNAPSHOT|latest \path…</code></td><td>Copy files and folders out of an imaged partition.</td></tr>
@@ -57,7 +57,7 @@
   <tr><th>Command</th><th>What it does</th></tr>
   <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>Back up all local file systems and the disk layout. See <a href="/docs/linux-system">Linux system backup</a>.</td></tr>
   <tr><td><code>system-show SNAPSHOT|latest</code></td><td>Show the disk layout in a system backup.</td></tr>
-  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Recreate the system on an empty disk, logical volume or image file. <code>--disk</code> chooses the backed up disk of a system on several disks (default: the system disk); <code>--new-hardware</code> adapts it to another machine (network settings bound to MAC addresses, initramfs), <code>--rebuild-initramfs</code> only rebuilds the initramfs (dracut).</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Recreate the system on an empty disk, logical volume or image file. <code>--disk</code> names the backed up disk; it is required when the system used several disks (see <a href="/docs/linux-system">Linux systems</a>); <code>--new-hardware</code> adapts it to another machine (network settings bound to MAC addresses, initramfs), <code>--rebuild-initramfs</code> only rebuilds the initramfs (dracut).</td></tr>
 </table>
 <h2>Windows: different hardware</h2>
 <table>
@@ -70,7 +70,7 @@
   <tr><td><code>boot-repair [--list] [--disk N --partition N] [--boot-files UEFI|BIOS|ALL] [--boot-drivers] [--active] [--mbr [--without-copy]] [--backup-dir DIR]</code></td><td>Make an existing Windows start again: boot files and BCD for this machine's firmware. The first MiB of the disk, the system partition's boot sector and the BCD are saved first, by default to <code>\backupzit</code> on another drive (never the disk being repaired, never <code>X:</code>); without such a drive, give <code>--backup-dir</code>. From a running Windows, the boot entry of the repaired disk is added last, so the computer keeps starting from its own disk.</td></tr>
   <tr><td><code>drivers missing</code><br><code>drivers load DIR</code><br><code>drivers add --disk N --partition N DIR</code></td><td>Devices without a driver; load drivers into the recovery environment; add drivers to an installed Windows.</td></tr>
   <tr><td><code>bitlocker list</code><br><code>bitlocker unlock --disk N --partition N</code></td><td>Locked BitLocker volumes; unlock one with its recovery key (in <code>BACKUPZIT_BITLOCKER_KEY</code>). With several locked volumes, <code>--disk</code> and <code>--partition</code> are required.</td></tr>
-  <tr><td><code>access-package create --repo LOCATION --out FILE.bzaccess [--name NAME]</code><br><code>access-package show [--test] FILE.bzaccess</code></td><td>Access package: location and credentials of repositories, encrypted with a passphrase (<code>BACKUPZIT_ACCESS_PASSPHRASE</code>), for restores without the console.</td></tr>
+  <tr><td><code>access-package create --repo LOCATION --out FILE.bzaccess [--name NAME]</code><br><code>access-package show [--test] FILE.bzaccess</code></td><td>Access package: location and credentials of repositories, encrypted with a passphrase (<code>BACKUPZIT_ACCESS_PASSPHRASE</code>, otherwise it is asked for), for restores without the console. <code>create</code> with an existing file adds the repository to it.</td></tr>
   <tr><td><code>ntfs-check --device \\.\PhysicalDriveN --offset BYTES</code></td><td>Check the NTFS structures of a partition (diagnostics).</td></tr>
 </table>
 
@@ -97,7 +97,7 @@
 <table>
   <tr><th>Command</th><th>What it does</th></tr>
   <tr><td><code>pve list</code></td><td>List the VMs and containers of the cluster and the storage usable for restores.</td></tr>
-  <tr><td><code>pve backup [--vmid 100,200] [--exclude 300]</code></td><td>Back up guests of this node (default: all) from Proxmox snapshots.</td></tr>
+  <tr><td><code>pve backup [--vmid 100,200] [--exclude 300] [--temp-storage S]</code></td><td>Back up guests of this node (default: all) from Proxmox snapshots. <code>--temp-storage</code> is <i>Temporary data</i> of the job form.</td></tr>
   <tr><td><code>pve show SNAPSHOT|latest</code></td><td>Show the guests and disks in a VM backup.</td></tr>
   <tr><td><code>pve ls --vmid N [--disk scsi0] [--volume ID] SNAPSHOT|latest [path]</code></td><td>List the partitions and logical volumes of a guest disk, or the files in a folder (NTFS, ext4, XFS, btrfs, also on LVM).</td></tr>
   <tr><td><code>pve extract --vmid N --target DIR [--volume ID] SNAPSHOT|latest path...</code></td><td>Copy files and folders out of a guest disk without restoring the VM.</td></tr>
@@ -115,7 +115,7 @@
   <tr><td><code>sql list [--instance I]</code></td><td>List the databases of an instance with recovery model and size.</td></tr>
   <tr><td><code>sql backup [--instance I] [--db a,b] [--system] [--log] [--copy-only]</code></td><td>Full backups (default: all user databases) or, with <code>--log</code>, transaction log backups into the repository.</td></tr>
   <tr><td><code>sql show</code></td><td>List the SQL Server backups in the repository with their LSN ranges.</td></tr>
-  <tr><td><code>sql restore --db NAME [--as NEW] [--replace] [--at TIME] SNAPSHOT|latest</code></td><td>Restore a database from a full backup and the log backups after it, optionally to a point in time. See <a href="/docs/sql">SQL Server</a>.</td></tr>
+  <tr><td><code>sql restore --db NAME [--instance I] [--as NEW] [--replace] [--at TIME] SNAPSHOT|latest</code></td><td>Restore a database from a full backup and the log backups after it, optionally to a point in time, into the default instance or the one named with <code>--instance</code>. See <a href="/docs/sql">SQL Server</a>.</td></tr>
 </table>
 
 <h2>PostgreSQL and MySQL/MariaDB (agent on the database server)</h2>
@@ -123,7 +123,7 @@
   <tr><th>Command</th><th>What it does</th></tr>
   <tr><td><code>pg list [--port P]</code></td><td>Databases of the local cluster and whether WAL archiving is on.</td></tr>
   <tr><td><code>pg backup [--port P] [--db a,b] [--pitr | --wal]</code></td><td>Full backup (pg_basebackup, pg_dump of each database; <code>--pitr</code> sets up WAL archiving) or, with <code>--wal</code>, the archived WAL.</td></tr>
-  <tr><td><code>pg restore --db NAME|"(cluster)" [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>Restore a database (from its dump, or at a point in time) or the whole cluster as a separate instance.</td></tr>
+  <tr><td><code>pg restore --db NAME|"(cluster)" [--port P] [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>Restore a database (from its dump, or at a point in time) or the whole cluster as a separate instance.</td></tr>
   <tr><td><code>mysql list</code></td><td>Databases and whether the binary log is on.</td></tr>
   <tr><td><code>mysql backup [--db a,b] [--binlog]</code></td><td>mysqldump of each database with its binary log position, or the closed binary logs.</td></tr>
   <tr><td><code>mysql restore --db NAME [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>Load a dump and replay the binary logs up to a point in time. See <a href="/docs/sql">Databases</a>.</td></tr>
@@ -137,9 +137,9 @@
   <tr><td><code>set-server https://address:8443</code></td><td>Point an enrolled agent at a new address of the console (same certificate); restart the agent service afterwards. See <a href="/docs/agents#new-address">Agents</a>.</td></tr>
   <tr><td><code>status</code></td><td>Show what the running agent is doing and its backup jobs (the Windows tray icon shows the same). On a Mac it also shows <code>full disk access: granted</code> or <code>denied</code>, also for a normal user.</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>Manage the agent service (the installers do this). On a Mac the service is the LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code> and the program is <code>/Library/BackupZit/bin/backupzit-agent</code>, which is not in the <code>PATH</code>; see <a href="/docs/macos">macOS agents</a>.</td></tr>
-  <tr><td><code>recovery</code></td><td>Recovery mode, started automatically by the recovery ISOs; on any Linux live system: <code>sudo backupzit-agent recovery --server URL --token CODE</code>. <code>--fingerprint SHA256:…</code> pins the console's certificate; without it the agent shows the fingerprint the console presents and asks you to confirm that it matches the one shown in the console.</td></tr>
+  <tr><td><code>recovery</code></td><td>Recovery mode, started automatically by the recovery ISOs; on any Linux live system: <code>sudo backupzit-agent recovery --server URL --token CODE</code>. <code>--fingerprint SHA256:…</code> pins the console's certificate; without it the agent shows the fingerprint the console presents and asks you to confirm that it matches the one shown in the console. <code>--lang de</code> (or <code>BACKUPZIT_LANG</code>) chooses the language.</td></tr>
   <tr><td><code>version</code></td><td>Print the version.</td></tr>
-  <tr><td><code>forget</code></td><td>Set the enrollment aside (renamed, not deleted); the uninstallers run it, so a new installation asks for an enrollment code again.</td></tr>
+  <tr><td><code>forget</code></td><td>Set the enrollment aside (renamed, not deleted); the Windows and macOS uninstallers run it, so a new installation asks for an enrollment code again.</td></tr>
 </table>
 
 <h3>Examples</h3>
@@ -160,7 +160,7 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>backupzit-repo serve</code></td><td>Run the service (systemd does this).</td></tr>
   <tr><td><code>backupzit-repo add-key NAME</code></td><td>Create an access key (shown once).</td></tr>
   <tr><td><code>backupzit-repo add-key NAME --path PATH --quota SIZE --daily SIZE --rate N</code></td><td>Access key bound to one repository path and limited (see <a href="/docs/storage">Storage targets</a>).</td></tr>
-  <tr><td><code>backupzit-repo set-key NAME --quota SIZE</code></td><td>Change the path or the limits of a key; <code>none</code> removes one.</td></tr>
+  <tr><td><code>backupzit-repo set-key NAME --quota SIZE</code></td><td>Change the path or the limits of a key; <code>none</code> removes one (<code>--rate 0</code> for the rate).</td></tr>
   <tr><td><code>backupzit-repo keys</code> / <code>remove-key NAME</code></td><td>List / revoke access keys.</td></tr>
   <tr><td><code>backupzit-repo fingerprint</code></td><td>Certificate fingerprint for the console.</td></tr>
   <tr><td><code>backupzit-repo status</code></td><td>Stored and hidden (deleted, still retained) data.</td></tr>
@@ -180,8 +180,8 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>--public-url</code> / <code>BACKUPZIT_PUBLIC_URL</code></td><td>URL agents and email links use.</td></tr>
   <tr><td><code>--tls-hosts</code> / <code>BACKUPZIT_TLS_HOSTS</code></td><td>Extra names/IPs for the self-signed certificate.</td></tr>
   <tr><td><code>BACKUPZIT_ADMIN_PASSWORD</code></td><td>Initial admin password (first start only).</td></tr>
-  <tr><td><code>BACKUPZIT_SECRETS_KEY</code></td><td>Secrets key (base64) instead of the <code>secrets.key</code> file.</td></tr>
-  <tr><td><code>--set-admin-password NEW</code></td><td>Reset the password of <i>admin</i> (re-enables it as a local administrator) and exit.</td></tr>
+  <tr><td><code>BACKUPZIT_SECRETS_KEY</code></td><td>Secrets key (base64) instead of the <code>secrets.key</code> file. The console backup then does not contain the key: keep it yourself and set the same variable on the restored console.</td></tr>
+  <tr><td><code>--set-admin-password NEW</code></td><td>Reset the password of <i>admin</i> (re-enables it as a local administrator, signs it out everywhere and deletes its API tokens) and exit.</td></tr>
   <tr><td><code>--reset-two-factor USER</code></td><td>Turn off two-factor sign-in of a user who lost the authenticator and the recovery codes, sign the user out, write it to the audit log, and exit.</td></tr>
   <tr><td><code>--unblock-ip ADDRESS|all</code></td><td>Lift the sign-in block of an address, or of all addresses (brute-force protection), and exit.</td></tr>
   <tr><td><code>--restore-console --repo R [--snapshot ID]</code></td><td>Restore the console from a console backup and exit (see <a href="/docs/install">Installing the server</a>).</td></tr>

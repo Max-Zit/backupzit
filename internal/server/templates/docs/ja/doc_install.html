@@ -122,8 +122,8 @@ docker compose exec backupzit backupzit-server --initial-password</pre>
 <p id="docker-logs"><b>ログ:</b> <code>docker compose logs -f backupzit</code> でコンソールのログを表示します。同じログはデータ ボリュームに <code>logs/server.log</code> として保存され、<a href="/settings/diagnostics">設定 → 診断</a>でダウンロードするファイルにも含まれます。イメージにはシェルがありません。<code>docker compose run --rm backupzit --restore-pre-upgrade list</code> で、更新前に作成されたコピーを新しい順に表示します。</p>
 
 <h2 id="truenas">6. TrueNAS SCALE</h2>
-<p>BackupZit は TrueNAS のコミュニティ アプリ カタログにあります。<i>Apps → Discover Apps</i> を開き、<b>BackupZit</b> を検索してインストールします。データベースのパスワードとユーザー <code>admin</code> のパスワードを設定します。アプリは独自の PostgreSQL を含み、コンソールのデータとデータベースをアプリのストレージに保存します。コンソールはポート <b>30646</b> で待ち受け、エージェントも同じポートに接続します（<i>Network Configuration</i> で変更可能）。<i>Public URL</i> にはエージェントが使うアドレスを入力します（例: <code>https://truenas.example.com:30646</code>）。</p>
-<p><code>https://&lt;TrueNAS のアドレス&gt;:30646</code> を開き、<code>admin</code> としてサインインします。インストール時の admin パスワードは初回起動時のみ使われます。後でコンソールで変更してください。更新は TrueNAS から行います（<i>Apps → Update</i>）。アプリのストレージをバックアップするか、<a href="#console-backup">コンソールのバックアップ</a>を使ってください。</p>
+<p>BackupZit は TrueNAS のコミュニティ アプリ カタログにあります。<i>Apps → Discover Apps</i> を開き、<b>BackupZit</b> を検索してインストールします。データベースのパスワードとユーザー <code>admin</code> のパスワードを設定します。アプリは独自の PostgreSQL を含み、コンソールのデータとデータベースをアプリのストレージに保存します。コンソールはポート <b>30648</b> で待ち受け、エージェントも同じポートに接続します（<i>Network Configuration</i> で変更可能）。<i>Public URL</i> にはエージェントが使うアドレスを入力します（例: <code>https://truenas.example.com:30648</code>）。</p>
+<p><code>https://&lt;TrueNAS のアドレス&gt;:30648</code> を開き、<code>admin</code> としてサインインします。インストール時の admin パスワードは初回起動時のみ使われます。後でコンソールで変更してください。更新は TrueNAS から行います（<i>Apps → Update</i>）。アプリのストレージをバックアップするか、<a href="#console-backup">コンソールのバックアップ</a>を使ってください。</p>
 
 <h2 id="first">初回サインイン</h2>
 <p><code>https://&lt;server&gt;:8443</code> を開きます。初期管理者は <b>admin</b> で、パスワードは <code>/var/lib/backupzit/initial-admin-password.txt</code> にあります（または初回起動前に <code>BACKUPZIT_ADMIN_PASSWORD</code> を設定）。サインイン後に変更してください。忘れたパスワードをサーバーでリセットするには:</p>

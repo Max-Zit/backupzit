@@ -4,7 +4,7 @@
 
 <h2>Setup</h2>
 <ol>
-  <li>Install the <b>Linux agent — Debian / Ubuntu</b> package from <a href="/agents">Agents</a> on each Proxmox node (Proxmox VE 7, 8 and 9 are Debian based):
+  <li>Install the <b>Linux agent — Debian / Ubuntu</b> package from <a href="/agents/new">Agents → Add agents</a> on each Proxmox node (Proxmox VE 7, 8 and 9 are Debian based):
 <pre>apt install ./backupzit-agent_*.deb
 backupzit-agent enroll --code "BZ1-..."
 systemctl enable --now backupzit-agent</pre></li>
@@ -29,8 +29,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>LVM-thin (default <code>local-lvm</code>)</td><td>yes, snapshot</td><td>yes</td></tr>
   <tr><td>ZFS (VM disks / zvols)</td><td>yes, snapshot</td><td>yes</td></tr>
   <tr><td>Ceph RBD</td><td>yes, snapshot</td><td>yes</td></tr>
-  <tr><td>Directory, NFS, CIFS with <b>qcow2</b> disks</td><td>yes, snapshot</td><td>yes</td></tr>
+  <tr><td>Directory, NFS, CIFS, CephFS, GlusterFS with <b>qcow2</b> disks</td><td>yes, snapshot</td><td>yes</td></tr>
   <tr><td>LVM (thick, also shared over iSCSI, Fibre Channel or SAS), raw disks on Directory, NFS or CIFS</td><td>VMs: yes, <a href="#running-without-snapshots">without a snapshot</a> (0.87); containers: no — stop the container or move the volume</td><td>yes</td></tr>
+  <tr><td>BTRFS</td><td>VMs: yes, <a href="#running-without-snapshots">without a snapshot</a> (0.87); containers: no</td><td>VMs: yes; containers: no</td></tr>
   <tr><td>ZFS subvolumes of containers (LXC)</td><td>yes, snapshot, file by file</td><td>yes, file by file</td></tr>
 </table>
 <p>Disks marked <i>Backup: no</i> (<code>backup=0</code>) in Proxmox, passed-through physical disks and bind mounts are skipped and listed as warnings. Cloud-init drives are not stored; they are recreated from the configuration on restore. A stopped guest whose disks are read without a snapshot carries Proxmox VE's backup lock meanwhile, as with vzdump: it cannot be started (also not by HA) until its disks are read.</p>
@@ -65,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>From the second backup on, only files whose size or modification time changed are read; the others are taken from the previous backup.</li>
   <li>Such a container is restored onto a ZFS storage, as new subvolumes with the size (quota) of the original volumes.</li>
 </ul>
-<p>Containers on LVM-thin or Ceph RBD have virtual disks and are backed up block by block, like VMs. The run page lists the VMs (QEMU) and the containers (LXC) in separate tables and shows how each container was stored. This needs agents 0.53 or newer.</p>
+<p>Containers on LVM-thin or Ceph RBD have virtual disks and are backed up block by block, like VMs. They can be restored to LVM-thin, Ceph RBD, LVM or directory storage, not to ZFS. The run page lists the VMs (QEMU) and the containers (LXC) in separate tables and shows how each container was stored. This needs agents 0.53 or newer.</p>
 
 <h2>Restoring a VM or container</h2>
 <p>Open a VM backup run (from the job page or <a href="/runs">Activity</a>) and use <b>Restore a VM or container</b>:</p>
@@ -110,7 +111,7 @@ systemctl enable --now backupzit-agent</pre></li>
 
 <h2>Command line</h2>
 <pre>backupzit-agent pve list
-backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300]
+backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300] [--temp-storage S]
 backupzit-agent pve show    --repo ... latest
 backupzit-agent pve restore --repo ... --vmid 100 [--new-vmid -1|N] [--name copy] [--storage local-lvm] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest
 backupzit-agent pve instant --repo ... --vmid 100 [--new-vmid N] [--name X] SNAPSHOT|latest
