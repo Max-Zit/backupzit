@@ -783,6 +783,13 @@ func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings
 		s.ssoFailed(w, r, err)
 		return
 	}
+	// Asked here and again below: a provider that was exchanged meanwhile
+	// neither changes the account nor gets a session.
+	if s.ssoSettings(r.Context()).provider() != c.provider() {
+		s.auditAs(r, clip(name, 64), "login.failed", "single sign-on: the identity provider was changed during the sign-in")
+		s.ssoFailed(w, r, errSSOProviderChanged)
+		return
+	}
 	u, closed, err := s.store.directoryUser(r.Context(), "sso", directoryPerson{ID: p.ID, Typed: name, Display: p.Display, Email: p.Email, Role: role}, nil)
 	if errors.Is(err, errDirectoryIsLocal) {
 		s.auditAs(r, clip(name, 64), "login.failed", "single sign-on for the name of another kind of account")

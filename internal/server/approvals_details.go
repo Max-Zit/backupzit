@@ -52,6 +52,37 @@ func (s *Server) approvalDetails(ctx context.Context, l *language, a Approval) (
 	return nil, nil
 }
 
+// commandChange shows the command before the backup now and after a requested
+// edit of a job or a job for several agents ("": the edit leaves it).
+func (s *Server) commandChange(ctx context.Context, l *language, a Approval) (string, error) {
+	var from, to string
+	switch a.Action {
+	case "job.update":
+		c := a.JobChange()
+		if !slices.Contains(c.Held, "pre_command") {
+			return "", nil
+		}
+		j, err := s.store.GetJob(ctx, a.ObjectID)
+		if err != nil {
+			return "", err
+		}
+		if err := s.store.openPreCommand(&c); err != nil {
+			return "", err
+		}
+		from, to = j.Options.PreCommand, c.PreCommand
+	case "group.update":
+		g, err := s.store.GetJobGroup(ctx, a.ObjectID)
+		if err != nil {
+			return "", err
+		}
+		from, to = g.Options.PreCommand, a.GroupUpdate().Group.Options.PreCommand
+	}
+	if from == to {
+		return "", nil
+	}
+	return changeLine(l, "Command before the backup", from, to), nil
+}
+
 // addressRecent is how long a changed address is pointed out to the approver.
 const addressRecent = 30 * 24 * time.Hour
 

@@ -286,7 +286,8 @@ func (s *Server) checkM365Access(ctx context.Context, l *language, j Job, known 
 	if err != nil {
 		return "", nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, m365TestTimeout)
+	pctx := ctx
+	ctx, cancel := context.WithTimeout(pctx, m365TestTimeout)
 	defer cancel()
 	c := m365.NewClient(m365.Credentials{Tenant: j.Options.M365Tenant, Client: j.Options.M365Client, Secret: secret})
 	roles, err := c.Roles(ctx)
@@ -307,6 +308,10 @@ func (s *Server) checkM365Access(ctx context.Context, l *language, j Job, known 
 	if err != nil {
 		return "", nil, err
 	}
+	// The accounts and sites have their own time: an API that gave no answer
+	// above must not take it from them.
+	ctx, cancelAccounts := context.WithTimeout(pctx, m365TestTimeout)
+	defer cancelAccounts()
 	if len(app.Extra) > 0 && !known {
 		return "", nil, errors.New(m365RightsText(l, app.Extra, m365ReadMissing(roles, need)))
 	}

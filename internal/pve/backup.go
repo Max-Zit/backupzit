@@ -278,9 +278,16 @@ func backupGuest(ctx context.Context, r *repo.Repository, stores map[string]stor
 	// before, and it is held until QEMU's NBD server is stopped: there is
 	// one per VM, and stopping it later would end the export of the run
 	// that waited.
-	unlockVM, err := vmlock.Lock(ctx, vmLockKey(g.VMID))
-	if err != nil {
-		return nil, nil, nil, err
+	unlockVM, free := vmlock.TryLock(vmLockKey(g.VMID))
+	if !free {
+		// For example the end of an instant recovery, which moves its disks.
+		if run.log != nil {
+			run.log("waiting for another operation of BackupZit on this guest", "vmid", g.VMID)
+		}
+		var err error
+		if unlockVM, err = vmlock.Lock(ctx, vmLockKey(g.VMID)); err != nil {
+			return nil, nil, nil, err
+		}
 	}
 	defer unlockVM()
 	gi, trk, warns, err := backupGuestDisks(ctx, r, stores, g, sn, run)

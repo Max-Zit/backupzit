@@ -178,7 +178,7 @@ func scanApproval(r pgx.CollectableRow) (Approval, error) {
 // approvalWithoutSecrets drops the secrets of a request that is decided: the
 // new secret of a Microsoft 365 job, the access data and key of a storage
 // target, the password of a VMware host.
-const approvalWithoutSecrets = `payload=CASE WHEN action='job.update' THEN payload-'m365_secret'-'pre_command_sealed' WHEN action IN ('storage.create','vmware.create','settings.ldap','settings.sso') THEN payload-'sealed' WHEN action='user.create' THEN payload-'hash' WHEN action='user.password' THEN '{}'::jsonb ELSE payload END` // #nosec G101 -- SQL that removes the secrets of a request
+const approvalWithoutSecrets = `payload=CASE WHEN action='job.update' THEN payload-'m365_secret'-'pre_command_sealed' WHEN action='group.update' THEN payload #- '{group,Options,pre_command}' WHEN action IN ('storage.create','vmware.create','settings.ldap','settings.sso') THEN payload-'sealed' WHEN action='user.create' THEN payload-'hash' WHEN action='user.password' THEN '{}'::jsonb ELSE payload END` // #nosec G101 -- SQL that removes the secrets of a request
 
 // expireApprovals marks requests older than approvalTTL as expired.
 func (s *Store) expireApprovals(ctx context.Context) {
@@ -558,6 +558,17 @@ func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request, user st
 			// An approver must not decide without knowing that.
 			s.log.Warn("approval request not shown in full", "id", a.ID, "err", err)
 			a.ChangesErr = errRequestUnreadable.Error()
+		}
+		// Commands only for who sees them on the job page: never in the mail
+		// or the audit log, as they may hold a password.
+		if canCommands(r) {
+			line, err := s.commandChange(r.Context(), requestLanguage(r), *a)
+			if err != nil {
+				s.log.Warn("approval request not shown in full", "id", a.ID, "err", err)
+				a.ChangesErr = errRequestUnreadable.Error()
+			} else if line != "" {
+				a.Details = append(a.Details, line)
+			}
 		}
 	}
 	if currentUser(r).Can(string(PermSettings)) {

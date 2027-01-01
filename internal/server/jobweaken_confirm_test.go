@@ -109,8 +109,11 @@ func TestRPOAndPreCommandConfirmed(t *testing.T) {
 			t.Fatalf("%s: changed command not held: %s %s", what, got, options(what))
 		}
 		_, _, page = admin2.do("GET", "/approvals", nil)
-		if !strings.Contains(page, "The RPO is raised: 26 h → 8760 h") || !strings.Contains(page, "The command before the backup is changed") || strings.Contains(page, "n3w") {
+		if !strings.Contains(page, "The RPO is raised: 26 h → 8760 h") || !strings.Contains(page, "The command before the backup is changed") || !strings.Contains(page, "dump → dump --password=n3w") {
 			t.Errorf("%s: what the approver sees of the changed command", what)
+		}
+		if _, _, page := op.do("GET", "/approvals", nil); strings.Contains(page, "n3w") {
+			t.Errorf("%s: an operator sees the command", what)
 		}
 		if err := e.pool.QueryRow(ctx, `SELECT id FROM approvals WHERE status='pending'`).Scan(&id); err != nil {
 			t.Fatal(err)
@@ -118,7 +121,7 @@ func TestRPOAndPreCommandConfirmed(t *testing.T) {
 		if _, loc, _ := admin2.do("POST", fmt.Sprintf("/approvals/%d/approve", id), url.Values{}); options(what) != "8760 dump --password=n3w" {
 			t.Errorf("%s: changed command approved: %s, %s", what, options(what), unflash(loc))
 		}
-		if n := e.count(t, `SELECT count(*) FROM approvals WHERE action='job.update' AND (payload::text LIKE '%n3w%' OR payload ? 'pre_command_sealed')`); n != 0 {
+		if n := e.count(t, `SELECT count(*) FROM approvals WHERE status<>'pending' AND (payload::text LIKE '%n3w%' OR payload ? 'pre_command_sealed')`); n != 0 {
 			t.Errorf("%s: the command stays in the decided request", what)
 		}
 	}

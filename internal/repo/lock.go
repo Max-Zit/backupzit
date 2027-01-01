@@ -338,13 +338,30 @@ func (r *Repository) newIndexHeld(ctx context.Context, packs []indexPack, writte
 // would leave that one behind. A prune that starts later finds it.
 func (r *Repository) packsStay(ctx context.Context, packs []indexPack) bool {
 	own, _ := r.heldLockName()
-	if c, err := r.conflicting(ctx, false, own); err != nil || c != "" {
-		return false
+	// One bad answer of the storage is no answer: asked a few times.
+	for try := range 3 {
+		if try > 0 {
+			time.Sleep(lockLook)
+		}
+		c, err := r.conflicting(ctx, false, own)
+		if err != nil {
+			continue
+		}
+		if c != "" {
+			return false
+		}
+		gone := slices.ContainsFunc(packs, func(p indexPack) bool {
+			var stored bool
+			if err == nil {
+				stored, err = r.PackStored(ctx, p.ID)
+			}
+			return err == nil && !stored
+		})
+		if gone || err == nil {
+			return !gone
+		}
 	}
-	return !slices.ContainsFunc(packs, func(p indexPack) bool {
-		stored, err := r.PackStored(ctx, p.ID)
-		return err != nil || !stored
-	})
+	return false
 }
 
 // passedBack names a stale lock this one removed that is there again ("": none).
