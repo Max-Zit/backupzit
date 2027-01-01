@@ -795,6 +795,13 @@ func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings
 		return
 	}
 	s.noteClosedAccounts(r.Context(), u, closed)
+	// The provider may have been exchanged or turned off while it answered:
+	// its word makes no session any more, and wakes no API tokens.
+	if s.ssoSettings(r.Context()).provider() != c.provider() {
+		s.auditAs(r, u.Username, "login.failed", "single sign-on: the identity provider was changed during the sign-in")
+		s.ssoFailed(w, r, errSSOProviderChanged)
+		return
+	}
 	if u.Disabled {
 		s.ssoFailed(w, r, errors.New("this account is disabled"))
 		return
@@ -806,6 +813,9 @@ func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings
 	}
 	s.startSessionPage(w, r, u, "single sign-on", s.takeNextCookie(w, r))
 }
+
+// errSSOProviderChanged ends a sign-in that began with other settings.
+var errSSOProviderChanged = errors.New("the identity provider was changed during the sign-in; start again")
 
 func (s *Server) ssoFailed(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.Warn("single sign-on failed", "err", err, "remote", s.guard.ClientIP(r))
