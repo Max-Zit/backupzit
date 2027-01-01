@@ -167,7 +167,7 @@ form.inline { display: inline; }
 form.stack .stack, form.stack .disks { display: grid; gap: 16px; }
 form.stack details > :not(summary) + :not(small, span, a) { margin-top: 16px; }
 form.stack details > .stack > *, form.stack .row > * { margin-top: 0; }
-label + .days, label + .disks, label + p.hint { margin-top: 8px; }
+label + .days, label ~ .disks, label + p.hint { margin-top: 8px; }
 /* A single number needs no field as wide as the form. */
 :is(form.stack, .stack, .stack-in, details) > label > input[type=number] { width: 7.5em; }
 /* One height for fields and buttons side by side; smaller in table cells. */
@@ -223,7 +223,7 @@ select.narrow { width: auto; }
 input.narrow { width: 5.5em; display: inline-block; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .row.end { align-items: end; }
-.flash .iconbtn { height: 40px; }
+.flash .iconbtn, .flash.upd .iconbtn { height: 40px; }
 .row:has(> .panel) { margin-bottom: 20px; }
 .row > .panel { margin-bottom: 0; }
 details { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 14px; background: var(--panel-2); }
