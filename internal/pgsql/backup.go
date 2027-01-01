@@ -416,6 +416,9 @@ type RestoreOptions struct {
 	PointInTime bool
 	StopAt      time.Time
 	Log         func(msg string, args ...any)
+	// Fetched, if set, is called once everything was read from the repository:
+	// replaying the WAL of weeks can take hours after that.
+	Fetched func()
 }
 
 // RestoreResult reports where a restored cluster runs.
@@ -433,6 +436,9 @@ type RestoreResult struct {
 func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapshot, wals []*repo.Snapshot, o RestoreOptions) (*RestoreResult, error) {
 	if o.Log == nil {
 		o.Log = func(string, ...any) {}
+	}
+	if o.Fetched == nil {
+		o.Fetched = func() {}
 	}
 	if full.SQL == nil || full.SQL.Engine != "postgres" || full.SQL.Kind != "full" {
 		return nil, errors.New("not a full PostgreSQL backup")
@@ -487,6 +493,7 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 		if err != nil {
 			return nil, err
 		}
+		o.Fetched()
 		if err := regularFile(got); err != nil {
 			return nil, err
 		}
@@ -540,6 +547,7 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 				break
 			}
 		}
+		o.Fetched()
 		bindir := ""
 		if s != nil {
 			bindir = s.BinDir

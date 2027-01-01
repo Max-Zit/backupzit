@@ -506,6 +506,8 @@ type RestoreOptions struct {
 	Log         func(msg string, args ...any)
 	// Note (optional) gets what the user should know about the result.
 	Note func(text string)
+	// Fetched, if set, is called once everything was read from the repository.
+	Fetched func()
 }
 
 // RestoreFromRepo loads a database dump into the server (under Target) and
@@ -605,6 +607,9 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 	dump, err := fetch(full, d.File, "dump")
 	if err != nil {
 		return 0, err
+	}
+	if o.Fetched != nil {
+		o.Fetched()
 	}
 	if err := regularFile(dump); err != nil {
 		return 0, err

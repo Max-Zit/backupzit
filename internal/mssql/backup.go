@@ -141,6 +141,8 @@ type RepoRestoreOptions struct {
 	Replace  bool
 	StopAt   time.Time // zero: the end of the last log backup given
 	Log      func(msg string, args ...any)
+	// Fetched, if set, is called once everything was read from the repository.
+	Fetched func()
 }
 
 // RestoreFromRepo restores a database from a full backup snapshot and the
@@ -226,6 +228,9 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 			return 0, err
 		}
 		logFiles = append(logFiles, f)
+	}
+	if o.Fetched != nil {
+		o.Fetched()
 	}
 	err = srv.Restore(ctx, RestoreOptions{Target: o.Target, Full: fullFile, Logs: logFiles, StopAt: o.StopAt, Replace: o.Replace, Log: o.Log})
 	return len(logFiles), err

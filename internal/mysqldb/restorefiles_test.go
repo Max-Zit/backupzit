@@ -118,9 +118,17 @@ func TestRestoreChecksFilesBeforeDrop(t *testing.T) {
 			WorkDir = t.TempDir()
 			ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 			defer cancel()
-			_, err := RestoreFromRepo(ctx, r, sc.full, sc.logs, RestoreOptions{Database: "shop", Replace: true, PointInTime: sc.logs != nil})
+			fetched := 0
+			_, err := RestoreFromRepo(ctx, r, sc.full, sc.logs, RestoreOptions{Database: "shop", Replace: true, PointInTime: sc.logs != nil, Fetched: func() {
+				if fetched++; strings.Contains(said(), "DROP DATABASE") {
+					t.Error("the repository is free only after the database is gone")
+				}
+			}})
 			got := said()
 			if sc.ok {
+				if fetched != 1 {
+					t.Errorf("told %d times that everything was read", fetched)
+				}
 				if err != nil || !strings.Contains(got, "DROP DATABASE") || !strings.Contains(got, "loaded: SELECT 'dump';") {
 					t.Errorf("%v\n%s", err, got)
 				}

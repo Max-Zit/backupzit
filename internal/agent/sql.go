@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -174,6 +175,16 @@ func (a *Agent) sqlRestore(ctx context.Context, run api.Run) api.RunResult {
 		return failed(fmt.Errorf("open repository: %w", err))
 	}
 	defer closeRepo()
+	// No prune while the backup is read; what follows (replaying logs, loading
+	// the dump) can take hours and needs the repository no more.
+	lock, err := r.Lock(ctx, false, lockWait)
+	if errors.Is(err, repo.ErrLockNotWritten) {
+		a.log.Warn("restore without a repository lock: the storage takes no files", "run", run.ID, "err", err) // as before 0.88
+	} else if err != nil {
+		return failed(err)
+	}
+	fetched := func() { _ = lock.Unlock() }
+	defer fetched()
 	full, err := r.LoadSnapshot(ctx, run.SnapshotID)
 	if err != nil {
 		return failed(err)
@@ -192,7 +203,7 @@ func (a *Agent) sqlRestore(ctx context.Context, run api.Run) api.RunResult {
 	if run.SQL.Engine == "postgres" {
 		port, _ := strconv.Atoi(run.SQL.Instance)
 		pr, err := pgsql.RestoreFromRepo(ctx, r, full, logs, pgsql.RestoreOptions{Port: port, Database: o.Database, Target: o.Target, Replace: o.Replace,
-			PointInTime: o.LogSnapshots != nil || !o.StopAt.IsZero(), StopAt: o.StopAt, Log: logf})
+			PointInTime: o.LogSnapshots != nil || !o.StopAt.IsZero(), StopAt: o.StopAt, Log: logf, Fetched: fetched})
 		if err != nil {
 			return failed(err)
 		}
@@ -207,13 +218,13 @@ func (a *Agent) sqlRestore(ctx context.Context, run api.Run) api.RunResult {
 		n = pr.WALFiles
 	} else if run.SQL.Engine == "mysql" {
 		n, err = mysqldb.RestoreFromRepo(ctx, r, full, logs, mysqldb.RestoreOptions{Database: o.Database, Target: o.Target, Replace: o.Replace,
-			PointInTime: o.LogSnapshots != nil || !o.StopAt.IsZero(), StopAt: o.StopAt, Log: logf, Note: func(s string) { note = "; " + s }})
+			PointInTime: o.LogSnapshots != nil || !o.StopAt.IsZero(), StopAt: o.StopAt, Log: logf, Fetched: fetched, Note: func(s string) { note = "; " + s }})
 		if err != nil {
 			return failed(err)
 		}
 	} else {
 		n, err = mssql.RestoreFromRepo(ctx, r, full, logs, mssql.RepoRestoreOptions{Instance: run.SQL.Instance, Database: o.Database, Target: o.Target,
-			Replace: o.Replace, StopAt: o.StopAt, Log: logf})
+			Replace: o.Replace, StopAt: o.StopAt, Log: logf, Fetched: fetched})
 		if err != nil {
 			return failed(err)
 		}
