@@ -151,29 +151,53 @@ func Replicate(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts 
 	if strings.Contains(conf, "\n[") || strings.HasPrefix(conf, "[") {
 		return nil, fmt.Errorf("replica %d has snapshots; delete them so that it can be updated", existing.VMID)
 	}
-	vols := map[string]string{}
-	sizes := map[string]uint64{}
-	for _, line := range strings.Split(conf, "\n") {
-		k, v, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
-		vol, o, _ := strings.Cut(v, ",")
-		if strings.HasPrefix(vol, "volume=") {
-			vol = strings.TrimPrefix(vol, "volume=")
-		}
-		vols[k] = vol
-		for _, x := range strings.Split(o, ",") {
-			if sv, ok := strings.CutPrefix(x, "size="); ok {
-				sizes[k], _ = parseSize(sv)
-			}
-		}
-	}
 	stores, err := readStorage()
 	if err != nil {
 		return nil, err
 	}
+	// Asked before anything is changed: the cluster list above lags some seconds.
+	if on, err := guestState(ctx, *existing); err != nil {
+		return nil, fmt.Errorf("replica %d: is it running? %w", existing.VMID, err)
+	} else if on {
+		return nil, errReplicaRuns(existing.VMID)
+	}
+	// Disks grow before the lock: Proxmox VE resizes no disk of a locked guest.
+	// What they hold stays the same.
+	vols, sizes := replicaDisks(conf)
+	for _, d := range g.Disks {
+		if _, ok := vols[d.Key]; !ok {
+			continue
+		}
+		if cur := sizes[d.Key]; cur > 0 && d.Size > cur {
+			opts.Log("growing replica disk", "disk", d.Key, "size", formatSize(d.Size))
+			tool := guestTool(g.Type)
+			if _, err := command(ctx, tool, "resize", strconv.Itoa(existing.VMID), d.Key, formatSize(d.Size)); err != nil {
+				return res, fmt.Errorf("%s: grow to %s: %w", d.Key, formatSize(d.Size), err)
+			}
+		} else if cur > d.Size {
+			return res, fmt.Errorf("%s shrank (%s → %s); delete replica %d to create it again", d.Key, formatSize(cur), formatSize(d.Size), existing.VMID)
+		}
+	}
+	// Nothing else keeps somebody from starting the replica, or Proxmox VE from
+	// backing it up, while its disks are written for a long time. An agent that
+	// is killed leaves the lock in its ledger, and the janitor takes it away.
+	if err := lockGuest(ctx, *existing); err != nil {
+		return res, fmt.Errorf("replica %d: %w", existing.VMID, err)
+	}
+	defer unlockGuest(*existing)
+	if on, err := guestState(ctx, *existing); err != nil {
+		return res, fmt.Errorf("replica %d: is it running? %w", existing.VMID, err)
+	} else if on {
+		return res, errReplicaRuns(existing.VMID)
+	}
+	// Read again: until the lock it could be changed.
+	if b, err = os.ReadFile(p); err != nil { // #nosec G304 -- Proxmox VE configuration files and the agent's work files
+		return res, err
+	}
+	if conf = string(b); !isReplicaOf(conf, g.VMID) || strings.Contains(conf, "\n[") {
+		return res, fmt.Errorf("replica %d was changed while its update began; the next update tries again", existing.VMID)
+	}
+	vols, _ = replicaDisks(conf)
 	var prevGuest *repo.Guest
 	if opts.Prev != nil {
 		prevGuest, _ = FindGuest(opts.Prev, g.VMID)
@@ -189,11 +213,10 @@ func Replicate(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts 
 	// before the first write and comes back (markReplica) only once every
 	// disk is written: an update cut short by an agent or node crash leaves
 	// disks that hold parts of two backups, and the next update must then
-	// compare every block (L-N21).
-	if stateToken.MatchString(conf) {
-		if err := os.WriteFile(p, []byte(stateToken.ReplaceAllString(conf, "")), 0o640); err != nil { // #nosec G306 G703 -- p is configPath: the Proxmox folder and a guest number; 0640 as Proxmox writes it
-			return res, fmt.Errorf("replica %d: clear its state before the update: %w", existing.VMID, err)
-		}
+	// compare every block (L-N21). Until then a mark says why: StartReplica
+	// must not start such a mix without a word.
+	if err := os.WriteFile(p, []byte(markReplicaState(conf, unfinishedMark)), 0o640); err != nil { // #nosec G306 G703 -- p is configPath: the Proxmox folder and a guest number; 0640 as Proxmox writes it
+		return res, fmt.Errorf("replica %d: clear its state before the update: %w", existing.VMID, err)
 	}
 	var total, done uint64
 	for _, d := range g.Disks {
@@ -207,15 +230,6 @@ func Replicate(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts 
 		}
 		if d.Image < 0 || d.Image >= len(sn.Images) {
 			return res, fmt.Errorf("%s: image missing in the backup", d.Key)
-		}
-		if cur := sizes[d.Key]; cur > 0 && d.Size > cur {
-			opts.Log("growing replica disk", "disk", d.Key, "size", formatSize(d.Size))
-			tool := guestTool(g.Type)
-			if _, err := command(ctx, tool, "resize", strconv.Itoa(existing.VMID), d.Key, formatSize(d.Size)); err != nil {
-				return res, fmt.Errorf("%s: grow to %s: %w", d.Key, formatSize(d.Size), err)
-			}
-		} else if cur > d.Size {
-			return res, fmt.Errorf("%s shrank (%s → %s); delete replica %d to create it again", d.Key, formatSize(cur), formatSize(d.Size), existing.VMID)
 		}
 		sid, _, _ := strings.Cut(volid, ":")
 		st, ok := stores[sid]
@@ -286,8 +300,46 @@ func markReplica(g *repo.Guest, vmid int, sn *repo.Snapshot) error {
 	return os.WriteFile(p, []byte(out.String()), 0o640) // #nosec G306 -- Proxmox guest configuration, 0640 as Proxmox writes it
 }
 
-// StartReplica starts a replica (failover).
-func StartReplica(ctx context.Context, replicaVMID, vmid int) error {
+func errReplicaRuns(vmid int) error {
+	return fmt.Errorf("replica %d is running (failed over?); it is not updated while it runs — delete it to start replicating again", vmid)
+}
+
+// replicaDisks are the volumes and sizes in a guest's configuration, by key.
+func replicaDisks(conf string) (vols map[string]string, sizes map[string]uint64) {
+	vols, sizes = map[string]string{}, map[string]uint64{}
+	for _, line := range strings.Split(conf, "\n") {
+		k, v, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		vol, o, _ := strings.Cut(v, ",")
+		vols[k] = strings.TrimPrefix(vol, "volume=")
+		for _, x := range strings.Split(o, ",") {
+			if sv, ok := strings.CutPrefix(x, "size="); ok {
+				sizes[k], _ = parseSize(sv)
+			}
+		}
+	}
+	return vols, sizes
+}
+
+// ReplicaStart says what is known when a replica is started.
+type ReplicaStart struct {
+	// Ask: the console can ask its user and start again with Confirmed. An
+	// older one cannot: then the replica is started with a warning.
+	Ask       bool
+	Confirmed bool
+}
+
+// StartReplica starts a replica (failover). warning tells that it does not hold
+// the data of one backup.
+func StartReplica(ctx context.Context, replicaVMID, vmid int, o ReplicaStart) (warning string, err error) {
+	unlock, free := vmlock.TryLock(vmLockKey(replicaVMID))
+	if !free {
+		return "", fmt.Errorf("replica %d was not started: it is being updated (or backed up) right now; wait until that run has ended, or cancel it, then start the replica", replicaVMID)
+	}
+	defer unlock()
 	for _, typ := range []string{"qemu", "lxc"} {
 		p, err := configPath(typ, replicaVMID)
 		if err != nil {
@@ -295,20 +347,42 @@ func StartReplica(ctx context.Context, replicaVMID, vmid int) error {
 		}
 		b, err := os.ReadFile(p) // #nosec G304 -- Proxmox VE configuration files and the agent's work files
 		if err != nil {
-			return err
+			return "", err
 		}
 		if !isReplicaOf(string(b), vmid) {
-			return fmt.Errorf("guest %d is not the replica of guest %d", replicaVMID, vmid)
+			return "", fmt.Errorf("guest %d is not the replica of guest %d", replicaVMID, vmid)
+		}
+		switch conf := string(b); {
+		case strings.Contains(conf, unfinishedMark):
+			warning = fmt.Sprintf("the last update of replica %d was not finished: its disks can hold parts of two backups", replicaVMID)
+		case strings.Contains(conf, startedMark):
+			warning = fmt.Sprintf("replica %d was started before: it goes on with what it wrote since then, not with the data of the backup", replicaVMID)
+		case !stateToken.MatchString(conf): // written by an agent before 0.88
+			warning = fmt.Sprintf("replica %d was started before or its last update was not finished: it may not hold the data of one backup", replicaVMID)
+		default: // started in Proxmox VE since; a task log that cannot be read stops no failover
+			if _, at := readReplicaState(conf); at != 0 {
+				if when, err := startedSince(ctx, typ, replicaVMID, at); err == nil && when != "" {
+					warning = fmt.Sprintf("replica %d was started before (%s): it goes on with what it wrote since then, not with the data of the backup", replicaVMID, when)
+				}
+			}
+		}
+		if warning != "" && o.Ask && !o.Confirmed {
+			return "", fmt.Errorf("the replica was not started: %s. To start it all the same, confirm it on the page of the job", warning)
+		}
+		// An unfinished update stays one: starting the guest does not repair it.
+		mark := startedMark
+		if strings.Contains(string(b), unfinishedMark) {
+			mark = unfinishedMark
 		}
 		// Once started, its disks no longer hold the backup: the next update
 		// compares every block.
-		if err := os.WriteFile(p, []byte(stateToken.ReplaceAllString(string(b), "")), 0o640); err != nil { // #nosec G306 G703 -- p is configPath: the Proxmox folder and a guest number; 0640 as Proxmox writes it
-			return err
+		if err := os.WriteFile(p, []byte(markReplicaState(string(b), mark)), 0o640); err != nil { // #nosec G306 G703 -- p is configPath: the Proxmox folder and a guest number; 0640 as Proxmox writes it
+			return "", err
 		}
 		_, err = command(ctx, guestTool(typ), "start", strconv.Itoa(replicaVMID))
-		return err
+		return warning, err
 	}
-	return errors.New("replica " + strconv.Itoa(replicaVMID) + " does not exist on this node")
+	return "", errors.New("replica " + strconv.Itoa(replicaVMID) + " does not exist on this node")
 }
 
 // stateToken records in a replica's description which backup it holds and
@@ -317,8 +391,41 @@ func StartReplica(ctx context.Context, replicaVMID, vmid int) error {
 // compares every block instead of only the changed ones.
 var stateToken = regexp.MustCompile(` ?\[BackupZit state [0-9a-f]+ [0-9]+\]`)
 
+// The marks take the place of the token while a replica does not hold one
+// backup. Like the token they have no character that Proxmox VE escapes in
+// the notes of a guest.
+const (
+	unfinishedMark = "[BackupZit update not finished]"
+	startedMark    = "[BackupZit replica was started]"
+)
+
+// markReplicaState puts mark at the end of the line with the replica's
+// description and takes the token or another mark away.
+func markReplicaState(conf, mark string) string {
+	conf = stateToken.ReplaceAllString(conf, "")
+	for _, m := range []string{unfinishedMark, startedMark} {
+		conf = strings.ReplaceAll(conf, " "+m, "")
+	}
+	lines := strings.Split(conf, "\n")
+	for i, l := range lines {
+		if strings.Contains(l, "BackupZit replica of guest ") {
+			lines[i] = strings.TrimRight(l, " \r") + " " + mark
+			break
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 func replicaState(snapshotID string, at time.Time) string {
 	return fmt.Sprintf("[BackupZit state %s %d]", snapshotID, at.Unix())
+}
+
+// readReplicaState reads the token ("" and 0 without one).
+func readReplicaState(conf string) (id string, at int64) {
+	if m := stateToken.FindString(conf); m != "" {
+		_, _ = fmt.Sscanf(strings.TrimSpace(m), "[BackupZit state %s %d]", &id, &at)
+	}
+	return id, at
 }
 
 // replicaDiverged tells why a replica's disks may no longer hold the backup
@@ -327,11 +434,7 @@ func replicaState(snapshotID string, at time.Time) string {
 // another backup, or Proxmox VE started the guest since (for example in its
 // web interface), or its task log cannot tell.
 func replicaDiverged(ctx context.Context, conf, prevID, typ string, vmid int) string {
-	var id string
-	var at int64
-	if m := stateToken.FindString(conf); m != "" {
-		_, _ = fmt.Sscanf(strings.TrimSpace(m), "[BackupZit state %s %d]", &id, &at)
-	}
+	id, at := readReplicaState(conf)
 	if id != prevID || at == 0 {
 		return "the replica may have been started since its last update"
 	}

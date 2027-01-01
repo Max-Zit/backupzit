@@ -16,9 +16,9 @@ import (
 // H-6 (0.55): a replica that was started (through BackupZit or in the
 // Proxmox VE interface) is compared block by block at the next update.
 func TestReplicaDiverged(t *testing.T) {
-	oldDir, oldCmd := ConfigDir, command
-	defer func() { ConfigDir, command = oldDir, oldCmd }()
-	ConfigDir = t.TempDir()
+	oldDir, oldCmd, oldLocks := ConfigDir, command, vmlock.Dir
+	defer func() { ConfigDir, command, vmlock.Dir = oldDir, oldCmd, oldLocks }()
+	ConfigDir, vmlock.Dir = t.TempDir(), t.TempDir()
 	var startTasks string
 	command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		if name == "pvesh" && strings.Contains(strings.Join(args, " "), "--typefilter qmstart") {
@@ -57,8 +57,8 @@ func TestReplicaDiverged(t *testing.T) {
 	if err := os.WriteFile(p, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := StartReplica(context.Background(), 9100, 100); err != nil {
-		t.Fatal(err)
+	if warning, err := StartReplica(context.Background(), 9100, 100, ReplicaStart{Ask: true}); err != nil || warning != "" {
+		t.Fatal(warning, err)
 	}
 	b, _ := os.ReadFile(p)
 	if strings.Contains(string(b), "BackupZit state") || !strings.Contains(string(b), replicaMarker(100)) {
@@ -90,7 +90,7 @@ func TestReplicaDivergedWhenTaskLogUnreadable(t *testing.T) {
 
 // L-N21 (0.56): an update removes the state from the replica's description
 // before it writes the first disk and sets it again only when every disk is
-// written. An update cut short (here growing the disk fails; in the field an
+// written. An update cut short (here the disk cannot be opened; in the field an
 // agent or node crash) leaves the next update comparing every block.
 func TestReplicaUpdateClearsStateBeforeWriting(t *testing.T) {
 	oldDir, oldCmd, oldLocks := ConfigDir, command, vmlock.Dir
@@ -122,17 +122,23 @@ func TestReplicaUpdateClearsStateBeforeWriting(t *testing.T) {
 			return []byte(`[{"vmid":9100,"name":"web-replica","type":"qemu","node":"` + LocalNode() + `","status":"stopped"}]`), nil
 		case strings.Contains(cmd, "/tasks"):
 			return []byte("[]"), nil
-		case name == "qm" && len(args) > 0 && args[0] == "resize":
-			// The first write: the state must be gone by now.
+		case name == "qm" && args[0] == "status":
+			return []byte("status: stopped\n"), nil
+		case name == "qm" && args[0] == "resize", name == "qm" && args[0] == "set", name == "qm" && args[0] == "unlock":
+			return nil, nil
+		case name == "lvchange":
+			// Before the first write: the state must be gone by now.
 			wrote = true
 			if b, _ := os.ReadFile(p); strings.Contains(string(b), "BackupZit state") {
 				t.Errorf("the disk is written while the replica still claims to hold the old backup:\n%s", b)
 			}
-			return nil, errors.New("resize: storage full")
+			return nil, nil
+		case name == "pvesm" && args[0] == "path":
+			return nil, errors.New("storage offline")
 		}
 		return nil, errors.New("not in this test")
 	}
-	if _, err := Replicate(context.Background(), nil, sn, ReplicaOptions{VMID: 100, ReplicaVMID: 9100, Prev: prev}); err == nil || !strings.Contains(err.Error(), "storage full") {
+	if _, err := Replicate(context.Background(), nil, sn, ReplicaOptions{VMID: 100, ReplicaVMID: 9100, Prev: prev}); err == nil || !strings.Contains(err.Error(), "storage offline") {
 		t.Fatalf("update: %v", err)
 	}
 	if !wrote {

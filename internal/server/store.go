@@ -1411,7 +1411,8 @@ const jobBackupKinds = `('backup','image-backup','vm-backup','system-backup','sq
 // working on: a backup of a job whose run the console failed as stale but
 // the agent still works on waits until that one ends, or the job had two
 // backups at once (0.71 S30). A full and a log backup of one job never run
-// together, although both can be queued (S2).
+// together, although both can be queued (S2). The start of a replica waits for
+// a running update of the job's replicas when its agent cannot tell.
 func (s *Store) claimRunIdle(ctx context.Context, agentID int64, onlyUpdate, idle bool, active []int64) (*Run, error) {
 	if s.startsHeld() {
 		return nil, nil // the console is about to restart for an update
@@ -1434,6 +1435,8 @@ func (s *Store) claimRunIdle(ctx context.Context, agentID int64, onlyUpdate, idl
 			AND ($3 OR r.kind NOT IN ('agent-update','agent-uninstall')) AND NOT `+windowClosed(4)+` AND NOT `+vmwareBusySQL+`
 			AND NOT (r.kind IN `+jobBackupKinds+` AND EXISTS (SELECT 1 FROM runs o WHERE o.id = ANY($5) AND o.agent_id=$1
 				AND o.job_id=r.job_id AND o.kind IN `+jobBackupKinds+` AND o.status='failed' AND o.stale_failed))
+			AND NOT (r.kind='vm-replica-start' AND COALESCE((r.vm_restore->>'wait')::boolean, false) AND EXISTS (SELECT 1 FROM runs o WHERE o.job_id=r.job_id
+				AND o.agent_id=$1 AND o.kind='vm-replica' AND o.status='running'))
 			AND NOT (r.kind IN ('sql-backup','sql-log') AND EXISTS (SELECT 1 FROM runs o WHERE o.job_id=r.job_id
 				AND o.kind IN ('sql-backup','sql-log') AND o.status='running'))
 			ORDER BY r.kind IN ('verify','repo-check'), r.queued_at LIMIT 1 FOR UPDATE OF r SKIP LOCKED)

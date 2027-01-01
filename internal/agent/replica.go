@@ -32,10 +32,16 @@ func (a *Agent) vmReplica(ctx context.Context, run api.Run) api.RunResult {
 			return failed(fmt.Errorf("which replica to start is missing"))
 		}
 		g := run.Replica.Guests[0]
-		if err := pve.StartReplica(ctx, g.ReplicaVMID, g.VMID); err != nil {
+		warning, err := pve.StartReplica(ctx, g.ReplicaVMID, g.VMID, pve.ReplicaStart{Ask: run.Replica.Ask, Confirmed: run.Replica.Confirmed})
+		if err != nil {
 			return failed(err)
 		}
-		return api.RunResult{Status: api.StatusSuccess, Message: fmt.Sprintf("Replica %d of guest %d started", g.ReplicaVMID, g.VMID)}
+		res := api.RunResult{Status: api.StatusSuccess, Message: fmt.Sprintf("Replica %d of guest %d started", g.ReplicaVMID, g.VMID)}
+		if warning != "" {
+			res.Status, res.Errors = api.StatusWarning, []string{warning}
+			res.Message += "; " + warning
+		}
+		return res
 	}
 	r, closeRepo, err := a.openRepo(ctx, run.Repository, false)
 	if err != nil {

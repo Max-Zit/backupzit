@@ -137,7 +137,7 @@ func TestReplicasBelongToTheirNode(t *testing.T) {
 	}
 	startedOn := func() int64 {
 		t.Helper()
-		id, err := e.store.QueueReplicaStart(ctx, job, 100)
+		id, err := e.store.QueueReplicaStart(ctx, job, 100, true)
 		if err != nil {
 			t.Fatal(err)
 		}

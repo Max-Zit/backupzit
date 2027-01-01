@@ -65,7 +65,18 @@ type ReplicaView struct {
 	Status            string // of the replica guest: stopped, running, missing
 	// AgentID is the agent of the node the replica is on.
 	AgentID int64
+	// Started: it was started from here since its last update.
+	Started bool
 }
+
+// minReplicaAgent is the first agent that locks a replica while it writes it
+// and says itself that a start has to wait. An older one would start the guest
+// in the middle of an update: the console keeps the two apart.
+var minReplicaAgent = [3]int{0, 88, 0}
+
+// errReplicaUnsure: the replica may not hold the data of one backup, and the
+// user did not say that it is to be started all the same.
+var errReplicaUnsure = errors.New("tick that the replica is to be started although it does not hold the data of one backup")
 
 type replicaDetail struct {
 	VMID        int    `json:"vmid"`
@@ -83,7 +94,7 @@ type replicaDetail struct {
 // After a change of the replica node a guest has one on each: every agent
 // has its own. A removed agent's are those of the agent its computer has now.
 func (s *Store) replicas(ctx context.Context, jobID int64) ([]ReplicaView, error) {
-	rows, err := s.db.Query(ctx, `SELECT r.kind, coalesce(r.details, r.vm_restore), coalesce(r.finished_at, r.queued_at),
+	rows, err := s.db.Query(ctx, `SELECT r.kind, r.status, coalesce(r.details, r.vm_restore), coalesce(r.finished_at, r.queued_at),
 			COALESCE((SELECT n.id FROM agents n WHERE a.removed_at IS NOT NULL AND n.removed_at IS NULL AND lower(n.hostname)=lower(a.hostname)
 				ORDER BY n.enrolled_at DESC LIMIT 1), a.id)
 		FROM runs r JOIN agents a ON a.id=r.agent_id WHERE r.job_id=$1
@@ -99,11 +110,11 @@ func (s *Store) replicas(ctx context.Context, jobID int64) ([]ReplicaView, error
 	}
 	byVM := map[place]*ReplicaView{}
 	for rows.Next() {
-		var kind string
+		var kind, status string
 		var b []byte
 		var at time.Time
 		var agent int64
-		if err := rows.Scan(&kind, &b, &at, &agent); err != nil {
+		if err := rows.Scan(&kind, &status, &b, &at, &agent); err != nil {
 			return nil, err
 		}
 		if kind == api.KindVMReplicaStart {
@@ -112,6 +123,7 @@ func (s *Store) replicas(ctx context.Context, jobID int64) ([]ReplicaView, error
 				for _, g := range o.Guests {
 					if v := byVM[place{agent, g.VMID}]; v != nil {
 						v.SnapshotID = ""
+						v.Started = v.Started || status != api.StatusFailed
 					}
 				}
 			}
@@ -141,7 +153,7 @@ func (s *Store) replicas(ctx context.Context, jobID int64) ([]ReplicaView, error
 				v.ReplicaVMID = e.ReplicaVMID
 			}
 			if e.Error == "" {
-				v.SnapshotID, v.Updated = e.SnapshotID, at
+				v.SnapshotID, v.Updated, v.Started = e.SnapshotID, at, false
 			} else if e.ReplicaVMID != 0 {
 				v.SnapshotID = "" // may be partly written: compare everything next time
 			}
@@ -220,8 +232,9 @@ func (s *Store) QueueReplica(ctx context.Context, backup Run) (int64, error) {
 	return id, err
 }
 
-// QueueReplicaStart starts the replica of guest vmid (failover).
-func (s *Store) QueueReplicaStart(ctx context.Context, jobID int64, vmid int) (int64, error) {
+// QueueReplicaStart starts the replica of guest vmid (failover). confirmed: also
+// one that may not hold the data of one backup.
+func (s *Store) QueueReplicaStart(ctx context.Context, jobID int64, vmid int, confirmed bool) (int64, error) {
 	j, err := s.GetJob(ctx, jobID)
 	if err != nil {
 		return 0, err
@@ -242,14 +255,29 @@ func (s *Store) QueueReplicaStart(ctx context.Context, jobID int64, vmid int) (i
 	}
 	// Where it is, also after the job got another replica node or none.
 	agentID := rep.AgentID
-	if _, err := s.GetAgent(ctx, agentID); err != nil {
+	a, err := s.GetAgent(ctx, agentID)
+	if err != nil {
 		return 0, fmt.Errorf("the agent of the node with the replica of guest %d was removed; start guest %d there", vmid, rep.ReplicaVMID)
 	}
 	// Not on an agent without root (user mode, #161).
 	if err := s.refuseUserMode(ctx, agentID, api.KindVMReplicaStart); err != nil {
 		return 0, err
 	}
-	opts, _ := json.Marshal(api.ReplicaRun{Guests: []api.ReplicaState{{VMID: vmid, ReplicaVMID: rep.ReplicaVMID}}})
+	if rep.SnapshotID == "" && !confirmed {
+		return 0, errReplicaUnsure
+	}
+	v, ok := parseVersion(a.Version)
+	old := !ok || versionLess(v, minReplicaAgent)
+	if old {
+		var update int64
+		err := s.db.QueryRow(ctx, `SELECT id FROM runs WHERE job_id=$1 AND agent_id=$2 AND kind='vm-replica' AND status='running' LIMIT 1`, jobID, agentID).Scan(&update)
+		if err == nil {
+			return 0, fmt.Errorf("the replicas of this job are being updated now (run #%d): wait until it has ended, or cancel it, then start the replica", update)
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return 0, err
+		}
+	}
+	opts, _ := json.Marshal(api.ReplicaRun{Guests: []api.ReplicaState{{VMID: vmid, ReplicaVMID: rep.ReplicaVMID}}, Ask: true, Confirmed: confirmed, Wait: old})
 	var id int64
 	err = s.db.QueryRow(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, vm_restore) VALUES($1,$2,'vm-replica-start','manual','',$3) RETURNING id`,
 		agentID, jobID, opts).Scan(&id)
@@ -336,11 +364,20 @@ func (s *Server) handleReplicaStart(w http.ResponseWriter, r *http.Request, _ st
 	id, _ := pathID(r)
 	back := fmt.Sprintf("/jobs/%d", id)
 	vmid := atoiDefault(r.FormValue("vmid"))
-	rid, err := s.store.QueueReplicaStart(r.Context(), id, vmid)
+	confirmed := r.FormValue("anyway") == "on"
+	rid, err := s.store.QueueReplicaStart(r.Context(), id, vmid, confirmed)
+	if errors.Is(err, errReplicaUnsure) {
+		redirectFlash(w, r, back+"#replicas", "err", requestLanguage(r).T("Tick that the replica is to be started although it does not hold the data of one backup."))
+		return
+	}
 	if err != nil {
 		redirectErr(w, r, back, err)
 		return
 	}
-	s.audit(r, "replica.start", "run #%d: replica of guest %d of job %d", rid, vmid, id)
+	how := ""
+	if confirmed {
+		how = " (confirmed: it may not hold the data of one backup)"
+	}
+	s.audit(r, "replica.start", "run #%d: replica of guest %d of job %d%s", rid, vmid, id, how)
 	redirectMsg(w, r, fmt.Sprintf("/runs/%d", rid), "Starting the replica.")
 }

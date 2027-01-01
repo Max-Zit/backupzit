@@ -622,14 +622,29 @@ func cleanConfig(conf string) string {
 // guestRunning asks the guest's own tool whether it runs: the cluster
 // resource list is a cache that lags for some seconds, e.g. right after a
 // migration or a resume from hibernation.
+// When it does not answer, the list counts; whoever must know for sure asks
+// guestState.
 func guestRunning(ctx context.Context, g Guest) bool {
+	on, err := guestState(ctx, g)
+	if err != nil {
+		return g.Status == "running"
+	}
+	return on
+}
+
+// guestState is guestRunning with an error when nobody knows.
+func guestState(ctx context.Context, g Guest) (running bool, err error) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	out, err := command(cctx, guestTool(g.Type), "status", strconv.Itoa(g.VMID))
 	if err != nil {
-		return g.Status == "running"
+		return false, err
 	}
-	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(out)), "status:")) == "running"
+	s, ok := strings.CutPrefix(strings.TrimSpace(string(out)), "status:")
+	if !ok {
+		return false, fmt.Errorf("unexpected answer %.100q", out)
+	}
+	return strings.TrimSpace(s) == "running", nil
 }
 
 func agentRunning(ctx context.Context, vmid int) bool {

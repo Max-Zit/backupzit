@@ -115,14 +115,31 @@ func TestReplication(t *testing.T) {
 	if !strings.Contains(body, "Replicas") || !strings.Contains(body, "web-replica") || !strings.Contains(body, "write failed") || !strings.Contains(body, "Start replica") {
 		t.Error("job page lacks the replicas")
 	}
-	if _, loc, _ := admin.do("POST", fmt.Sprintf("/jobs/%d/replica-start", j.ID), url.Values{"vmid": {"100"}}); !strings.Contains(loc, "/runs/") {
+	// The update failed: only with the tick.
+	start := func(v url.Values) string {
+		_, loc, _ := admin.do("POST", fmt.Sprintf("/jobs/%d/replica-start", j.ID), v)
+		return loc
+	}
+	if !strings.Contains(body, "parts of two backups") || strings.Contains(body, "It was started before") {
+		t.Error("the job page does not ask about the unfinished update")
+	}
+	if loc := start(url.Values{"vmid": {"100"}}); strings.Contains(loc, "/runs/") || !strings.Contains(loc, "err=") {
+		t.Fatalf("start after a failed update without the tick: %s", loc)
+	}
+	if loc := start(url.Values{"vmid": {"100"}, "anyway": {"on"}}); !strings.Contains(loc, "/runs/") {
 		t.Fatalf("start replica: %s", loc)
 	}
 	r = poll()
+	if r != nil && (r.Replica == nil || !r.Replica.Ask || !r.Replica.Confirmed) {
+		t.Errorf("the agent does not learn of the tick: %+v", r.Replica)
+	}
 	if r == nil || r.Kind != api.KindVMReplicaStart || r.Replica == nil || len(r.Replica.Guests) != 1 || r.Replica.Guests[0].ReplicaVMID != 1100 {
 		t.Fatalf("replica start run: %+v", r)
 	}
 	finish(r.ID, api.RunResult{Status: api.StatusSuccess})
+	if _, _, body := admin.do("GET", fmt.Sprintf("/jobs/%d", j.ID), nil); !strings.Contains(body, "It was started before") || strings.Contains(body, "parts of two backups") {
+		t.Error("the job page does not say that the replica was started before")
+	}
 	snap3, snap4 := strings.Repeat("c3", 32), strings.Repeat("d4", 32)
 	backup(snap3)
 	if r = poll(); r == nil || r.Kind != api.KindVMReplica || r.Replica.Guests[0].SnapshotID != "" {
@@ -131,11 +148,38 @@ func TestReplication(t *testing.T) {
 	finish(r.ID, api.RunResult{Status: api.StatusSuccess,
 		Details: json.RawMessage(`{"replicas":[{"vmid":100,"replica_vmid":1100,"name":"web-replica","snapshot":"` + snap3 + `"}]}`)})
 	backup(snap4)
-	if r = poll(); r == nil || r.Replica.Guests[0].SnapshotID != snap3 {
+	// The start is queued just before the agent takes the update: an agent that
+	// cannot keep the two apart (here of an unknown version) gets it afterwards,
+	// and while the update runs the page says so.
+	startLoc := start(url.Values{"vmid": {"100"}})
+	if !strings.Contains(startLoc, "/runs/") {
+		t.Fatalf("start before the update: %s", startLoc)
+	}
+	if r = poll(); r == nil || r.Kind != api.KindVMReplica || r.Replica.Guests[0].SnapshotID != snap3 {
 		t.Fatalf("incremental replication: %+v", r)
+	}
+	if other := poll(); other != nil {
+		t.Fatalf("handed out beside the running update: %+v", other)
+	}
+	if loc := start(url.Values{"vmid": {"100"}}); !strings.Contains(loc, "updated") || strings.Contains(loc, "/runs/") {
+		t.Errorf("start during the update: %s", loc)
 	}
 	finish(r.ID, api.RunResult{Status: api.StatusSuccess,
 		Details: json.RawMessage(`{"replicas":[{"vmid":100,"replica_vmid":1100,"name":"web-replica","snapshot":"` + snap4 + `"}]}`)})
+	if r = poll(); r == nil || r.Kind != api.KindVMReplicaStart || r.Replica.Confirmed {
+		t.Fatalf("the start after the update: %+v", r)
+	}
+	finish(r.ID, api.RunResult{Status: api.StatusFailed, Message: "not started"})
+	if _, _, body := admin.do("GET", fmt.Sprintf("/jobs/%d", j.ID), nil); strings.Contains(body, "It was started before") {
+		t.Error("a start that failed counts as started")
+	}
+	snap5 := strings.Repeat("f6", 32)
+	backup(snap5)
+	if r = poll(); r == nil || r.Kind != api.KindVMReplica {
+		t.Fatalf("replication: %+v", r)
+	}
+	finish(r.ID, api.RunResult{Status: api.StatusSuccess,
+		Details: json.RawMessage(`{"replicas":[{"vmid":100,"replica_vmid":1100,"name":"web-replica","snapshot":"` + snap5 + `"}]}`)})
 
 	// H-6: a failover start after a successful update forgets the backup the
 	// replica holds, so the next update compares every block.

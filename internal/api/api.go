@@ -1040,6 +1040,13 @@ type ReplicaRun struct {
 	Storage string `json:"storage,omitempty"` // for new replicas
 	// Guests are the replicas known so far (VMs without one get one).
 	Guests []ReplicaState `json:"guests,omitempty"`
+	// A start (0.88): Ask says that the console can ask whether a replica that
+	// does not hold one whole backup is started all the same, Confirmed that
+	// the user said so. Wait: the agent cannot tell that an update is running,
+	// so the console hands the start out after it.
+	Ask       bool `json:"ask,omitempty"`
+	Confirmed bool `json:"confirmed,omitempty"`
+	Wait      bool `json:"wait,omitempty"`
 }
 
 // ReplicaState is the replica of one guest and the backup it holds.
