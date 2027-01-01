@@ -80,3 +80,41 @@ func TestWarningsEndWithPassword(t *testing.T) {
 		t.Errorf("off, confirmed: %d", bytes())
 	}
 }
+
+// A block is lifted after a confirmation, also the one of an IPv6 network as
+// the page lists it.
+func TestUnblockFromPage(t *testing.T) {
+	e := setup(t)
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	const v6 = "2001:db8:1:2::/64"
+	for _, ip := range []string{v6, "203.0.113.9"} {
+		if _, err := e.pool.Exec(e.ctx, `INSERT INTO login_blocks(ip, until) VALUES($1, now()+interval '1 hour')`, ip); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left := func() (s string) {
+		if err := e.pool.QueryRow(e.ctx, `SELECT COALESCE(string_agg(ip, ' ' ORDER BY ip),'') FROM login_blocks`).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	both := left()
+	if _, _, page := admin.do("GET", "/settings/security", nil); !strings.Contains(page, `name="ip" value="`+v6+`"`) {
+		t.Fatal("the page does not list the network")
+	}
+	for _, ip := range []string{v6, "all"} {
+		if _, _, page := admin.do("POST", "/settings/unblock", url.Values{"ip": {ip}, "unconfirmed": {"1"}}); left() != both || !strings.Contains(page, `name="reauth_password"`) {
+			t.Errorf("%s: lifted without a confirmation: %s", ip, left())
+		}
+	}
+	if _, loc, _ := admin.do("POST", "/settings/unblock", url.Values{"ip": {"nonsense/64"}}); !strings.Contains(unflash(loc), "invalid address") {
+		t.Errorf("nonsense: %s", loc)
+	}
+	if _, loc, _ := admin.do("POST", "/settings/unblock", url.Values{"ip": {v6}}); left() != "203.0.113.9" {
+		t.Errorf("IPv6 network not lifted: %s, %s", left(), unflash(loc))
+	}
+	if admin.do("POST", "/settings/unblock", url.Values{"ip": {"all"}}); left() != "" {
+		t.Errorf("left: %s", left())
+	}
+}

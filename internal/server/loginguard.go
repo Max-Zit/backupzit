@@ -572,13 +572,22 @@ func (s *Server) handleSettingsLoginProtection(w http.ResponseWriter, r *http.Re
 	redirectMsg(w, r, "/settings/security", "Brute-force protection saved.")
 }
 
-func (s *Server) handleUnblockAddress(w http.ResponseWriter, r *http.Request, _ string) {
+func (s *Server) handleUnblockAddress(w http.ResponseWriter, r *http.Request, user string) {
 	ip := strings.TrimSpace(r.FormValue("ip"))
+	l := requestLanguage(r)
+	text := l.T("Lift all blocks?")
 	if ip != "all" {
-		if _, err := netip.ParseAddr(ip); err != nil {
+		// A block of an IPv6 address is one of its /64 network (guardAddr).
+		if _, err := parsePrefix(ip); err != nil {
 			redirectErr(w, r, "/settings/security", errors.New("invalid address"))
 			return
 		}
+		text = l.T("Lift the block of %v?", ip)
+	}
+	// A stolen session could otherwise go on guessing the password or the
+	// code that the confirmations ask for.
+	if !s.stepUp(w, r, user, "Unblock", text, "/settings/security", "ip") {
+		return
 	}
 	n, err := s.store.UnblockAddress(r.Context(), ip)
 	if err != nil {
