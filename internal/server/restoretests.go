@@ -138,9 +138,10 @@ func (s *Store) QueueRestoreTest(ctx context.Context, jobID int64, trigger strin
 // cancelledByConsoleSQL is an SQL condition on a run (alias $A): the
 // console cancelled it itself, without a user (before 0.63 the backup
 // window cancelled restore tests and checks). Such a run does not count as
-// a test or check done (MED 9); one a user cancelled does, or it would be
-// queued again a moment later.
-const cancelledByConsoleSQL = `($A.status='cancelled' AND $A.cancel_by IS NULL)`
+// a test or check done (MED 9); one a user cancelled does for a day, or it
+// would be queued again a moment later. Not longer: whoever may start backups
+// could keep storage unchecked for months (0.88, cancelattention.go).
+const cancelledByConsoleSQL = `($A.status='cancelled' AND ($A.cancel_by IS NULL OR $A.cancel_at < now() - interval '1 day'))`
 
 func cancelledByConsole(alias string) string {
 	return strings.ReplaceAll(cancelledByConsoleSQL, "$A", alias)
