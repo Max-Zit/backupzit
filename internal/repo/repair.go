@@ -266,7 +266,7 @@ func (r *Repository) DropDamagedPacks(ctx context.Context, packs []ID) (*RepairR
 	for _, n := range names {
 		written[n] = true
 	}
-	if err := r.lockHeld(ctx); err != nil {
+	if err := r.newIndexHeld(ctx, list, names, oldIndexes); err != nil {
 		return nil, err
 	}
 	for _, n := range oldIndexes {

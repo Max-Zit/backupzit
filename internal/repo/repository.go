@@ -805,13 +805,11 @@ func (r *Repository) saveNewIndex(ctx context.Context, packs []indexPack) ([]str
 		return nil, err
 	}
 	names, err := r.saveIndexFiles(ctx, packs)
-	if err != nil {
-		return names, err
+	// Also after an error: some of the files may be written.
+	if lerr := r.lostMeanwhile(ctx, names...); lerr != nil {
+		return nil, lerr
 	}
-	if err := r.lostMeanwhile(ctx, names...); err != nil {
-		return nil, err
-	}
-	return names, nil
+	return names, err
 }
 
 // Flush uploads the current pack and writes an index for all new packs.

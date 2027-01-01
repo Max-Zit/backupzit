@@ -616,7 +616,7 @@ func (r *Repository) Prune(ctx context.Context, opts PruneOptions) (*PruneStats,
 	for _, n := range names {
 		written[n] = true
 	}
-	if err := r.lockHeld(ctx); err != nil {
+	if err := r.newIndexHeld(ctx, keep, names, oldIndexes); err != nil {
 		return nil, err
 	}
 	for _, n := range oldIndexes {

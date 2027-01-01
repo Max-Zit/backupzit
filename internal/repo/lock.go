@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -83,6 +84,10 @@ type Lock struct {
 	lastErr error
 	lost    error
 	now     func() time.Time
+
+	// passed are the stale locks this one removed when it was taken
+	// (removeStale); set before the lock is used, never changed.
+	passed []string
 }
 
 // Err tells whether the lock still holds: an error once its refreshes have
@@ -155,7 +160,8 @@ func (r *Repository) conflicting(ctx context.Context, exclusive bool, ignore str
 	return c, err
 }
 
-// conflicts is conflicting, and the names of the stale locks it passed over.
+// conflicts is conflicting, and the names of the locks that would conflict but
+// are stale.
 func (r *Repository) conflicts(ctx context.Context, exclusive bool, ignore string) (conflict string, stale []string, err error) {
 	names, err := r.be.List(ctx, "locks")
 	if err != nil {
@@ -183,7 +189,9 @@ func (r *Repository) conflicts(ctx context.Context, exclusive bool, ignore strin
 		// Its holder refreshes it every few minutes; a planted one counts
 		// for staleLockAge at most.
 		if age := time.Since(lf.Time); (age > staleLockAge || age < -staleLockAge) && !r.lockSeenRecently(ctx, n, ignore) {
-			stale = append(stale, n)
+			if exclusive || lf.Exclusive {
+				stale = append(stale, n)
+			}
 			continue
 		}
 		if exclusive || lf.Exclusive {
@@ -240,8 +248,8 @@ func (r *Repository) tryLock(ctx context.Context, exclusive bool, host string) (
 	// Two clients may have checked at the same time; re-check now that our
 	// lock is visible and back off if there is a conflict.
 	c, stale, err := r.conflicts(ctx, exclusive, l.name)
-	if err == nil && c == "" && exclusive && len(stale) > 0 {
-		c, err = r.removeStale(ctx, stale, l.name)
+	if err == nil && c == "" && len(stale) > 0 {
+		c, err = r.removeStale(ctx, l, stale)
 	}
 	if err != nil || c != "" {
 		_ = r.be.Remove(ctx, l.name)
@@ -256,21 +264,32 @@ func (r *Repository) tryLock(ctx context.Context, exclusive bool, host string) (
 	return l, nil
 }
 
-// removeStale removes the stale locks an exclusive lock passes over, before
-// anything is read or deleted under it. Their holder may only have stood still
-// (a paused VM, a suspended host) with a clock that did not notice: when it
-// goes on, the missing file tells it that its uploads may be pruned
-// (lockMissing). Left there, it refreshed the file and saved a backup without
-// its data (0.88 S1). A holder that woke up just now may have written its lock
-// again meanwhile, so the conflicts are looked at once more.
-func (r *Repository) removeStale(ctx context.Context, stale []string, own string) (string, error) {
+// removeStale removes the stale locks that l would conflict with, before
+// anything is read, written or deleted under it. Their holder may only have
+// stood still (a paused VM, a suspended host) with a clock that did not notice:
+// when it goes on, the missing file tells it (lockMissing). Left there, a backup
+// that stood still saved a snapshot without its data, which a prune had deleted
+// meanwhile, and a prune that stood still deleted data a backup had relied on
+// meanwhile (0.88 S1). A holder that woke up just now may have written its lock
+// again, so the conflicts are looked at once more; later Lock.missing looks for
+// the files again, also where the storage cannot tell when one was written.
+//
+// A storage that refuses the deletion stops an exclusive lock: a prune or repair
+// could do nothing there. A shared one goes on, as before: a prune that was cut
+// off must not end all backups there.
+func (r *Repository) removeStale(ctx context.Context, l *Lock, stale []string) (string, error) {
 	for _, n := range stale {
 		if err := r.be.Remove(ctx, n); err != nil && !errors.Is(err, backend.ErrNotFound) {
-			return "", fmt.Errorf("remove the stale repository lock %s: %w", n, err)
+			if l.info.Exclusive || ctx.Err() != nil {
+				return "", fmt.Errorf("remove the stale repository lock %s (if the storage does not allow it, delete that file there): %w", n, err)
+			}
+			logLock("stale repository lock could not be removed", "lock", n, "location", r.be.Location(), "err", err)
+			continue
 		}
+		l.passed = append(l.passed, n)
 		logLock("stale repository lock removed", "lock", n, "location", r.be.Location())
 	}
-	return r.conflicting(ctx, true, own)
+	return r.conflicting(ctx, l.info.Exclusive, l.name)
 }
 
 // lostMeanwhile tells, after files were written that rely on the lock, whether
@@ -283,6 +302,11 @@ func (r *Repository) lostMeanwhile(ctx context.Context, written ...string) error
 	if !errors.Is(err, ErrLockLost) {
 		return nil
 	}
+	return r.takeBack(ctx, err, written)
+}
+
+// takeBack removes files written under a lock that was lost (err).
+func (r *Repository) takeBack(ctx context.Context, err error, written []string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
 	defer cancel()
 	for _, n := range written {
@@ -291,6 +315,25 @@ func (r *Repository) lostMeanwhile(ctx context.Context, written ...string) error
 		}
 	}
 	return err
+}
+
+// newIndexHeld is lockHeld after a prune or repair wrote its new index files:
+// when the lock was lost meanwhile they must not stay, as they may name packs
+// another client deleted. Files of old have the same content and are not new.
+// Without encryption the other client may have written the very same file, and
+// it may be the only index by now: it stays while all its packs are there.
+func (r *Repository) newIndexHeld(ctx context.Context, packs []indexPack, written, old []string) error {
+	err := r.lockHeld(ctx)
+	if !errors.Is(err, ErrLockLost) {
+		return err
+	}
+	if r.aead == nil && !slices.ContainsFunc(packs, func(p indexPack) bool {
+		stored, serr := r.PackStored(ctx, p.ID)
+		return serr == nil && !stored
+	}) {
+		return err
+	}
+	return r.takeBack(ctx, err, slices.DeleteFunc(slices.Clone(written), func(n string) bool { return slices.Contains(old, n) }))
 }
 
 // addLock and dropLock track the locks this repository holds (lockErr).
@@ -354,8 +397,20 @@ func (r *Repository) lockHeld(ctx context.Context) error {
 var errNoRepository = errors.New("the repository cannot be reached")
 
 // missing marks the lock lost for good (ErrLockLost) when its file is no
-// longer on the storage. Other errors of the storage are not looked at.
+// longer on the storage, or when a stale lock it removed is there again: its
+// holder goes on, and both would rely on having the repository.
+// Other errors of the storage are not looked at.
 func (l *Lock) missing(ctx context.Context) error {
+	for _, n := range l.passed {
+		if _, err := l.r.be.Size(ctx, n); err == nil {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			if l.lost == nil {
+				l.lost = fmt.Errorf("%w: another client whose lock had run out is active again (%s)", ErrLockLost, n)
+			}
+			return l.lost
+		}
+	}
 	// Twice: the refresh may be replacing the file right now.
 	var err error
 	for try := range 2 {
