@@ -346,12 +346,15 @@ type ReplicaStart struct {
 	Confirmed bool
 }
 
+// ErrReplicaBusy: the replica is in use, and the start changed nothing.
+var ErrReplicaBusy = errors.New("the replica was not started")
+
 // StartReplica starts a replica (failover). warning tells that it does not hold
 // the data of one backup.
 func StartReplica(ctx context.Context, replicaVMID, vmid int, o ReplicaStart) (warning string, err error) {
 	unlock, free := vmlock.TryLock(vmLockKey(replicaVMID))
 	if !free {
-		return "", fmt.Errorf("replica %d was not started: it is being updated (or backed up) right now; wait until that run has ended, or cancel it, then start the replica", replicaVMID)
+		return "", fmt.Errorf("%w: replica %d is being updated (or backed up) right now; wait until that run has ended, or cancel it, then start the replica", ErrReplicaBusy, replicaVMID)
 	}
 	defer unlock()
 	for _, typ := range []string{"qemu", "lxc"} {

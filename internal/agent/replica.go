@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -33,6 +34,11 @@ func (a *Agent) vmReplica(ctx context.Context, run api.Run) api.RunResult {
 		}
 		g := run.Replica.Guests[0]
 		warning, err := pve.StartReplica(ctx, g.ReplicaVMID, g.VMID, pve.ReplicaStart{Ask: run.Replica.Ask, Confirmed: run.Replica.Confirmed})
+		if errors.Is(err, pve.ErrReplicaBusy) {
+			res := failed(err)
+			res.Details = json.RawMessage(`{"replica_busy":true}`) // nothing was changed
+			return res
+		}
 		if err != nil {
 			return failed(err)
 		}

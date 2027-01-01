@@ -173,6 +173,41 @@ func TestReplication(t *testing.T) {
 	if _, _, body := admin.do("GET", fmt.Sprintf("/jobs/%d", j.ID), nil); strings.Contains(body, "It was started before") {
 		t.Error("a start that failed counts as started")
 	}
+	// The same start refused by an agent that can tell: it was handed out beside
+	// an update that succeeded afterwards, or the replica was in use. Neither
+	// says anything against what the replica holds.
+	holds := func() string {
+		_, _, body := admin.do("GET", fmt.Sprintf("/jobs/%d", j.ID), nil)
+		if strings.Contains(body, `name="anyway"`) {
+			return "asks"
+		}
+		return "holds"
+	}
+	if got := holds(); got != "asks" {
+		t.Errorf("after a start that failed: %s", got)
+	}
+	replicaRow := func(kind, status, details, ago string) {
+		t.Helper()
+		if _, err := e.pool.Exec(ctx, `INSERT INTO runs(agent_id, job_id, kind, trigger, repo_url, status, vm_restore, details, finished_at)
+			VALUES($1,$2,$3,'manual','',$4,CASE WHEN $3='vm-replica-start' THEN '{"guests":[{"vmid":100,"replica_vmid":1100}]}'::jsonb END,NULLIF($5,'')::jsonb, now()+$6::interval)`,
+			a.ID, j.ID, kind, status, details, ago); err != nil {
+			t.Fatal(err)
+		}
+	}
+	updated := `{"replicas":[{"vmid":100,"replica_vmid":1100,"name":"web-replica","snapshot":"` + snap4 + `"}]}`
+	replicaRow("vm-replica", "success", updated, "1 minute")
+	replicaRow("vm-replica-start", "failed", "", "30 seconds") // finished before the update
+	if got := holds(); got != "holds" {
+		t.Errorf("a start refused during the update: %s", got)
+	}
+	replicaRow("vm-replica-start", "failed", `{"replica_busy":true}`, "2 minutes")
+	if got := holds(); got != "holds" {
+		t.Errorf("a start refused because the replica was in use: %s", got)
+	}
+	replicaRow("vm-replica-start", "failed", "", "3 minutes")
+	if got := holds(); got != "asks" {
+		t.Errorf("a start that failed after the update: %s", got)
+	}
 	snap5 := strings.Repeat("f6", 32)
 	backup(snap5)
 	if r = poll(); r == nil || r.Kind != api.KindVMReplica {

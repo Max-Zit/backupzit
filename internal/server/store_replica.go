@@ -95,7 +95,8 @@ type replicaDetail struct {
 // has its own. A removed agent's are those of the agent its computer has now:
 // one that also enrolled under that name, as an agent can report any.
 func (s *Store) replicas(ctx context.Context, jobID int64) ([]ReplicaView, error) {
-	rows, err := s.db.Query(ctx, `SELECT r.kind, r.status, coalesce(r.details, r.vm_restore), coalesce(r.finished_at, r.queued_at),
+	rows, err := s.db.Query(ctx, `SELECT r.kind, r.status, CASE WHEN r.kind='vm-replica-start' THEN r.vm_restore ELSE r.details END,
+			COALESCE(r.details->>'replica_busy', '')='true', coalesce(r.finished_at, r.queued_at),
 			COALESCE((SELECT n.id FROM agents n WHERE a.removed_at IS NOT NULL AND n.removed_at IS NULL AND lower(n.hostname)=lower(a.hostname)
 				AND lower(n.enroll_hostname)=lower(a.hostname)
 				ORDER BY n.enrolled_at DESC LIMIT 1), a.id)
@@ -116,14 +117,20 @@ func (s *Store) replicas(ctx context.Context, jobID int64) ([]ReplicaView, error
 		var b []byte
 		var at time.Time
 		var agent int64
-		if err := rows.Scan(&kind, &status, &b, &at, &agent); err != nil {
+		var busy bool
+		if err := rows.Scan(&kind, &status, &b, &busy, &at, &agent); err != nil {
 			return nil, err
 		}
 		if kind == api.KindVMReplicaStart {
+			if busy {
+				continue // refused beside an update: it changed nothing
+			}
 			var o api.ReplicaRun
 			if json.Unmarshal(b, &o) == nil {
 				for _, g := range o.Guests {
-					if v := byVM[place{agent, g.VMID}]; v != nil {
+					// A start that failed before an update (with a lower number)
+					// was finished says nothing about what that one wrote.
+					if v := byVM[place{agent, g.VMID}]; v != nil && (status != api.StatusFailed || at.After(v.Updated)) {
 						v.SnapshotID = ""
 						v.Started = v.Started || status != api.StatusFailed
 					}
