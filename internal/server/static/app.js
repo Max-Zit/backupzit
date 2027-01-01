@@ -658,6 +658,7 @@ function m365List(box, form, list, d) {
   function norm(s) { return s.toLowerCase().replace(/\/+$/, ""); }
   list.textContent = "";
   if (d.error) { list.appendChild(el("p", "flash err", d.error)); return; }
+  if (d.rights_error) { list.appendChild(el("p", "callout warn", d.rights_error)); }
   group(d.accounts, d.accounts_error, "m365_users", box.getAttribute("data-accounts"));
   group(d.sites, d.sites_error, "m365_sites", box.getAttribute("data-sites"));
   // Each group follows its choice: with "all", ticks mark what is backed up

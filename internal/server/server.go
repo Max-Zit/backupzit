@@ -1569,7 +1569,7 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request, _ strin
 			}
 		}
 	}
-	note, err := s.m365Precheck(r.Context(), requestLanguage(r), job)
+	note, _, err := s.m365Precheck(r.Context(), requestLanguage(r), job, nil)
 	if err != nil {
 		redirectErr(w, r, "/jobs", err)
 		return
@@ -1667,6 +1667,14 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request, user string) 
 		if data["M365Gone"], err = s.store.m365GoneList(r.Context(), j.ID); err != nil {
 			s.serverError(w, err)
 			return
+		}
+		rights, err := s.store.m365RightsOf(r.Context(), j)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if rights != nil {
+			data["M365Rights"] = m365RightsText(requestLanguage(r), rights.Rights, nil)
 		}
 	}
 	s.render(w, r, "job", pageData{Title: j.Name, Nav: "jobs", User: user, Data: data})

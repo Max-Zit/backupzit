@@ -575,6 +575,7 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.m365GoneAfter(ctx, id)
+	s.m365RightsAfter(ctx, id)
 	s.chainAfterRun(ctx, id)
 	if failChained && res.Status != api.StatusFailed {
 		// The console had given the run up as stale and chained as after a

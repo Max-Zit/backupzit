@@ -340,6 +340,9 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 		if err := json.Unmarshal(a.Payload, &c); err != nil {
 			return err
 		}
+		if err := s.m365AppRefusal(ctx, c); err != nil {
+			return err
+		}
 		return s.store.applyJobChange(ctx, id, c)
 	case "job.release_hold", "job.release_hold_volume":
 		var o holdRelease // a request from before 0.81 names no backups

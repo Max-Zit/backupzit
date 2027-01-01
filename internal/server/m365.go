@@ -184,6 +184,10 @@ func (s *Server) addM365(ctx context.Context, run *Run, ar *api.Run) error {
 	if ar.M365.Forget, err = s.store.m365Forget(ctx, j.ID); err != nil {
 		return err
 	}
+	ar.M365.RightsKnown = true
+	if ar.M365.ToldRights, err = s.store.m365RightsTold(ctx, j); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -260,25 +264,27 @@ var m365TestTimeout = 20 * time.Second
 
 // m365Precheck checks the app registration of a Microsoft 365 job before
 // it is saved (see checkM365Access); other jobs pass. note is a remark for
-// the page.
-func (s *Server) m365Precheck(ctx context.Context, l *language, j Job) (note string, err error) {
+// the page. old is the job before (nil: a new one): an app that may do more
+// than read is refused unless the job has it already; rights are what it may
+// do then (nil: not looked at).
+func (s *Server) m365Precheck(ctx context.Context, l *language, j Job, old *Job) (note string, rights []string, err error) {
 	if j.Kind != JobM365 {
-		return "", nil
+		return "", nil, nil
 	}
 	if err := s.store.checkM365Job(&j); err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return s.checkM365Access(ctx, l, j)
+	return s.checkM365Access(ctx, l, j, old != nil && old.Kind == JobM365 && sameM365App(old.Options, j.Options))
 }
 
 // checkM365Access signs in as the app and checks its permissions and the
 // named accounts, so mistakes show when the job is saved and not at the
 // first backup. A console without internet access cannot check; then the
 // note says so and err is nil.
-func (s *Server) checkM365Access(ctx context.Context, l *language, j Job) (note string, err error) {
+func (s *Server) checkM365Access(ctx context.Context, l *language, j Job, known bool) (note string, rights []string, err error) {
 	secret, err := s.store.m365Secret(j.Options)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, m365TestTimeout)
 	defer cancel()
@@ -288,29 +294,20 @@ func (s *Server) checkM365Access(ctx context.Context, l *language, j Job) (note 
 		var ge *m365.Error
 		if errors.As(err, &ge) {
 			if h := m365Hint(ge.Message); h != "" {
-				return "", fmt.Errorf("%v — %s", err, l.T(h))
+				return "", nil, fmt.Errorf("%v — %s", err, l.T(h))
 			}
-			return "", err
+			return "", nil, err
 		}
 		// No answer from Microsoft: the agent may still reach it.
-		return l.T("The console could not reach Microsoft 365 to check the app (%v); the first backup shows whether it works.", err), nil
+		return l.T("The console could not reach Microsoft 365 to check the app (%v); the first backup shows whether it works.", err), nil, nil
 	}
 	o := j.Options
-	var need []string
-	if !o.M365NoMail || !o.M365NoOneDrive || o.M365Calendar {
-		need = append(need, "User.Read.All")
+	need := m365Need(o)
+	if len(roles) > 0 {
+		rights = append([]string{}, m365.ExtraRights(roles)...)
 	}
-	if !o.M365NoMail {
-		need = append(need, "Mail.Read")
-	}
-	if !o.M365NoOneDrive {
-		need = append(need, "Files.Read.All")
-	}
-	if o.M365Calendar {
-		need = append(need, "Calendars.Read", "Contacts.Read")
-	}
-	if o.M365SharePoint {
-		need = append(need, "Sites.Read.All")
+	if len(rights) > 0 && !known {
+		return "", nil, errors.New(m365RightsText(l, rights, m365ReadMissing(roles, need)))
 	}
 	var missing []string
 	for _, n := range need {
@@ -319,25 +316,28 @@ func (s *Server) checkM365Access(ctx context.Context, l *language, j Job) (note 
 		}
 	}
 	if len(missing) > 0 {
-		return "", errors.New(l.T("The app is missing the application permissions %s. In the Microsoft Entra admin center open App registrations → the app → API permissions, add them as Microsoft Graph application permissions and click \"Grant admin consent\".", strings.Join(missing, ", ")))
+		return "", nil, errors.New(l.T("The app is missing the application permissions %s. In the Microsoft Entra admin center open App registrations → the app → API permissions, add them as Microsoft Graph application permissions and click \"Grant admin consent\".", strings.Join(missing, ", ")))
 	}
 	for _, u := range j.Paths {
 		if _, err := c.User(ctx, u); err != nil {
 			if m365.IsNotFound(err) {
-				return "", errors.New(l.T("The account %s does not exist in this tenant.", u))
+				return "", nil, errors.New(l.T("The account %s does not exist in this tenant.", u))
 			}
-			return "", fmt.Errorf("%s: %w", u, err)
+			return "", nil, fmt.Errorf("%s: %w", u, err)
 		}
 	}
 	for _, raw := range o.M365Sites {
 		if _, err := c.SiteByURL(ctx, raw); err != nil {
 			if m365.IsNotFound(err) {
-				return "", errors.New(l.T("The SharePoint site %s does not exist in this tenant.", raw))
+				return "", nil, errors.New(l.T("The SharePoint site %s does not exist in this tenant.", raw))
 			}
-			return "", fmt.Errorf("%s: %w", raw, err)
+			return "", nil, fmt.Errorf("%s: %w", raw, err)
 		}
 	}
-	return l.T("Microsoft 365 checked: the app signs in and has the permissions %s.", strings.Join(need, ", ")), nil
+	if len(rights) > 0 {
+		return m365RightsText(l, rights, m365ReadMissing(roles, need)), rights, nil
+	}
+	return l.T("Microsoft 365 checked: the app signs in and has the permissions %s.", strings.Join(need, ", ")), rights, nil
 }
 
 // m365Hint explains the usual sign-in errors (AADSTS codes).
@@ -454,6 +454,11 @@ func (s *Server) handleM365Directory(w http.ResponseWriter, r *http.Request, _ s
 		return
 	}
 	out := map[string]any{"accounts": []m365DirEntry{}, "sites": []m365DirEntry{}}
+	if x := m365.ExtraRights(roles); len(x) > 0 {
+		// The permissions depend on what the form has ticked: only the ones to
+		// remove are named here.
+		out["rights_error"] = m365RightsText(l, x, nil)
+	}
 	if hasRole(roles, "User.Read.All") {
 		users, err := c.Users(ctx)
 		if err != nil {

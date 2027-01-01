@@ -713,7 +713,7 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 	if held && slices.Contains(change.Held, "m365_app") {
 		check = wanted
 	}
-	note, err := s.m365Precheck(r.Context(), requestLanguage(r), check)
+	note, rights, err := s.m365Precheck(r.Context(), requestLanguage(r), check, &old)
 	if err != nil {
 		redirectErr(w, r, back+"/edit", err)
 		return
@@ -724,6 +724,11 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 	if err := s.store.UpdateJob(r.Context(), j); err != nil {
 		redirectErr(w, r, back+"/edit", err)
 		return
+	}
+	if rights != nil && sameM365App(check.Options, j.Options) {
+		if err := s.store.noteM365Rights(r.Context(), id, j.Options.M365Client, rights, false); err != nil {
+			s.log.Error("note the permissions of a Microsoft 365 app", "job", id, "err", err)
+		}
 	}
 	copyNote := ""
 	if saved, err := s.store.GetJob(r.Context(), id); err == nil {

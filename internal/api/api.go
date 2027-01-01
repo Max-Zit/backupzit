@@ -777,6 +777,11 @@ type M365Source struct {
 	// Forget are accounts and sites that are no longer in Microsoft 365 and
 	// that somebody removed from the backups (0.84).
 	Forget []string `json:"forget,omitempty"`
+	// ToldRights are the permissions of the app beyond reading that a run
+	// warned about already; RightsKnown: the console (0.88) keeps them, else
+	// every run would warn.
+	ToldRights  []string `json:"told_rights,omitempty"`
+	RightsKnown bool     `json:"rights_known,omitempty"`
 }
 
 // M365Details are the details of a Microsoft 365 backup run: the paths of
@@ -791,6 +796,10 @@ type M365Details struct {
 	Gone      []M365Gone `json:"m365_gone,omitempty"`
 	Back      []string   `json:"m365_back,omitempty"`
 	GoneKnown bool       `json:"m365_gone_known,omitempty"`
+	// App is the client ID of the app whose permissions the agent looked at
+	// (0.88), ExtraRights those that do more than read.
+	App         string   `json:"m365_app,omitempty"`
+	ExtraRights []string `json:"m365_extra_rights,omitempty"`
 }
 
 // M365Gone is an account (address) or site (web address) that is no longer in

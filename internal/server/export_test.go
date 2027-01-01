@@ -551,3 +551,11 @@ func (s *Store) DirectorySignIn(ctx context.Context, source, id, name, email, ro
 func (s *Store) EndDirectorySessions(ctx context.Context, source string) error {
 	return s.endDirectorySessions(ctx, source)
 }
+
+// M365RightsAfter is m365RightsAfter.
+func (s *Server) M365RightsAfter(ctx context.Context, run int64) { s.m365RightsAfter(ctx, run) }
+
+// M365AppRefusal is m365AppRefusal for the payload of a request.
+func (s *Server) M365AppRefusal(ctx context.Context, payload string) error {
+	return s.m365AppRefusal(ctx, Approval{Payload: []byte(payload)}.JobChange())
+}

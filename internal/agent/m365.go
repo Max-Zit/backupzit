@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -97,6 +98,17 @@ func (a *Agent) m365Backup(ctx context.Context, run api.Run) api.RunResult {
 	if len(d.Gone) > 0 {
 		// The console names them once; every run only says how many.
 		out.Message += fmt.Sprintf(". %s no longer in Microsoft 365, their last state is kept", count(len(d.Gone), "account or site", "accounts or sites"))
+	}
+	// The token of the backup tells what the app may do.
+	if roles, err := c.Roles(ctx); err == nil && len(roles) > 0 {
+		d.App, d.ExtraRights = src.Client, m365.ExtraRights(roles)
+		out.Details, _ = json.Marshal(d)
+	}
+	if len(d.ExtraRights) > 0 {
+		out.Message += fmt.Sprintf(". The app may do more in Microsoft 365 than read (%s): remove these permissions, see the page of the job", strings.Join(d.ExtraRights, ", "))
+		if src.RightsKnown && slices.ContainsFunc(d.ExtraRights, func(r string) bool { return !slices.Contains(src.ToldRights, r) }) {
+			out.Status = api.StatusWarning // once; the console goes on showing it
+		}
 	}
 	if len(sn.Stats.Errors) > 0 {
 		out.Status = api.StatusWarning
