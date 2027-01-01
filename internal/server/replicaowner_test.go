@@ -26,11 +26,11 @@ func TestReplicaOfRemovedAgent(t *testing.T) {
 	}
 	other := x.id(t, `SELECT max(id) FROM agents`)
 	x.exec(t, `UPDATE agents SET hostname='pve2', enroll_hostname='office-pc' WHERE id=$1`, other)
-	if id, err := x.store.QueueReplicaStart(x.ctx, job, 101); err == nil {
+	if id, err := x.store.QueueReplicaStart(x.ctx, job, 101, false); err == nil {
 		t.Errorf("start %d went to an agent that only took the name", id)
 	}
 	x.exec(t, `UPDATE agents SET enroll_hostname='PVE2' WHERE id=$1`, other)
-	id, err := x.store.QueueReplicaStart(x.ctx, job, 101)
+	id, err := x.store.QueueReplicaStart(x.ctx, job, 101, false)
 	if err != nil {
 		t.Fatal(err)
 	}
