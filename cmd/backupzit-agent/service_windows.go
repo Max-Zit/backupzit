@@ -50,7 +50,9 @@ type winHandler struct {
 
 func (h *winHandler) Execute(_ []string, r <-chan svc.ChangeRequest, changes chan<- svc.Status) (bool, uint32) {
 	const accepts = svc.AcceptStop | svc.AcceptShutdown | svc.AcceptPreShutdown
-	changes <- svc.Status{State: svc.StartPending}
+	// Start checks folders and opens the log; on a slow disk right after
+	// Windows started that takes a while.
+	changes <- svc.Status{State: svc.StartPending, WaitHint: 120000}
 	if err := h.p.Start(h.s); err != nil {
 		return true, 1
 	}

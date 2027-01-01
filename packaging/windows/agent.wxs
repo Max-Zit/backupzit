@@ -83,6 +83,10 @@
                           Account="LocalSystem"
                           Arguments="service run"
                           Vital="yes">
+            <!-- Started about two minutes after the other services: on a slow
+                 disk Windows gave up waiting for the program to load (event
+                 7009), and a start that timed out is not tried again. -->
+            <ServiceConfig DelayedAutoStart="yes" OnInstall="yes" OnReinstall="yes" />
             <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart" RestartServiceDelayInSeconds="30" ResetPeriodInDays="1" />
           </ServiceInstall>
           <ServiceControl Id="AgentServiceControl" Name="backupzit-agent" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
