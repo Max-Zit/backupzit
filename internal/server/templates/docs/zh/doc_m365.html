@@ -11,6 +11,7 @@
   <li>点击 <b>Grant admin consent for …</b>。在此之前状态显示 <i>Not granted</i>，备份会被拒绝。</li>
 </ol>
 <p>这些仅是读取权限。还原回租户使用第二个应用，并且每次还原都要登录，参见<a href="#restore-tenant">还原回 Microsoft 365</a>；请不要给此应用写入权限。</p>
+<p id="read-only"><b>只授予应用这些权限。</b>控制了代理或控制台的人，可能会利用该应用的任何其他权限更改或删除您租户中的数据。因此从 0.88 起，如果某个应用在 Microsoft Graph、Exchange Online 或 SharePoint 中的权限不止读取，或拥有 Exchange Administrator 等目录角色，BackupZit 会拒绝将其用于新作业。现有作业会继续运行，并显示警告，直到这些权限被移除。权限在 <b>App registrations → 该应用 → API permissions</b> 中移除（先选择 <i>Revoke admin consent</i>，再选择 <i>Remove permission</i>），目录角色在 <b>Roles &amp; admins → 该角色 → Assignments</b> 中移除。在 Exchange Online 内部授予应用的权限（RBAC for Applications）对 BackupZit 不可见：请在 Exchange 中检查。</p>
 <p class="muted">如需将应用限制为部分邮箱，Exchange 管理员可以添加 <a href="https://learn.microsoft.com/graph/auth-limit-mailbox-access" rel="noopener">application access policy</a> 或 RBAC for Applications 作用域；作用域之外的帐户会被报告为无法读取。</p>
 
 <h2 id="job">2. 创建作业</h2>

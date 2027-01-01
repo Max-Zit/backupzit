@@ -101,8 +101,10 @@ systemctl --user start backupzit-agent</pre>
 
 <h2 id="missing">Computers that are not always on</h2>
 <p>An agent that has not contacted the console for 15 minutes counts as <b>missing</b>: the dashboard lists it under <b>Needs attention</b>, <code>GET /api/v1/status</code> reports <code>"ok": false</code>, and the <a href="/docs/notifications">daily report</a> is marked <i>ATTENTION</i> and names it. For laptops and desktops that are off for hours or weeks, choose on the agent's page under <b>When the agent counts as missing</b>: after a number of hours (up to 720) or days (up to 365) without contact, or <b>Not always on (laptop, desktop)</b>, which is never. Until then being offline is no problem: scheduled backups wait and start when the computer is back, and the <a href="/docs/jobs#rpo">RPO</a> of its jobs still warns when its backups are missing. As before, the agent shows as offline 3 minutes after its last contact; the Agents page shows its setting under the status. Changing it needs the agents permission and is recorded in the audit log. In the metrics such an agent has the label <code>always_on="false"</code> (see <a href="/docs/api#metrics">REST API</a>). Recovery agents never count as missing.</p>
+<p>Choosing that an agent never counts as missing asks for your password or two-factor code (0.88).</p>
 
 <h2>The agent on the desktop (Windows)</h2>
+<p>The agent service starts about two minutes after Windows (0.88), when the other services are up, so that it also starts on computers with a slow disk.</p>
 <p>The Windows agent shows an icon next to the clock (it may be under the <b>^</b> arrow of hidden icons — drag it onto the taskbar to keep it visible). The dot on the icon shows the state:</p>
 <table>
   <tr><th>Dot</th><th>Meaning</th></tr>

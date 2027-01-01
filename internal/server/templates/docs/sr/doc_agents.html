@@ -101,8 +101,10 @@ systemctl --user start backupzit-agent</pre>
 
 <h2 id="missing">Računari koji nisu uvek uključeni</h2>
 <p>Agent koji se 15 minuta nije javio konzoli smatra se <b>nestalim</b>: kontrolna tabla ga prikazuje pod <b>Zahteva pažnju</b>, <code>GET /api/v1/status</code> vraća <code>"ok": false</code>, a <a href="/docs/notifications">dnevni izveštaj</a> je označen kao <i>PAŽNJA</i> i navodi ga. Za laptopove i desktop računare koji su isključeni satima ili nedeljama, na stranici agenta pod <b>Kada se agent smatra nestalim</b> izaberite: posle određenog broja sati (do 720) ili dana (do 365) bez kontakta, ili <b>Nije uvek uključen (laptop, desktop)</b>, odnosno nikad. Do tada nije problem što je agent nepovezan: zakazani bekapi čekaju i pokreću se kada se računar vrati, a <a href="/docs/jobs#rpo">RPO</a> njegovih poslova i dalje upozorava kada njegovi bekapi nedostaju. Kao i do sada, agent se prikazuje kao nepovezan 3 minuta posle poslednjeg kontakta; stranica Agenti prikazuje njegovo podešavanje ispod stanja. Za izmenu je potrebno pravo agents, a izmena se beleži u audit log. U metrikama takav agent ima oznaku <code>always_on="false"</code> (vidi <a href="/docs/api#metrics">REST API</a>). Agenti za oporavak se nikad ne smatraju nestalim.</p>
+<p>Kada za agenta izaberete da se nikad ne smatra nestalim, traže se vaša lozinka ili dvofaktorski kod (0.88).</p>
 
 <h2>Agent na radnoj površini (Windows)</h2>
+<p>Servis agenta se pokreće oko dva minuta posle Windowsa (0.88), kada su ostali servisi već pokrenuti, pa se pokreće i na računarima sa sporim diskom.</p>
 <p>Windows agent prikazuje ikonu pored sata (može da bude ispod strelice <b>^</b> za skrivene ikone — prevucite je na traku zadataka da ostane vidljiva). Tačka na ikoni pokazuje stanje:</p>
 <table>
   <tr><th>Tačka</th><th>Značenje</th></tr>

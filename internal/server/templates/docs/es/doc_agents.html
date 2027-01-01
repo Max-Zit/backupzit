@@ -101,8 +101,10 @@ systemctl --user start backupzit-agent</pre>
 
 <h2 id="missing">Equipos que no están siempre encendidos</h2>
 <p>Un agente que lleva 15 minutos sin contactar con la consola se considera <b>ausente</b>: el panel lo muestra en <b>Requiere atención</b>, <code>GET /api/v1/status</code> devuelve <code>"ok": false</code> y el <a href="/docs/notifications">informe diario</a> se marca como <i>ATENCIÓN</i> y lo nombra. Para portátiles y equipos de sobremesa que pasan horas o semanas apagados, elija en la página del agente, en <b>Cuándo se considera ausente el agente</b>: tras un número de horas (hasta 720) o de días (hasta 365) sin contacto, o <b>No siempre encendido (portátil, sobremesa)</b>, es decir, nunca. Hasta entonces, estar desconectado no es un problema: las copias programadas esperan y empiezan cuando el equipo vuelve, y el <a href="/docs/jobs#rpo">RPO</a> de sus trabajos sigue avisando cuando faltan sus copias. Como antes, el agente aparece como desconectado 3 minutos después de su último contacto; la página Agentes muestra su ajuste bajo el estado. Cambiarlo requiere el permiso de agentes y queda en el registro de auditoría. En las métricas, un agente así tiene la etiqueta <code>always_on="false"</code> (vea <a href="/docs/api#metrics">REST API</a>). Los agentes de recuperación nunca se consideran ausentes.</p>
+<p>Elegir que un agente no se considere nunca ausente pide su contraseña o el código de dos factores (0.88).</p>
 
 <h2>El agente en el escritorio (Windows)</h2>
+<p>El servicio del agente se inicia unos dos minutos después que Windows (0.88), cuando los demás servicios ya funcionan, para que también arranque en equipos con un disco lento.</p>
 <p>El agente de Windows muestra un icono junto al reloj (puede estar bajo la flecha <b>^</b> de iconos ocultos; arrástrelo a la barra de tareas para que siga visible). El punto del icono indica el estado:</p>
 <table>
   <tr><th>Punto</th><th>Significado</th></tr>

@@ -11,6 +11,7 @@
   <li>Click <b>Grant admin consent for …</b>. Until then the status shows <i>Not granted</i> and backups are refused.</li>
 </ol>
 <p>These are read permissions only. Restoring back into the tenant uses a second app with a sign-in for each restore, see <a href="#restore-tenant">Restoring back into Microsoft 365</a>; do not give this one write permissions.</p>
+<p id="read-only"><b>Give the app only these permissions.</b> Whoever takes over the agent or the console could use any other right of the app to change or delete data in your tenant. Since 0.88 BackupZit therefore refuses an app for a new job when it may do more than read in Microsoft Graph, Exchange Online or SharePoint, or has a directory role such as Exchange Administrator. Existing jobs go on and show a warning until the rights are gone. Remove permissions under <b>App registrations → the app → API permissions</b> (<i>Revoke admin consent</i>, then <i>Remove permission</i>), and directory roles under <b>Roles &amp; admins → the role → Assignments</b>. Rights given to the app inside Exchange Online itself (RBAC for Applications) are not visible to BackupZit: check them in Exchange.</p>
 <p class="muted">To limit the app to some mailboxes, an Exchange administrator can add an <a href="https://learn.microsoft.com/graph/auth-limit-mailbox-access" rel="noopener">application access policy</a> or RBAC for Applications scope; accounts outside it are then reported as not readable.</p>
 
 <h2 id="job">2. Create the job</h2>

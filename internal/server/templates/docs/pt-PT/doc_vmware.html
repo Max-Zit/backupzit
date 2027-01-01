@@ -127,6 +127,7 @@
 <ul>
   <li><b>Concluir</b> a copia para um datastore do host: a VM é desligada (pelo VMware Tools, se estiver a correr), os seus discos são copiados thin (pela API em hosts licenciados, com <code>vmkfstools</code> por SSH na licença gratuita), ela é registada a partir do datastore e iniciada de novo. Um host independente não tem Storage vMotion, então isso exige uma breve parada que cresce com o tamanho dos discos. Se a cópia falhar, a VM continua a correr a partir da cópia de segurança.</li>
   <li><b>Descartar</b> para e elimina a VM com todas as suas alterações.</li>
+  <li>Se a VM tiver sido eliminada ou movida manualmente, <b>Descartar</b> termina a recuperação. Se nem Concluir nem Descartar funcionarem, <b>Esquecer esta VM</b> retira-a da consola (0.88); no host nada é alterado.</li>
 </ul>
 <p>O agente responde NFS na porta 2049 (e o regista no rpcbind da máquina na porta 111, ou responde ele mesmo na porta 111) apenas para o endereço do host ESXi; abra essas portas do host para o agente se houver um firewall no meio. Quando a última VM instantânea é concluída ou descartada, o datastore é removido e o servidor NFS para. O NFS em si não efetua qualquer autenticação: execute uma recuperação instantânea onde a rede entre o agente e o anfitrião seja fiável, por exemplo na sua própria rede de gestão.</p>
 

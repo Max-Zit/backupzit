@@ -39,6 +39,7 @@ systemctl enable --now backupzit-agent</pre></li>
 <ul>
   <li>Aracı, vzdump gibi Proxmox VE'nin yedekleme kilidini koyar. VM'nin yedeklemesi bitene kadar VM taşınamaz, anlık görüntüsü alınamaz ve başka bir yedeklemesi başlamaz.</li>
   <li>VM'nin tüm diskleri aynı anda yakalanır. QEMU konuk aracısı çalışıyorsa dosya sistemleri, anlık görüntüde olduğu gibi bunun için dondurulur.</li>
+  <li>Aracı bir yedekleme sırasında durdurulursa önce konuğun dosya sistemlerini yeniden yazılabilir yapar; bu 7 dakikaya kadar sürebilir (0.88 ve daha yeni aracılar).</li>
   <li>VM çalışmaya devam eder. Yedeklemenin henüz okumadığı bir şeyin üzerine yazmadan önce QEMU eski verileri <b>geçici bir görüntüye</b> kopyalar. Okunan bölümler hemen serbest bırakılır; bu yüzden geçici görüntüler tüm diskleri değil, yalnızca VM'nin yedeklemeden önce değiştirdiklerini içerir.</li>
   <li>Değişen blok izleme burada da çalışır: ikinci yedeklemeden itibaren yalnızca değişen alanlar okunur.</li>
 </ul>
@@ -88,6 +89,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Aracı, VM'nin disklerini yedekten salt okunur olarak sunar (systemd birimi <code>backupzit-instant-&lt;ID&gt;</code> olarak çalışan küçük bir NBD sunucusu) ve diskleri <code>backupzit-instant</code> dizin depolamasında (<code>/var/lib/backupzit-instant</code>, otomatik eklenir; bir kümede onu kullanan her düğüm için) qcow2 katmanları olan, sonraki boş kimliğe sahip yeni bir VM oluşturur. Veriler istendikçe yedekten okunur; VM'nin yazdığı her şey katmanlarda kalır. Ürün yazılımı değişkenleri (EFI diski) ve TPM durumu küçüktür ve kopyalanır.</li>
   <li>VM başlar. Denetleyin — her kopya gibi yeni MAC adresleri alır. Pano, hâlâ bir yedekten çalışan her VM'yi listeler.</li>
   <li>Çalıştırma sayfasında ya <b>Tamamla</b>: VM çalışmaya devam ederken diskler seçilen depolamaya taşınır (<code>qm disk move</code>), ardından yedek artık kullanılmaz. Ya da <b>At</b>: VM durdurulur ve değişiklikleriyle birlikte silinir.</li>
+  <li>VM silindiyse veya diskleri elle taşındıysa <b>VM'yi at</b> kurtarmayı sonlandırır. Ne Tamamla ne de VM'yi at çalışıyorsa <b>Bu VM'yi unut</b> onu konsoldan çıkarır (0.88); düğümde hiçbir şey değişmez.</li>
 </ol>
 <p>Bir VM bir yedekten çalıştığı sürece saklama kuralı o yedeği asla kaldırmaz. VM, yedek depolamasının izin verdiği kadar hızlıdır: yerel diskte veya hızlı bir ağ paylaşımında bulunan bir depo en iyi sonucu verir; uzaktan SFTP veya S3 üzerinden okumalar, tamamlanana kadar onu yavaşlatır. Anında kurtarma VM'ler içindir (kapsayıcılar için değil) ve yeni bir VM oluşturur — yerinde geri yükleme için normal geri yüklemeyi kullanın. EFI diski VM çalışırken taşınamaz; bu durumda <code>backupzit-instant</code> üzerinde kalır (çalıştırma mesajına bakın) ve VM kapatıldıktan sonra taşınabilir: <code>qm disk move ID efidisk0 STORAGE --delete 1</code>.</p>
 
@@ -98,6 +100,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Sonrasında yalnızca replikanın tuttuğu yedekten bu yana değişen bloklar yazılır — genellikle yedek başına birkaç saniye.</li>
   <li>İş sayfası replikaları, her birinin tuttuğu yedeği ve durumlarını listeler. Bir konuk kaybolursa <b>Replikayı başlat</b>'a tıklayın: geri yükleme olmadan son yedeğin verileriyle çalışır. Yalnızca orijinal gerçekten yok olduğunda başlatın — ikisinin aynı anda ağda olması çakışmaya yol açabilir. Bir kopya başlatıldıktan sonra (Proxmox VE arayüzünde de, örneğin bir yük devri testi için), sonraki güncelleme yalnızca değişiklikleri yazmak yerine her bloğu karşılaştırır; böylece kopya yeniden yedekle eşleşir. Aynısı yarıda kalan bir güncellemeden sonra (aracı veya düğüm çökmesi) ve replikanın başlatılıp başlatılmadığı Proxmox VE görev günlüğünden okunamadığında da olur.</li>
   <li>Bir replika çalışırken artık güncellenmez (çalıştırma bunu bildirir). Yeniden çoğaltmak için replika konuğunu Proxmox'ta silin; sonraki yedek yenisini oluşturur. Proxmox anlık görüntüleri olan replikalar da güncellenmez.</li>
+  <li>Bir replika güncellenirken Proxmox VE'de kilitlidir (<i>backup</i>) ve başlatılamaz (0.88 ve daha yeni aracılar). Ona hemen ihtiyacınız varsa önce güncellemeyi iptal edin.</li>
+  <li>Son güncelleme tamamlanmadıysa veya replika daha önce başlatıldıysa <b>Replikayı başlat</b>, yine de başlatılacağını işaretlemenizi ister: diskleri tek bir yedeğin verilerini içermeyebilir.</li>
+  <li>Bir kapsayıcının birimi büyüdüyse sonraki güncelleme her bloğu karşılaştırır.</li>
   <li>Bir konuğa sonradan eklenen diskler çoğaltılmaz (baştan başlamak için replikayı silin); büyüyen diskler replikada da büyütülür. Yapılandırma değişiklikleri (bellek, CPU) replika oluşturulurken alınır.</li>
   <li>Çoğaltma, yedekleri bir geri yükleme gibi okur: replika düğümünün depolamaya erişebilmesi gerekir. Çoğaltmayı kapatmak replikaları olduğu gibi bırakır.</li>
   <li>Başka bir düğüm seçtikten sonra bir sonraki yedekleme orada yeni replikalar oluşturur. Yenileri oluşana kadar iş sayfası eskileri gösterir ve <b>Replikayı başlat</b> onları başlatır; ardından eskileri Proxmox VE'de silin. Proxmox VE'de yeni düğüme taşıdığınız bir replika korunur ve orada güncellenir.</li>

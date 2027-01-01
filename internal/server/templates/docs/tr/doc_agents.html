@@ -101,8 +101,10 @@ systemctl --user start backupzit-agent</pre>
 
 <h2 id="missing">Her zaman açık olmayan bilgisayarlar</h2>
 <p>15 dakikadır konsola bağlanmamış bir aracı <b>kayıp</b> sayılır: pano onu <b>İlgi gerekiyor</b> altında listeler, <code>GET /api/v1/status</code> <code>"ok": false</code> döndürür ve <a href="/docs/notifications">günlük rapor</a> <i>DİKKAT</i> olarak işaretlenip onu adıyla belirtir. Saatlerce veya haftalarca kapalı kalan dizüstü ve masaüstü bilgisayarlar için aracının sayfasında <b>Aracı ne zaman kayıp sayılır</b> altında seçin: iletişim olmadan belirli sayıda saat (en çok 720) veya gün (en çok 365) sonra ya da <b>Her zaman açık değil (dizüstü, masaüstü)</b>, yani hiçbir zaman. O zamana kadar çevrimdışı olmak sorun değildir: zamanlanmış yedeklemeler bekler ve bilgisayar geri geldiğinde başlar; işlerinin <a href="/docs/jobs#rpo">RPO</a>'su yedekleri eksik olduğunda yine uyarır. Eskiden olduğu gibi aracı son iletişimden 3 dakika sonra çevrimdışı görünür; Aracılar sayfası ayarı durumun altında gösterir. Değiştirmek aracı izni gerektirir ve denetim günlüğüne kaydedilir. Metriklerde böyle bir aracının <code>always_on="false"</code> etiketi vardır (bkz. <a href="/docs/api#metrics">REST API</a>). Kurtarma aracıları hiçbir zaman kayıp sayılmaz.</p>
+<p>Bir aracının hiçbir zaman kayıp sayılmamasını seçmek, parolanızı veya iki aşamalı kodunuzu ister (0.88).</p>
 
 <h2>Masaüstündeki aracı (Windows)</h2>
+<p>Aracı hizmeti, Windows'tan yaklaşık iki dakika sonra, diğer hizmetler çalışır durumdayken başlar (0.88); böylece diski yavaş olan bilgisayarlarda da başlar.</p>
 <p>Windows aracısı saatin yanında bir simge gösterir (gizli simgelerin <b>^</b> okunun altında olabilir — görünür kalması için görev çubuğuna sürükleyin). Simgedeki nokta durumu gösterir:</p>
 <table>
   <tr><th>Nokta</th><th>Anlamı</th></tr>

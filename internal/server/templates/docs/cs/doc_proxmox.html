@@ -39,6 +39,7 @@ systemctl enable --now backupzit-agent</pre></li>
 <ul>
   <li>Agent nastaví zámek zálohy Proxmox VE stejně jako vzdump. Dokud záloha VM neskončí, nelze ji migrovat ani vytvořit její snímek a nezačne žádná jiná její záloha.</li>
   <li>Všechny disky VM se zachytí ve stejném okamžiku. Běží-li agent hosta QEMU, souborové systémy se pro to zmrazí, stejně jako u snímku.</li>
+  <li>Když se agent během zálohy zastaví, nejdřív znovu povolí zápis do souborových systémů hosta; může to trvat až 7 minut (agenti 0.88 a novější).</li>
   <li>VM pracuje dál. Než přepíše něco, co záloha ještě nepřečetla, zkopíruje QEMU stará data do <b>dočasného obrazu</b>. Přečtené části se hned uvolňují, takže dočasné obrazy obsahují jen to, co VM změní před zálohou, ne celé disky.</li>
   <li>Sledování změněných bloků funguje i zde: od druhé zálohy se čtou jen změněné oblasti.</li>
 </ul>
@@ -88,6 +89,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Agent poskytuje disky VM ze zálohy jen pro čtení (malý server NBD běžící jako jednotka systemd <code>backupzit-instant-&lt;ID&gt;</code>) a vytvoří nový VM s dalším volným ID, jehož disky jsou překryvy qcow2 na adresářovém úložišti <code>backupzit-instant</code> (<code>/var/lib/backupzit-instant</code>, přidá se automaticky, v clusteru pro každý uzel, který ho používá). Data se čtou ze zálohy podle potřeby; vše, co VM zapíše, zůstává v překryvech. Proměnné firmwaru (disk EFI) a stav TPM jsou malé a kopírují se.</li>
   <li>VM se spustí. Zkontrolujte ho — jako každá kopie dostane nové MAC adresy. Přehled vypisuje každý VM, který stále běží ze zálohy.</li>
   <li>Na stránce běhu buď <b>Dokončit</b>: disky se přesunou na zvolené úložiště, zatímco VM dál běží (<code>qm disk move</code>), a pak se záloha už nepoužívá. Nebo <b>Zahodit</b>: VM se zastaví a smaže i se svými změnami.</li>
+  <li>Pokud byl VM smazán nebo byly jeho disky přesunuty ručně, ukončí obnovu <b>Zahodit</b>. Nefunguje-li Dokončit ani Zahodit, <b>Zapomenout tento VM</b> ho odebere z konzole (0.88); na uzlu se nic nezmění.</li>
 </ol>
 <p>Dokud VM běží ze zálohy, uchovávání tuto zálohu nikdy neodstraní. VM je tak rychlý, jak dovolí úložiště záloh: nejlépe funguje úložiště na místním disku nebo rychlé síťové sdílené složce; čtení přes SFTP nebo S3 z dálky ho zpomalí, dokud se nedokončí. Okamžitá obnova je pro VM (ne kontejnery) a vytváří nový VM — obnovu na místo proveďte běžnou obnovou. Disk EFI nelze přesunout, dokud VM běží; zůstane pak na <code>backupzit-instant</code> (viz zpráva běhu) a lze ho přesunout po vypnutí VM: <code>qm disk move ID efidisk0 STORAGE --delete 1</code>.</p>
 
@@ -98,6 +100,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Později se zapisují jen bloky změněné od zálohy, kterou replika obsahuje — obvykle pár sekund na zálohu.</li>
   <li>Stránka úlohy vypisuje repliky, zálohu, kterou každá obsahuje, a jejich stav. Pokud se host ztratí, klikněte na <b>Spustit repliku</b>: poběží s daty poslední zálohy, bez obnovy. Spusťte ji jen tehdy, když originál opravdu zmizel — oba v síti současně mohou kolidovat. Po spuštění repliky (i v rozhraní Proxmox VE, například při testu převzetí) další aktualizace porovná každý blok místo zápisu jen změn, aby replika opět odpovídala záloze. Totéž nastane po přerušené aktualizaci (pád agenta nebo uzlu) a když z protokolu úloh Proxmox VE nelze zjistit, zda byla replika spuštěna.</li>
   <li>Dokud replika běží, už se neaktualizuje (běh to ohlásí). Chcete-li znovu replikovat, smažte hosta repliky v Proxmoxu; další záloha vytvoří novou. Repliky se snímky Proxmoxu se také neaktualizují.</li>
+  <li>Během aktualizace je replika v Proxmox VE zamčená (<i>backup</i>) a nelze ji spustit (agenti 0.88 a novější). Potřebujete-li ji hned, nejdřív aktualizaci zrušte.</li>
+  <li>Pokud poslední aktualizace nebyla dokončena nebo už byla replika spuštěna, <b>Spustit repliku</b> vyžaduje zaškrtnutí, že se má přesto spustit: její disky nemusí obsahovat data jedné zálohy.</li>
+  <li>Když se svazek kontejneru zvětšil, další aktualizace porovná každý blok.</li>
   <li>Disky přidané k hostovi později se nereplikují (smažte repliku a začněte znovu); zvětšené disky se zvětší i na replice. Změny konfigurace (paměť, CPU) se převezmou při vytvoření repliky.</li>
   <li>Replikace čte zálohy jako obnova: uzel repliky musí dosáhnout na úložiště. Vypnutí replikace ponechá repliky, jak jsou.</li>
   <li>Když zvolíte jiný uzel, vytvoří tam další záloha nové repliky. Dokud neexistují, stránka úlohy ukazuje staré a <b>Spustit repliku</b> spouští je; potom staré v Proxmox VE smažte. Replika, kterou jste v Proxmox VE přesunuli na nový uzel, zůstává a aktualizuje se tam.</li>

@@ -77,6 +77,7 @@
 <h2 id="rpo">Cel punktu odtwarzania (RPO)</h2>
 <p>RPO określa, jak stara może być najnowsza dobra kopia zadania, w godzinach — na przykład 26 dla kopii codziennej (doba plus zapas). Ustawia się go w formularzu zadania w polu <b>Cel punktu odtwarzania (RPO), godziny</b>. Pulpit pokazuje, ile zadań jest <b>w ramach RPO</b>, i wymienia każde zadanie, które go przekroczyło; strona zadania pokazuje stan. Powiadomienie (e-mail i czat, jak przy błędzie) wysyłane jest raz, gdy zadanie przekroczy RPO, i ponownie dopiero po tym, jak w międzyczasie je spełniło. W przeciwieństwie do stanu ostatniego uruchomienia RPO wychwytuje też przypadkowo usunięty harmonogram, agenta offline od wielu dni i kopię, która ciągle się nie udaje.</p>
 <p>W zadaniu kopiowania RPO liczy się od ostatniego kopiowania, które przyniosło nową kopię zapasową: dopóki zadanie źródłowe się nie udaje, kopia nie znajduje nic nowego i nie spełnia RPO. Kopia dziennika bazy danych liczy się tylko wtedy, gdy coś zapisała. Pokazywany stan zadania bazy danych to stan jego pełnych kopii, więc kopia dziennika nie ukrywa, że ostatnia pełna kopia się nie udała.</p>
+<p>Wyłączenie RPO, znaczne jego zwiększenie (ponad dwukrotnie i powyżej 7 dni) oraz usunięcie polecenia przed kopią wymagają hasła lub kodu dwuskładnikowego (0.88). Przy <a href="/docs/users">zatwierdzaniu na cztery oczy</a> taka zmiana czeka na drugiego użytkownika.</p>
 
 <h2>Retencja: ile kopii zachować</h2>
 <p>Migawka jest zachowywana, jeśli wybiera ją <b>dowolna</b> reguła:</p>

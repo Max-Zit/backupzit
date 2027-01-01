@@ -101,8 +101,10 @@ systemctl --user start backupzit-agent</pre>
 
 <h2 id="missing">Computadores que não estão sempre ligados</h2>
 <p>Um agente que não contacta a consola há 15 minutos é considerada <b>em falta</b>: o painel mostra-o em <b>Requer atenção</b>, <code>GET /api/v1/status</code> devolve <code>"ok": false</code> e o <a href="/docs/notifications">relatório diário</a> fica marcado como <i>ATENÇÃO</i> e indica-o. Para portáteis e desktops desligados durante horas ou semanas, escolha na página do agente, em <b>Quando o agente é considerado em falta</b>: após um número de horas (até 720) ou de dias (até 365) sem contacto, ou <b>Nem sempre ligado (portátil, desktop)</b>, ou seja, nunca. Até lá, estar offline não é problema: as cópias agendadas esperam e começam quando o computador volta, e o <a href="/docs/jobs#rpo">RPO</a> das suas tarefas continua a avisar quando faltam as suas cópias. Como antes, o agente aparece como offline 3 minutos após o último contacto; a página Agentes mostra a definição por baixo do estado. Alterá-la requer a permissão de agentes e fica registado no registo de auditoria. Nas métricas, um agente assim tem a etiqueta <code>always_on="false"</code> (veja <a href="/docs/api#metrics">REST API</a>). Os agentes de recuperação nunca são considerados em falta.</p>
+<p>Escolher que um agente nunca seja considerado em falta exige a sua palavra-passe ou o código de dois fatores (0.88).</p>
 
 <h2>O agente na área de trabalho (Windows)</h2>
+<p>O serviço do agente arranca cerca de dois minutos depois do Windows (0.88), quando os restantes serviços já estão a funcionar, para que arranque também em computadores com um disco lento.</p>
 <p>O agente Windows mostra um ícone ao lado do relógio (pode estar sob a seta <b>^</b> dos ícones ocultos — arraste-o para a barra de tarefas para que fique visível). O ponto no ícone mostra o estado:</p>
 <table>
   <tr><th>Ponto</th><th>Significado</th></tr>

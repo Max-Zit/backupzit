@@ -77,6 +77,7 @@
 <h2 id="rpo">Objetivo de ponto de recuperação (RPO)</h2>
 <p>O RPO diz quão antigo o backup bom mais recente de uma tarefa pode ficar, em horas — por exemplo 26 para um backup diário (um dia mais uma folga). Ele é definido no formulário da tarefa em <b>Objetivo de ponto de recuperação (RPO), horas</b>. O painel mostra quantas tarefas estão <b>dentro do RPO</b> e lista cada tarefa que não o cumpriu; a página da tarefa mostra o estado. Uma notificação (e-mail e chat, como uma falha) é enviada uma vez quando uma tarefa não cumpre seu RPO, e de novo só depois de tê-lo cumprido nesse meio-tempo. Diferente do status da última execução, o RPO também detecta um agendamento removido por engano, um agente offline há dias e um backup que falha repetidamente.</p>
 <p>Em uma tarefa de cópia, o RPO conta a partir da última cópia que trouxe um backup novo: enquanto a tarefa de origem falha, a cópia não encontra nada novo e não cumpre o RPO. Um backup de log de banco de dados só conta quando gravou algo. O status mostrado de uma tarefa de banco de dados é o dos seus backups completos, então um backup de log não esconde que o último backup completo falhou.</p>
+<p>Desativar o RPO, aumentá-lo muito (para mais que o dobro e acima de 7 dias) e remover o comando antes do backup pedem sua senha ou o código de dois fatores (0.88). Com a <a href="/docs/users">aprovação a quatro olhos</a>, uma edição assim aguarda um segundo usuário.</p>
 
 <h2>Retenção: quantos backups manter</h2>
 <p>Um snapshot é mantido se <b>qualquer</b> regra o selecionar:</p>

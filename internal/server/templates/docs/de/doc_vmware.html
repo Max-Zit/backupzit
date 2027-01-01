@@ -127,6 +127,7 @@
 <ul>
   <li><b>Abschließen</b> kopiert sie auf einen Datastore des Hosts: Die VM wird heruntergefahren (über VMware Tools, falls diese laufen), ihre Festplatten werden thin kopiert (über die API auf lizenzierten Hosts, mit <code>vmkfstools</code> über SSH bei der kostenlosen Lizenz), sie wird vom Datastore registriert und wieder gestartet. Ein einzelner Host hat kein Storage vMotion, daher ist eine kurze Ausfallzeit nötig, die mit der Festplattengröße wächst. Schlägt das Kopieren fehl, läuft die VM weiter aus der Sicherung.</li>
   <li><b>Verwerfen</b> stoppt und löscht die VM mit allen ihren Änderungen.</li>
+  <li>Wurde die VM gelöscht oder von Hand verschoben, beendet <b>Verwerfen</b> die Wiederherstellung. Funktioniert weder Abschließen noch Verwerfen, nimmt <b>Diese VM vergessen</b> sie aus der Konsole (0.88); auf dem Host wird nichts geändert.</li>
 </ul>
 <p>Der Agent beantwortet NFS auf Port 2049 (und registriert es beim rpcbind der Maschine auf Port 111 oder beantwortet Port 111 selbst) nur für die Adresse des ESXi-Hosts; öffnen Sie diese Ports vom Host zum Agenten, falls eine Firewall dazwischen ist. Wenn die letzte sofortige VM abgeschlossen oder verworfen ist, wird der Datastore entfernt und der NFS-Server beendet. NFS selbst führt keine Authentifizierung durch: starten Sie eine sofortige Wiederherstellung dort, wo dem Netz zwischen Agent und Host vertraut wird, etwa im eigenen Verwaltungsnetz des Hosts.</p>
 

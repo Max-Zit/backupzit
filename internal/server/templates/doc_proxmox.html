@@ -39,6 +39,7 @@ systemctl enable --now backupzit-agent</pre></li>
 <ul>
   <li>The agent sets Proxmox VE's backup lock, as vzdump does. Until the backup of the VM is done it cannot be migrated or get a snapshot, and no other backup of it starts.</li>
   <li>All disks of the VM are taken at the same moment. With the QEMU guest agent running, the file systems are frozen for it, as with a snapshot.</li>
+  <li>If the agent is stopped during a backup, it first makes the file systems of the guest writable again; this can take up to 7 minutes (agents 0.88 and newer).</li>
   <li>The VM goes on working. Before it overwrites something the backup has not read yet, QEMU copies the old data to a <b>temporary image</b>. Parts that were read are given back at once, so the temporary images hold only what the VM changes ahead of the backup, not whole disks.</li>
   <li>Changed block tracking works here too: from the second backup on, only the changed areas are read.</li>
 </ul>
@@ -88,6 +89,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>The agent serves the VM's disks read-only from the backup (a small NBD server running as the systemd unit <code>backupzit-instant-&lt;ID&gt;</code>) and creates a new VM with the next free ID whose disks are qcow2 overlays on the directory storage <code>backupzit-instant</code> (<code>/var/lib/backupzit-instant</code>, added automatically, in a cluster for each node that uses it). Data is read from the backup on demand; everything the VM writes stays in the overlays. Firmware variables (EFI disk) and TPM state are small and copied.</li>
   <li>The VM starts. Check it — it gets new MAC addresses like any copy. The dashboard lists every VM that still runs from a backup.</li>
   <li>On the run page, either <b>Finish</b>: the disks are moved to the chosen storage while the VM keeps running (<code>qm disk move</code>), then the backup is no longer used. Or <b>Discard</b>: the VM is stopped and deleted together with its changes.</li>
+  <li>If the VM was deleted or its disks were moved by hand, <b>Discard</b> ends the recovery. If neither Finish nor Discard works, <b>Forget this VM</b> takes it out of the console (0.88); on the node nothing is changed.</li>
 </ol>
 <p>While a VM runs from a backup, retention never removes that backup. The VM is as fast as the backup storage allows: a repository on a local disk or a fast network share works best; reads over SFTP or S3 from far away make it slow until it is finished. Instant recovery is for VMs (not containers) and creates a new VM — restore in place with a normal restore. The EFI disk cannot be moved while the VM runs; it then stays on <code>backupzit-instant</code> (see the run message) and can be moved after shutting the VM down: <code>qm disk move ID efidisk0 STORAGE --delete 1</code>.</p>
 
@@ -98,6 +100,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Later only the blocks that changed since the backup the replica holds are written — typically a few seconds per backup.</li>
   <li>The job page lists the replicas, the backup each holds and its state. If a guest is lost, click <b>Start replica</b>: it runs with the data of the last backup, without a restore. Start it only when the original is really gone — both on the network at the same time can conflict. After a replica was started (also in the Proxmox VE interface, for example for a failover test), the next update compares every block instead of writing only the changes, so that the replica matches the backup again. The same happens after an update that was interrupted (an agent or node crash), and when the Proxmox VE task log cannot be read to tell whether the replica was started.</li>
   <li>While a replica runs it is no longer updated (the run reports it). To replicate again, delete the replica guest in Proxmox; the next backup creates a new one. Replicas with Proxmox snapshots are not updated either.</li>
+  <li>While a replica is updated it is locked in Proxmox VE (<i>backup</i>) and cannot be started (agents 0.88 and newer). If you need it now, cancel the update first.</li>
+  <li>If the last update was not finished, or the replica was started before, <b>Start replica</b> asks you to tick that it is to be started all the same: its disks may not hold the data of one backup.</li>
+  <li>When the volume of a container grew, the next update compares every block.</li>
   <li>Disks added to a guest later are not replicated (delete the replica to start over); disks that grew are grown on the replica too. Changes to the configuration (memory, CPUs) are taken when the replica is created.</li>
   <li>Replication reads the backups like a restore: the replica node must reach the storage. Switching replication off leaves the replicas as they are.</li>
   <li>After you choose another node, the next backup creates new replicas there. The job page shows the old ones, and <b>Start replica</b> starts them, until the new ones exist; then delete the old ones in Proxmox VE. A replica you moved to the new node in Proxmox VE is kept and updated there.</li>

@@ -39,6 +39,7 @@ systemctl enable --now backupzit-agent</pre></li>
 <ul>
   <li>Agent postavlja Proxmox VE zaključavanje za bekap, kao vzdump. Dok bekap te VM traje, ona ne može da se migrira ni da dobije snapshot, i ne počinje nijedan drugi njen bekap.</li>
   <li>Svi diskovi VM uzimaju se u istom trenutku. Ako u njoj radi QEMU guest agent, fajl sistemi se za taj trenutak zamrzavaju, kao kod snapshota.</li>
+  <li>Ako se agent zaustavi tokom bekapa, prvo ponovo omogućava upis u fajl sisteme gosta; to može da potraje do 7 minuta (agenti 0.88 i noviji).</li>
   <li>VM nastavlja da radi. Pre nego što prepiše nešto što bekap još nije pročitao, QEMU stare podatke kopira u <b>privremenu sliku</b>. Pročitani delovi se odmah vraćaju, pa privremene slike sadrže samo ono što VM promeni ispred bekapa, a ne cele diskove.</li>
   <li>Praćenje promenjenih blokova radi i ovde: od drugog bekapa čitaju se samo promenjeni delovi.</li>
 </ul>
@@ -88,6 +89,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Agent servira diskove VM-a samo za čitanje iz bekapa (mali NBD server koji radi kao systemd jedinica <code>backupzit-instant-&lt;ID&gt;</code>) i pravi novu VM sa sledećim slobodnim ID-jem, čiji su diskovi qcow2 slojevi na directory skladištu <code>backupzit-instant</code> (<code>/var/lib/backupzit-instant</code>, dodaje se automatski, u klasteru za svaki čvor koji ga koristi). Podaci se čitaju iz bekapa po potrebi; sve što VM upiše ostaje u slojevima. Promenljive firmvera (EFI disk) i TPM stanje su mali i kopiraju se.</li>
   <li>VM se pokreće. Proverite je — dobija nove MAC adrese kao svaka kopija. Kontrolna tabla navodi svaku VM koja još radi iz bekapa.</li>
   <li>Na stranici pokretanja izaberite <b>Završi</b>: diskovi se premeštaju na izabrano skladište dok VM radi (<code>qm disk move</code>), a zatim se bekap više ne koristi. Ili <b>Odbaci VM</b>: VM se zaustavlja i briše zajedno sa svojim izmenama.</li>
+  <li>Ako je VM obrisana ili su njeni diskovi ručno premešteni, <b>Odbaci VM</b> završava oporavak. Ako ne radi ni Završi ni Odbaci VM, <b>Zaboravi ovaj VM</b> je uklanja iz konzole (0.88); na čvoru se ništa ne menja.</li>
 </ol>
 <p>Dok VM radi iz bekapa, retencija nikad ne briše taj bekap. VM je brza koliko dozvoljava skladište bekapa: repozitorijum na lokalnom disku ili brzom mrežnom deljenom folderu radi najbolje; čitanje preko SFTP-a ili S3 sa udaljene lokacije je usporava dok se ne završi. Instant recovery je za virtuelne mašine (ne za kontejnere) i pravi novu VM — na mestu originala vratite običnim vraćanjem. EFI disk ne može da se premesti dok VM radi; tada ostaje na <code>backupzit-instant</code> (vidi poruku pokretanja) i može da se premesti posle gašenja VM-a: <code>qm disk move ID efidisk0 STORAGE --delete 1</code>.</p>
 
@@ -98,6 +100,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Kasnije se upisuju samo blokovi koji su se promenili od bekapa koji replika sadrži — obično nekoliko sekundi po bekapu.</li>
   <li>Stranica posla navodi replike, bekap koji svaka sadrži i njeno stanje. Ako se gost izgubi, kliknite <b>Pokreni repliku</b>: radi sa podacima poslednjeg bekapa, bez vraćanja. Pokrenite je samo kada originala zaista više nema — oba na mreži u isto vreme mogu da se sudare. Kada je replika pokrenuta (i u Proxmox VE interfejsu, na primer za test prebacivanja), sledeće ažuriranje poredi svaki blok umesto da upiše samo izmene, tako da replika ponovo odgovara bekapu. Isto se dešava posle prekinutog ažuriranja (pad agenta ili čvora) i kada iz dnevnika zadataka Proxmox VE-a ne može da se pročita da li je replika pokrenuta.</li>
   <li>Dok replika radi, više se ne ažurira (pokretanje to javlja). Da biste ponovo replicirali, obrišite gosta repliku u Proxmoxu; sledeći bekap pravi novu. Ni replike sa Proxmox snimcima se ne ažuriraju.</li>
+  <li>Dok se replika ažurira, zaključana je u Proxmox VE-u (<i>backup</i>) i ne može da se pokrene (agenti 0.88 i noviji). Ako vam treba odmah, prvo otkažite ažuriranje.</li>
+  <li>Ako poslednje ažuriranje nije završeno, ili je replika već bila pokrenuta, <b>Pokreni repliku</b> traži da označite da je ipak treba pokrenuti: njeni diskovi možda ne sadrže podatke jednog bekapa.</li>
+  <li>Kada je volumen kontejnera povećan, sledeće ažuriranje poredi svaki blok.</li>
   <li>Diskovi dodati gostu kasnije se ne repliciraju (obrišite repliku da biste počeli iznova); diskovi koji su povećani povećavaju se i na replici. Izmene konfiguracije (memorija, procesori) preuzimaju se kada se replika pravi.</li>
   <li>Replikacija čita bekape kao vraćanje: čvor replike mora da dođe do skladišta. Isključivanje replikacije ostavlja replike kakve jesu.</li>
   <li>Kada izaberete drugi čvor, sledeći bekap tamo pravi nove replike. Dok one ne postoje, stranica posla prikazuje stare, a <b>Pokreni repliku</b> pokreće njih; zatim stare obrišite u Proxmox VE. Replika koju ste u Proxmox VE premestili na novi čvor zadržava se i tamo se ažurira.</li>

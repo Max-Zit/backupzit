@@ -77,6 +77,7 @@
 <h2 id="rpo">Herstelpuntdoel (RPO)</h2>
 <p>Het RPO bepaalt hoe oud de nieuwste goede back-up van een taak mag worden, in uren — bijvoorbeeld 26 voor een dagelijkse back-up (een dag plus wat speling). U stelt het in het taakformulier in onder <b>Herstelpuntdoel (RPO), uren</b>. Het dashboard toont hoeveel taken <b>binnen RPO</b> zijn en noemt elke taak die het heeft gemist; de taakpagina toont de toestand. Een melding (e-mail en chat, zoals bij een fout) gaat één keer uit wanneer een taak haar RPO mist, en pas opnieuw nadat ze het tussendoor heeft gehaald. Anders dan de status van de laatste uitvoering vangt het RPO ook een per ongeluk verwijderd schema, een agent die dagen offline is en een back-up die steeds mislukt.</p>
 <p>Bij een kopieertaak telt de RPO vanaf de laatste kopie die een nieuwe back-up overbracht: zolang de brontaak mislukt, vindt een kopie niets nieuws en wordt de RPO niet gehaald. Een logback-up van een database telt alleen als die iets heeft opgeslagen. De getoonde status van een databasetaak is die van de volledige back-ups; een logback-up verbergt dus niet dat de laatste volledige back-up is mislukt.</p>
+<p>De RPO uitschakelen, hem sterk verhogen (tot meer dan het dubbele en boven 7 dagen) en de opdracht voor de back-up verwijderen vragen om uw wachtwoord of tweestapscode (0.88). Met <a href="/docs/users">vier-ogengoedkeuring</a> wacht zo'n wijziging op een tweede gebruiker.</p>
 
 <h2>Bewaring: hoeveel back-ups bewaren</h2>
 <p>Een snapshot wordt bewaard als <b>een willekeurige</b> regel hem selecteert:</p>

@@ -101,8 +101,10 @@ systemctl --user start backupzit-agent</pre>
 
 <h2 id="missing">Computers die niet altijd aan staan</h2>
 <p>Een agent die 15 minuten geen contact met de console heeft gehad, geldt als <b>vermist</b>: het dashboard toont hem onder <b>Vraagt aandacht</b>, <code>GET /api/v1/status</code> geeft <code>"ok": false</code> en het <a href="/docs/notifications">dagrapport</a> krijgt <i>LET OP</i> en noemt hem. Voor laptops en desktops die uren of weken uit staan, kiest u op de pagina van de agent onder <b>Wanneer de agent als vermist geldt</b>: na een aantal uren (tot 720) of dagen (tot 365) zonder contact, of <b>Niet altijd aan (laptop, desktop)</b>, dus nooit. Tot dan is offline zijn geen probleem: geplande back-ups wachten en starten zodra de computer terug is, en het <a href="/docs/jobs#rpo">RPO</a> van zijn taken waarschuwt nog steeds als zijn back-ups ontbreken. Zoals voorheen staat de agent 3 minuten na het laatste contact als offline; de pagina Agents toont de instelling onder de status. Wijzigen vereist de machtiging voor agents en wordt vastgelegd in het auditlogboek. In de metrics heeft zo'n agent het label <code>always_on="false"</code> (zie <a href="/docs/api#metrics">REST API</a>). Herstelagents gelden nooit als vermist.</p>
+<p>Als u kiest dat een agent nooit als vermist geldt, wordt om uw wachtwoord of tweestapscode gevraagd (0.88).</p>
 
 <h2>De agent op het bureaublad (Windows)</h2>
+<p>De agentservice start ongeveer twee minuten na Windows (0.88), wanneer de andere services draaien, zodat hij ook op computers met een trage schijf start.</p>
 <p>De Windows-agent toont een pictogram naast de klok (het kan onder de pijl <b>^</b> van verborgen pictogrammen staan — sleep het naar de taakbalk zodat het zichtbaar blijft). De stip op het pictogram toont de status:</p>
 <table>
   <tr><th>Stip</th><th>Betekenis</th></tr>

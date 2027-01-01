@@ -11,6 +11,7 @@
   <li><b>Grant admin consent for …</b> をクリックします。それまではステータスが <i>Not granted</i> と表示され、バックアップは拒否されます。</li>
 </ol>
 <p>これらは読み取り権限のみです。テナントへの復元には、復元のたびにサインインする 2 つ目のアプリを使います。<a href="#restore-tenant">Microsoft 365 に戻す復元</a>を参照してください。こちらのアプリには書き込み権限を与えないでください。</p>
+<p id="read-only"><b>アプリにはこれらの権限だけを与えてください。</b>エージェントやコンソールを乗っ取った者は、アプリが持つほかの権限を使って、テナントのデータを変更または削除できてしまいます。そのため 0.88 以降の BackupZit は、Microsoft Graph、Exchange Online、SharePoint で読み取り以外の操作ができるアプリや、Exchange Administrator などのディレクトリ ロールを持つアプリを、新しいジョブでは拒否します。既存のジョブは続行され、その権限がなくなるまで警告が表示されます。権限は <b>App registrations → アプリ → API permissions</b> で（<i>Revoke admin consent</i>、続いて <i>Remove permission</i>）、ディレクトリ ロールは <b>Roles &amp; admins → 該当するロール → Assignments</b> で削除します。Exchange Online 自体の中でアプリに与えた権限（RBAC for Applications）は BackupZit からは見えません。Exchange で確認してください。</p>
 <p class="muted">アプリを一部のメールボックスに限定するには、Exchange 管理者が <a href="https://learn.microsoft.com/graph/auth-limit-mailbox-access" rel="noopener">application access policy</a> または RBAC for Applications のスコープを追加できます。スコープ外のアカウントは読み取れないものとして報告されます。</p>
 
 <h2 id="job">2. ジョブの作成</h2>

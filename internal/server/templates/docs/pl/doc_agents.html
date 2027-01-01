@@ -101,8 +101,10 @@ systemctl --user start backupzit-agent</pre>
 
 <h2 id="missing">Komputery, które nie są stale włączone</h2>
 <p>Agent, który przez 15 minut nie połączył się z konsolą, jest uznawany za <b>brakujący</b>: pulpit pokazuje go w sekcji <b>Wymaga uwagi</b>, <code>GET /api/v1/status</code> zwraca <code>"ok": false</code>, a <a href="/docs/notifications">raport dzienny</a> jest oznaczony jako <i>UWAGA</i> i go wymienia. Dla laptopów i komputerów stacjonarnych wyłączonych przez godziny lub tygodnie wybierz na stronie agenta w sekcji <b>Kiedy agent jest uznawany za brakujący</b>: po określonej liczbie godzin (do 720) lub dni (do 365) bez kontaktu albo <b>Nie zawsze włączony (laptop, komputer stacjonarny)</b>, czyli nigdy. Do tego czasu bycie offline nie jest problemem: zaplanowane kopie czekają i startują, gdy komputer wróci, a <a href="/docs/jobs#rpo">RPO</a> jego zadań nadal ostrzega, gdy brakuje jego kopii. Jak dotąd agent jest pokazywany jako offline 3 minuty po ostatnim kontakcie; strona Agenci pokazuje jego ustawienie pod stanem. Zmiana wymaga uprawnienia do agentów i jest zapisywana w dzienniku audytu. W metrykach taki agent ma etykietę <code>always_on="false"</code> (zobacz <a href="/docs/api#metrics">REST API</a>). Agenci odzyskiwania nigdy nie są uznawani za brakujących.</p>
+<p>Wybranie opcji, że agent nigdy nie jest uznawany za brakującego, wymaga hasła lub kodu dwuskładnikowego (0.88).</p>
 
 <h2>Agent na pulpicie (Windows)</h2>
+<p>Usługa agenta uruchamia się około dwóch minut po starcie Windows (0.88), gdy działają już inne usługi, dzięki czemu uruchamia się też na komputerach z wolnym dyskiem.</p>
 <p>Agent Windows pokazuje ikonę obok zegara (może być pod strzałką <b>^</b> ukrytych ikon — przeciągnij ją na pasek zadań, aby była stale widoczna). Kropka na ikonie pokazuje stan:</p>
 <table>
   <tr><th>Kropka</th><th>Znaczenie</th></tr>

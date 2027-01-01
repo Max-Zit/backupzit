@@ -101,8 +101,10 @@ systemctl --user start backupzit-agent</pre>
 
 <h2 id="missing">Computer non sempre accesi</h2>
 <p>Un agente che non contatta la console da 15 minuti risulta <b>mancante</b>: la dashboard lo elenca in <b>Richiede attenzione</b>, <code>GET /api/v1/status</code> restituisce <code>"ok": false</code> e il <a href="/docs/notifications">report giornaliero</a> è segnato <i>ATTENZIONE</i> e lo nomina. Per portatili e desktop spenti per ore o settimane, scegliete nella pagina dell’agente, in <b>Quando l'agente risulta mancante</b>: dopo un numero di ore (fino a 720) o di giorni (fino a 365) senza contatto, oppure <b>Non sempre acceso (portatile, desktop)</b>, cioè mai. Fino ad allora essere offline non è un problema: i backup pianificati attendono e partono quando il computer torna, e l’<a href="/docs/jobs#rpo">RPO</a> dei suoi job avvisa comunque quando mancano i suoi backup. Come prima, l’agente risulta offline 3 minuti dopo l’ultimo contatto; la pagina Agenti mostra l’impostazione sotto lo stato. Modificarla richiede l’autorizzazione sugli agenti ed è registrato nel registro di audit. Nelle metriche un agente così ha l’etichetta <code>always_on="false"</code> (vedete <a href="/docs/api#metrics">REST API</a>). Gli agenti di ripristino non risultano mai mancanti.</p>
+<p>Scegliere che un agente non risulti mai mancante richiede la password o il codice a due fattori (0.88).</p>
 
 <h2>L'agente sul desktop (Windows)</h2>
+<p>Il servizio dell'agente si avvia circa due minuti dopo Windows (0.88), quando gli altri servizi sono attivi, così parte anche sui computer con un disco lento.</p>
 <p>L'agente Windows mostra un'icona accanto all'orologio (può trovarsi sotto la freccia <b>^</b> delle icone nascoste: trascinatela sulla barra delle applicazioni perché resti visibile). Il punto sull'icona indica lo stato:</p>
 <table>
   <tr><th>Punto</th><th>Significato</th></tr>

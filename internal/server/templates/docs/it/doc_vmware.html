@@ -127,6 +127,7 @@
 <ul>
   <li><b>Completa</b> la copia su un datastore dell'host: la VM viene spenta (tramite VMware Tools se presenti), i suoi dischi vengono copiati thin (tramite l'API sugli host con licenza, con <code>vmkfstools</code> via SSH con la licenza gratuita), viene registrata dal datastore e riavviata. Un host autonomo non ha Storage vMotion, quindi serve un breve fermo che cresce con la dimensione dei dischi. Se la copia non riesce, la VM continua a girare dal backup.</li>
   <li><b>Scarta</b> arresta ed elimina la VM con tutte le sue modifiche.</li>
+  <li>Se la VM è stata eliminata o spostata a mano, <b>Scarta</b> termina il ripristino. Se non funzionano né Completa né Scarta, <b>Dimentica questa VM</b> la toglie dalla console (0.88); sull'host non viene modificato nulla.</li>
 </ul>
 <p>L'agente risponde in NFS sulla porta 2049 (e lo registra presso il rpcbind della macchina sulla porta 111, o risponde lui stesso sulla porta 111) solo per l'indirizzo dell'host ESXi; apri queste porte dall'host all'agente se c'è un firewall in mezzo. Quando l'ultima VM istantanea viene completata o scartata, il datastore viene rimosso e il server NFS si arresta. NFS di per sé non esegue alcuna autenticazione: avviare un ripristino istantaneo dove la rete tra agente e host è affidabile, per esempio nella sua rete di gestione.</p>
 

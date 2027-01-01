@@ -77,6 +77,7 @@
 <h2 id="rpo">Recovery point objective (RPO)</h2>
 <p>The RPO says how old the newest good backup of a job may get, in hours — for example 26 for a daily backup (a day plus some slack). Set it in the job form under <b>Recovery point objective (RPO), hours</b>. The dashboard shows how many jobs are <b>within RPO</b> and lists every job that missed it, and the job page shows its state. A notification (email and chat, like a failure) goes out once when a job misses its RPO, and again only after it met it in between. Unlike the status of the last run, the RPO also catches a schedule removed by mistake, an agent offline for days and a backup that keeps failing.</p>
 <p>For a copy job the RPO counts from the last copy that brought over a new backup: while the source job fails, a copy finds nothing new and does not meet the RPO. A database log backup counts only when it stored something. The status shown for a database job is that of its full backups, so a log backup does not hide that the last full backup failed.</p>
+<p>Switching the RPO off, raising it a lot (to more than double and over 7 days) and removing the command before the backup ask for your password or two-factor code (0.88). With <a href="/docs/users">four-eyes approval</a> such an edit waits for a second user.</p>
 
 <h2>Retention: how many backups to keep</h2>
 <p>A snapshot is kept if <b>any</b> rule selects it:</p>

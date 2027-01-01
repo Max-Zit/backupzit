@@ -77,6 +77,7 @@
 <h2 id="rpo">Ciljna tačka oporavka (RPO)</h2>
 <p>RPO kaže koliko star sme da bude najnoviji dobar backup posla, u satima — na primer 26 za dnevni backup (dan plus malo rezerve). Podešava se u formi posla pod <b>Ciljna tačka oporavka (RPO), sati</b>. Dashboard prikazuje koliko je poslova <b>u okviru RPO-a</b> i navodi svaki posao koji ga je prekoračio, a stranica posla prikazuje stanje. Obaveštenje (mejl i chat, kao kod greške) stiže jednom kada posao prekorači RPO, i ponovo tek ako ga je u međuvremenu ispunio. Za razliku od statusa poslednjeg izvršavanja, RPO hvata i greškom uklonjen raspored, agenta koji danima nije na mreži i backup koji stalno pada.</p>
 <p>Kod posla za kopiranje RPO se računa od poslednjeg kopiranja koje je donelo nov bekap: dok izvorni posao ne uspeva, kopija ne nalazi ništa novo i ne ispunjava RPO. Bekap loga baze se računa samo ako je nešto sačuvao. Prikazani status posla za baze je status njegovih punih bekapa, pa bekap loga ne skriva da poslednji puni bekap nije uspeo.</p>
+<p>Isključivanje RPO-a, njegovo veliko povećanje (na više od dvostrukog i preko 7 dana) i uklanjanje komande pre bekapa traže vašu lozinku ili dvofaktorski kod (0.88). Uz <a href="/docs/users">odobrenje „četiri oka”</a> takva izmena čeka drugog korisnika.</p>
 
 <h2>Retencija: koliko bekapa se čuva</h2>
 <p>Snimak se zadržava ako ga izabere <b>bilo koje</b> pravilo:</p>

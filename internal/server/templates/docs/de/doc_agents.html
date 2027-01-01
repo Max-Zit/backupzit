@@ -101,8 +101,10 @@ systemctl --user start backupzit-agent</pre>
 
 <h2 id="missing">Computer, die nicht immer eingeschaltet sind</h2>
 <p>Ein Agent, der sich 15 Minuten lang nicht bei der Konsole gemeldet hat, gilt als <b>vermisst</b>: Das Dashboard führt ihn unter <b>Benötigt Aufmerksamkeit</b>, <code>GET /api/v1/status</code> meldet <code>"ok": false</code>, und der <a href="/docs/notifications">Tagesbericht</a> ist mit <i>ACHTUNG</i> markiert und nennt ihn. Für Laptops und Desktops, die stunden- oder wochenlang aus sind, wählen Sie auf der Seite des Agenten unter <b>Wann der Agent als vermisst gilt</b>: nach einer Anzahl Stunden (bis 720) oder Tage (bis 365) ohne Kontakt, oder <b>Nicht immer eingeschaltet (Laptop, Desktop)</b>, also nie. Bis dahin ist offline kein Problem: Geplante Sicherungen warten und starten, sobald der Computer wieder da ist, und das <a href="/docs/jobs#rpo">RPO</a> seiner Aufträge warnt weiterhin, wenn seine Sicherungen fehlen. Wie bisher wird der Agent 3 Minuten nach dem letzten Kontakt als offline angezeigt; die Seite Agenten zeigt seine Einstellung unter dem Status. Die Änderung erfordert die Berechtigung für Agenten und steht im Audit-Log. In den Metriken hat ein solcher Agent das Label <code>always_on="false"</code> (siehe <a href="/docs/api#metrics">REST API</a>). Wiederherstellungsagenten gelten nie als vermisst.</p>
+<p>Wenn Sie wählen, dass ein Agent nie als vermisst gilt, werden Ihr Passwort oder der Zwei-Faktor-Code verlangt (0.88).</p>
 
 <h2>Der Agent auf dem Desktop (Windows)</h2>
+<p>Der Agentendienst startet etwa zwei Minuten nach Windows (0.88), wenn die anderen Dienste laufen; so startet er auch auf Computern mit langsamer Festplatte zuverlässig.</p>
 <p>Der Windows-Agent zeigt ein Symbol neben der Uhr (es kann unter dem Pfeil <b>^</b> der ausgeblendeten Symbole liegen — ziehen Sie es auf die Taskleiste, damit es sichtbar bleibt). Der Punkt auf dem Symbol zeigt den Zustand:</p>
 <table>
   <tr><th>Punkt</th><th>Bedeutung</th></tr>

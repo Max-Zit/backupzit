@@ -127,6 +127,7 @@
 <ul>
   <li><b>Završi</b> je kopira na datastore hosta: VM se gasi (preko VMware Tools-a ako rade), njeni diskovi se kopiraju kao thin (preko API-ja na licenciranim hostovima, pomoću <code>vmkfstools</code> preko SSH-a na besplatnoj licenci), registruje se sa datastore-a i ponovo pokreće. Samostalan host nema Storage vMotion, pa ovo traži kratak prekid koji raste sa veličinom diska. Ako kopiranje ne uspe, VM nastavlja da radi iz bekapa.</li>
   <li><b>Odbaci VM</b> zaustavlja i briše VM sa svim njenim izmenama.</li>
+  <li>Ako je VM obrisana ili ručno premeštena, <b>Odbaci VM</b> završava oporavak. Ako ne radi ni Završi ni Odbaci VM, <b>Zaboravi ovaj VM</b> je uklanja iz konzole (0.88); na hostu se ništa ne menja.</li>
 </ul>
 <p>Agent odgovara na NFS na portu 2049 (i registruje ga u rpcbind-u mašine na portu 111, ili sam odgovara na portu 111) samo za adresu ESXi hosta; otvorite ove portove od hosta ka agentu ako je između njih firewall. Kada se poslednja instant VM završi ili odbaci, datastore se uklanja, a NFS server zaustavlja. Sam NFS ne vrši proveru identiteta: pokrećite instant oporavak tamo gde je mreža između agenta i domaćina poverljiva, na primer u njegovoj mreži za upravljanje.</p>
 

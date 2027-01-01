@@ -101,8 +101,10 @@ systemctl --user start backupzit-agent</pre>
 
 <h2 id="missing">Ordinateurs qui ne sont pas toujours allumés</h2>
 <p>Un agent qui n’a pas contacté la console depuis 15 minutes est considéré comme <b>manquant</b> : le tableau de bord l’affiche sous <b>Nécessite votre attention</b>, <code>GET /api/v1/status</code> renvoie <code>"ok": false</code> et le <a href="/docs/notifications">rapport quotidien</a> est marqué <i>ATTENTION</i> et le nomme. Pour les portables et postes de travail éteints pendant des heures ou des semaines, choisissez sur la page de l’agent, sous <b>Quand l’agent est considéré comme manquant</b> : après un nombre d’heures (jusqu’à 720) ou de jours (jusqu’à 365) sans contact, ou <b>Pas toujours allumé (portable, poste de travail)</b>, c’est-à-dire jamais. D’ici là, être hors ligne n’est pas un problème : les sauvegardes planifiées attendent et démarrent au retour de l’ordinateur, et le <a href="/docs/jobs#rpo">RPO</a> de ses tâches avertit toujours quand ses sauvegardes manquent. Comme avant, l’agent apparaît hors ligne 3 minutes après son dernier contact ; la page Agents montre son réglage sous l’état. Le modifier nécessite l’autorisation sur les agents et est consigné dans le journal d’audit. Dans les métriques, un tel agent porte le label <code>always_on="false"</code> (voir <a href="/docs/api#metrics">REST API</a>). Les agents de récupération ne sont jamais considérés comme manquants.</p>
+<p>Choisir qu'un agent n'est jamais considéré comme manquant demande votre mot de passe ou votre code à deux facteurs (0.88).</p>
 
 <h2>L'agent sur le bureau (Windows)</h2>
+<p>Le service de l'agent démarre environ deux minutes après Windows (0.88), une fois les autres services lancés, afin de démarrer aussi sur les ordinateurs dont le disque est lent.</p>
 <p>L'agent Windows affiche une icône à côté de l'horloge (elle peut se trouver sous la flèche <b>^</b> des icônes masquées — faites-la glisser sur la barre des tâches pour qu'elle reste visible). Le point sur l'icône indique l'état :</p>
 <table>
   <tr><th>Point</th><th>Signification</th></tr>

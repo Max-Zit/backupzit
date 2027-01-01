@@ -127,6 +127,7 @@
 <ul>
   <li><b>Voltooien</b> kopieert hem naar een datastore van de host: de VM wordt afgesloten (via VMware Tools als die draaien), zijn schijven worden thin gekopieerd (via de API op gelicentieerde hosts, met <code>vmkfstools</code> via SSH bij de gratis licentie), hij wordt vanaf de datastore geregistreerd en weer gestart. Een losse host heeft geen Storage vMotion, dus dit vraagt een korte onderbreking die met de schijfgrootte toeneemt. Mislukt het kopiëren, dan blijft de VM vanuit de back-up draaien.</li>
   <li><b>Verwerpen</b> stopt en verwijdert de VM met al zijn wijzigingen.</li>
+  <li>Als de VM is verwijderd of met de hand is verplaatst, beëindigt <b>Verwerpen</b> het herstel. Werken Voltooien en Verwerpen geen van beide, dan haalt <b>Deze VM vergeten</b> de VM uit de console (0.88); op de host wordt niets gewijzigd.</li>
 </ul>
 <p>De agent beantwoordt NFS op poort 2049 (en registreert het bij de rpcbind van de machine op poort 111, of beantwoordt poort 111 zelf) alleen voor het adres van de ESXi-host; open deze poorten van de host naar de agent als er een firewall tussen zit. Wanneer de laatste directe VM is voltooid of verworpen, wordt de datastore verwijderd en stopt de NFS-server. NFS zelf authenticeert niet: start een directe recovery waar het netwerk tussen agent en host vertrouwd wordt, zoals het eigen beheernetwerk van de host.</p>
 

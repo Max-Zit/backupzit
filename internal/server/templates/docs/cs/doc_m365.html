@@ -10,7 +10,8 @@
   <li><b>API permissions → Add a permission → Microsoft Graph → Application permissions</b> (ne <i>delegated</i>): <code>User.Read.All</code>, <code>Mail.Read</code> a <code>Files.Read.All</code>; pro kalendáře a kontakty také <code>Calendars.Read</code> a <code>Contacts.Read</code>, pro SharePoint <code>Sites.Read.All</code>.</li>
   <li>Klikněte na <b>Grant admin consent for …</b>. Do té doby stav ukazuje <i>Not granted</i> a zálohy se odmítají.</li>
 </ol>
-<p>Jde jen o oprávnění ke čtení. Pozdější obnova do schránek potřebuje oprávnění k zápisu, o která BackupZit nežádá.</p>
+<p>Jde jen o oprávnění ke čtení. Obnova zpět do tenanta používá druhou aplikaci s přihlášením při každé obnově, viz <a href="#restore-tenant">Obnova zpět do Microsoft 365</a>; této aplikaci nedávejte oprávnění k zápisu.</p>
+<p id="read-only"><b>Dejte aplikaci jen tato oprávnění.</b> Kdo by ovládl agenta nebo konzoli, mohl by každé další právo aplikace použít ke změně nebo mazání dat ve vašem tenantovi. BackupZit proto od verze 0.88 odmítne pro novou úlohu aplikaci, která smí v Microsoft Graph, Exchange Online nebo SharePointu víc než číst nebo má roli adresáře, například Exchange Administrator. Stávající úlohy běží dál a zobrazují varování, dokud tato práva neodeberete. Oprávnění se odebírají v <b>App registrations → aplikace → API permissions</b> (<i>Revoke admin consent</i>, potom <i>Remove permission</i>), role adresáře v <b>Roles &amp; admins → role → Assignments</b>. Práva, která aplikace dostala přímo v Exchange Online (RBAC for Applications), BackupZit nevidí: zkontrolujte je v Exchange.</p>
 <p class="muted">Chcete-li aplikaci omezit na některé schránky, může správce Exchange přidat <a href="https://learn.microsoft.com/graph/auth-limit-mailbox-access" rel="noopener">application access policy</a> nebo obor RBAC for Applications; účty mimo něj se pak hlásí jako nečitelné.</p>
 
 <h2 id="job">2. Vytvoření úlohy</h2>
