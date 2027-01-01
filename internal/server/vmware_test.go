@@ -140,7 +140,7 @@ func TestVMwareHosts(t *testing.T) {
 	if j.AgentID != proxy.ID || j.VMwareHostID == nil || *j.VMwareHostID != h.ID {
 		t.Fatalf("job: %+v", j)
 	}
-	if _, _, body := admin.do("GET", "/jobs/new", nil); !strings.Contains(body, "esxi1 <span class=\"muted small\">ESXi, via") {
+	if _, _, body := admin.do("GET", "/jobs", nil); !strings.Contains(body, "esxi1 <span class=\"muted small\">ESXi, via") {
 		t.Error("jobs page does not show the ESXi host")
 	}
 	runID, err := e.store.QueueBackup(ctx, jobID, "manual")
