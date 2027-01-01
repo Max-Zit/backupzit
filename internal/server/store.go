@@ -1609,6 +1609,9 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 	return failChained, nil
 }
 
+// staleMessage is the message of a run whose agent fell silent.
+const staleMessage = "agent stopped responding while the run was in progress"
+
 // FailStaleRuns marks running runs as failed when their agent stopped
 // polling for longer than after. The silence counts from the console's own
 // start at the earliest: while the console was down (a restart, an
@@ -1616,7 +1619,7 @@ func (s *Store) finishRun(ctx context.Context, agentID, runID int64, res api.Run
 // the agent's result is still taken when it comes (FinishRun).
 func (s *Store) FailStaleRuns(ctx context.Context, after time.Duration, consoleStart time.Time) ([]int64, error) {
 	rows, err := s.db.Query(ctx, `UPDATE runs r SET status='failed', finished_at=now(), stale_failed=true,
-		message='agent stopped responding while the run was in progress'
+		message='`+staleMessage+`'
 		FROM agents a WHERE a.id=r.agent_id AND r.status='running'
 		AND GREATEST(coalesce(a.last_seen_at, $2::timestamptz), $2::timestamptz) < now() - make_interval(secs => $1)
 		RETURNING r.id`, after.Seconds(), consoleStart)

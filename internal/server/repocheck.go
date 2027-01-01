@@ -91,9 +91,9 @@ func (s *Store) queueDueRepoChecks(ctx context.Context, now time.Time) ([]int64,
 		WHERE j.enabled AND NOT `+jobWindowClosed(3)+` AND r.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
 		AND r.status IN ('success','warning') AND r.repo_url<>''
 		AND ($1 OR t.kind NOT IN ('s3','azure'))
-		AND NOT EXISTS (SELECT 1 FROM runs c WHERE c.kind='repo-check' AND c.target_id=r.target_id AND c.repo_url=r.repo_url AND c.queued_at > $2 AND NOT `+cancelledByConsole("c")+`)
+		AND `+notTried("c.kind='repo-check' AND c.target_id=r.target_id AND c.repo_url=r.repo_url", "c", 2, 5)+`
 		AND EXISTS (SELECT 1 FROM runs o WHERE o.target_id=r.target_id AND o.repo_url=r.repo_url AND o.status IN ('success','warning') AND o.finished_at < $2)
-		ORDER BY r.target_id, r.repo_url, r.finished_at DESC`, x.CheckCloud, now.Add(-every), now.Hour(), now.Add(-5*time.Minute))
+		ORDER BY r.target_id, r.repo_url, r.finished_at DESC`, x.CheckCloud, now.Add(-every), now.Hour(), now.Add(-5*time.Minute), now.Add(-interruptedWait))
 	if err != nil {
 		return nil, err
 	}

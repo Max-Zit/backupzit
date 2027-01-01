@@ -137,6 +137,37 @@ func cancelledByConsole(alias string) string {
 	return strings.ReplaceAll(cancelledByConsoleSQL, "$A", alias)
 }
 
+// An interrupted restore test or data check (the computer was switched off in
+// the middle) says nothing about the backups: it is repeated after a day, a few
+// times in an interval.
+const (
+	interruptedWait  = 24 * time.Hour
+	interruptedTries = 4 // in one interval, the first one included
+)
+
+// interrupted is an SQL condition on a run (alias): it ended with its agent,
+// without a result.
+func interrupted(alias string) string {
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+	return "(" + alias + ".status='failed' AND (" + alias + ".stale_failed OR " + alias + ".message IN (" +
+		quote(api.AgentStoppedMessage) + ", " + quote(orphanMessage) + ", " + quote(staleMessage) + ")))"
+}
+
+// notTried is an SQL condition: no test or check (runs alias for which cond
+// holds) was queued since parameter $since. Those the console cancelled itself
+// do not count, nor interrupted ones older than parameter $retry, while there
+// are fewer than interruptedTries.
+func notTried(cond, alias string, since, retry int) string {
+	from := "FROM runs " + alias + " WHERE " + cond + " AND "
+	recent := fmt.Sprintf("%s.queued_at > $%d", alias, since)
+	return fmt.Sprintf(`NOT EXISTS (SELECT 1 %s%s AND NOT %s AND NOT %s)
+		AND NOT EXISTS (SELECT 1 %s%s AND COALESCE(%s.finished_at, %s.queued_at) > $%d)
+		AND (SELECT count(*) %s%s AND %s) < %d`,
+		from, recent, cancelledByConsole(alias), interrupted(alias),
+		from, interrupted(alias), alias, alias, retry,
+		from, recent, interrupted(alias), interruptedTries)
+}
+
 // queueDueRestoreTests queues tests for jobs not tested within the interval,
 // while the job's backup window (if it has one) is open (MED 9).
 func (s *Store) queueDueRestoreTests(ctx context.Context, now time.Time) ([]int64, error) {
@@ -147,8 +178,8 @@ func (s *Store) queueDueRestoreTests(ctx context.Context, now time.Time) ([]int6
 	rows, err := s.db.Query(ctx, `SELECT j.id FROM jobs j WHERE j.enabled AND NOT `+jobWindowClosed(2)+`
 		AND EXISTS (SELECT 1 FROM runs b WHERE b.job_id=j.id AND b.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
 			AND b.status IN ('success','warning') AND b.snapshot_id<>'' AND NOT b.expired)
-		AND NOT EXISTS (SELECT 1 FROM runs v WHERE v.job_id=j.id AND v.kind='verify' AND v.queued_at > $1 AND NOT `+cancelledByConsole("v")+`)`,
-		now.Add(-x.interval()), now.Hour())
+		AND `+notTried("v.job_id=j.id AND v.kind='verify'", "v", 1, 3),
+		now.Add(-x.interval()), now.Hour(), now.Add(-interruptedWait))
 	if err != nil {
 		return nil, err
 	}

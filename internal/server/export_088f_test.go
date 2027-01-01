@@ -11,3 +11,6 @@ func SetListLimits(list, attachments int) func() {
 
 // ReportRetry is reportRetry.
 func ReportRetry(n int) time.Duration { return reportRetry(n) }
+
+// OrphanMessage is orphanMessage.
+const OrphanMessage = orphanMessage
