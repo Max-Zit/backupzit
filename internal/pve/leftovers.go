@@ -321,8 +321,16 @@ func cleanItem(ctx context.Context, g Guest, it leftover.Item) (done bool, err e
 		return err == nil, err
 	case leftover.KindDiskCopy:
 		// A running QEMU lets go of the image first. The lock record stays until
-		// the images are gone (CleanLeftovers takes them in this order).
-		if guestRunning(ctx, g) {
+		// the images are gone (CleanLeftovers takes them in this order). Only a
+		// clear answer counts: an image deleted under a running QEMU would grow on
+		// unseen.
+		on, err := guestState(ctx, g)
+		if err != nil {
+			err = fmt.Errorf("is the guest running? %w", err)
+			leftover.Failed(it, err)
+			return false, err
+		}
+		if on {
 			if err := dropView(ctx, g.VMID); err != nil {
 				leftover.Failed(it, err)
 				return false, err
