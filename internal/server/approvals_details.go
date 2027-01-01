@@ -31,6 +31,12 @@ func (s *Server) approvalDetails(ctx context.Context, l *language, a Approval) (
 			return nil, err
 		}
 		return userChangeDetails(l, cur, p.User), nil
+	case "user.email":
+		var p userEmailRequest
+		if err := json.Unmarshal(a.Payload, &p); err != nil {
+			return nil, err
+		}
+		return []string{changeLine(l, "Email", p.Before, p.Email)}, nil
 	}
 	return nil, nil
 }

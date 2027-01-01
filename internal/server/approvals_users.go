@@ -231,6 +231,8 @@ func (s *Server) executeUserApproval(ctx context.Context, a Approval) (ok bool, 
 		}
 		cur.DisplayName, cur.Email, cur.Role, cur.Disabled = u.DisplayName, u.Email, u.Role, u.Disabled
 		return true, s.store.UpdateUser(ctx, cur)
+	case "user.email":
+		return true, s.executeUserEmail(ctx, a)
 	case "user.password":
 		var hash string
 		if err := json.Unmarshal(a.Payload, &hash); err != nil {
@@ -305,6 +307,50 @@ type userRoleRequest struct {
 	BeforeDisabled *bool   `json:",omitempty"`
 	BeforeEmail    *string `json:",omitempty"`
 	BeforeName     *string `json:",omitempty"`
+}
+
+// userEmailRequest is the payload of a user.email request.
+type userEmailRequest struct {
+	Email  string `json:"email"`
+	Before string `json:"before"`
+}
+
+// executeUserEmail carries out an approved change of an address.
+func (s *Server) executeUserEmail(ctx context.Context, a Approval) error {
+	var p userEmailRequest
+	if err := json.Unmarshal(a.Payload, &p); err != nil {
+		return err
+	}
+	u, err := s.store.GetUser(ctx, a.ObjectID)
+	if err != nil {
+		return err
+	}
+	if u.Source != "local" || u.Email != p.Before {
+		return errUserChangedMeanwhile
+	}
+	u.Email = p.Email
+	if u.Role == "admin" && !u.Disabled {
+		if err := s.store.keepsTwoAdmins(ctx, u); err != nil {
+			return err
+		}
+	}
+	return s.store.UpdateUser(ctx, u)
+}
+
+// otherDecider tells whether an administrator could decide a request of me
+// about the account target: somebody else than either, and not the same person
+// as me. Without one a request could only expire.
+func (s *Store) otherDecider(ctx context.Context, me *User, target int64) (bool, error) {
+	admins, err := s.enabledAdmins(ctx)
+	if err != nil {
+		return false, err
+	}
+	for id, email := range admins {
+		if id != me.ID && id != target && !sameEmail(email, me.Email) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // errUserChangedMeanwhile: an approved change of a user would overwrite a

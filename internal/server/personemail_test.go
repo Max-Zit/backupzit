@@ -121,9 +121,17 @@ func TestAddressChangedAfterRequest(t *testing.T) {
 	if err := e.store.SetSetting(e.ctx, "four_eyes", true); err != nil {
 		t.Fatal(err)
 	}
+	approve := func(c *client, id int64) string {
+		_, loc, _ := c.do("POST", fmt.Sprintf("/approvals/%d/approve", id), url.Values{"reauth_password": {pw}})
+		return unflash(loc)
+	}
+	// address changes one; Bob approves it when it waits for that.
 	address := func(id int64, mail string) string {
 		t.Helper()
 		_, loc, _ := admin.do("POST", fmt.Sprintf("/users/%d", id), url.Values{"role": {"admin"}, "email": {mail}, "reauth_password": {"admin-pass-123"}})
+		if strings.Contains(loc, "msg=Waiting") {
+			return approve(other, int64(e.count(t, `SELECT id FROM approvals WHERE status='pending' AND action='user.email'`)))
+		}
 		return unflash(loc)
 	}
 	request := func() int64 {
@@ -134,15 +142,11 @@ func TestAddressChangedAfterRequest(t *testing.T) {
 		}
 		return int64(e.count(t, `SELECT max(id) FROM approvals`))
 	}
-	approve := func(c *client, id int64) string {
-		_, loc, _ := c.do("POST", fmt.Sprintf("/approvals/%d/approve", id), url.Values{"reauth_password": {pw}})
-		return unflash(loc)
-	}
 	self := int64(e.count(t, `SELECT id FROM users WHERE username='admin'`))
 
 	// The requester's own address changes.
 	req := request()
-	if msg := address(self, "someone@example.com"); !strings.Contains(msg, "User saved") {
+	if msg := address(self, "someone@example.com"); !strings.Contains(msg, "carried out") {
 		t.Fatalf("own address: %s", msg)
 	}
 	if msg := approve(second, req); !strings.Contains(msg, "same email address") {
@@ -150,7 +154,7 @@ func TestAddressChangedAfterRequest(t *testing.T) {
 	}
 	// The approver's address changes.
 	exec(`UPDATE users SET email='ana@example.com' WHERE id=$1`, self)
-	if msg := address(ana2, "someone@example.com"); !strings.Contains(msg, "User saved") {
+	if msg := address(ana2, "someone@example.com"); !strings.Contains(msg, "carried out") {
 		t.Fatalf("second address: %s", msg)
 	}
 	if msg := approve(second, req); !strings.Contains(msg, "changed after this request") {

@@ -681,6 +681,10 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, _ stri
 			return
 		}
 	}
+	if u.Email = strings.TrimSpace(u.Email); newEmail && u.Email != "" && !validMailAddress(u.Email) {
+		redirectErr(w, r, back, errors.New("invalid email address"))
+		return
+	}
 	if s.store.fourEyes(r.Context()) && gainsApproval(old.Role, old.Disabled, u.Role, u.Disabled) {
 		p := userRoleRequest{User: User{DisplayName: u.DisplayName, Email: u.Email, Role: u.Role, Disabled: u.Disabled}, BeforeRole: &old.Role, BeforeDisabled: &old.Disabled,
 			BeforeEmail: &old.Email, BeforeName: &old.DisplayName}
@@ -688,16 +692,58 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, _ stri
 			return
 		}
 	}
+	// Accounts with one address count as one person, so the address of an
+	// account that can approve is not changed by one person alone: with a new
+	// one it could approve its owner's other requests. What takes rights away
+	// is saved at once. When nobody else could approve it (two administrators
+	// of whom one changes the other, or all others share the requester's
+	// address, where entering each one's own is the way out), it is saved.
+	alone := ""
+	if !strings.EqualFold(u.Email, strings.TrimSpace(old.Email)) && canApproveRole(old.Role) && s.store.fourEyes(r.Context()) {
+		other, err := s.store.otherDecider(r.Context(), currentUser(r), u.ID)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if other {
+			s.holdNewEmail(w, r, back, old, u)
+			return
+		}
+		alone = " (nobody else could approve it)"
+	}
 	if err := s.store.UpdateUser(r.Context(), u); err != nil {
 		redirectErr(w, r, back, err)
 		return
 	}
 	detail := ""
 	if newEmail {
-		detail = fmt.Sprintf(", email %q→%q", old.Email, strings.TrimSpace(u.Email))
+		detail = fmt.Sprintf(", email %q→%q%s", old.Email, u.Email, alone)
 	}
 	s.audit(r, "user.update", "%s: role %s→%s, disabled %v%s", u.Username, old.Role, u.Role, u.Disabled, detail)
 	redirectMsg(w, r, back, "User saved.")
+}
+
+// holdNewEmail saves an edit of a user without its new address, which waits
+// for a second person.
+func (s *Server) holdNewEmail(w http.ResponseWriter, r *http.Request, back string, old, u User) {
+	ctx := r.Context()
+	// Refused as a whole, not after the rest was saved.
+	if s.store.approvalPending(ctx, "user.email", u.ID) {
+		redirectErr(w, r, back, errAlreadyRequested)
+		return
+	}
+	email := u.Email
+	if u.Email = old.Email; u.Role != old.Role || u.Disabled != old.Disabled || u.DisplayName != old.DisplayName {
+		if err := s.store.UpdateUser(ctx, u); err != nil {
+			redirectErr(w, r, back, err)
+			return
+		}
+		s.audit(r, "user.update", "%s: role %s→%s, disabled %v", u.Username, old.Role, u.Role, u.Disabled)
+	}
+	if !s.needsApproval(w, r, back, "user.email", u.ID, u.Username, userEmailRequest{Email: email, Before: old.Email}) {
+		// Four-eyes approval was switched off at this moment.
+		redirectErr(w, r, back, errUserChangedMeanwhile)
+	}
 }
 
 func (s *Server) handleUserPassword(w http.ResponseWriter, r *http.Request, _ string) {

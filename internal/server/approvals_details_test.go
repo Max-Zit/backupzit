@@ -160,6 +160,75 @@ func TestApproverSeesShorterRetentionOfGroup(t *testing.T) {
 	}
 }
 
+// One person with two accounts of one address cannot give one of them another
+// address alone and then approve with it. Rights are taken away at once.
+func TestNewAddressWaits(t *testing.T) {
+	x := newFourEyes(t)
+	second := x.user("ana2", "admin", "ana@example.com")
+	vera := x.user("vera", "viewer", "vera@example.com")
+	email := func(id int64) (s string) {
+		if err := x.pool.QueryRow(x.ctx, `SELECT email||' '||role||' '||disabled FROM users WHERE id=$1`, id).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	edit := func(c *client, id int64, role, mail string, more ...string) string {
+		f := url.Values{"role": {role}, "email": {mail}, "reauth_password": {c.pw}}
+		for _, m := range more {
+			f.Set(m, "on")
+		}
+		_, loc, _ := c.do("POST", fmt.Sprintf("/users/%d", id), f)
+		return unflash(loc)
+	}
+	for _, to := range []string{"other@example.com", ""} {
+		if got := edit(x.admin, second, "admin", to); !strings.Contains(got, "Waiting for approval") || email(second) != "ana@example.com admin false" {
+			t.Errorf("address %q: %s, %s", to, got, email(second))
+		}
+		x.admin.do("POST", fmt.Sprintf("/approvals/%d/cancel", x.pending()), url.Values{})
+	}
+	if got := edit(x.admin, second, "admin", "nonsense"); !strings.Contains(got, "invalid email") {
+		t.Errorf("nonsense: %s", got)
+	}
+	// Lowered and disabled now, the address waits.
+	if got := edit(x.admin, second, "operator", "other@example.com", "disabled"); !strings.Contains(got, "Waiting for approval") || email(second) != "ana@example.com operator true" {
+		t.Errorf("lowered: %s, %s", got, email(second))
+	}
+	if p := x.page(x.second); !strings.Contains(p, "Email: ana@example.com → other@example.com") {
+		t.Error("the approver does not see the address")
+	}
+	viewer := newClient(t, x.env)
+	viewer.login("vera", "correct-horse-9")
+	if p := x.page(viewer); strings.Contains(p, "ana@example.com") {
+		t.Error("a viewer sees the address")
+	}
+	if got := x.approve(x.second); email(second) != "other@example.com operator true" {
+		t.Errorf("approved: %s, %s", got, email(second))
+	}
+	if !x.audited("user.update", "Email: ana@example.com → other@example.com (requested by admin)") {
+		t.Error("the carried out address is not in the audit log")
+	}
+	// Who cannot approve anything: as before.
+	if edit(x.admin, vera, "viewer", "v@example.com"); email(vera) != "v@example.com viewer false" {
+		t.Errorf("viewer: %s", email(vera))
+	}
+	// Her own address is for the other administrator to approve; of two
+	// administrators one changes the other alone, for nobody is left to ask.
+	var own int64
+	if err := x.pool.QueryRow(x.ctx, `SELECT id FROM users WHERE username='admin'`).Scan(&own); err != nil {
+		t.Fatal(err)
+	}
+	if got := edit(x.admin, own, "admin", "new@example.com"); !strings.Contains(got, "Waiting for approval") {
+		t.Errorf("own address: %s", got)
+	}
+	x.admin.do("POST", fmt.Sprintf("/approvals/%d/cancel", x.pending()), url.Values{})
+	if got := edit(x.admin, x.secondID, "admin", "bob2@example.com"); email(x.secondID) != "bob2@example.com admin false" {
+		t.Errorf("the only other administrator: %s", got)
+	}
+	if !x.audited("user.update", "nobody else could approve it") {
+		t.Error("the audit log does not say why it did not wait")
+	}
+}
+
 // A request for more rights shows a changed address and name, and is not
 // carried out over newer ones.
 func TestRoleRequestShowsAddress(t *testing.T) {

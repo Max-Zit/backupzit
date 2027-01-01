@@ -58,6 +58,7 @@ var approvalActions = map[string]approvalAction{
 	"four_eyes.off":           {"Turn off four-eyes approval", PermSettings},
 	"user.create":             {"Create a user who can approve", PermUsers},
 	"user.role":               {"Give a user more rights", PermUsers},
+	"user.email":              {"Change the email address of a user who can approve", PermUsers},
 	"user.password":           {"Reset the password of a user who can approve", PermUsers},
 	"user.2fa_reset":          {"Reset the two-factor sign-in of a user who can approve", PermUsers},
 	"settings.ldap":           {"Change LDAP sign-in", PermSettings},
@@ -655,7 +656,7 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 		groupNote, userNote := s.groupApprovalNote(ctx, a), ""
-		if a.Action == "user.role" {
+		if a.Action == "user.role" || a.Action == "user.email" {
 			userNote = a.ObjectName + s.auditDetails(ctx, a)
 		}
 		if err := s.executeApproval(ctx, a); err != nil {
