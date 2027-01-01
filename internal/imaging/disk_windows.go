@@ -6,9 +6,13 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -106,34 +110,29 @@ func physicalDrivePath(n int) string { return fmt.Sprintf(`\\.\PhysicalDrive%d`,
 
 // ListDisks returns all physical disks with their partitions and volumes.
 func ListDisks() ([]Disk, error) {
+	disks, _, err := listDisks()
+	return disks, err
+}
+
+// diskProblem is a disk Windows has but does not open.
+type diskProblem struct {
+	number int
+	err    error
+}
+
+// listDisks is ListDisks that also names the disks that could not be opened.
+func listDisks() ([]Disk, []diskProblem, error) {
 	vols, err := listVolumes()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sysVol := runningSystemVolume()
-	var disks []Disk
-	for n := 0; n < 64; n++ {
-		h, err := openDevice(physicalDrivePath(n), false)
-		if err != nil {
-			if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
-				continue
-			}
-			if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
-				return nil, fmt.Errorf("reading disks requires administrator rights: %w", err)
-			}
-			continue
-		}
-		d, err := readDisk(h, n)
-		_ = windows.CloseHandle(h)
-		if errors.Is(err, errNoMedia) {
-			// A drive without a medium (a card reader, the storage of a USB
-			// printer) is no disk to back up and must not hide the others
-			// (#193).
-			continue
-		}
-		if err != nil {
-			return nil, fmt.Errorf("disk %d: %w", n, err)
-		}
+	disks, left, err := readDisks(driveNumbers(), openDisk)
+	if err != nil {
+		return nil, nil, err
+	}
+	for k := range disks {
+		d, n := &disks[k], disks[k].Number
 		for i := range d.Partitions {
 			p := &d.Partitions[i]
 			for _, v := range vols {
@@ -150,10 +149,77 @@ func ListDisks() ([]Disk, error) {
 				}
 			}
 		}
-		d.System = systemDisk(d) || holdsVolume(d, sysVol)
-		disks = append(disks, d)
+		d.System = systemDisk(*d) || holdsVolume(*d, sysVol)
 	}
-	return disks, nil
+	return disks, left, nil
+}
+
+// openError: a disk could not be opened (any other error comes from reading it).
+type openError struct{ error }
+
+func (e openError) Unwrap() error { return e.error }
+
+func openDisk(n int) (Disk, error) {
+	h, err := openDevice(physicalDrivePath(n), false)
+	if err != nil {
+		return Disk{}, openError{err}
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	return readDisk(h, n)
+}
+
+// readDisks reads the disks with these numbers.
+func readDisks(numbers []int, read func(int) (Disk, error)) (disks []Disk, left []diskProblem, err error) {
+	for _, n := range numbers {
+		d, err := read(n)
+		var open openError
+		switch {
+		case err == nil:
+			disks = append(disks, d)
+		case errors.Is(err, errNoMedia):
+			// A drive without a medium (a card reader, the storage of a USB
+			// printer) is no disk to back up and must not hide the others
+			// (#193).
+		case !errors.As(err, &open):
+			return nil, nil, fmt.Errorf("disk %d: %w", n, err)
+		case errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) || noMedia(err):
+		case errors.Is(err, windows.ERROR_ACCESS_DENIED):
+			return nil, nil, fmt.Errorf("reading disks requires administrator rights: %w", open.error)
+		default:
+			left = append(left, diskProblem{n, open.error})
+		}
+	}
+	return disks, left, nil
+}
+
+var physicalDriveRe = regexp.MustCompile(`^PhysicalDrive(\d{1,6})$`)
+
+// driveNumbers are the numbers of the disks Windows has now. They are not always
+// small: a disk plugged in again or a server with many LUNs gets higher ones.
+func driveNumbers() []int {
+	var out []int
+	for n := 0; n < 64; n++ { // as ever, should the list below fail
+		out = append(out, n)
+	}
+	for size := 1 << 16; size <= 1<<22; size *= 2 {
+		buf := make([]uint16, size)
+		k, err := windows.QueryDosDevice(nil, &buf[0], uint32(len(buf))) // #nosec G115 -- at most 4 Mi
+		if errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) {
+			continue
+		}
+		if err == nil {
+			for _, name := range strings.Split(string(utf16.Decode(buf[:k])), "\x00") {
+				if m := physicalDriveRe.FindStringSubmatch(name); m != nil {
+					if n, _ := strconv.Atoi(m[1]); n >= 64 {
+						out = append(out, n)
+					}
+				}
+			}
+		}
+		break
+	}
+	slices.Sort(out)
+	return out
 }
 
 func systemDisk(d Disk) bool {

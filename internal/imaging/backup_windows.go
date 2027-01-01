@@ -60,7 +60,7 @@ func included(sel []int, n int) bool {
 // read from one VSS snapshot set, so the disks are consistent with each
 // other.
 func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.Snapshot, error) {
-	all, err := ListDisks()
+	all, unopened, err := listDisks()
 	if err != nil {
 		return nil, err
 	}
@@ -137,6 +137,11 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 	var stats repo.SnapshotStats
 	stats.Missing = missing
 	addErr := func(item string, err error) { stats.Errors = append(stats.Errors, fmt.Sprintf("%s: %v", item, err)) }
+	if opts.Disk == AllDisks {
+		for _, d := range unopened {
+			addErr(fmt.Sprintf("disk %d", d.number), fmt.Errorf("could not be opened (%w): it is not in this backup", d.err))
+		}
+	}
 	for _, d := range gone {
 		addErr(fmt.Sprintf("disk %d (%s)", d.Number, strings.TrimSpace(d.Model+" "+d.Serial)), errors.New("was in the previous backup of this job and is not connected, offline or without a partition table now: it is not in this backup"))
 	}
