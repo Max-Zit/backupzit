@@ -233,3 +233,35 @@ func TestNewStoragePage(t *testing.T) {
 		t.Error("a viewer gets the form")
 	}
 }
+
+// Jobs, agents and users have their forms on pages of their own too.
+func TestNewPages(t *testing.T) {
+	e := setup(t)
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	admin.do("POST", "/users", url.Values{"reauth_password": {"admin-pass-123"}, "username": {"vera"}, "role": {"viewer"}, "password": {"correct-horse-9"}, "password2": {"correct-horse-9"}})
+	vera := newClient(t, e)
+	vera.login("vera", "correct-horse-9")
+	for _, c := range []struct{ list, form, viewer string }{
+		{"/jobs", "New backup job", ""},
+		{"/agents", `action="/agents/token"`, "Downloads"},
+		{"/users", `name="password2"`, ""},
+	} {
+		if _, _, b := admin.do("GET", c.list, nil); !strings.Contains(b, `href="`+c.list+`/new"`) || (c.list != "/jobs" && strings.Contains(b, c.form)) {
+			t.Errorf("%s: no button, or still the form", c.list)
+		}
+		if code, _, b := admin.do("GET", c.list+"/new", nil); code != 200 || !strings.Contains(b, c.form) {
+			t.Errorf("%s/new: %d", c.list, code)
+		}
+		code, _, b := vera.do("GET", c.list+"/new", nil)
+		if c.viewer == "" && code == 200 || c.viewer != "" && (code != 200 || !strings.Contains(b, c.viewer) || strings.Contains(b, c.form)) {
+			t.Errorf("%s/new as a viewer: %d", c.list, code)
+		}
+	}
+	if _, loc, _ := admin.do("POST", "/users", url.Values{"password": {"a"}, "password2": {"b"}}); !strings.Contains(loc, "/users/new?err=") {
+		t.Errorf("a mistake with a user leads to %s", loc)
+	}
+	if _, loc, _ := admin.do("POST", "/jobs", url.Values{"name": {"x"}, "kind": {"files"}}); !strings.Contains(loc, "/jobs/new?err=") {
+		t.Errorf("a mistake with a job leads to %s", loc)
+	}
+}

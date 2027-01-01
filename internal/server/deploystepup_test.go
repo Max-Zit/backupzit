@@ -27,7 +27,7 @@ func TestDeployNeedsConfirmation(t *testing.T) {
 	if _, loc, _ = admin.do("POST", "/agents/install", form); strings.Contains(loc, "password+to+confirm") {
 		t.Fatalf("install with the password still asks for it: %s", loc)
 	}
-	if _, _, page := admin.do("GET", "/agents", nil); !strings.Contains(page, `name="reauth_password"`) {
+	if _, _, page := admin.do("GET", "/agents/new", nil); !strings.Contains(page, `name="reauth_password"`) {
 		t.Error("the install form has no confirmation field")
 	}
 }

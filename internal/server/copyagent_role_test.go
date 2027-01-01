@@ -94,7 +94,7 @@ func TestCopyAgentChoiceNeedsStorageRight(t *testing.T) {
 		t.Errorf("after the operator's edit: agent %d (want %d), option %d (want 0)", j.AgentID, pc.ID, j.Options.CopyAgentID)
 	}
 	// The form tells the operator why there is no choice.
-	if _, _, body := op.do("GET", "/jobs", nil); strings.Contains(body, `name="copy_agent"`) {
+	if _, _, body := op.do("GET", "/jobs/new", nil); strings.Contains(body, `name="copy_agent"`) {
 		t.Error("the operator's job form offers the choice of an agent")
 	}
 

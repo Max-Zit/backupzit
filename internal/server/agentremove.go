@@ -1166,7 +1166,7 @@ func (s *Server) handleRevokeEnrollmentTokens(w http.ResponseWriter, r *http.Req
 		return
 	}
 	s.audit(r, "enrollment.revoke", "%d enrollment codes revoked", n)
-	redirectMsg(w, r, "/agents", "All enrollment codes were revoked.")
+	redirectMsg(w, r, "/agents/new", "All enrollment codes were revoked.")
 }
 
 // appendAudit writes an audit entry; a failure is logged (the action it

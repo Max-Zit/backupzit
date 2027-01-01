@@ -31,7 +31,7 @@ func TestFileReadersOption(t *testing.T) {
 	agents, _ := e.store.ListAgents(ctx)
 	admin := newClient(t, e)
 	admin.login("admin", "admin-pass-123")
-	if _, _, page := admin.do("GET", "/jobs", nil); !strings.Contains(page, `name="file_readers"`) {
+	if _, _, page := admin.do("GET", "/jobs/new", nil); !strings.Contains(page, `name="file_readers"`) {
 		t.Error("the job form has no Files read at once field")
 	}
 	create := func(n string) string {

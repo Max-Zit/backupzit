@@ -573,18 +573,18 @@ func (s *Server) handleGroupCreate(w http.ResponseWriter, r *http.Request, sched
 	if strings.HasPrefix(r.FormValue("agent_id"), "hvcluster:") {
 		k = JobVM
 	} else if k != JobFiles && k != JobImage && k != JobSystem {
-		redirectErr(w, r, "/jobs", errors.New("a job for several agents backs up files and folders, disk images or Linux systems; choose one agent for the other kinds"))
+		redirectErr(w, r, "/jobs/new", errors.New("a job for several agents backs up files and folders, disk images or Linux systems; choose one agent for the other kinds"))
 		return
 	}
 	g := groupFromForm(r, JobGroup{Kind: k, TargetID: formID(r, "target_id"), Schedule: sched, Retention: retentionFromForm(r),
 		Options: optionsFromForm(r, JobOptions{}, canCommands(r))})
 	if err := s.confirmCommands(r, JobOptions{}, g.Options); err != nil {
-		redirectErr(w, r, "/jobs", err)
+		redirectErr(w, r, "/jobs/new", err)
 		return
 	}
 	id, err := s.store.CreateJobGroup(r.Context(), g)
 	if err != nil {
-		redirectErr(w, r, "/jobs", err)
+		redirectErr(w, r, "/jobs/new", err)
 		return
 	}
 	s.audit(r, "group.create", "#%d %s (%s)%s", id, g.Name, g.Scope, commandsAudit(JobOptions{}, g.Options))

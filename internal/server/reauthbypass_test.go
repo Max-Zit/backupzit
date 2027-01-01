@@ -39,7 +39,7 @@ func TestReauthCannotBeBypassedWithASession(t *testing.T) {
 			t.Errorf("user created without the password (%v): %s", v.Has("reauth_password"), loc)
 		}
 	}
-	if _, _, page := ana.do("GET", "/users", nil); !strings.Contains(page, `name="reauth_password"`) {
+	if _, _, page := ana.do("GET", "/users/new", nil); !strings.Contains(page, `name="reauth_password"`) {
 		t.Error("the new user form does not ask for the password")
 	}
 	var eve int

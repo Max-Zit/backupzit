@@ -129,7 +129,7 @@ func TestCopyJobAgentThatCopies(t *testing.T) {
 	if _, _, page := c.do("GET", fmt.Sprintf("/jobs/%d", copyJob), nil); !strings.Contains(page, "Agent that copies") || !strings.Contains(page, "backup-server") {
 		t.Error("the job page does not name the agent that copies")
 	}
-	if _, _, page := c.do("GET", "/jobs", nil); !strings.Contains(page, "(copies)") {
+	if _, _, page := c.do("GET", "/jobs/new", nil); !strings.Contains(page, "(copies)") {
 		t.Error("the job list does not mark the agent that copies")
 	}
 	if _, _, page := c.do("GET", fmt.Sprintf("/runs/%d", rid), nil); !strings.Contains(page, fmt.Sprintf(`<option value="%d" selected>`, pc.ID)) {

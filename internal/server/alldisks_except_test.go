@@ -63,7 +63,7 @@ func TestImageAllDisksExcept(t *testing.T) {
 
 	admin := newClient(t, e)
 	admin.login("admin", "admin-pass-123")
-	if _, _, page := admin.do("GET", "/jobs", nil); !strings.Contains(page, `name="image_exclude_form"`) || !strings.Contains(page, "data-exclude=") {
+	if _, _, page := admin.do("GET", "/jobs/new", nil); !strings.Contains(page, `name="image_exclude_form"`) || !strings.Contains(page, "data-exclude=") {
 		t.Error("the job form lacks the choice of disks to leave out")
 	}
 	create := func(disk string, ex ...string) string {

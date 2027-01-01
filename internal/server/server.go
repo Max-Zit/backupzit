@@ -486,6 +486,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("GET /session/left", s.handleSessionLeft)
 	mux.HandleFunc("GET /{$}", s.ui(PermView, s.handleDashboard))
 	mux.HandleFunc("GET /agents", s.ui(PermView, s.handleAgents))
+	mux.HandleFunc("GET /agents/new", s.ui(PermView, s.handleAgentsNew))
 	mux.HandleFunc("POST /agents/token", s.ui(PermStorage, s.handleAgentToken))
 	mux.HandleFunc("POST /agents/tokens/revoke", s.ui(PermStorage, s.handleRevokeEnrollmentTokens))
 	mux.HandleFunc("POST /agents/install", s.ui(PermStorage, s.handleDeployStart))
@@ -546,6 +547,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /targets/{id}/recovery-key", s.ui(PermStorage, s.handleRecoveryKey))
 	mux.HandleFunc("POST /targets/{id}/recovery-sheet", s.ui(PermStorage, s.handleRecoverySheet))
 	mux.HandleFunc("GET /jobs", s.ui(PermView, s.handleJobs))
+	mux.HandleFunc("GET /jobs/new", s.ui(PermJobs, s.handleJobNew))
 	mux.HandleFunc("POST /jobs", s.ui(PermJobs, s.handleJobCreate))
 	// Job templates are administrators': jobs made from them through the
 	// API get their storage and retention.
@@ -617,6 +619,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /settings/ldap", s.ui(PermSettings, s.handleSettingsLDAP))
 	mux.HandleFunc("POST /settings/sso", s.ui(PermSettings, s.handleSettingsSSO))
 	mux.HandleFunc("GET /users", s.ui(PermUsers, s.handleUsers))
+	mux.HandleFunc("GET /users/new", s.ui(PermUsers, s.handleUserNew))
 	mux.HandleFunc("POST /users", s.ui(PermUsers, s.handleUserCreate))
 	mux.HandleFunc("GET /users/{id}", s.ui(PermUsers, s.handleUser))
 	mux.HandleFunc("POST /users/{id}", s.ui(PermUsers, s.handleUserUpdate))
@@ -1129,7 +1132,7 @@ type enrollInfo struct {
 	Scripts     installScripts
 }
 
-func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request, user string, enroll *enrollInfo) {
+func (s *Server) handleAgents(w http.ResponseWriter, r *http.Request, user string) {
 	agents, err := s.store.ListAgents(r.Context())
 	if err != nil {
 		s.serverError(w, err)
@@ -1173,18 +1176,24 @@ func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request, user string,
 		}
 	}
 	s.render(w, r, "agents", pageData{Title: "Agents", Nav: "agents", User: user, Data: map[string]any{
-		"Agents": agents, "Enroll": enroll, "Downloads": s.downloads(), "Updates": s.availableUpdates(allAgents), "ManualUpdates": s.manualUpdates(allAgents), "VMwareHosts": hosts, "Duplicates": s.dups.current(s.clock()), "ClockSkew": s.clocks.skewed(s.clock()), "Removed": removed, "EnrolledBefore": enrolledBefore,
+		"Agents": agents, "Updates": s.availableUpdates(allAgents), "ManualUpdates": s.manualUpdates(allAgents), "VMwareHosts": hosts, "Duplicates": s.dups.current(s.clock()), "ClockSkew": s.clocks.skewed(s.clock()), "Removed": removed, "EnrolledBefore": enrolledBefore,
 		"Unprotected": unprotected, "AllTags": allTags, "Tag": tag, "ProxyChoices": s.store.proxyChoices(r.Context(), hosts, allAgents),
-		"NewAgentsHideTray": s.store.newAgentsHideTray(r.Context()),
 	}})
 }
 
-func (s *Server) handleAgents(w http.ResponseWriter, r *http.Request, user string) {
-	s.agentsPage(w, r, user, nil)
+// handleAgentsNew serves GET /agents/new: enrollment codes, the installation
+// from the console and the downloads (for everybody).
+func (s *Server) handleAgentsNew(w http.ResponseWriter, r *http.Request, user string) {
+	s.agentsNewPage(w, r, user, nil)
+}
+
+func (s *Server) agentsNewPage(w http.ResponseWriter, r *http.Request, user string, enroll *enrollInfo) {
+	s.render(w, r, "agents_new", pageData{Title: "Add agents", Nav: "agents", User: user, Data: map[string]any{
+		"Enroll": enroll, "Downloads": s.downloads(), "NewAgentsHideTray": s.store.newAgentsHideTray(r.Context())}})
 }
 
 func (s *Server) handleAgentToken(w http.ResponseWriter, r *http.Request, user string) {
-	if !s.stepUp(w, r, user, "Create enrollment token", "An enrollment token lets any machine join this console as an agent for 7 days. Confirm that it is you.", "/agents") {
+	if !s.stepUp(w, r, user, "Create enrollment token", "An enrollment token lets any machine join this console as an agent for 7 days. Confirm that it is you.", "/agents/new") {
 		return
 	}
 	tok, exp, err := s.store.CreateEnrollmentToken(r.Context(), 7*24*time.Hour)
@@ -1201,7 +1210,7 @@ func (s *Server) handleAgentToken(w http.ResponseWriter, r *http.Request, user s
 			return
 		}
 	}
-	s.agentsPage(w, r, user, &enrollInfo{Token: tok, Expires: exp, ServerURL: pub, Fingerprint: s.CertFingerprint, Code: code, Scripts: scripts})
+	s.agentsNewPage(w, r, user, &enrollInfo{Token: tok, Expires: exp, ServerURL: pub, Fingerprint: s.CertFingerprint, Code: code, Scripts: scripts})
 }
 
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request, _ string) {
@@ -1491,6 +1500,19 @@ func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request, user string)
 		s.serverError(w, err)
 		return
 	}
+	s.render(w, r, "jobs", pageData{Title: "Backup jobs", Nav: "jobs", User: user,
+		Data: map[string]any{"Jobs": jobs, "Coverage": s.coverageMap(ctx), "JobKinds": jobKindCounts(jobs), "FailedJobs": failedJobs(jobs),
+			"Groups": groups, "GroupCounts": groupCounts(jobs)}})
+}
+
+// handleJobNew serves GET /jobs/new, the form for a backup job.
+func (s *Server) handleJobNew(w http.ResponseWriter, r *http.Request, user string) {
+	ctx := r.Context()
+	jobs, err := s.store.ListJobs(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	agents, err := s.store.ListAgents(ctx)
 	if err != nil {
 		s.serverError(w, err)
@@ -1523,18 +1545,16 @@ func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request, user string)
 		}
 		vmInv["vmware:"+strconv.FormatInt(h.ID, 10)] = gs
 	}
-	s.render(w, r, "jobs", pageData{Title: "Backup jobs", Nav: "jobs", User: user,
-		Data: map[string]any{"Jobs": jobs, "Agents": agents, "Targets": targets, "Inventory": inventories(agents), "SourceJobs": sourceJobs(jobs),
-			"PVE": vmInv, "VMwareHosts": usable, "HVClusters": clusters, "Form": s.jobForm(r, Job{}, false, agents),
-			"Coverage": s.coverageMap(ctx), "JobKinds": jobKindCounts(jobs), "FailedJobs": failedJobs(jobs),
-			"Groups": groups, "GroupCounts": groupCounts(jobs)}})
+	s.render(w, r, "job_new", pageData{Title: "New backup job", Nav: "jobs", User: user,
+		Data: map[string]any{"Agents": agents, "Targets": targets, "Inventory": inventories(agents), "SourceJobs": sourceJobs(jobs),
+			"PVE": vmInv, "VMwareHosts": usable, "HVClusters": clusters, "Form": s.jobForm(r, Job{}, false, agents)}})
 }
 
 func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request, _ string) {
 	_ = r.ParseForm()
 	sched, err := scheduleFromForm(r)
 	if err != nil {
-		redirectErr(w, r, "/jobs", err)
+		redirectErr(w, r, "/jobs/new", err)
 		return
 	}
 	if a := r.FormValue("agent_id"); strings.HasPrefix(a, "group:") || strings.HasPrefix(a, "hvcluster:") {
@@ -1554,7 +1574,7 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request, _ strin
 		Enabled:   true,
 	}
 	if err := s.confirmCommands(r, JobOptions{}, job.Options); err != nil {
-		redirectErr(w, r, "/jobs", err)
+		redirectErr(w, r, "/jobs/new", err)
 		return
 	}
 	if job.Kind == JobSQL {
@@ -1572,7 +1592,7 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request, _ strin
 		hid, _ := strconv.ParseInt(id, 10, 64)
 		job.VMwareHostID = &hid
 		if job.Kind != JobVM {
-			redirectErr(w, r, "/jobs", errors.New("a VMware ESXi host can only be backed up with a virtual machines job"))
+			redirectErr(w, r, "/jobs/new", errors.New("a VMware ESXi host can only be backed up with a virtual machines job"))
 			return
 		}
 	}
@@ -1588,7 +1608,7 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request, _ strin
 				// its number, which can change (#113).
 				k, err := s.store.jobDiskOfAgent(r.Context(), formID(r, "agent_id"), d, job.ImagePartitions)
 				if err != nil {
-					redirectErr(w, r, "/jobs", err)
+					redirectErr(w, r, "/jobs/new", err)
 					return
 				}
 				job.Options.ImageDiskKey = k
@@ -1597,12 +1617,12 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request, _ strin
 	}
 	note, _, err := s.m365Precheck(r.Context(), requestLanguage(r), job, nil)
 	if err != nil {
-		redirectErr(w, r, "/jobs", err)
+		redirectErr(w, r, "/jobs/new", err)
 		return
 	}
 	id, err := s.store.CreateJob(r.Context(), job)
 	if err != nil {
-		redirectErr(w, r, "/jobs", err)
+		redirectErr(w, r, "/jobs/new", err)
 		return
 	}
 	copyNote := ""

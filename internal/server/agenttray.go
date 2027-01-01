@@ -116,5 +116,5 @@ func (s *Server) handleNewAgentsTray(w http.ResponseWriter, r *http.Request, _ s
 		}
 		s.audit(r, "agent.tray_default", "new Windows agents: tray icon %s", map[bool]string{true: "hidden", false: "as installed"}[on])
 	}
-	redirectMsg(w, r, "/agents#tray-default", "Saved.")
+	redirectMsg(w, r, "/agents/new#tray-default", "Saved.")
 }

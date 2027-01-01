@@ -6,7 +6,7 @@
 <ol>
   <li>Install the <b>Windows agent</b> MSI from <a href="/agents">Agents</a> on the Hyper-V host and enroll it. Supported hosts: Windows Server 2016 or newer with the Hyper-V role, or Windows 10/11 with Hyper-V. In a cluster, install the agent on every host.</li>
   <li>Within a minute the host appears on the Agents page with the badge <b>Hyper-V · N VMs</b>. On a host with many VMs this can take some minutes. If the agent cannot read the list, the page shows <b>VM list failed</b> with the reason (agent 0.80.0 or newer).</li>
-  <li>In <a href="/jobs">Backup jobs</a> select that agent and choose <b>Virtual machines (Proxmox VE, Hyper-V, VMware)</b>. Then pick one:
+  <li>In <a href="/jobs">Backup jobs</a> click <b>New backup job</b>, select that agent and choose <b>Virtual machines (Proxmox VE, Hyper-V, VMware)</b>. Then pick one:
     <ul>
       <li><b>All VMs (and containers) on the host</b>, which also covers VMs created later;</li>
       <li><b>All VMs on the host except the ticked ones</b>, e.g. without the VM of the BackupZit console; VMs created later are included too;</li>
@@ -89,7 +89,7 @@
 <p>Nodes added to the cluster later are recognised the same way and join the job automatically once their agent is installed and a trusted node lists them.</p>
 <h3>3. Create the job for the cluster</h3>
 <ol>
-  <li>Open <a href="/jobs">Backup jobs</a> and the form <i>New backup job</i>.</li>
+  <li>Open <a href="/jobs">Backup jobs</a> and click <b>New backup job</b>.</li>
   <li>Open the <b>Agent</b> list and go to its end: under <i>Hyper-V failover clusters (virtual machines)</i> choose the cluster, e.g. <i>HVC01 — 2 nodes</i>. Choose the cluster, not a single node.</li>
   <li>The kind is set to <i>Virtual machines</i>. Choose <i>All clustered VMs</i> (also VMs added to the cluster later), <i>All clustered VMs except the ticked ones</i> or <i>Only these</i>; each VM shows the node it runs on now.</li>
   <li>Choose the storage target, the schedule and how many backups to keep, and click <i>Create job</i>.</li>

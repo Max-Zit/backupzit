@@ -1,61 +1,5 @@
 {{define "content"}}
-<h1>{{T "Agents"}}</h1>
-{{with .Data.Enroll}}
-<div class="panel">
-  <h2>{{T "Enroll agents"}}</h2>
-  <p>{{T "This code is valid until"}} {{ts .Expires}} {{T "and can be used for any number of machines. It is shown only once — copy it now."}}</p>
-  <h3>{{T "Enrollment code"}}</h3>
-  <pre id="code" class="code-box">{{.Code}}</pre>
-  <button class="secondary" data-copy="#code" type="button">{{T "Copy enrollment code"}}</button>
-  <ol class="steps mt">
-    <li><b>{{T "Windows:"}}</b> {{T "download the"}} <i>{{T "Windows agent"}}</i> {{T "MSI below, run it and paste the enrollment code when asked."}}</li>
-    <li>{{T "The machine appears in the list below within a minute."}}</li>
-  </ol>
-  {{if or .Scripts.Linux .Scripts.Windows}}<details class="mt" id="install-scripts">
-    <summary>{{T "Install with a script (SSH, PowerShell, RMM)"}}</summary>
-    <p>{{T "Paste the whole script. It downloads the agent from this console, checks it, installs it and enrolls the computer; running it again does no harm."}}</p>
-    <p class="callout warn">{{T "The script holds the enrollment code: treat it like a password. It works as long as the code, and until the console offers a newer agent."}}</p>
-    {{if .Scripts.Windows}}<h3>{{T "Windows, in PowerShell as administrator"}}</h3>
-    <pre id="script-win" class="script-box">{{.Scripts.Windows}}</pre>
-    <button class="secondary" data-copy="#script-win" type="button">{{T "Copy"}}</button>{{end}}
-    {{if .Scripts.Linux}}<h3 class="mt">{{T "Linux, as root or with sudo"}}</h3>
-    <pre id="script-linux" class="script-box">{{.Scripts.Linux}}</pre>
-    <button class="secondary" data-copy="#script-linux" type="button">{{T "Copy"}}</button>{{end}}
-  </details>{{end}}
-  <details class="mt">
-    <summary>{{T "Silent installation, Linux and other options"}}</summary>
-    <h3>{{T "Windows, silent (GPO, Intune, RMM)"}}</h3>
-    <pre id="cmd-msi">msiexec /i backupzit-agent.msi /qn ENROLLCODE="{{.Code}}"</pre>
-    <button class="secondary" data-copy="#cmd-msi" type="button">{{T "Copy"}}</button>
-    <h3 class="mt">{{T "Linux"}}</h3>
-    <pre id="cmd-cli">sudo backupzit-agent enroll --code "{{.Code}}"
-sudo systemctl enable --now backupzit-agent</pre>
-    <button class="secondary" data-copy="#cmd-cli" type="button">{{T "Copy"}}</button>
-    {{/* A .pkg takes no properties on its command line as an MSI does
-       (ENROLLCODE): the Mac is enrolled in Terminal after the installation,
-       or by an MDM through the root-only file the package's postinstall
-       reads (packaging/macos/scripts/postinstall). The code is written with
-       umask 077: it enrolls any number of Macs for 7 days, so no other local
-       user may read it (sudo tee would leave it 0644). Full Disk Access
-       cannot be granted by a script or this console, only by the user. */}}
-    <h3 class="mt">{{T "macOS"}}</h3>
-    <p class="small">{{T "Install the macOS agent package below. After the installation the BackupZit menu bar app asks for this code, and macOS for an administrator's password; later, choose Enroll this Mac… in its menu. Enrolling in Terminal (first command) works too. For an MDM, write the code to the file below before installing the package. The installer then shows how to grant Full Disk Access, which only the user of the Mac can do."}}</p>
-    <pre id="cmd-mac">sudo /Library/BackupZit/bin/backupzit-agent enroll --code "{{.Code}}"
-
-# MDM, before the package (the file readable by root only):
-echo "{{.Code}}" | sudo sh -c 'umask 077; mkdir -p "/Library/Application Support/BackupZit"; cat > "/Library/Application Support/BackupZit/enroll-code"'</pre>
-    <button class="secondary" data-copy="#cmd-mac" type="button">{{T "Copy"}}</button>
-    <h3 class="mt">{{T "Details"}}</h3>
-    <dl class="kv">
-      <dt>{{T "Server"}}</dt><dd class="mono">{{.ServerURL}}</dd>
-      <dt>{{T "Token"}}</dt><dd class="mono" id="tok">{{.Token}}</dd>
-      <dt>{{T "Server fingerprint"}}</dt><dd class="mono">{{.Fingerprint}}</dd>
-    </dl>
-    <p class="muted small mt">{{T "The agent checks that the console's certificate matches this fingerprint, so it cannot be tricked into talking to another server. If installation happens while the console is unreachable, the agent keeps trying and appears as soon as it can connect."}}</p>
-  </details>
-</div>
-{{end}}
-
+<div class="pagehead"><h1>{{T "Agents"}}</h1><a class="btn{{if not ($.Me.Can "storage")}} secondary-link{{end}}" href="/agents/new">{{if $.Me.Can "storage"}}{{template "icon" "plus"}}{{T "Add agents"}}{{else}}{{template "icon" "download"}}{{T "Downloads"}}{{end}}</a></div>
 <div class="panel">
   {{with .Data.AllTags}}<p class="small">{{T "Tags:"}} {{range .}}<a class="badge{{if eq . $.Data.Tag}} info-badge{{end}}" href="/agents?tag={{.}}">{{.}}</a> {{end}}{{if $.Data.Tag}}<a href="/agents">{{T "show all agents"}}</a>{{end}}</p>{{end}}
   {{if .Data.Agents}}
@@ -77,7 +21,7 @@ echo "{{.Code}}" | sudo sh -c 'umask 077; mkdir -p "/Library/Application Support
     <tr class="agent-notes"><td colspan="8"><ul>
       {{if $dup}}<li class="failed">{{join $dup ", "}} — {{T "runs are held"}} · <a href="/docs/agents#duplicate">{{T "help"}}</a></li>{{end}}
       {{with $older}}<li>{{T "this computer has an older, offline entry from %v. Remove that entry and keep all backups, then connect its backups and jobs here." (ts .EnrolledAt)}} {{if $a.Renamed}} <b>{{T "This agent enrolled as %v and reports this name only since: connect only if it is the same computer." $a.EnrollHostname}}</b>{{end}} <a href="/agents/remove/{{.ID}}">{{T "Remove the old entry"}}</a> · <a href="/docs/agents#reinstall">{{T "help"}}</a></li>{{end}}
-      {{if $unprot}}<li>{{T "no enabled backup job backs up this computer"}} · <a href="/jobs">{{T "create one"}}</a></li>{{end}}
+      {{if $unprot}}<li>{{T "no enabled backup job backs up this computer"}} · <a href="/jobs/new">{{T "create one"}}</a></li>{{end}}
       {{if $skew}}<li>{{T "agent time minus console time"}}: {{skew $skew}} · <a href="/docs/troubleshooting#clock">{{T "help"}}</a></li>{{end}}
       {{if $fda}}<li>{{T "backups skip the folders macOS protects until it is granted again"}} · <a href="/docs/macos#permissions">{{T "help"}}</a></li>{{end}}
       {{with .HypervisorError}}<li>{{T "the list of virtual machines could not be read"}}: <span class="mono">{{.}}</span></li>{{end}}
@@ -166,64 +110,5 @@ echo "{{.Code}}" | sudo sh -c 'umask 077; mkdir -p "/Library/Application Support
     </form>
   </details>
   {{end}}
-</div>
-
-<div class="row">
-{{if $.Me.Can "storage"}}  <div class="panel">
-    <h2>{{T "Add agents"}}</h2>
-    <p class="muted">{{T "Create an enrollment token, then install the agent on each machine with it."}}</p>
-    <form method="post" action="/agents/token" class="stack">
-      <div><button>{{T "Create enrollment token"}}</button></div>
-    </form>
-    <form method="post" action="/agents/tokens/revoke" class="mt" data-confirm="{{T "Revoke every enrollment code, also those on recovery media? Enrolled agents keep working; new machines need a new code."}}">
-      <button class="link">{{T "Revoke all enrollment codes"}}</button> <small class="muted">{{T "e.g. when a code was shared by mistake; codes of installs from the console work once anyway"}}</small>
-    </form>
-    {{if $.Me.Can "agents"}}<form method="post" action="/agents/tray-default" class="mt" id="tray-default">
-      <label class="check"><input type="checkbox" name="hide_tray" value="1" {{if .Data.NewAgentsHideTray}}checked{{end}} data-autosubmit> {{T "Hide the tray icon on new Windows agents"}}</label>
-      <noscript><button class="link">{{T "Save"}}</button></noscript>
-      <small class="muted">{{T "otherwise the installation decides (MSI property HIDETRAY=1); each agent's page can change it"}} <a href="/docs/agents#tray">{{T "help"}}</a></small>
-    </form>{{end}}
-    <details class="mt" id="install">
-      <summary><b>{{T "Install on a machine from here"}}</b> <span class="muted small">{{T "Linux over SSH, Windows over WinRM"}}</span></summary>
-      <form method="post" action="/agents/install" class="stack mt" autocomplete="off">
-        <div class="choice">
-          <label class="check"><input type="radio" name="os" value="linux" checked> {{T "Linux"}} <small>{{T "Debian, Ubuntu, AlmaLinux, Rocky Linux — SSH as root or a user with sudo"}}</small></label>
-          <label class="check"><input type="radio" name="os" value="windows"> {{T "Windows"}} <small>{{T "WinRM (port 5985, on by default on Windows Server; on Windows 10/11 run"}} <code>winrm quickconfig</code> {{T "once) — a local or domain administrator"}}</small></label>
-        </div>
-        <div class="row">
-          <label>{{T "Host name or IP address"}} <input name="host" required></label>
-          <label>{{T "Port"}} <small>{{T "empty: 22 or 5985"}}</small><input name="port" type="number" min="1" max="65535" class="narrow"></label>
-        </div>
-        <div class="row">
-          <label>{{T "User"}} <input name="user" required autocomplete="off"></label>
-          <label>{{T "Password"}} <small>{{T "of the user; on Linux also for sudo, unless a sudo password is entered below"}}</small><input name="password" type="password" autocomplete="new-password"></label>
-        </div>
-        <label>{{T "SSH private key"}} <small>{{T "Linux, optional, instead of a password"}}</small><textarea name="key" class="mono" rows="3" placeholder="{{T "-----BEGIN OPENSSH PRIVATE KEY-----"}}"></textarea></label>
-        <div class="row">
-          <label>{{T "Key passphrase"}} <small>{{T "only if the SSH key has one; used only to open the key"}}</small><input name="key_passphrase" type="password" autocomplete="new-password"></label>
-          <label>{{T "Sudo password"}} <small>{{T "Linux, only if sudo asks for a password that differs from the one above (or a key is used)"}}</small><input name="sudo_password" type="password" autocomplete="new-password"></label>
-        </div>
-        <label>{{T "Host key or certificate fingerprint"}} <small>{{T "optional, SHA256:… — the SSH host key (Linux) or the WinRM certificate (Windows, port 5986). Empty: the console shows what the machine presents and asks you to confirm it before it signs in"}}</small><input name="host_key" class="mono"></label>
-        <label class="check"><input type="checkbox" name="winrm_http"> {{T "Windows over HTTP (port 5985): nothing authenticates the server, and a machine in between could take over the sign-in"}} <small>{{T "recommended: the HTTPS listener on port 5986 with the certificate fingerprint above"}}</small></label>
-        <p class="muted small">{{T "The console connects once, the machine downloads the newest agent package from the console and checks its SHA-256, installs and enrolls it. The password or key is used only for this and is not stored."}}</p>
-        {{template "reauth_admin" $.Me}}
-        <div><button>{{T "Install agent"}}</button></div>
-      </form>
-    </details>
-  </div>{{end}}
-  <div class="panel">
-    <h2>{{T "Downloads"}}</h2>
-    {{if .Data.Downloads}}
-    <ul class="dl-list">
-      {{range .Data.Downloads}}
-      <li class="{{if .Primary}}primary{{end}}">
-        <a href="/downloads/{{.Name}}" class="btn {{if not .Primary}}secondary-link{{end}}">{{template "icon" "download"}}{{T .Title}}</a>
-        <div><span class="muted small">{{T .Desc}}</span><br><span class="mono small">{{.Name}} · {{.Size}}</span></div>
-      </li>
-      {{end}}
-    </ul>
-    <p class="muted small mt">{{T "Install the MSI on Windows (double-click, or silently with the command shown after"}} <i>{{T "Create enrollment token"}}</i>{{T "); it installs the agent as a service."}}</p>
-    {{else}}<p class="muted">{{T "No agent installers found. Place the MSI, deb and rpm packages in the server's"}} <code>dist</code> {{T "directory ("}}<code>/var/lib/backupzit/dist</code>).</p>{{end}}
-  </div>
 </div>
 {{end}}

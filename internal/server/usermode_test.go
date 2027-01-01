@@ -104,7 +104,7 @@ func TestUserModeAgent(t *testing.T) {
 	if _, _, b := admin.do("GET", fmt.Sprint("/agents/", id), nil); !strings.Contains(b, `id="usermode"`) {
 		t.Error("agent page without the user mode note")
 	}
-	if _, _, b := admin.do("GET", "/jobs", nil); !strings.Contains(b, "data-usermode") {
+	if _, _, b := admin.do("GET", "/jobs/new", nil); !strings.Contains(b, "data-usermode") {
 		t.Error("job form does not mark the agent")
 	}
 

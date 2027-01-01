@@ -1,6 +1,6 @@
 {{define "content"}}
 <div class="pagehead"><h1>{{T "Users"}}</h1>
-  <div class="actions"><a class="btn secondary-link" href="/audit">{{template "icon" "activity"}}{{T "Audit log"}}</a></div>
+  <div class="actions"><a class="btn secondary-link" href="/audit">{{template "icon" "activity"}}{{T "Audit log"}}</a><a class="btn" href="/users/new">{{template "icon" "plus"}}{{T "New local user"}}</a></div>
 </div>
 <div class="panel">
   <div class="table-wrap"><table>
@@ -22,40 +22,17 @@
   {{else}}<p class="muted mt">{{T "To let users sign in with their Active Directory / LDAP accounts, configure"}} <a href="/settings/ldap">{{T "LDAP sign-in"}}</a>.</p>{{end}}
 </div>
 
-<div class="row">
-  <div class="panel">
-    <h2>{{template "icon" "plus"}} {{T "New local user"}}</h2>
-    <form method="post" action="/users" class="stack">
-      <div class="row">
-        <label>{{T "Username"}} <input name="username" required autocomplete="off" placeholder="{{T "ana"}}"></label>
-        <label>{{T "Role"}}
-          <select name="role">{{range .Data.Roles}}<option value="{{.Key}}" {{if eq .Key "operator"}}selected{{end}}>{{T .Name}}</option>{{end}}</select>
-        </label>
-      </div>
-      <div class="row">
-        <label>{{T "Full name"}} <small>{{T "optional"}}</small><input name="display_name" placeholder="{{T "Ana Petrović"}}"></label>
-        <label>{{T "Email"}} <small>{{T "optional"}}</small><input name="email" type="email" placeholder="{{T "ana@example.com"}}"></label>
-      </div>
-      <div class="row">
-        <label>{{T "Password"}} <small>{{T "at least"}} {{.Data.MinPassword}} {{T "characters"}}</small><input name="password" type="password" required minlength="{{.Data.MinPassword}}" autocomplete="new-password"></label>
-        <label>{{T "Repeat password"}} <input name="password2" type="password" required minlength="{{.Data.MinPassword}}" autocomplete="new-password"></label>
-      </div>
-      <div class="row">{{template "reauth_admin" $.Me}}</div>
-      <div><button>{{T "Create user"}}</button></div>
-    </form>
-  </div>
-  <div class="panel">
-    <h2>{{template "icon" "shield"}} {{T "Roles"}}</h2>
-    <div class="table-wrap"><table class="roles">
-      <thead><tr><th></th>{{range .Data.Roles}}<th>{{T .Name}}</th>{{end}}</tr></thead>
-      <tbody>
-      {{range $p := .Data.Perms}}
-      <tr><td>{{T $p.Name}}</td>{{range $.Data.Roles}}<td class="center">{{if .Has $p.Perm}}<span class="yes">✓</span>{{else}}<span class="no">—</span>{{end}}</td>{{end}}</tr>
-      {{end}}
-      </tbody>
-    </table></div>
-    <ul class="role-notes">{{range .Data.Roles}}<li><b>{{T .Name}}</b> — {{T .Description}}</li>{{end}}</ul>
-  </div>
+<div class="panel">
+  <h2>{{template "icon" "shield"}} {{T "Roles"}}</h2>
+  <div class="table-wrap"><table class="roles">
+    <thead><tr><th></th>{{range .Data.Roles}}<th>{{T .Name}}</th>{{end}}</tr></thead>
+    <tbody>
+    {{range $p := .Data.Perms}}
+    <tr><td>{{T $p.Name}}</td>{{range $.Data.Roles}}<td class="center">{{if .Has $p.Perm}}<span class="yes">✓</span>{{else}}<span class="no">—</span>{{end}}</td>{{end}}</tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  <ul class="role-notes">{{range .Data.Roles}}<li><b>{{T .Name}}</b> — {{T .Description}}</li>{{end}}</ul>
 </div>
 {{if .Data.Tokens}}
 <div class="panel">

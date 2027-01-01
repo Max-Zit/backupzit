@@ -40,7 +40,7 @@ func TestSSOConfirmationOIDC(t *testing.T) {
 		t.Fatal("an ordinary sign-in confirmed a change")
 	}
 	// The pages offer the confirmation; the 2FA page shows no key before it.
-	if _, _, page := alice.do("GET", "/users", nil); !strings.Contains(page, `href="/account/confirm?next=%2Fusers" target="_blank" rel="noopener"`) {
+	if _, _, page := alice.do("GET", "/users/new", nil); !strings.Contains(page, `href="/account/confirm?next=%2Fusers%2Fnew" target="_blank" rel="noopener"`) {
 		t.Error("the users page offers no confirmation in a new tab")
 	}
 	if _, _, page := alice.do("GET", "/account/2fa", nil); !strings.Contains(page, "/account/confirm?next=") || strings.Contains(page, `name="setup"`) {

@@ -163,7 +163,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <tr><td>443/tcp, or the port of the URL</td><td>console</td><td>Slack, Microsoft Teams, webhook receivers</td><td>optional: chat and webhook notifications</td></tr>
   <tr><td>443/tcp</td><td>console</td><td>acme-v02.api.letsencrypt.org, api.cloudflare.com</td><td>optional: Let's Encrypt certificate for browsers (Cloudflare for the DNS check; the HTTP check needs port 80 of the console reachable from the internet)</td></tr>
   <tr><td>443/tcp</td><td>console</td><td>identity provider</td><td>optional: single sign-on (OpenID Connect, SAML metadata URL)</td></tr>
-  <tr><td>22/tcp (Linux), 5985 or 5986/tcp (Windows)</td><td>console</td><td>the machine to install on</td><td>optional: <i>Install on a machine from here</i> on the Agents page (SSH, WinRM; or the port you enter)</td></tr>
+  <tr><td>22/tcp (Linux), 5985 or 5986/tcp (Windows)</td><td>console</td><td>the machine to install on</td><td>optional: <i>Install on a machine from here</i> under Agents → Add agents (SSH, WinRM; or the port you enter)</td></tr>
   <tr><td>443/tcp (22/tcp on the free license)</td><td>console, proxy agent</td><td>ESXi hosts, vCenter</td><td>VMware: inventory, snapshots, disk reads and restores</td></tr>
   <tr><td>2049/tcp, 111/tcp+udp</td><td>ESXi hosts</td><td>proxy agent</td><td>VMware instant recovery (the agent serves the backup as an NFS datastore)</td></tr>
   <tr><td>443/tcp</td><td>agent of a Microsoft 365 job</td><td>graph.microsoft.com, login.microsoftonline.com</td><td>Microsoft 365 backups</td></tr>

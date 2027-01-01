@@ -1,0 +1,23 @@
+{{define "content"}}
+<h1>{{T "New local user"}}</h1>
+<div class="panel">
+  <form method="post" action="/users" class="stack" data-keep-form="user-new">
+    <div class="row">
+      <label>{{T "Username"}} <input name="username" required autocomplete="off" placeholder="{{T "ana"}}"></label>
+      <label>{{T "Role"}}
+        <select name="role">{{range .Data.Roles}}<option value="{{.Key}}" {{if eq .Key "operator"}}selected{{end}}>{{T .Name}}</option>{{end}}</select>
+      </label>
+    </div>
+    <div class="row">
+      <label>{{T "Full name"}} <small>{{T "optional"}}</small><input name="display_name" placeholder="{{T "Ana Petrović"}}"></label>
+      <label>{{T "Email"}} <small>{{T "optional"}}</small><input name="email" type="email" placeholder="{{T "ana@example.com"}}"></label>
+    </div>
+    <div class="row">
+      <label>{{T "Password"}} <small>{{T "at least"}} {{.Data.MinPassword}} {{T "characters"}}</small><input name="password" type="password" required minlength="{{.Data.MinPassword}}" autocomplete="new-password"></label>
+      <label>{{T "Repeat password"}} <input name="password2" type="password" required minlength="{{.Data.MinPassword}}" autocomplete="new-password"></label>
+    </div>
+    <div class="row">{{template "reauth_admin" $.Me}}</div>
+    <div class="actions"><button>{{T "Create user"}}</button> <a class="btn secondary-link" href="/users">{{T "Cancel"}}</a></div>
+  </form>
+</div>
+{{end}}

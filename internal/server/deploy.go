@@ -896,7 +896,7 @@ func (s *Server) handleDeployStart(w http.ResponseWriter, r *http.Request, user 
 	// anything is sent to the machine. The fingerprint page continues only
 	// what a confirmed user started.
 	if err := s.confirmAdmin(r); err != nil {
-		redirectErr(w, r, "/agents#install", err)
+		redirectErr(w, r, "/agents/new#install", err)
 		return
 	}
 	q := deployRequest{Host: r.FormValue("host"), OS: r.FormValue("os"), User: r.FormValue("user"), Password: r.FormValue("password"),
@@ -904,7 +904,7 @@ func (s *Server) handleDeployStart(w http.ResponseWriter, r *http.Request, user 
 		HostKey: strings.TrimSpace(r.FormValue("host_key")), Port: atoiDefault(r.FormValue("port")), By: user,
 		WinRMHTTP: r.FormValue("winrm_http") == "on"}
 	if err := q.validate(); err != nil {
-		redirectErr(w, r, "/agents#install", err)
+		redirectErr(w, r, "/agents/new#install", err)
 		return
 	}
 	// Without a fingerprint in the form, show the machine's and continue
@@ -916,7 +916,7 @@ func (s *Server) handleDeployStart(w http.ResponseWriter, r *http.Request, user 
 		if q.OS == "windows" {
 			fp, err := fetchTLSFingerprint(r.Context(), addr)
 			if err != nil {
-				redirectErr(w, r, "/agents#install", fmt.Errorf("cannot read the WinRM certificate of %s: %v", addr, err))
+				redirectErr(w, r, "/agents/new#install", fmt.Errorf("cannot read the WinRM certificate of %s: %v", addr, err))
 				return
 			}
 			p.Prints = []identityPrint{{Label: "WinRM certificate (SHA-256)", Value: fp}}
@@ -924,12 +924,12 @@ func (s *Server) handleDeployStart(w http.ResponseWriter, r *http.Request, user 
 		} else {
 			fp, err := fetchSSHHostKey(r.Context(), addr)
 			if err != nil {
-				redirectErr(w, r, "/agents#install", fmt.Errorf("cannot read the SSH host key of %s: %v", addr, err))
+				redirectErr(w, r, "/agents/new#install", fmt.Errorf("cannot read the SSH host key of %s: %v", addr, err))
 				return
 			}
 			p.Prints = []identityPrint{{Label: "SSH host key", Value: fp}}
 		}
-		s.renderConfirmIdentity(w, r, user, p, "/agents/install/confirm", "/agents#install", hint)
+		s.renderConfirmIdentity(w, r, user, p, "/agents/install/confirm", "/agents/new#install", hint)
 		return
 	}
 	s.runDeploy(w, r, q)
@@ -940,7 +940,7 @@ func (s *Server) handleDeployStart(w http.ResponseWriter, r *http.Request, user 
 func (s *Server) handleDeployConfirm(w http.ResponseWriter, r *http.Request, user string) {
 	p, err := s.pendings().take(r.FormValue("pending"), user)
 	if err != nil || p.Deploy == nil || len(p.Prints) == 0 {
-		redirectErr(w, r, "/agents#install", errors.New("the confirmation expired; enter the details again"))
+		redirectErr(w, r, "/agents/new#install", errors.New("the confirmation expired; enter the details again"))
 		return
 	}
 	q := *p.Deploy
@@ -953,7 +953,7 @@ func (s *Server) runDeploy(w http.ResponseWriter, r *http.Request, q deployReque
 	pub := s.publicURL(r)
 	d, err := s.startDeploy(q, pub)
 	if err != nil {
-		redirectErr(w, r, "/agents#install", err)
+		redirectErr(w, r, "/agents/new#install", err)
 		return
 	}
 	s.audit(r, "agent.install", "%s (%s) as %s", q.Host, q.OS, q.User)

@@ -60,7 +60,7 @@ func TestHyperVClusterJob(t *testing.T) {
 
 	c := newClient(t, e)
 	c.login("admin", "admin-pass-123")
-	_, _, page := c.do("GET", "/jobs", nil)
+	_, _, page := c.do("GET", "/jobs/new", nil)
 	if !strings.Contains(page, `value="hvcluster:HVC"`) || !strings.Contains(page, `data-hvnode="HVC"`) {
 		t.Fatal("the new job form does not offer the cluster")
 	}

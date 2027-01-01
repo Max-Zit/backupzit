@@ -581,16 +581,21 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request, user string
 	}
 	s.tokenStops(r.Context(), tokens)
 	s.render(w, r, "users", pageData{Title: "Users", Nav: "users", User: user, Data: map[string]any{
-		"Users": users, "Roles": Roles, "Perms": AllPerms, "LDAP": ls.Enabled, "MinPassword": MinPasswordLength, "Tokens": tokens}})
+		"Users": users, "Roles": Roles, "Perms": AllPerms, "LDAP": ls.Enabled, "Tokens": tokens}})
+}
+
+// handleUserNew serves GET /users/new, the form for a local user.
+func (s *Server) handleUserNew(w http.ResponseWriter, r *http.Request, user string) {
+	s.render(w, r, "user_new", pageData{Title: "New local user", Nav: "users", User: user, Data: map[string]any{"Roles": Roles, "MinPassword": MinPasswordLength}})
 }
 
 func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request, _ string) {
 	if r.FormValue("password") != r.FormValue("password2") {
-		redirectErr(w, r, "/users", errors.New("the passwords do not match"))
+		redirectErr(w, r, "/users/new", errors.New("the passwords do not match"))
 		return
 	}
 	if err := s.confirmAdmin(r); err != nil {
-		redirectErr(w, r, "/users", err)
+		redirectErr(w, r, "/users/new", err)
 		return
 	}
 	u := User{Username: r.FormValue("username"), DisplayName: r.FormValue("display_name"), Email: r.FormValue("email"), Role: r.FormValue("role")}
@@ -598,7 +603,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request, _ stri
 		// A new approver could decide the requests of its creator.
 		hash, err := s.store.checkNewUser(r.Context(), &u, r.FormValue("password"))
 		if err != nil {
-			redirectErr(w, r, "/users", err)
+			redirectErr(w, r, "/users/new", err)
 			return
 		}
 		if s.needsApproval(w, r, "/users", "user.create", 0, u.Username+" ("+u.RoleName()+")", newUserRequest{User: u, Hash: hash}) {
@@ -610,7 +615,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request, _ stri
 		err = s.store.notePasswordSetBy(r.Context(), id, currentUser(r).Username)
 	}
 	if err != nil {
-		redirectErr(w, r, "/users", err)
+		redirectErr(w, r, "/users/new", err)
 		return
 	}
 	s.audit(r, "user.create", "%s (%s)", u.Username, u.Role)

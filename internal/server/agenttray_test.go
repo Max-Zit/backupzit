@@ -128,7 +128,7 @@ func TestAgentTrayIcon(t *testing.T) {
 	// New Windows agents hide the icon when the console says so; other
 	// systems get no choice.
 	admin.do("POST", "/agents/tray-default", url.Values{"hide_tray": {"1"}})
-	if _, _, b := admin.do("GET", "/agents", nil); !strings.Contains(b, `name="hide_tray" value="1" checked`) {
+	if _, _, b := admin.do("GET", "/agents/new", nil); !strings.Contains(b, `name="hide_tray" value="1" checked`) {
 		t.Error("default not shown as on")
 	}
 	win2, poll2 := enroll("pc-02", "Windows 10 Enterprise")
