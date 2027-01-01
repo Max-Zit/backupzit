@@ -19,9 +19,13 @@ import (
 // refused without it from then on, or answering "guest" would be enough to turn
 // the signatures off.
 
-// SMBSignedFile is where the agent keeps the servers and accounts that were
-// signed for ("" = memory only).
+// SMBSignedFile is where the agent or the console keeps the servers and accounts
+// that were signed for ("" = memory only).
 var SMBSignedFile string
+
+// SMBSignedProgram is the program that keeps SMBSignedFile, for the text of a
+// refusal: "agent" or "console".
+var SMBSignedProgram = "agent"
 
 var smbSigned struct {
 	sync.Mutex
@@ -85,9 +89,9 @@ func noteSMBSigned(key string) {
 
 // smbUnsignedRefusal is the error for a server that signed before.
 func smbUnsignedRefusal(user string) error {
-	accept := "restart the service"
+	accept := "start this program again"
 	if SMBSignedFile != "" {
-		accept = "delete " + SMBSignedFile + " and restart the agent"
+		accept = "delete " + SMBSignedFile + " on the computer of the " + SMBSignedProgram + " and restart the " + SMBSignedProgram
 	}
 	return fmt.Errorf("smb: the server signed the connection of %s before and does not any more: it logs the account in as a guest, or another computer answers in its place. Nothing was read or written. Check that the account still exists on the server; if unsigned connections are intended, %s", user, accept)
 }

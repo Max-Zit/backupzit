@@ -197,6 +197,7 @@ func run() error {
 		fmt.Printf("%d address(es) unblocked\n", n)
 		return nil
 	}
+	server.KeepSMBSigned(*dataDir)
 	if err := ensureAdmin(ctx, store, *dataDir, log); err != nil {
 		return err
 	}

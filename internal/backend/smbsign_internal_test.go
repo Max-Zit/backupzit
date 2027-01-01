@@ -282,3 +282,21 @@ func TestLoginWatchPieces(t *testing.T) {
 		}
 	}
 }
+
+// The refusal names the program that keeps the list.
+func TestSMBRefusalNamesTheProgram(t *testing.T) {
+	old := SMBSignedProgram
+	defer func() { SMBSignedProgram = old }()
+	defer forgetSMBSigned(t, "")
+	for _, c := range []struct{ file, program, want string }{
+		{"", "agent", "start this program again"},
+		{"/var/lib/x/smb-signed.json", "agent", "delete /var/lib/x/smb-signed.json on the computer of the agent and restart the agent"},
+		{"/var/lib/backupzit/smb-signed.json", "console", "delete /var/lib/backupzit/smb-signed.json on the computer of the console and restart the console"},
+	} {
+		forgetSMBSigned(t, c.file)
+		SMBSignedProgram = c.program
+		if err := smbUnsignedRefusal("u"); !strings.HasSuffix(err.Error(), c.want) {
+			t.Errorf("%v", err)
+		}
+	}
+}
