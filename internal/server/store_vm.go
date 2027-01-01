@@ -130,7 +130,8 @@ type vmGuestSummary struct {
 	Platform    string   `json:"platform"`
 	Disks       int      `json:"disks"`
 	Size        uint64   `json:"size"`
-	Stored      uint64   `json:"stored"`
+	Stored      uint64   `json:"stored"` // data on the disks
+	New         *uint64  `json:"new"`    // added to the repository (agents 0.88 and newer)
 	Changed     int      `json:"changed"`
 	HotAdd      int      `json:"hot_add"`
 	Excluded    []string `json:"excluded"`

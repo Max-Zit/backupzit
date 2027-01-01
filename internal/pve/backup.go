@@ -160,6 +160,7 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 		if opts.VMStarted != nil {
 			opts.VMStarted(guestLabel(g), len(guests))
 		}
+		stored := r.Stats().StoredBytes
 		gi, trk, warns, err := backupGuest(ctx, r, stores, g, sn, guestRun{prev: prev, prevVolumes: prevVolumes, volumes: volumes, progress: progress, read: &bytesRead, log: opts.Log, temp: opts.TempStorage})
 		for _, w := range warns {
 			addErr(guestLabel(g), errors.New(w))
@@ -182,6 +183,7 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 			}
 			continue
 		}
+		gi.New = new(r.Stats().StoredBytes - stored)
 		sn.Guests = append(sn.Guests, *gi)
 		sn.Paths = append(sn.Paths, fmt.Sprintf("%s/%d", g.Type, g.VMID))
 		stats.Files++

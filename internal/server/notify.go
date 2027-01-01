@@ -661,7 +661,16 @@ func (n *Notifier) runMessage(l *language, r Run) (string, string) {
 			if g.Type == "qemu" || g.Type == "lxc" {
 				name = strconv.Itoa(g.VMID) + " " + name
 			}
-			b.WriteString("  " + l.T("%s: %s, new data %s — %s", name, humanBytes(g.Size), humanBytes(g.Stored), g.Consistency) + "\n")
+			// In a copy it is what the backup added at the source.
+			if g.New != nil && r.Kind != api.KindCopy {
+				b.WriteString("  " + l.T("%s: disks %s, used %s, new data stored %s — %s", name, humanBytes(g.Size), humanBytes(g.Stored), humanBytes(*g.New), g.Consistency) + "\n")
+			} else {
+				b.WriteString("  " + l.T("%s: disks %s, used %s — %s", name, humanBytes(g.Size), humanBytes(g.Stored), g.Consistency) + "\n")
+			}
+		}
+		var st runStats
+		if json.Unmarshal(r.Stats, &st) == nil {
+			b.WriteString(l.T("New data stored by this run: %s", humanBytes(st.BytesStored)) + "\n")
 		}
 	}
 	if r.Kind == api.KindBackup && len(r.Stats) > 0 {

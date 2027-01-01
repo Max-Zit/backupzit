@@ -152,6 +152,12 @@ func TestBackupLeavesOutIndependentAndExcludedDisks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// What each backup added for the VM: the second found all of it stored.
+	if a, b := sn.Guests[0].New, sn2.Guests[0].New; a == nil || b == nil {
+		t.Error("the new data of the VM is not told")
+	} else if *a == 0 || *a > sn.Stats.BytesStored || *b != 0 {
+		t.Errorf("new data: %d of %d, then %d", *a, sn.Stats.BytesStored, *b)
+	}
 	if len(sn2.Stats.Errors) != 0 {
 		t.Errorf("second run warns again: %v", sn2.Stats.Errors)
 	}

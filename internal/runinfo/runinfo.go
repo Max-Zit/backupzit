@@ -33,6 +33,9 @@ type GuestSummary struct {
 	Disks       int    `json:"disks"`
 	Size        uint64 `json:"size"`
 	Stored      uint64 `json:"stored"` // bytes with data
+	// New is what the backup added to the repository for the guest, as stored
+	// (0.88; nil: not known).
+	New *uint64 `json:"new,omitempty"`
 	// Changed is the number of disks of which only the blocks changed
 	// since the previous backup were read (changed block tracking).
 	Changed int `json:"changed,omitempty"`
@@ -54,7 +57,7 @@ type GuestSummary struct {
 func Guests(sn *repo.Snapshot) json.RawMessage {
 	var sum []GuestSummary
 	for _, g := range sn.Guests {
-		s := GuestSummary{VMID: g.VMID, Type: g.Type, Name: g.Name, Consistency: g.Consistency, Disks: len(g.Disks), Platform: g.Platform}
+		s := GuestSummary{VMID: g.VMID, Type: g.Type, Name: g.Name, Consistency: g.Consistency, Disks: len(g.Disks), Platform: g.Platform, New: g.New}
 		for _, d := range g.ExcludedDisks {
 			if d.Reason == "independent" {
 				s.Independent = append(s.Independent, d.Path)

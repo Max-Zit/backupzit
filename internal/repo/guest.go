@@ -33,6 +33,9 @@ type Guest struct {
 	// job (e.g. data disks backed up another way), or that could not be
 	// (VMware independent disks): not restored.
 	ExcludedDisks []ExcludedDisk `json:"excluded_disks,omitempty"`
+	// New is how much data this backup added to the repository for the guest,
+	// as stored (compressed); nil in backups made before 0.88.
+	New *uint64 `json:"new,omitempty"`
 }
 
 // StateBlobs returns additional data blobs referenced by the guest's

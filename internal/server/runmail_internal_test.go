@@ -26,11 +26,30 @@ func TestRunMailListsGuests(t *testing.T) {
 	r := Run{ID: 7, Kind: api.KindVMBackup, Status: api.StatusSuccess, Hostname: "pve1", JobName: &job, StartedAt: &now, FinishedAt: &now,
 		Message: "Backed up 3 guests.", Details: det}
 	_, body := n.runMessage(en, r)
-	for _, want := range []string{"Virtual machines and containers (3):", "101 web01: 32.0 GiB, new data 1.0 GiB — application-consistent (guest agent)",
-		"102 dns: 4.0 GiB", "SQL01: 100.0 GiB, new data 2.0 GiB — application-consistent (VSS in the guest)"} {
+	for _, want := range []string{"Virtual machines and containers (3):", "101 web01: disks 32.0 GiB, used 1.0 GiB — application-consistent (guest agent)",
+		"102 dns: disks 4.0 GiB", "SQL01: disks 100.0 GiB, used 2.0 GiB — application-consistent (VSS in the guest)"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q in:\n%s", want, body)
 		}
+	}
+	// What the backup added (#221): of each guest when the agent tells, and of
+	// the run.
+	for i := range guests {
+		guests[i].New = new(uint64(i) << 20)
+	}
+	added := r
+	added.Details, _ = json.Marshal(vmBackupDetails{Guests: guests})
+	added.Stats = json.RawMessage(`{"bytes_stored":3145728}`)
+	_, body = n.runMessage(en, added)
+	for _, want := range []string{"101 web01: disks 32.0 GiB, used 1.0 GiB, new data stored 0 B — ", "102 dns: disks 4.0 GiB, used 10.0 MiB, new data stored 1.0 MiB — ", "New data stored by this run: 3.0 MiB"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q in:\n%s", want, body)
+		}
+	}
+	// A copy takes the guests from the source: only its own total counts.
+	added.Kind = api.KindCopy
+	if _, body = n.runMessage(en, added); strings.Contains(body, "new data stored 1.0 MiB") || !strings.Contains(body, "102 dns: disks 4.0 GiB, used 10.0 MiB — ") || !strings.Contains(body, "New data stored by this run: 3.0 MiB") {
+		t.Errorf("copy:\n%s", body)
 	}
 	var many []vmGuestSummary
 	for i := range 60 {

@@ -122,6 +122,7 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 		if opts.VMStarted != nil {
 			opts.VMStarted(vm.Name, len(sel))
 		}
+		stored := r.Stats().StoredBytes
 		g, warns, err := backupVM(ctx, r, vm, sn, prev, progress, opts.RequireAppConsistent, CrashConsistentExpected(vm.Name, opts.CrashConsistentOK), opts.ExcludeDisks, opts.Log)
 		for _, w := range warns {
 			addErr(vm.Name, errors.New(w))
@@ -143,6 +144,7 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 			}
 			continue
 		}
+		g.New = new(r.Stats().StoredBytes - stored)
 		sn.Guests = append(sn.Guests, *g)
 		sn.Paths = append(sn.Paths, "hyperv/"+vm.ID)
 		stats.Files++

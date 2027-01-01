@@ -165,6 +165,7 @@ func (c *Client) Backup(ctx context.Context, r *repo.Repository, opts BackupOpti
 			// failed): the VM's own calls tell what is wrong.
 			opts.Log("checking the vSphere session failed", "error", err)
 		}
+		stored := r.Stats().StoredBytes
 		g, warns, err := c.backupVM(ctx, r, v, sn, prev, progress, ha, opts.NoQuiesce, opts.ExcludeDisks, opts.Log)
 		if c.Relogins > n {
 			opts.Log("the vSphere session had ended; signed in again", "host", c.conn.Host, "times", c.Relogins-n)
@@ -187,6 +188,7 @@ func (c *Client) Backup(ctx context.Context, r *repo.Repository, opts BackupOpti
 		for _, w := range newIndependent(*g, pg, hadPrev, opts.ExcludeDisks) {
 			addErr(v.Name, errors.New(w))
 		}
+		g.New = new(r.Stats().StoredBytes - stored)
 		sn.Guests = append(sn.Guests, *g)
 		sn.Paths = append(sn.Paths, "vmware/"+v.UUID)
 		stats.Files++
