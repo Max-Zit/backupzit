@@ -177,17 +177,21 @@ func (s *Server) handleAgentInventoryRequest(w http.ResponseWriter, r *http.Requ
 		http.NotFound(w, r)
 		return
 	}
+	back := "/agents"
+	if job := formID(r, "job"); job > 0 { // from the replicas of a job
+		back = fmt.Sprintf("/jobs/%d#replicas", job)
+	}
 	a, err := s.store.GetAgent(r.Context(), id)
 	if err != nil {
-		redirectErr(w, r, "/agents", errors.New("unknown agent"))
+		redirectErr(w, r, back, errors.New("unknown agent"))
 		return
 	}
 	l := requestLanguage(r)
 	if agentOlder(a, minAgentInventoryVersion) {
-		redirectErr(w, r, "/agents", errors.New(l.T("the agent on %s (%s) sends its inventory every 15 minutes; update it to %s or newer to refresh it at once", a.Hostname, a.Version, minAgentInventoryVersion)))
+		redirectErr(w, r, back, errors.New(l.T("the agent on %s (%s) sends its inventory every 15 minutes; update it to %s or newer to refresh it at once", a.Hostname, a.Version, minAgentInventoryVersion)))
 		return
 	}
 	s.inventoryWanted.Store(a.ID, true)
 	s.audit(r, "agent.inventory", "asked %s for its inventory", a.Hostname)
-	redirectMsg(w, r, "/agents", l.T("%s sends its disks and VMs with its next poll; reload the page in a minute.", a.Hostname))
+	redirectMsg(w, r, back, l.T("%s sends its disks and VMs with its next poll; reload the page in a minute.", a.Hostname))
 }

@@ -22,6 +22,7 @@ import (
 	"unicode"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/max-zit/backupzit/internal/api"
 	"github.com/max-zit/backupzit/internal/fsutil"
@@ -336,13 +337,46 @@ func (s *Store) DeleteTarget(ctx context.Context, id int64) error {
 	if err != nil && strings.Contains(err.Error(), "snapshot_locks") {
 		return errLocked
 	}
-	if err != nil && strings.Contains(err.Error(), "violates foreign key") {
-		return errors.New("target is used by jobs; delete them first")
+	// The code, not the text: PostgreSQL 18 words it in another way and has a
+	// code of its own for ON DELETE RESTRICT (#230).
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && (pe.Code == pgForeignKey || pe.Code == pgRestrict) {
+		return errTargetUsed
 	}
 	if err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// The codes of PostgreSQL for a row that others still refer to.
+const (
+	pgRestrict   = "23001"
+	pgForeignKey = "23503"
+)
+
+// errTargetUsed: jobs still write to the storage.
+var errTargetUsed = errors.New("target is used by jobs; delete them first")
+
+// targetUsers are the names of the jobs (one for a job for several agents)
+// that write to a storage target.
+func (s *Store) targetUsers(ctx context.Context, id int64) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT name FROM job_groups WHERE target_id=$1
+		UNION ALL SELECT name FROM jobs WHERE target_id=$1 AND group_id IS NULL ORDER BY 1`, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// targetUsedError names the jobs that still write to a storage target.
+func targetUsedError(names []string) error {
+	const most = 5
+	list := strings.Join(names[:min(len(names), most)], ", ")
+	if more := len(names) - most; more > 0 {
+		return textError{"The storage is used by jobs: %s and %d more. Delete these jobs first; their backups stay on the storage.", []any{list, more}}
+	}
+	return textError{"The storage is used by jobs: %s. Delete these jobs first; their backups stay on the storage.", []any{list}}
 }
 
 // ---- enrollment & agents

@@ -55,7 +55,7 @@
     <dt>{{T "Retention"}}</dt><dd>{{retention .Retention}}</dd>
     <dt>{{T "Next run"}}</dt><dd>{{if .Enabled}}{{nextrun .Schedule}}{{else}}—{{end}}</dd>
     {{with $.Data.Coverage}}<dt>{{T "Last successful backup"}}</dt><dd>{{if .LastOK}}{{ts .LastOK}} <span class="muted">({{ago .LastOK}}{{if .Size}}, {{bytes .Size}}{{end}})</span>{{else}}<span class="muted">{{T "none yet"}}</span>{{end}}</dd>
-    <dt>{{T "Restore points"}}</dt><dd>{{.Points}}</dd>{{end}}
+    <dt>{{T "Restore points"}}</dt><dd>{{.Points}}{{with $.Data.OtherPoints}}<br><span class="muted small">{{T "%d more of this computer on this storage are not of this job: of deleted jobs, or added with Find backups." .}}{{if $.Me.Can "restore"}} <a href="/restore">{{T "Restore"}}</a> ·{{end}} <a href="/runs?agent={{$.Data.Job.AgentID}}">{{T "Activity"}}</a></span>{{end}}</dd>{{end}}
     {{if .Options.ReplicaAgentID}}<dt>{{T "Replicas"}}</dt><dd>{{T "kept up to date after each backup"}}{{if .Options.ReplicaStorage}}{{T ", on storage"}} {{.Options.ReplicaStorage}}{{end}}</dd>{{end}}
     {{if .Options.LimitMBps}}<dt>{{T "Speed limit"}}</dt><dd>{{.Options.LimitText}}</dd>{{end}}
     {{with $.Data.AfterJob}}<dt>{{T "Runs after"}}</dt><dd><a href="/jobs/{{.ID}}">{{.Name}}</a> ({{.Hostname}})</dd>{{end}}
@@ -97,7 +97,7 @@
       <td>{{.VMID}}</td>
       <td>{{if .ReplicaVMID}}{{.ReplicaVMID}} — {{.Name}}{{else}}—{{end}}</td>
       <td>{{if .SnapshotID}}{{ts .Updated}} <span class="muted small mono">{{short .SnapshotID}}</span>{{else}}—{{end}}{{if .Error}}<br><span class="badge failed"><i></i>{{T "not updated"}}</span> <span class="small">{{.Error}}</span>{{end}}</td>
-      <td>{{if eq .Status "stopped"}}<span class="badge">{{T "stopped"}}</span>{{else if eq .Status "running"}}<span class="badge warning"><i></i>{{T "running"}}</span>{{else}}<span class="badge failed"><i></i>{{T .Status}}</span>{{end}}</td>
+      <td>{{if eq .Status "stopped"}}<span class="badge">{{T "stopped"}}</span>{{else if eq .Status "running"}}<span class="badge warning"><i></i>{{T "running"}}</span>{{else}}<span class="badge failed"><i></i>{{T .Status}}</span>{{end}}{{if .StatusAt}} <span class="muted small nowrap">{{ago .StatusAt}}</span>{{end}}{{if $.Me.Can "agents"}} <form method="post" action="/agents/{{.AgentID}}/inventory" class="inline"><input type="hidden" name="job" value="{{$.Data.Job.ID}}"><button class="link small" title="{{T "send the disks and VMs of this machine now (otherwise every 15 minutes)"}}">{{T "Refresh"}}</button></form>{{end}}</td>
       <td>{{if and ($.Me.Can "restore") (eq .Status "stopped") .ReplicaVMID}}<form method="post" action="/jobs/{{$.Data.Job.ID}}/replica-start" data-confirm="{{T "Start replica %v of guest %v? Do this only if the original is lost — both on the network at once can conflict." .ReplicaVMID .VMID}}"><input type="hidden" name="vmid" value="{{.VMID}}">{{if not .SnapshotID}}<label class="check small"><input type="checkbox" name="anyway" required> {{if .Started}}{{T "It was started before: it goes on with what it wrote since then, not with the backup. Start it again"}}{{else}}{{T "Its last update was not finished: its disks can hold parts of two backups. Start it all the same"}}{{end}}</label> {{end}}<button class="secondary">{{T "Start replica"}}</button></form>{{end}}</td>
     </tr>{{end}}
   </table></div>

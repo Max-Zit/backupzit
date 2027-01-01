@@ -77,11 +77,25 @@
       <td>{{.Backups}}</td>
       <td class="nowrap">{{ts .Oldest}}</td>
       <td class="nowrap">{{ts .Newest}}</td>
-      <td><form method="post" action="/targets/{{$t.ID}}/import">
+      <td>{{if .CopyOf}}<p class="small">{{T "The console knows these backups from %s." .CopyOf}}</p>{{end}}<form method="post" action="/targets/{{$t.ID}}/import">
         {{with $.Data.Run}}<input type="hidden" name="run" value="{{.ID}}">{{end}}
         <input type="hidden" name="agent_dir" value="{{.Dir}}"><input type="hidden" name="agent_id" value="{{.AgentID}}">
+        {{if .CopyOf}}<input type="hidden" name="copied" value="1"><label class="check small"><input type="checkbox" name="is_copy" value="1" required> {{T "This folder is a copy of its own, not the same folder reached another way"}}</label>{{end}}
         <button>{{T "Add %d restore points to %s" .Backups .Agent}}</button>
       </form></td>
+    </tr>
+    {{end}}
+  </table></div>
+  {{end}}
+  {{if .Unreadable}}
+  <h2>{{T "Folders of enrolled agents that cannot be read"}}</h2>
+  <div class="table-wrap"><table>
+    <tr><th>{{T "Folder"}}</th><th>{{T "Agent"}}</th><th></th></tr>
+    {{range .Unreadable}}
+    <tr>
+      <td class="mono">{{.Dir}}</td>
+      <td>{{.Agent}}</td>
+      <td><span class="badge warning"><i></i>{{T "cannot be read"}}</span> {{T .Error}}{{if eq .Error "encrypted with another recovery key"}} — <span class="muted">{{T "add the storage again with the recovery key these backups were made with"}}</span>{{end}}</td>
     </tr>
     {{end}}
   </table></div>

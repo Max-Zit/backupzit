@@ -67,6 +67,8 @@ type ReplicaView struct {
 	AgentID int64
 	// Started: it was started from here since its last update.
 	Started bool
+	// StatusAt is when the agent reported Status.
+	StatusAt *time.Time
 }
 
 // minReplicaAgent is the first agent that locks a replica while it writes it
@@ -345,16 +347,16 @@ func (s *Server) jobReplicas(ctx context.Context, j Job) []ReplicaView {
 	if err != nil || len(reps) == 0 {
 		return nil
 	}
-	guests := map[int64][]pve.Guest{}
+	guests, at := map[int64][]pve.Guest{}, map[int64]*time.Time{}
 	var out []ReplicaView
 	for _, rep := range currentReplicas(reps, j.Options.ReplicaAgentID) {
 		if _, ok := guests[rep.AgentID]; !ok {
 			guests[rep.AgentID] = nil
 			if a, err := s.store.GetAgent(ctx, rep.AgentID); err == nil {
-				guests[rep.AgentID] = a.LocalGuests()
+				guests[rep.AgentID], at[rep.AgentID] = a.LocalGuests(), a.HypervisorAt
 			}
 		}
-		rep.Status = "missing"
+		rep.Status, rep.StatusAt = "missing", at[rep.AgentID]
 		for _, g := range guests[rep.AgentID] {
 			if g.VMID == rep.ReplicaVMID {
 				rep.Status = g.Status

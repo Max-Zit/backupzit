@@ -1433,9 +1433,17 @@ func (s *Server) handleTargetDelete(w http.ResponseWriter, r *http.Request, user
 		redirectErr(w, r, "/targets", err)
 		return
 	}
+	l := requestLanguage(r)
+	// Said before the password is asked for, with the names (#230).
+	if used, err := s.store.targetUsers(r.Context(), id); err != nil {
+		s.serverError(w, err)
+		return
+	} else if len(used) > 0 {
+		redirectFlash(w, r, "/targets", "err", errorIn(l, targetUsedError(used)))
+		return
+	}
 	// The target holds the only live copy of its recovery key: removing it
 	// takes more than an open session.
-	l := requestLanguage(r)
 	text := l.T("Remove storage target %v? Data on the storage is not deleted.", t.Name)
 	if t.Encrypted {
 		text += " " + l.T("The console forgets its recovery key: without the key or a recovery sheet nobody can read the encrypted backups any more. Save the sheet first.")
@@ -1630,6 +1638,10 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request, user string) 
 		}
 	}
 	if data["AcceptedVolume"], err = s.store.acceptedVolume(r.Context(), j.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if data["OtherPoints"], err = s.store.joblessPoints(r.Context(), j); err != nil {
 		s.serverError(w, err)
 		return
 	}

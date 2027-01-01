@@ -75,13 +75,20 @@ type enrolledRepo struct {
 	foundRepo
 	AgentID int64
 	Agent   string
+	// CopyOf names the storage whose backups these are too: the folder is a
+	// copy made without a copy job, or the same folder reached another way
+	// (#230). Only the user knows which, so adding them has to be confirmed.
+	CopyOf string
 }
 
 // scanResult is what a search found on a storage target.
 type scanResult struct {
 	Unknown  []foundRepo
 	Enrolled []enrolledRepo
-	Known    int // repositories the console already has
+	// Unreadable are folders of enrolled agents that could not be read, e.g.
+	// since the storage was added with another recovery key (#230).
+	Unreadable []enrolledRepo
+	Known      int // repositories the console already has
 	// Recovered are restore points deleted or expired in the console that
 	// are on the storage again (#185): they can be reactivated.
 	Recovered []recoveredPoint
@@ -124,7 +131,7 @@ func (s *Server) scanTarget(ctx context.Context, t Target) (scanResult, error) {
 		if a, ok := owners[d]; ok {
 			sns, err := readRepoSnapshots(ctx, t, d)
 			if err != nil {
-				res.Known++ // as before: the agent's own folder
+				res.addUnreadable(d, a, err.Error())
 				continue
 			}
 			if err := s.store.addEnrolled(ctx, &res, t, t.URL, d, a, sns); err != nil {
@@ -267,22 +274,44 @@ func (s *Store) enrolledRepoDirs(ctx context.Context) (map[string]Agent, error) 
 	return out, nil
 }
 
+// addUnreadable names a folder of an enrolled agent that could not be read.
+func (res *scanResult) addUnreadable(dir string, a Agent, why string) {
+	res.Unreadable = append(res.Unreadable, enrolledRepo{foundRepo: foundRepo{Dir: dir, Error: why}, AgentID: a.ID, Agent: a.Label()})
+}
+
 // addEnrolled adds the folder dir of the enrolled agent a, found in base
-// on t, to res: to Enrolled with the backups no run lists, or counted as
-// known when the console lists them all.
+// on t, to res: to Enrolled with the backups no run lists and with those of
+// another storage that were copied here, or counted as known when the console
+// lists them all.
 func (s *Store) addEnrolled(ctx context.Context, res *scanResult, t Target, base, dir string, a Agent, sns []*repo.Snapshot) error {
-	missing, err := unlistedSnapshots(ctx, s.db, repoURL(Target{Kind: t.Kind, URL: base}, Agent{RepoDir: dir}), sns)
+	u, err := unlistedSnapshots(ctx, s.db, repoURL(Target{Kind: t.Kind, URL: base}, Agent{RepoDir: dir}), sns)
 	if err != nil {
 		return err
 	}
-	if len(missing) == 0 {
+	if len(u.missing) == 0 && len(u.copied) == 0 {
 		res.Known++
 		return nil
 	}
-	f := enrolledRepo{foundRepo: foundRepo{Dir: dir}, AgentID: a.ID, Agent: a.Label()}
-	f.summarize(missing)
-	res.Enrolled = append(res.Enrolled, f)
+	if len(u.missing) > 0 {
+		f := enrolledRepo{foundRepo: foundRepo{Dir: dir}, AgentID: a.ID, Agent: a.Label()}
+		f.summarize(u.missing)
+		res.Enrolled = append(res.Enrolled, f)
+	}
+	if len(u.copied) > 0 {
+		f := enrolledRepo{foundRepo: foundRepo{Dir: dir}, AgentID: a.ID, Agent: a.Label(), CopyOf: strings.Join(u.copyOf, ", ")}
+		f.summarize(u.copied)
+		res.Enrolled = append(res.Enrolled, f)
+	}
 	return nil
+}
+
+// unlisted are the backups of a folder that no run lists for it.
+type unlisted struct {
+	missing []*repo.Snapshot // on no storage of the console
+	// copied are listed for another storage of the console, copyOf: a folder
+	// copied by hand keeps the snapshot IDs (#230).
+	copied []*repo.Snapshot
+	copyOf []string
 }
 
 // runQuerier is a pool or a transaction.
@@ -291,72 +320,99 @@ type runQuerier interface {
 }
 
 // unlistedSnapshots are the backups of sns that no backup run lists: none
-// in the folder at url, and none on a storage the console still has (a
-// copy keeps the snapshot ID of the backup it copied, so the older copies
-// a copy job made are not offered). Backups whose runs point at a deleted
-// storage only are unlisted (#154). A copy job lists only the newest copy of
-// each run: the others are its own too, and its retention deals with them.
-func unlistedSnapshots(ctx context.Context, q runQuerier, url string, sns []*repo.Snapshot) ([]*repo.Snapshot, error) {
+// in the folder at url, and none on a storage the console still has. Backups
+// whose runs point at a deleted storage only are unlisted (#154). A copy job
+// lists only the newest copy of each run: the others are its own too, and its
+// retention deals with them.
+//
+// Those another storage lists are copied, unless a copy job made them: a copy
+// keeps the snapshot ID of the backup it copied, so the older copies are not
+// offered. Copies have a tag; in a folder a copy job writes to, those of old
+// agents may not.
+func unlistedSnapshots(ctx context.Context, q runQuerier, url string, sns []*repo.Snapshot) (u unlisted, err error) {
 	if len(sns) == 0 {
-		return nil, nil
+		return u, nil
 	}
 	ids := make([]string, 0, len(sns))
 	for _, sn := range sns {
 		ids = append(ids, sn.ID.String())
 	}
-	rows, err := q.Query(ctx, `SELECT snapshot_id FROM runs WHERE snapshot_id = ANY($1)
-		AND (repo_url=$2 OR (target_id IS NOT NULL AND (kind IN `+backupRunKinds+` OR kind='vm-backup')))`, ids, url)
+	rows, err := q.Query(ctx, `SELECT r.snapshot_id, r.repo_url=$2, r.kind='copy' AND r.repo_url=$2, COALESCE(t.name, '') FROM runs r
+		LEFT JOIN storage_targets t ON t.id=r.target_id WHERE r.snapshot_id = ANY($1)
+		AND (r.repo_url=$2 OR (r.target_id IS NOT NULL AND (r.kind IN `+backupRunKinds+` OR r.kind='vm-backup')))`, ids, url)
 	if err != nil {
-		return nil, err
+		return u, err
 	}
-	have := map[string]bool{}
+	here, elsewhere, copyJob := map[string]bool{}, map[string]string{}, false
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var id, target string
+		var own, byCopyJob bool
+		if err := rows.Scan(&id, &own, &byCopyJob, &target); err != nil {
 			rows.Close()
-			return nil, err
+			return u, err
 		}
-		have[id] = true
+		copyJob = copyJob || byCopyJob
+		if own {
+			here[id] = true
+		} else {
+			elsewhere[id] = target
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return u, err
 	}
 	var out []*repo.Snapshot
 	var runs []int64
+	from := map[string]bool{}
 	for _, sn := range sns {
-		if !have[sn.ID.String()] {
+		id := sn.ID.String()
+		if target, ok := elsewhere[id]; ok && !here[id] {
+			if !copyJob && !isCopy(sn) {
+				u.copied = append(u.copied, sn)
+				from[target] = true
+			}
+			continue
+		}
+		if !here[id] {
 			out = append(out, sn)
 			if run, _ := copyTags(sn); run != 0 {
 				runs = append(runs, run)
 			}
 		}
 	}
+	u.missing, u.copyOf = out, sortedKeys(from)
 	if len(runs) == 0 {
-		return out, nil
+		return u, nil
 	}
 	// Those of a run that failed are offered: nothing else shows them.
 	if rows, err = q.Query(ctx, `SELECT r.id, r.job_id FROM runs r JOIN jobs j ON j.id=r.job_id AND j.kind='copy'
 		WHERE r.id = ANY($1) AND r.kind='copy' AND r.repo_url=$2 AND r.status IN ('success','warning')`, runs, url); err != nil {
-		return nil, err
+		return u, err
 	}
 	jobOf := map[int64]int64{}
 	for rows.Next() {
 		var run, job int64
 		if err := rows.Scan(&run, &job); err != nil {
 			rows.Close()
-			return nil, err
+			return u, err
 		}
 		jobOf[run] = job
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return u, err
 	}
-	return slices.DeleteFunc(out, func(sn *repo.Snapshot) bool {
+	u.missing = slices.DeleteFunc(out, func(sn *repo.Snapshot) bool {
 		run, job := copyTags(sn)
 		return run != 0 && jobOf[run] == job
-	}), nil
+	})
+	return u, nil
+}
+
+// isCopy tells whether a copy job made the backup.
+func isCopy(sn *repo.Snapshot) bool {
+	return slices.ContainsFunc(sn.Tags, func(t string) bool { return strings.HasPrefix(t, repo.CopyOfTag) })
 }
 
 // copyTags are the run and the job that made a copy, by its tags (0, 0 for
@@ -696,9 +752,10 @@ var errImportRunning = errors.New("a backup into this folder is running; add the
 
 // importAgentRepo adds the backups in the folder dir of the enrolled agent
 // agentID on t (found in base) that no run lists, as runs of that agent
-// (#154): never a new agent, never a change to existing runs. The agent's
+// (#154), or with copied those another storage of the console lists too
+// (#230): never a new agent, never a change to existing runs. The agent's
 // row is locked, so two clicks at once add them once.
-func (s *Store) importAgentRepo(ctx context.Context, t Target, base, dir string, agentID int64, sns []*repo.Snapshot) (int, error) {
+func (s *Store) importAgentRepo(ctx context.Context, t Target, base, dir string, agentID int64, sns []*repo.Snapshot, copied bool) (int, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return 0, err
@@ -720,12 +777,16 @@ func (s *Store) importAgentRepo(ctx context.Context, t Target, base, dir string,
 	if running {
 		return 0, errImportRunning
 	}
-	missing, err := unlistedSnapshots(ctx, tx, url, sns)
+	u, err := unlistedSnapshots(ctx, tx, url, sns)
 	if err != nil {
 		return 0, err
 	}
+	which := u.missing
+	if copied {
+		which = u.copied
+	}
 	add := map[string]bool{}
-	for _, sn := range missing {
+	for _, sn := range which {
 		add[sn.ID.String()] = true
 	}
 	added, err := insertImportedRuns(ctx, tx, agentID, t.ID, url, sns, func(sn *repo.Snapshot) bool { return add[sn.ID.String()] })
@@ -880,6 +941,11 @@ func (s *Server) importEnrolled(ctx context.Context, w http.ResponseWriter, r *h
 		redirectErr(w, r, back, errors.New(l.T("the folder no longer belongs to this agent; search again")))
 		return
 	}
+	copied := r.FormValue("copied") == "1"
+	if copied && r.FormValue("is_copy") != "1" {
+		redirectErr(w, r, back, errors.New(l.T("Confirm that the folder is a copy of its own.")))
+		return
+	}
 	var sns []*repo.Snapshot
 	if found != nil {
 		sns = found[dir]
@@ -887,7 +953,7 @@ func (s *Server) importEnrolled(ctx context.Context, w http.ResponseWriter, r *h
 		redirectErr(w, r, back, fmt.Errorf("%s: %w", dir, err))
 		return
 	}
-	n, err := s.store.importAgentRepo(ctx, t, base, dir, a.ID, sns)
+	n, err := s.store.importAgentRepo(ctx, t, base, dir, a.ID, sns, copied)
 	if err != nil {
 		redirectErr(w, r, back, fmt.Errorf("%s: %s", dir, l.T(err.Error())))
 		return
@@ -896,6 +962,35 @@ func (s *Server) importEnrolled(ctx context.Context, w http.ResponseWriter, r *h
 		redirectErr(w, r, back, errors.New(l.T("No backups were added: the console already has them.")))
 		return
 	}
-	s.audit(r, "storage.import", "added %d backups found in %s on storage %s to agent %d", n, dir, t.Name, a.ID)
+	what := ""
+	if copied {
+		what = " (confirmed: a copy of backups another storage lists too)"
+	}
+	s.audit(r, "storage.import", "added %d backups found in %s on storage %s to agent %d%s", n, dir, t.Name, a.ID, what)
 	redirectMsg(w, r, fmt.Sprintf("/agents/%d", a.ID), l.T("%d restore points added to %s. They are listed in Activity and under Restore like the agent's other backups.", n, a.Label()))
+}
+
+// joblessPoints counts the restore points like those of job j, of the same
+// computer on the same storage, that belong to no job: their job was deleted,
+// or they were added with Find backups. The page of the job says so, or one
+// who moved to another storage looks for them in vain (#230).
+func (s *Store) joblessPoints(ctx context.Context, j Job) (n int, err error) {
+	kinds, source := []string{}, ""
+	switch j.Kind {
+	case JobImage:
+		kinds = []string{api.KindImageBackup}
+	case JobSystem:
+		kinds = []string{api.KindSystemBackup}
+	case JobSQL:
+		kinds = []string{api.KindSQLBackup, api.KindSQLLog}
+	case JobVM:
+		kinds = []string{api.KindVMBackup}
+	case JobCopy:
+		return 0, nil
+	default: // files, network shares, Microsoft 365
+		kinds, source = []string{api.KindBackup}, j.Kind
+	}
+	err = s.db.QueryRow(ctx, `SELECT count(*) FROM runs WHERE agent_id=$1 AND target_id=$2 AND job_id IS NULL AND NOT expired
+		AND snapshot_id<>'' AND status IN ('success','warning') AND kind = ANY($3) AND ($4='' OR source_kind=$4)`, j.AgentID, j.TargetID, kinds, source).Scan(&n)
+	return n, err
 }

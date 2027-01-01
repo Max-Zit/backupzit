@@ -173,7 +173,11 @@ func (s *Server) scanFromRun(ctx context.Context, t Target, run Run) (scanResult
 			}
 		}
 		if a, ok := owners[d.Dir]; ok {
-			if d.Error != "" || !enrolledScanAgent(t, run, a) {
+			if d.Error != "" {
+				res.addUnreadable(d.Dir, a, d.Error)
+				continue
+			}
+			if !enrolledScanAgent(t, run, a) {
 				res.Known++ // as before: the agent's own folder
 				continue
 			}
