@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -108,6 +109,40 @@ func TestHoldRPOAndPreCommand(t *testing.T) {
 		change(&j.Options)
 		if err := applyHeld(&j, got); err != errJobChangedMeanwhile {
 			t.Errorf("%s since the request: %v", name, err)
+		}
+	}
+	// Another command is in the request only sealed, and carried out.
+	box, err := newSecretBox(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &Store{box: box}
+	cur = old
+	cur.Options.PreCommand = "dump --all --password=n3w"
+	if c, ok = holdWeakened(old, &cur); !ok || strings.Join(c.Held, ",") != "pre_command" || c.Reasons[0].Format != "The command before the backup is changed" || cur.Options.PreCommand != old.Options.PreCommand {
+		t.Fatalf("another command: %+v, saved %q", c, cur.Options.PreCommand)
+	}
+	st.sealPreCommand(&c, "dump --all --password=n3w")
+	if b, _ = json.Marshal(c); strings.Contains(string(b), "n3w") || strings.Contains(string(b), "s3cret") {
+		t.Errorf("payload %s", b)
+	}
+	j = cur
+	if err := applyHeld(&j, c); err == nil {
+		t.Error("carried out with a command that was not opened")
+	}
+	j = cur
+	if err := st.openPreCommand(&c); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyHeld(&j, c); err != nil || j.Options.PreCommand != "dump --all --password=n3w" || j.Options.CommandMinutes != 90 {
+		t.Errorf("another command carried out: %v %+v", err, j.Options)
+	}
+	for _, r := range []struct {
+		old, cur int
+		want     bool
+	}{{26, 0, true}, {0, 0, false}, {26, 168, false}, {26, 169, true}, {100, 200, false}, {100, 201, true}, {26, 52, false}, {0, 8760, false}, {200, 26, false}} {
+		if rpoWeaker(r.old, r.cur) != r.want {
+			t.Errorf("RPO %d to %d", r.old, r.cur)
 		}
 	}
 	// Only the command before the backup goes: the time limit of the other stays.

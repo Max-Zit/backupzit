@@ -31,8 +31,9 @@ import (
 // backups off or less often, an interval schedule whose starts fall outside
 // the backup window, and backups that read open files less reliably; jobs
 // for several agents compare the same settings. Since 0.88 also the RPO
-// switched off and the command before the backup removed (a job that dumps a
-// database first would go on saving the last dump). Only the weakened
+// switched off or raised a lot and the command before the backup removed or
+// changed (a job that dumps a database first would go on saving the last
+// dump). Only the weakened
 // settings wait; the rest of the edit is saved at once. The request names
 // what changes, holds no secrets (of the job options only the disks left
 // out), and is refused when the job was changed again meanwhile, so an
@@ -80,9 +81,12 @@ type protectSet struct {
 	PreCommand string `json:"pre_command,omitempty"`
 }
 
-// rpoOff and preCommandGone tell whether an edit of a job switches its RPO off
-// or removes the command before its backup.
-func rpoOff(old, cur JobOptions) bool { return old.RPOHours > 0 && cur.RPOHours <= 0 }
+// rpoWeaker tells whether an RPO of old hours is switched off or raised so far
+// that it says nothing: to more than double and more than a week.
+func rpoWeaker(old, cur int) bool { return old > 0 && (cur <= 0 || cur > 2*old && cur > 7*24) }
+
+// preCommandGone tells whether an edit of a job removes the command before its
+// backup. (Another command asks for a confirmation anyway: commandsChanged.)
 
 func preCommandGone(old, cur JobOptions) bool { return old.PreCommand != "" && cur.PreCommand == "" }
 
@@ -431,6 +435,10 @@ type jobChange struct {
 	// for: without it an approved change to another app could not be carried
 	// out. It is never shown and dropped once the request is decided (K2).
 	M365Secret string `json:"m365_secret,omitempty"`
+	// PreCommand is the sealed new command that "pre_command" asks for ("":
+	// it is removed). Like the secret it is not shown, as it may hold a
+	// password, and dropped once the request is decided.
+	PreCommand string `json:"pre_command_sealed,omitempty"`
 }
 
 // JobChange is the change of a job.update request (approvals page).
@@ -600,13 +608,21 @@ func weakens(kind string, old, cur protectSet) (held []string, reasons []weakenR
 		held = append(held, "consistency")
 		reasons = append(reasons, weakenReason{Format: "Open files and running programs are backed up less reliably from now on"})
 	}
-	if old.RPOHours > 0 && cur.RPOHours <= 0 {
+	if rpoWeaker(old.RPOHours, cur.RPOHours) {
 		held = append(held, "rpo")
-		reasons = append(reasons, weakenReason{Format: "The RPO is switched off: nobody is told any more when the backups get too old"})
+		if cur.RPOHours > 0 {
+			reasons = append(reasons, weakenReason{Format: "The RPO is raised: %s", Value: fmt.Sprintf("%d h → %d h", old.RPOHours, cur.RPOHours)})
+		} else {
+			reasons = append(reasons, weakenReason{Format: "The RPO is switched off: nobody is told any more when the backups get too old"})
+		}
 	}
-	if old.PreCommand != "" && cur.PreCommand == "" {
+	if old.PreCommand != "" && cur.PreCommand != old.PreCommand {
 		held = append(held, "pre_command")
-		reasons = append(reasons, weakenReason{Format: "The command before the backup is removed"})
+		f := "The command before the backup is changed"
+		if cur.PreCommand == "" {
+			f = "The command before the backup is removed"
+		}
+		reasons = append(reasons, weakenReason{Format: f})
 	}
 	switch {
 	case old.Replica != nil && cur.Replica == nil:
@@ -769,6 +785,36 @@ func holdWeakenedIdle(old Job, cur *Job, idle func(jobID int64) bool) (jobChange
 // errJobChangedMeanwhile: an approved change would overwrite a newer edit.
 var errJobChangedMeanwhile = errors.New("the job was changed after the request; request the change again")
 
+// ctxPreCommand seals the command of a request.
+const ctxPreCommand = "approvals.pre_command"
+
+// sealPreCommand puts the command that waits into the request.
+func (s *Store) sealPreCommand(c *jobChange, command string) {
+	if slices.Contains(c.Held, "pre_command") && command != "" {
+		c.PreCommand = s.seal(ctxPreCommand, command)
+	}
+}
+
+// openPreCommand replaces the sealed command of c by its text.
+func (s *Store) openPreCommand(c *jobChange) (err error) {
+	if c.PreCommand != "" && s.box != nil {
+		c.PreCommand, err = s.box.open(ctxPreCommand, c.PreCommand)
+	}
+	return err
+}
+
+// preCommandAudit notes the command of a carried out request ("": it has none).
+func (c jobChange) preCommandAudit() string {
+	if !slices.Contains(c.Held, "pre_command") {
+		return ""
+	}
+	to := c.After.PreCommand
+	if to == "" {
+		to = commandMark("")
+	}
+	return "command before the backup changed: " + c.Before.PreCommand + " → " + to
+}
+
 // errM365NoSecret: a request made before 0.81 has no secret for its new app.
 var errM365NoSecret = errors.New("the request holds no client secret for the new app; request the change again")
 
@@ -778,14 +824,17 @@ func (s *Store) applyJobChange(ctx context.Context, id int64, c jobChange) error
 	if err != nil {
 		return err
 	}
+	if err := s.openPreCommand(&c); err != nil {
+		return err
+	}
 	if err := applyHeld(&j, c); err != nil {
 		return err
 	}
 	return s.UpdateJob(ctx, j)
 }
 
-// applyHeld sets the held settings of c on j, unless j was changed
-// meanwhile (errJobChangedMeanwhile).
+// applyHeld sets the held settings of c, whose command is open, on j, unless j
+// was changed meanwhile (errJobChangedMeanwhile).
 func applyHeld(j *Job, c jobChange) error {
 	cur := protectOf(*j)
 	for _, f := range c.Held {
@@ -884,7 +933,10 @@ func applyHeld(j *Job, c jobChange) error {
 			j.Options.RPOHours = c.After.RPOHours
 		case "pre_command":
 			same = cur.PreCommand == c.Before.PreCommand
-			j.Options.PreCommand = ""
+			if c.PreCommand != "" && commandMark(c.PreCommand) != c.After.PreCommand || c.PreCommand == "" && c.After.PreCommand != "" {
+				return errors.New("the request does not match the command it holds; request the change again")
+			}
+			j.Options.PreCommand = c.PreCommand
 			if !j.Options.HasCommands() {
 				j.Options.CommandMinutes = 0
 			}

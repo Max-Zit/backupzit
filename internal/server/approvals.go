@@ -178,7 +178,7 @@ func scanApproval(r pgx.CollectableRow) (Approval, error) {
 // approvalWithoutSecrets drops the secrets of a request that is decided: the
 // new secret of a Microsoft 365 job, the access data and key of a storage
 // target, the password of a VMware host.
-const approvalWithoutSecrets = `payload=CASE WHEN action='job.update' THEN payload-'m365_secret' WHEN action IN ('storage.create','vmware.create','settings.ldap','settings.sso') THEN payload-'sealed' WHEN action='user.create' THEN payload-'hash' WHEN action='user.password' THEN '{}'::jsonb ELSE payload END` // #nosec G101 -- SQL that removes the secrets of a request
+const approvalWithoutSecrets = `payload=CASE WHEN action='job.update' THEN payload-'m365_secret'-'pre_command_sealed' WHEN action IN ('storage.create','vmware.create','settings.ldap','settings.sso') THEN payload-'sealed' WHEN action='user.create' THEN payload-'hash' WHEN action='user.password' THEN '{}'::jsonb ELSE payload END` // #nosec G101 -- SQL that removes the secrets of a request
 
 // expireApprovals marks requests older than approvalTTL as expired.
 func (s *Store) expireApprovals(ctx context.Context) {
@@ -680,6 +680,11 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		}
 		if groupNote != "" {
 			s.audit(r, "group.update", "%s (requested by %s)", groupNote, a.RequestedBy)
+		}
+		if a.Action == "job.update" {
+			if note := a.JobChange().preCommandAudit(); note != "" {
+				s.audit(r, "job.update", "#%d %s: %s (requested by %s)", a.ObjectID, a.ObjectName, note, a.RequestedBy)
+			}
 		}
 		if userNote != "" {
 			s.audit(r, "user.update", "%s (requested by %s)", userNote, a.RequestedBy)

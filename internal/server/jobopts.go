@@ -631,12 +631,12 @@ func (s *Server) confirmCommands(r *http.Request, old, cur JobOptions) error {
 // several agents that also asks for the password or two-factor code when
 // the edit shortens the retention while four-eyes approval is off: a
 // stolen session would otherwise have the next run delete backups (0.78
-// S3). Switching the RPO off and removing the command before the backup ask
-// too: both make backups worse without anybody being told (0.88). With
+// S3). Switching the RPO off (or raising it a lot) and removing the command
+// before the backup ask too: both make backups worse without anybody being told (0.88). With
 // four-eyes approval such an edit waits for a second user
 // instead. One confirmation covers all (a two-factor code is used once).
 func (s *Server) confirmJobEdit(r *http.Request, old, cur JobOptions, oldRet, curRet repo.RetentionPolicy) error {
-	less := shorterRetention(oldRet, curRet) || rpoOff(old, cur) || preCommandGone(old, cur)
+	less := shorterRetention(oldRet, curRet) || rpoWeaker(old.RPOHours, cur.RPOHours) || preCommandGone(old, cur)
 	if commandsChanged(old, cur) || less && !s.store.fourEyes(r.Context()) {
 		return s.confirmAdmin(r)
 	}
@@ -724,6 +724,9 @@ func (s *Server) handleJobEdit(w http.ResponseWriter, r *http.Request, _ string)
 	}
 	if held && slices.Contains(change.Held, "m365_app") {
 		change.M365Secret = s.store.seal(ctxM365Secret, wanted.Options.M365Secret)
+	}
+	if held {
+		s.store.sealPreCommand(&change, wanted.Options.PreCommand)
 	}
 	if err := s.store.UpdateJob(r.Context(), j); err != nil {
 		redirectErr(w, r, back+"/edit", err)

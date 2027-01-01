@@ -101,5 +101,28 @@ func TestRPOAndPreCommandConfirmed(t *testing.T) {
 		if _, loc, _ := admin2.do("POST", fmt.Sprintf("/approvals/%d/approve", id), url.Values{}); options(what) != "0 " {
 			t.Errorf("%s: approved: %s, %s", what, options(what), unflash(loc))
 		}
+		// Another command and a much higher RPO wait too.
+		if _, err := e.pool.Exec(ctx, map[string]string{"job": `UPDATE jobs`, "group": `UPDATE job_groups`}[what]+` SET options=options||'{"rpo_hours":26,"pre_command":"dump"}' WHERE id=$1`, map[string]int64{"job": job, "group": group}[what]); err != nil {
+			t.Fatal(err)
+		}
+		if got := edit(admin, what, "8760", "dump --password=n3w", "admin-pass-123"); !strings.Contains(got, "Waiting for approval") || options(what) != "26 dump" {
+			t.Fatalf("%s: changed command not held: %s %s", what, got, options(what))
+		}
+		_, _, page = admin2.do("GET", "/approvals", nil)
+		if !strings.Contains(page, "The RPO is raised: 26 h → 8760 h") || !strings.Contains(page, "The command before the backup is changed") || strings.Contains(page, "n3w") {
+			t.Errorf("%s: what the approver sees of the changed command", what)
+		}
+		if err := e.pool.QueryRow(ctx, `SELECT id FROM approvals WHERE status='pending'`).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if _, loc, _ := admin2.do("POST", fmt.Sprintf("/approvals/%d/approve", id), url.Values{}); options(what) != "8760 dump --password=n3w" {
+			t.Errorf("%s: changed command approved: %s, %s", what, options(what), unflash(loc))
+		}
+		if n := e.count(t, `SELECT count(*) FROM approvals WHERE action='job.update' AND (payload::text LIKE '%n3w%' OR payload ? 'pre_command_sealed')`); n != 0 {
+			t.Errorf("%s: the command stays in the decided request", what)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM audit_log WHERE action='job.update' AND detail LIKE '%command before the backup changed: sha256:%(requested by admin)'`); n != 2 {
+		t.Errorf("%d audit entries of the approved commands", n)
 	}
 }
