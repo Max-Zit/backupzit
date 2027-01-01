@@ -89,14 +89,10 @@ func (a *Agent) bootTests(ctx context.Context, run api.Run, sn *repo.Snapshot, r
 	}
 	points := []point{{sn, ""}}
 	if run.VerifyBootAlso != "" && run.VerifyBootAlso != sn.ID.String() {
-		r, closeRepo, err := a.openRepo(ctx, run.Repository, false)
-		if err == nil {
-			if old, err := r.LoadSnapshot(ctx, run.VerifyBootAlso); err == nil {
-				points = append(points, point{old, "oldest kept backup (" + old.Time.Local().Format("2006-01-02 15:04") + ")"})
-			} else {
-				res.Message += "; the oldest kept backup could not be loaded for its boot test: " + err.Error()
-			}
-			defer closeRepo()
+		if old, note := a.oldestForBoot(ctx, run); old != nil {
+			points = append(points, point{old, "oldest kept backup (" + old.Time.Local().Format("2006-01-02 15:04") + ")"})
+		} else {
+			res.Message += note
 		}
 	}
 	var results []pve.BootResult
@@ -165,6 +161,20 @@ func (a *Agent) bootTests(ctx context.Context, run api.Run, sn *repo.Snapshot, r
 		res.Errors = append(res.Errors, failures...)
 		res.Message = "BOOT TEST FAILED: " + strings.Join(failures, "; ") + ". " + res.Message
 	}
+}
+
+// oldestForBoot loads the oldest backup the job keeps for its boot test; note
+// says why it could not be loaded, so that the test does not pass in silence
+// without it.
+func (a *Agent) oldestForBoot(ctx context.Context, run api.Run) (sn *repo.Snapshot, note string) {
+	r, closeRepo, err := a.openRepo(ctx, run.Repository, false)
+	if err == nil {
+		defer closeRepo()
+		if sn, err = r.LoadSnapshot(ctx, run.VerifyBootAlso); err == nil {
+			return sn, ""
+		}
+	}
+	return nil, "; the oldest kept backup could not be loaded for its boot test: " + err.Error()
 }
 
 // restoreTestDir is where a restore test writes its files: on Linux
