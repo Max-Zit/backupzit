@@ -517,13 +517,12 @@ func freezeWanted(conf string) bool {
 // lockRunning sets the backup lock on a running VM, as vzdump does: no
 // migration, snapshot, disk change or other backup starts until it is gone.
 func lockRunning(ctx context.Context, g Guest) error {
-	if _, err := command(ctx, "perl", "-e", lockScript, strconv.Itoa(g.VMID)); err != nil {
+	if err := setLock(ctx, g, "perl", "-e", lockScript, strconv.Itoa(g.VMID)); err != nil {
 		if strings.Contains(err.Error(), "locked (backup)") {
 			return fmt.Errorf("guest %d already has the backup lock: if no backup of it is running (BackupZit or vzdump), it may be left over from an interrupted run (agent crash, power loss); the agent removes a lock it set itself within 15 minutes, `qm unlock %d` removes any other: %w", g.VMID, g.VMID, errors.New(lastLine(err)))
 		}
 		return fmt.Errorf("lock the guest for the backup (is it locked by another operation?): %s", lastLine(err))
 	}
-	leftover.Add(ctx, lockItem(g))
 	return nil
 }
 

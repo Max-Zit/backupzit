@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -968,7 +969,7 @@ func configuredSize(g Guest) uint64 {
 // backup): while it is set the guest cannot be started. A guest that is
 // already locked (another backup, a migration) is not read.
 func lockGuest(ctx context.Context, g Guest) error {
-	if _, err := command(ctx, guestTool(g.Type), "set", strconv.Itoa(g.VMID), "--lock", "backup"); err != nil {
+	if err := setLock(ctx, g, guestTool(g.Type), "set", strconv.Itoa(g.VMID), "--lock", "backup"); err != nil {
 		if strings.Contains(err.Error(), "locked (backup)") {
 			// Proxmox VE's own backups (vzdump) use the same lock: the agent
 			// removes only one its ledger says it set (CleanLeftovers); the
@@ -977,10 +978,32 @@ func lockGuest(ctx context.Context, g Guest) error {
 		}
 		return fmt.Errorf("lock the guest for the backup (is it locked by another operation?): %w", err)
 	}
-	// Recorded once it is ours (a lock that could not be set may be
-	// vzdump's): a crash leaves a record the janitor removes it by (S-2).
-	leftover.Add(ctx, lockItem(g))
 	return nil
+}
+
+// setLock runs the command that sets the backup lock of g. The lock is in the
+// ledger before it exists, so a crash at any moment leaves a record the janitor
+// removes it by (S-2), and a cancelled run does not cut the command off: it ends
+// within seconds, and the caller sees the cancel afterwards. A refused
+// command set nothing (the lock may be vzdump's): then the record goes again,
+// unless an earlier run left it.
+func setLock(ctx context.Context, g Guest, name string, args ...string) error {
+	it := lockItem(g)
+	known := slices.ContainsFunc(leftover.List(), func(x leftover.Item) bool { return x.Key() == it.Key() })
+	leftover.Add(ctx, it)
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	_, err := command(cctx, name, args...)
+	if err == nil || known {
+		return err
+	}
+	// Proxmox VE says "is locked" when somebody else had it. After any other
+	// failure (a time limit) the lock may be set: then it is ours.
+	conf, ok, cerr := guestConf(g)
+	if strings.Contains(err.Error(), "is locked") || cerr == nil && (!ok || configLock(conf) != "backup") {
+		leftover.Done(it)
+	}
+	return err
 }
 
 // unlockGuest removes the backup lock again.
