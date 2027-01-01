@@ -199,7 +199,7 @@ func TestM365Job(t *testing.T) {
 	if strings.Contains(body, "app-secret") || !strings.Contains(body, "ana@contoso.test") || !strings.Contains(body, testTenant) {
 		t.Error("job page shows the secret or lacks the account")
 	}
-	_, _, body = admin.do("GET", "/jobs/new", nil)
+	_, _, body = admin.do("GET", "/jobs", nil)
 	if !strings.Contains(body, "Microsoft 365 Mail + OneDrive: ") {
 		t.Error("job list lacks the Microsoft 365 job")
 	}
@@ -420,7 +420,7 @@ func TestM365CalendarSharePointJob(t *testing.T) {
 	}
 	var id int64
 	fmt.Sscanf(strings.TrimPrefix(loc, "/jobs/"), "%d", &id)
-	_, _, body := admin.do("GET", "/jobs/new", nil)
+	_, _, body := admin.do("GET", "/jobs", nil)
 	if !strings.Contains(body, "Microsoft 365 Calendars and contacts + SharePoint: <span class=\"mono\">ana@contoso.test</span>; SharePoint <span class=\"mono\">https://contoso.sharepoint.com/sites/sales</span>") {
 		t.Error("job list")
 	}

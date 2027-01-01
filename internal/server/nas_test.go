@@ -82,7 +82,7 @@ func TestNASJob(t *testing.T) {
 	if ar := share(); ar.NAS.Password != "s3cret!pw" || strings.Join(ar.Paths, "|") != "Projects" {
 		t.Errorf("after edit: %+v", ar.NAS)
 	}
-	_, _, body := admin.do("GET", "/jobs/new", nil)
+	_, _, body := admin.do("GET", "/jobs", nil)
 	if !strings.Contains(body, `\\nas01\data`) || !strings.Contains(body, "NAS shares") {
 		t.Error("job list lacks the share")
 	}
