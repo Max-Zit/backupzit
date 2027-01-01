@@ -3,6 +3,7 @@ package backend
 import (
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -229,6 +230,26 @@ func TestS3KeepLockedManyVersions(t *testing.T) {
 	}
 	if extended != keepOldest { // 19 of the oldest besides the own one, and the current
 		t.Errorf("%d planted versions extended", extended)
+	}
+}
+
+// So do other objects whose names begin with this one.
+func TestS3KeepLockedCountsOtherKeys(t *testing.T) {
+	old := keepListFirst
+	keepListFirst = 10
+	defer func() { keepListFirst = old }()
+	ctx := context.Background()
+	b, s := openRetaining(t)
+	own := b.put(t, s, "config", "config", 10)
+	for i := range 15 {
+		b.put(t, s, fmt.Sprintf("config%02d", i), "junk!", 10)
+	}
+	var mv *ErrManyVersions
+	if n, err := s.KeepLocked(ctx, []string{"config"}); n != 0 || !errors.As(err, &mv) {
+		t.Errorf("%d %v", n, err)
+	}
+	if n, err := s.KeepLocked(WithManyVersions(ctx), []string{"config"}); n != 1 || err != nil || b.days(own) != 45 {
+		t.Errorf("asked again: %d %v, %d days", n, err, b.days(own))
 	}
 }
 

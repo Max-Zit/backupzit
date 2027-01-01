@@ -848,7 +848,7 @@ type versionLock struct {
 // (0.88).
 const keepOldest = 20
 
-// keepListFirst is how many versions of one object KeepLocked lists before it
+// keepListFirst is how many entries KeepLocked lists for one object before it
 // leaves the object for later (ErrManyVersions); a variable for tests.
 var keepListFirst = 5000
 
@@ -933,16 +933,18 @@ func (s *S3) oldestVersions(ctx context.Context, name string) (out []versionLock
 		var oldest []versionLock // the oldest first
 		var size int64
 		var etag string
-		n, other := 0, false
+		n, seen, other := 0, 0, false
 		for obj := range s.client.ListObjects(lctx, s.bucket, minio.ListObjectsOptions{Prefix: key, WithVersions: true}) {
 			if obj.Err != nil {
 				return obj.Err
 			}
+			// Every entry counts, also those of other keys that begin with this
+			// name: somebody can put as many of them there.
+			if seen++; seen > keepListFirst && !patient {
+				return errListLater
+			}
 			if obj.Key != key {
 				continue
-			}
-			if n+markers >= keepListFirst && !patient {
-				return errListLater
 			}
 			if obj.IsDeleteMarker {
 				markers++
