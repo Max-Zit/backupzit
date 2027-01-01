@@ -27,7 +27,7 @@ func TestWeakerProtectionNeedsPassword(t *testing.T) {
 	for name, got := range map[string]string{
 		"no change":            tests(nil),
 		"more files":           tests(url.Values{"files": {"20"}}),
-		"notices stay on":      updates(url.Values{"notify": {"on"}}),
+		"notices stay on":      updates(url.Values{"notify": {"on"}, "auto_agents": {"on"}}),
 		"tests off, confirmed": tests(url.Values{"enabled": nil, "reauth_password": pw}),
 		"tests on again":       tests(nil),
 	} {
@@ -41,8 +41,9 @@ func TestWeakerProtectionNeedsPassword(t *testing.T) {
 		"tests less often": tests(url.Values{"every": {"monthly"}}),
 		"checks off":       tests(url.Values{"check_every": {"off"}}),
 		"checks rarer":     tests(url.Values{"check_every": {"quarterly"}}),
-		"notices off":      updates(url.Values{}),
-		"other source":     updates(url.Values{"notify": {"on"}, "source": {"https://example.com/x"}}),
+		"notices off":      updates(url.Values{"auto_agents": {"on"}}),
+		"agents by hand":   updates(url.Values{"notify": {"on"}}),
+		"other source":     updates(url.Values{"notify": {"on"}, "auto_agents": {"on"}, "source": {"https://example.com/x"}}),
 	} {
 		if !strings.Contains(got, "password") {
 			t.Errorf("%s without a password: %s", name, got)

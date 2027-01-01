@@ -66,10 +66,19 @@ func (x RestoreTestSettings) Validate() error {
 	return nil
 }
 
-// weakerThan tells whether x tests or checks less often than cur.
+// weakerThan tells whether x tests or checks less than cur in any way: less
+// often, a smaller sample, no boot tests, no cloud storage, or fewer hours of
+// the week in which a check may start.
 func (x RestoreTestSettings) weakerThan(cur RestoreTestSettings) bool {
+	if cur.Enabled && (!x.Enabled || x.interval() > cur.interval() ||
+		x.Files < cur.Files || x.MaxMB < cur.MaxMB || x.Blocks < cur.Blocks || cur.BootVMs && !x.BootVMs) {
+		return true
+	}
 	rank := map[string]int{"off": 0, "quarterly": 1, "monthly": 2}
-	return cur.Enabled && (!x.Enabled || x.interval() > cur.interval()) || rank[x.CheckEvery] < rank[cur.CheckEvery]
+	if rank[cur.CheckEvery] == 0 { // no checks that could become fewer
+		return false
+	}
+	return rank[x.CheckEvery] < rank[cur.CheckEvery] || cur.CheckCloud && !x.CheckCloud || x.losesCheckHours(cur)
 }
 
 func (x RestoreTestSettings) interval() time.Duration {

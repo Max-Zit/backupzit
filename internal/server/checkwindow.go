@@ -53,6 +53,18 @@ func (x RestoreTestSettings) checkOpenAt(day, hour int) bool {
 	}
 }
 
+// losesCheckHours tells whether there is an hour of the week in which checks
+// may start with cur but not with x.
+func (x RestoreTestSettings) losesCheckHours(cur RestoreTestSettings) bool {
+	for h := range 7 * 24 {
+		open := !cur.CheckWindow || cur.checkOpenAt(h/24, h%24)
+		if open && x.CheckWindow && !x.checkOpenAt(h/24, h%24) {
+			return true
+		}
+	}
+	return false
+}
+
 // neverChecked are the enabled jobs whose backup window is never open while
 // data checks may start: their storage would never be checked, and nothing
 // else would say so.

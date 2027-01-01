@@ -395,6 +395,13 @@ func sourceOf(c UpdateSettings) string {
 	return c.Source
 }
 
+// weakerThan tells whether with u updates come from elsewhere than with old,
+// later or not at all, or fewer copies to go back to are kept.
+func (u UpdateSettings) weakerThan(old UpdateSettings) bool {
+	return sourceOf(u) != sourceOf(old) || old.Notify && !u.Notify || old.AutoAgents && !u.AutoAgents ||
+		old.AutoInstall && (!u.AutoInstall || u.AutoDays() > old.AutoDays()) || u.PreUpgradeKept() < old.PreUpgradeKept()
+}
+
 func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request, _ string) {
 	const back = "/settings/updates"
 	src := strings.TrimSpace(r.FormValue("source"))
@@ -439,7 +446,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request, _ 
 	}
 	// Without updates known holes stay open, and another source decides which
 	// (signed) release is offered: a stolen session must not be enough.
-	if sourceOf(cfg) != sourceOf(old) || old.AutoInstall && !cfg.AutoInstall || old.Notify && !cfg.Notify {
+	if cfg.weakerThan(old) {
 		if err := s.confirmAdmin(r); err != nil {
 			redirectErr(w, r, back, err)
 			return
