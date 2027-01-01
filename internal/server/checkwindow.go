@@ -177,9 +177,11 @@ func (s *Store) overdueChecks(ctx context.Context, now time.Time) ([]overdueChec
 // maxOverdueShown is how many of them the dashboard names.
 const maxOverdueShown = 10
 
-// overdueCheckAttention names them on the dashboard.
-func (s *Server) overdueCheckAttention(ctx context.Context, l *language, now time.Time) []Attention {
+// overdueCheckAttention names them on the dashboard, without those somebody
+// cancelled last (cancelledCheckAttention says so).
+func (s *Server) overdueCheckAttention(ctx context.Context, l *language, now time.Time, cancelled map[string]bool) []Attention {
 	list, err := s.store.overdueChecks(ctx, now)
+	list = slices.DeleteFunc(list, func(o overdueCheck) bool { return cancelled[o.Repo] })
 	if err != nil {
 		s.log.Error("dashboard: read the overdue data checks", "err", err)
 		return nil

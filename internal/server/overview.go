@@ -424,7 +424,8 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 	}
 	agents, _ := s.store.ListAgents(ctx)
 	out = append(out, s.missingBackupAttention(ctx, l)...)
-	out = append(out, s.overdueCheckAttention(ctx, l, now)...)
+	cancelled, cancelledRepos := s.cancelledCheckAttention(ctx, l, now)
+	out = append(out, s.overdueCheckAttention(ctx, l, now, cancelledRepos)...)
 	out = append(out, s.missingGuestAttention(ctx, l)...)
 	out = append(out, s.clusterVMAttention(ctx, l, agents, now)...)
 	out = append(out, s.clusterWaitAttention(ctx, l, agents)...)
@@ -490,7 +491,7 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 	out = append(out, s.goneAttention(ctx, l, now)...)
 	out = append(out, s.m365RightsAttention(ctx, l)...)
 	out = append(out, s.reportAttention(ctx, l, now)...)
-	out = append(out, s.cancelledCheckAttention(ctx, l, now)...)
+	out = append(out, cancelled...)
 	if n := s.store.PendingApprovals(ctx); n > 0 {
 		out = append(out, Attention{"warning", l.T("Approvals"), l.T("%d changes wait for a second user's approval", n), "/approvals", "", "", "", "", ""})
 	}

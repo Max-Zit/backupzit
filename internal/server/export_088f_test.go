@@ -35,7 +35,7 @@ func (s *Server) SchedulerQueries() map[string]func(ctx context.Context, now tim
 			_, err := s.store.expireRepoChecks(ctx, now)
 			return err
 		},
-		"overdue checks":   func(ctx context.Context, now time.Time) error { s.overdueCheckAttention(ctx, l, now); return nil },
+		"overdue checks":   func(ctx context.Context, now time.Time) error { s.overdueCheckAttention(ctx, l, now, nil); return nil },
 		"cancelled checks": func(ctx context.Context, now time.Time) error { s.cancelledCheckAttention(ctx, l, now); return nil },
 		"report retries":   func(ctx context.Context, now time.Time) error { s.reportAttention(ctx, l, now); return nil },
 		"leftovers":        func(ctx context.Context, now time.Time) error { s.store.listLeftovers(ctx, now); return nil },
