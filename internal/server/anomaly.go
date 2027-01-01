@@ -220,6 +220,35 @@ func unreviewedRuns(ctx context.Context, q runQuerier, jobID int64) ([]int64, er
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
+// suspiciousAttention lists the jobs with a suspicious backup nobody has
+// reviewed yet: without it the banner of the dashboard said that everything is
+// OK while possible ransomware waited.
+func (s *Server) suspiciousAttention(ctx context.Context, l *language) []Attention {
+	rows, err := s.store.db.Query(ctx, `SELECT COALESCE(r.job_id, 0), COALESCE(j.name, ''), count(*), max(r.id) FROM runs r LEFT JOIN jobs j ON j.id=r.job_id
+		WHERE r.anomaly<>'' AND NOT r.anomaly_ack GROUP BY 1, 2 ORDER BY 2, 1`)
+	if err != nil {
+		s.log.Error("dashboard: read the suspicious backups", "err", err)
+		return nil
+	}
+	defer rows.Close()
+	var out []Attention
+	for rows.Next() {
+		var job, run int64
+		var name string
+		var n int
+		if err := rows.Scan(&job, &name, &n, &run); err != nil {
+			s.log.Error("dashboard: read the suspicious backups", "err", err)
+			return out
+		}
+		link := fmt.Sprintf("/jobs/%d", job)
+		if job == 0 {
+			name, link = l.T("Deleted job"), fmt.Sprintf("/runs/%d", run)
+		}
+		out = append(out, Attention{"failed", name, l.T("suspicious backups to review: %d (possible ransomware)", n), link, "", "", "", "", ""})
+	}
+	return out
+}
+
 // volumeFlagged tells whether one of runs was flagged for its amount of new
 // data (the text of anomaly.DetectWith): only then can that be accepted.
 func (s *Store) volumeFlagged(ctx context.Context, runs []int64) (yes bool, err error) {

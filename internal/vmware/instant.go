@@ -35,6 +35,7 @@ type InstantDisk struct {
 
 // InstantPlan is what InstantPrepare created.
 type InstantPlan struct {
+	Node  string // the ESXi host of the original VM on vCenter ("" unknown)
 	Name  string
 	Disks []InstantDisk
 	Notes []string
@@ -64,7 +65,7 @@ func InstantPrepare(sn *repo.Snapshot, vmid int, dir, name string, asNew bool) (
 		return nil, err
 	}
 	base := filepath.Base(dir)
-	plan := &InstantPlan{Name: name}
+	plan := &InstantPlan{Name: name, Node: cfg.Node}
 	v := parseVMX([]byte(cfg.VMX))
 	for i, d := range g.Disks {
 		if d.Image < 0 || d.Image >= len(sn.Images) {

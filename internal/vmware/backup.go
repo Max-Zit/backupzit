@@ -495,6 +495,9 @@ func (c *Client) planDisk(ctx context.Context, v VM, s *snapshot, d Disk, prev m
 		// backup's own snapshot and is read with it. A delta the VM already
 		// had is one of its own snapshots: refused as before.
 		had, ok := v.disk(d.DevKey)
+		if d.RDM || had.RDM {
+			return diskPlan{}, fmt.Errorf("%s is a raw device mapping (RDM), which cannot be backed up; leave this disk out of the job (Exclude disks) and back its data up with an agent inside the VM", d.Key)
+		}
 		if !ok || had.Delta || d.Base == "" || d.Base != had.File || v.Power == "poweredOff" {
 			return diskPlan{}, fmt.Errorf("%s is a snapshot delta disk; delete or consolidate the VM's own snapshots before backing it up", d.File)
 		}

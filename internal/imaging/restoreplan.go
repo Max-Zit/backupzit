@@ -123,6 +123,24 @@ func restorePlan(img *repo.DiskImage, opts RestoreOptions) ([]partitionWrite, er
 	return entries(img, l.Style, out)
 }
 
+// extendedType tells whether t is the MBR type of an extended partition, the
+// container of logical drives.
+func extendedType(t byte) bool { return t == 0x05 || t == 0x0F || t == 0x85 }
+
+// errLogicalDrives is the warning of a backup whose disk checkImageShape will
+// refuse: said while the machine still works, not first at the restore.
+var errLogicalDrives = errors.New("it has an extended MBR partition with logical drives, and such a disk cannot be restored as a whole yet. Its files can be restored from this backup; back this computer up with a files job as well")
+
+// hasLogicalDrives tells whether parts holds an extended partition.
+func hasLogicalDrives(parts []Partition) bool {
+	for _, p := range parts {
+		if extendedType(p.MBRType) {
+			return true
+		}
+	}
+	return false
+}
+
 // checkImageShape refuses an image whose partitions cannot be written as
 // they are: invalid places, overlaps, and MBR logical partitions (their
 // extended container and links do not fit the four primary entries).
@@ -130,8 +148,7 @@ func checkImageShape(img *repo.DiskImage) error {
 	parts := make([]*repo.PartitionImage, 0, len(img.Partitions))
 	for i := range img.Partitions {
 		p := &img.Partitions[i]
-		switch p.MBRType {
-		case 0x05, 0x0F, 0x85:
+		if extendedType(p.MBRType) {
 			return errors.New("the image has MBR logical partitions, which this restore does not support yet")
 		}
 		if err := checkImagePartition(p, img.SectorSize); err != nil {

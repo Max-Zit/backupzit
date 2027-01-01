@@ -1,0 +1,14 @@
+{{define "content"}}
+{{$h := .Data.Host}}
+<h1>{{T "Credentials of %v" $h.Name}}</h1>
+<div class="panel">
+  <p class="mono small muted wrap-any">{{$h.Address}}</p>
+  <p>{{T "Enter only what changed; empty fields keep their value. The address and the pinned certificate stay, so the jobs and backups of this host stay too. The new credentials are checked before they are saved; backups and restores use them from their next run."}}</p>
+  <form method="post" action="/vmware/{{$h.ID}}/access" class="stack" autocomplete="off">
+    <label>{{T "User"}} <input name="username" autocomplete="off" placeholder="{{$h.Username}}" maxlength="200"></label>
+    <label>{{T "Password"}} <input name="password" type="password" autocomplete="new-password"></label>
+    {{template "reauth_admin" $.Me}}
+    <div class="actions"><button>{{T "Test and save"}}</button> <a class="btn secondary-link" href="/agents#vmware">{{T "Cancel"}}</a></div>
+  </form>
+</div>
+{{end}}

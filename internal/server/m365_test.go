@@ -487,7 +487,7 @@ func TestM365Directory(t *testing.T) {
 	}
 	d := dir(url.Values{"m365_tenant": {testTenant}, "m365_client": {testClient}, "m365_secret": {"app-secret-value"}})
 	b, _ := json.Marshal(d)
-	if !strings.Contains(string(b), `"accounts":[{"id":"ana@contoso.test","name":"","note":"no license — no mailbox or OneDrive"}]`) ||
+	if !strings.Contains(string(b), `"accounts":[{"id":"ana@contoso.test","name":"","note":"no license (a shared mailbox is backed up all the same)"}]`) ||
 		!strings.Contains(string(b), `"sites":[{"id":"https://contoso.sharepoint.com/sites/sales","name":"Sales"}]`) {
 		t.Errorf("directory: %s", b)
 	}

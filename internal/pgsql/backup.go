@@ -149,7 +149,7 @@ func BackupToRepo(ctx context.Context, r *repo.Repository, o BackupOptions) (*re
 		}
 		sort.Strings(segs)
 		now := time.Now()
-		meta.Databases = []repo.SQLDatabase{{Name: WAL, File: dir, FirstLSN: segs[0], LastLSN: segs[len(segs)-1], Size: size, Start: before, Finish: now}}
+		meta.Databases = []repo.SQLDatabase{{Name: WAL, File: dir, FirstLSN: segs[0], LastLSN: segs[len(segs)-1], SegmentBytes: segBytes, Size: size, Start: before, Finish: now}}
 	default:
 		meta.Kind = "full"
 		if o.PITR {
@@ -520,13 +520,13 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 		if err := os.Mkdir(walDir, 0o700); err != nil {
 			return nil, err
 		}
-		next := NextSegment(cl.LastLSN)
+		last := cl.LastLSN
 		for _, sn := range wals {
 			w := find(sn, WAL)
 			if w == nil || sn.SQL.Engine != "postgres" || w.LastLSN < cl.FirstLSN {
 				continue
 			}
-			if next != "" && w.FirstLSN > next {
+			if next := NextSegment(last, SegmentBytes(w)); next != "" && w.FirstLSN > next {
 				// A segment is missing: recovery cannot go further.
 				if !o.StopAt.IsZero() && w.Start.Before(o.StopAt) {
 					return nil, fmt.Errorf("WAL segment %s is missing (archiving was interrupted); restore to a point before %s", next, w.Start.Format("2006-01-02 15:04"))
@@ -542,7 +542,7 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 				_ = os.Rename(filepath.Join(got, e.Name()), filepath.Join(walDir, e.Name()))
 			}
 			res.WALFiles++
-			next = NextSegment(w.LastLSN)
+			last = w.LastLSN
 			if !o.StopAt.IsZero() && !w.Finish.Before(o.StopAt) {
 				break
 			}

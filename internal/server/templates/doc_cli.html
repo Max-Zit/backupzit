@@ -180,7 +180,7 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>--public-url</code> / <code>BACKUPZIT_PUBLIC_URL</code></td><td>URL agents and email links use.</td></tr>
   <tr><td><code>--tls-hosts</code> / <code>BACKUPZIT_TLS_HOSTS</code></td><td>Extra names/IPs for the self-signed certificate.</td></tr>
   <tr><td><code>BACKUPZIT_ADMIN_PASSWORD</code></td><td>Initial admin password (first start only).</td></tr>
-  <tr><td><code>BACKUPZIT_SECRETS_KEY</code></td><td>Secrets key (base64) instead of the <code>secrets.key</code> file. The console backup then does not contain the key: keep it yourself and set the same variable on the restored console.</td></tr>
+  <tr><td><code>BACKUPZIT_SECRETS_KEY</code></td><td>Secrets key (base64) instead of the <code>secrets.key</code> file. The console backup then does not contain the key (Settings → Console backup says so): keep it yourself and set the same variable on the restored console.</td></tr>
   <tr><td><code>--set-admin-password NEW</code></td><td>Reset the password of <i>admin</i> (re-enables it as a local administrator, signs it out everywhere and deletes its API tokens) and exit.</td></tr>
   <tr><td><code>--reset-two-factor USER</code></td><td>Turn off two-factor sign-in of a user who lost the authenticator and the recovery codes, sign the user out, write it to the audit log, and exit.</td></tr>
   <tr><td><code>--unblock-ip ADDRESS|all</code></td><td>Lift the sign-in block of an address, or of all addresses (brute-force protection), and exit.</td></tr>

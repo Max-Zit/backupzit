@@ -419,6 +419,7 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 			}
 		}
 	}
+	out = append(out, s.suspiciousAttention(ctx, l)...)
 	if s.InitialPasswordInUse() {
 		out = append(out, Attention{"warning", "admin", l.T("still has the generated initial password — change it under Account"), "/account", "", "", "", "", ""})
 	}

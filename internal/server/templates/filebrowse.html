@@ -47,7 +47,7 @@
   <ul class="muted small">
     <li>{{T "After the start this console shows a code. Somebody signs in at Microsoft with it, within 15 minutes. The sign-in stays in the memory of the agent and ends with the restore."}}</li>
     <li>{{T "Sign in with a restore account: without an administrator role, and with access only to the mailboxes, OneDrives and sites being restored. Remove that access after the restore."}}</li>
-    <li>{{T "It needs a second app registration with delegated permissions and no secret; the app of the backup only reads."}} <a href="/docs/m365#restore">{{T "How to set it up"}}</a></li>
+    <li>{{T "It needs a second app registration with delegated permissions and no secret; the app of the backup only reads."}} <a href="/docs/m365#restore-tenant">{{T "How to set it up"}}</a></li>
   </ul>
   {{if .Data.M365NoTenant}}<p class="callout warn">{{T .Data.M365NoTenant}}</p>
   {{else if .Data.M365Agents}}

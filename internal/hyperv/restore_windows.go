@@ -448,6 +448,10 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 				res.Notes = append(res.Notes, fmt.Sprintf("old disk kept at %s - delete it when the restored VM works", p))
 			}
 		}
+		if _, err := ps(ctx, newGenerationID(existing.ID)); err != nil {
+			opts.Log("the VM keeps its generation ID", "vm", existing.Name, "error", err.Error())
+			res.Notes = append(res.Notes, "the VM could not get a new generation ID ("+lastLine(err.Error())+"): if it is an Active Directory domain controller, it does not notice that it was restored; restore it as a new VM instead")
+		}
 	}
 
 	restoredNotes := strings.TrimSpace(cfg.Notes + "\nRestored by BackupZit from the backup of " + sn.Time.Local().Format("2006-01-02 15:04"))

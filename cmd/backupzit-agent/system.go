@@ -104,7 +104,7 @@ func cmdSystemRestore(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("system-restore", flag.ExitOnError)
 	rf := addRepoFlags(fs)
 	target := fs.String("target", "", "empty disk, logical volume or image file to restore onto, e.g. /dev/sdb")
-	disk := fs.String("disk", "", "source disk of the backup (default: the system disk)")
+	disk := fs.String("disk", "", "source disk of the backup, needed when the system used several disks")
 	confirm := fs.Bool("yes-erase-target", false, "confirm that everything on the target is destroyed")
 	initramfs := fs.Bool("rebuild-initramfs", false, "rebuild the initramfs with all drivers (dracut systems moved to new hardware)")
 	newHW := fs.Bool("new-hardware", false, "adapt to a different machine or VM: network settings bound to MAC addresses, initramfs")

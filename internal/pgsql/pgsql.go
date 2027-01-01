@@ -18,6 +18,8 @@ import (
 	"strings"
 
 	"github.com/max-zit/backupzit/internal/stagedir"
+
+	"github.com/max-zit/backupzit/internal/repo"
 )
 
 // WALSpool is where PostgreSQL's archive_command copies finished WAL
@@ -311,16 +313,55 @@ var segmentRe = regexp.MustCompile(`^[0-9A-F]{24}$`)
 // IsSegment reports whether name is a WAL segment file name.
 func IsSegment(name string) bool { return segmentRe.MatchString(name) }
 
-// NextSegment returns the segment after seg (for 16 MiB segments).
-func NextSegment(seg string) string {
+// segmentDefault is the WAL segment size of a cluster made without
+// initdb --wal-segsize.
+const segmentDefault = 16 << 20
+
+// SegmentBytes is the WAL segment size of the cluster w, the WAL of a log
+// backup, comes from. Backups before 0.89 did not record it: then it follows
+// from the size of the stored files, which are whole segments and a few small
+// history files.
+func SegmentBytes(w *repo.SQLDatabase) int64 {
+	if w.SegmentBytes > 0 {
+		return w.SegmentBytes
+	}
+	if !IsSegment(w.FirstLSN) || !IsSegment(w.LastLSN) {
+		return segmentDefault
+	}
+	// A number of segments that fits the size exactly, but for less than half a
+	// segment of other files. The largest that fits is right: a smaller one
+	// would need more segments than the range holds.
+	for size := int64(1 << 30); size >= 1<<20; size /= 2 {
+		n := segmentNo(w.LastLSN, size) - segmentNo(w.FirstLSN, size) + 1
+		have := int64(w.Size) / size                                // #nosec G115 -- the size of the stored WAL files is far below the limit
+		if n > 0 && have == n && int64(w.Size)-have*size < size/2 { // #nosec G115 -- as above
+			return size
+		}
+	}
+	return segmentDefault
+}
+
+// segmentsPerLog is how many segments of segBytes one log number has.
+func segmentsPerLog(segBytes int64) int64 { return 1 << 32 / segBytes }
+
+// segmentNo counts the segments of the timeline up to seg.
+func segmentNo(seg string, segBytes int64) int64 {
+	l, _ := strconv.ParseInt(seg[8:16], 16, 64)
+	n, _ := strconv.ParseInt(seg[16:24], 16, 64)
+	return l*segmentsPerLog(segBytes) + n
+}
+
+// NextSegment returns the segment after seg in a cluster with WAL segments of
+// segBytes.
+func NextSegment(seg string, segBytes int64) string {
 	if !IsSegment(seg) {
 		return ""
 	}
 	tli, log, nr := seg[:8], seg[8:16], seg[16:24]
-	l, _ := strconv.ParseUint(log, 16, 32)
-	n, _ := strconv.ParseUint(nr, 16, 32)
+	l, _ := strconv.ParseInt(log, 16, 64)
+	n, _ := strconv.ParseInt(nr, 16, 64)
 	n++
-	if n > 0xFF {
+	if n >= segmentsPerLog(segBytes) {
 		n, l = 0, l+1
 	}
 	return fmt.Sprintf("%s%08X%08X", tli, l, n)

@@ -801,10 +801,13 @@ type consoleBackupPage struct {
 	Targets []Target // network targets the console reaches
 	RepoURL string
 	Kind    string // kind of the chosen target: the restore steps show only its credentials
+	// KeyOutside: the secrets key comes from the environment, so it is in no
+	// console backup.
+	KeyOutside bool
 }
 
 func (s *Server) consoleBackupPage(ctx context.Context) consoleBackupPage {
-	p := consoleBackupPage{ConsoleBackupSettings: s.consoleBackupSettings(ctx)}
+	p := consoleBackupPage{ConsoleBackupSettings: s.consoleBackupSettings(ctx), KeyOutside: os.Getenv(secretKeyEnv) != ""}
 	targets, _ := s.store.ListTargets(ctx)
 	for _, t := range targets {
 		if t.Kind != "local" && t.Kind != "usb" && !t.AgentsOnly {

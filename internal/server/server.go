@@ -520,6 +520,8 @@ func (s *Server) handler(main bool) http.Handler {
 	// password goes next (U2): the storage permission's, like adding hosts.
 	mux.HandleFunc("POST /vmware/{id}/certificate", s.ui(PermStorage, s.handleVMwareCertificate))
 	mux.HandleFunc("POST /vmware/{id}/ssh-key", s.ui(PermStorage, s.handleVMwareSSHKey))
+	mux.HandleFunc("GET /vmware/{id}/access", s.ui(PermStorage, s.handleVMwareAccessPage))
+	mux.HandleFunc("POST /vmware/{id}/access", s.ui(PermStorage, s.handleVMwareAccess))
 	mux.HandleFunc("POST /vmware/{id}/delete", s.ui(PermAgents, s.handleVMwareDelete))
 	mux.HandleFunc("GET /targets", s.ui(PermView, s.handleTargets))
 	mux.HandleFunc("POST /targets", s.ui(PermStorage, s.handleTargetCreate))
@@ -1382,27 +1384,33 @@ func (s *Server) handleTargetCreate(w http.ResponseWriter, r *http.Request, _ st
 	// on the console, or on the agent chosen in the form (storage the
 	// console cannot reach, #63).
 	saved, err := s.store.GetTarget(r.Context(), id)
-	if err != nil || localTarget(saved) {
-		redirectMsg(w, r, "/targets", "Storage target added.")
-		return
-	}
 	l := requestLanguage(r)
 	added := l.T("Storage target added.")
+	// Nothing else tells where the new key is, and it is needed when the
+	// console is lost (0.89). Whoever entered a key has it.
+	keyNote := ""
+	if t.Encrypted && t.RecoveryKey == "" {
+		keyNote = " " + l.T("Save its recovery key now: click Recovery key in the list. Without it, nobody can read the backups if this console is lost.")
+	}
+	if err != nil || localTarget(saved) {
+		redirectMsg(w, r, "/targets", added+keyNote)
+		return
+	}
 	if from := r.FormValue("test_from"); from != "" && from != "console" {
 		agentID, _ := strconv.ParseInt(from, 10, 64)
-		s.startAgentTest(w, r, saved, agentID, "/targets", added)
+		s.startAgentTest(w, r, saved, agentID, "/targets", added+keyNote)
 		return
 	}
 	if saved.AgentsOnly {
-		redirectMsg(w, r, "/targets", added+" "+l.T("It is reachable by agents only, so the console does not connect to it; Test from an agent tests it on an agent at its site."))
+		redirectMsg(w, r, "/targets", added+" "+l.T("It is reachable by agents only, so the console does not connect to it; Test from an agent tests it on an agent at its site.")+keyNote)
 		return
 	}
 	msg, terr := s.testTarget(r.Context(), l, saved)
 	if terr != nil {
-		redirectErr(w, r, "/targets", fmt.Errorf("%s %w", added, terr))
+		redirectErr(w, r, "/targets", fmt.Errorf("%s %w%s", added, terr, keyNote))
 		return
 	}
-	redirectMsg(w, r, "/targets", added+" "+msg)
+	redirectMsg(w, r, "/targets", added+" "+msg+keyNote)
 }
 
 // handleTargetAgentsOnly serves POST /targets/{id}/agents-only: the option

@@ -187,7 +187,7 @@ func TestTargetReachableByAgentsOnly(t *testing.T) {
 
 	// A test that fails on the agent is shown and goes to the console log.
 	_, loc, _ = admin.do("POST", "/targets", form("site-missing", "missing-bucket", url.Values{"agents_only": {"on"}, "test_from": {fmt.Sprint(siteAgent.ID)}}))
-	if !strings.Contains(loc, "/test?run=") || unflash(loc) != "Storage target added." {
+	if !strings.Contains(loc, "/test?run=") || !strings.HasPrefix(unflash(loc), "Storage target added. Save its recovery key now") {
 		t.Fatalf("create with an agent test: %s", loc)
 	}
 	runAgent(t, site)

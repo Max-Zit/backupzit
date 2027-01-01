@@ -66,6 +66,8 @@ type Disk struct {
 	Mode string `json:"mode,omitempty"`
 	// Label is the name vSphere shows, e.g. "Hard disk 2".
 	Label string `json:"label,omitempty"`
+	// RDM: a raw device mapping, whose data lies on a LUN of its own.
+	RDM bool `json:"rdm,omitempty"`
 }
 
 // Independent reports whether vSphere leaves the disk out of snapshots
@@ -201,6 +203,7 @@ func devices(devs object.VirtualDeviceList) ([]Disk, []NIC) {
 			} else if b, ok := x.Backing.(types.BaseVirtualDeviceFileBackingInfo); ok {
 				disk.File = b.GetVirtualDeviceFileBackingInfo().FileName
 				disk.Delta = true // other formats are not read directly
+				_, disk.RDM = x.Backing.(*types.VirtualDiskRawDiskMappingVer1BackingInfo)
 			}
 			disks = append(disks, disk)
 		case types.BaseVirtualEthernetCard:

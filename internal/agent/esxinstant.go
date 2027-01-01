@@ -444,13 +444,7 @@ func (a *Agent) vmwareInstant(ctx context.Context, run api.Run) api.RunResult {
 			_ = os.RemoveAll(esxiPath("export", dir))
 			return failed(err)
 		}
-		var h *vmware.Host
-		for i := range hs {
-			if hs[i].Connected && len(hs[i].Addresses) > 0 && (o.Node == "" || strings.EqualFold(hs[i].Name, o.Node)) {
-				h = &hs[i]
-				break
-			}
-		}
+		h := instantHost(hs, o.Node, plan.Node)
 		if h == nil {
 			_ = os.RemoveAll(esxiPath("export", dir))
 			return failed(fmt.Errorf("no connected ESXi host %q in vCenter", o.Node))
@@ -579,4 +573,30 @@ func (a *Agent) endESXiInstant(ctx context.Context, c *vmware.Client, ds string)
 	}
 	_ = exec.CommandContext(ctx, "systemctl", "stop", esxiInstantUnit).Run()
 	return note
+}
+
+// instantHost is the ESXi host of a vCenter an instant VM starts on: the chosen
+// one, otherwise the host of the original VM and, when that is gone or not
+// connected, the first that is.
+func instantHost(hosts []vmware.Host, chosen, original string) *vmware.Host {
+	var first *vmware.Host
+	for i := range hosts {
+		h := &hosts[i]
+		if !h.Connected || len(h.Addresses) == 0 {
+			continue
+		}
+		if chosen != "" {
+			if strings.EqualFold(h.Name, chosen) {
+				return h
+			}
+			continue
+		}
+		if original != "" && strings.EqualFold(h.Name, original) {
+			return h
+		}
+		if first == nil {
+			first = h
+		}
+	}
+	return first
 }

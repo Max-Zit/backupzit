@@ -126,7 +126,7 @@
         </div>
       </div>
       <small class="muted">{{T "For example 10 MB/s from 08:00 to 18:00 keeps the office line usable during working hours; outside the window the backup runs at full speed. Times are the agent's local time."}}</small>
-      <label class="mt">{{T "Time limit of a run (hours)"}} <small>{{T "a backup or copy that runs longer is stopped and marked as failed; empty or 0 for no limit"}}</small><input type="number" name="max_hours" min="0" max="720" value="{{if .J.Options.MaxHours}}{{.J.Options.MaxHours}}{{end}}" class="narrow"></label>
+      <label class="mt">{{T "Time limit of a run (hours)"}} <small>{{T "a backup, log backup, copy or restore test that runs longer is stopped and marked as failed; empty or 0 for no limit"}}</small><input type="number" name="max_hours" min="0" max="720" value="{{if .J.Options.MaxHours}}{{.J.Options.MaxHours}}{{end}}" class="narrow"></label>
       <label class="mt">{{T "Compression"}} <small>{{T "of new data; existing backups stay as they are"}}</small>
         <select name="compression">
           <option value="" {{if eq .J.Options.Compression ""}}selected{{end}}>{{T "Standard (recommended)"}}</option>

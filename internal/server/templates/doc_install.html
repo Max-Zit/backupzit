@@ -87,7 +87,7 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
 <table>
   <tr><th>Option</th><th>Effect</th></tr>
   <tr><td><code>--version 0.32.0</code></td><td>install this release instead of the newest</td></tr>
-  <tr><td><code>--source URL</code></td><td>download from a mirror laid out like <code>https://github.com/Max-Zit/backupzit/releases</code> (the default), or from a local folder with the release files</td></tr>
+  <tr><td><code>--source URL</code></td><td>download from a mirror laid out like <code>https://github.com/Max-Zit/backupzit/releases</code> (the default), or from a local folder that holds the files of one release (<code>manifest.json</code>, <code>manifest.json.sig</code> and the package)</td></tr>
   <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>use an existing PostgreSQL database instead of a local one. Updates from the console need <code>pg_dump</code>, <code>pg_restore</code> and <code>psql</code> on the console's server, of the same or a newer major version than the database server</td></tr>
   <tr><td><code>--hosts backup.example.local,10.0.0.10</code></td><td>names and addresses for the console's certificate (default: the server's address and name)</td></tr>
   <tr><td><code>--no-auto-updates</code></td><td>leave automatic security updates as they are</td></tr>

@@ -81,7 +81,12 @@ if [ -n "$VERSION" ]; then
 else
     BASE="$SOURCE/latest/download"
 fi
-case "$SOURCE" in https://*|file://*) ;; *) BASE="$SOURCE" ;; esac
+# A folder holds the files of one release itself (curl needs file:// for it).
+if [ -d "$SOURCE" ]; then
+    BASE="file://$(cd "$SOURCE" && pwd | sed "s/ /%20/g")"
+else
+    case "$SOURCE" in https://*|file://*) ;; *) BASE="$SOURCE" ;; esac
+fi
 
 say "Downloading the release from $BASE"
 curl -fsSL -o "$WORK/manifest.json" "$BASE/manifest.json" || die "no release found at $BASE"

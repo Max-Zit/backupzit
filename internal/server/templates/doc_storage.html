@@ -114,7 +114,7 @@ backupzit-repo keys                           # keys and their limits</pre>
 
 <h2>Encryption and the recovery key</h2>
 <p>With <i>Encrypt backups</i> (the default), everything in the repository — file contents, file names, folder structure, snapshot lists — is encrypted with <b>AES-256-GCM</b> before it leaves the agent. The storage provider sees only random data.</p>
-<p>The console creates a <b>recovery key</b> for every encrypted target. Right after adding the target, click <b>Recovery key</b> next to it in the storage list, confirm with your password or two-factor code, and click <b>Download recovery sheet</b>.</p>
+<p>The console creates a <b>recovery key</b> for every encrypted target. Right after adding the target, as its message says, click <b>Recovery key</b> next to it in the storage list, confirm with your password or two-factor code, and click <b>Download recovery sheet</b>.</p>
 <div class="callout warn"><p><b>Print the recovery sheet or store it in a password manager, separately from the backups.</b> If the console is lost, the recovery key plus the storage location and credentials are all you need to restore. The sheet holds the location and the key, but not the password or access keys of the storage: keep those with it. Without the key, encrypted backups cannot be read by anyone — including BackupZit support.</p></div>
 <p>You can show the key again later with <i>Recovery key</i> in the storage list; this is logged.</p>
 <p>To read backups made earlier with a known key — for example after reinstalling the console without a console backup — enter it under <b>Existing recovery key</b> when adding the target with the same location and credentials, then use <a href="#find">Find existing backups</a>.</p>

@@ -27,6 +27,9 @@ const secretPrefix = "enc:v1:"
 // SecretKeyFile is the key's file name in the data directory.
 const SecretKeyFile = "secrets.key"
 
+// secretKeyEnv holds the secrets key instead of the file.
+const secretKeyEnv = "BACKUPZIT_SECRETS_KEY" // #nosec G101 -- the name of the variable, not a key
+
 type secretBox struct {
 	aead cipher.AEAD
 	id   string // short fingerprint shown in Settings
@@ -85,7 +88,7 @@ func (b *secretBox) open(context, stored string) (string, error) {
 // LoadOrCreateSecretKey reads <dir>/secrets.key, creating a random key on
 // first start. BACKUPZIT_SECRETS_KEY (base64) overrides the file.
 func LoadOrCreateSecretKey(dir string) ([]byte, bool, error) {
-	if v := os.Getenv("BACKUPZIT_SECRETS_KEY"); v != "" {
+	if v := os.Getenv(secretKeyEnv); v != "" {
 		k, err := base64.StdEncoding.DecodeString(strings.TrimSpace(v))
 		if err != nil || len(k) != 32 {
 			return nil, false, errors.New("BACKUPZIT_SECRETS_KEY must be 32 bytes, base64 encoded")

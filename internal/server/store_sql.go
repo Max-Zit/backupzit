@@ -392,7 +392,7 @@ func pgRestorePoints(d *repo.SQLBackup, logs []Run) []SQLRestorePoint {
 		return nil
 	}
 	var until time.Time
-	next := pgsql.NextSegment(cl.LastLSN)
+	last := cl.LastLSN
 	for _, lr := range logs {
 		ld := sqlDetails(lr)
 		if ld == nil || ld.Engine != "postgres" {
@@ -402,10 +402,10 @@ func pgRestorePoints(d *repo.SQLBackup, logs []Run) []SQLRestorePoint {
 			if w.Name != pgsql.WAL || w.LastLSN < cl.FirstLSN {
 				continue
 			}
-			if next != "" && w.FirstLSN > next {
+			if next := pgsql.NextSegment(last, pgsql.SegmentBytes(&w)); next != "" && w.FirstLSN > next {
 				return pgPoints(d, cl, until)
 			}
-			until, next = w.Finish, pgsql.NextSegment(w.LastLSN)
+			until, last = w.Finish, w.LastLSN
 		}
 	}
 	return pgPoints(d, cl, until)

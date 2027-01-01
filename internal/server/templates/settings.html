@@ -76,7 +76,7 @@
       <label>{{T "Username"}} <small>{{T "leave empty for relays without login"}}</small><input name="username" value="{{.Username}}" autocomplete="off"></label>
       <label>{{T "Password"}} <small>{{if $.Data.HasPassword}}{{T "stored — leave empty to keep it"}}{{else}}{{T "\u00a0"}}{{end}}</small><input type="password" name="password" autocomplete="new-password"></label>
     </div>
-    {{if and (eq .Security "none") $.Data.HasPassword}}<p class="callout warn small">{{T "Without TLS the password travels unencrypted; use this only for a relay on a trusted network"}}</p>{{end}}
+    {{if and (eq .Security "none") $.Data.HasPassword}}<p class="callout warn small">{{T "Without TLS the console does not sign in, so emails fail: remove the username and password, or choose STARTTLS or TLS."}}</p>{{end}}
     <div class="row">
       <label>{{T "From (email sender)"}} <input name="from" value="{{.From}}" placeholder="{{T "backup@company.com"}}"></label>
       <label>{{T "To (email recipients)"}} <small>{{T "one or more addresses, separated by commas"}}</small><input name="to" value="{{join .To ", "}}" placeholder="{{T "it@company.com"}}"></label>
@@ -466,6 +466,7 @@
 <div class="panel" id="console-backup">
   <h2>{{template "icon" "storage"}} {{T "Backup of the console"}}</h2>
   <p class="muted">{{T "If the console server is lost, the backups on your storage stay readable with the recovery sheets. To also get back the console itself (jobs, schedules, users, settings, history and the stored credentials) and let all agents simply reconnect, back it up every day. The backup holds the database, the secrets key and the console's certificate, which agents pin."}}</p>
+  {{if .KeyOutside}}<p class="callout warn">{{T "This console gets its secrets key from the variable BACKUPZIT_SECRETS_KEY, so the key is not in the backup. Keep it in a safe place and set the same variable on the restored console: without it the stored credentials cannot be read."}}</p>{{end}}
   <dl class="kv">
     <dt>{{T "Last backup"}}</dt><dd>{{if .LastAt.IsZero}}{{T "never"}}{{else}}{{ts .LastAt}} {{if .LastError}}<span class="badge failed"><i></i>{{T "failed"}}</span><br><span class="small">{{.LastError}}</span>{{else}}<span class="badge success"><i></i>{{T "ok"}}</span> <span class="muted small">{{bytes .LastBytes}}{{T ", backup"}} <span class="mono">{{short .LastSnapshot}}</span></span>{{end}}{{end}}</dd>
   </dl>

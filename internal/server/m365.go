@@ -479,7 +479,7 @@ func (s *Server) handleM365Directory(w http.ResponseWriter, r *http.Request, _ s
 		for _, u := range users {
 			e := m365DirEntry{ID: strings.ToLower(u.UserPrincipalName), Name: u.DisplayName}
 			if len(u.Licenses) == 0 {
-				e.Note = l.T("no license — no mailbox or OneDrive")
+				e.Note = l.T("no license (a shared mailbox is backed up all the same)")
 			}
 			list = append(list, e)
 		}
