@@ -420,7 +420,12 @@ func (s *Server) serviceProvider(ctx context.Context, c SSOSettings, r *http.Req
 	meta, _ := url.Parse(base + "/login/sso/metadata")
 	acs, _ := url.Parse(base + "/login/sso/acs")
 	return &saml.ServiceProvider{EntityID: meta.String(), Key: pair.PrivateKey.(*rsa.PrivateKey), Certificate: cert,
-		MetadataURL: *meta, AcsURL: *acs, IDPMetadata: idp, AuthnNameIDFormat: saml.UnspecifiedNameIDFormat}, nil
+		MetadataURL: *meta, AcsURL: *acs, IDPMetadata: idp, AuthnNameIDFormat: saml.UnspecifiedNameIDFormat,
+		// An identity provider may name the address it saw the browser under.
+		// That is often another one than the console sees (NAT, a provider on
+		// the internet and a console in the LAN, a reverse proxy), so it is
+		// not compared.
+		ClientAddress: func(*http.Request) string { return "" }}, nil
 }
 
 // newSPKey creates the console's SAML signing key and certificate.
