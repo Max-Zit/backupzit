@@ -61,7 +61,7 @@ func TestAgentDisplayNameAndTags(t *testing.T) {
 	if !strings.Contains(page, "Customer A file server") || strings.Contains(page, fmt.Sprintf(`href="/agents/%d"`, agents[1].ID)) {
 		t.Error("tag filter does not narrow the list")
 	}
-	_, _, page = admin.do("GET", "/jobs", nil)
+	_, _, page = admin.do("GET", "/jobs/new", nil)
 	if !strings.Contains(page, "Customer A file server ("+a.Hostname+")") {
 		t.Error("job form does not offer the agent by its name")
 	}
