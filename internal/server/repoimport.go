@@ -975,7 +975,8 @@ func (s *Server) importEnrolled(ctx context.Context, w http.ResponseWriter, r *h
 // or they were added with Find existing backups. The page of the job says so, or one
 // who moved to another storage looks for them in vain (#230).
 func (s *Store) joblessPoints(ctx context.Context, j Job) (n int, err error) {
-	kinds, source := []string{}, ""
+	var kinds []string
+	var source string
 	switch j.Kind {
 	case JobImage:
 		kinds = []string{api.KindImageBackup}
