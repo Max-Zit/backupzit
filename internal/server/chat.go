@@ -185,7 +185,7 @@ func (n *Notifier) sendChat(ctx context.Context, l *language, c ChatChannel, r R
 			text += "\n" + slackEscape(r.Message)
 		}
 		if r.Anomaly != "" {
-			text += "\n*" + slackEscape(l.T("Unusual backup:")) + "* " + slackEscape(l.T("%s — retention of the job is paused.", r.Anomaly))
+			text += "\n*" + slackEscape(l.T("Unusual backup:")) + "* " + slackEscape(anomalyNote(l, r))
 		}
 		if link != "" {
 			text += fmt.Sprintf("\n<%s|%s>", link, slackEscape(l.T("Open in BackupZit")))
@@ -198,7 +198,7 @@ func (n *Notifier) sendChat(ctx context.Context, l *language, c ChatChannel, r R
 			items = append(items, teamsText(r.Message, false, ""))
 		}
 		if r.Anomaly != "" {
-			items = append(items, teamsText(l.T("Unusual backup:")+" "+l.T("%s — retention of the job is paused.", r.Anomaly), false, "Attention"))
+			items = append(items, teamsText(l.T("Unusual backup:")+" "+anomalyNote(l, r), false, "Attention"))
 		}
 		card := map[string]any{"type": "AdaptiveCard", "$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "version": "1.4", "body": items}
 		if link != "" {
@@ -209,7 +209,7 @@ func (n *Notifier) sendChat(ctx context.Context, l *language, c ChatChannel, r R
 		m := chatNote{Severity: r.Status, Title: title, Text: r.Message, Link: link, LinkText: l.T("Open in BackupZit")}
 		if r.Anomaly != "" {
 			m.Severity, m.Unusual = api.StatusFailed, true
-			m.NoteLabel, m.Note = l.T("Unusual backup:"), l.T("%s — retention of the job is paused.", r.Anomaly)
+			m.NoteLabel, m.Note = l.T("Unusual backup:"), anomalyNote(l, r)
 		}
 		return postNative(ctx, c, m)
 	default:

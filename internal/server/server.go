@@ -718,9 +718,14 @@ func bodyLimit(r *http.Request) int64 {
 }
 
 // limitBody caps the size of request bodies (bodyLimit); an oversized body
-// fails to read, so the form or the JSON is rejected.
+// fails to read, so the form or the JSON is rejected. A GET or HEAD has none:
+// FormValue would read a multipart one of any size, into temporary files too,
+// also for somebody who is not signed in.
 func limitBody(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			r.Body = http.NoBody
+		}
 		if n := bodyLimit(r); n > 0 {
 			if r.ContentLength > n {
 				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)

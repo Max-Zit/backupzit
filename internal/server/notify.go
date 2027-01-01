@@ -626,7 +626,11 @@ func (n *Notifier) runMessage(l *language, r Run) (string, string) {
 	if r.Anomaly != "" {
 		subject = "[BackupZit] " + l.T("SUSPICIOUS %s%s on %s — possible ransomware or mass deletion", kind, job, r.Hostname)
 		b.WriteString(l.T("WARNING: this backup looks unusual: %s.", r.Anomaly) + "\n\n")
-		b.WriteString(l.T("Check the machine for ransomware or accidental mass deletion. Retention of this job is paused, so older backups are kept until you review it in the console.") + "\n\n")
+		if r.AnomalyAck { // the job only warns (#231)
+			b.WriteString(l.T("Check the machine for ransomware or accidental mass deletion soon. This job only warns: its retention goes on and removes older backups as usual.") + "\n\n")
+		} else {
+			b.WriteString(l.T("Check the machine for ransomware or accidental mass deletion. Retention of this job is paused, so older backups are kept until you review it in the console.") + "\n\n")
+		}
 	}
 	b.WriteString(l.T("%s%s on %s finished with status %s.", kind, job, r.Hostname, status) + "\n\n")
 	if r.StartedAt != nil {

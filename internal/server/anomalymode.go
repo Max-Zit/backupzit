@@ -195,3 +195,12 @@ func (s *Server) mailAnomalyMode(ctx context.Context, j Job, c anomalyModeChange
 		s.log.Error("email", "subject", subject, "err", err)
 	}
 }
+
+// anomalyNote is what a notification says about a suspicious backup. One that
+// counts as reviewed already is of a job that only warns.
+func anomalyNote(l *language, r Run) string {
+	if r.AnomalyAck {
+		return l.T("%s — retention of the job goes on.", r.Anomaly)
+	}
+	return l.T("%s — retention of the job is paused.", r.Anomaly)
+}
