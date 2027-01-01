@@ -92,6 +92,7 @@ type access struct {
 	// freezeErr tells why not although the guest agent runs.
 	frozen    bool
 	freezeErr string
+	held      bool // the guest may still be frozen
 	setup     bool // the view exists (or may exist) in QEMU
 	server    bool // this backup started QEMU's NBD server
 	stopGuard func()
@@ -189,7 +190,7 @@ func openAccess(ctx context.Context, g Guest, keys []string, temp *tempStorage, 
 	if freeze {
 		fz = "1"
 	}
-	a.setup = true
+	a.setup, a.held = true, freeze
 	// Not with ctx: killing it could leave the guest frozen. The script's own
 	// time limits end it.
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Minute)
@@ -211,8 +212,11 @@ func openAccess(ctx context.Context, g Guest, keys []string, temp *tempStorage, 
 	if err = json.Unmarshal(out, &res); err != nil {
 		return a, nil, fmt.Errorf("set up the backup view: answer: %.200s", out)
 	}
-	if res.ThawError != "" {
-		warns = append(warns, fmt.Sprintf("the QEMU guest agent did not confirm that the file systems of guest %d are writable again (%s); check the VM", g.VMID, oneLine(res.ThawError)))
+	if a.held = freeze && res.ThawError != ""; a.held {
+		// Once more now: reading the disks can take hours.
+		if terr := a.thaw(ctx); terr != nil {
+			warns = append(warns, fmt.Sprintf("the QEMU guest agent did not confirm that the file systems of guest %d are writable again (%s; %s); check the VM", g.VMID, oneLine(res.ThawError), oneLine(terr.Error())))
+		}
 	}
 	a.frozen, a.freezeErr = freeze && res.FreezeError == "", oneLine(res.FreezeError)
 	if res.Error != "" {
@@ -347,6 +351,11 @@ func (a *access) close() []string {
 		a.server = false
 	}
 	var warns []string
+	if a.held { // the script was cut off, or could not thaw
+		if err := a.thaw(ctx); err != nil && guestRunning(ctx, a.g) {
+			warns = append(warns, oneLine(err.Error()))
+		}
+	}
 	err := error(nil)
 	if a.setup || a.hasTemps() {
 		err = dropAccess(ctx, id, a.devices())
@@ -369,6 +378,21 @@ func (a *access) close() []string {
 		}
 	}
 	return warns
+}
+
+// thaw makes the file systems of the guest writable again when they are frozen.
+func (a *access) thaw(ctx context.Context) error {
+	status, err := freezeStatus(ctx, a.g.VMID)
+	if err != nil {
+		return fmt.Errorf("whether the file systems of guest %d are writable again could not be asked (%w); check the VM", a.g.VMID, err)
+	}
+	if status == "frozen" {
+		if err := thawLeft(ctx, a.g.VMID); err != nil {
+			return err
+		}
+	}
+	a.held = false
+	return nil
 }
 
 func (a *access) hasTemps() bool {
@@ -404,12 +428,19 @@ func dropView(ctx context.Context, vmid int) error {
 	return dropAccess(ctx, vmid, nil)
 }
 
+// freezeStatus asks the guest agent: "frozen" or "thawed".
+func freezeStatus(ctx context.Context, vmid int) (status string, err error) {
+	raw, err := qmpOne(ctx, vmid, "guest-fsfreeze-status", map[string]any{"timeout": 10})
+	if err == nil {
+		err = json.Unmarshal(raw, &status)
+	}
+	return status, err
+}
+
 // thawLeft makes the file systems of a guest writable again that are still
 // frozen. The caller holds the guest's backup lock: no other backup froze them.
 func thawLeft(ctx context.Context, vmid int) error {
-	raw, err := qmpOne(ctx, vmid, "guest-fsfreeze-status", map[string]any{"timeout": 10})
-	var status string
-	if err != nil || json.Unmarshal(raw, &status) != nil || status != "frozen" {
+	if status, err := freezeStatus(ctx, vmid); err != nil || status != "frozen" {
 		return nil // no guest agent runs there: it froze nothing
 	}
 	if _, err := qmpOne(ctx, vmid, "guest-fsfreeze-thaw", map[string]any{"timeout": 180}); err != nil {
