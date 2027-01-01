@@ -134,3 +134,66 @@ func TestSSOTokensStopWithoutSignIn(t *testing.T) {
 		t.Errorf("old settings: %d %v", x.SSOTokenDays, err)
 	}
 }
+
+// Another identity provider, or single sign-on switched off and on again, stops
+// the tokens from before until their owner signs in with the present one.
+func TestSSOTokensStopWithProvider(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	first := server.SSOSettings{Protocol: "oidc", Issuer: "https://one.example", ClientID: "a"}
+	if err := e.store.SaveSSO(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	toks := map[string]string{}
+	for _, src := range []string{"sso", "local"} {
+		id := addUser(t, e, src, "viewer")
+		if _, err := e.pool.Exec(ctx, `UPDATE users SET source=$2, last_login_at=now() WHERE id=$1`, id, src); err != nil {
+			t.Fatal(err)
+		}
+		u, err := e.store.GetUser(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if toks[src], err = e.store.CreateAPIToken(ctx, u, "tool", "viewer", 30); err != nil {
+			t.Fatal(err)
+		}
+	}
+	works := func(when string, want bool) {
+		t.Helper()
+		if code, body := apiCall(t, e, toks["sso"], "GET", "/api/v1/status"); (code == 200) != want {
+			t.Errorf("%s: %d %s", when, code, body)
+		}
+		if code, _ := apiCall(t, e, toks["local"], "GET", "/api/v1/status"); code != 200 {
+			t.Errorf("%s: local account: %d", when, code)
+		}
+	}
+	signIn := func() {
+		t.Helper()
+		if _, err := e.pool.Exec(ctx, `UPDATE users SET last_login_at=now() WHERE username='sso'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save := func(c server.SSOSettings) {
+		t.Helper()
+		if err := e.store.SaveSSO(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	works("first provider", true)
+	same := first
+	same.ClientID, same.AdminGroup = "b", "admins"
+	save(same)
+	works("same provider", true)
+	second := first
+	second.Issuer = "https://two.example"
+	save(second)
+	works("another provider", false)
+	signIn()
+	works("signed in there", true)
+	save(server.SSOSettings{})
+	works("off", false)
+	save(first)
+	works("on again with the other one", false)
+	signIn()
+	works("signed in again", true)
+}

@@ -559,3 +559,6 @@ func (s *Server) M365RightsAfter(ctx context.Context, run int64) { s.m365RightsA
 func (s *Server) M365AppRefusal(ctx context.Context, payload string) error {
 	return s.m365AppRefusal(ctx, Approval{Payload: []byte(payload)}.JobChange())
 }
+
+// SaveSSO is saveSSO for tests.
+func (s *Store) SaveSSO(ctx context.Context, c SSOSettings) error { return s.saveSSO(ctx, c, "") }

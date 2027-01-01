@@ -429,6 +429,13 @@ func (s *Store) saveSSO(ctx context.Context, c SSOSettings, accounts string) err
 	if err := s.GetSetting(ctx, settingSSO, &old); err != nil {
 		return err
 	}
+	// Before the settings: should one of the two fail, tokens wait for a
+	// sign-in that was not needed, not the other way round.
+	if old.provider() != c.provider() {
+		if err := s.noteSSOProvider(ctx); err != nil {
+			return err
+		}
+	}
 	if err := s.SetSetting(ctx, settingSSO, c); err != nil {
 		return err
 	}
