@@ -59,10 +59,7 @@ func TestCleanLeftovers(t *testing.T) {
 		calls = append(calls, cmd)
 		switch {
 		case strings.Contains(cmd, "/tasks"):
-			if strings.Contains(cmd, "--vmid 105") {
-				return []byte(`[{"upid":"UPID:pve:vzdump"}]`), nil
-			}
-			return []byte("[]"), nil
+			return []byte(`[{"type":"vzdump","id":"105"},{"type":"vncshell","id":""},{"type":"qmstart","id":"1040"}]`), nil
 		case name == "qm" && args[0] == "unlock":
 			id, _ := strconv.Atoi(args[1])
 			b, _ := os.ReadFile(path(id))

@@ -145,17 +145,26 @@ func unmapSnapshot(ctx context.Context, name string) {
 
 // activeTask tells whether Proxmox VE runs a task for the guest now (a
 // vzdump backup, a migration, a snapshot): the janitor leaves it alone. A
-// task list that cannot be read counts as busy.
+// task list that cannot be read counts as busy. A vzdump of several guests is one
+// task without a guest number: it may be at this one now.
 func activeTask(ctx context.Context, vmid int) bool {
-	out, err := command(ctx, "pvesh", "get", "/nodes/"+LocalNode()+"/tasks", "--source", "active", "--vmid", strconv.Itoa(vmid), "--output-format", "json")
+	out, err := command(ctx, "pvesh", "get", "/nodes/"+LocalNode()+"/tasks", "--source", "active", "--limit", "1000", "--output-format", "json")
 	if err != nil {
 		return true
 	}
-	var tasks []json.RawMessage
+	var tasks []struct {
+		Type string `json:"type"`
+		ID   string `json:"id"`
+	}
 	if json.Unmarshal(out, &tasks) != nil {
 		return true
 	}
-	return len(tasks) > 0
+	for _, t := range tasks {
+		if t.ID == strconv.Itoa(vmid) || t.Type == "vzdump" && t.ID == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // localGuests lists the guests whose configuration is on this node.
