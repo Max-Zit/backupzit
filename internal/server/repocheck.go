@@ -84,7 +84,7 @@ func (s *Store) queueDueRepoChecks(ctx context.Context, now time.Time) ([]int64,
 	// Checks are queued while the job's backup window (if any) is open, and
 	// one the console cancelled itself does not count as done (MED 9).
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (r.target_id, r.repo_url) r.job_id, j.agent_id, r.target_id, r.repo_url,
-		(SELECT max(c.queued_at) FROM runs c WHERE c.kind='repo-check' AND c.target_id=r.target_id AND c.repo_url=r.repo_url AND NOT `+cancelledByConsole("c")+`),
+		(SELECT max(c.queued_at) FROM runs c WHERE c.kind='repo-check' AND c.target_id=r.target_id AND c.repo_url=r.repo_url),
 		EXISTS (SELECT 1 FROM agents a WHERE a.id=j.agent_id AND a.last_seen_at > $4)
 		FROM runs r
 		JOIN jobs j ON j.id=r.job_id JOIN storage_targets t ON t.id=r.target_id
@@ -100,7 +100,7 @@ func (s *Store) queueDueRepoChecks(ctx context.Context, now time.Time) ([]int64,
 	type due struct {
 		Job, Agent, Target int64
 		URL                string
-		Last               *time.Time // the check before
+		Last               *time.Time // the last try, also one that never started
 		Online             bool
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (due, error) {
@@ -113,8 +113,9 @@ func (s *Store) queueDueRepoChecks(ctx context.Context, now time.Time) ([]int64,
 	var busy []int64 // storages with a check now
 	if x.CheckWindow {
 		// One check per storage at a time: side by side they would only slow each
-		// other down. The one checked longest ago goes first; an agent that is
-		// off now does not hold up the others.
+		// other down. The one tried longest ago goes first, so that one whose
+		// agent is always busy in these hours does not keep the others waiting;
+		// an agent that is off now does not hold up the others.
 		rows, err := s.db.Query(ctx, `SELECT DISTINCT target_id FROM runs WHERE kind='repo-check' AND status IN ('queued','running') AND target_id IS NOT NULL`)
 		if err != nil {
 			return nil, err

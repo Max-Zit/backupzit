@@ -157,6 +157,10 @@ func (n *Notifier) copyStallAlerts(ctx context.Context, l *language, e EmailSett
 			text = l.T("The backup run %d of %s has made no progress since %s, although its agent still answers. It keeps running; check the source, the storage and the agent log, and stop the run if it does not go on.", run.ID, name, since)
 			event = "run.stalled"
 		}
+		if run.Kind == api.KindRepoCheck {
+			subject = "[BackupZit] " + l.T("Data check makes no progress: %s", name)
+			text = l.T("The data check run %d of %s has made no progress since %s, although its agent still answers. It keeps running, and meanwhile other checks of this storage may have to wait; check the storage and the agent log, and stop the run if it does not go on.", run.ID, name, since)
+		}
 		var b strings.Builder
 		b.WriteString(text + "\n")
 		if u := n.publicURL(); u != "" {

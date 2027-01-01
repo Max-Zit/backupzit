@@ -3,10 +3,13 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // When the scheduled checks of the stored data may start (#224): days of the
@@ -116,6 +119,67 @@ func (s *Store) expireRepoChecks(ctx context.Context, now time.Time) (int64, err
 		message='Not started within the hours for data checks (Settings → Restore tests); it is queued again when they begin'
 		WHERE kind='repo-check' AND trigger='schedule' AND status='queued'`)
 	return tag.RowsAffected(), err
+}
+
+// overdueCheck is a repository nobody checked for twice the interval.
+type overdueCheck struct {
+	JobID int64
+	Job   string
+	Last  *time.Time // the last check that ended with a result
+}
+
+// overdueChecks lists the repositories whose data check is overdue: their agent
+// is off or busy whenever one may start, or a check never ends.
+func (s *Store) overdueChecks(ctx context.Context, now time.Time) ([]overdueCheck, error) {
+	x := s.restoreTestSettings(ctx)
+	every := x.repoCheckInterval()
+	cut := now.Add(-2 * every)
+	if every == 0 || x.CheckSince.After(cut) {
+		return nil, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT d.job_id, d.name, d.last FROM (
+			SELECT x.job_id, x.name, x.target_id, x.repo_url, (SELECT max(c.finished_at) FROM runs c WHERE c.kind='repo-check' AND c.target_id=x.target_id
+				AND c.repo_url=x.repo_url AND c.status IN ('success','warning','failed') AND NOT `+interrupted("c")+`) AS last
+			FROM (SELECT DISTINCT ON (r.target_id, r.repo_url) r.job_id, j.name, r.target_id, r.repo_url
+				FROM runs r JOIN jobs j ON j.id=r.job_id JOIN storage_targets t ON t.id=r.target_id
+				WHERE j.enabled AND r.kind IN `+jobBackupKinds+` AND r.status IN ('success','warning') AND r.repo_url<>'' AND ($1 OR t.kind NOT IN ('s3','azure'))
+				ORDER BY r.target_id, r.repo_url, r.finished_at DESC) x) d
+		WHERE (d.last IS NULL OR d.last < $2)
+		AND EXISTS (SELECT 1 FROM runs o WHERE o.target_id=d.target_id AND o.repo_url=d.repo_url AND o.kind IN `+jobBackupKinds+` AND o.status IN ('success','warning') AND o.finished_at < $2)
+		AND EXISTS (SELECT 1 FROM runs p WHERE p.target_id=d.target_id AND p.repo_url=d.repo_url AND p.kind IN `+jobBackupKinds+` AND p.snapshot_id<>'' AND NOT p.expired)
+		ORDER BY d.last NULLS FIRST, d.name`, x.CheckCloud, cut)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (o overdueCheck, err error) {
+		err = r.Scan(&o.JobID, &o.Job, &o.Last)
+		return o, err
+	})
+}
+
+// maxOverdueShown is how many of them the dashboard names.
+const maxOverdueShown = 10
+
+// overdueCheckAttention names them on the dashboard.
+func (s *Server) overdueCheckAttention(ctx context.Context, l *language, now time.Time) []Attention {
+	list, err := s.store.overdueChecks(ctx, now)
+	if err != nil {
+		s.log.Error("dashboard: read the overdue data checks", "err", err)
+		return nil
+	}
+	var out []Attention
+	for i, o := range list {
+		if i == maxOverdueShown {
+			out = append(out, Attention{Severity: "warning", Title: l.T("Data checks"), Detail: l.T("%d more storages were not checked for long", len(list)-i), Link: "/settings/tests"})
+			break
+		}
+		text := l.T("data check overdue: the stored data was never read completely. Is the computer on and free when checks may start?")
+		if o.Last != nil {
+			text = l.T("data check overdue: the last one ended %s ago. Is the computer on and free when checks may start?", humanAge(l, now.Sub(*o.Last)))
+		}
+		out = append(out, Attention{Severity: "warning", Title: o.Job, Detail: text, Link: fmt.Sprintf("/jobs/%d", o.JobID)})
+	}
+	return out
 }
 
 // neverCheckedJobs is neverChecked for the settings page.

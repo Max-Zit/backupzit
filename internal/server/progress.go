@@ -226,6 +226,10 @@ const copyStallAfter = 30 * time.Minute
 // move.
 const backupStallAfter = 2 * time.Hour
 
+// checkStallAfter is the same for data checks. Besides the data packs they read
+// the folders of every backup, which moves no number.
+const checkStallAfter = 6 * time.Hour
+
 // stallAfter is how long a run of kind in stage may make no progress before
 // it is pointed out; false for runs that are not watched.
 func stallAfter(kind, stage string) (time.Duration, bool) {
@@ -236,6 +240,8 @@ func stallAfter(kind, stage string) (time.Duration, bool) {
 		// Only while the data is read (no step reported): a step after the
 		// data (extending object locks, a long prune) moves no bytes.
 		return backupStallAfter, stage == ""
+	case api.KindRepoCheck:
+		return checkStallAfter, true
 	}
 	return 0, false
 }

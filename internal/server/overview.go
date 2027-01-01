@@ -424,6 +424,7 @@ func (s *Server) attention(ctx context.Context, now time.Time, l *language) []At
 	}
 	agents, _ := s.store.ListAgents(ctx)
 	out = append(out, s.missingBackupAttention(ctx, l)...)
+	out = append(out, s.overdueCheckAttention(ctx, l, now)...)
 	out = append(out, s.missingGuestAttention(ctx, l)...)
 	out = append(out, s.clusterVMAttention(ctx, l, agents, now)...)
 	out = append(out, s.clusterWaitAttention(ctx, l, agents)...)

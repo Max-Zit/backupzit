@@ -40,6 +40,9 @@ type RestoreTestSettings struct {
 	CheckDays   []int `json:"check_days,omitempty"`
 	CheckFrom   int   `json:"check_from,omitempty"`
 	CheckTo     int   `json:"check_to,omitempty"`
+	// CheckSince is when checks were turned on or made more frequent: no
+	// check is overdue before it had its time from then on.
+	CheckSince time.Time `json:"check_since,omitzero"`
 }
 
 var defaultRestoreTests = RestoreTestSettings{Enabled: true, Every: "weekly", Files: 10, MaxMB: 100, Blocks: 100, BootMinutes: 5, CheckEvery: "monthly"}
@@ -221,6 +224,10 @@ func (s *Server) handleSettingsRestoreTests(w http.ResponseWriter, r *http.Reque
 	x.checkWindowForm(r, cur)
 	if r.FormValue("check_every") == "" { // a form without the data check keeps it
 		x.CheckEvery, x.CheckCloud = cur.CheckEvery, cur.CheckCloud
+	}
+	x.CheckSince = cur.CheckSince
+	if x.CheckEvery != cur.CheckEvery || x.CheckCloud && !cur.CheckCloud {
+		x.CheckSince = s.clock()
 	}
 	if err := x.Validate(); err != nil {
 		redirectErr(w, r, "/settings/tests", err)
