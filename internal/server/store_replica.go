@@ -92,10 +92,12 @@ type replicaDetail struct {
 // (vm-replica-start, also one that failed) forgets what the replica holds:
 // its disks may have changed, so the next update compares every block.
 // After a change of the replica node a guest has one on each: every agent
-// has its own. A removed agent's are those of the agent its computer has now.
+// has its own. A removed agent's are those of the agent its computer has now:
+// one that also enrolled under that name, as an agent can report any.
 func (s *Store) replicas(ctx context.Context, jobID int64) ([]ReplicaView, error) {
 	rows, err := s.db.Query(ctx, `SELECT r.kind, r.status, coalesce(r.details, r.vm_restore), coalesce(r.finished_at, r.queued_at),
 			COALESCE((SELECT n.id FROM agents n WHERE a.removed_at IS NOT NULL AND n.removed_at IS NULL AND lower(n.hostname)=lower(a.hostname)
+				AND lower(n.enroll_hostname)=lower(a.hostname)
 				ORDER BY n.enrolled_at DESC LIMIT 1), a.id)
 		FROM runs r JOIN agents a ON a.id=r.agent_id WHERE r.job_id=$1
 		AND ((r.kind='vm-replica' AND r.status IN ('success','warning','failed') AND r.details IS NOT NULL)
