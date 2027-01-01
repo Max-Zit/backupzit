@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,6 +33,13 @@ func (a *Agent) verifyRun(ctx context.Context, run api.Run) api.RunResult {
 	if err != nil {
 		return failed(fmt.Errorf("load backup: %w", err))
 	}
+	// The newest copy of a database job is mostly one of a log backup: the
+	// full backup it needs is what has to be tested.
+	note := ""
+	if full := newestFullOf(ctx, r, sn); full != nil {
+		sn = full
+		note = "; tested was the newest full backup of the databases (" + sn.Time.Local().Format("2006-01-02 15:04") + ")"
+	}
 	st, err := restorer.SampleVerify(ctx, r, sn, restorer.SampleOptions{
 		Files: run.VerifyFiles, MaxBytes: run.VerifyMaxBytes, Blocks: run.VerifyBlocks, TempDir: restoreTestDir(),
 	})
@@ -57,6 +65,7 @@ func (a *Agent) verifyRun(ctx context.Context, run api.Run) api.RunResult {
 	default:
 		res.Message = fmt.Sprintf("Restored and verified %d random files (%s) of %d", st.Files, humanSize(st.Bytes), st.Candidates)
 	}
+	res.Message += note
 	if run.VerifyBootSeconds > 0 && len(st.Errors) == 0 {
 		// The shared lock stays held: no prune while VMs read the backup.
 		a.bootTests(ctx, run, sn, &res)
@@ -69,6 +78,26 @@ func (a *Agent) verifyRun(ctx context.Context, run api.Run) api.RunResult {
 		res.Message = fmt.Sprintf("RESTORE TEST FAILED: %d problems, e.g. %s", len(st.Errors), strings.SplitN(st.Errors[0], "\n", 2)[0])
 	}
 	return res
+}
+
+// newestFullOf is the newest full database backup of the job that made the log
+// backup sn; nil when sn is none or there is none.
+func newestFullOf(ctx context.Context, r *repo.Repository, sn *repo.Snapshot) *repo.Snapshot {
+	if sn.SQL == nil || sn.SQL.Kind != "log" {
+		return nil
+	}
+	all, _, err := r.ListReadableSnapshots(ctx)
+	if err != nil {
+		return nil
+	}
+	var newest *repo.Snapshot
+	for _, x := range all {
+		if x.SQL != nil && x.SQL.Kind == "full" && (newest == nil || x.Time.After(newest.Time)) &&
+			slices.ContainsFunc(sn.Tags, func(t string) bool { return strings.HasPrefix(t, "job:") && hasTag(x, t) }) {
+			newest = x
+		}
+	}
+	return newest
 }
 
 // bootTests starts each Proxmox VM of a VM backup isolated from the network

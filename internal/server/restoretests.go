@@ -98,10 +98,7 @@ func (s *Store) QueueRestoreTest(ctx context.Context, jobID int64, trigger strin
 	// On the job's agent (M-N4): the newest run may be a part of a further
 	// VMware proxy that is offline or removed now; the test reads the backup
 	// from the repository, which every proxy of the connection can.
-	err := s.db.QueryRow(ctx, `SELECT j.agent_id, j.kind, r.target_id, r.repo_url, r.snapshot_id FROM runs r JOIN jobs j ON j.id=r.job_id
-		WHERE r.job_id=$1 AND r.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log') AND r.status IN ('success','warning')
-		AND r.snapshot_id<>'' AND NOT r.expired AND r.target_id IS NOT NULL
-		ORDER BY r.finished_at DESC LIMIT 1`, jobID).Scan(&b.agentID, &b.jobKind, &b.targetID, &b.repoURL, &b.snapshot)
+	err := s.db.QueryRow(ctx, newestTestable, jobID, 0).Scan(&b.agentID, &b.jobKind, &b.targetID, &b.repoURL, &b.snapshot)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, errors.New("the job has no backup to test yet")
 	}
@@ -176,7 +173,7 @@ func (s *Store) queueDueRestoreTests(ctx context.Context, now time.Time) ([]int6
 		return nil, nil
 	}
 	rows, err := s.db.Query(ctx, `SELECT j.id FROM jobs j WHERE j.enabled AND NOT `+jobWindowClosed(2)+`
-		AND EXISTS (SELECT 1 FROM runs b WHERE b.job_id=j.id AND b.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
+		AND EXISTS (SELECT 1 FROM runs b WHERE b.job_id=j.id AND b.kind IN `+testedKinds+`
 			AND b.status IN ('success','warning') AND b.snapshot_id<>'' AND NOT b.expired)
 		AND `+notTried("v.job_id=j.id AND v.kind='verify'", "v", 1, 3),
 		now.Add(-x.interval()), now.Hour(), now.Add(-interruptedWait))
@@ -324,9 +321,9 @@ func (s *Store) refreshVerify(ctx context.Context, run *Run) error {
 		AND NOT EXISTS (SELECT 1 FROM runs WHERE job_id=$1 AND snapshot_id=$2 AND kind<>'verify' AND NOT expired)`, *run.JobID, run.SnapshotID).Scan(&gone); err != nil || !gone {
 		return err
 	}
-	var target int64
-	var url, snapshot string
-	err := s.db.QueryRow(ctx, newestTestable, *run.JobID).Scan(&target, &url, &snapshot)
+	var agent, target int64
+	var kind, url, snapshot string
+	err := s.db.QueryRow(ctx, newestTestable, *run.JobID, run.ID).Scan(&agent, &kind, &target, &url, &snapshot)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errors.New("the backup this test was meant for was removed by the job's retention, and there is no newer one yet")
 	}
@@ -340,8 +337,20 @@ func (s *Store) refreshVerify(ctx context.Context, run *Run) error {
 	return nil
 }
 
-// newestTestable is the newest backup of a job that a restore test can read.
-const newestTestable = `SELECT r.target_id, r.repo_url, r.snapshot_id FROM runs r
-	WHERE r.job_id=$1 AND r.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log') AND r.status IN ('success','warning')
-	AND r.snapshot_id<>'' AND NOT r.expired AND r.target_id IS NOT NULL
-	ORDER BY r.finished_at DESC LIMIT 1`
+// testedKinds are the runs whose backups restore tests read. Not the log
+// backups of databases: they come every few minutes, so the full backup would
+// never be tested.
+const testedKinds = `('backup','image-backup','vm-backup','system-backup','copy','sql-backup')`
+
+// newestTestable is the newest backup of job $1 that a restore test can read,
+// with the job's agent and kind. Of a start split over several proxies the
+// part whose last test is the longest ago: they hold different VMs. $2 is the
+// test that asks (0: a new one).
+const newestTestable = `WITH good AS (SELECT r.id, r.batch, r.part, r.target_id, r.repo_url, r.snapshot_id, r.finished_at FROM runs r
+		WHERE r.job_id=$1 AND r.kind IN ` + testedKinds + ` AND r.status IN ('success','warning')
+		AND r.snapshot_id<>'' AND NOT r.expired AND r.target_id IS NOT NULL),
+	newest AS (SELECT id, batch FROM good ORDER BY finished_at DESC LIMIT 1)
+	SELECT j.agent_id, j.kind, g.target_id, g.repo_url, g.snapshot_id FROM good g JOIN newest n ON g.id=n.id OR g.batch=n.batch JOIN jobs j ON j.id=$1
+	ORDER BY CASE WHEN g.part<>'' THEN (SELECT max(v.queued_at) FROM runs v WHERE v.job_id=$1 AND v.kind='verify' AND v.id<>$2
+		AND EXISTS (SELECT 1 FROM runs b WHERE b.job_id=$1 AND b.kind<>'verify' AND b.part=g.part AND b.snapshot_id=v.snapshot_id)) END NULLS FIRST,
+		g.finished_at DESC LIMIT 1`
