@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/max-zit/backupzit/internal/leftover"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/max-zit/backupzit/internal/vmlock"
 )
@@ -229,6 +231,9 @@ func InstantStart(ctx context.Context, sn *repo.Snapshot, opts InstantOptions) (
 	}
 	about := "BackupZit instant recovery from backup " + sn.ID.Short() + " of " + sn.Time.Local().Format("2006-01-02 15:04") +
 		". Finish (move the disks to their storage) or discard it in the BackupZit console."
+	if run := leftover.RunOf(ctx); run != 0 {
+		about += fmt.Sprintf(" (run %d)", run)
+	}
 	if opts.mark != "" {
 		about = "BackupZit " + opts.mark + " of backup " + sn.ID.Short() + ". It is deleted when the test ends."
 	}
@@ -271,11 +276,56 @@ func stripDescription(conf string) string {
 	return b.String()
 }
 
+// InstantOf says which instant recovery a VM is meant to be of: another one, or a
+// boot test, can have got the ID of a VM that was deleted by hand. What is empty
+// is not compared.
+type InstantOf struct {
+	Backup string // full ID
+	Run    int64  // the run that started the VM
+}
+
+var (
+	instantBackup = regexp.MustCompile(`BackupZit instant recovery from backup ([0-9a-f]+)`)
+	instantRun    = regexp.MustCompile(`discard it in the BackupZit console\. \(run ([0-9]+)\)`)
+)
+
+// other tells whether conf is another guest than the instant VM meant. Notes that
+// somebody changed or removed prove nothing.
+func (o InstantOf) other(conf string) bool {
+	if reserved(conf) {
+		return true // a restore or instant recovery that was cut short
+	}
+	conf = mainSection(conf)
+	if strings.Contains(conf, "BackupZit boot test ") {
+		return true
+	}
+	if m := instantBackup.FindStringSubmatch(conf); m != nil && o.Backup != "" && !strings.HasPrefix(o.Backup, m[1]) {
+		return true
+	}
+	m := instantRun.FindStringSubmatch(conf)
+	return m != nil && o.Run != 0 && m[1] != strconv.FormatInt(o.Run, 10)
+}
+
+// lockInstant takes the lock of an instant VM. It does not wait: the one who
+// holds it may run for hours.
+func lockInstant(vmid int) (unlock func(), err error) {
+	unlock, free := vmlock.TryLock(vmLockKey(vmid))
+	if !free {
+		return nil, fmt.Errorf("guest %d is in use by a backup or restore of BackupZit right now; try again when that run has ended", vmid)
+	}
+	return unlock, nil
+}
+
 // InstantFinish moves the disks of an instant VM to storage while it runs
 // and stops serving the backup.
 //
 // ErrInstantMoved: none of its disks is on the backup any more.
-func InstantFinish(ctx context.Context, vmid int, storage string, log func(string, ...any)) ([]string, error) {
+func InstantFinish(ctx context.Context, vmid int, of InstantOf, storage string, log func(string, ...any)) ([]string, error) {
+	unlock, err := lockInstant(vmid)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	p, err := configPath("qemu", vmid)
 	if err != nil {
 		if gone, gerr := guestGone(ctx, vmid); gerr == nil && gone {
@@ -286,6 +336,9 @@ func InstantFinish(ctx context.Context, vmid int, storage string, log func(strin
 	conf, err := os.ReadFile(p) // #nosec G304 -- Proxmox VE configuration files and the agent's work files
 	if err != nil {
 		return nil, fmt.Errorf("guest %d: %w", vmid, err)
+	}
+	if of.other(string(conf)) {
+		return nil, ErrInstantMoved // its disk server and files are of the other one too
 	}
 	var notes []string
 	moved, kept := 0, 0
@@ -365,7 +418,12 @@ func endInstantServer(ctx context.Context, vmid int, disks bool) {
 
 // InstantDiscard stops and deletes an instant VM. With ErrInstantGone there
 // was none any more, with ErrInstantMoved the VM was left alone.
-func InstantDiscard(ctx context.Context, vmid int) error {
+func InstantDiscard(ctx context.Context, vmid int, of InstantOf) error {
+	unlock, err := lockInstant(vmid)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	p, err := configPath("qemu", vmid)
 	if err != nil {
 		if gone, gerr := guestGone(ctx, vmid); gerr == nil && gone {
@@ -378,10 +436,19 @@ func InstantDiscard(ctx context.Context, vmid int) error {
 	if err != nil {
 		return fmt.Errorf("guest %d: %w", vmid, err)
 	}
+	if of.other(string(conf)) { // its disk server and files are of the other one too
+		return fmt.Errorf("guest %d: %w", vmid, ErrInstantMoved)
+	}
 	if !strings.Contains(string(conf), InstantStorage+":") {
 		endInstantServer(ctx, vmid, true)
 		return fmt.Errorf("guest %d: %w", vmid, ErrInstantMoved)
 	}
+	return destroyInstant(ctx, vmid)
+}
+
+// destroyInstant stops and deletes VM vmid, known to be ours, with its disk
+// server and files.
+func destroyInstant(ctx context.Context, vmid int) error {
 	_, _ = command(ctx, "qm", "stop", strconv.Itoa(vmid))
 	if _, err := command(ctx, "qm", "destroy", strconv.Itoa(vmid), "--purge", "1"); err != nil {
 		return err

@@ -130,6 +130,10 @@ func (a *Agent) bootTests(ctx context.Context, run api.Run, sn *repo.Snapshot, r
 		var vms []int
 		for _, g := range p.sn.Guests {
 			if g.Type == "qemu" && (g.Platform == "" || g.Platform == "proxmox") {
+				if len(g.Disks) == 0 {
+					res.Message += fmt.Sprintf("; VM %d (%s) was not started: the backup holds no disk of it", g.VMID, g.Name)
+					continue
+				}
 				vms = append(vms, g.VMID)
 			}
 		}

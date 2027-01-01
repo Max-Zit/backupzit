@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,6 +35,8 @@ type BootResult struct {
 	// LeftOut are the settings the isolated copy was started without
 	// (hookscript, args, passed-through devices, …, 0.62).
 	LeftOut []string `json:"left_out,omitempty"`
+	// Skipped: why the VM was not started (then nothing else is set).
+	Skipped string `json:"skipped,omitempty"`
 	// CleanupError: the test VM could not be removed; the agent tries again.
 	CleanupError string `json:"cleanup_error,omitempty"`
 }
@@ -45,7 +47,8 @@ var bootTests sync.Map
 
 // discardBootTest removes the test VM vmid with the given mark and what belongs
 // to it. Another guest that has the ID by now, or a test VM somebody moved to a
-// storage of his own to keep it, is left alone.
+// storage of his own to keep it, is left alone. One without any disk holds nothing
+// to keep. The janitor calls it with the guest's vmlock held.
 func discardBootTest(ctx context.Context, vmid int, mark string) error {
 	conf, ok, err := guestConf(Guest{VMID: vmid, Type: "qemu"})
 	switch {
@@ -57,14 +60,20 @@ func discardBootTest(ctx context.Context, vmid int, mark string) error {
 		}
 		endInstantServer(ctx, vmid, false)
 		return os.RemoveAll(filepath.Join(instantDir, "images", strconv.Itoa(vmid)))
-	case !strings.Contains(mainSection(conf), "BackupZit "+mark+" ") || !strings.Contains(mainSection(conf), InstantStorage+":"):
+	case !strings.Contains(mainSection(conf), "BackupZit "+mark+" "):
 		return nil
 	}
-	if err := InstantDiscard(ctx, vmid); err != nil && !errors.Is(err, ErrInstantGone) {
-		return err
+	if !strings.Contains(mainSection(conf), InstantStorage+":") {
+		disks, passed := configDisks("qemu", conf)
+		if len(passed) > 0 || slices.ContainsFunc(disks, func(d diskEntry) bool { return !d.CloudInit }) {
+			return nil
+		}
 	}
-	return nil
+	return destroyInstant(ctx, vmid)
 }
+
+// noDisksNote: why a VM of the backup is not started.
+const noDisksNote = "the backup holds no disk of it"
 
 // BootTest starts a VM of a backup as an isolated instant VM (network cards
 // disconnected), waits until its QEMU guest agent answers, and deletes it
@@ -79,6 +88,10 @@ func BootTest(ctx context.Context, sn *repo.Snapshot, vmid int, timeout time.Dur
 		return res
 	}
 	res.Name = g.Name
+	if len(g.Disks) == 0 {
+		res.Skipped = noDisksNote
+		return res
+	}
 	opts.VMID, opts.NewVMID, opts.Start, opts.Isolated = vmid, -1, true, true
 	if opts.Name == "" {
 		opts.Name = "boot-test-" + strconv.Itoa(vmid)

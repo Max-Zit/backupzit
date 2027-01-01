@@ -137,7 +137,7 @@ func cmdPVEInstant(ctx context.Context, sub string, args []string) error {
 		if *vmid == 0 || *storage == "" {
 			return errors.New("usage: backupzit-agent pve instant-finish --vmid N --storage S")
 		}
-		notes, err := pve.InstantFinish(ctx, *vmid, *storage, func(msg string, kv ...any) { fmt.Println(append([]any{" ", msg}, kv...)...) })
+		notes, err := pve.InstantFinish(ctx, *vmid, pve.InstantOf{}, *storage, func(msg string, kv ...any) { fmt.Println(append([]any{" ", msg}, kv...)...) })
 		for _, n := range notes {
 			fmt.Println("  note:", n)
 		}
@@ -153,7 +153,7 @@ func cmdPVEInstant(ctx context.Context, sub string, args []string) error {
 		if *vmid == 0 {
 			return errors.New("usage: backupzit-agent pve instant-discard --vmid N")
 		}
-		if err := pve.InstantDiscard(ctx, *vmid); err != nil {
+		if err := pve.InstantDiscard(ctx, *vmid, pve.InstantOf{}); err != nil {
 			return err
 		}
 		fmt.Printf("VM %d deleted\n", *vmid)

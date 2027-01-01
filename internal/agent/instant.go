@@ -80,9 +80,10 @@ func (a *Agent) vmInstant(ctx context.Context, run api.Run) api.RunResult {
 		return failed(fmt.Errorf("options missing"))
 	}
 	logf := func(msg string, kv ...any) { a.log.Info(msg, append([]any{"run", run.ID}, kv...)...) }
+	of := pve.InstantOf{Backup: run.SnapshotID, Run: o.InstantRun}
 	switch run.Kind {
 	case api.KindVMInstantFinish:
-		notes, err := pve.InstantFinish(ctx, o.InstantVMID, o.Storage, logf)
+		notes, err := pve.InstantFinish(ctx, o.InstantVMID, of, o.Storage, logf)
 		if errors.Is(err, pve.ErrInstantMoved) {
 			return api.RunResult{Status: api.StatusSuccess, Message: fmt.Sprintf("VM %d has no disk on the backup any more (its disks were moved before, or another VM has this ID now): nothing to move", o.InstantVMID)}
 		}
@@ -95,7 +96,7 @@ func (a *Agent) vmInstant(ctx context.Context, run api.Run) api.RunResult {
 		}
 		return api.RunResult{Status: api.StatusSuccess, Message: msg}
 	case api.KindVMInstantDiscard:
-		switch err := pve.InstantDiscard(ctx, o.InstantVMID); {
+		switch err := pve.InstantDiscard(ctx, o.InstantVMID, of); {
 		case errors.Is(err, pve.ErrInstantGone):
 			return api.RunResult{Status: api.StatusSuccess, Message: fmt.Sprintf("VM %d does not exist any more: nothing to delete", o.InstantVMID)}
 		case errors.Is(err, pve.ErrInstantMoved):
