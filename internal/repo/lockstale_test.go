@@ -135,7 +135,7 @@ func TestLockLostDuringTheWrite(t *testing.T) {
 	ctx := context.Background()
 	for _, prefix := range []string{"index/", "snapshots/"} {
 		be := &sleepOnSave{memBackend: newMemBackend(), prefix: prefix}
-		r, err := Init(ctx, be)
+		r, err := Init(ctx, be, Password("secret"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -318,5 +318,110 @@ func TestPruneLosesItsLockWhileWriting(t *testing.T) {
 			t.Errorf("%d packs left", n)
 		}
 		_ = l.Unlock()
+	}
+}
+
+// Without encryption an index file a backup wrote may be the one another client
+// wrote too: it stays while its packs are there and nobody prunes.
+func TestPlainIndexOfALostLock(t *testing.T) {
+	old := lockLook
+	lockLook = time.Millisecond
+	defer func() { lockLook = old }()
+	ctx := context.Background()
+	for _, c := range []struct {
+		what   string
+		prune  bool // another client prunes now
+		noPack bool
+		stays  int
+	}{{"packs there", false, false, 1}, {"a prune runs", true, false, 0}, {"pack gone", false, true, 0}} {
+		be := &sleepOnSave{memBackend: newMemBackend(), prefix: "index/"}
+		r, err := Init(ctx, be)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l, err := r.Lock(ctx, false, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		be.lock = l.name
+		if _, err := r.SaveTree(ctx, &Tree{}); err != nil {
+			t.Fatal(err)
+		}
+		r.mu.Lock()
+		err = errors.Join(r.flushPackLocked(ctx), r.waitUploadsLocked())
+		r.mu.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.prune {
+			b, _ := json.Marshal(lockFile{Time: time.Now(), Exclusive: true, Hostname: "b"})
+			if err := be.memBackend.Save(ctx, "locks/00000000000000bb", b); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if c.noPack {
+			for n := range be.objects("data/") {
+				if err := be.Remove(ctx, n); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if err := r.Flush(ctx); !errors.Is(err, ErrLockLost) {
+			t.Errorf("%s: %v", c.what, err)
+		}
+		if n := len(be.objects("index/")); n != c.stays {
+			t.Errorf("%s: %d index files, want %d", c.what, n, c.stays)
+		}
+		_ = l.Unlock()
+	}
+}
+
+// slowLocks is a storage that answers nothing about locks of others for long.
+type slowLocks struct {
+	*memBackend
+	slow  bool
+	lists int
+}
+
+func (b *slowLocks) List(ctx context.Context, dir string) ([]string, error) {
+	if b.slow && dir == "locks" {
+		b.lists++
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return b.memBackend.List(ctx, dir)
+}
+
+// Looking for the locks it removed takes one request and leaves the time to
+// write the own one.
+func TestPassedLocksDoNotStopTheRefresh(t *testing.T) {
+	old := passedLook
+	passedLook = 50 * time.Millisecond
+	defer func() { passedLook = old }()
+	ctx := context.Background()
+	be := &slowLocks{memBackend: newMemBackend()}
+	r, err := Init(ctx, be)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"aa", "ab", "ac"} {
+		stale(t, be.memBackend, "locks/00000000000000"+n, false)
+	}
+	l, err := r.Lock(ctx, true, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Unlock()
+	be.slow = true
+	before := l.lastOK
+	time.Sleep(5 * time.Millisecond)
+	l.refreshOnce()
+	if !l.lastOK.After(before) || be.lists != 1 || l.lost != nil {
+		t.Errorf("refreshed %v, %d listings, %v", l.lastOK.After(before), be.lists, l.lost)
+	}
+	be.slow = false
+	stale(t, be.memBackend, "locks/00000000000000ab", false)
+	if err := r.lockHeld(ctx); !errors.Is(err, ErrLockLost) {
+		t.Errorf("one is back: %v", err)
 	}
 }

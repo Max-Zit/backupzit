@@ -806,7 +806,7 @@ func (r *Repository) saveNewIndex(ctx context.Context, packs []indexPack) ([]str
 	}
 	names, err := r.saveIndexFiles(ctx, packs)
 	// Also after an error: some of the files may be written.
-	if lerr := r.lostMeanwhile(ctx, names...); lerr != nil {
+	if lerr := r.newIndexHeld(ctx, packs, names, nil); errors.Is(lerr, ErrLockLost) {
 		return nil, lerr
 	}
 	return names, err

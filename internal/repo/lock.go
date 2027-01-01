@@ -317,24 +317,59 @@ func (r *Repository) takeBack(ctx context.Context, err error, written []string) 
 	return err
 }
 
-// newIndexHeld is lockHeld after a prune or repair wrote its new index files:
+// newIndexHeld is lockHeld after index files were written for packs:
 // when the lock was lost meanwhile they must not stay, as they may name packs
 // another client deleted. Files of old have the same content and are not new.
 // Without encryption the other client may have written the very same file, and
-// it may be the only index by now: it stays while all its packs are there.
+// it may be the only index by now: it stays when it does no harm (packsStay).
 func (r *Repository) newIndexHeld(ctx context.Context, packs []indexPack, written, old []string) error {
 	err := r.lockHeld(ctx)
 	if !errors.Is(err, ErrLockLost) {
 		return err
 	}
-	if r.aead == nil && !slices.ContainsFunc(packs, func(p indexPack) bool {
-		stored, serr := r.PackStored(ctx, p.ID)
-		return serr == nil && !stored
-	}) {
+	if r.aead == nil && r.packsStay(ctx, packs) {
 		return err
 	}
 	return r.takeBack(ctx, err, slices.DeleteFunc(slices.Clone(written), func(n string) bool { return slices.Contains(old, n) }))
 }
+
+// packsStay tells whether all packs are on the storage and no prune is running
+// that may delete them: it has read the index files before ours was written and
+// would leave that one behind. A prune that starts later finds it.
+func (r *Repository) packsStay(ctx context.Context, packs []indexPack) bool {
+	own, _ := r.heldLockName()
+	if c, err := r.conflicting(ctx, false, own); err != nil || c != "" {
+		return false
+	}
+	return !slices.ContainsFunc(packs, func(p indexPack) bool {
+		stored, err := r.PackStored(ctx, p.ID)
+		return err != nil || !stored
+	})
+}
+
+// passedBack names a stale lock this one removed that is there again ("": none).
+// One listing for all of them, with a time limit of its own: the caller may have
+// to write the lock within the same minute.
+func (l *Lock) passedBack(ctx context.Context) string {
+	if len(l.passed) == 0 {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, passedLook)
+	defer cancel()
+	names, err := l.r.be.List(ctx, "locks")
+	if err != nil {
+		return ""
+	}
+	for _, n := range names {
+		if slices.Contains(l.passed, n) {
+			return n
+		}
+	}
+	return ""
+}
+
+// passedLook bounds passedBack (a variable for tests).
+var passedLook = 20 * time.Second
 
 // addLock and dropLock track the locks this repository holds (lockErr).
 func (r *Repository) addLock(l *Lock) {
@@ -401,15 +436,13 @@ var errNoRepository = errors.New("the repository cannot be reached")
 // holder goes on, and both would rely on having the repository.
 // Other errors of the storage are not looked at.
 func (l *Lock) missing(ctx context.Context) error {
-	for _, n := range l.passed {
-		if _, err := l.r.be.Size(ctx, n); err == nil {
-			l.mu.Lock()
-			defer l.mu.Unlock()
-			if l.lost == nil {
-				l.lost = fmt.Errorf("%w: another client whose lock had run out is active again (%s)", ErrLockLost, n)
-			}
-			return l.lost
+	if n := l.passedBack(ctx); n != "" {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.lost == nil {
+			l.lost = fmt.Errorf("%w: another client whose lock had run out is active again (%s)", ErrLockLost, n)
 		}
+		return l.lost
 	}
 	// Twice: the refresh may be replacing the file right now.
 	var err error
