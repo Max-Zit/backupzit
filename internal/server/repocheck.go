@@ -67,6 +67,14 @@ func (s *Store) queueRepoCheckOf(ctx context.Context, jobID, agentID, targetID i
 	return id, err
 }
 
+// storedSQL is a query of the good backups and copies by repository and job: the
+// first and the last, and whether one is still a restore point. A few lines for
+// a history of any length, read once.
+const storedSQL = `SELECT b.target_id, b.repo_url, b.job_id, min(b.finished_at) AS oldest, max(b.finished_at) AS newest,
+			bool_or(b.snapshot_id<>'' AND NOT b.expired) AS kept
+		FROM runs b WHERE b.kind IN ` + jobBackupKinds + ` AND b.status IN ('success','warning') AND b.target_id IS NOT NULL AND b.repo_url<>''
+		GROUP BY b.target_id, b.repo_url, b.job_id`
+
 // queueDueRepoChecks queues a check of every repository not checked within
 // the interval (cloud storage only when allowed: reading all data costs).
 // A repository is first checked once it is older than the interval.
@@ -83,17 +91,14 @@ func (s *Store) queueDueRepoChecks(ctx context.Context, now time.Time) ([]int64,
 	// was removed since (a check queued there would never start, C10).
 	// Checks are queued while the job's backup window (if any) is open, and
 	// one the console cancelled itself does not count as done (MED 9).
-	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (r.target_id, r.repo_url) r.job_id, j.agent_id, r.target_id, r.repo_url,
-		(SELECT max(c.queued_at) FROM runs c WHERE c.kind='repo-check' AND c.target_id=r.target_id AND c.repo_url=r.repo_url),
-		EXISTS (SELECT 1 FROM agents a WHERE a.id=j.agent_id AND a.last_seen_at > $4)
-		FROM runs r
-		JOIN jobs j ON j.id=r.job_id JOIN storage_targets t ON t.id=r.target_id
-		WHERE j.enabled AND NOT `+jobWindowClosed(3)+` AND r.kind IN ('backup','image-backup','vm-backup','system-backup','copy','sql-backup','sql-log')
-		AND r.status IN ('success','warning') AND r.repo_url<>''
-		AND ($1 OR t.kind NOT IN ('s3','azure'))
-		AND `+notTried("c.kind='repo-check' AND c.target_id=r.target_id AND c.repo_url=r.repo_url", "c", 2, 5)+`
-		AND EXISTS (SELECT 1 FROM runs o WHERE o.target_id=r.target_id AND o.repo_url=r.repo_url AND o.status IN ('success','warning') AND o.finished_at < $2)
-		ORDER BY r.target_id, r.repo_url, r.finished_at DESC`, x.CheckCloud, now.Add(-every), now.Hour(), now.Add(-5*time.Minute), now.Add(-interruptedWait))
+	rows, err := s.db.Query(ctx, `WITH stored AS MATERIALIZED (`+storedSQL+`), tries AS MATERIALIZED (`+triesSQL(api.KindRepoCheck, "c.target_id, c.repo_url", 2, 5)+`)
+		SELECT DISTINCT ON (r.target_id, r.repo_url) r.job_id, j.agent_id, r.target_id, r.repo_url, c.last,
+			EXISTS (SELECT 1 FROM agents a WHERE a.id=j.agent_id AND a.last_seen_at > $4)
+		FROM stored r JOIN jobs j ON j.id=r.job_id JOIN storage_targets t ON t.id=r.target_id
+		LEFT JOIN tries c ON c.target_id=r.target_id AND c.repo_url=r.repo_url
+		WHERE j.enabled AND NOT `+jobWindowClosed(3)+` AND ($1 OR t.kind NOT IN ('s3','azure')) AND NOT COALESCE(c.held, false)
+		AND EXISTS (SELECT 1 FROM stored o WHERE o.target_id=r.target_id AND o.repo_url=r.repo_url AND o.oldest < $2)
+		ORDER BY r.target_id, r.repo_url, r.newest DESC`, x.CheckCloud, now.Add(-every), now.Hour(), now.Add(-5*time.Minute), now.Add(-interruptedWait))
 	if err != nil {
 		return nil, err
 	}

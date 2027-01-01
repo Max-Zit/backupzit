@@ -163,19 +163,20 @@ func interrupted(alias string) string {
 		quote(api.AgentStoppedMessage) + ", " + quote(orphanMessage) + ", " + quote(staleMessage) + ")))"
 }
 
-// notTried is an SQL condition: no test or check (runs alias for which cond
-// holds) was queued since parameter $since. Those the console cancelled itself
-// do not count, nor interrupted ones older than parameter $retry, while there
-// are fewer than interruptedTries.
-func notTried(cond, alias string, since, retry int) string {
-	from := "FROM runs " + alias + " WHERE " + cond + " AND "
-	recent := fmt.Sprintf("%s.queued_at > $%d", alias, since)
-	return fmt.Sprintf(`NOT EXISTS (SELECT 1 %s%s AND NOT %s AND NOT %s)
-		AND NOT EXISTS (SELECT 1 %s%s AND COALESCE(%s.finished_at, %s.queued_at) > $%d)
-		AND (SELECT count(*) %s%s AND %s) < %d`,
-		from, recent, cancelledByConsole(alias), interrupted(alias),
-		from, interrupted(alias), alias, alias, retry,
-		from, recent, interrupted(alias), interruptedTries)
+// triesSQL is a query of the tests or checks (runs of kind) by key, a list of
+// columns: last is when one was queued last, held that none is to be queued now.
+// One queued since parameter $since holds; those the console cancelled itself
+// do not, and interrupted ones only since parameter $retry or once there are
+// interruptedTries of them. Read once for all keys: asked for each run of a
+// long history it took minutes.
+func triesSQL(kind, key string, since, retry int) string {
+	recent := fmt.Sprintf("c.queued_at > $%d", since)
+	return fmt.Sprintf(`SELECT %s, max(c.queued_at) AS last,
+			bool_or(%s AND NOT %s AND NOT %s) OR bool_or(%s AND COALESCE(c.finished_at, c.queued_at) > $%d)
+				OR count(*) FILTER (WHERE %s AND %s) >= %d AS held
+		FROM runs c WHERE c.kind='%s' GROUP BY %s`,
+		key, recent, cancelledByConsole("c"), interrupted("c"), interrupted("c"), retry,
+		recent, interrupted("c"), interruptedTries, kind, key)
 }
 
 // queueDueRestoreTests queues tests for jobs not tested within the interval,
@@ -185,10 +186,10 @@ func (s *Store) queueDueRestoreTests(ctx context.Context, now time.Time) ([]int6
 	if !x.Enabled {
 		return nil, nil
 	}
-	rows, err := s.db.Query(ctx, `SELECT j.id FROM jobs j WHERE j.enabled AND NOT `+jobWindowClosed(2)+`
+	rows, err := s.db.Query(ctx, `WITH tries AS MATERIALIZED (`+triesSQL(api.KindVerify, "c.job_id", 1, 3)+`)
+		SELECT j.id FROM jobs j LEFT JOIN tries t ON t.job_id=j.id WHERE j.enabled AND NOT COALESCE(t.held, false) AND NOT `+jobWindowClosed(2)+`
 		AND EXISTS (SELECT 1 FROM runs b WHERE b.job_id=j.id AND b.kind IN `+testedKinds+`
-			AND b.status IN ('success','warning') AND b.snapshot_id<>'' AND NOT b.expired)
-		AND `+notTried("v.job_id=j.id AND v.kind='verify'", "v", 1, 3),
+			AND b.status IN ('success','warning') AND b.snapshot_id<>'' AND NOT b.expired)`,
 		now.Add(-x.interval()), now.Hour(), now.Add(-interruptedWait))
 	if err != nil {
 		return nil, err

@@ -137,6 +137,7 @@ func (s *Store) expireRepoChecks(ctx context.Context, now time.Time) (int64, err
 type overdueCheck struct {
 	JobID int64
 	Job   string
+	Repo  string     // repoRunKey
 	Last  *time.Time // the last check that ended with a result
 }
 
@@ -149,22 +150,26 @@ func (s *Store) overdueChecks(ctx context.Context, now time.Time) ([]overdueChec
 	if every == 0 || x.CheckSince.After(cut) {
 		return nil, nil
 	}
-	rows, err := s.db.Query(ctx, `SELECT d.job_id, d.name, d.last FROM (
-			SELECT x.job_id, x.name, x.target_id, x.repo_url, (SELECT max(c.finished_at) FROM runs c WHERE c.kind='repo-check' AND c.target_id=x.target_id
-				AND c.repo_url=x.repo_url AND c.status IN ('success','warning','failed') AND NOT `+interrupted("c")+`) AS last
-			FROM (SELECT DISTINCT ON (r.target_id, r.repo_url) r.job_id, j.name, r.target_id, r.repo_url
-				FROM runs r JOIN jobs j ON j.id=r.job_id JOIN storage_targets t ON t.id=r.target_id
-				WHERE j.enabled AND r.kind IN `+jobBackupKinds+` AND r.status IN ('success','warning') AND r.repo_url<>'' AND ($1 OR t.kind NOT IN ('s3','azure'))
-				ORDER BY r.target_id, r.repo_url, r.finished_at DESC) x) d
-		WHERE (d.last IS NULL OR d.last < $2)
-		AND EXISTS (SELECT 1 FROM runs o WHERE o.target_id=d.target_id AND o.repo_url=d.repo_url AND o.kind IN `+jobBackupKinds+` AND o.status IN ('success','warning') AND o.finished_at < $2)
-		AND EXISTS (SELECT 1 FROM runs p WHERE p.target_id=d.target_id AND p.repo_url=d.repo_url AND p.kind IN `+jobBackupKinds+` AND p.snapshot_id<>'' AND NOT p.expired)
+	rows, err := s.db.Query(ctx, `WITH stored AS MATERIALIZED (`+storedSQL+`), done AS MATERIALIZED (
+			SELECT c.target_id, c.repo_url, max(c.finished_at) AS last FROM runs c WHERE c.kind='repo-check'
+			AND c.status IN ('success','warning','failed') AND NOT `+interrupted("c")+` GROUP BY c.target_id, c.repo_url)
+		SELECT d.job_id, d.name, d.target_id, d.repo_url, d.last FROM (
+			SELECT DISTINCT ON (r.target_id, r.repo_url) r.job_id, j.name, r.target_id, r.repo_url, c.last
+			FROM stored r JOIN jobs j ON j.id=r.job_id JOIN storage_targets t ON t.id=r.target_id
+			LEFT JOIN done c ON c.target_id=r.target_id AND c.repo_url=r.repo_url
+			WHERE j.enabled AND ($1 OR t.kind NOT IN ('s3','azure')) AND (c.last IS NULL OR c.last < $2)
+			ORDER BY r.target_id, r.repo_url, r.newest DESC) d
+		WHERE EXISTS (SELECT 1 FROM stored o WHERE o.target_id=d.target_id AND o.repo_url=d.repo_url AND o.oldest < $2)
+		AND EXISTS (SELECT 1 FROM stored p WHERE p.target_id=d.target_id AND p.repo_url=d.repo_url AND p.kept)
 		ORDER BY d.last NULLS FIRST, d.name`, x.CheckCloud, cut)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (o overdueCheck, err error) {
-		err = r.Scan(&o.JobID, &o.Job, &o.Last)
+		var target int64
+		var url string
+		err = r.Scan(&o.JobID, &o.Job, &target, &url, &o.Last)
+		o.Repo = repoRunKey(target, url)
 		return o, err
 	})
 }
