@@ -933,7 +933,7 @@ func (s *S3) oldestVersions(ctx context.Context, name string) (out []versionLock
 		var oldest []versionLock // the oldest first
 		var size int64
 		var etag string
-		n, seen, other := 0, 0, false
+		n, seen, other, latest := 0, 0, false, false
 		for obj := range s.client.ListObjects(lctx, s.bucket, minio.ListObjectsOptions{Prefix: key, WithVersions: true}) {
 			if obj.Err != nil {
 				return obj.Err
@@ -959,9 +959,12 @@ func (s *S3) oldestVersions(ctx context.Context, name string) (out []versionLock
 			} else if obj.Size != size || obj.ETag != etag {
 				other = fixed
 			}
-			// The storage lists the newest first; of two of one second the one
-			// listed later is the older.
-			if n == 0 || v.at.After(newest.at) {
+			// The storage says which one is current. By time only where it does
+			// not (a delete marker is current): not every storage lists the newest
+			// first, and two of one moment cannot be told apart.
+			if obj.IsLatest {
+				newest, latest = v, true
+			} else if !latest && (n == 0 || v.at.After(newest.at)) {
 				newest = v
 			}
 			n++
