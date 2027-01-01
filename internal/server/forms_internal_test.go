@@ -12,7 +12,9 @@ import (
 // data-keep-form, and never keeps passwords, codes or hidden fields.
 func TestJobFormsKeepValuesOnError(t *testing.T) {
 	forms := map[string]string{
-		"templates/jobs.html":         `<form method="post" action="/jobs" class="stack" data-keep-form="job-new">`,
+		"templates/job_new.html":      `<form method="post" action="/jobs" class="stack" data-keep-form="job-new">`,
+		"templates/target_new.html":   `<form method="post" action="/targets" class="stack" data-keep-form="target-new">`,
+		"templates/user_new.html":     `<form method="post" action="/users" class="stack" data-keep-form="user-new">`,
 		"templates/jobedit.html":      `<form method="post" action="/jobs/{{.ID}}/edit" class="stack" data-keep-form="job-edit">`,
 		"templates/jobgroupedit.html": `<form method="post" action="/job-groups/{{.ID}}/edit" class="stack" data-keep-form="jobgroup-edit">`,
 	}
