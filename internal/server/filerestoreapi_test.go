@@ -55,8 +55,8 @@ func TestFileRestoreAPI(t *testing.T) {
 		}
 		return p
 	}
-	prices := put("Sales/Prices.xlsx", "good")
-	old := put("Sales/Old/prices-2025.xlsx", "older")
+	prices := unixPath(put("Sales/Prices.xlsx", "good"))
+	old := unixPath(put("Sales/Old/prices-2025.xlsx", "older"))
 	put("Sales/other.txt", "x")
 	backup := func(kind string) int64 {
 		t.Helper()
@@ -115,6 +115,10 @@ func TestFileRestoreAPI(t *testing.T) {
 	}
 	restore := func(tok, key string, agent int64, paths ...string) (int, answer) {
 		t.Helper()
+		paths = slices.Clone(paths)
+		for i := range paths { // the computer runs Linux, the tests may run on Windows
+			paths[i] = unixPath(paths[i])
+		}
 		b, _ := json.Marshal(map[string]any{"paths": paths, "agent_id": agent, "reason": "an empty version was saved"})
 		code, body := apiPostKey(t, e, tok, base+"/restore", key, string(b))
 		var x answer
@@ -166,7 +170,7 @@ func TestFileRestoreAPI(t *testing.T) {
 	if code, _ := apiCall(t, e, g.ReadToken, "GET", base+"?path="); code != 403 {
 		t.Errorf("the read token lists files: %d", code)
 	}
-	code, body := apiCall(t, e, tok, "GET", base+"?path="+url.QueryEscape(filepath.Join(src, "Sales")))
+	code, body := apiCall(t, e, tok, "GET", base+"?path="+url.QueryEscape(unixPath(filepath.Join(src, "Sales"))))
 	if code != 200 || !strings.Contains(body, `"Prices.xlsx"`) || !strings.Contains(body, `"folder"`) || strings.Contains(body, "good") {
 		t.Errorf("list: %d %s", code, body)
 	}
@@ -370,4 +374,13 @@ func TestFileRestoreAPI(t *testing.T) {
 	if loc := approve(boss, x.ApprovalID); strings.Contains(loc, "msg=") {
 		t.Errorf("approved after the end: %s", loc)
 	}
+}
+
+// unixPath is p as the backup of a Linux computer names it, also when the tests
+// run on Windows: C:\a is C/a in a backup.
+func unixPath(p string) string {
+	if v := filepath.VolumeName(p); v != "" {
+		p = "/" + strings.TrimSuffix(v, ":") + p[len(v):]
+	}
+	return filepath.ToSlash(p)
 }
