@@ -467,3 +467,7 @@ func ioctlPartial(h windows.Handle, code uint32, in []byte, outSize int) ([]byte
 	}
 	return out[:n], nil
 }
+
+// errLogicalDrives is the warning of a backup whose disk checkImageShape will
+// refuse: said while the machine still works, not first at the restore.
+var errLogicalDrives = errors.New("it has an extended MBR partition with logical drives, and such a disk cannot be restored as a whole yet. Its files can be restored from this backup; back this computer up with a files job as well")
