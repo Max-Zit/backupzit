@@ -39,7 +39,12 @@ func TestRunListsStaySmall(t *testing.T) {
 		if len(r.Stats) > 0 {
 			full++
 		}
-		if len(r.Errors) != 1 || r.Errors[0] != "short" {
+		// A run that is not whole says so.
+		want := 1
+		if len(r.Stats) == 0 {
+			want = 2
+		}
+		if len(r.Errors) != want || r.Errors[0] != "short" {
 			t.Errorf("run %d: errors %q", r.ID, r.Errors)
 		}
 	}

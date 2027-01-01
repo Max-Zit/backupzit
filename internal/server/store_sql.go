@@ -179,7 +179,17 @@ func (s *Store) sqlLogRuns(ctx context.Context, full Run) ([]Run, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, boundedRun())
+	// All of them, or a restore to a point in time would end early: of each
+	// only what the restore goes by.
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Run, error) {
+		r, err := scanRun(row)
+		d := sqlDetails(r)
+		r.Stats, r.Details, r.Errors, r.Commands = nil, nil, nil, nil
+		if d != nil {
+			r.Details, _ = json.Marshal(map[string]any{"sql": d})
+		}
+		return r, err
+	})
 }
 
 // SQLRestorePoint is what the restore form offers for one database.

@@ -86,8 +86,8 @@ var maxWizardPoints = 5000 // a variable for the tests
 // ListRestorePoints returns the successful, not expired backups, newest first,
 // and failed VM backups that still hold VMs (jobs requiring application-
 // consistent checkpoints keep the VMs that had one). At most maxWizardPoints,
-// those older than the run before (0: the newest); more tells whether there
-// are older ones still (C12).
+// those older than the run before (0: the newest), fewer when they name very
+// many guests or databases; more tells whether there are older ones still (C12).
 func (s *Store) ListRestorePoints(ctx context.Context, before int64) (runs []Run, more bool, err error) {
 	rows, err := s.db.Query(ctx, `SELECT `+runCols+runFrom+` WHERE r.kind = ANY($1) AND COALESCE(r.snapshot_id,'') <> ''
 		AND NOT r.expired AND (r.status IN ('success','warning') OR (r.status='failed' AND r.kind='vm-backup'))
@@ -97,11 +97,23 @@ func (s *Store) ListRestorePoints(ctx context.Context, before int64) (runs []Run
 	if err != nil {
 		return nil, false, err
 	}
-	runs, err = pgx.CollectRows(rows, boundedRun())
-	if more = len(runs) > maxWizardPoints; more {
-		runs = runs[:maxWizardPoints]
+	defer rows.Close()
+	size := 0
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, false, err
+		}
+		r = wizardRun(r)
+		size += len(r.Details)
+		// The page ends at the first one there is no room for, so that none is
+		// missing between others; the link to the older ones goes on there.
+		if len(runs) == maxWizardPoints || size > maxListBytes && len(runs) > 0 {
+			return runs, true, nil
+		}
+		runs = append(runs, r)
 	}
-	return runs, more, err
+	return runs, false, rows.Err()
 }
 
 // wizardEntry is a restore point as one source of one restore type.
@@ -112,26 +124,26 @@ type wizardEntry struct {
 
 // wizardEntries expands the restore points older than the run before (0: the
 // newest) into (type, source, point); older is the run to go on from when
-// there are more (0: these were the last).
-func (s *Server) wizardEntries(ctx context.Context, before int64) (out map[string][]wizardEntry, older int64, err error) {
+// there are more (0: these were the last), n how many runs these are.
+func (s *Server) wizardEntries(ctx context.Context, before int64) (out map[string][]wizardEntry, older int64, n int, err error) {
 	runs, more, err := s.store.ListRestorePoints(ctx, before)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	if more {
 		older = runs[len(runs)-1].ID
 	}
 	jobs, err := s.store.ListJobs(ctx)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	targets, err := s.store.ListTargets(ctx)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	hosts, err := s.store.pveScopes(ctx)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	jobByID := map[int64]Job{}
 	for _, j := range jobs {
@@ -306,7 +318,7 @@ func (s *Server) wizardEntries(ctx context.Context, before int64) (out map[strin
 			}
 		}
 	}
-	return out, older, nil
+	return out, older, len(runs), nil
 }
 
 func derefID(p *int64) int64 {
@@ -320,12 +332,12 @@ func (s *Server) handleRestoreWizard(w http.ResponseWriter, r *http.Request, use
 	ctx := r.Context()
 	q := r.URL.Query()
 	before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
-	entries, older, err := s.wizardEntries(ctx, max(before, 0))
+	entries, older, n, err := s.wizardEntries(ctx, max(before, 0))
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	data := map[string]any{"Step": 1, "Before": max(before, 0), "Older": older, "Limit": maxWizardPoints}
+	data := map[string]any{"Step": 1, "Before": max(before, 0), "Older": older, "Limit": n}
 	page := pageData{Title: "Restore", Nav: "restore", User: user, Data: data}
 
 	// Step 1: what to restore.
@@ -397,6 +409,10 @@ func (s *Server) handleRestoreWizard(w http.ResponseWriter, r *http.Request, use
 	}
 
 	// Step 4: options, with the forms of the run page.
+	if point.Run, err = s.store.GetRun(ctx, point.Run.ID); err != nil { // whole (wizardRun)
+		s.serverError(w, err)
+		return
+	}
 	form, err := s.restoreFormData(ctx, point.Run)
 	if err != nil {
 		s.serverError(w, err)

@@ -33,10 +33,12 @@ var (
 	maxListField = 64 << 10
 )
 
-// listLeftOut stands for the errors of a run a list has no room for.
-const listLeftOut = "left out of this list because of their size: see the run"
+// listLeftOut is added to the errors of a run that is not whole in a list.
+const listLeftOut = "statistics, errors or command output are left out of this list because of their size: see the run"
 
-// boundedRun is scanRun for the rows of one list.
+// boundedRun is scanRun for the rows of one list. Only for lists people or
+// programs look at, where a run says what is missing: never where something is
+// decided by the details.
 func boundedRun() pgx.RowToFunc[Run] {
 	used, told := 0, false
 	return func(row pgx.CollectableRow) (Run, error) {
@@ -57,16 +59,82 @@ func boundedRun() pgx.RowToFunc[Run] {
 			told = true
 			slog.Warn("a list of runs leaves out large results", "from_run", r.ID, "agent", r.AgentID)
 		}
+		left := false
 		for _, f := range []*json.RawMessage{&r.Stats, &r.Details, &r.Commands} {
 			if len(*f) > maxListField {
-				*f = nil
+				*f, left = nil, true
 			}
 		}
 		if errs > maxListField {
-			r.Errors = []string{listLeftOut}
+			r.Errors, left = nil, true
+		}
+		if left {
+			r.Errors = append(r.Errors, listLeftOut)
 		}
 		return r, nil
 	}
+}
+
+// wizardRun keeps of a restore point only what the restore wizard goes by: the
+// guests, databases, file systems of the disks and the size. The form of the
+// chosen one reads the whole run again.
+func wizardRun(r Run) Run {
+	var st struct {
+		Bytes     uint64 `json:"bytes"`
+		BytesRead uint64 `json:"bytes_read"`
+	}
+	if json.Unmarshal(r.Stats, &st) != nil {
+		r.Stats = nil
+	} else {
+		r.Stats, _ = json.Marshal(st)
+	}
+	var d any
+	type guest struct {
+		VMID     int    `json:"vmid"`
+		Type     string `json:"type"`
+		Name     string `json:"name"`
+		Platform string `json:"platform"`
+		Size     uint64 `json:"size"`
+	}
+	type database struct {
+		Name string `json:"name"`
+		Size uint64 `json:"size"`
+	}
+	type partition struct {
+		Included   bool   `json:"included"`
+		FileSystem string `json:"file_system"`
+	}
+	if v := vmDetails(r); v != nil {
+		guests := make([]guest, len(v.Guests))
+		for i, g := range v.Guests {
+			guests[i] = guest{g.VMID, g.Type, g.Name, g.Platform, g.Size}
+		}
+		d = map[string]any{"guests": guests}
+	} else if v := sqlDetails(r); v != nil {
+		dbs := make([]database, len(v.Databases))
+		for i, db := range v.Databases {
+			dbs[i] = database{db.Name, db.Size}
+		}
+		d = map[string]any{"sql": map[string]any{"engine": v.Engine, "instance": v.Instance, "kind": v.Kind, "databases": dbs}}
+	} else if sysDetails(r) != nil {
+		d = map[string]any{"system": struct{}{}}
+	} else if v := imageDetails(r); v != nil {
+		disks := make([]map[string][]partition, len(v))
+		for i, img := range v {
+			parts := make([]partition, len(img.Partitions))
+			for k, p := range img.Partitions {
+				parts[k] = partition{p.Included, p.FileSystem}
+			}
+			disks[i] = map[string][]partition{"partitions": parts}
+		}
+		d = disks
+	}
+	r.Details = nil
+	if d != nil {
+		r.Details, _ = json.Marshal(d)
+	}
+	r.Errors, r.Commands, r.VMRestore, r.SystemRestore = nil, nil, nil, nil
+	return r
 }
 
 // Limits of a report; variables for tests.
