@@ -109,7 +109,7 @@ func (s *Store) SetTargetWarnBytes(ctx context.Context, id, n int64) error {
 }
 
 // handleTargetWarnSize serves POST /targets/{id}/warn-size.
-func (s *Server) handleTargetWarnSize(w http.ResponseWriter, r *http.Request, _ string) {
+func (s *Server) handleTargetWarnSize(w http.ResponseWriter, r *http.Request, user string) {
 	id, _ := pathID(r)
 	t, err := s.store.GetTarget(r.Context(), id)
 	if err != nil {
@@ -117,6 +117,10 @@ func (s *Server) handleTargetWarnSize(w http.ResponseWriter, r *http.Request, _ 
 		return
 	}
 	n, err := parseWarnSize(r.FormValue("warn_size"), r.FormValue("warn_unit"))
+	if err == nil && n == 0 && t.WarnBytes > 0 &&
+		!s.stepUp(w, r, user, "Size warning", requestLanguage(r).T("Switch off the size warning of %v?", t.Name), "/targets", "warn_size", "warn_unit") {
+		return
+	}
 	if err == nil {
 		err = s.store.SetTargetWarnBytes(r.Context(), id, n)
 	}

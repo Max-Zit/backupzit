@@ -150,7 +150,7 @@ func missingAgents(agents []Agent, now time.Time) int {
 	return n
 }
 
-func (s *Server) handleAgentMissing(w http.ResponseWriter, r *http.Request, _ string) {
+func (s *Server) handleAgentMissing(w http.ResponseWriter, r *http.Request, user string) {
 	id, err := pathID(r)
 	if err != nil {
 		http.NotFound(w, r)
@@ -172,6 +172,12 @@ func (s *Server) handleAgentMissing(w http.ResponseWriter, r *http.Request, _ st
 	m, err := parseMissingAfter(r.FormValue("missing"), r.FormValue("missing_hours"), r.FormValue("missing_days"))
 	if err != nil {
 		redirectErr(w, r, back, err)
+		return
+	}
+	// Nobody would be told any more that the agent is gone: not with a stolen
+	// session alone.
+	if m == missingNever && a.MissingAfter != missingNever &&
+		!s.stepUp(w, r, user, "When the agent counts as missing", requestLanguage(r).T("Never count %v as missing? Nobody is told any more when it stays away.", a.Name()), back, "missing") {
 		return
 	}
 	if err := s.store.SetAgentMissingAfter(r.Context(), id, m); err != nil {
