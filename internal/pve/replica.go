@@ -162,20 +162,31 @@ func Replicate(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts 
 		return nil, errReplicaRuns(existing.VMID)
 	}
 	// Disks grow before the lock: Proxmox VE resizes no disk of a locked guest.
-	// What they hold stays the same.
 	vols, sizes := replicaDisks(conf)
+	var grow []repo.GuestDisk
 	for _, d := range g.Disks {
 		if _, ok := vols[d.Key]; !ok {
 			continue
 		}
 		if cur := sizes[d.Key]; cur > 0 && d.Size > cur {
-			opts.Log("growing replica disk", "disk", d.Key, "size", formatSize(d.Size))
-			tool := guestTool(g.Type)
-			if _, err := command(ctx, tool, "resize", strconv.Itoa(existing.VMID), d.Key, formatSize(d.Size)); err != nil {
-				return res, fmt.Errorf("%s: grow to %s: %w", d.Key, formatSize(d.Size), err)
-			}
+			grow = append(grow, d)
 		} else if cur > d.Size {
 			return res, fmt.Errorf("%s shrank (%s → %s); delete replica %d to create it again", d.Key, formatSize(cur), formatSize(d.Size), existing.VMID)
+		}
+	}
+	// A VM's disk holds the same as before, only longer. For a stopped container
+	// Proxmox VE checks and grows the file system too: then the volume no longer
+	// holds the backup, and says so before that begins.
+	rewritten := g.Type == "lxc" && len(grow) > 0
+	if rewritten {
+		if err := os.WriteFile(p, []byte(markReplicaState(conf, unfinishedMark)), 0o640); err != nil { // #nosec G306 G703 -- p is configPath: the Proxmox folder and a guest number; 0640 as Proxmox writes it
+			return res, fmt.Errorf("replica %d: clear its state before the update: %w", existing.VMID, err)
+		}
+	}
+	for _, d := range grow {
+		opts.Log("growing replica disk", "disk", d.Key, "size", formatSize(d.Size))
+		if _, err := command(ctx, guestTool(g.Type), "resize", strconv.Itoa(existing.VMID), d.Key, formatSize(d.Size)); err != nil {
+			return res, fmt.Errorf("%s: grow to %s: %w", d.Key, formatSize(d.Size), err)
 		}
 	}
 	// Nothing else keeps somebody from starting the replica, or Proxmox VE from
@@ -204,6 +215,9 @@ func Replicate(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts 
 	}
 	if prevGuest == nil {
 		res.Notes = append(res.Notes, "the backup the replica holds is no longer available: all blocks were compared by writing them")
+	} else if rewritten {
+		prevGuest = nil
+		res.Notes = append(res.Notes, "a volume of the container grew, and its file system with it: all blocks were compared by writing them")
 	} else if why := replicaDiverged(ctx, conf, opts.Prev.ID.String(), g.Type, existing.VMID); why != "" {
 		opts.Log("comparing all blocks of the replica", "replica", existing.VMID, "why", why)
 		prevGuest = nil
