@@ -573,6 +573,9 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("POST /jobs/{id}/m365-ignore-remove", s.ui(PermJobs, s.handleM365IgnoreRemove))
 	mux.HandleFunc("POST /jobs/{id}/release-hold", s.ui(PermJobs, s.handleJobReleaseHold))
 	mux.HandleFunc("POST /jobs/{id}/volume-reset", s.ui(PermJobs, s.handleJobVolumeReset))
+	mux.HandleFunc("POST /jobs/{id}/files-reset", s.ui(PermJobs, s.handleJobFilesReset))
+	mux.HandleFunc("GET /jobs/{id}/suspicious", s.ui(PermSettings, s.handleAnomalyModePage))
+	mux.HandleFunc("POST /jobs/{id}/suspicious", s.ui(PermSettings, s.handleAnomalyMode))
 	mux.HandleFunc("POST /jobs/{id}/enable", s.ui(PermJobs, s.handleJobEnable(true)))
 	mux.HandleFunc("POST /jobs/{id}/disable", s.ui(PermJobs, s.handleJobEnable(false)))
 	mux.HandleFunc("POST /jobs/{id}/delete", s.ui(PermJobs, s.handleJobDelete))
@@ -1636,8 +1639,17 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request, user string) 
 			s.serverError(w, err)
 			return
 		}
+		if data["FilesFlagged"], err = s.store.filesFlagged(r.Context(), runs); err != nil {
+			s.serverError(w, err)
+			return
+		}
 	}
 	if data["AcceptedVolume"], err = s.store.acceptedVolume(r.Context(), j.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	data["AnomalyChecked"], data["AnomalyTitle"] = anomalyChecked(j.Kind), anomalyModeTitle(j.AnomalyMode)
+	if data["AcceptedFiles"], err = s.store.acceptedFiles(r.Context(), j.ID); err != nil {
 		s.serverError(w, err)
 		return
 	}

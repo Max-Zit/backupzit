@@ -51,7 +51,17 @@ func (s *Store) checkAnomaly(ctx context.Context, runID int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	var mode string
+	if err := s.db.QueryRow(ctx, `SELECT anomaly_mode FROM jobs WHERE id=$1`, *r.JobID).Scan(&mode); errors.Is(err, pgx.ErrNoRows) || mode == anomalyOff {
+		return "", nil
+	} else if err != nil {
+		return "", err
+	}
 	grew, err := s.scopeGrewFor(ctx, &r)
+	if err != nil {
+		return "", err
+	}
+	files, err := s.usualFiles(ctx, *r.JobID, r.Kind, r.Part)
 	if err != nil {
 		return "", err
 	}
@@ -59,7 +69,7 @@ func (s *Store) checkAnomaly(ctx context.Context, runID int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	reasons := anomaly.DetectWith(r.Kind, cur, hist, anomaly.Options{ScopeGrew: grew, UsualBytes: usual})
+	reasons := anomaly.DetectWith(r.Kind, cur, hist, anomaly.Options{ScopeGrew: grew, UsualBytes: usual, UsualFiles: files})
 	if len(reasons) == 0 {
 		// Say why a backup that would have been flagged was not.
 		if grew && len(detectAnomaly(r.Kind, cur, hist)) > 0 {
@@ -72,11 +82,14 @@ func (s *Store) checkAnomaly(ctx context.Context, runID int64) (string, error) {
 }
 
 // flagAnomaly marks a backup as suspicious and pauses its job's retention,
-// both or neither. Other runs are left alone.
+// both or neither. Other runs are left alone. A job that only warns goes on:
+// nobody has to review the backup, so it counts as reviewed at once. One that
+// is not checked is left alone too.
 func (s *Store) flagAnomaly(ctx context.Context, runID int64, text string) error {
-	_, err := s.db.Exec(ctx, `WITH r AS (UPDATE runs SET anomaly=$2 WHERE id=$1 AND status IN ('success','warning')
-			AND kind IN ('backup','image-backup','system-backup','vm-backup') AND stats IS NOT NULL RETURNING job_id)
-		UPDATE jobs SET retention_hold=true WHERE id IN (SELECT job_id FROM r)`, runID, text)
+	_, err := s.db.Exec(ctx, `WITH r AS (UPDATE runs SET anomaly=$2, anomaly_ack=(j.anomaly_mode='warn') FROM jobs j WHERE runs.id=$1 AND j.id=runs.job_id
+			AND j.anomaly_mode<>'off' AND runs.status IN ('success','warning')
+			AND runs.kind IN ('backup','image-backup','system-backup','vm-backup') AND stats IS NOT NULL RETURNING runs.job_id)
+		UPDATE jobs SET retention_hold=true WHERE anomaly_mode='' AND id IN (SELECT job_id FROM r)`, runID, text)
 	return err
 }
 
@@ -178,6 +191,21 @@ type holdRelease struct {
 	// AcceptVolume: the amount of new data of these backups is usual from now
 	// on (#204).
 	AcceptVolume bool `json:"accept_volume,omitempty"`
+	// AcceptFiles: their number of new and changed files is usual (#231).
+	AcceptFiles bool `json:"accept_files,omitempty"`
+}
+
+// action is the approval request for it: the second user sees what is accepted.
+func (o holdRelease) action() string {
+	switch {
+	case o.AcceptVolume && o.AcceptFiles:
+		return "job.release_hold_both"
+	case o.AcceptVolume:
+		return "job.release_hold_volume"
+	case o.AcceptFiles:
+		return "job.release_hold_files"
+	}
+	return "job.release_hold"
 }
 
 // errNewerSuspicious: the release was asked for before a backup was flagged.
@@ -197,6 +225,66 @@ func unreviewedRuns(ctx context.Context, q runQuerier, jobID int64) ([]int64, er
 func (s *Store) volumeFlagged(ctx context.Context, runs []int64) (yes bool, err error) {
 	err = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM runs WHERE id = ANY($1) AND anomaly LIKE '% of new data — usually %')`, runs).Scan(&yes)
 	return yes, err
+}
+
+// flaggedForFiles is the part of the text of anomaly.DetectWith about the
+// number of new and changed files.
+const flaggedForFiles = `anomaly LIKE '%) changed or new — usually %'`
+
+// filesFlagged tells whether one of runs was flagged for its number of files.
+func (s *Store) filesFlagged(ctx context.Context, runs []int64) (yes bool, err error) {
+	err = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM runs WHERE id = ANY($1) AND `+flaggedForFiles+`)`, runs).Scan(&yes)
+	return yes, err
+}
+
+// maxUsualFiles is how many accepted backups a new one is compared with.
+const maxUsualFiles = 10
+
+// usualFiles are the numbers of files accepted as usual for the job (of kind
+// and part), the newest first.
+func (s *Store) usualFiles(ctx context.Context, jobID int64, kind, part string) ([]repo.FileCounts, error) {
+	rows, err := s.db.Query(ctx, `SELECT files_accepted FROM runs WHERE job_id=$1 AND kind=$2 AND part=$3 AND files_accepted IS NOT NULL
+		ORDER BY finished_at DESC LIMIT $4`, jobID, kind, part, maxUsualFiles)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[repo.FileCounts])
+}
+
+// acceptedFiles is the most new and changed files accepted for any part of the
+// job, for its page.
+func (s *Store) acceptedFiles(ctx context.Context, jobID int64) (uint64, error) {
+	var n int64
+	err := s.db.QueryRow(ctx, `SELECT COALESCE(max((files_accepted->>'new')::bigint + (files_accepted->>'changed')::bigint), 0) FROM runs
+		WHERE job_id=$1 AND files_accepted IS NOT NULL`, jobID).Scan(&n)
+	return uint64(max(n, 0)), err // #nosec G115 -- not negative
+}
+
+// acceptFiles marks the numbers of files of those of runs that were flagged for
+// them as usual, each compared with the backup before it.
+func acceptFiles(ctx context.Context, tx pgx.Tx, runs []int64) error {
+	rows, err := tx.Query(ctx, `SELECT r.id, r.stats, COALESCE((SELECT (p.stats->>'files')::bigint FROM runs p WHERE p.job_id=r.job_id AND p.kind=r.kind AND p.part=r.part
+			AND p.id<>r.id AND p.status IN ('success','warning') AND p.trigger<>'recovered' AND p.stats IS NOT NULL AND p.finished_at < r.finished_at
+			ORDER BY p.finished_at DESC LIMIT 1), 0) FROM runs r WHERE r.id = ANY($1) AND r.stats IS NOT NULL AND r.`+flaggedForFiles, runs)
+	if err != nil {
+		return err
+	}
+	counts := map[int64]repo.FileCounts{}
+	var id, prev int64
+	var st repo.SnapshotStats
+	if _, err := pgx.ForEachRow(rows, []any{&id, &st, &prev}, func() error {
+		counts[id] = anomaly.CountsOf(st, uint64(max(prev, 0))) // #nosec G115 -- not negative
+		st = repo.SnapshotStats{}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for id, c := range counts {
+		if _, err := tx.Exec(ctx, `UPDATE runs SET files_accepted=$2 WHERE id=$1`, id, c); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // releaseRetentionHold resumes retention of a job and marks the suspicious
@@ -228,6 +316,11 @@ func (s *Store) releaseRetentionHold(ctx context.Context, id int64, o holdReleas
 	if _, err := tx.Exec(ctx, `UPDATE runs SET anomaly_ack=true, volume_accepted=$2 WHERE id = ANY($1)`, runs, o.AcceptVolume); err != nil {
 		return err
 	}
+	if o.AcceptFiles {
+		if err := acceptFiles(ctx, tx, runs); err != nil {
+			return err
+		}
+	}
 	return tx.Commit(ctx)
 }
 
@@ -239,7 +332,7 @@ func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ 
 		return
 	}
 	back := fmt.Sprintf("/jobs/%d", id)
-	o := holdRelease{AcceptVolume: r.FormValue("accept_volume") == "1"}
+	o := holdRelease{AcceptVolume: r.FormValue("accept_volume") == "1", AcceptFiles: r.FormValue("accept_files") == "1"}
 	for _, f := range strings.Fields(r.FormValue("reviewed")) {
 		if n, err := strconv.ParseInt(f, 10, 64); err == nil {
 			o.Runs = append(o.Runs, n)
@@ -254,11 +347,7 @@ func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ 
 		redirectErr(w, r, back, errNewerSuspicious)
 		return
 	}
-	action := "job.release_hold"
-	if o.AcceptVolume {
-		action = "job.release_hold_volume" // the second user sees what is accepted
-	}
-	if s.needsApproval(w, r, back, action, id, j.Name, o) {
+	if s.needsApproval(w, r, back, o.action(), id, j.Name, o) {
 		return
 	}
 	// The next run may then delete backups, as after shortening the
@@ -277,6 +366,9 @@ func (s *Server) handleJobReleaseHold(w http.ResponseWriter, r *http.Request, _ 
 	s.audit(r, "job.anomaly_ack", "job %d: suspicious backups reviewed, retention resumed", id)
 	if o.AcceptVolume {
 		s.audit(r, "job.volume_accepted", "job %d: the amount of new data of the reviewed backups %v is usual from now on", id, o.Runs)
+	}
+	if o.AcceptFiles {
+		s.audit(r, "job.files_accepted", "job %d: the number of new and changed files of the reviewed backups %v is usual from now on", id, o.Runs)
 	}
 	redirectMsg(w, r, back, "Retention resumed.")
 }
@@ -364,6 +456,22 @@ func (s *Server) handleJobVolumeReset(w http.ResponseWriter, r *http.Request, _ 
 	redirectMsg(w, r, fmt.Sprintf("/jobs/%d", id), "Saved.")
 }
 
+// handleJobFilesReset takes back "This number of files is normal".
+func (s *Server) handleJobFilesReset(w http.ResponseWriter, r *http.Request, _ string) {
+	id, _ := pathID(r)
+	j, err := s.store.GetJob(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if _, err := s.store.db.Exec(r.Context(), `UPDATE runs SET files_accepted=NULL WHERE job_id=$1 AND files_accepted IS NOT NULL`, id); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.audit(r, "job.files_reset", "job %d (%s): large numbers of new and changed files are flagged again", id, j.Name)
+	redirectMsg(w, r, fmt.Sprintf("/jobs/%d", id), "Saved.")
+}
+
 // raiseVolume gives an agent before 0.83 the accepted amount of new data in the
 // statistics it compares with: twice of it passes its check too. The share that
 // was stored stays, so the check for encrypted data still works.
@@ -406,6 +514,7 @@ func withFileCount(st repo.SnapshotStats, files uint64) repo.SnapshotStats {
 	ratio := float64(files) / float64(max(st.Files, 1))
 	st.FilesNew = uint64(float64(st.FilesNew) * ratio)
 	st.FilesChanged = uint64(float64(st.FilesChanged) * ratio)
+	st.FilesMoved = uint64(float64(st.FilesMoved) * ratio)
 	st.Files = files
 	return st
 }

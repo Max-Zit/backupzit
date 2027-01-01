@@ -705,7 +705,8 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 		}
 		// The agent compares the new backup with these before it applies
 		// the retention (B5): a suspicious backup removes nothing.
-		if ar.Retention != nil && anomaly.Checked(run.Kind) {
+		// Not for a job that only warns or is not checked: retention goes on.
+		if ar.Retention != nil && anomaly.Checked(run.Kind) && j.AnomalyMode == anomalyHold {
 			hist, err := s.store.recentStats(ctx, j.ID, run.ID, run.Kind, run.Part)
 			if err != nil {
 				// The agent could not tell a suspicious backup (L4).
@@ -720,6 +721,9 @@ func (s *Server) addRetention(ctx context.Context, run *Run, ar *api.Run) {
 					if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && agentOlder(a, "0.83.0") {
 						ar.RecentStats = raiseVolume(hist, usual)
 					}
+				}
+				if ar.UsualFiles, err = s.store.usualFiles(ctx, j.ID, run.Kind, run.Part); err != nil {
+					s.log.Warn("read the accepted numbers of changed files", "run", run.ID, "err", err)
 				}
 				// A job that backs up more than before expects new data (#111).
 				ar.ScopeGrew, _ = s.store.scopeGrewSinceEdit(ctx, j.ID, run.ID, run.Kind, run.Part)

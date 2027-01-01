@@ -45,6 +45,9 @@ var approvalActions = map[string]approvalAction{
 	"job.update":              {"Change backup job so that it protects less", PermJobs},
 	"job.release_hold":        {"Resume retention after a suspicious backup", PermJobs},
 	"job.release_hold_volume": {"Resume retention after a suspicious backup and accept its amount of new data as usual", PermJobs},
+	"job.release_hold_files":  {"Resume retention after a suspicious backup and accept its number of new and changed files as usual", PermJobs},
+	"job.release_hold_both":   {"Resume retention after a suspicious backup and accept its amount of new data and its number of files as usual", PermJobs},
+	"job.anomaly_mode":        {"Reduce the check for suspicious backups of a job", PermSettings},
 	"agent.delete":            {"Remove agent", PermAgents},
 	"vmware.delete":           {"Remove ESXi host", PermAgents},
 	"vmware.create":           {"Add ESXi host or vCenter", PermStorage},
@@ -360,7 +363,9 @@ func (s *Server) executeApproval(ctx context.Context, a Approval) error {
 			return err
 		}
 		return s.store.applyJobChange(ctx, id, c)
-	case "job.release_hold", "job.release_hold_volume":
+	case "job.anomaly_mode":
+		return s.executeAnomalyMode(ctx, a)
+	case "job.release_hold", "job.release_hold_volume", "job.release_hold_files", "job.release_hold_both":
 		var o holdRelease // a request from before 0.81 names no backups
 		if err := json.Unmarshal(a.Payload, &o); err != nil {
 			return err
@@ -675,10 +680,11 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		if a.Action == "user.role" || a.Action == "user.email" {
 			userNote = a.ObjectName + s.auditDetails(ctx, a)
 		}
+		a.DecidedBy = &me.Username
 		if err := s.executeApproval(ctx, a); err != nil {
 			_, _ = s.store.db.Exec(ctx, `UPDATE approvals SET status='failed', note=$2 WHERE id=$1`, id, err.Error())
 			s.audit(r, "approval.failed", "%s: %s: %v", a.Title(), a.ObjectName, err)
-			if errors.Is(err, errUserChangedMeanwhile) || errors.Is(err, errSettingsChanged) || errors.Is(err, errNewerSuspicious) || errors.Is(err, errM365NoSecret) {
+			if errors.Is(err, errUserChangedMeanwhile) || errors.Is(err, errSettingsChanged) || errors.Is(err, errNewerSuspicious) || errors.Is(err, errAnomalyModeChanged) || errors.Is(err, errM365NoSecret) {
 				// Fixed texts: translated (X9); they say what to do.
 				redirectErr(w, r, "/approvals", err)
 				return

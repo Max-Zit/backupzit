@@ -786,6 +786,9 @@ type Job struct {
 	SourceJobName *string
 	// RetentionHold pauses retention after a suspicious backup.
 	RetentionHold bool
+	// AnomalyMode is what a suspicious backup does (anomalyHold: pauses
+	// retention); changed on a page of its own only (anomalymode.go).
+	AnomalyMode string
 	// VMware VM jobs: the ESXi host (AgentID is its proxy agent).
 	VMwareHostID   *int64
 	VMwareHostName *string
@@ -1036,7 +1039,7 @@ const jobCols = `j.id, j.kind, j.image_disk, j.image_partitions, j.retention, j.
 	j.schedule, j.enabled, j.last_scheduled_at, j.created_at,
 	` + lastStatusSQL + `,
 	` + lastFinishedSQL + `,
-	j.source_job_id, (SELECT sj.name FROM jobs sj WHERE sj.id=j.source_job_id), j.retention_hold,
+	j.source_job_id, (SELECT sj.name FROM jobs sj WHERE sj.id=j.source_job_id), j.retention_hold, j.anomaly_mode,
 	j.vmware_host_id, (SELECT vh.name FROM vmware_hosts vh WHERE vh.id=j.vmware_host_id), j.options,
 	j.group_id, (SELECT g.name FROM job_groups g WHERE g.id=j.group_id)`
 
@@ -1045,7 +1048,7 @@ const jobFrom = ` FROM jobs j JOIN agents a ON a.id=j.agent_id JOIN storage_targ
 func scanJob(r pgx.Row) (Job, error) {
 	var j Job
 	err := r.Scan(&j.ID, &j.Kind, &j.ImageDisk, &j.ImagePartitions, &j.Retention, &j.AgentID, &j.Hostname, &j.TargetID, &j.TargetName, &j.Name,
-		&j.Paths, &j.Excludes, &j.Schedule, &j.Enabled, &j.LastSched, &j.CreatedAt, &j.LastStatus, &j.LastFinished, &j.SourceJobID, &j.SourceJobName, &j.RetentionHold, &j.VMwareHostID, &j.VMwareHostName, &j.Options,
+		&j.Paths, &j.Excludes, &j.Schedule, &j.Enabled, &j.LastSched, &j.CreatedAt, &j.LastStatus, &j.LastFinished, &j.SourceJobID, &j.SourceJobName, &j.RetentionHold, &j.AnomalyMode, &j.VMwareHostID, &j.VMwareHostName, &j.Options,
 		&j.GroupID, &j.GroupName)
 	return j, err
 }

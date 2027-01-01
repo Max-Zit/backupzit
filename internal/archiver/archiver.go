@@ -352,6 +352,7 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 	if err != nil {
 		return nil, err
 	}
+	bw.Fresh = &repo.FreshBlobs{}
 	if opts.Counted != nil {
 		cctx, stop := context.WithCancel(ctx)
 		counted := make(chan struct{})
@@ -499,6 +500,7 @@ func Dir(ctx context.Context, r *repo.Repository, dir, name string, parent *repo
 	if err != nil {
 		return repo.Node{}, a.stats, err
 	}
+	bw.Fresh = &repo.FreshBlobs{}
 	defer func() { _ = bw.Close() }()
 	a.bw = bw
 	a.startReaders(opts.FileReaders)
@@ -1268,6 +1270,11 @@ func (a *Archiver) readFile(ctx context.Context, rd *fileReader, cur *curFile, p
 		if a.opts.ChangedWhileRead != nil {
 			a.opts.ChangedWhileRead(p)
 		}
+		a.mu.Unlock()
+	}
+	if parent == nil && a.bw.Fresh.KnownBefore(n.Content) {
+		a.mu.Lock()
+		a.stats.FilesMoved++
 		a.mu.Unlock()
 	}
 	return nil

@@ -48,6 +48,12 @@ func (s *Server) approvalDetails(ctx context.Context, l *language, a Approval) (
 			return nil, err
 		}
 		return []string{changeLine(l, "Email", p.Before, p.Email)}, nil
+	case "job.anomaly_mode":
+		var p anomalyModeChange
+		if err := json.Unmarshal(a.Payload, &p); err != nil {
+			return nil, err
+		}
+		return []string{changeLine(l, "Check for suspicious backups", l.T(anomalyModeTitle(p.Before)), l.T(anomalyModeTitle(p.Mode)))}, nil
 	}
 	return nil, nil
 }

@@ -142,6 +142,7 @@ type backup struct {
 	mu    sync.Mutex
 	stats repo.SnapshotStats
 	start time.Time
+	fresh repo.FreshBlobs // data blobs this run added
 
 	ignore   map[string]bool // Options.Ignore, lower case
 	ignored  int
@@ -759,6 +760,7 @@ func (b *backup) files(ctx context.Context, at string, items []item, ptree *repo
 		if err != nil {
 			return nil, err
 		}
+		bw.Fresh = &b.fresh
 		defer func() { _ = bw.Close() }()
 		work := make(chan int)
 		var wg sync.WaitGroup
@@ -803,12 +805,16 @@ func (b *backup) files(ctx context.Context, at string, items []item, ptree *repo
 					nodes[i].Content, nodes[i].Size = content, size
 					ok[i] = true
 					isNew := ptree == nil || ptree.Find(it.name) == nil
+					moved := isNew && b.fresh.KnownBefore(content)
 					b.count(func(s *repo.SnapshotStats) {
 						s.Files++
 						s.Bytes += size
 						s.BytesRead += size
 						if isNew {
 							s.FilesNew++
+							if moved {
+								s.FilesMoved++
+							}
 						} else {
 							s.FilesChanged++
 						}

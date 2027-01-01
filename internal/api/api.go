@@ -502,6 +502,10 @@ type Run struct {
 	// for this job (0.83, #204; anomaly.Options). Older agents do not know it:
 	// the console raises the amounts in RecentStats for them.
 	UsualBytes uint64 `json:"usual_bytes,omitempty"`
+	// UsualFiles are the numbers of new and changed files accepted as usual
+	// (0.89, #231; repo.FileCounts). An older agent removes no backups after
+	// a run with as many, as before.
+	UsualFiles []repo.FileCounts `json:"usual_files,omitempty"`
 	// CopyRetention is the job's retention when the console withholds it
 	// from a copy run (0.80): it only chooses what is copied, nothing is
 	// removed. Older agents ignore it and copy every backup.

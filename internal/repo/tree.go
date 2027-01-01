@@ -148,6 +148,17 @@ type SnapshotStats struct {
 	// their folder was listed and before they were read. A note, not an
 	// error: a renamed file is in the backup under its new name.
 	FilesVanished uint64 `json:"files_vanished,omitempty"`
+	// FilesMoved counts those of FilesNew whose whole content was in the
+	// repository before this run: moved, renamed or copied files (0.89). Empty
+	// files are not among them.
+	FilesMoved uint64 `json:"files_moved,omitempty"`
+}
+
+// FileCounts is what a backup did to the files of a job since the one before.
+type FileCounts struct {
+	New     uint64 `json:"new"` // without moved ones
+	Changed uint64 `json:"changed"`
+	Gone    uint64 `json:"gone"` // also those moved away
 }
 
 // MaxCloudOnlyFolders bounds SnapshotStats.CloudOnly; files of further

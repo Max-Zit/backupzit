@@ -7,6 +7,7 @@ package anomaly
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/max-zit/backupzit/internal/api"
@@ -54,6 +55,38 @@ type Options struct {
 	// UsualBytes: an administrator accepted this much new data as usual (#204):
 	// up to twice of it is not suspicious. The other checks stay.
 	UsualBytes uint64
+	// UsualFiles: an administrator accepted these numbers of new and changed
+	// files as usual (#231). A backup one of them covers is not suspicious for
+	// its number; the other checks stay.
+	UsualFiles []repo.FileCounts
+}
+
+// CountsOf are the counts of a backup, compared with one of prev files.
+func CountsOf(cur repo.SnapshotStats, prev uint64) repo.FileCounts {
+	c := repo.FileCounts{New: cur.FilesNew - min(cur.FilesMoved, cur.FilesNew), Changed: cur.FilesChanged}
+	if before := prev + cur.FilesNew; before > cur.Files {
+		c.Gone = before - cur.Files
+	}
+	return c
+}
+
+// minFiles is how many new and changed files are looked at at all.
+const minFiles = 100
+
+// covers tells whether c, accepted as usual, allows d: each count up to twice,
+// or so few that they are never looked at. New files accepted as usual do not
+// allow changed ones, nor new ones in the place of others: that is what
+// encryption looks like.
+func covers(c, d repo.FileCounts) bool {
+	ok := func(usual, n uint64) bool { return n <= max(2*usual, minFiles-1) }
+	return ok(c.New, d.New) && ok(c.Changed, d.Changed) && ok(c.Gone, d.Gone)
+}
+
+// touched are the new and changed files that count: a moved or renamed file has
+// the content an earlier backup holds, so nothing was lost or encrypted (#231).
+func touched(s repo.SnapshotStats) uint64 {
+	c := CountsOf(s, 0)
+	return c.New + c.Changed
 }
 
 // Detect returns human-readable reasons why cur looks suspicious
@@ -88,16 +121,18 @@ func DetectWith(kind string, cur repo.SnapshotStats, hist []repo.SnapshotStats, 
 	var reasons []string
 	const mb = 1 << 20
 	if kind == api.KindBackup || kind == api.KindSystemBackup {
-		changed := cur.FilesNew + cur.FilesChanged
+		changed := touched(cur)
 		if o.ScopeGrew {
 			changed = cur.FilesChanged // the files of added folders are new
 		}
 		ratio := float64(changed) / float64(max(cur.Files, 1))
 		var base []float64
 		for _, h := range hist {
-			base = append(base, float64(h.FilesNew+h.FilesChanged)/float64(max(h.Files, 1)))
+			base = append(base, float64(touched(h))/float64(max(h.Files, 1)))
 		}
-		if b := median(base); changed >= 100 && ratio >= 0.3 && ratio >= 5*b {
+		counts := CountsOf(cur, hist[0].Files)
+		usual := slices.ContainsFunc(o.UsualFiles, func(c repo.FileCounts) bool { return covers(c, counts) })
+		if b := median(base); changed >= minFiles && ratio >= 0.3 && ratio >= 5*b && !usual {
 			reasons = append(reasons, fmt.Sprintf("%d files (%.0f %%) changed or new — usually %.1f %%", changed, 100*ratio, 100*b))
 		}
 		if prev := hist[0].Files; prev >= 100 && cur.Files < prev && float64(prev-cur.Files)/float64(prev) >= 0.3 {

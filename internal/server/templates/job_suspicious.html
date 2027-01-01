@@ -1,0 +1,20 @@
+{{define "content"}}
+{{$j := .Data.Job}}
+<h1>{{T "Check for suspicious backups"}}: {{$j.Name}}</h1>
+<div class="panel">
+  <p>{{T "After each backup BackupZit compares it with the earlier ones: many changed, new or missing files, much more new data than usual, or data that no longer compresses can mean ransomware or mass deletion. Retention then pauses, so that the good backups stay."}} <a href="/docs/ransomware#job-check">{{T "help"}}</a></p>
+  <form method="post" action="/jobs/{{$j.ID}}/suspicious" class="stack">
+    <input type="hidden" name="before" value="{{$j.AnomalyMode}}">
+    <fieldset class="stack">
+      <legend>{{T "A suspicious backup of this job"}}</legend>
+      {{range .Data.Choices}}<label class="check"><input type="radio" name="mode" value="{{.Value}}"{{if eq .Value $j.AnomalyMode}} checked{{end}}> {{T .Title}}</label>
+      {{end}}
+    </fieldset>
+    <div class="callout warn"><p>{{T "With less than On, retention can remove the last good backups after an attack. If this job often changes many files, accept their number as usual after the next warning instead: the other checks stay."}}</p></div>
+    {{if .Data.HasFactor}}{{template "reauth_admin" $.Me}}
+    {{else}}<p class="error-text">{{T "Reducing the check needs two-factor sign-in, a password is not enough."}} <a href="/account">{{T "Turn it on under My account"}}</a></p>{{end}}
+    <p class="muted small">{{T "All administrators get an email when the check is reduced, and the page of the job says so."}}{{if $.FourEyes}} {{T "A second administrator must approve it."}}{{end}}</p>
+    <div class="row"><button>{{T "Save"}}</button> <a class="btn secondary-link" href="/jobs/{{$j.ID}}">{{T "Cancel"}}</a></div>
+  </form>
+</div>
+{{end}}

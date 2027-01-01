@@ -51,6 +51,54 @@ type BlobWriter struct {
 
 	closeOnce sync.Once
 	closeErr  error
+
+	// Fresh, when set before the first Save, notes the blobs that were not in
+	// the repository before.
+	Fresh *FreshBlobs
+}
+
+// FreshBlobs are the blobs a run added to the repository, across its writers:
+// they tell a file whose content an earlier backup holds already (moved,
+// renamed or copied) from a new one. At most maxFresh are kept; with more
+// every blob counts as fresh.
+type FreshBlobs struct {
+	mu  sync.Mutex
+	ids map[ID]struct{}
+}
+
+var maxFresh = 200000 // a variable for tests
+
+func (f *FreshBlobs) add(id ID) {
+	if f == nil {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.ids == nil {
+		f.ids = map[ID]struct{}{}
+	}
+	if len(f.ids) < maxFresh {
+		f.ids[id] = struct{}{}
+	}
+}
+
+// KnownBefore tells whether the repository held all of ids before the run;
+// false for no blobs at all, and when there were too many new ones to tell.
+func (f *FreshBlobs) KnownBefore(ids []ID) bool {
+	if f == nil || len(ids) == 0 {
+		return false
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.ids) >= maxFresh {
+		return false
+	}
+	for _, id := range ids {
+		if _, ok := f.ids[id]; ok {
+			return false
+		}
+	}
+	return true
 }
 
 type blobJob struct {
@@ -127,16 +175,31 @@ func (w *BlobWriter) failed() error {
 // may be reused by the caller as soon as Save returns.
 func (w *BlobWriter) Save(ctx context.Context, t BlobType, data []byte) (ID, bool, error) {
 	if w.workers == 1 {
-		return w.r.SaveBlob(ctx, t, data)
+		return w.saveOne(ctx, t, data)
 	}
 	return w.SaveHashed(ctx, t, Hash(data), data)
+}
+
+// saveOne is Save with one worker. The lock keeps another reader, that is told
+// a blob exists, from asking Fresh before it was noted there.
+func (w *BlobWriter) saveOne(ctx context.Context, t BlobType, data []byte) (ID, bool, error) {
+	if w.Fresh == nil || t != DataBlob {
+		return w.r.SaveBlob(ctx, t, data)
+	}
+	w.submitMu.Lock()
+	defer w.submitMu.Unlock()
+	id, isNew, err := w.r.SaveBlob(ctx, t, data)
+	if err == nil && isNew {
+		w.Fresh.add(id)
+	}
+	return id, isNew, err
 }
 
 // SaveHashed is Save for data the caller hashed already (id must be
 // Hash(data)), so that callers can hash several blocks at once.
 func (w *BlobWriter) SaveHashed(ctx context.Context, t BlobType, id ID, data []byte) (ID, bool, error) {
 	if w.workers == 1 {
-		return w.r.SaveBlob(ctx, t, data)
+		return w.saveOne(ctx, t, data)
 	}
 	if err := blobSizeOK(t, len(data)); err != nil {
 		return ID{}, false, err
@@ -165,6 +228,9 @@ func (w *BlobWriter) SaveHashed(ctx context.Context, t BlobType, id ID, data []b
 	r.stats.NewBlobs++
 	r.stats.RawBytes += uint64(len(data))
 	r.mu.Unlock()
+	if t == DataBlob {
+		w.Fresh.add(id)
+	}
 
 	j := &blobJob{h: h, data: append([]byte(nil), data...), ready: make(chan struct{})}
 	select {
