@@ -12,13 +12,16 @@
 <p>アクティビティで実行を開くと、メッセージに原因が表示されます。よくある原因:</p>
 <table>
   <tr><th>メッセージに含まれる語</th><th>対処</th></tr>
-  <tr><td>host key mismatch / fingerprint</td><td>SFTP サーバーのキーが変わったか、フィンガープリントの入力が誤っています。サーバーで <code>ssh-keygen -lf</code> を使って確認してください。</td></tr>
-  <tr><td>permission denied / access denied</td><td>ストレージの資格情報またはフォルダーの権限です。SFTP/SMB クライアントでログインを試してください。</td></tr>
+  <tr><td>ストレージ ターゲットの host key mismatch / fingerprint mismatch</td><td>SFTP サーバーのホスト キー、または強化リポジトリの証明書が、入力したものと違います。そのサーバーで <code>ssh-keygen -lf</code> または <code>backupzit-repo fingerprint</code> を使って確認してください。想定した変更であれば、<b>ストレージ → 認証情報を変更</b> で新しいフィンガープリントを入力してください。</td></tr>
+  <tr><td>permission denied / access denied</td><td>ストレージの資格情報またはフォルダーの権限です。SFTP/SMB クライアントでログインを試してください。変更されたパスワードやキーは <b>ストレージ → 認証情報を変更</b> で入力します（<a href="/docs/storage#access">ストレージ ターゲット</a>を参照）。</td></tr>
+  <tr><td>storage quota of key … reached / daily upload limit of key … reached</td><td>強化リポジトリのアクセス キーが自身の上限に達しています。ディスクにはまだ空きがあるかもしれません。そのサーバーで引き上げてください: <code>backupzit-repo set-key NAME --quota 1T</code> または <code>--daily 200G</code>（<code>none</code> で上限を解除）。1 日の上限は 00:00 UTC にリセットされます。</td></tr>
+  <tr><td>a folder may be missing or not mounted / the storage lists no data packs at all</td><td>ストレージがすべてのファイルを表示しなかったため、何も削除も変更もされていません。共有やディスクがマウントされていて data フォルダーがあることを確認し、確認またはバックアップを再実行してください。その前に<b>修復</b>をクリックしないでください。</td></tr>
+  <tr><td>moves no data / makes no progress</td><td>エージェントは応答していますが、実行が進んでいません（コピーは 30 分、バックアップは 2 時間、データ確認は 6 時間）。コピー元、ストレージ、エージェントのログを確認し、この状態が続く場合は実行を停止してください。</td></tr>
   <tr><td>no space left / quota</td><td>ストレージがいっぱいです。保持期間を短くするか容量を追加してください。期限切れのバックアップは次の実行後に領域を解放します。変更不可のストレージ（Object Lock、強化リポジトリ）では、ロックが期限切れになるまでその領域は解放されません。VM ジョブはアップロードが失敗した後、それ以降の VM を開始しません。それらの VM は <i>not started: an earlier upload failed</i> と表示されます。</td></tr>
   <tr><td>repository is locked</td><td>同じリポジトリで別の処理（例: クリーンアップ）が実行中です。実行は 30 分間再試行します。古いロックは自動的に解除されます。</td></tr>
   <tr><td>the repository is in use by a prune or repair</td><td>コマンドラインの <code>backup</code>、<code>restore</code>、<code>check</code>（エージェント 0.72 以降）が、リポジトリで prune または修復が動作中であることを検出しました。それが終わってから再実行してください。ロックは 30 分更新されないと放置されたものとみなされます。ローカルディスク、SMB 共有、SFTP サーバーでは、ストレージ自身が記録しているロックファイルの時刻も同じだけ古い必要があるため、時計が遅れているコンピューターが有効なロックを放置されたように見せることはできません。</td></tr>
   <tr><td>has no config file but holds data/ (index/, snapshots/) data of an existing repository</td><td>その場所にはバックアップがありますが、リポジトリの <code>config</code> ファイルがありません（削除された、またはフォルダーの移動時にコピーされなかった）。0.72 以降、BackupZit はその上に新しいリポジトリを作成しません。作成すると古いバックアップが読めなくなるためです。元の場所から <code>config</code> ファイルをコピーし直すか、空のフォルダーを選んでください。</td></tr>
-  <tr><td>wrong password / recovery key</td><td>リポジトリが別のキーで作成されています — ジョブが正しいストレージ先を使っているか確認してください。</td></tr>
+  <tr><td>wrong repository password (recovery key)</td><td>リポジトリが別のキーで作成されています — ジョブが正しいストレージ先を使っているか確認してください。ストレージを追加し直した場合は、<b>既存のリカバリーキー</b>に古いキーを入力する必要があります。</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>Object Lock なしで作成されたバケットに変更不可が要求されました。Object Lock を有効にした新しいバケットを作成してください。</td></tr>
   <tr id="clock"><td>S3 / Azure: "the clock of this computer differs from the storage's by more than 15 minutes"（<i>RequestTimeTooSkewed</i>、<i>Request date header too old</i>）</td><td>クラウド ストレージは各リクエストに時刻で署名し、時計が約 15 分以上ずれていると拒否します。実行に表示されたコンピューター（エージェント。<i>接続テスト</i>の場合はコンソール）の時刻を修正し、時刻同期を有効にしてください: Windows の設定 → 時刻と言語 → 時刻を自動的に設定する、Linux では <code>timedatectl set-ntp true</code> または chrony。仮想マシンは長期間停止した後や夏時間の切り替え後に時刻がずれることがあります。</td></tr>
 </table>
@@ -46,6 +49,8 @@
   <tr><td>コンソールのバックアップ: 「the backup was made by a newer BackupZit」</td><td>復元する前に、新しいコンソールにバックアップを作成したバージョン以降をインストールしてください。</td></tr>
   <tr><td>コンソールのバックアップ: 「console backups need network storage」</td><td>SFTP、S3、SMB、Azure、または強化リポジトリのストレージ先を選んでください。エージェントのローカル パスにはコンソールから到達できません。</td></tr>
   <tr><td>「サインインの失敗が多すぎます」</td><td>誤ったパスワードが繰り返されたため、アドレスがブロックされました: 既定では 30 分、繰り返すとさらに長くなります。管理者は <a href="/settings/security">設定 → サインインとセキュリティ</a> でブロックを解除できます。サーバー上では <code>backupzit-server --unblock-ip all</code> ですべてのブロックを解除できます。アカウントが恒久的にロックされることはありません。</td></tr>
+  <tr><td>VMware: ホストまたは vCenter のパスワードが変更された、または期限切れ</td><td><b>エージェント → VMware ESXi ホスト → 認証情報を変更</b> で新しいものを入力してください（<a href="/docs/vmware#credentials">VMware ESXi</a> を参照）。</td></tr>
+  <tr><td>更新後にコンソールが起動しない</td><td>サーバーで <code>/var/lib/backupzit-update/RESTORE-DATABASE.txt</code> を探してください。データベースを元に戻す方法が書かれています（<a href="/docs/install#restore-note">インストール</a>を参照）。</td></tr>
   <tr><td>2 要素サインイン用の電話を紛失した</td><td>回復コードのいずれかを使います。使えない場合は、管理者がユーザーページで 2 要素サインインをリセットします。サインインできる管理者がいなくなった場合は、サーバーで <code>backupzit-server --reset-two-factor USER</code> を実行します(Docker: <code>docker compose exec backupzit backupzit-server --reset-two-factor USER</code>)。そのユーザーの 2 要素サインインをオフにしてサインアウトさせ、監査ログに記録されます。その後パスワードでサインインし、設定し直してください。</td></tr>
   <tr><td>「your directory account is not in any BackupZit group」</td><td><a href="/settings/ldap">設定 → LDAP / Active Directory</a> で対応付けたグループのいずれかにユーザーを追加するか、さらにグループを対応付けてください。そのページの <i>テスト</i> で、ユーザーに対して見つかったグループを確認できます。</td></tr>
   <tr><td>API が 401 / 403 を返す</td><td>401: トークンがない、失効している、期限切れ、または所有者が無効化されている。403: トークンのロールが要求に対して低すぎます。</td></tr>
@@ -56,7 +61,8 @@
 <h2>仮想マシン、Linux システム、新しいハードウェア</h2>
 <table>
   <tr><th>状況</th><th>対処</th></tr>
-  <tr><td>Proxmox: 「the guest is running and one of its disks is on storage without snapshot support」</td><td>稼働中のゲストには LVM-thin、ZFS、Ceph RBD、qcow2 のディスクが必要です。ディスクを移動する（<i>Disk Action → Move Storage</i>）か、ゲストを停止した状態でバックアップしてください。</td></tr>
+  <tr><td>Proxmox: 「the container is running and one of its volumes is on storage without snapshot support」</td><td>稼働中のコンテナーには LVM-thin、ZFS、Ceph RBD のボリュームが必要です。ボリュームを移動する（<i>Volume Action → Move Storage</i>）か、コンテナーを停止した状態でバックアップしてください。0.87 以降、稼働中の VM にはこの必要はありません。</td></tr>
+  <tr><td>Proxmox: 「its backup while it runs needs Proxmox VE 8.4 or newer」</td><td>VM にスナップショットのないストレージのディスクがあります。ノードを更新するか、VM を停止してバックアップしてください。<a href="/docs/proxmox#running-without-snapshots">Proxmox VE</a> を参照してください。</td></tr>
   <tr><td>Proxmox: 「container volumes that are directories on dir storage are not supported yet」</td><td>コンテナーのボリュームが、ディレクトリ、NFS、btrfs ストレージ上のディレクトリです。ファイル単位でバックアップされるのは ZFS 上のディレクトリ（サブボリューム）だけです。ボリュームを ZFS、LVM-thin、Ceph RBD に移動してください（<i>Volume Action → Move Storage</i>）。</td></tr>
   <tr><td>Hyper-V: 実行に「crash-consistent」と表示される</td><td>ゲストがチェックポイントの準備をできませんでした。Windows ゲストでは、VM の設定で Hyper-V 統合サービス（<i>Backup (volume shadow copy)</i>）が有効か確認してください。Linux ゲストには <code>hyperv-daemons</code>（RHEL）または <code>linux-cloud-tools</code> / <code>hyperv-daemons</code>（Debian/Ubuntu）をインストールしてください。</td></tr>
   <tr><td>VMware: 「SSH off」または「SSH to …: connection refused」</td><td>ESXi ホストで SSH を有効にしてください: Host → Actions → Services → Enable Secure Shell（ホストと一緒に起動するよう設定）。復元、および無償ライセンスでのバックアップに必要です。</td></tr>
@@ -83,7 +89,7 @@
   <tr><td>エージェントの更新が完了しない</td><td><code>C:\ProgramData\backupzit\updates</code>、<code>/var/lib/backupzit-agent/updates</code>、または <code>/Library/Application Support/BackupZit/updates</code>（macOS）のインストーラーのログを確認してください。0.21 より前のエージェントは一度手動で更新する必要があります。</td></tr>
   <tr><td>Mac: 「Full Disk Access is not granted」、ファイルが「without a snapshot」で読み取られる、更新後にフルディスクアクセスがなくなった</td><td><a href="/docs/macos#troubleshooting">macOS エージェント</a>を参照してください: フルディスクアクセスを許可できるのは Mac のユーザーだけで、署名されていないパッケージは更新のたびにそれを失います。</td></tr>
   <tr><td>「… is a Mac: back it up with a files job」</td><td>Mac はシステムとしてはバックアップできません。ファイル ジョブを使ってください（<a href="/docs/macos#limits">macOS エージェント</a>）。</td></tr>
-  <tr><td>Mac の NAS ジョブ: 「mount.cifs is missing on this machine; install cifs-utils」（または <i>mount.nfs is missing</i>）</td><td>Mac エージェントはまだ共有をマウントできず、このメッセージは Linux 向けのものです。それでもコンソールはこのようなジョブを受け付けます。NAS ジョブは Windows または Linux のエージェントで実行してください（<a href="/docs/macos#limits">macOS エージェント</a>）。</td></tr>
+  <tr><td>NAS ジョブ: 「mount.cifs is missing on this machine; install cifs-utils」（または <i>mount.nfs is missing</i>）</td><td>示されたパッケージを Linux エージェントにインストールしてください。Mac エージェントはまだ共有に接続できず、コンソールは Mac の NAS ジョブを拒否します。以前に作成したジョブはこのメッセージで失敗します。NAS ジョブは Windows または Linux のエージェントで実行してください（<a href="/docs/macos#limits">macOS エージェント</a>）。</td></tr>
   <tr><td>トレイ アイコンが表示されない</td><td>時計の横の <b>^</b> 矢印をクリックして BackupZit のアイコンをタスク バーにドラッグするか、スタート メニューから <i>BackupZit Agent</i> を起動してください。</td></tr>
 </table>
 
@@ -122,7 +128,7 @@
 <h3>NFS は使えますか？</h3>
 <p>NFS（または SMB）共有を <b>バックアップ</b> するには、<a href="/docs/jobs#nas">NAS / ファイル共有</a> ジョブを作成します。Linux エージェントが実行のたびにエクスポートをマウントします。バックアップを NFS に <b>保存</b> するには、エージェントでエクスポートをマウントし（Linux: <code>/etc/fstab</code>）、<code>/mnt/nfs-backup</code> のような <i>ローカル / マウント済みパス</i> のストレージ先を使います。Windows マシンには SMB のストレージ先が適しています。</p>
 <h3>バックアップを別のストレージに移動できますか？</h3>
-<p>リポジトリ フォルダー（またはバケットのプレフィックス）をそのままコピーし — それ自体で完結しています — 同じリカバリー キーで新しい場所を指すストレージ先を追加してください。</p>
+<p>リポジトリ フォルダー（またはバケットのプレフィックス）をそのままコピーし — それ自体で完結しています — 同じリカバリー キーで新しい場所を指すストレージ先を追加してください。手順は<a href="/docs/storage#move">ストレージ ターゲット</a>にあります。</p>
 <h3>ジョブを削除するとバックアップも削除されますか？</h3>
 <p>いいえ。バックアップはストレージに残り、アクティビティやコマンドラインから復元できます。削除したジョブのコピー ジョブも一緒に削除されますが、それらが作成したコピーはそれぞれのストレージに残ります。</p>
 <h3>コンソールが停止するとどうなりますか？</h3>

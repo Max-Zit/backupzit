@@ -26,7 +26,7 @@
   <tr><td><code>ls SNAPSHOT|latest</code></td><td>スナップショット内のすべてのファイルを一覧表示します。</td></tr>
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>ファイルを DIR の下に復元します（元のフォルダー構造が再作成されます）。<code>--original</code> では代わりに元の場所に書き戻し、既存のファイルを上書きします。</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>リポジトリの構造を確認します。<code>--read-data</code> ではすべてのバイトをダウンロードして検証します。</td></tr>
-  <tr><td><code>repair [--dry-run]</code></td><td>すべてのデータを読み取り、破損したデータパックをインデックスから外して、次のバックアップがそのデータを再び保存するようにします。失われたデータを必要とするバックアップを一覧表示します。<code>--dry-run</code> は一覧表示のみ。</td></tr>
+  <tr><td><code>repair [--dry-run]</code></td><td>すべてのデータを読み取り、破損したデータパックをインデックスから外して、次のバックアップがそのデータを再び保存するようにします。失われたデータを必要とするバックアップを一覧表示します。破損したインデックス ファイルは新しいインデックスに置き換えます。<code>--dry-run</code> は一覧表示のみ。</td></tr>
   <tr><td><code>recover [--restore DIR | --save [--host NAME] [--path PATH]…] [--root ID]…</code></td><td>スナップショットを保存する前に中断されたファイルバックアップのデータを見つけ、復元するかスナップショットとして残します。<a href="#recover">下記</a>を参照してください。</td></tr>
   <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>スナップショット（ID、少なくとも先頭 8 文字で指定）を削除し、それらだけが使っていた領域を解放します。<code>--yes</code> なしでは、削除される内容と解放される容量を表示するだけです。</td></tr>
   <tr><td><code>prune [--dry-run | --yes]</code></td><td>どのスナップショットも使っていないデータ（ストレージが満杯で失敗したバックアップが残したパックなど）を削除します。<code>--yes</code> なしでは、解放される容量を表示するだけです。</td></tr>
@@ -45,8 +45,8 @@
   <tr><td><code>disks [--json]</code></td><td>ディスクとパーティションを番号付きで表示します。</td></tr>
   <tr><td><code>image-backup --disk N [--partitions 1,2] [--no-vss]</code><br><code>image-backup --all-disks</code></td><td>ディスク全体または選択したパーティション、あるいはすべての内蔵ディスクを 1 つのスナップショットにバックアップします。</td></tr>
   <tr><td><code>image-restore --target-disk N --yes-erase-target [--keep-offline] [--source-disk N] [--partitions 1,3] [--verify] [--delta auto|on|off] [--fit [--resize 3=200G] [--drop-others]] [--style gpt|mbr] SNAPSHOT|latest</code></td><td>イメージをディスクに書き込みます。<b>ディスクは消去されます</b>。元のディスクが同じマシンにある場合は <code>--keep-offline</code>。<code>--source-disk</code> は全ディスク バックアップからディスクを選びます。 <code>--partitions</code> は一部のパーティションだけを復元します。<code>--verify</code> は先にスナップショットの全ブロックを確認します。<code>--fit</code> はパーティションをより小さい・大きいディスクに合わせます（NTFS は縮小され、データの移動も行います）。<code>--style</code> はパーティションテーブルを変換します（変換したディスクはオフラインのままにできません）。書き込みの直前に、ターゲットをサイズ、モデル、シリアル番号、パーティションテーブル ID で再確認します。その間に選んだ番号を割り当てられたディスクは拒否され、リポジトリや回復メディアのあるディスクも拒否されます。終了コード <code>3</code>: データは書き込まれましたが、ディスクの仕上げ（ファイルシステム、ブートファイル、新しいハードウェア）に失敗しました。対処方法は警告に表示されます。</td></tr>
-  <tr><td><code>image-layout [--target-disk N | --target-size 256G] [--partitions 1,3] [--drop-others] [--resize 3=40G] [--as-source] [--json] SNAPSHOT|latest</code></td><td>パーティションがターゲットディスク上にどう配置されるか、各パーティションの最小サイズを表示します。縮小できないパーティションにはその理由も表示します。<code>--as-source</code> を付けると、合わせずにバックアップのレイアウトをそのまま表示します。</td></tr>
-  <tr><td><code>partition-restore --partition N --target-disk N [--replace N | --offset 120G] [--size 40G] [--verify] [--delta auto|on|off] --yes-overwrite SNAPSHOT|latest</code></td><td>他のパーティションを残したまま、1 つのパーティションをディスクに復元します（既存のパーティションへの上書き、または空き領域へ）。<code>--replace</code> には <code>--yes-overwrite</code> が必要です。実行中の Windows のディスクにも復元できますが、そのシステム パーティションや Windows パーティションへの上書きはできません。終了コード <code>3</code> は <code>image-restore</code> と同じです。</td></tr>
+  <tr><td><code>image-layout [--target-disk N | --target-size 256G] [--partitions 1,3] [--drop-others] [--resize 3=40G] [--as-source] [--json] [--source-disk N] SNAPSHOT|latest</code></td><td>パーティションがターゲットディスク上にどう配置されるか、各パーティションの最小サイズを表示します。縮小できないパーティションにはその理由も表示します。<code>--as-source</code> を付けると、合わせずにバックアップのレイアウトをそのまま表示します。バックアップに複数のディスクがある場合は、<code>--source-disk</code> でディスクを選びます。</td></tr>
+  <tr><td><code>partition-restore --partition N --target-disk N [--replace N | --offset 120G] [--size 40G] [--verify] [--delta auto|on|off] [--source-disk N] --yes-overwrite SNAPSHOT|latest</code></td><td>他のパーティションを残したまま、1 つのパーティションをディスクに復元します（既存のパーティションへの上書き、または空き領域へ）。<code>--replace</code> には <code>--yes-overwrite</code> が必要です。実行中の Windows のディスクにも復元できますが、そのシステム パーティションや Windows パーティションへの上書きはできません。終了コード <code>3</code> は <code>image-restore</code> と同じです。</td></tr>
   <tr><td><code>disk-clone --source-disk N --target-disk M --yes-erase-target [--keep-offline] [--partitions 1,3] [--delta auto|on|off] [--fit [--resize 3=200G] [--drop-others]] [--style gpt|mbr]</code></td><td>バックアップなしでディスクを別のディスクにクローンします（Windows PE、またはボリュームがマウントされていないディスク）。レイアウト オプションは <code>image-restore</code> と同じです。ターゲット ディスクのデータはすべて失われます。</td></tr>
   <tr><td><code>image-ls [--disk N] --partition N SNAPSHOT|latest [\path]</code></td><td>イメージ内の NTFS パーティションのファイルを一覧表示します（<code>--disk</code>: 全ディスク バックアップでバックアップされたディスク）。</td></tr>
   <tr><td><code>image-extract [--disk N] --partition N --target DIR SNAPSHOT|latest \path…</code></td><td>イメージ内のパーティションからファイルとフォルダーをコピーします。</td></tr>
@@ -57,7 +57,7 @@
   <tr><th>コマンド</th><th>機能</th></tr>
   <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>すべてのローカル ファイル システムとディスク レイアウトをバックアップします。<a href="/docs/linux-system">Linux システム バックアップ</a>を参照してください。</td></tr>
   <tr><td><code>system-show SNAPSHOT|latest</code></td><td>システム バックアップのディスク レイアウトを表示します。</td></tr>
-  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>空のディスク、論理ボリューム、またはイメージ ファイル上にシステムを再作成します。<code>--disk</code> は複数のディスクにまたがるシステムで、バックアップされたディスクを選びます（既定: システム ディスク）。<code>--new-hardware</code> は別のマシンに合わせて調整し（MAC アドレスに結び付いたネットワーク設定、initramfs）、<code>--rebuild-initramfs</code> は initramfs だけを再構築します（dracut）。</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>空のディスク、論理ボリューム、またはイメージ ファイル上にシステムを再作成します。<code>--disk</code> はバックアップされたディスクを指定します。システムが複数のディスクを使っていた場合は必須です（<a href="/docs/linux-system">Linux システム</a>を参照）。<code>--new-hardware</code> は別のマシンに合わせて調整し（MAC アドレスに結び付いたネットワーク設定、initramfs）、<code>--rebuild-initramfs</code> は initramfs だけを再構築します（dracut）。</td></tr>
 </table>
 <h2>Windows: 異なるハードウェア</h2>
 <table>
@@ -70,7 +70,7 @@
   <tr><td><code>boot-repair [--list] [--disk N --partition N] [--boot-files UEFI|BIOS|ALL] [--boot-drivers] [--active] [--mbr [--without-copy]] [--backup-dir DIR]</code></td><td>既存の Windows を再び起動できるようにします。このマシンのファームウェアに合わせてブートファイルと BCD を書き込みます。先にディスクの最初の 1 MiB、システム パーティションのブートセクター、BCD を保存します。既定の保存先は別のドライブの <code>\backupzit</code> です（修復するディスクや <code>X:</code> には保存しません）。そのようなドライブがない場合は <code>--backup-dir</code> を指定します。実行中の Windows から修復した場合は、修復したディスクのブートエントリを最後に追加するので、コンピューターは引き続き自分のディスクから起動します。</td></tr>
   <tr><td><code>drivers missing</code><br><code>drivers load DIR</code><br><code>drivers add --disk N --partition N DIR</code></td><td>ドライバーのないデバイス、回復環境へのドライバーの読み込み、インストール済み Windows へのドライバーの追加。</td></tr>
   <tr><td><code>bitlocker list</code><br><code>bitlocker unlock --disk N --partition N</code></td><td>ロックされた BitLocker ボリューム。回復キー（<code>BACKUPZIT_BITLOCKER_KEY</code>）で 1 つをロック解除します。ロックされたボリュームが複数ある場合は、<code>--disk</code> と <code>--partition</code> が必須です。</td></tr>
-  <tr><td><code>access-package create --repo LOCATION --out FILE.bzaccess [--name NAME]</code><br><code>access-package show [--test] FILE.bzaccess</code></td><td>アクセスパッケージ：リポジトリの場所と認証情報をパスフレーズ（<code>BACKUPZIT_ACCESS_PASSPHRASE</code>）で暗号化したもの。コンソールなしでの復元に使います。</td></tr>
+  <tr><td><code>access-package create --repo LOCATION --out FILE.bzaccess [--name NAME]</code><br><code>access-package show [--test] FILE.bzaccess</code></td><td>アクセスパッケージ：リポジトリの場所と認証情報をパスフレーズ（<code>BACKUPZIT_ACCESS_PASSPHRASE</code>、なければ入力を求めます）で暗号化したもの。コンソールなしでの復元に使います。<code>create</code> で既存のファイルを指定すると、そのファイルにリポジトリを追加します。</td></tr>
   <tr><td><code>ntfs-check --device \\.\PhysicalDriveN --offset BYTES</code></td><td>パーティションの NTFS 構造を確認します（診断）。</td></tr>
 </table>
 
@@ -97,7 +97,7 @@
 <table>
   <tr><th>コマンド</th><th>機能</th></tr>
   <tr><td><code>pve list</code></td><td>クラスターの VM とコンテナー、および復元に使えるストレージを一覧表示します。</td></tr>
-  <tr><td><code>pve backup [--vmid 100,200] [--exclude 300]</code></td><td>このノードのゲスト（既定: すべて）を Proxmox スナップショットからバックアップします。</td></tr>
+  <tr><td><code>pve backup [--vmid 100,200] [--exclude 300] [--temp-storage S]</code></td><td>このノードのゲスト（既定: すべて）を Proxmox スナップショットからバックアップします。<code>--temp-storage</code> はジョブ フォームの<i>一時データ</i>に当たります。</td></tr>
   <tr><td><code>pve show SNAPSHOT|latest</code></td><td>VM バックアップ内のゲストとディスクを表示します。</td></tr>
   <tr><td><code>pve ls --vmid N [--disk scsi0] [--volume ID] SNAPSHOT|latest [path]</code></td><td>ゲスト ディスクのパーティションと論理ボリューム、またはフォルダー内のファイルを一覧表示します（NTFS、ext4、XFS、btrfs、LVM 上も可）。</td></tr>
   <tr><td><code>pve extract --vmid N --target DIR [--volume ID] SNAPSHOT|latest path...</code></td><td>VM を復元せずにゲスト ディスクからファイルとフォルダーをコピーします。</td></tr>
@@ -115,7 +115,7 @@
   <tr><td><code>sql list [--instance I]</code></td><td>インスタンスのデータベースを復旧モデルとサイズ付きで一覧表示します。</td></tr>
   <tr><td><code>sql backup [--instance I] [--db a,b] [--system] [--log] [--copy-only]</code></td><td>完全バックアップ（既定: すべてのユーザー データベース）、または <code>--log</code> でトランザクション ログ バックアップをリポジトリに取ります。</td></tr>
   <tr><td><code>sql show</code></td><td>リポジトリ内の SQL Server バックアップを LSN 範囲付きで一覧表示します。</td></tr>
-  <tr><td><code>sql restore --db NAME [--as NEW] [--replace] [--at TIME] SNAPSHOT|latest</code></td><td>完全バックアップとその後のログ バックアップからデータベースを復元します。特定時点への復元も可能です。<a href="/docs/sql">SQL Server</a> を参照してください。</td></tr>
+  <tr><td><code>sql restore --db NAME [--instance I] [--as NEW] [--replace] [--at TIME] SNAPSHOT|latest</code></td><td>完全バックアップとその後のログ バックアップからデータベースを復元します。特定時点への復元も可能です。復元先は既定のインスタンス、または <code>--instance</code> で指定したインスタンスです。<a href="/docs/sql">SQL Server</a> を参照してください。</td></tr>
 </table>
 
 <h2>PostgreSQL と MySQL/MariaDB（データベース サーバー上のエージェント）</h2>
@@ -123,7 +123,7 @@
   <tr><th>コマンド</th><th>機能</th></tr>
   <tr><td><code>pg list [--port P]</code></td><td>ローカル クラスターのデータベースと、WAL アーカイブが有効かどうか。</td></tr>
   <tr><td><code>pg backup [--port P] [--db a,b] [--pitr | --wal]</code></td><td>完全バックアップ（pg_basebackup、各データベースの pg_dump。<code>--pitr</code> で WAL アーカイブを設定）、または <code>--wal</code> でアーカイブ済み WAL。</td></tr>
-  <tr><td><code>pg restore --db NAME|"(cluster)" [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>データベース（ダンプから、または特定時点へ）、またはクラスター全体を別インスタンスとして復元します。</td></tr>
+  <tr><td><code>pg restore --db NAME|"(cluster)" [--port P] [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>データベース（ダンプから、または特定時点へ）、またはクラスター全体を別インスタンスとして復元します。</td></tr>
   <tr><td><code>mysql list</code></td><td>データベースと、バイナリ ログが有効かどうか。</td></tr>
   <tr><td><code>mysql backup [--db a,b] [--binlog]</code></td><td>各データベースのバイナリ ログ位置付き mysqldump、または閉じたバイナリ ログ。</td></tr>
   <tr><td><code>mysql restore --db NAME [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>ダンプを読み込み、特定時点までバイナリ ログを再生します。<a href="/docs/sql">データベース</a>を参照してください。</td></tr>
@@ -137,9 +137,9 @@
   <tr><td><code>set-server https://address:8443</code></td><td>登録済みエージェントをコンソールの新しいアドレス（同じ証明書）に向けます。その後エージェント サービスを再起動してください。<a href="/docs/agents#new-address">エージェント</a>を参照してください。</td></tr>
   <tr><td><code>status</code></td><td>実行中のエージェントの処理内容とバックアップ ジョブを表示します（Windows のトレイ アイコンも同じ内容を表示します）。Mac では <code>full disk access: granted</code> または <code>denied</code> も表示し、通常のユーザーでも動作します。</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>エージェント サービスを管理します（インストーラーが行います）。Mac ではサービスは LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code> で、プログラムは <code>PATH</code> にない <code>/Library/BackupZit/bin/backupzit-agent</code> です。<a href="/docs/macos">macOS エージェント</a>を参照してください。</td></tr>
-  <tr><td><code>recovery</code></td><td>復旧モード。復旧 ISO が自動的に起動します。任意の Linux ライブ システムでは: <code>sudo backupzit-agent recovery --server URL --token CODE</code>。<code>--fingerprint SHA256:…</code> でコンソールの証明書をピン留めします。指定しない場合、エージェントはコンソールが提示したフィンガープリントを表示し、コンソールに表示されているものと一致するか確認を求めます。</td></tr>
+  <tr><td><code>recovery</code></td><td>復旧モード。復旧 ISO が自動的に起動します。任意の Linux ライブ システムでは: <code>sudo backupzit-agent recovery --server URL --token CODE</code>。<code>--fingerprint SHA256:…</code> でコンソールの証明書をピン留めします。指定しない場合、エージェントはコンソールが提示したフィンガープリントを表示し、コンソールに表示されているものと一致するか確認を求めます。<code>--lang de</code>（または <code>BACKUPZIT_LANG</code>）で言語を選べます。</td></tr>
   <tr><td><code>version</code></td><td>バージョンを表示します。</td></tr>
-  <tr><td><code>forget</code></td><td>登録を退避します（削除せず名前を変更）。アンインストーラーが実行するため、新しいインストールでは再び登録コードを求められます。</td></tr>
+  <tr><td><code>forget</code></td><td>登録を退避します（削除せず名前を変更）。Windows と macOS のアンインストーラーが実行するため、新しいインストールでは再び登録コードを求められます。</td></tr>
 </table>
 
 <h3>例</h3>
@@ -160,11 +160,11 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>backupzit-repo serve</code></td><td>サービスを実行します（systemd が行います）。</td></tr>
   <tr><td><code>backupzit-repo add-key NAME</code></td><td>アクセス キーを作成します（一度だけ表示）。</td></tr>
   <tr><td><code>backupzit-repo add-key NAME --path PATH --quota SIZE --daily SIZE --rate N</code></td><td>リポジトリの 1 つのパスに限定し制限を付けたアクセス キー (<a href="/docs/storage">保存先</a> を参照)。</td></tr>
-  <tr><td><code>backupzit-repo set-key NAME --quota SIZE</code></td><td>キーのパスまたは制限を変更します。<code>none</code> で解除します。</td></tr>
+  <tr><td><code>backupzit-repo set-key NAME --quota SIZE</code></td><td>キーのパスまたは制限を変更します。<code>none</code> で解除します（レートの場合は <code>--rate 0</code>）。</td></tr>
   <tr><td><code>backupzit-repo keys</code> / <code>remove-key NAME</code></td><td>アクセス キーの一覧表示 / 失効。</td></tr>
   <tr><td><code>backupzit-repo fingerprint</code></td><td>コンソール用の証明書フィンガープリント。</td></tr>
   <tr><td><code>backupzit-repo status</code></td><td>保存済みのデータと非表示（削除済みだが保持中）のデータ。</td></tr>
-  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>TIME 以降に削除されたファイルを再び表示可能にします。 コンソールで削除した復元ポイントは、その後<i>バックアップを検索</i> → <i>再有効化</i>で戻せます（<a href="/docs/ransomware#deleted-by-mistake">詳細</a>）。</td></tr>
+  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>TIME 以降に削除されたファイルを再び表示可能にします。 コンソールで削除した復元ポイントは、その後<i>既存のバックアップを検索</i> → <i>再有効化</i>で戻せます（<a href="/docs/ransomware#deleted-by-mistake">詳細</a>）。</td></tr>
   <tr><td><code>backupzit-repo clock [--accept]</code></td><td>サーバーの時計がサービスの時刻と異なるかどうかを表示します。<code>--accept</code> で時計を再び信頼します。</td></tr>
   <tr><td><code>backupzit-repo update [--check] [--now] [--source FOLDER]</code></td><td>最新の署名付きリリースをインストールします (root で実行)。設定、キー、バックアップは残ります。<code>--check</code> は新しいリリースの有無だけを表示し、<code>--now</code> は接続中のクライアントを待たず、<code>--source</code> にはリリースのファイルを含むフォルダーを指定できます。</td></tr>
 </table>
@@ -180,8 +180,8 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>--public-url</code> / <code>BACKUPZIT_PUBLIC_URL</code></td><td>エージェントとメールのリンクが使う URL。</td></tr>
   <tr><td><code>--tls-hosts</code> / <code>BACKUPZIT_TLS_HOSTS</code></td><td>自己署名証明書に追加する名前/IP。</td></tr>
   <tr><td><code>BACKUPZIT_ADMIN_PASSWORD</code></td><td>初期管理者パスワード（初回起動時のみ）。</td></tr>
-  <tr><td><code>BACKUPZIT_SECRETS_KEY</code></td><td><code>secrets.key</code> ファイルの代わりのシークレット キー（base64）。</td></tr>
-  <tr><td><code>--set-admin-password NEW</code></td><td><i>admin</i> のパスワードをリセットし（ローカル管理者として再有効化）、終了します。</td></tr>
+  <tr><td><code>BACKUPZIT_SECRETS_KEY</code></td><td><code>secrets.key</code> ファイルの代わりのシークレット キー（base64）。この場合、コンソールのバックアップにキーは含まれません（設定 → コンソール バックアップにも表示されます）。自分で保管し、復元したコンソールにも同じ変数を設定してください。</td></tr>
+  <tr><td><code>--set-admin-password NEW</code></td><td><i>admin</i> のパスワードをリセットし（ローカル管理者として再有効化）、すべての場所からサインアウトさせ、API トークンを削除して終了します。</td></tr>
   <tr><td><code>--reset-two-factor USER</code></td><td>認証アプリと回復コードを失ったユーザーの 2 要素サインインをオフにし、サインアウトさせ、監査ログに記録して終了します。</td></tr>
   <tr><td><code>--unblock-ip ADDRESS|all</code></td><td>アドレスまたはすべてのアドレスのサインイン ブロック（ブルートフォース対策）を解除して終了します。</td></tr>
   <tr><td><code>--restore-console --repo R [--snapshot ID]</code></td><td>コンソール バックアップからコンソールを復元して終了します（<a href="/docs/install">サーバーのインストール</a>を参照）。</td></tr>

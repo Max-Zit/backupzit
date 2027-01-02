@@ -4,12 +4,12 @@
 
 <h2>Configuração</h2>
 <ol>
-  <li>Instale o pacote <b>Agente Linux — Debian / Ubuntu</b> a partir de <a href="/agents">Agentes</a> em cada nó Proxmox (Proxmox VE 7, 8 e 9 são baseados em Debian):
+  <li>Instale o pacote <b>Agente Linux — Debian / Ubuntu</b> a partir de <a href="/agents/new">Agentes → Adicionar agentes</a> em cada nó Proxmox (Proxmox VE 7, 8 e 9 são baseados em Debian):
 <pre>apt install ./backupzit-agent_*.deb
 backupzit-agent enroll --code "BZ1-..."
 systemctl enable --now backupzit-agent</pre></li>
   <li>Em até um minuto o nó aparece na página Agentes com o selo <b>Proxmox VE · N guests</b>.</li>
-  <li>Em <a href="/jobs">Tarefas de cópia de segurança</a> selecione esse agente e escolha <b>Máquinas virtuais (Proxmox VE, Hyper-V, VMware)</b>. Depois escolha <b>Todas as VMs (e contentores) do host</b> (convidados criados depois são incluídos automaticamente) ou marque alguns.</li>
+  <li>Em <a href="/jobs">Tarefas de cópia de segurança</a> clique em <b>Nova tarefa de cópia de segurança</b>, selecione esse agente e escolha <b>Máquinas virtuais (Proxmox VE, Hyper-V, VMware)</b>. Depois escolha <b>Todas as VMs (e contentores) do host</b> (convidados criados depois são incluídos automaticamente) ou marque alguns.</li>
 </ol>
 <p id="pve-except">Para deixar de fora convidados individuais, p. ex. a VM da consola BackupZit, escolha <b>Todas as VMs (e contentores) do host exceto as marcadas</b> e marque-os.</p>
 <p>O agente usa as ferramentas do próprio nó (<code>qm</code>, <code>pct</code>, <code>pvesm</code>, LVM, ZFS, Ceph); nenhum token de API ou palavra-passe é armazenado na consola.</p>
@@ -29,8 +29,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>LVM-thin (padrão <code>local-lvm</code>)</td><td>sim, snapshot</td><td>sim</td></tr>
   <tr><td>ZFS (discos de VM / zvols)</td><td>sim, snapshot</td><td>sim</td></tr>
   <tr><td>Ceph RBD</td><td>sim, snapshot</td><td>sim</td></tr>
-  <tr><td>Diretório, NFS, CIFS com discos <b>qcow2</b></td><td>sim, snapshot</td><td>sim</td></tr>
+  <tr><td>Diretório, NFS, CIFS, CephFS, GlusterFS com discos <b>qcow2</b></td><td>sim, snapshot</td><td>sim</td></tr>
   <tr><td>LVM (thick, também partilhado por iSCSI, Fibre Channel ou SAS), discos raw em armazenamento de diretório, NFS ou CIFS</td><td>VMs: sim, <a href="#running-without-snapshots">sem snapshot</a> (0.87); contentores: não — pare o contentor ou mova o volume</td><td>sim</td></tr>
+  <tr><td>BTRFS</td><td>VMs: sim, <a href="#running-without-snapshots">sem snapshot</a> (0.87); contentores: não</td><td>VMs: sim; contentores: não</td></tr>
   <tr><td>Subvolumes ZFS de contentores (LXC)</td><td>sim, snapshot, ficheiro a ficheiro</td><td>sim, ficheiro a ficheiro</td></tr>
 </table>
 <p>Discos marcados como <i>Cópia de segurança: no</i> (<code>backup=0</code>) no Proxmox, discos físicos em passthrough e bind mounts são ignorados e listados como avisos. Drives cloud-init não são armazenados; eles são recriados a partir da configuração no restauro. Um convidado parado cujos discos são lidos sem snapshot fica enquanto isso com o bloqueio de cópia de segurança do Proxmox VE, como no vzdump: não pode ser iniciado (nem pelo HA) até que os seus discos sejam lidos.</p>
@@ -65,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>A partir da segunda cópia de segurança, só são lidos os ficheiros cujo tamanho ou data de modificação mudou; os outros vêm da cópia de segurança anterior.</li>
   <li>Um contentor assim é restaurado num armazenamento ZFS, como novos subvolumes com o tamanho (cota) dos volumes originais.</li>
 </ul>
-<p>Contentores em LVM-thin ou Ceph RBD têm discos virtuais e têm cópia de segurança bloco a bloco, como as VMs. A página da execução lista as VMs (QEMU) e os contentores (LXC) em tabelas separadas e mostra como cada contentor foi guardado. Requer agentes 0.53 ou mais recentes.</p>
+<p>Contentores em LVM-thin ou Ceph RBD têm discos virtuais e têm cópia de segurança bloco a bloco, como as VMs. Podem ser restaurados em LVM-thin, Ceph RBD, LVM ou armazenamento de diretório, não em ZFS. A página da execução lista as VMs (QEMU) e os contentores (LXC) em tabelas separadas e mostra como cada contentor foi guardado. Requer agentes 0.53 ou mais recentes.</p>
 
 <h2>Restaurar uma VM ou contentor</h2>
 <p>Abra uma execução de cópia de segurança de VM (pela página da tarefa ou <a href="/runs">Atividade</a>) e use <b>Restaurar uma VM ou contentor</b>:</p>
@@ -110,7 +111,7 @@ systemctl enable --now backupzit-agent</pre></li>
 
 <h2>Linha de comando</h2>
 <pre>backupzit-agent pve list
-backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300]
+backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300] [--temp-storage S]
 backupzit-agent pve show    --repo ... latest
 backupzit-agent pve restore --repo ... --vmid 100 [--new-vmid -1|N] [--name copy] [--storage local-lvm] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest
 backupzit-agent pve instant --repo ... --vmid 100 [--new-vmid N] [--name X] SNAPSHOT|latest

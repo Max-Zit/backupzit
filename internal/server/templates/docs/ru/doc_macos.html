@@ -31,7 +31,7 @@
 <p>Программа не добавляется в <code>PATH</code>: в Терминале вызывайте её по полному пути.</p>
 
 <h2 id="enroll">Регистрация</h2>
-<p>Служба установлена и работает ещё до регистрации Mac; она начинает работу сразу после неё. На странице <a href="/agents">Агенты</a> кнопка <b>Создать токен регистрации</b> показывает код и команды для macOS рядом с командами для Windows и Linux. Выберите один из четырёх способов:</p>
+<p>Служба установлена и работает ещё до регистрации Mac; она начинает работу сразу после неё. На странице <a href="/agents">Агенты</a> кнопка <b>Создать токен регистрации</b> в разделе <b>Добавить агентов</b> показывает код и команды для macOS рядом с командами для Windows и Linux. Выберите один из четырёх способов:</p>
 <ol>
   <li id="menu-bar"><b>В приложении в строке меню после установки</b> (обычный способ, агенты 0.60 и новее): пока Mac не зарегистрирован, приложение BackupZit в строке меню запрашивает код сразу после установки. Вставьте его, нажмите <b>Enroll</b> и введите имя и пароль администратора, когда macOS их запросит. Затем приложение сообщит, удалась ли регистрация, а если нет, то почему. Позже или после <b>Later</b> выберите <b>Enroll this Mac…</b> в его меню; этот пункт есть, пока Mac не зарегистрирован.</li>
   <li><b>В Терминале после установки</b>:
@@ -103,7 +103,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><th>Не на Mac</th><th>Вместо этого</th></tr>
   <tr><td>Копии <a href="/docs/linux-system">системы Linux</a> / bare-metal</td><td>Консоль отклоняет системное задание для Mac (<i>is a Mac: back it up with a files job</i>): его системный том запечатан и подписан Apple и переустанавливается, а не восстанавливается. Копируйте данные заданием файлов.</td></tr>
   <tr><td><a href="/docs/images">Образы дисков</a></td><td>Только Windows.</td></tr>
-  <tr><td>Хосты Hyper-V, Proxmox VE и прокси VMware ESXi</td><td>Агенты на хосте Hyper-V (Windows), на узле Proxmox (Linux) или агент Linux в роли прокси.</td></tr>
+  <tr><td>Хосты Hyper-V, Proxmox VE и прокси VMware ESXi</td><td>Агенты на хосте Hyper-V (Windows), на узле Proxmox (Linux) или агент Windows или Linux в роли прокси.</td></tr>
   <tr><td>Задания <a href="/docs/jobs#nas">NAS / общей папки</a> (SMB, NFS)</td><td>Пока агент Windows или Linux: агент Mac ещё не подключает общие папки.</td></tr>
   <tr><td>Задания <a href="/docs/sql">PostgreSQL / MySQL</a></td><td>В macOS пока не проверены: используйте их на Mac только после проверки восстановления.</td></tr>
 </table>
@@ -118,7 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><td>Запуск сообщает, что файлы прочитаны «without a snapshot»</td><td>«No APFS local snapshot … was taken»: предоставьте полный доступ к диску. «Not on the startup disk's data volume»: путь находится на внешнем диске или в общей папке, которые локальные снимки APFS не охватывают; он всё равно копируется. Любая другая причина указана в сообщении.</td></tr>
   <tr><td>Запуск обновления завершился ошибкой</td><td>Запуск показывает причину, например отказ launchd выполнить задание установщика. Вывод установщика находится в <code>/Library/Application Support/BackupZit/updates</code> (<b>Получить журнал</b> на странице «Агенты» включает его). Ручная установка нового <code>.pkg</code> тоже работает; регистрация сохраняется.</td></tr>
   <tr><td>Системное задание для Mac отклоняется</td><td>Так и должно быть: см. <a href="#limits">Чего не умеет агент Mac</a>.</td></tr>
-  <tr><td>Задание NAS завершается ошибкой: «mount.cifs is missing on this machine; install cifs-utils» (или <i>mount.nfs is missing</i>)</td><td>Агент для Mac пока не подключает общие папки; сообщение рассчитано на Linux. Консоль всё же принимает задание NAS для Mac: запускайте его вместо этого на агенте Windows или Linux (см. <a href="#limits">Чего не умеет агент Mac</a>).</td></tr>
+  <tr><td>Задание NAS завершается ошибкой: «mount.cifs is missing on this machine; install cifs-utils» (или <i>mount.nfs is missing</i>)</td><td>Агент для Mac пока не подключает общие папки, и консоль отклоняет задание NAS для Mac. Задание, созданное раньше, завершается с этим сообщением: создайте его заново на агенте Windows или Linux (см. <a href="#limits">Чего не умеет агент Mac</a>).</td></tr>
   <tr><td>«… are in iCloud Drive but not downloaded on this Mac»</td><td>Их содержимое есть только в iCloud (Оптимизировать хранилище Mac). Загрузите их на Mac или выключите этот параметр: см. <a href="#icloud">Файлы в iCloud Drive</a>.</td></tr>
 </table>
 <h3 id="logs">Журналы</h3>

@@ -12,13 +12,16 @@
 <p>在活动中打开该运行；消息会说明原因。常见原因：</p>
 <table>
   <tr><th>消息包含</th><th>解决方法</th></tr>
-  <tr><td>host key mismatch / fingerprint</td><td>SFTP 服务器的密钥已更改，或指纹输入错误。在服务器上用 <code>ssh-keygen -lf</code> 检查。</td></tr>
-  <tr><td>permission denied / access denied</td><td>存储凭据或文件夹权限问题。用 SFTP/SMB 客户端测试登录。</td></tr>
+  <tr><td>存储目标的 host key mismatch / fingerprint mismatch</td><td>SFTP 服务器的主机密钥或加固存储库的证书与输入的不一致。请在该服务器上用 <code>ssh-keygen -lf</code> 或 <code>backupzit-repo fingerprint</code> 检查。如果这是预期的更改，请在<b>存储 → 更改凭据</b>下输入新指纹。</td></tr>
+  <tr><td>permission denied / access denied</td><td>存储凭据或文件夹权限问题。用 SFTP/SMB 客户端测试登录。更改后的密码或密钥在<b>存储 → 更改凭据</b>下输入（参见<a href="/docs/storage#access">存储目标</a>）。</td></tr>
+  <tr><td>storage quota of key … reached / daily upload limit of key … reached</td><td>加固存储库的访问密钥达到了它自身的限额；磁盘可能仍有空间。请在该服务器上提高限额：<code>backupzit-repo set-key NAME --quota 1T</code> 或 <code>--daily 200G</code>（<code>none</code> 取消限额）。每日限额在 00:00 UTC 重新开始计算。</td></tr>
+  <tr><td>a folder may be missing or not mounted / the storage lists no data packs at all</td><td>存储没有显示全部文件，因此没有删除或更改任何内容。请检查共享或磁盘已挂载、data 文件夹存在，然后重新运行检查或备份。在此之前请不要点击<b>修复</b>。</td></tr>
+  <tr><td>moves no data / makes no progress</td><td>代理有响应，但运行没有继续（复制 30 分钟，备份 2 小时，数据检查 6 小时）。请检查来源、存储和代理日志；如果一直如此，请停止该运行。</td></tr>
   <tr><td>no space left / quota</td><td>存储已满。缩短保留期或增加空间；过期的备份会在下一次运行后释放空间。在不可变存储（Object Lock、加固存储库）上，这些空间要到锁定到期后才会释放。上传失败后，VM 作业不再启动后面的 VM；这些 VM 显示为 <i>not started: an earlier upload failed</i>。</td></tr>
   <tr><td>repository is locked</td><td>同一存储库上正在运行其他操作（例如清理）；该运行会在 30 分钟内重试。过期的锁会自动失效。</td></tr>
   <tr><td>the repository is in use by a prune or repair</td><td>命令行的 <code>backup</code>、<code>restore</code> 或 <code>check</code>（代理 0.72 或更高版本）发现有 prune 或修复正在处理该存储库；请在其完成后重新运行。锁在 30 分钟未刷新后被视为遗留；在本地磁盘、SMB 共享和 SFTP 服务器上，存储本身记录的锁文件时间也必须同样久远，因此时钟偏慢的计算机无法让一个有效的锁看起来像被遗弃。</td></tr>
   <tr><td>has no config file but holds data/ (index/, snapshots/) data of an existing repository</td><td>该位置有备份，但缺少存储库的 <code>config</code> 文件（已删除，或移动文件夹时未复制）。从 0.72 起，BackupZit 不会在其上创建新的存储库：否则旧备份将无法再读取。请从原位置复制回 <code>config</code> 文件，或选择一个空文件夹。</td></tr>
-  <tr><td>wrong password / recovery key</td><td>存储库是用另一个密钥创建的 —— 请检查作业是否使用了正确的存储目标。</td></tr>
+  <tr><td>wrong repository password (recovery key)</td><td>存储库是用另一个密钥创建的 —— 请检查作业是否使用了正确的存储目标。如果该存储是重新添加的，需要在<b>现有恢复密钥</b>下填入旧密钥。</td></tr>
   <tr><td>bucket has no Object Lock enabled</td><td>在未启用 Object Lock 的存储桶上请求了不可变性。请创建启用 Object Lock 的新存储桶。</td></tr>
   <tr id="clock"><td>S3 / Azure："the clock of this computer differs from the storage's by more than 15 minutes"（<i>RequestTimeTooSkewed</i>、<i>Request date header too old</i>）</td><td>云存储会用时间签名每个请求，时钟偏差超过约 15 分钟时会拒绝请求。请校正运行中所列计算机的时间（代理；对于<i>测试连接</i>则为控制台），并开启时间同步：Windows 设置 → 时间和语言 → 自动设置时间；Linux 使用 <code>timedatectl set-ntp true</code> 或 chrony。虚拟机在长时间关机后或夏令时切换后可能时间不正确。</td></tr>
 </table>
@@ -46,6 +49,8 @@
   <tr><td>控制台备份：“the backup was made by a newer BackupZit”</td><td>还原之前，请在新控制台上安装生成该备份的版本或更新的版本。</td></tr>
   <tr><td>控制台备份：“console backups need network storage”</td><td>请选择 SFTP、S3、SMB、Azure 或加固存储库目标；控制台无法访问代理的本地路径。</td></tr>
   <tr><td>“登录失败次数过多”</td><td>您的地址在多次输错密码后被封锁：默认 30 分钟，重复封锁时更久。管理员可以在 <a href="/settings/security">设置 → 登录与安全</a> 中解除封锁。在服务器上，<code>backupzit-server --unblock-ip all</code> 会解除所有封锁。帐户永远不会被永久锁定。</td></tr>
+  <tr><td>VMware：主机或 vCenter 的密码已更改或已过期</td><td>在 <b>Agent → VMware ESXi 主机 → 更改凭据</b> 下输入新密码（参见 <a href="/docs/vmware#credentials">VMware ESXi</a>）。</td></tr>
+  <tr><td>更新后控制台无法启动</td><td>在服务器上查找文件 <code>/var/lib/backupzit-update/RESTORE-DATABASE.txt</code>：其中说明如何恢复数据库（参见<a href="/docs/install#restore-note">安装</a>）。</td></tr>
   <tr><td>丢失了双重验证登录的手机</td><td>使用一个恢复代码;否则由管理员在您的用户页面上重置双重验证。如果已没有管理员能够登录,请在服务器上运行 <code>backupzit-server --reset-two-factor USER</code>(Docker:<code>docker compose exec backupzit backupzit-server --reset-two-factor USER</code>):它会关闭该用户的双重验证登录、注销其所有会话并记录到审计日志;然后用密码登录并重新设置。</td></tr>
   <tr><td>“your directory account is not in any BackupZit group”</td><td>将用户加入 <a href="/settings/ldap">设置 → LDAP / Active Directory</a> 中已映射的某个组，或映射更多组。在那里使用 <i>测试</i> 可查看为某个用户找到的组。</td></tr>
   <tr><td>API 返回 401 / 403</td><td>401：令牌缺失、已撤销、已过期或其所有者已被禁用。403：令牌的角色权限不足以执行该请求。</td></tr>
@@ -56,7 +61,8 @@
 <h2>虚拟机、Linux 系统和新硬件</h2>
 <table>
   <tr><th>情况</th><th>处理方法</th></tr>
-  <tr><td>Proxmox：“the guest is running and one of its disks is on storage without snapshot support”</td><td>运行中的来宾需要 LVM-thin、ZFS、Ceph RBD 或 qcow2 磁盘。移动磁盘（<i>Disk Action → Move Storage</i>），或在来宾停止时备份。</td></tr>
+  <tr><td>Proxmox：“the container is running and one of its volumes is on storage without snapshot support”</td><td>运行中的容器需要 LVM-thin、ZFS 或 Ceph RBD 卷。移动卷（<i>Volume Action → Move Storage</i>），或在容器停止时备份。自 0.87 起，运行中的虚拟机不需要这样做。</td></tr>
+  <tr><td>Proxmox：“its backup while it runs needs Proxmox VE 8.4 or newer”</td><td>该虚拟机有磁盘位于不支持快照的存储上。请更新节点，或在虚拟机停止时备份。参见 <a href="/docs/proxmox#running-without-snapshots">Proxmox VE</a>。</td></tr>
   <tr><td>Proxmox：“container volumes that are directories on dir storage are not supported yet”</td><td>容器的卷是目录、NFS 或 btrfs 存储上的一个目录。只有 ZFS 上的目录（子卷）会逐个文件备份；请将卷移动到 ZFS、LVM-thin 或 Ceph RBD（<i>Volume Action → Move Storage</i>）。</td></tr>
   <tr><td>Hyper-V：运行显示 “crash-consistent”</td><td>来宾无法为检查点做好准备。在 Windows 来宾中，检查虚拟机设置中的 Hyper-V 集成服务（<i>Backup (volume shadow copy)</i>）是否已启用。在 Linux 来宾中安装 <code>hyperv-daemons</code>（RHEL）或 <code>linux-cloud-tools</code> / <code>hyperv-daemons</code>（Debian/Ubuntu）。</td></tr>
   <tr><td>VMware：“SSH off” 或 “SSH to …: connection refused”</td><td>在 ESXi 主机上启用 SSH：Host → Actions → Services → Enable Secure Shell（并设置为随主机启动）。还原以及免费许可证下的备份都需要它。</td></tr>
@@ -83,7 +89,7 @@
   <tr><td>代理更新无法完成</td><td>查看 <code>C:\ProgramData\backupzit\updates</code>、<code>/var/lib/backupzit-agent/updates</code> 或 <code>/Library/Application Support/BackupZit/updates</code>（macOS）中的安装程序日志；0.21 之前的代理需要手动更新一次。</td></tr>
   <tr><td>Mac：“Full Disk Access is not granted”，文件“without a snapshot”读取，更新后完全磁盘访问权限丢失</td><td>参见 <a href="/docs/macos#troubleshooting">macOS 代理</a>：只有 Mac 的用户才能授予完全磁盘访问权限，未签名的安装包每次更新都会失去该权限。</td></tr>
   <tr><td>“… is a Mac: back it up with a files job”</td><td>Mac 不能作为系统进行备份；请使用文件作业（<a href="/docs/macos#limits">macOS 代理</a>）。</td></tr>
-  <tr><td>Mac 上的 NAS 作业：“mount.cifs is missing on this machine; install cifs-utils”（或 <i>mount.nfs is missing</i>）</td><td>Mac 代理目前还不能挂载共享，该消息是针对 Linux 的；但控制台仍会接受这样的作业。请在 Windows 或 Linux 代理上运行 NAS 作业（<a href="/docs/macos#limits">macOS 代理</a>）。</td></tr>
+  <tr><td>NAS 作业：“mount.cifs is missing on this machine; install cifs-utils”（或 <i>mount.nfs is missing</i>）</td><td>请在 Linux 代理上安装指明的软件包。Mac 代理目前还不能连接共享，控制台会拒绝 Mac 的 NAS 作业；以前创建的作业会以此消息失败。请在 Windows 或 Linux 代理上运行 NAS 作业（<a href="/docs/macos#limits">macOS 代理</a>）。</td></tr>
   <tr><td>托盘图标不见了</td><td>点击时钟旁边的 <b>^</b> 箭头，把 BackupZit 图标拖到任务栏上，或从开始菜单启动 <i>BackupZit Agent</i>。</td></tr>
 </table>
 
@@ -122,7 +128,7 @@
 <h3>可以使用 NFS 吗？</h3>
 <p>要<b>备份</b> NFS（或 SMB）共享，请创建 <a href="/docs/jobs#nas">NAS / 文件共享</a> 作业；Linux 代理会在每次运行时挂载该导出。要将备份<b>存储</b>到 NFS，请在代理上挂载导出（Linux：<code>/etc/fstab</code>），并使用 <i>本地 / 挂载路径</i> 目标，例如 <code>/mnt/nfs-backup</code>；对于 Windows 机器，SMB 目标是更好的选择。</p>
 <h3>可以把备份移到其他存储吗？</h3>
-<p>按原样复制存储库文件夹（或存储桶前缀）—— 它是自包含的 —— 然后添加一个指向新位置、使用相同恢复密钥的存储目标。</p>
+<p>按原样复制存储库文件夹（或存储桶前缀）—— 它是自包含的 —— 然后添加一个指向新位置、使用相同恢复密钥的存储目标。步骤见<a href="/docs/storage#move">存储目标</a>。</p>
 <h3>删除作业会删除备份吗？</h3>
 <p>不会。备份保留在存储上，仍可从活动或命令行还原。被删除作业的复制作业会随之删除；它们生成的副本保留在各自的存储上。</p>
 <h3>控制台宕机会怎样？</h3>

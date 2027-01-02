@@ -4,9 +4,9 @@
 
 <h2>Kurulum</h2>
 <ol>
-  <li><a href="/agents">Aracılar</a> sayfasından <b>Windows aracısı</b> MSI'sını Hyper-V ana bilgisayarına kurun ve kaydedin. Desteklenen ana bilgisayarlar: Hyper-V rolüne sahip Windows Server 2016 veya daha yenisi ya da Hyper-V'li Windows 10/11. Bir kümede aracıyı her ana bilgisayara kurun.</li>
+  <li><a href="/agents/new">Aracılar → Aracı ekle</a> sayfasından <b>Windows aracısı</b> MSI'sını Hyper-V ana bilgisayarına kurun ve kaydedin. Desteklenen ana bilgisayarlar: Hyper-V rolüne sahip Windows Server 2016 veya daha yenisi ya da Hyper-V'li Windows 10/11. Bir kümede aracıyı her ana bilgisayara kurun.</li>
   <li>Bir dakika içinde ana bilgisayar Aracılar sayfasında <b>Hyper-V · N VMs</b> rozetiyle görünür. Çok sayıda VM olan bir ana bilgisayarda bu birkaç dakika sürebilir. Aracı listeyi okuyamazsa sayfada nedeniyle birlikte <b>VM listesi alınamadı</b> gösterilir (aracı 0.80.0 veya daha yeni).</li>
-  <li><a href="/jobs">Yedekleme işleri</a> içinde bu aracıyı seçin ve <b>Sanal makineler (Proxmox VE, Hyper-V, VMware)</b>'ı seçin. Sonra birini seçin:
+  <li><a href="/jobs">Yedekleme işleri</a> içinde <b>Yeni yedekleme işi</b>'ne tıklayın, bu aracıyı seçin ve <b>Sanal makineler (Proxmox VE, Hyper-V, VMware)</b>'ı seçin. Sonra birini seçin:
     <ul>
       <li>sonradan oluşturulan VM'leri de kapsayan <b>Ana bilgisayardaki tüm VM'ler (ve kapsayıcılar)</b>;</li>
       <li><b>İşaretlenenler dışında konaktaki tüm VM'ler</b>, ör. BackupZit konsolunun VM'i olmadan; sonradan oluşturulan VM'ler de dahildir;</li>
@@ -56,9 +56,9 @@
   <li>denetim noktalarını birleştirir;</li>
   <li>disklerini geri yüklenenlerle değiştirir.</li>
 </ul>
-<p>VM kimliğini, ağ bağdaştırıcılarını ve MAC adreslerini korur; böylece işler, izleme ve konuğun ağı çalışmaya devam eder.</p>
+<p>VM kimliğini, ağ bağdaştırıcılarını ve MAC adreslerini korur; böylece işler, izleme ve konuğun ağı çalışmaya devam eder. CPU ve bellek yedekteki gibi ayarlanır. Orijinalin kimliğine sahip bir VM yoksa aynı adlı VM orijinal sayılır: o başka bir makineyse yeni VM olarak geri yükleyin.</p>
 <p id="restore-staging">Özgün VM durdurulmadan veya denetim noktaları birleştirilmeden önce BackupZit, tüm diskleri seçilen disk klasörünün (varsayılan olarak özgün klasörün) benzersiz bir <code>backupzit-restore-*</code> alt klasöründe yeniden oluşturur. Hazırlık hataları VM’yi değiştirmez. Eski disklerin yolları korunur; yalnızca geri yüklenen VM doğrulandıktan sonra silin. Geçiş başladıktan sonraki bir hata elle kurtarma gerektirebilir: yeniden oluşturulan diskler korunur, hata klasörlerini belirtir ve ayarlar veya denetim noktaları otomatik olarak geri alınmaz.</p>
-<p>Orijinal VM artık yoksa, yeni bir Hyper-V kimliğiyle yeniden oluşturulur. Varsayılan klasörle, yedek 0.64 veya daha yeni bir aracıyla alındıysa ve VM konağın varsayılan klasöründe değilse eski yerine döner: yapılandırması, diskleri (VM klasörünün dışındaki bir disk de), denetim noktaları ve akıllı disk belleği dosyası özgün klasörlerine gider. Bir klasör kullanılamıyorsa veya başka kullanıcılar onu değiştirebiliyorsa, diskler yeni bir <code>backupzit-restore-…</code> klasörüne (veya konağın varsayılan klasörüne), yapılandırma ve denetim noktaları konağın varsayılan klasörlerine gider; geri yükleme bunu bildirir. Bu, yedeğin alındığı konakta veya bir Küme Paylaşılan Birimi (Cluster Shared Volume) üzerindeki VM için geçerlidir; başka bir konakta geri yüklenen VM o konağın varsayılan klasörlerine gider. Denetim noktalarının ve akıllı disk belleği dosyasının klasörlerini 0.65 ve daha yeni aracılar kaydeder. Bir Cluster Shared Volume üzerinde VM, yalnızca yapılandırma dosyası artık klasörde değilse ve kümenin başka hiçbir düğümü VM'nin kendisinde olduğunu yanıtlamıyorsa klasörüne geri döner. Aksi halde geri yükleme durur ve nedenini söyler: VM'yi, ona sahip olan düğümde yerinde geri yükleyin, bir klasör seçin veya yeni VM olarak geri yükleyin. Çalışmayan veya sorulamayan bir düğüm (aracı, diğer düğümlerin reddedebileceği düğüm bilgisayar hesabıyla sorar) geri yüklemeyi durdurmaz: geri yüklemenin notları o düğümü ve nedenini belirtir; orada VM'nin iki kez bulunmadığını kontrol edin.</p>
+<p>Orijinal VM artık yoksa, yeni bir Hyper-V kimliğiyle yeniden oluşturulur (vTPM'li bir VM kimliğini korur). Varsayılan klasörle, yedek 0.64 veya daha yeni bir aracıyla alındıysa ve VM konağın varsayılan klasöründe değilse eski yerine döner: yapılandırması, diskleri (VM klasörünün dışındaki bir disk de), denetim noktaları ve akıllı disk belleği dosyası özgün klasörlerine gider. Bir klasör kullanılamıyorsa veya başka kullanıcılar onu değiştirebiliyorsa, diskler yeni bir <code>backupzit-restore-…</code> klasörüne (veya konağın varsayılan klasörüne), yapılandırma ve denetim noktaları konağın varsayılan klasörlerine gider; geri yükleme bunu bildirir. Bu, yedeğin alındığı konakta veya bir Küme Paylaşılan Birimi (Cluster Shared Volume) üzerindeki VM için geçerlidir; başka bir konakta geri yüklenen VM o konağın varsayılan klasörlerine gider. Denetim noktalarının ve akıllı disk belleği dosyasının klasörlerini 0.65 ve daha yeni aracılar kaydeder. Bir Cluster Shared Volume üzerinde VM, yalnızca yapılandırma dosyası artık klasörde değilse ve kümenin başka hiçbir düğümü VM'nin kendisinde olduğunu yanıtlamıyorsa klasörüne geri döner. Aksi halde geri yükleme durur ve nedenini söyler: VM'yi, ona sahip olan düğümde yerinde geri yükleyin, bir klasör seçin veya yeni VM olarak geri yükleyin. Çalışmayan veya sorulamayan bir düğüm (aracı, diğer düğümlerin reddedebileceği düğüm bilgisayar hesabıyla sorar) geri yüklemeyi durdurmaz: geri yüklemenin notları o düğümü ve nedenini belirtir; orada VM'nin iki kez bulunmadığını kontrol edin.</p>
 
 <h3>Seçenekler</h3>
 <ul>
@@ -69,7 +69,7 @@
 <h3>Geri yüklenen VM neler alır</h3>
 <ul>
   <li>Sanal anahtarlar ada göre bağlanır. Ana bilgisayarda bir anahtar yoksa bağdaştırıcı bağlantısız kalır.</li>
-  <li>Her geri yüklenen VM yeni bir nesil kimliği alır; böylece Active Directory etki alanı denetleyicileri geri yüklemeyi güvenle algılar.</li>
+  <li>Her geri yüklenen VM yeni bir nesil kimliği alır; böylece Active Directory etki alanı denetleyicileri geri yüklemeyi güvenle algılar. Yerinde geri yükleme için bunun aracı 0.89 veya daha yenisine ihtiyacı vardır: Hyper-V yalnızca diskler değiştirildiğinde kimliği değiştirmediği için aracı, VM kapalıyken bir denetim noktası oluşturup uygular. Geri yüklemenin notları bunun mümkün olmadığını söylüyorsa (örneğin paylaşılan bir disk bağlı olduğu için) etki alanı denetleyicisini yeni VM olarak geri yükleyin. Tek etki alanı denetleyicili bir etki alanında, böyle bir geri yüklemeden sonra SYSVOL ve NETLOGON'un yeniden paylaşıldığını kontrol edin (<code>net share</code>): ikinci bir denetleyici yoksa Windows bunları kopyalamak için bir ortak bekleyebilir.</li>
   <li id="restore-disk-names">Her disk dosya adını ve VM klasöründeki (Hyper-V'nin VM yapılandırmasını tuttuğu klasör veya VM'in adını taşıyan klasör) alt klasörünü korur; eski yedeklerden de: <code>…\Win-VM1\Virtual Hard Disks\Win-VM1.vhdx</code>, geri yüklenen VM'in klasöründe (sanal diskler için klasörde, geri yüklenen VM'in adını taşır) <code>Virtual Hard Disks\Win-VM1.vhdx</code> olarak geri yüklenir. VM klasörünün dışında olan bir disk bu klasöre kendi adıyla konur. Bu adda bir dosya zaten varsa (örneğin daha önce kaldırılmış bir VM'den), dokunulmaz ve geri yüklenen disk sonunda bir sayı olan yeni bir ad alır. Geri yüklenen diskler VHDX dosyalarıdır: <code>disk.vhd</code>, <code>disk.vhdx</code> olarak; denetim noktaları olan bir disk (<code>Win-VM1_&lt;ID&gt;.avhdx</code>) ise <code>Win-VM1.vhdx</code> olarak geri gelir. Yerinde geri yükleme diskleri kendi <code>backupzit-restore-…</code> alt klasörüne, denetleyicideki yerlerine göre adlarla (<code>scsi0-0.vhdx</code>) koyar; adı basit bir dosya adı olmayan diskler (<code>CON.vhdx</code> gibi) de böyle bir ad alır ve 0.64'ten eski aracılar geri yükledikleri her diske böyle ad verir.  Ana bilgisayarın varsayılan klasöründe tutulan bir VM'nin kendi klasörü yoktur (tüm VM'lerin diskleri onu paylaşır): diskleri kendi adlarıyla doğrudan geri yüklenen VM'nin klasörüne döner.</li>
 </ul>
 
@@ -89,7 +89,7 @@
 <p>Kümeye sonradan eklenen düğümler de aynı şekilde tanınır ve ajanları kurulup güvenilir bir düğüm onları saydığında işe otomatik katılır.</p>
 <h3>3. Küme için işi oluşturun</h3>
 <ol>
-  <li><a href="/jobs">Backup jobs</a> sayfasını ve <i>New backup job</i> formunu açın.</li>
+  <li><a href="/jobs">Backup jobs</a> sayfasını açın ve <b>Yeni yedekleme işi</b>'ne tıklayın.</li>
   <li><b>Agent</b> listesini açıp sonuna gidin: <i>Hyper-V failover clusters (virtual machines)</i> altında kümeyi seçin, ör. <i>HVC01 — 2 nodes</i>. Tek bir düğümü değil, kümeyi seçin.</li>
   <li>Tür <i>Virtual machines</i> olarak ayarlanır. <i>All clustered VMs</i> (kümeye sonradan eklenen VM'ler dahil), <i>All clustered VMs except the ticked ones</i> veya <i>Only these</i> seçin; her VM'nin yanında şu anda çalıştığı düğüm görünür.</li>
   <li>Depolamayı, zamanlamayı ve kaç yedeğin saklanacağını seçip <i>Create job</i> düğmesine tıklayın.</li>
@@ -109,7 +109,7 @@
   <li><i>Yeni VM olarak</i>: bir Cluster Shared Volume üzerinde klasör seçin (<code>C:\ClusterStorage\…</code>). VM'nin yapılandırması da oraya gider ve VM kümeye rol olarak eklenir.</li>
 </ul>
 <h2>Tek tek dosyaları geri yükleme</h2>
-<p>Çalıştırmanın VM tablosunda <b>Dosyalara göz at</b>'a tıklayarak VM disklerindeki bölümleri ve birimleri görün. NTFS, ext2/3/4, XFS ve btrfs'e, LVM içinde de göz atabilirsiniz. Oradan dosyaları indirebilir veya herhangi bir aracıya geri yükleyebilirsiniz. <a href="/docs/proxmox">Proxmox VE</a>'deki gibi çalışır.</p>
+<p>Çalıştırmanın VM tablosunda <b>Dosyalara göz at</b>'a tıklayarak VM disklerindeki bölümleri ve birimleri görün. NTFS, ext2/3/4, XFS ve btrfs'e, LVM içinde de göz atabilirsiniz (hangi LVM birimlerinin gösterildiği: <a href="/docs/restore">Geri yükleme</a>). Oradan dosyaları indirebilir veya herhangi bir aracıya geri yükleyebilirsiniz. <a href="/docs/proxmox">Proxmox VE</a>'deki gibi çalışır.</p>
 
 <h2>Komut satırı</h2>
 <p>Bunları Hyper-V ana bilgisayarında yönetici olarak çalıştırın:</p>
@@ -127,6 +127,7 @@ backupzit-agent hyperv restore --repo ... --vmid N [--new] [--name NAME] [--fold
 <h2>Henüz dahil olmayanlar</h2>
 <ul>
   <li><b>Bazı disk türleri.</b> Paylaşılan VHDX, VHD Set ve doğrudan geçişli (pass-through) diskler yedeklenmez. Çalıştırma her biri için uyarır ve yerinde geri yükleme onları değiştirmeden bağlı bırakır.</li>
+  <li><b>Anında kurtarma, replikalar ve geri yükleme testlerinin önyükleme testi.</b> Bunlar Proxmox VE içindir; anında kurtarma VMware için de vardır.</li>
 </ul>
 <h2 id="rct-diagnostics">Tam disk okumalarını tanılama</h2>
 <p>Aracı günlüğü (Aracılar → Günlüğü al) ve CLI çıktısı her disk için <code>hyperv disk read</code> kaydını; <code>vm_id</code>, <code>disk</code>, <code>mode</code> (full veya incremental), <code>reason</code> ve <code>disk_bytes</code> alanlarıyla gösterir. Başarılı okumadan sonra <code>hyperv disk read complete</code>, <code>bytes_read</code> alanını ekler: tekilleştirmeden sonra aktarılan değil, kaynaktan tam yedek blokları halinde okunan bayt sayısıdır. İlk yedek veya kullanılamayan izleme tam okuma gerektirebilir; kapalı bir VM aracı 0.58'den itibaren artımlı okunur (önceden her yedek, VM'nin en son çalıştığı zamandan bu yana değişen her şeyi yeniden okuyordu). RCT API hataları <code>error</code> alanında görünür ve güvenli tam okumaya geçilir; yalnızca bu geçiş yedeği başarısız yapmaz veya uyarı eklemez. Değiştirilmiş bir disk RCT sorgu hatasına neden olabilir, ancak hata değişikliği kanıtlamaz. Neden kodları:</p>

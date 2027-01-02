@@ -26,7 +26,7 @@
   <tr><td><code>ls SNAPSHOT|latest</code></td><td>列出快照中的所有文件。</td></tr>
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>将文件还原到 DIR 下（重建原始文件夹结构）。<code>--original</code> 则将其写回原始位置，覆盖现有文件。</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>检查存储库结构；使用 <code>--read-data</code> 时会下载并校验每个字节。</td></tr>
-  <tr><td><code>repair [--dry-run]</code></td><td>读取所有数据并将损坏的数据包移出索引，使后续备份重新存储这些数据；列出需要丢失数据的备份。<code>--dry-run</code> 仅列出。</td></tr>
+  <tr><td><code>repair [--dry-run]</code></td><td>读取所有数据并将损坏的数据包移出索引，使后续备份重新存储这些数据；列出需要丢失数据的备份。损坏的索引文件会被新索引替换。<code>--dry-run</code> 仅列出。</td></tr>
   <tr><td><code>recover [--restore DIR | --save [--host NAME] [--path PATH]…] [--root ID]…</code></td><td>查找在保存快照之前被中断的文件备份的数据，并将其还原或保留为快照；见<a href="#recover">下文</a>。</td></tr>
   <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>删除快照（按 ID，至少前 8 个字符）并释放只有它们使用的空间。不加 <code>--yes</code> 时只显示将删除什么以及会释放多少空间。</td></tr>
   <tr><td><code>prune [--dry-run | --yes]</code></td><td>删除没有任何快照使用的数据，例如在存储已满时失败的备份留下的数据包。不加 <code>--yes</code> 时只显示会释放多少空间。</td></tr>
@@ -45,8 +45,8 @@
   <tr><td><code>disks [--json]</code></td><td>显示磁盘和分区及其编号。</td></tr>
   <tr><td><code>image-backup --disk N [--partitions 1,2] [--no-vss]</code><br><code>image-backup --all-disks</code></td><td>备份整个磁盘或选定的分区，或将所有内部磁盘备份到一个快照中。</td></tr>
   <tr><td><code>image-restore --target-disk N --yes-erase-target [--keep-offline] [--source-disk N] [--partitions 1,3] [--verify] [--delta auto|on|off] [--fit [--resize 3=200G] [--drop-others]] [--style gpt|mbr] SNAPSHOT|latest</code></td><td>将映像写入磁盘；<b>会擦除该磁盘</b>。原始磁盘在同一台机器中时使用 <code>--keep-offline</code>；<code>--source-disk</code> 从所有磁盘备份中选择磁盘。 <code>--partitions</code> 只还原部分分区；<code>--verify</code> 先检查快照的每个块；<code>--fit</code> 使分区适应更小或更大的磁盘（NTFS 会被缩小，也可移动数据）；<code>--style</code> 转换分区表（转换后的磁盘不能保持脱机）。写入前会按大小、型号、序列号和分区表 ID 再次检查目标：在此期间获得所选编号的磁盘会被拒绝，存放存储库或恢复介质的磁盘也会被拒绝。退出代码 <code>3</code>：数据已写入，但完成磁盘处理（文件系统、启动文件、新硬件）失败；警告会说明如何处理。</td></tr>
-  <tr><td><code>image-layout [--target-disk N | --target-size 256G] [--partitions 1,3] [--drop-others] [--resize 3=40G] [--as-source] [--json] SNAPSHOT|latest</code></td><td>显示分区在目标磁盘上的布局以及每个分区可缩小到的最小大小；无法缩小的分区会显示原因。<code>--as-source</code> 则显示备份本身的布局，不做调整。</td></tr>
-  <tr><td><code>partition-restore --partition N --target-disk N [--replace N | --offset 120G] [--size 40G] [--verify] [--delta auto|on|off] --yes-overwrite SNAPSHOT|latest</code></td><td>将一个分区还原到磁盘上，其他分区保持不变：覆盖现有分区或写入空闲空间。使用 <code>--replace</code> 时需要 <code>--yes-overwrite</code>。也可用于正在运行的 Windows 所在的磁盘，但不能覆盖其系统分区或 Windows 分区。退出代码 <code>3</code> 与 <code>image-restore</code> 相同。</td></tr>
+  <tr><td><code>image-layout [--target-disk N | --target-size 256G] [--partitions 1,3] [--drop-others] [--resize 3=40G] [--as-source] [--json] [--source-disk N] SNAPSHOT|latest</code></td><td>显示分区在目标磁盘上的布局以及每个分区可缩小到的最小大小；无法缩小的分区会显示原因。<code>--as-source</code> 则显示备份本身的布局，不做调整。当备份包含多个磁盘时，用 <code>--source-disk</code> 选择磁盘。</td></tr>
+  <tr><td><code>partition-restore --partition N --target-disk N [--replace N | --offset 120G] [--size 40G] [--verify] [--delta auto|on|off] [--source-disk N] --yes-overwrite SNAPSHOT|latest</code></td><td>将一个分区还原到磁盘上，其他分区保持不变：覆盖现有分区或写入空闲空间。使用 <code>--replace</code> 时需要 <code>--yes-overwrite</code>。也可用于正在运行的 Windows 所在的磁盘，但不能覆盖其系统分区或 Windows 分区。退出代码 <code>3</code> 与 <code>image-restore</code> 相同。</td></tr>
   <tr><td><code>disk-clone --source-disk N --target-disk M --yes-erase-target [--keep-offline] [--partitions 1,3] [--delta auto|on|off] [--fit [--resize 3=200G] [--drop-others]] [--style gpt|mbr]</code></td><td>无需备份将磁盘克隆到另一个磁盘（Windows PE，或没有已装载卷的磁盘），布局选项与 <code>image-restore</code> 相同。目标磁盘上的所有数据都会丢失。</td></tr>
   <tr><td><code>image-ls [--disk N] --partition N SNAPSHOT|latest [\path]</code></td><td>列出映像中 NTFS 分区的文件（<code>--disk</code>：所有磁盘备份中被备份的磁盘）。</td></tr>
   <tr><td><code>image-extract [--disk N] --partition N --target DIR SNAPSHOT|latest \path…</code></td><td>从映像中的分区复制文件和文件夹。</td></tr>
@@ -57,7 +57,7 @@
   <tr><th>命令</th><th>作用</th></tr>
   <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>备份所有本地文件系统和磁盘布局。参见 <a href="/docs/linux-system">Linux 系统备份</a>。</td></tr>
   <tr><td><code>system-show SNAPSHOT|latest</code></td><td>显示系统备份中的磁盘布局。</td></tr>
-  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>在空磁盘、逻辑卷或映像文件上重建系统。<code>--disk</code> 为跨多个磁盘的系统选择要还原的已备份磁盘（默认：系统磁盘）；<code>--new-hardware</code> 使其适应另一台机器（绑定到 MAC 地址的网络设置、initramfs），<code>--rebuild-initramfs</code> 只重建 initramfs（dracut）。</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>在空磁盘、逻辑卷或映像文件上重建系统。<code>--disk</code> 指定已备份的磁盘；当系统使用多个磁盘时必须指定（参见 <a href="/docs/linux-system">Linux 系统</a>）；<code>--new-hardware</code> 使其适应另一台机器（绑定到 MAC 地址的网络设置、initramfs），<code>--rebuild-initramfs</code> 只重建 initramfs（dracut）。</td></tr>
 </table>
 <h2>Windows：不同硬件</h2>
 <table>
@@ -70,7 +70,7 @@
   <tr><td><code>boot-repair [--list] [--disk N --partition N] [--boot-files UEFI|BIOS|ALL] [--boot-drivers] [--active] [--mbr [--without-copy]] [--backup-dir DIR]</code></td><td>使现有 Windows 重新可启动：按本机固件写入启动文件和 BCD。之前会先保存磁盘的第一个 MiB、系统分区的引导扇区和 BCD，默认保存到另一个驱动器上的 <code>\backupzit</code>（绝不保存到正在修复的磁盘，也绝不保存到 <code>X:</code>）；没有这样的驱动器时，请指定 <code>--backup-dir</code>。从正在运行的 Windows 中修复时，修复后磁盘的启动项会被添加到最后，使计算机继续从自己的磁盘启动。</td></tr>
   <tr><td><code>drivers missing</code><br><code>drivers load DIR</code><br><code>drivers add --disk N --partition N DIR</code></td><td>无驱动程序的设备；在恢复环境中加载驱动程序；向已安装的 Windows 添加驱动程序。</td></tr>
   <tr><td><code>bitlocker list</code><br><code>bitlocker unlock --disk N --partition N</code></td><td>已锁定的 BitLocker 卷；用其恢复密钥解锁（放在 <code>BACKUPZIT_BITLOCKER_KEY</code> 中）。有多个已锁定的卷时，必须指定 <code>--disk</code> 和 <code>--partition</code>。</td></tr>
-  <tr><td><code>access-package create --repo LOCATION --out FILE.bzaccess [--name NAME]</code><br><code>access-package show [--test] FILE.bzaccess</code></td><td>访问包：存储库的位置和凭据，用密码短语加密（<code>BACKUPZIT_ACCESS_PASSPHRASE</code>），用于无控制台的还原。</td></tr>
+  <tr><td><code>access-package create --repo LOCATION --out FILE.bzaccess [--name NAME]</code><br><code>access-package show [--test] FILE.bzaccess</code></td><td>访问包：存储库的位置和凭据，用密码短语加密（<code>BACKUPZIT_ACCESS_PASSPHRASE</code>，否则会提示输入），用于无控制台的还原。对已有文件执行 <code>create</code> 会将该存储库添加到其中。</td></tr>
   <tr><td><code>ntfs-check --device \\.\PhysicalDriveN --offset BYTES</code></td><td>检查分区的 NTFS 结构（诊断）。</td></tr>
 </table>
 
@@ -97,7 +97,7 @@
 <table>
   <tr><th>命令</th><th>作用</th></tr>
   <tr><td><code>pve list</code></td><td>列出集群的虚拟机和容器，以及可用于还原的存储。</td></tr>
-  <tr><td><code>pve backup [--vmid 100,200] [--exclude 300]</code></td><td>从 Proxmox 快照备份此节点的客户机（默认：全部）。</td></tr>
+  <tr><td><code>pve backup [--vmid 100,200] [--exclude 300] [--temp-storage S]</code></td><td>从 Proxmox 快照备份此节点的客户机（默认：全部）。<code>--temp-storage</code> 对应作业表单中的<i>临时数据</i>。</td></tr>
   <tr><td><code>pve show SNAPSHOT|latest</code></td><td>显示虚拟机备份中的客户机和磁盘。</td></tr>
   <tr><td><code>pve ls --vmid N [--disk scsi0] [--volume ID] SNAPSHOT|latest [path]</code></td><td>列出客户机磁盘的分区和逻辑卷，或文件夹中的文件（NTFS、ext4、XFS、btrfs，也支持 LVM 上的）。</td></tr>
   <tr><td><code>pve extract --vmid N --target DIR [--volume ID] SNAPSHOT|latest path...</code></td><td>从客户机磁盘复制文件和文件夹，无需还原虚拟机。</td></tr>
@@ -115,7 +115,7 @@
   <tr><td><code>sql list [--instance I]</code></td><td>列出实例的数据库及其恢复模式和大小。</td></tr>
   <tr><td><code>sql backup [--instance I] [--db a,b] [--system] [--log] [--copy-only]</code></td><td>完整备份（默认：所有用户数据库），或使用 <code>--log</code> 将事务日志备份到存储库。</td></tr>
   <tr><td><code>sql show</code></td><td>列出存储库中的 SQL Server 备份及其 LSN 范围。</td></tr>
-  <tr><td><code>sql restore --db NAME [--as NEW] [--replace] [--at TIME] SNAPSHOT|latest</code></td><td>从完整备份及其后的日志备份还原数据库，可选择还原到某一时刻。参见 <a href="/docs/sql">SQL Server</a>。</td></tr>
+  <tr><td><code>sql restore --db NAME [--instance I] [--as NEW] [--replace] [--at TIME] SNAPSHOT|latest</code></td><td>从完整备份及其后的日志备份还原数据库，可选择还原到某一时刻，目标为默认实例或用 <code>--instance</code> 指定的实例。参见 <a href="/docs/sql">SQL Server</a>。</td></tr>
 </table>
 
 <h2>PostgreSQL 和 MySQL/MariaDB（数据库服务器上的代理）</h2>
@@ -123,7 +123,7 @@
   <tr><th>命令</th><th>作用</th></tr>
   <tr><td><code>pg list [--port P]</code></td><td>本地集群的数据库，以及 WAL 归档是否开启。</td></tr>
   <tr><td><code>pg backup [--port P] [--db a,b] [--pitr | --wal]</code></td><td>完整备份（pg_basebackup、每个数据库的 pg_dump；<code>--pitr</code> 设置 WAL 归档），或使用 <code>--wal</code> 备份已归档的 WAL。</td></tr>
-  <tr><td><code>pg restore --db NAME|"(cluster)" [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>还原一个数据库（从其转储或到某一时刻），或将整个集群还原为单独的实例。</td></tr>
+  <tr><td><code>pg restore --db NAME|"(cluster)" [--port P] [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>还原一个数据库（从其转储或到某一时刻），或将整个集群还原为单独的实例。</td></tr>
   <tr><td><code>mysql list</code></td><td>数据库，以及二进制日志是否开启。</td></tr>
   <tr><td><code>mysql backup [--db a,b] [--binlog]</code></td><td>每个数据库的 mysqldump 及其二进制日志位置，或已关闭的二进制日志。</td></tr>
   <tr><td><code>mysql restore --db NAME [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>加载转储并重放二进制日志到某一时刻。参见 <a href="/docs/sql">数据库</a>。</td></tr>
@@ -137,9 +137,9 @@
   <tr><td><code>set-server https://address:8443</code></td><td>将已注册的代理指向控制台的新地址（相同证书）；然后重启代理服务。参见 <a href="/docs/agents#new-address">Agent</a>。</td></tr>
   <tr><td><code>status</code></td><td>显示正在运行的代理在做什么及其备份作业（Windows 托盘图标显示相同内容）。在 Mac 上还会显示 <code>full disk access: granted</code> 或 <code>denied</code>，普通用户也可运行。</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>管理代理服务（安装程序会处理）。在 Mac 上，服务是 LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code>，程序是 <code>/Library/BackupZit/bin/backupzit-agent</code>，它不在 <code>PATH</code> 中；参见 <a href="/docs/macos">macOS 代理</a>。</td></tr>
-  <tr><td><code>recovery</code></td><td>恢复模式，由恢复 ISO 自动启动；在任何 Linux 实时系统上：<code>sudo backupzit-agent recovery --server URL --token CODE</code>。<code>--fingerprint SHA256:…</code> 固定控制台的证书；不指定时，代理会显示控制台出示的指纹，并要求确认它与控制台中显示的指纹一致。</td></tr>
+  <tr><td><code>recovery</code></td><td>恢复模式，由恢复 ISO 自动启动；在任何 Linux 实时系统上：<code>sudo backupzit-agent recovery --server URL --token CODE</code>。<code>--fingerprint SHA256:…</code> 固定控制台的证书；不指定时，代理会显示控制台出示的指纹，并要求确认它与控制台中显示的指纹一致。<code>--lang de</code>（或 <code>BACKUPZIT_LANG</code>）用于选择语言。</td></tr>
   <tr><td><code>version</code></td><td>打印版本。</td></tr>
-  <tr><td><code>forget</code></td><td>将注册搁置（重命名而非删除）；由卸载程序运行，因此新的安装会再次要求注册码。</td></tr>
+  <tr><td><code>forget</code></td><td>将注册搁置（重命名而非删除）；由 Windows 和 macOS 的卸载程序运行，因此新的安装会再次要求注册码。</td></tr>
 </table>
 
 <h3>示例</h3>
@@ -160,11 +160,11 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>backupzit-repo serve</code></td><td>运行服务（由 systemd 负责）。</td></tr>
   <tr><td><code>backupzit-repo add-key NAME</code></td><td>创建访问密钥（只显示一次）。</td></tr>
   <tr><td><code>backupzit-repo add-key NAME --path PATH --quota SIZE --daily SIZE --rate N</code></td><td>绑定到存储库一个路径并受限制的访问密钥（参见<a href="/docs/storage">存储目标</a>）。</td></tr>
-  <tr><td><code>backupzit-repo set-key NAME --quota SIZE</code></td><td>修改密钥的路径或限制；<code>none</code> 表示取消某项限制。</td></tr>
+  <tr><td><code>backupzit-repo set-key NAME --quota SIZE</code></td><td>修改密钥的路径或限制；<code>none</code> 表示取消某项限制（速率用 <code>--rate 0</code>）。</td></tr>
   <tr><td><code>backupzit-repo keys</code> / <code>remove-key NAME</code></td><td>列出 / 吊销访问密钥。</td></tr>
   <tr><td><code>backupzit-repo fingerprint</code></td><td>供控制台使用的证书指纹。</td></tr>
   <tr><td><code>backupzit-repo status</code></td><td>已存储和隐藏（已删除、仍保留）的数据。</td></tr>
-  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>使自 TIME 以来删除的文件重新可见。 在控制台中删除的恢复点随后可通过<i>查找备份</i> → <i>重新激活</i>找回（<a href="/docs/ransomware#deleted-by-mistake">详情</a>）。</td></tr>
+  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>使自 TIME 以来删除的文件重新可见。 在控制台中删除的恢复点随后可通过<i>查找现有备份</i> → <i>重新激活</i>找回（<a href="/docs/ransomware#deleted-by-mistake">详情</a>）。</td></tr>
   <tr><td><code>backupzit-repo clock [--accept]</code></td><td>显示服务器的时钟是否与服务的时间不同；<code>--accept</code> 重新信任它。</td></tr>
   <tr><td><code>backupzit-repo update [--check] [--now] [--source FOLDER]</code></td><td>安装最新的已签名发行版（以 root 身份）；设置、密钥和备份保持不变。<code>--check</code> 仅提示是否有新版本，<code>--now</code> 不等待已连接的客户端，<code>--source</code> 接受包含发行版文件的文件夹。</td></tr>
 </table>
@@ -180,8 +180,8 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>--public-url</code> / <code>BACKUPZIT_PUBLIC_URL</code></td><td>代理和电子邮件链接使用的 URL。</td></tr>
   <tr><td><code>--tls-hosts</code> / <code>BACKUPZIT_TLS_HOSTS</code></td><td>自签名证书的附加名称/IP。</td></tr>
   <tr><td><code>BACKUPZIT_ADMIN_PASSWORD</code></td><td>初始管理员密码（仅首次启动时）。</td></tr>
-  <tr><td><code>BACKUPZIT_SECRETS_KEY</code></td><td>机密密钥（base64），代替 <code>secrets.key</code> 文件。</td></tr>
-  <tr><td><code>--set-admin-password NEW</code></td><td>重置 <i>admin</i> 的密码（重新启用其本地管理员身份）并退出。</td></tr>
+  <tr><td><code>BACKUPZIT_SECRETS_KEY</code></td><td>机密密钥（base64），代替 <code>secrets.key</code> 文件。此时控制台备份不包含该密钥（设置 → 控制台备份 中会注明）：请自行保管，并在还原后的控制台上设置相同的变量。</td></tr>
+  <tr><td><code>--set-admin-password NEW</code></td><td>重置 <i>admin</i> 的密码（重新启用其本地管理员身份），使其在所有位置退出登录并删除其 API 令牌，然后退出。</td></tr>
   <tr><td><code>--reset-two-factor USER</code></td><td>为丢失了验证器和恢复代码的用户关闭双重验证登录,注销其会话,写入审计日志后退出。</td></tr>
   <tr><td><code>--unblock-ip ADDRESS|all</code></td><td>解除某个地址或所有地址的登录封锁（暴力破解防护）并退出。</td></tr>
   <tr><td><code>--restore-console --repo R [--snapshot ID]</code></td><td>从控制台备份还原控制台并退出（参见 <a href="/docs/install">安装服务器</a>）。</td></tr>

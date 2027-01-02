@@ -31,7 +31,7 @@
 <p>该程序不会加入 <code>PATH</code>：在“终端”中请使用其完整路径调用。</p>
 
 <h2 id="enroll">注册</h2>
-<p>即使 Mac 尚未注册，服务也已安装并在运行；一旦注册，它就开始工作。在 <a href="/agents">Agent</a> 页面，<b>创建注册令牌</b>会在 Windows 和 Linux 的命令旁边显示 macOS 的注册码和命令。从以下四种方式中选择一种：</p>
+<p>即使 Mac 尚未注册，服务也已安装并在运行；一旦注册，它就开始工作。在 <a href="/agents">Agent</a> 页面，<b>添加 agent</b> 下的<b>创建注册令牌</b>会在 Windows 和 Linux 的命令旁边显示 macOS 的注册码和命令。从以下四种方式中选择一种：</p>
 <ol>
   <li id="menu-bar"><b>安装后在菜单栏 App 中</b>（常用方式，适用于 0.60 及更高版本的代理）：在 Mac 尚未注册期间，BackupZit 菜单栏 App 会在安装后立即要求输入注册码。粘贴注册码，点击 <b>Enroll</b>，并在 macOS 要求时输入管理员的名称和密码。随后 App 会显示注册是否成功，如未成功则显示原因。以后，或在点击 <b>Later</b> 之后，可在其菜单中选择 <b>Enroll this Mac…</b>；只要 Mac 尚未注册，该菜单项就会存在。</li>
   <li><b>安装后在“终端”中</b>：
@@ -103,7 +103,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><th>Mac 上不支持</th><th>替代方案</th></tr>
   <tr><td><a href="/docs/linux-system">Linux 系统</a> / 裸机备份</td><td>控制台会拒绝为 Mac 创建系统作业（<i>is a Mac: back it up with a files job</i>）：其系统卷由 Apple 密封并签名，应重新安装而不是还原。请用文件作业备份数据。</td></tr>
   <tr><td><a href="/docs/images">磁盘映像</a></td><td>仅限 Windows。</td></tr>
-  <tr><td>Hyper-V、Proxmox VE 主机和 VMware ESXi 代理服务器</td><td>Hyper-V 主机（Windows）、Proxmox 节点（Linux）上的代理或 Linux 代理服务器。</td></tr>
+  <tr><td>Hyper-V、Proxmox VE 主机和 VMware ESXi 代理服务器</td><td>Hyper-V 主机（Windows）、Proxmox 节点（Linux）上的代理或 Windows 或 Linux 代理服务器。</td></tr>
   <tr><td><a href="/docs/jobs#nas">NAS / 文件共享</a>作业（SMB、NFS）</td><td>目前请使用 Windows 或 Linux 代理：Mac 代理尚不能挂载共享。</td></tr>
   <tr><td><a href="/docs/sql">PostgreSQL / MySQL</a> 作业</td><td>尚未在 macOS 上验证：请先测试还原，再在 Mac 上使用。</td></tr>
 </table>
@@ -118,7 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><td>运行显示文件是“without a snapshot”读取的</td><td>“No APFS local snapshot … was taken”：授予完全磁盘访问权限。“Not on the startup disk's data volume”：该路径位于外置磁盘或共享上，APFS 本地快照不覆盖它；它仍会被备份。其他原因见消息。</td></tr>
   <tr><td>更新运行失败</td><td>运行会显示原因，例如 launchd 拒绝了安装程序作业。安装程序的输出位于 <code>/Library/Application Support/BackupZit/updates</code>（Agent 页面上的<b>获取日志</b>也包含它）。手动安装较新的 <code>.pkg</code> 也可以；注册会保留。</td></tr>
   <tr><td>Mac 的系统作业被拒绝</td><td>这是预期行为：参见 <a href="#limits">Mac 代理不能做什么</a>。</td></tr>
-  <tr><td>NAS 作业失败：“mount.cifs is missing on this machine; install cifs-utils”（或 <i>mount.nfs is missing</i>）</td><td>Mac 代理目前还不能挂载共享；该消息是针对 Linux 的。控制台仍会接受 Mac 的 NAS 作业：请改为在 Windows 或 Linux 代理上运行（参见 <a href="#limits">Mac 代理不能做什么</a>）。</td></tr>
+  <tr><td>NAS 作业失败：“mount.cifs is missing on this machine; install cifs-utils”（或 <i>mount.nfs is missing</i>）</td><td>Mac 代理目前还不能连接共享，控制台会拒绝 Mac 的 NAS 作业。以前创建的作业会以此消息失败：请在 Windows 或 Linux 代理上重新创建（参见 <a href="#limits">Mac 代理不能做什么</a>）。</td></tr>
   <tr><td>“… are in iCloud Drive but not downloaded on this Mac”</td><td>其内容仅在 iCloud 中（优化 Mac 储存空间）。请将文件下载到 Mac 或关闭该选项：参见 <a href="#icloud">iCloud 云盘中的文件</a>。</td></tr>
 </table>
 <h3 id="logs">日志</h3>

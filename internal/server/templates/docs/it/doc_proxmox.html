@@ -4,12 +4,12 @@
 
 <h2>Configurazione</h2>
 <ol>
-  <li>Installa il pacchetto <b>Agente Linux — Debian / Ubuntu</b> da <a href="/agents">Agenti</a> su ogni nodo Proxmox (Proxmox VE 7, 8 e 9 sono basati su Debian):
+  <li>Installa il pacchetto <b>Agente Linux — Debian / Ubuntu</b> da <a href="/agents/new">Agenti → Aggiungi agenti</a> su ogni nodo Proxmox (Proxmox VE 7, 8 e 9 sono basati su Debian):
 <pre>apt install ./backupzit-agent_*.deb
 backupzit-agent enroll --code "BZ1-..."
 systemctl enable --now backupzit-agent</pre></li>
   <li>Entro un minuto il nodo compare nella pagina Agenti con il badge <b>Proxmox VE · N guests</b>.</li>
-  <li>In <a href="/jobs">Job di backup</a> seleziona quell'agente e scegli <b>Macchine virtuali (Proxmox VE, Hyper-V, VMware)</b>. Poi scegli <b>Tutte le VM (e i container) dell’host</b> (i guest creati in seguito sono inclusi automaticamente) oppure selezionane alcuni.</li>
+  <li>In <a href="/jobs">Job di backup</a> fai clic su <b>Nuovo job di backup</b>, seleziona quell'agente e scegli <b>Macchine virtuali (Proxmox VE, Hyper-V, VMware)</b>. Poi scegli <b>Tutte le VM (e i container) dell’host</b> (i guest creati in seguito sono inclusi automaticamente) oppure selezionane alcuni.</li>
 </ol>
 <p id="pve-except">Per escludere singoli guest, ad es. la VM della console BackupZit, scegliere <b>Tutte le VM (e i container) dell’host tranne quelle selezionate</b> e selezionarli.</p>
 <p>L'agente usa gli strumenti propri del nodo (<code>qm</code>, <code>pct</code>, <code>pvesm</code>, LVM, ZFS, Ceph); nella console non viene memorizzato alcun token API né password.</p>
@@ -29,8 +29,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>LVM-thin (predefinito <code>local-lvm</code>)</td><td>sì, snapshot</td><td>sì</td></tr>
   <tr><td>ZFS (dischi VM / zvol)</td><td>sì, snapshot</td><td>sì</td></tr>
   <tr><td>Ceph RBD</td><td>sì, snapshot</td><td>sì</td></tr>
-  <tr><td>Directory, NFS, CIFS con dischi <b>qcow2</b></td><td>sì, snapshot</td><td>sì</td></tr>
+  <tr><td>Directory, NFS, CIFS, CephFS, GlusterFS con dischi <b>qcow2</b></td><td>sì, snapshot</td><td>sì</td></tr>
   <tr><td>LVM (thick, anche condiviso tramite iSCSI, Fibre Channel o SAS), dischi raw su storage directory, NFS o CIFS</td><td>VM: sì, <a href="#running-without-snapshots">senza snapshot</a> (0.87); container: no — arresti il container o sposti il volume</td><td>sì</td></tr>
+  <tr><td>BTRFS</td><td>VM: sì, <a href="#running-without-snapshots">senza snapshot</a> (0.87); container: no</td><td>VM: sì; container: no</td></tr>
   <tr><td>Subvolumi ZFS dei container (LXC)</td><td>sì, snapshot, file per file</td><td>sì, file per file</td></tr>
 </table>
 <p>I dischi contrassegnati con <i>Backup: no</i> (<code>backup=0</code>) in Proxmox, i dischi fisici in passthrough e i bind mount vengono saltati e indicati come avvisi. Le unità cloud-init non vengono salvate; vengono ricreate dalla configurazione al ripristino. Un guest fermo i cui dischi vengono letti senza snapshot porta nel frattempo il blocco di backup di Proxmox VE, come con vzdump: non può essere avviato (neanche dall'HA) finché i suoi dischi non sono stati letti.</p>
@@ -65,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Dal secondo backup in poi si leggono solo i file la cui dimensione o data di modifica è cambiata; gli altri vengono presi dal backup precedente.</li>
   <li>Un container di questo tipo viene ripristinato su uno storage ZFS, come nuovi subvolumi con la dimensione (quota) dei volumi originali.</li>
 </ul>
-<p>I container su LVM-thin o Ceph RBD hanno dischi virtuali e vengono salvati a blocchi, come le VM. La pagina dell’esecuzione elenca le VM (QEMU) e i container (LXC) in tabelle separate e mostra come è stato salvato ogni container. Servono agenti 0.53 o successivi.</p>
+<p>I container su LVM-thin o Ceph RBD hanno dischi virtuali e vengono salvati a blocchi, come le VM. Si possono ripristinare su storage LVM-thin, Ceph RBD, LVM o directory, ma non su ZFS. La pagina dell’esecuzione elenca le VM (QEMU) e i container (LXC) in tabelle separate e mostra come è stato salvato ogni container. Servono agenti 0.53 o successivi.</p>
 
 <h2>Ripristinare una VM o un container</h2>
 <p>Apri un'esecuzione di backup di VM (dalla pagina del job o da <a href="/runs">Attività</a>) e usa <b>Ripristina una VM o un container</b>:</p>
@@ -110,7 +111,7 @@ systemctl enable --now backupzit-agent</pre></li>
 
 <h2>Riga di comando</h2>
 <pre>backupzit-agent pve list
-backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300]
+backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300] [--temp-storage S]
 backupzit-agent pve show    --repo ... latest
 backupzit-agent pve restore --repo ... --vmid 100 [--new-vmid -1|N] [--name copy] [--storage local-lvm] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest
 backupzit-agent pve instant --repo ... --vmid 100 [--new-vmid N] [--name X] SNAPSHOT|latest

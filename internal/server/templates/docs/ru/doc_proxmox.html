@@ -4,12 +4,12 @@
 
 <h2>Настройка</h2>
 <ol>
-  <li>Установите пакет <b>Агент Linux — Debian / Ubuntu</b> со страницы <a href="/agents">Агенты</a> на каждый узел Proxmox (Proxmox VE 7, 8 и 9 основаны на Debian):
+  <li>Установите пакет <b>Агент Linux — Debian / Ubuntu</b> со страницы <a href="/agents/new">Агенты → Добавить агентов</a> на каждый узел Proxmox (Proxmox VE 7, 8 и 9 основаны на Debian):
 <pre>apt install ./backupzit-agent_*.deb
 backupzit-agent enroll --code "BZ1-..."
 systemctl enable --now backupzit-agent</pre></li>
   <li>В течение минуты узел появляется на странице Агенты с меткой <b>Proxmox VE · N guests</b>.</li>
-  <li>В <a href="/jobs">Задания копирования</a> выберите этого агента и <b>Виртуальные машины (Proxmox VE, Hyper-V, VMware)</b>. Затем выберите <b>Все ВМ (и контейнеры) на хосте</b> (гости, созданные позже, включаются автоматически) или отметьте отдельных.</li>
+  <li>В <a href="/jobs">Задания копирования</a> нажмите <b>Новое задание копирования</b>, выберите этого агента и <b>Виртуальные машины (Proxmox VE, Hyper-V, VMware)</b>. Затем выберите <b>Все ВМ (и контейнеры) на хосте</b> (гости, созданные позже, включаются автоматически) или отметьте отдельных.</li>
 </ol>
 <p id="pve-except">Чтобы исключить отдельные гостевые системы, например ВМ консоли BackupZit, выберите <b>Все ВМ (и контейнеры) на хосте, кроме отмеченных</b> и отметьте их.</p>
 <p>Агент использует собственные инструменты узла (<code>qm</code>, <code>pct</code>, <code>pvesm</code>, LVM, ZFS, Ceph); в консоли не хранится ни API-токен, ни пароль.</p>
@@ -29,8 +29,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>LVM-thin (по умолчанию <code>local-lvm</code>)</td><td>да, снимок</td><td>да</td></tr>
   <tr><td>ZFS (диски ВМ / zvol)</td><td>да, снимок</td><td>да</td></tr>
   <tr><td>Ceph RBD</td><td>да, снимок</td><td>да</td></tr>
-  <tr><td>Каталог, NFS, CIFS с дисками <b>qcow2</b></td><td>да, снимок</td><td>да</td></tr>
+  <tr><td>Каталог, NFS, CIFS, CephFS, GlusterFS с дисками <b>qcow2</b></td><td>да, снимок</td><td>да</td></tr>
   <tr><td>LVM (thick, также общий через iSCSI, Fibre Channel или SAS), диски raw в хранилище типа «каталог», NFS или CIFS</td><td>ВМ: да, <a href="#running-without-snapshots">без снимка</a> (0.87); контейнеры: нет — остановите контейнер или перенесите том</td><td>да</td></tr>
+  <tr><td>BTRFS</td><td>ВМ: да, <a href="#running-without-snapshots">без снимка</a> (0.87); контейнеры: нет</td><td>ВМ: да; контейнеры: нет</td></tr>
   <tr><td>Подтома ZFS контейнеров (LXC)</td><td>да, снимок, пофайлово</td><td>да, пофайлово</td></tr>
 </table>
 <p>Диски, помеченные в Proxmox как <i>Backup: no</i> (<code>backup=0</code>), проброшенные физические диски и bind-монтирования пропускаются и отображаются как предупреждения. Диски cloud-init не сохраняются; при восстановлении они создаются заново из конфигурации. Остановленный гость, диски которого читаются без снимка, на это время получает блокировку резервного копирования Proxmox VE, как при vzdump: его нельзя запустить (в том числе через HA), пока диски не прочитаны.</p>
@@ -65,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Начиная со второй копии читаются только файлы, у которых изменился размер или время изменения; остальные берутся из предыдущей копии.</li>
   <li>Такой контейнер восстанавливается на хранилище ZFS в новые подтома с размером (квотой) исходных томов.</li>
 </ul>
-<p>Контейнеры на LVM-thin или Ceph RBD имеют виртуальные диски и сохраняются поблочно, как ВМ. Страница запуска показывает ВМ (QEMU) и контейнеры (LXC) в отдельных таблицах и то, как сохранён каждый контейнер. Нужны агенты версии 0.53 или новее.</p>
+<p>Контейнеры на LVM-thin или Ceph RBD имеют виртуальные диски и сохраняются поблочно, как ВМ. Их можно восстановить в LVM-thin, Ceph RBD, LVM или хранилище-каталог, но не в ZFS. Страница запуска показывает ВМ (QEMU) и контейнеры (LXC) в отдельных таблицах и то, как сохранён каждый контейнер. Нужны агенты версии 0.53 или новее.</p>
 
 <h2>Восстановление ВМ или контейнера</h2>
 <p>Откройте запуск копии ВМ (со страницы задания или из <a href="/runs">Активность</a>) и используйте <b>Восстановить ВМ или контейнер</b>:</p>
@@ -110,7 +111,7 @@ systemctl enable --now backupzit-agent</pre></li>
 
 <h2>Командная строка</h2>
 <pre>backupzit-agent pve list
-backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300]
+backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300] [--temp-storage S]
 backupzit-agent pve show    --repo ... latest
 backupzit-agent pve restore --repo ... --vmid 100 [--new-vmid -1|N] [--name copy] [--storage local-lvm] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest
 backupzit-agent pve instant --repo ... --vmid 100 [--new-vmid N] [--name X] SNAPSHOT|latest

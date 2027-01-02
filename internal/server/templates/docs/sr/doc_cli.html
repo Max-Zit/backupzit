@@ -26,7 +26,7 @@
   <tr><td><code>ls SNAPSHOT|latest</code></td><td>Navodi sve fajlove u snimku.</td></tr>
   <tr><td><code>restore --target DIR [--include PATH]… [--verify] SNAPSHOT|latest</code></td><td>Vraća fajlove ispod DIR (originalna struktura foldera se ponovo pravi). <code>--original</code> ih umesto toga upisuje nazad na originalnu lokaciju, prepisujući postojeće fajlove.</td></tr>
   <tr><td><code>check [--read-data]</code></td><td>Proverava strukturu repozitorijuma; sa <code>--read-data</code> se svaki bajt preuzima i proverava.</td></tr>
-  <tr><td><code>repair [--dry-run]</code></td><td>Čita sve podatke i izbacuje oštećene pakete podataka iz indeksa, tako da sledeći bekapi te podatke ponovo sačuvaju; navodi bekape kojima izgubljeni podaci trebaju. <code>--dry-run</code> samo navodi.</td></tr>
+  <tr><td><code>repair [--dry-run]</code></td><td>Čita sve podatke i izbacuje oštećene pakete podataka iz indeksa, tako da sledeći bekapi te podatke ponovo sačuvaju; navodi bekape kojima izgubljeni podaci trebaju. Oštećene fajlove indeksa zamenjuje novi indeks. <code>--dry-run</code> samo navodi.</td></tr>
   <tr><td><code>recover [--restore DIR | --save [--host NAME] [--path PATH]…] [--root ID]…</code></td><td>Pronalazi podatke bekapa fajlova koji je prekinut pre nego što je sačuvao svoj snapshot, i vraća ih ili ih čuva kao snapshot; vidi <a href="#recover">ispod</a>.</td></tr>
   <tr><td><code>snapshot remove [--yes] SNAPSHOT…</code></td><td>Uklanja snimke (po ID-ju, bar prvih 8 znakova) i oslobađa prostor koji su samo oni koristili. Bez <code>--yes</code> samo prikazuje šta bi bilo uklonjeno i koliko bi se prostora oslobodilo.</td></tr>
   <tr><td><code>prune [--dry-run | --yes]</code></td><td>Briše podatke koje nijedan snimak ne koristi, npr. pakete koje je ostavio bekap koji nije uspeo na punom skladištu. Bez <code>--yes</code> samo prikazuje koliko bi prostora oslobodio.</td></tr>
@@ -45,8 +45,8 @@
   <tr><td><code>disks [--json]</code></td><td>Prikazuje diskove i particije sa njihovim brojevima.</td></tr>
   <tr><td><code>image-backup --disk N [--partitions 1,2] [--no-vss]</code><br><code>image-backup --all-disks</code></td><td>Bekap celog diska ili izabranih particija, ili svih internih diskova u jedan snimak.</td></tr>
   <tr><td><code>image-restore --target-disk N --yes-erase-target [--keep-offline] [--source-disk N] [--partitions 1,3] [--verify] [--delta auto|on|off] [--fit [--resize 3=200G] [--drop-others]] [--style gpt|mbr] SNAPSHOT|latest</code></td><td>Upisuje sliku na disk; <b>briše disk</b>. <code>--keep-offline</code> kada je originalni disk u istoj mašini; <code>--source-disk</code> bira disk iz bekapa svih diskova. <code>--partitions</code> vraća samo neke particije; <code>--verify</code> prvo proverava svaki blok snimka; <code>--fit</code> prilagođava particije manjem ili većem disku (NTFS se smanjuje, i premeštanjem podataka); <code>--style</code> pretvara tabelu particija (pretvoreni disk ne može da ostane offline). Cilj se ponovo proverava neposredno pre upisa, po veličini, modelu, serijskom broju i ID-u tabele particija: disk koji je u međuvremenu dobio izabrani broj se odbija, kao i diskovi na kojima su repozitorijum ili medijum za oporavak. Izlazni kod <code>3</code>: podaci su upisani, ali završavanje diska (sistemi datoteka, datoteke za pokretanje, novi hardver) nije uspelo; upozorenja kažu šta treba uraditi.</td></tr>
-  <tr><td><code>image-layout [--target-disk N | --target-size 256G] [--partitions 1,3] [--drop-others] [--resize 3=40G] [--as-source] [--json] SNAPSHOT|latest</code></td><td>Prikazati kako bi particije bile raspoređene na ciljnom disku i koliko najmanje svaka može biti, sa razlogom kada particija ne može da se smanji. <code>--as-source</code> umesto toga prikazuje raspored iz bekapa, bez prilagođavanja.</td></tr>
-  <tr><td><code>partition-restore --partition N --target-disk N [--replace N | --offset 120G] [--size 40G] [--verify] [--delta auto|on|off] --yes-overwrite SNAPSHOT|latest</code></td><td>Vratiti jednu particiju na disk čije ostale particije ostaju: preko postojeće particije ili u slobodan prostor. Uz <code>--replace</code> je potreban <code>--yes-overwrite</code>. Radi i na disku Windows-a koji je pokrenut, osim preko njegove sistemske ili Windows particije. Izlazni kod <code>3</code> kao kod <code>image-restore</code>.</td></tr>
+  <tr><td><code>image-layout [--target-disk N | --target-size 256G] [--partitions 1,3] [--drop-others] [--resize 3=40G] [--as-source] [--json] [--source-disk N] SNAPSHOT|latest</code></td><td>Prikazati kako bi particije bile raspoređene na ciljnom disku i koliko najmanje svaka može biti, sa razlogom kada particija ne može da se smanji. <code>--as-source</code> umesto toga prikazuje raspored iz bekapa, bez prilagođavanja. <code>--source-disk</code> bira disk kada ih bekap sadrži više.</td></tr>
+  <tr><td><code>partition-restore --partition N --target-disk N [--replace N | --offset 120G] [--size 40G] [--verify] [--delta auto|on|off] [--source-disk N] --yes-overwrite SNAPSHOT|latest</code></td><td>Vratiti jednu particiju na disk čije ostale particije ostaju: preko postojeće particije ili u slobodan prostor. Uz <code>--replace</code> je potreban <code>--yes-overwrite</code>. Radi i na disku Windows-a koji je pokrenut, osim preko njegove sistemske ili Windows particije. Izlazni kod <code>3</code> kao kod <code>image-restore</code>.</td></tr>
   <tr><td><code>disk-clone --source-disk N --target-disk M --yes-erase-target [--keep-offline] [--partitions 1,3] [--delta auto|on|off] [--fit [--resize 3=200G] [--drop-others]] [--style gpt|mbr]</code></td><td>Klonira disk na drugi bez bekapa (Windows PE ili disk bez montiranih volumena), sa opcijama rasporeda kao <code>image-restore</code>. Svi podaci na ciljnom disku se gube.</td></tr>
   <tr><td><code>image-ls [--disk N] --partition N SNAPSHOT|latest [\path]</code></td><td>Navodi fajlove unutar NTFS particije iz slike (<code>--disk</code>: disk iz bekapa, za bekape svih diskova).</td></tr>
   <tr><td><code>image-extract [--disk N] --partition N --target DIR SNAPSHOT|latest \path…</code></td><td>Kopira fajlove i foldere iz particije iz slike.</td></tr>
@@ -57,7 +57,7 @@
   <tr><th>Komanda</th><th>Šta radi</th></tr>
   <tr><td><code>system-backup [--exclude PATTERN]</code></td><td>Bekap svih lokalnih fajl-sistema i rasporeda diskova. Vidi <a href="/docs/linux-system">Bekap Linux sistema</a>.</td></tr>
   <tr><td><code>system-show SNAPSHOT|latest</code></td><td>Prikazuje raspored diskova u bekapu sistema.</td></tr>
-  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Ponovo pravi sistem na praznom disku, logičkom volumenu ili fajlu slike. <code>--disk</code> bira disk iz bekapa kod sistema na više diskova (podrazumevano: sistemski disk); <code>--new-hardware</code> ga prilagođava drugoj mašini (mrežna podešavanja vezana za MAC adrese, initramfs), <code>--rebuild-initramfs</code> samo ponovo pravi initramfs (dracut).</td></tr>
+  <tr><td><code>system-restore --target DEVICE [--disk SRC] [--new-hardware | --rebuild-initramfs] --yes-erase-target SNAPSHOT|latest</code></td><td>Ponovo pravi sistem na praznom disku, logičkom volumenu ili fajlu slike. <code>--disk</code> navodi disk iz bekapa; obavezan je kada je sistem koristio više diskova (vidi <a href="/docs/linux-system">Linux sistemi</a>); <code>--new-hardware</code> ga prilagođava drugoj mašini (mrežna podešavanja vezana za MAC adrese, initramfs), <code>--rebuild-initramfs</code> samo ponovo pravi initramfs (dracut).</td></tr>
 </table>
 <h2>Windows: drugi hardver</h2>
 <table>
@@ -70,7 +70,7 @@
   <tr><td><code>boot-repair [--list] [--disk N --partition N] [--boot-files UEFI|BIOS|ALL] [--boot-drivers] [--active] [--mbr [--without-copy]] [--backup-dir DIR]</code></td><td>Ponovo omogućiti pokretanje postojećeg Windows-a: datoteke za pokretanje i BCD za firmver ovog računara. Prvi MiB diska, sektor za pokretanje sistemske particije i BCD se prvo sačuvaju, podrazumevano u <code>\backupzit</code> na drugoj jedinici (nikada na disku koji se popravlja, nikada na <code>X:</code>); bez takve jedinice zadajte <code>--backup-dir</code>. Iz pokrenutog Windows-a stavka za pokretanje popravljenog diska dodaje se poslednja, tako da se računar i dalje pokreće sa svog diska.</td></tr>
   <tr><td><code>drivers missing</code><br><code>drivers load DIR</code><br><code>drivers add --disk N --partition N DIR</code></td><td>Uređaji bez drajvera; učitavanje drajvera u okruženje za oporavak; dodavanje drajvera instaliranom Windows-u.</td></tr>
   <tr><td><code>bitlocker list</code><br><code>bitlocker unlock --disk N --partition N</code></td><td>Zaključani BitLocker volumeni; otključavanje jednog njegovim ključem za oporavak (u <code>BACKUPZIT_BITLOCKER_KEY</code>). Kada je zaključano više volumena, <code>--disk</code> i <code>--partition</code> su obavezni.</td></tr>
-  <tr><td><code>access-package create --repo LOCATION --out FILE.bzaccess [--name NAME]</code><br><code>access-package show [--test] FILE.bzaccess</code></td><td>Paket za pristup: lokacija i pristupni podaci repozitorijuma, šifrovani lozinkom (<code>BACKUPZIT_ACCESS_PASSPHRASE</code>), za vraćanje bez konzole.</td></tr>
+  <tr><td><code>access-package create --repo LOCATION --out FILE.bzaccess [--name NAME]</code><br><code>access-package show [--test] FILE.bzaccess</code></td><td>Paket za pristup: lokacija i pristupni podaci repozitorijuma, šifrovani lozinkom (<code>BACKUPZIT_ACCESS_PASSPHRASE</code>, inače se traži unos), za vraćanje bez konzole. <code>create</code> sa postojećim fajlom dodaje repozitorijum u njega.</td></tr>
   <tr><td><code>ntfs-check --device \\.\PhysicalDriveN --offset BYTES</code></td><td>Proveriti NTFS strukture particije (dijagnostika).</td></tr>
 </table>
 
@@ -97,7 +97,7 @@
 <table>
   <tr><th>Komanda</th><th>Šta radi</th></tr>
   <tr><td><code>pve list</code></td><td>Navodi VM-ove i kontejnere klastera i storage koji se može koristiti za vraćanja.</td></tr>
-  <tr><td><code>pve backup [--vmid 100,200] [--exclude 300]</code></td><td>Bekap gostiju ovog čvora (podrazumevano: svih) iz Proxmox snimaka.</td></tr>
+  <tr><td><code>pve backup [--vmid 100,200] [--exclude 300] [--temp-storage S]</code></td><td>Bekap gostiju ovog čvora (podrazumevano: svih) iz Proxmox snimaka. <code>--temp-storage</code> je <i>Privremeni podaci</i> iz forme posla.</td></tr>
   <tr><td><code>pve show SNAPSHOT|latest</code></td><td>Prikazuje goste i diskove u bekapu VM-a.</td></tr>
   <tr><td><code>pve ls --vmid N [--disk scsi0] [--volume ID] SNAPSHOT|latest [path]</code></td><td>Navodi particije i logičke volumene diska gosta, ili fajlove u folderu (NTFS, ext4, XFS, btrfs, i na LVM-u).</td></tr>
   <tr><td><code>pve extract --vmid N --target DIR [--volume ID] SNAPSHOT|latest path...</code></td><td>Kopira fajlove i foldere sa diska gosta bez vraćanja VM-a.</td></tr>
@@ -115,7 +115,7 @@
   <tr><td><code>sql list [--instance I]</code></td><td>Navodi baze instance sa modelom oporavka i veličinom.</td></tr>
   <tr><td><code>sql backup [--instance I] [--db a,b] [--system] [--log] [--copy-only]</code></td><td>Puni bekapi (podrazumevano: sve korisničke baze) ili, sa <code>--log</code>, bekapi transakcionih logova u repozitorijum.</td></tr>
   <tr><td><code>sql show</code></td><td>Navodi SQL Server bekape u repozitorijumu sa njihovim LSN opsezima.</td></tr>
-  <tr><td><code>sql restore --db NAME [--as NEW] [--replace] [--at TIME] SNAPSHOT|latest</code></td><td>Vraća bazu iz punog bekapa i bekapa logova posle njega, po želji u određeni trenutak. Vidi <a href="/docs/sql">SQL Server</a>.</td></tr>
+  <tr><td><code>sql restore --db NAME [--instance I] [--as NEW] [--replace] [--at TIME] SNAPSHOT|latest</code></td><td>Vraća bazu iz punog bekapa i bekapa logova posle njega, po želji u određeni trenutak, u podrazumevanu instancu ili u onu navedenu sa <code>--instance</code>. Vidi <a href="/docs/sql">SQL Server</a>.</td></tr>
 </table>
 
 <h2>PostgreSQL i MySQL/MariaDB (agent na serveru baze)</h2>
@@ -123,7 +123,7 @@
   <tr><th>Komanda</th><th>Šta radi</th></tr>
   <tr><td><code>pg list [--port P]</code></td><td>Baze lokalnog klastera i da li je arhiviranje WAL-a uključeno.</td></tr>
   <tr><td><code>pg backup [--port P] [--db a,b] [--pitr | --wal]</code></td><td>Puni bekap (pg_basebackup, pg_dump svake baze; <code>--pitr</code> podešava arhiviranje WAL-a) ili, sa <code>--wal</code>, arhivirani WAL.</td></tr>
-  <tr><td><code>pg restore --db NAME|"(cluster)" [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>Vraća bazu (iz njenog dump-a, ili u trenutak) ili ceo klaster kao posebnu instancu.</td></tr>
+  <tr><td><code>pg restore --db NAME|"(cluster)" [--port P] [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>Vraća bazu (iz njenog dump-a, ili u trenutak) ili ceo klaster kao posebnu instancu.</td></tr>
   <tr><td><code>mysql list</code></td><td>Baze i da li je binarni log uključen.</td></tr>
   <tr><td><code>mysql backup [--db a,b] [--binlog]</code></td><td>mysqldump svake baze sa pozicijom binarnog loga, ili zatvoreni binarni logovi.</td></tr>
   <tr><td><code>mysql restore --db NAME [--as NEW] [--replace] [--at TIME | --latest] SNAPSHOT|latest</code></td><td>Učitava dump i ponavlja binarne logove do određenog trenutka. Vidi <a href="/docs/sql">Baze podataka</a>.</td></tr>
@@ -137,9 +137,9 @@
   <tr><td><code>set-server https://address:8443</code></td><td>Usmerava prijavljenog agenta na novu adresu konzole (isti sertifikat); posle toga restartujte servis agenta. Vidi <a href="/docs/agents#new-address">Agenti</a>.</td></tr>
   <tr><td><code>status</code></td><td>Prikazuje šta agent koji radi trenutno radi i njegove poslove bekapa (Windows ikona u traci prikazuje isto). Na Mac-u prikazuje i <code>full disk access: granted</code> ili <code>denied</code>, i za običnog korisnika.</td></tr>
   <tr><td><code>service install|uninstall|start|stop|status|run</code></td><td>Upravlja servisom agenta (to rade instalacioni programi). Na Mac-u je servis LaunchDaemon <code>/Library/LaunchDaemons/com.backupzit.agent.plist</code>, a program je <code>/Library/BackupZit/bin/backupzit-agent</code>, koji nije u <code>PATH</code>-u; vidi <a href="/docs/macos">macOS agenti</a>.</td></tr>
-  <tr><td><code>recovery</code></td><td>Režim oporavka, koji ISO-i za oporavak pokreću automatski; na bilo kom Linux live sistemu: <code>sudo backupzit-agent recovery --server URL --token CODE</code>. <code>--fingerprint SHA256:…</code> zadaje očekivani otisak sertifikata konzole; bez te opcije agent prikazuje otisak koji konzola predstavi i pita da li se poklapa sa otiskom prikazanim u konzoli.</td></tr>
+  <tr><td><code>recovery</code></td><td>Režim oporavka, koji ISO-i za oporavak pokreću automatski; na bilo kom Linux live sistemu: <code>sudo backupzit-agent recovery --server URL --token CODE</code>. <code>--fingerprint SHA256:…</code> zadaje očekivani otisak sertifikata konzole; bez te opcije agent prikazuje otisak koji konzola predstavi i pita da li se poklapa sa otiskom prikazanim u konzoli. <code>--lang de</code> (ili <code>BACKUPZIT_LANG</code>) bira jezik.</td></tr>
   <tr><td><code>version</code></td><td>Ispisuje verziju.</td></tr>
-  <tr><td><code>forget</code></td><td>Odlaže registraciju (preimenuje je, ne briše); pokreću ga deinstalacioni programi, pa nova instalacija ponovo traži kod za registraciju.</td></tr>
+  <tr><td><code>forget</code></td><td>Odlaže registraciju (preimenuje je, ne briše); pokreću ga deinstalacioni programi za Windows i macOS, pa nova instalacija ponovo traži kod za registraciju.</td></tr>
 </table>
 
 <h3>Primeri</h3>
@@ -160,11 +160,11 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>backupzit-repo serve</code></td><td>Pokreće servis (to radi systemd).</td></tr>
   <tr><td><code>backupzit-repo add-key NAME</code></td><td>Pravi pristupni ključ (prikazuje se jednom).</td></tr>
   <tr><td><code>backupzit-repo add-key NAME --path PATH --quota SIZE --daily SIZE --rate N</code></td><td>Pristupni ključ vezan za jednu putanju repozitorijuma i ograničen (vidite <a href="/docs/storage">Storage destinacije</a>).</td></tr>
-  <tr><td><code>backupzit-repo set-key NAME --quota SIZE</code></td><td>Menja putanju ili ograničenja ključa; <code>none</code> uklanja jedno.</td></tr>
+  <tr><td><code>backupzit-repo set-key NAME --quota SIZE</code></td><td>Menja putanju ili ograničenja ključa; <code>none</code> uklanja jedno (<code>--rate 0</code> za brzinu).</td></tr>
   <tr><td><code>backupzit-repo keys</code> / <code>remove-key NAME</code></td><td>Navodi / opoziva pristupne ključeve.</td></tr>
   <tr><td><code>backupzit-repo fingerprint</code></td><td>Otisak sertifikata za konzolu.</td></tr>
   <tr><td><code>backupzit-repo status</code></td><td>Sačuvani i sakriveni (obrisani, još zadržani) podaci.</td></tr>
-  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>Ponovo čini vidljivim fajlove obrisane od TIME. Tačke vraćanja obrisane u konzoli zatim se vraćaju preko <i>Pronađi backup-e</i> → <i>Ponovo aktiviraj</i> (<a href="/docs/ransomware#deleted-by-mistake">više</a>).</td></tr>
+  <tr><td><code>backupzit-repo undelete --since TIME</code></td><td>Ponovo čini vidljivim fajlove obrisane od TIME. Tačke vraćanja obrisane u konzoli zatim se vraćaju preko <i>Pronađi postojeće bekape</i> → <i>Ponovo aktiviraj</i> (<a href="/docs/ransomware#deleted-by-mistake">više</a>).</td></tr>
   <tr><td><code>backupzit-repo clock [--accept]</code></td><td>Pokazuje da li se sat servera razlikuje od vremena servisa; <code>--accept</code> ga ponovo prihvata.</td></tr>
   <tr><td><code>backupzit-repo update [--check] [--now] [--source FOLDER]</code></td><td>Instalira najnovije potpisano izdanje (kao root); podešavanja, ključevi i bekapi ostaju. <code>--check</code> samo kaže da li postoji novo, <code>--now</code> ne čeka povezane klijente, <code>--source</code> prima folder sa fajlovima izdanja.</td></tr>
 </table>
@@ -180,8 +180,8 @@ backupzit-agent snapshots --repo hardened://vault:8500/backupzit/pc1_1a2b3c4d --
   <tr><td><code>--public-url</code> / <code>BACKUPZIT_PUBLIC_URL</code></td><td>URL koji koriste agenti i linkovi u emailovima.</td></tr>
   <tr><td><code>--tls-hosts</code> / <code>BACKUPZIT_TLS_HOSTS</code></td><td>Dodatna imena/IP adrese za samopotpisani sertifikat.</td></tr>
   <tr><td><code>BACKUPZIT_ADMIN_PASSWORD</code></td><td>Početna lozinka administratora (samo pri prvom pokretanju).</td></tr>
-  <tr><td><code>BACKUPZIT_SECRETS_KEY</code></td><td>Ključ tajni (base64) umesto fajla <code>secrets.key</code>.</td></tr>
-  <tr><td><code>--set-admin-password NEW</code></td><td>Resetuje lozinku naloga <i>admin</i> (ponovo ga omogućava kao lokalnog administratora) i izlazi.</td></tr>
+  <tr><td><code>BACKUPZIT_SECRETS_KEY</code></td><td>Ključ tajni (base64) umesto fajla <code>secrets.key</code>. Bekap konzole tada ne sadrži ključ (to piše pod Podešavanja → Bekap konzole): čuvajte ga sami i postavite istu promenljivu na vraćenoj konzoli.</td></tr>
+  <tr><td><code>--set-admin-password NEW</code></td><td>Resetuje lozinku naloga <i>admin</i> (ponovo ga omogućava kao lokalnog administratora, odjavljuje ga svuda i briše njegove API tokene) i izlazi.</td></tr>
   <tr><td><code>--reset-two-factor USER</code></td><td>Isključuje dvofaktorsku prijavu korisniku koji je izgubio aplikaciju za autentifikaciju i kodove za oporavak, odjavljuje ga, upisuje to u audit log i završava.</td></tr>
   <tr><td><code>--unblock-ip ADDRESS|all</code></td><td>Skida blokadu prijave sa adrese, ili sa svih adresa (zaštita od pogađanja lozinki), i izlazi.</td></tr>
   <tr><td><code>--restore-console --repo R [--snapshot ID]</code></td><td>Vraća konzolu iz bekapa konzole i izlazi (vidi <a href="/docs/install">Instalacija servera</a>).</td></tr>

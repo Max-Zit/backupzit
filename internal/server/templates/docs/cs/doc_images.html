@@ -5,7 +5,7 @@
 
 <h2>Vytvoření úlohy obrazu</h2>
 <ol>
-  <li>V <a href="/jobs">Úlohy zálohování</a> zvolte <b>Obraz disku</b>.</li>
+  <li>V <a href="/jobs">Úlohy zálohování</a> klikněte na <b>Nová úloha zálohování</b> a zvolte <b>Obraz disku</b>.</li>
   <li>Agent hlásí své disky automaticky. Zvolte <b>Všechny disky</b>, chcete-li v jedné úloze zálohovat obraz každého interního disku počítače, nebo zaškrtněte jeden disk — celý, nebo jen některé oddíly (např. vynechat velký datový oddíl, který už pokrývá úloha souborů).</li>
   <li>Nastavte uchovávání a plán jako u každé úlohy; týdenní obraz plus denní zálohy souborů je běžná kombinace.</li>
 </ol>
@@ -21,11 +21,12 @@
 <h2>Obnova obrazu na disk</h2>
 <p>V běhu zálohy obrazu použijte <b>Obnovit tento obraz na disk</b>:</p>
 <ul>
-  <li><b>Obnovit na agentovi</b> — počítač s Windows, který má cílový disk. Může to být běžící počítač s volným diskem, nebo počítač spuštěný z obnovovacího ISO; disk, ze kterého běží Windows, nelze zvolit, takže obnova systémového disku počítače vyžaduje obnovovací ISO.</li>
+  <li><b>Obnovit na agentovi</b> — počítač s Windows, který má cílový disk. Může to být běžící počítač s volným diskem, nebo počítač spuštěný z obnovovacího ISO; disk, ze kterého běží Windows, nelze zvolit, takže obnova systémového disku počítače vyžaduje obnovovací ISO. Odmítnut je i disk, na kterém je záloha, a médium pro obnovu.</li>
   <li><b>Cílový disk</b> — musí sahat alespoň po konec posledního oddílu původního disku (tato obnova vytvoří oddíly v původních velikostech; pro obnovu na menší disk použijte <a href="/docs/restore#recovery-iso">program pro obnovu</a> na ISO pro obnovu, který umí oddíly NTFS zmenšit) a mít stejnou velikost sektoru (512 nebo 4096 bajtů). <b>Všechna data na něm budou zničena.</b></li>
-  <li><b>Ponechat disk poté offline</b> — zaškrtněte, pokud je původní disk ve stejném počítači, aby Windows nezměnily ID disku kopie.</li>
+  <li><b>Ponechat disk poté offline</b> — zaškrtněte, pokud je původní disk ve stejném počítači, aby Windows nezměnily ID disku kopie. Nelze to kombinovat s volbou <i>Obnovit na jiný hardware</i>.</li>
 </ul>
 <p>Podporovány jsou disky GPT i MBR a zavádění EFI i BIOS. Rozložení oddílů a ID se znovu vytvoří, takže obnovený disk se spustí jako dřív.</p>
+<p id="mbr-logical"><b>Disky MBR s rozšířeným oddílem</b> (logickými jednotkami) lze zálohovat, ale tato obnova je jako celý disk odmítne dřív, než cokoli zapíše. Záloha to hlásí varováním (agent 0.89 nebo novější). Jejich soubory lze procházet a obnovit. Takový počítač zálohujte také úlohou souborů.</p>
 <p id="restore-target-check"><b>Cílový disk se před zápisem kontroluje.</b> Obnovení si pamatuje cílový disk tak, jak jste ho vybrali (model, sériové číslo, velikost, ID disku). Když se mezitím čísla disků změnila a disk N je teď jiný disk, agent 0.66 nebo novější nic nezapíše a běh to ohlásí: načtěte disky znovu a vyberte cíl znovu.</p>
 <p id="delta-restore"><b>Delta obnovení.</b> Když cílový disk už obsahuje většinu obrazu — například stejný disk obnovovaný znovu z novější zálohy —, obnovovací program a příkazový řádek agenta (<code>image-restore</code>, <code>partition-restore</code>, volba <code>--delta</code>) nejprve přečtou cíl a zapíší jen odlišné bloky. Každý blok cíle se porovná s kontrolním součtem uloženého bloku, takže výsledek je stejný jako při zápisu všeho; šetří se jen zápisy a čtení z úložiště. Ve výchozím režimu (<i>auto</i>; v obnovovacím programu políčko <i>Zapsat pouze odlišné bloky</i>) se nejprve přečte vzorek cíle a prohledání proběhne, jen když se dost shoduje; <code>--delta on</code> prohledává vždy, <code>--delta off</code> zapíše vše. Průběh ukazuje čtení cíle jako samostatný krok a výsledek říká, kolik už bylo totožné.</p>
 <p id="disk-clone"><b>Klonování disku bez zálohy.</b> <i>Klonovat disk</i> v obnovovacím programu zkopíruje jeden disk přímo na jiný — na větší nebo menší disk nebo s jinou tabulkou oddílů, se stejnými volbami rozložení jako obnovení (a <code>backupzit-agent disk-clone</code> dělá totéž v příkazovém řádku). Kopírují se jen přidělené bloky NTFS; oddíly bez čitelného souborového systému a svazky BitLocker se kopírují celé. Disk, jehož svazky se používají, nelze klonovat, proto systémový disk klonujte z obnovovacího média. Všechna data na cílovém disku budou ztracena; stejné kontroly jako u obnovení zabrání, aby cílem byl disk, ze kterého běží obnovovací program, nebo sám zdrojový disk. Se zapnutou deltou se bloky, které cíl už obsahuje, znovu nezapisují. Klonování se zastaví dřív, než se cílového disku dotkne, když svazek zdrojového disku nelze uzamknout (nějaký program na něm drží otevřený soubor) nebo když zdrojový disk už není zvolený disk (čísla disků se mění při připojení nebo odpojení disků).</p>

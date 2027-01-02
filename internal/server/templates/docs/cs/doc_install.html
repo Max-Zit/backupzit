@@ -70,7 +70,7 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
   <tr><td>1 Network</td><td>DHCP nebo statická adresa s délkou prefixu (např. <code>192.168.1.20/24</code>), brána a až tři servery DNS. S DHCP dodá servery DNS server DHCP; chcete-li s DHCP použít vlastní, nastavte je později v Nastavení → Síť.</td></tr>
   <tr><td>2 Server name</td><td>Název hostitele (písmena, číslice a -).</td></tr>
   <tr><td>3 SSH</td><td>Zapne nebo vypne server SSH a změní jeho port. Porty konzole (80, 443, 8443), PostgreSQL (5432) a okamžité obnovy (111, 2049) použít nelze.</td></tr>
-  <tr><td>4 Reset the password of "admin"</td><td>Pro zapomenuté heslo webové konzole; zruší také blokování přihlášení. Obrazovka pak přestane zobrazovat vygenerované počáteční heslo (stejně tak od dalšího spuštění poté, co se heslo admina změní ve webové konzoli).</td></tr>
+  <tr><td>4 Reset the password of "admin"</td><td>Pro zapomenuté heslo webové konzole; zruší také blokování přihlášení, všude odhlásí účet <i>admin</i> a smaže jeho tokeny API. Obrazovka pak přestane zobrazovat vygenerované počáteční heslo (stejně tak od dalšího spuštění poté, co se heslo admina změní ve webové konzoli).</td></tr>
   <tr><td>5 Lift sign-in blocks and web console limits</td><td>Když příliš mnoho neúspěšných přihlášení zablokovalo adresu nebo je webová konzole omezena na adresy, které už nemůžete použít (viz <a href="/docs/security#web-access">Zabezpečení</a>).</td></tr>
   <tr><td>6–8</td><td>Restart webové konzole, restart nebo vypnutí serveru.</td></tr>
   <tr><td>9 Time zone</td><td>Appliance začíná v UTC. Nastavte své pásmo, např. <code>Europe/Belgrade</code>: konzole v něm zobrazuje všechny časy, spouští plány a čte body obnovy (i okamžik obnovy databáze). Konzole se restartuje, aby ho začala používat.</td></tr>
@@ -87,12 +87,12 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
 <table>
   <tr><th>Volba</th><th>Účinek</th></tr>
   <tr><td><code>--version 0.32.0</code></td><td>nainstaluje toto vydání místo nejnovějšího</td></tr>
-  <tr><td><code>--source URL</code></td><td>stahuje ze zrcadla se stejnou strukturou jako <code>https://github.com/Max-Zit/backupzit/releases</code> (výchozí), nebo z místní složky se soubory vydání</td></tr>
-  <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>použije existující databázi PostgreSQL místo místní</td></tr>
+  <tr><td><code>--source URL</code></td><td>stahuje ze zrcadla se stejnou strukturou jako <code>https://github.com/Max-Zit/backupzit/releases</code> (výchozí), nebo z místní složky se soubory jednoho vydání (<code>manifest.json</code>, <code>manifest.json.sig</code> a balíček)</td></tr>
+  <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>použije existující databázi PostgreSQL místo místní. Aktualizace z konzole vyžadují na serveru konzole <code>pg_dump</code>, <code>pg_restore</code> a <code>psql</code> stejné nebo novější hlavní verze, než má databázový server</td></tr>
   <tr><td><code>--hosts backup.example.local,10.0.0.10</code></td><td>názvy a adresy pro certifikát konzole (výchozí: adresa a název serveru)</td></tr>
   <tr><td><code>--no-auto-updates</code></td><td>ponechá automatické bezpečnostní aktualizace beze změny</td></tr>
 </table>
-<p>Příklad: <code>curl -fsSL …/install.sh | sudo sh -s -- --hosts backup.example.local</code>. Opětovné spuštění skriptu na nainstalované konzoli aktualizuje BackupZit a zachová konfiguraci i data. Chcete-li si skript před spuštěním přečíst, nejdřív ho stáhněte: <code>curl -fsSLO …/install.sh; less install.sh; sudo sh install.sh</code>.</p>
+<p>Příklad: <code>curl -fsSL …/install.sh | sudo sh -s -- --hosts backup.example.local</code>. Opětovné spuštění skriptu na nainstalované konzoli aktualizuje BackupZit a zachová konfiguraci i data; pokud používáte <code>--no-auto-updates</code>, zadejte ho znovu. Chcete-li si skript před spuštěním přečíst, nejdřív ho stáhněte: <code>curl -fsSLO …/install.sh; less install.sh; sudo sh install.sh</code>.</p>
 
 <h2>4. Balíčky ručně</h2>
 <h3>Debian / Ubuntu</h3>
@@ -117,8 +117,8 @@ BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
 <p>Konzole je k dispozici i jako obraz kontejneru, <code>ghcr.io/max-zit/backupzit</code>, sestavený ze stejného podepsaného serverového balíčku jako ostatní způsoby a spouštěný spolu s PostgreSQL přes Docker Compose. Stáhněte <a href="https://github.com/Max-Zit/backupzit/tree/main/packaging/docker">docker-compose.yml a .env.example</a> do složky, zkopírujte <code>.env.example</code> do <code>.env</code>, nastavte heslo databáze (písmena a číslice) a adresu konzole a pak:</p>
 <pre>docker compose up -d
 docker compose exec backupzit backupzit-server --initial-password</pre>
-<p>Otevřete <code>https://&lt;host&gt;:8443</code> a přihlaste se jako <code>admin</code> tímto heslem. Databáze a data konzole (klíč tajemství, certifikát, instalátory agentů) jsou ve svazcích <code>db</code> a <code>data</code>; zálohujte oba, nebo použijte <a href="#console-backup">zálohu konzole</a>. Agenty instalujete na počítače jako obvykle; připojují se k portu 8443 hostitele. Konzole zobrazuje časy a spouští plány v časovém pásmu <code>TZ</code> ze souboru <code>.env</code> (výchozí UTC): Nastavení → Síť se spravuje jen na appliance. Pro důvěryhodný certifikát v Nastavení → Certifikát zveřejněte také porty 80 a 443: odkomentujte <code>80:80</code> a <code>443:443</code> v <code>docker-compose.yml</code>. Cíle <i>Místní / připojená cesta</i> jsou složky na počítači agenta; kontejner konzole k nim nepotřebuje přístup.</p>
-<p><b>Aktualizace:</b> konzole hledá nové verze a ukazuje je v Nastavení → Aktualizace s příkazy ke spuštění ve složce souboru: <code>docker compose pull</code> a <code>docker compose up -d</code> (značka <code>latest</code> sleduje oficiální verze, <code>testing</code> kandidáty; nastavte <code>BACKUPZIT_TAG</code> v <code>.env</code>, chcete-li zůstat u jedné verze). Než nová verze změní databázi, uloží kopii konzole do <code>pre-upgrade</code> ve svazku dat (poslední tři). Návrat: nastavte <code>BACKUPZIT_TAG</code> na předchozí verzi, spusťte <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;složka&gt;</code> se složkou kopie, pak <code>docker compose up -d</code>. Agenty se aktualizují z konzole jako vždy. V kontejneru se nezobrazují nastavení appliance (síť, aktualizace systému, SSH): patří Docker hostiteli. Stránka ukazuje nainstalovanou a dostupnou verzi a příkaz na jednom řádku, <code>docker compose pull &amp;&amp; docker compose up -d</code>, s tlačítkem <b>Kopírovat</b>; kontejner nemá tlačítko pro instalaci.</p>
+<p>Otevřete <code>https://&lt;host&gt;:8443</code> a přihlaste se jako <code>admin</code> tímto heslem. Databáze a data konzole (klíč tajemství, certifikát, instalátory agentů) jsou ve svazcích <code>db</code> a <code>data</code>; zálohujte oba, nebo použijte <a href="#console-backup">zálohu konzole</a>. Agenty instalujete na počítače jako obvykle; připojují se k portu 8443 hostitele. Konzole zobrazuje časy a spouští plány v časovém pásmu <code>TZ</code> ze souboru <code>.env</code> (výchozí UTC): Nastavení → Síť se spravuje jen na appliance. Pro důvěryhodný certifikát v Nastavení → Certifikát zveřejněte také porty 80 a 443: odkomentujte <code>80:80</code> a <code>443:443</code> v <code>docker-compose.yml</code>. Cíle <i>Místní / připojená cesta</i> jsou složky na počítači agenta; kontejner konzole k nim nepotřebuje přístup. Pokud na hostiteli Dockeru běží také agent BackupZit, zadejte název tohoto počítače do <code>CONSOLE_HOST</code> v <code>.env</code>: obnovovat na něj pak mohou jen správci.</p>
+<p><b>Aktualizace:</b> konzole hledá nové verze a ukazuje je v Nastavení → Aktualizace s příkazy ke spuštění ve složce souboru: <code>docker compose pull</code> a <code>docker compose up -d</code> (značka <code>latest</code> sleduje oficiální verze, <code>testing</code> kandidáty; nastavte <code>BACKUPZIT_TAG</code> v <code>.env</code>, chcete-li zůstat u jedné verze). Než nová verze změní databázi, uloží kopii konzole do <code>pre-upgrade</code> ve svazku dat (poslední tři). Návrat: nastavte <code>BACKUPZIT_TAG</code> na předchozí verzi, spusťte <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;složka&gt;</code> se složkou kopie, pak <code>docker compose up -d</code>. Potom se všichni přihlašují znovu a registrační kódy a kódy obnovy je nutné vytvořit nově. Agenty se aktualizují z konzole jako vždy. V kontejneru nelze používat nastavení appliance (síť, aktualizace systému, SSH): patří Docker hostiteli. Stránka ukazuje nainstalovanou a dostupnou verzi a příkaz na jednom řádku, <code>docker compose pull &amp;&amp; docker compose up -d</code>, s tlačítkem <b>Kopírovat</b>; kontejner nemá tlačítko pro instalaci.</p>
 <p id="docker-logs"><b>Protokoly:</b> <code>docker compose logs -f backupzit</code> zobrazí protokol konzole. Stejný protokol se ukládá jako <code>logs/server.log</code> ve svazku dat a je součástí souboru ke stažení v <a href="/settings/diagnostics">Nastavení → Diagnostika</a>. Obraz nemá shell; <code>docker compose run --rm backupzit --restore-pre-upgrade list</code> vypíše kopie pořízené před aktualizacemi, od nejnovější.</p>
 
 <h2 id="truenas">6. TrueNAS SCALE</h2>
@@ -129,6 +129,7 @@ docker compose exec backupzit backupzit-server --initial-password</pre>
 <p>Otevřete <code>https://&lt;server&gt;:8443</code>. Počátečním správcem je <b>admin</b>; heslo je v <code>/var/lib/backupzit/initial-admin-password.txt</code> (nebo před prvním spuštěním nastavte <code>BACKUPZIT_ADMIN_PASSWORD</code>). Po přihlášení ho změňte. Zapomenuté heslo obnovíte na serveru takto:</p>
 <pre>set -a; . /etc/backupzit/server.env; set +a
 backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
+<p>S Dockerem: <code>docker compose exec backupzit backupzit-server --set-admin-password 'NEW-PASSWORD'</code>. I tím se účet <i>admin</i> všude odhlásí a smažou se jeho tokeny API.</p>
 
 <h2>Certifikát</h2>
 <p>Při prvním spuštění konzole vytvoří certifikát podepsaný sám sebou. Prohlížeč na to jednou upozorní; agenti se na certifikační autority vůbec nespoléhají — <b>připínají otisk certifikátu</b>, který se zobrazí na stránce <a href="/agents">Agenti</a> při registraci. To agenty chrání před falešným serverem i v nedůvěryhodné síti.</p>
@@ -163,10 +164,10 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <tr><td>443/tcp nebo port z adresy URL</td><td>konzole</td><td>Slack, Microsoft Teams, příjemci webhooků</td><td>volitelně: oznámení do chatu a webhooky</td></tr>
   <tr><td>443/tcp</td><td>konzole</td><td>acme-v02.api.letsencrypt.org, api.cloudflare.com</td><td>volitelně: certifikát Let's Encrypt pro prohlížeče (Cloudflare pro ověření DNS; ověření HTTP potřebuje port 80 konzole dostupný z internetu)</td></tr>
   <tr><td>443/tcp</td><td>konzole</td><td>poskytovatel identity</td><td>volitelně: jednotné přihlášení (OpenID Connect, adresa URL metadat SAML)</td></tr>
-  <tr><td>22/tcp (Linux), 5985 nebo 5986/tcp (Windows)</td><td>konzole</td><td>počítač, na který se instaluje</td><td>volitelně: <i>Nainstalovat na počítač odsud</i> na stránce Agenti (SSH, WinRM; nebo zadaný port)</td></tr>
+  <tr><td>22/tcp (Linux), 5985 nebo 5986/tcp (Windows)</td><td>konzole</td><td>počítač, na který se instaluje</td><td>volitelně: <i>Nainstalovat na počítač odsud</i> v Agenti → Přidat agenty (SSH, WinRM; nebo zadaný port)</td></tr>
   <tr><td>443/tcp (22/tcp u bezplatné licence)</td><td>konzole, proxy agent</td><td>hostitelé ESXi, vCenter</td><td>VMware: seznam VM, snímky, čtení disků a obnovy</td></tr>
   <tr><td>2049/tcp, 111/tcp+udp</td><td>hostitelé ESXi</td><td>proxy agent</td><td>VMware: okamžitá obnova (agent poskytuje zálohu jako datastore NFS)</td></tr>
-  <tr><td>443/tcp</td><td>agent úlohy Microsoft 365</td><td>graph.microsoft.com, login.microsoftonline.com</td><td>zálohy Microsoft 365</td></tr>
+  <tr><td>443/tcp</td><td>agent úlohy Microsoft 365</td><td>graph.microsoft.com, login.microsoftonline.com, *.sharepoint.com (soubory OneDrive a SharePoint)</td><td>zálohy Microsoft 365</td></tr>
   <tr><td>514/udp nebo tcp, 6514/tcp (TLS)</td><td>konzole</td><td>server syslog / SIEM</td><td>volitelně: export protokolu auditu (port, který zadáte)</td></tr>
   <tr><td>443/tcp</td><td>konzole</td><td>github.com a jeho servery pro stahování</td><td>kontrola a stahování aktualizací z výchozího zdroje aktualizací; agenti dostávají aktualizace od konzole</td></tr>
 </table>
@@ -180,6 +181,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>Systémová služba (<code>backupzit-update</code>, běží jako root) ověří podpis znovu pomocí klíčů vydání zabudovaných v BackupZit. Ani kompromitovaná konzole tak nemůže nechat nainstalovat jiný balíček.</li>
   <li>Zazálohuje databázi (<code>pg_dump</code>), ponechá si aktuální program, nainstaluje balíček a restartuje konzoli.</li>
   <li>Pokud nová verze do dvou minut neodpoví, předchozí program a databáze v původním stavu se automaticky obnoví. Výsledek s protokolem neúspěšného spuštění se zobrazí na stránce Aktualizace, zapíše se do protokolu auditu a odešle e-mailem.</li>
+  <li id="restore-note">Pokud databázi nelze obnovit úplně, zůstane konzole vypnutá, aby se nenastavila jako nová instalace. Soubor <code>/var/lib/backupzit-update/RESTORE-DATABASE.txt</code> na serveru pak říká, co udělat: obnovte uvedenou zálohu databáze, soubor smažte a spusťte konzoli příkazem <code>systemctl enable --now backupzit-server</code>.</li>
   <li>Po úspěšné aktualizaci se aktualizují i agenti: každý nainstaluje novou verzi, když je nečinný. Pokud je chcete aktualizovat sami, vypněte to na stejné stránce.</li>
 </ol>
 <p>Konzole je asi minutu nedostupná. Zálohy databáze a předchozí programy z posledních tří aktualizací se uchovávají v <code>/var/lib/backupzit-update</code>.</p>
@@ -213,7 +215,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
 <h3>Obnova konzole</h3>
 <ol>
   <li>Nainstalujte novou konzoli ve stejné nebo novější verzi, například z ISO appliance.</li>
-  <li>Na novém serveru jako root spusťte následující. Přihlašovací údaje jsou z listu pro obnovu cíle úložiště a adresa repozitáře je zobrazena na stránce Záloha konzole.
+  <li>Na novém serveru jako root spusťte následující. Potřebné jsou přihlašovací údaje k úložišti (list pro obnovu uvádí které) a adresa repozitáře je zobrazena na stránce Záloha konzole.
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
 export BACKUPZIT_PASSWORD='&lt;klíč zálohy konzole&gt;'
@@ -227,6 +229,12 @@ backupzit-server --restore-console --repo 'sftp://backup@nas:22/backups/backupzi
 systemctl start backupzit-server</pre></li>
   <li>Dejte novému serveru IP adresu nebo název DNS starého serveru. Agenti důvěřují obnovenému certifikátu a připojí se sami.</li>
 </ol>
+<p id="restore-docker"><b>S Dockerem</b> vložte stejný <code>docker-compose.yml</code> a nový <code>.env</code> do složky na novém hostiteli a spusťte tam, s přihlašovacími údaji k úložišti jako výše:</p>
+<pre>docker compose stop backupzit
+docker compose run --rm -e BACKUPZIT_PASSWORD='&lt;console backup key&gt;' \
+  -e BACKUPZIT_SFTP_PASSWORD='…' -e BACKUPZIT_SFTP_HOSTKEY='SHA256:…' \
+  backupzit --restore-console --repo 'sftp://backup@nas:22/backups/backupzit-console'
+docker compose up -d</pre>
 <p>Obnova nahradí databázi nové konzole databází ze zálohy a převede ji na nainstalovanou verzi. <code>--snapshot ID</code> obnoví místo nejnovější zálohy starší.</p>
 <p>Kopii <b>listů pro obnovu</b> a souboru <code>secrets.key</code> uchovávejte i mimo server, například ve správci hesel.</p>
 

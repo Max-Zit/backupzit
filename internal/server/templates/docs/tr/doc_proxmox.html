@@ -4,12 +4,12 @@
 
 <h2>Kurulum</h2>
 <ol>
-  <li><a href="/agents">Aracılar</a> sayfasından <b>Linux aracısı — Debian / Ubuntu</b> paketini her Proxmox düğümüne kurun (Proxmox VE 7, 8 ve 9 Debian tabanlıdır):
+  <li><a href="/agents/new">Aracılar → Aracı ekle</a> sayfasından <b>Linux aracısı — Debian / Ubuntu</b> paketini her Proxmox düğümüne kurun (Proxmox VE 7, 8 ve 9 Debian tabanlıdır):
 <pre>apt install ./backupzit-agent_*.deb
 backupzit-agent enroll --code "BZ1-..."
 systemctl enable --now backupzit-agent</pre></li>
   <li>Bir dakika içinde düğüm Aracılar sayfasında <b>Proxmox VE · N guests</b> rozetiyle görünür.</li>
-  <li><a href="/jobs">Yedekleme işleri</a> içinde bu aracıyı seçin ve <b>Sanal makineler (Proxmox VE, Hyper-V, VMware)</b>'ı seçin. Sonra <b>Ana bilgisayardaki tüm VM'ler (ve kapsayıcılar)</b> seçeneğini seçin (sonradan oluşturulan konuklar otomatik dahil edilir) veya tek tek işaretleyin.</li>
+  <li><a href="/jobs">Yedekleme işleri</a> içinde <b>Yeni yedekleme işi</b>'ne tıklayın, bu aracıyı seçin ve <b>Sanal makineler (Proxmox VE, Hyper-V, VMware)</b>'ı seçin. Sonra <b>Ana bilgisayardaki tüm VM'ler (ve kapsayıcılar)</b> seçeneğini seçin (sonradan oluşturulan konuklar otomatik dahil edilir) veya tek tek işaretleyin.</li>
 </ol>
 <p id="pve-except">Tek tek konukları, ör. BackupZit konsolunun VM'ini dışarıda bırakmak için <b>İşaretlenenler dışında konaktaki tüm VM'ler (ve kapsayıcılar)</b> seçeneğini seçin ve onları işaretleyin.</p>
 <p>Aracı düğümün kendi araçlarını kullanır (<code>qm</code>, <code>pct</code>, <code>pvesm</code>, LVM, ZFS, Ceph); konsolda hiçbir API belirteci veya parola saklanmaz.</p>
@@ -29,8 +29,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>LVM-thin (varsayılan <code>local-lvm</code>)</td><td>evet, anlık görüntü</td><td>evet</td></tr>
   <tr><td>ZFS (VM diskleri / zvol'lar)</td><td>evet, anlık görüntü</td><td>evet</td></tr>
   <tr><td>Ceph RBD</td><td>evet, anlık görüntü</td><td>evet</td></tr>
-  <tr><td><b>qcow2</b> diskli dizin, NFS, CIFS</td><td>evet, anlık görüntü</td><td>evet</td></tr>
+  <tr><td><b>qcow2</b> diskli dizin, NFS, CIFS, CephFS, GlusterFS</td><td>evet, anlık görüntü</td><td>evet</td></tr>
   <tr><td>LVM (thick, iSCSI, Fibre Channel veya SAS üzerinden paylaşılan da dahil), dizin, NFS veya CIFS depolamasındaki raw diskler</td><td>VM'ler: evet, <a href="#running-without-snapshots">anlık görüntüsüz</a> (0.87); kapsayıcılar: hayır — kapsayıcıyı durdurun veya birimi taşıyın</td><td>evet</td></tr>
+  <tr><td>BTRFS</td><td>VM'ler: evet, <a href="#running-without-snapshots">anlık görüntü olmadan</a> (0.87); kapsayıcılar: hayır</td><td>VM'ler: evet; kapsayıcılar: hayır</td></tr>
   <tr><td>Kapsayıcıların (LXC) ZFS alt birimleri</td><td>evet, anlık görüntü, dosya dosya</td><td>evet, dosya dosya</td></tr>
 </table>
 <p>Proxmox'ta <i>Backup: no</i> (<code>backup=0</code>) olarak işaretlenmiş diskler, doğrudan aktarılan fiziksel diskler ve bind bağlamaları atlanır ve uyarı olarak listelenir. Cloud-init sürücüleri saklanmaz; geri yüklemede yapılandırmadan yeniden oluşturulur. Diskleri anlık görüntü olmadan okunan durdurulmuş bir konuk, bu sırada vzdump'taki gibi Proxmox VE yedekleme kilidini taşır: diskleri okunana kadar (HA ile de) başlatılamaz.</p>
@@ -65,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>İkinci yedeklemeden itibaren yalnızca boyutu veya değiştirilme zamanı değişen dosyalar okunur; diğerleri önceki yedekten alınır.</li>
   <li>Böyle bir kapsayıcı bir ZFS depolamasına, özgün birimlerin boyutunda (kota) yeni alt birimler olarak geri yüklenir.</li>
 </ul>
-<p>LVM-thin veya Ceph RBD üzerindeki kapsayıcıların sanal diskleri vardır ve VM'ler gibi blok blok yedeklenir. Çalıştırma sayfası VM'leri (QEMU) ve kapsayıcıları (LXC) ayrı tablolarda listeler ve her kapsayıcının nasıl saklandığını gösterir. 0.53 veya daha yeni ajanlar gerekir.</p>
+<p>LVM-thin veya Ceph RBD üzerindeki kapsayıcıların sanal diskleri vardır ve VM'ler gibi blok blok yedeklenir. LVM-thin, Ceph RBD, LVM veya dizin depolamaya geri yüklenebilirler, ZFS'ye değil. Çalıştırma sayfası VM'leri (QEMU) ve kapsayıcıları (LXC) ayrı tablolarda listeler ve her kapsayıcının nasıl saklandığını gösterir. 0.53 veya daha yeni ajanlar gerekir.</p>
 
 <h2>Bir VM veya kapsayıcıyı geri yükleme</h2>
 <p>Bir VM yedeği çalıştırmasını açın (iş sayfasından veya <a href="/runs">Etkinlik</a>'ten) ve <b>Bir VM veya kapsayıcıyı geri yükle</b>'yi kullanın:</p>
@@ -110,7 +111,7 @@ systemctl enable --now backupzit-agent</pre></li>
 
 <h2>Komut satırı</h2>
 <pre>backupzit-agent pve list
-backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300]
+backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300] [--temp-storage S]
 backupzit-agent pve show    --repo ... latest
 backupzit-agent pve restore --repo ... --vmid 100 [--new-vmid -1|N] [--name copy] [--storage local-lvm] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest
 backupzit-agent pve instant --repo ... --vmid 100 [--new-vmid N] [--name X] SNAPSHOT|latest

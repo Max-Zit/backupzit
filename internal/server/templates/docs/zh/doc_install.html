@@ -70,7 +70,7 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
   <tr><td>1 Network</td><td>DHCP 或带前缀长度的静态地址（例如 <code>192.168.1.20/24</code>）、网关以及最多三个 DNS 服务器。 使用 DHCP 时，DNS 服务器由 DHCP 服务器提供；如要在使用 DHCP 时使用自己的 DNS 服务器，请稍后在“设置 → 网络”中设置。</td></tr>
   <tr><td>2 Server name</td><td>主机名（字母、数字和 -）。</td></tr>
   <tr><td>3 SSH</td><td>开启或关闭 SSH 服务器并更改其端口。不能使用控制台（80、443、8443）、PostgreSQL（5432）和即时恢复（111、2049）的端口。</td></tr>
-  <tr><td>4 Reset the password of "admin"</td><td>用于忘记的 Web 控制台密码；同时解除登录封锁。之后屏幕不再显示生成的初始密码（在 Web 控制台中更改 admin 密码后，从下次启动起也是如此）。</td></tr>
+  <tr><td>4 Reset the password of "admin"</td><td>用于忘记的 Web 控制台密码；同时解除登录封锁，使 <i>admin</i> 在所有位置退出登录并删除其 API 令牌。之后屏幕不再显示生成的初始密码（在 Web 控制台中更改 admin 密码后，从下次启动起也是如此）。</td></tr>
   <tr><td>5 Lift sign-in blocks and web console limits</td><td>当过多失败的登录封锁了某个地址，或 Web 控制台被限制为您已无法使用的地址时（参见 <a href="/docs/security#web-access">安全</a>）。</td></tr>
   <tr><td>6–8</td><td>重启 Web 控制台、重启或关闭服务器。</td></tr>
   <tr><td>9 Time zone</td><td>设备以 UTC 启动。设置您的时区，例如 <code>Europe/Belgrade</code>：控制台会以该时区显示所有时间、运行计划并读取还原点（包括数据库还原的时间点）。控制台会重启以应用该设置。</td></tr>
@@ -87,12 +87,12 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
 <table>
   <tr><th>选项</th><th>效果</th></tr>
   <tr><td><code>--version 0.32.0</code></td><td>安装此版本而非最新版本</td></tr>
-  <tr><td><code>--source URL</code></td><td>从与 <code>https://github.com/Max-Zit/backupzit/releases</code>（默认）结构相同的镜像，或从包含发布文件的本地文件夹下载</td></tr>
-  <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>使用现有 PostgreSQL 数据库而非本地数据库</td></tr>
+  <tr><td><code>--source URL</code></td><td>从与 <code>https://github.com/Max-Zit/backupzit/releases</code>（默认）结构相同的镜像，或从包含单个版本文件（<code>manifest.json</code>、<code>manifest.json.sig</code> 和软件包）的本地文件夹下载</td></tr>
+  <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>使用现有 PostgreSQL 数据库而非本地数据库。从控制台更新需要控制台服务器上有 <code>pg_dump</code>、<code>pg_restore</code> 和 <code>psql</code>，其主版本与数据库服务器相同或更新</td></tr>
   <tr><td><code>--hosts backup.example.local,10.0.0.10</code></td><td>控制台证书使用的名称和地址（默认：服务器的地址和名称）</td></tr>
   <tr><td><code>--no-auto-updates</code></td><td>保持自动安全更新的现状</td></tr>
 </table>
-<p>示例：<code>curl -fsSL …/install.sh | sudo sh -s -- --hosts backup.example.local</code>。在已安装的控制台上再次运行脚本会更新 BackupZit，并保留配置和数据。若要在运行前阅读脚本，请先下载：<code>curl -fsSLO …/install.sh; less install.sh; sudo sh install.sh</code>。</p>
+<p>示例：<code>curl -fsSL …/install.sh | sudo sh -s -- --hosts backup.example.local</code>。在已安装的控制台上再次运行脚本会更新 BackupZit，并保留配置和数据；如果您使用了 <code>--no-auto-updates</code>，请再次指定。若要在运行前阅读脚本，请先下载：<code>curl -fsSLO …/install.sh; less install.sh; sudo sh install.sh</code>。</p>
 
 <h2>4. 手动安装软件包</h2>
 <h3>Debian / Ubuntu</h3>
@@ -117,8 +117,8 @@ BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
 <p>控制台也提供容器镜像 <code>ghcr.io/max-zit/backupzit</code>，由与其他方式相同的已签名服务器软件包构建，并通过 Docker Compose 与 PostgreSQL 一起运行。将 <a href="https://github.com/Max-Zit/backupzit/tree/main/packaging/docker">docker-compose.yml 和 .env.example</a> 下载到一个文件夹，把 <code>.env.example</code> 复制为 <code>.env</code>，设置数据库密码（字母和数字）和控制台地址，然后：</p>
 <pre>docker compose up -d
 docker compose exec backupzit backupzit-server --initial-password</pre>
-<p>打开 <code>https://&lt;主机&gt;:8443</code>，使用该密码以 <code>admin</code> 登录。数据库和控制台数据（密钥、证书、代理安装程序）位于卷 <code>db</code> 和 <code>data</code> 中；请备份两者，或使用 <a href="#console-backup">控制台备份</a>。代理照常安装在计算机上，并连接到主机的 8443 端口。控制台按 <code>TZ</code> 时区（在 <code>.env</code> 中设置，默认 UTC）显示时间并运行计划：设置 → 网络只在设备上管理。若要在设置 → 证书下使用受信任的证书，还需发布 80 和 443 端口：取消注释 <code>80:80</code> 和 <code>443:443</code>（在 <code>docker-compose.yml</code> 中）。<i>本地 / 挂载路径</i> 类型的存储目标是 agent 机器上的文件夹，控制台容器无需访问它们。</p>
-<p><b>更新：</b>控制台会检查新版本，并在 设置 → 更新 下显示，附带在该文件所在文件夹中运行的命令：<code>docker compose pull</code> 和 <code>docker compose up -d</code>（标签 <code>latest</code> 跟随正式版本，<code>testing</code> 跟随候选版本；在 <code>.env</code> 中设置 <code>BACKUPZIT_TAG</code> 可固定在某一版本）。新版本修改数据库之前，会在数据卷的 <code>pre-upgrade</code> 中保留控制台副本（最近三个）。如需回退：将 <code>BACKUPZIT_TAG</code> 设为上一版本，使用副本文件夹运行 <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;文件夹&gt;</code>，然后运行 <code>docker compose up -d</code>。代理仍照常从控制台更新。在容器中不显示设备的设置（网络、操作系统更新、SSH）：这些属于 Docker 主机。该页面显示已安装和可用的版本，以及一行命令 <code>docker compose pull &amp;&amp; docker compose up -d</code>，并带有<b>复制</b>按钮；容器中没有安装按钮。</p>
+<p>打开 <code>https://&lt;主机&gt;:8443</code>，使用该密码以 <code>admin</code> 登录。数据库和控制台数据（密钥、证书、代理安装程序）位于卷 <code>db</code> 和 <code>data</code> 中；请备份两者，或使用 <a href="#console-backup">控制台备份</a>。代理照常安装在计算机上，并连接到主机的 8443 端口。控制台按 <code>TZ</code> 时区（在 <code>.env</code> 中设置，默认 UTC）显示时间并运行计划：设置 → 网络只在设备上管理。若要在设置 → 证书下使用受信任的证书，还需发布 80 和 443 端口：取消注释 <code>80:80</code> 和 <code>443:443</code>（在 <code>docker-compose.yml</code> 中）。<i>本地 / 挂载路径</i> 类型的存储目标是 agent 机器上的文件夹，控制台容器无需访问它们。如果 Docker 主机上也运行 BackupZit 代理，请将 <code>.env</code> 中的 <code>CONSOLE_HOST</code> 设为该计算机的名称：这样只有管理员可以还原到它上面。</p>
+<p><b>更新：</b>控制台会检查新版本，并在 设置 → 更新 下显示，附带在该文件所在文件夹中运行的命令：<code>docker compose pull</code> 和 <code>docker compose up -d</code>（标签 <code>latest</code> 跟随正式版本，<code>testing</code> 跟随候选版本；在 <code>.env</code> 中设置 <code>BACKUPZIT_TAG</code> 可固定在某一版本）。新版本修改数据库之前，会在数据卷的 <code>pre-upgrade</code> 中保留控制台副本（最近三个）。如需回退：将 <code>BACKUPZIT_TAG</code> 设为上一版本，使用副本文件夹运行 <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;文件夹&gt;</code>，然后运行 <code>docker compose up -d</code>。之后所有人需要重新登录，注册码和恢复代码必须重新创建。代理仍照常从控制台更新。在容器中无法使用设备的设置（网络、操作系统更新、SSH）：这些属于 Docker 主机。该页面显示已安装和可用的版本，以及一行命令 <code>docker compose pull &amp;&amp; docker compose up -d</code>，并带有<b>复制</b>按钮；容器中没有安装按钮。</p>
 <p id="docker-logs"><b>日志：</b><code>docker compose logs -f backupzit</code> 显示控制台的日志。同一日志以 <code>logs/server.log</code> 保存在数据卷中，并包含在 <a href="/settings/diagnostics">设置 → 诊断</a> 下的下载内容中。该镜像不含 shell；<code>docker compose run --rm backupzit --restore-pre-upgrade list</code> 显示更新前创建的副本，最新的在前。</p>
 
 <h2 id="truenas">6. TrueNAS SCALE</h2>
@@ -129,6 +129,7 @@ docker compose exec backupzit backupzit-server --initial-password</pre>
 <p>打开 <code>https://&lt;server&gt;:8443</code>。初始管理员是 <b>admin</b>；密码位于 <code>/var/lib/backupzit/initial-admin-password.txt</code>（或在首次启动前设置 <code>BACKUPZIT_ADMIN_PASSWORD</code>）。登录后请更改密码。在服务器上重置忘记的密码：</p>
 <pre>set -a; . /etc/backupzit/server.env; set +a
 backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
+<p>使用 Docker 时：<code>docker compose exec backupzit backupzit-server --set-admin-password 'NEW-PASSWORD'</code>。这也会使 <i>admin</i> 在所有位置退出登录并删除其 API 令牌。</p>
 
 <h2>证书</h2>
 <p>首次启动时，控制台会创建一个自签名证书。浏览器会对此警告一次；代理完全不依赖证书颁发机构——它们在注册时会<b>固定 <a href="/agents">Agent</a> 页面上显示的证书指纹</b>。这样即使在不可信的网络中，代理也能防范伪造的服务器。</p>
@@ -163,10 +164,10 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <tr><td>443/tcp，或 URL 中的端口</td><td>控制台</td><td>Slack、Microsoft Teams、Webhook 接收方</td><td>可选：聊天和 Webhook 通知</td></tr>
   <tr><td>443/tcp</td><td>控制台</td><td>acme-v02.api.letsencrypt.org, api.cloudflare.com</td><td>可选：用于浏览器的 Let's Encrypt 证书（DNS 验证使用 Cloudflare；HTTP 验证需要控制台的 80 端口可从互联网访问）</td></tr>
   <tr><td>443/tcp</td><td>控制台</td><td>身份提供商</td><td>可选：单点登录（OpenID Connect、SAML 元数据 URL）</td></tr>
-  <tr><td>22/tcp（Linux）、5985 或 5986/tcp（Windows）</td><td>控制台</td><td>要安装的机器</td><td>可选：代理页面上的 <i>从此处安装到机器</i>（SSH、WinRM；或您输入的端口）</td></tr>
+  <tr><td>22/tcp（Linux）、5985 或 5986/tcp（Windows）</td><td>控制台</td><td>要安装的机器</td><td>可选：Agent → 添加 agent 下的 <i>从此处安装到机器</i>（SSH、WinRM；或您输入的端口）</td></tr>
   <tr><td>443/tcp（免费许可证时为 22/tcp）</td><td>控制台、代理（proxy）</td><td>ESXi 主机、vCenter</td><td>VMware：清单、快照、磁盘读取和还原</td></tr>
   <tr><td>2049/tcp, 111/tcp+udp</td><td>ESXi 主机</td><td>代理（proxy）</td><td>VMware 即时恢复（代理将备份作为 NFS 数据存储提供）</td></tr>
-  <tr><td>443/tcp</td><td>Microsoft 365 作业的代理</td><td>graph.microsoft.com、login.microsoftonline.com</td><td>Microsoft 365 备份</td></tr>
+  <tr><td>443/tcp</td><td>Microsoft 365 作业的代理</td><td>graph.microsoft.com、login.microsoftonline.com、*.sharepoint.com（OneDrive 和 SharePoint 文件）</td><td>Microsoft 365 备份</td></tr>
   <tr><td>514/udp 或 tcp, 6514/tcp（TLS）</td><td>控制台</td><td>syslog 服务器 / SIEM</td><td>可选：导出审计日志（您输入的端口）</td></tr>
   <tr><td>443/tcp</td><td>控制台</td><td>github.com 及其下载服务器</td><td>从默认更新源检查和下载更新；代理从控制台获取更新</td></tr>
 </table>
@@ -180,6 +181,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>系统服务（<code>backupzit-update</code>，以 root 身份运行）使用 BackupZit 内置的发布密钥再次检查签名。即使控制台被入侵，也无法让其他软件包被安装。</li>
   <li>它会备份数据库（<code>pg_dump</code>），保留当前程序，安装软件包并重启控制台。</li>
   <li>如果新版本在两分钟内没有响应，会自动恢复之前的程序和原先状态的数据库。结果连同启动失败的日志会显示在更新页面上，记录在审计日志中并通过电子邮件发送。</li>
+  <li id="restore-note">如果无法完整地恢复数据库，控制台会保持关闭状态，以免它把自己设置为全新安装。服务器上的文件 <code>/var/lib/backupzit-update/RESTORE-DATABASE.txt</code> 会说明应如何处理：还原指定的数据库备份，删除该文件，然后用 <code>systemctl enable --now backupzit-server</code> 启动控制台。</li>
   <li>更新成功后，代理也会随之更新：每个代理在空闲时安装新版本。如果您希望自行更新代理，可在同一页面上关闭此功能。</li>
 </ol>
 <p>控制台会有大约一分钟不可用。最近三次更新的数据库备份和之前的程序保存在 <code>/var/lib/backupzit-update</code> 中。</p>
@@ -213,7 +215,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
 <h3>还原控制台</h3>
 <ol>
   <li>安装相同或更新版本的新控制台，例如从设备 ISO 安装。</li>
-  <li>在新服务器上以 root 身份运行以下命令。凭据来自存储目标的恢复单，存储库地址显示在控制台备份页面上。
+  <li>在新服务器上以 root 身份运行以下命令。凭据是该存储的凭据（恢复单会注明需要哪些），存储库地址显示在控制台备份页面上。
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
 export BACKUPZIT_PASSWORD='&lt;控制台备份密钥&gt;'
@@ -227,6 +229,12 @@ backupzit-server --restore-console --repo 'sftp://backup@nas:22/backups/backupzi
 systemctl start backupzit-server</pre></li>
   <li>为新服务器分配旧服务器的 IP 地址或 DNS 名称。代理信任还原后的证书，并会自动重新连接。</li>
 </ol>
+<p id="restore-docker"><b>使用 Docker 时</b>，将同一个 <code>docker-compose.yml</code> 和新的 <code>.env</code> 放入新主机上的一个文件夹，并使用上述存储凭据在其中运行：</p>
+<pre>docker compose stop backupzit
+docker compose run --rm -e BACKUPZIT_PASSWORD='&lt;console backup key&gt;' \
+  -e BACKUPZIT_SFTP_PASSWORD='…' -e BACKUPZIT_SFTP_HOSTKEY='SHA256:…' \
+  backupzit --restore-console --repo 'sftp://backup@nas:22/backups/backupzit-console'
+docker compose up -d</pre>
 <p>还原会用备份中的数据库替换新控制台的数据库，并将其升级到已安装的版本。<code>--snapshot ID</code> 会还原较旧的备份而不是最新的备份。</p>
 <p>另外，请将<b>恢复单</b>和 <code>secrets.key</code> 的副本保存在服务器之外，例如密码管理器中。</p>
 

@@ -7,10 +7,10 @@
   <tr><th>对象</th><th>方式</th><th>还原</th></tr>
   <tr><td>文件和文件夹（Windows、Linux、macOS）</td><td>机器上的代理；打开的文件在 Windows 上通过 VSS 读取，在 Mac 上通过 APFS 本地快照读取。<a href="/docs/jobs">备份作业</a>，<a href="/docs/macos">macOS 代理</a></td><td>整个备份或单个文件夹，还原到任意代理、原始位置或其他文件夹。<a href="/docs/restore">还原</a></td></tr>
   <tr><td>Windows 磁盘</td><td>从 VSS 快照创建整个磁盘或选定分区的磁盘映像。<a href="/docs/images">磁盘映像</a></td><td>使用 Windows 恢复 ISO 还原到空磁盘或裸机，也可还原到不同硬件或虚拟机；从映像中提取单个文件。</td></tr>
-  <tr><td>Linux 系统</td><td>所有本地文件系统以及磁盘布局（分区、LVM、UUID、引导代码）。<a href="/docs/linux-system">Linux 系统备份</a></td><td>使用 Linux 恢复 ISO 还原到空磁盘或裸机，或作为新的 Proxmox 虚拟机（P2V）；单个文件。</td></tr>
+  <tr><td>Linux 系统</td><td>ext2/3/4、XFS 和 vfat 文件系统以及磁盘布局（分区、LVM、UUID、引导代码）。<a href="/docs/linux-system">Linux 系统备份</a></td><td>使用 Linux 恢复 ISO 还原到空磁盘或裸机，或作为新的 Proxmox 虚拟机（P2V）；单个文件。</td></tr>
   <tr><td>Hyper-V 虚拟机</td><td>Hyper-V 主机上的代理，<b>虚拟机内无需代理</b>；恢复检查点（客户机内 VSS），Resilient Change Tracking 只读取更改的块。<a href="/docs/hyperv">Hyper-V</a></td><td>整个虚拟机作为新虚拟机或就地还原（保留 ID 和 MAC 地址）；从虚拟机磁盘提取单个文件。</td></tr>
-  <tr><td>VMware ESXi 虚拟机</td><td>任意代理都可作为代理服务器，<b>ESXi 和虚拟机内无需安装任何东西</b>；静默快照，Changed Block Tracking 只读取更改的块。<a href="/docs/vmware">VMware ESXi</a></td><td>整个虚拟机作为新虚拟机或就地还原（保留 UUID 和 MAC 地址），可还原到任意主机和数据存储；单个文件。</td></tr>
-  <tr><td>NAS 和文件共享（SMB、NFS）</td><td>NAS 上无需软件：任意机器上的代理读取共享。<a href="/docs/jobs">备份作业</a></td><td>文件和文件夹还原回共享、某个文件夹或作为下载。</td></tr>
+  <tr><td>VMware ESXi 虚拟机</td><td>Windows 或 Linux 代理都可作为代理服务器，<b>ESXi 和虚拟机内无需安装任何东西</b>；静默快照，Changed Block Tracking 只读取更改的块。<a href="/docs/vmware">VMware ESXi</a></td><td>整个虚拟机作为新虚拟机或就地还原（保留 UUID 和 MAC 地址），可还原到任意主机和数据存储；单个文件。</td></tr>
+  <tr><td>NAS 和文件共享（SMB、NFS）</td><td>NAS 上无需软件：由 Windows 或 Linux 代理读取共享（NFS：Linux）。<a href="/docs/jobs">备份作业</a></td><td>文件和文件夹还原回共享、某个文件夹或作为下载。</td></tr>
   <tr><td>数据库：SQL Server、PostgreSQL、MySQL/MariaDB</td><td>数据库机器上的代理；使用服务器自带工具，完整备份和日志备份。<a href="/docs/sql">数据库</a></td><td>单个数据库以新名称或就地还原，可还原到日志备份覆盖的任意时刻。</td></tr>
   <tr><td>Proxmox VE 虚拟机和容器</td><td>Proxmox 主机上的代理，<b>客户机内无需代理</b>；基于 Proxmox 快照，只上传更改的块。<a href="/docs/proxmox">Proxmox VE</a></td><td>整个客户机作为新客户机或就地还原，可还原到任意节点和存储；直接从备份即时启动虚拟机（即时恢复，也支持 VMware ESXi）；从虚拟机磁盘（NTFS、ext4、XFS、btrfs、LVM）提取单个文件，可下载或发送到代理。</td></tr>
   <tr><td>Microsoft 365</td><td>任何可访问互联网的代理通过 Microsoft Graph 以只读权限读取 Exchange Online 邮件、日历和联系人、OneDrive 和 SharePoint；租户中无需安装任何内容。<a href="/docs/m365">Microsoft 365</a></td><td>浏览并下载邮件（.eml）和文件，或将其还原到代理上的文件夹。</td></tr>
@@ -27,8 +27,8 @@
 <h2>第一步</h2>
 <p>要搭建新的控制台，可将现成的设备映像导入一台小型虚拟机、启动设备 ISO，或在现有 Linux 服务器上运行安装脚本；参见 <a href="/docs/install">安装服务器</a>。</p>
 <ol>
-  <li>在 <a href="/targets">存储</a> 下<b>添加存储目标</b>。保持<i>加密备份</i>处于启用状态，并将随后显示的恢复单保存在安全的地方。参见 <a href="/docs/storage">存储目标</a>。</li>
-  <li><b>安装代理</b>：在 <a href="/agents">Agent</a> 下点击<i>创建注册令牌</i>，从同一页面下载安装程序，并在 Windows 安装程序要求时粘贴注册码（Linux：<code>backupzit-agent enroll --code …</code>；macOS：菜单栏 App 会在安装后要求输入注册码，参见 <a href="/docs/macos">macOS 代理</a>）。对于虚拟机，请在 Proxmox 或 Hyper-V 主机上安装代理；在 Agent → VMware ESXi 主机 下添加 VMware ESXi 主机。参见 <a href="/docs/agents">Agent</a>。</li>
+  <li>在 <a href="/targets">存储</a> 下<b>添加存储目标</b>：点击<b>添加存储目标</b>。保持<i>加密备份</i>处于启用状态，然后点击新目标旁的<b>恢复密钥</b>，并将恢复单保存在安全的地方。参见 <a href="/docs/storage">存储目标</a>。</li>
+  <li><b>安装代理</b>：在 <a href="/agents">Agent</a> 下点击<b>添加 agent</b>，然后点击<i>创建注册令牌</i>，从同一页面下载安装程序，并在 Windows 安装程序要求时粘贴注册码（Linux：<code>backupzit-agent enroll --code …</code>；macOS：菜单栏 App 会在安装后要求输入注册码，参见 <a href="/docs/macos">macOS 代理</a>）。对于虚拟机，请在 Proxmox 或 Hyper-V 主机上安装代理；在 Agent → VMware ESXi 主机 下添加 VMware ESXi 主机。参见 <a href="/docs/agents">Agent</a>。</li>
   <li>在 <a href="/jobs">备份作业</a> 下<b>创建备份作业</b>：选择代理、存储、要备份的内容（文件、NAS 共享、磁盘映像、数据库、Microsoft 365、整个 Linux 系统，或 Proxmox、Hyper-V、VMware ESXi 主机的虚拟机）、运行时间以及保留的备份数量。参见 <a href="/docs/jobs">备份作业和计划</a>。</li>
   <li>在作业页面上使用<i>立即运行备份</i><b>手动运行一次</b>，并在 <a href="/runs">活动</a> 下检查结果。</li>
   <li><b>测试还原</b>——备份的价值取决于能否还原。自动还原测试每周运行；也请使用<a href="/restore">还原向导</a>手动还原一次。参见 <a href="/docs/restore">还原</a>。</li>
@@ -48,9 +48,9 @@
   <tr><td><a href="/agents">Agent</a></td><td>受保护的机器及其 IP 地址和版本、注册码、安装程序和代理更新。</td></tr>
   <tr><td><a href="/targets">存储</a></td><td>备份的存储位置、加密和恢复密钥、不可变性、已用空间及其预测。</td></tr>
   <tr><td><a href="/recovery">恢复介质</a></td><td>恢复 ISO（Windows 用于磁盘映像，Linux 用于 Linux 系统）以及用于裸机还原的恢复码。</td></tr>
-  <tr><td><a href="/approvals">审批</a></td><td>启用四眼审批时显示：等待第二个用户处理的更改。参见 <a href="/docs/users">用户、角色和 LDAP</a>。</td></tr>
+  <tr><td><a href="/approvals">审批</a></td><td>启用四眼审批时，或有请求在等待时（例如 FullZit 请求的文件还原）显示：等待第二个用户处理的更改。参见 <a href="/docs/users">用户、角色和 LDAP</a>。</td></tr>
   <tr><td><a href="/users">用户</a></td><td>所有用户的帐户、角色、API 令牌，审计日志。</td></tr>
-  <tr><td><a href="/settings/email">设置</a></td><td>电子邮件通知；Slack、Teams 和 Webhook；登录会话、双因素策略、暴力破解防护、四眼审批和存储的机密；还原测试；浏览器使用的 HTTPS 证书；设备上的网络（地址、服务器名称、SSH——参见 <a href="/docs/install#setup-menu">安装</a>）；BackupZit 和操作系统更新；控制台自身的备份；LDAP / Active Directory；使用 SAML 或 OpenID Connect 的单点登录；诊断：控制台日志和用于支持请求的 zip。</td></tr>
+  <tr><td><a href="/settings/email">设置</a></td><td>电子邮件通知；聊天和 Webhook（Slack、Teams、Discord、Telegram、ntfy、Gotify）；FullZit 连接；登录会话、双因素策略、暴力破解防护、四眼审批和存储的机密；还原测试；浏览器使用的 HTTPS 证书；设备上的网络（地址、服务器名称、SSH——参见 <a href="/docs/install#setup-menu">安装</a>）；BackupZit 和操作系统更新；控制台自身的备份；LDAP / Active Directory；使用 SAML 或 OpenID Connect 的单点登录；诊断：控制台日志和用于支持请求的 zip。</td></tr>
   <tr><td><a href="/account">我的帐户</a>（右上角您的名字）</td><td>您的个人资料和角色、密码、双因素身份验证、API 令牌。</td></tr>
   <tr><td><a href="/docs">文档</a></td><td>本指南。</td></tr>
 </table>

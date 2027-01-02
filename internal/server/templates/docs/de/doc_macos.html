@@ -31,7 +31,7 @@
 <p>Das Programm wird nicht zum <code>PATH</code> hinzugefügt: Rufen Sie es im Terminal mit seinem vollständigen Pfad auf.</p>
 
 <h2 id="enroll">Registrieren</h2>
-<p>Der Dienst ist installiert und läuft schon, bevor der Mac registriert ist; er beginnt zu arbeiten, sobald er es ist. Auf der Seite <a href="/agents">Agenten</a> zeigt <b>Registrierungstoken erstellen</b> den Code und die Befehle für macOS neben denen für Windows und Linux. Wählen Sie einen von vier Wegen:</p>
+<p>Der Dienst ist installiert und läuft schon, bevor der Mac registriert ist; er beginnt zu arbeiten, sobald er es ist. Auf der Seite <a href="/agents">Agenten</a> zeigt <b>Registrierungstoken erstellen</b> unter <b>Agenten hinzufügen</b> den Code und die Befehle für macOS neben denen für Windows und Linux. Wählen Sie einen von vier Wegen:</p>
 <ol>
   <li id="menu-bar"><b>In der Menüleisten-App, nach der Installation</b> (der übliche Weg, Agenten ab 0.60): Solange der Mac nicht registriert ist, fragt die BackupZit-Menüleisten-App direkt nach der Installation nach dem Code. Fügen Sie ihn ein, klicken Sie auf <b>Enroll</b> und geben Sie Namen und Passwort eines Administrators ein, wenn macOS danach fragt. Die App meldet dann, ob die Registrierung geklappt hat, und wenn nicht, warum. Später oder nach <b>Later</b> wählen Sie <b>Enroll this Mac…</b> in ihrem Menü; der Eintrag ist da, solange der Mac nicht registriert ist.</li>
   <li><b>Im Terminal, nach der Installation</b>:
@@ -103,7 +103,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><th>Nicht auf einem Mac</th><th>Stattdessen</th></tr>
   <tr><td><a href="/docs/linux-system">Linux-System</a>- / Bare-Metal-Sicherungen</td><td>Die Konsole lehnt einen Systemauftrag für einen Mac ab (<i>is a Mac: back it up with a files job</i>): Sein Systemvolume ist von Apple versiegelt und signiert und wird neu installiert, nicht wiederhergestellt. Sichern Sie die Daten mit einem Dateiauftrag.</td></tr>
   <tr><td><a href="/docs/images">Disk-Images</a></td><td>Nur Windows.</td></tr>
-  <tr><td>Hyper-V-, Proxmox-VE-Hosts und VMware-ESXi-Proxy</td><td>Agenten auf dem Hyper-V-Host (Windows), dem Proxmox-Knoten (Linux) oder ein Linux-Proxy-Agent.</td></tr>
+  <tr><td>Hyper-V-, Proxmox-VE-Hosts und VMware-ESXi-Proxy</td><td>Agenten auf dem Hyper-V-Host (Windows), dem Proxmox-Knoten (Linux) oder ein Windows- oder Linux-Proxy-Agent.</td></tr>
   <tr><td>Aufträge für <a href="/docs/jobs#nas">NAS / Dateifreigaben</a> (SMB, NFS)</td><td>Vorerst ein Windows- oder Linux-Agent: Der Mac-Agent bindet noch keine Freigaben ein.</td></tr>
   <tr><td>Aufträge für <a href="/docs/sql">PostgreSQL / MySQL</a></td><td>Unter macOS noch nicht validiert: Verwenden Sie sie auf einem Mac erst nach einer getesteten Wiederherstellung.</td></tr>
 </table>
@@ -118,7 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><td>Der Lauf meldet, die Dateien seien „without a snapshot“ gelesen worden</td><td>„No APFS local snapshot … was taken“: Erteilen Sie den Festplattenvollzugriff. „Not on the startup disk's data volume“: Der Pfad liegt auf einer externen Festplatte oder einer Freigabe, die lokale APFS-Snapshots nicht abdecken; er wird trotzdem gesichert. Jeder andere Grund steht in der Meldung.</td></tr>
   <tr><td>Ein Update-Lauf ist fehlgeschlagen</td><td>Der Lauf zeigt den Grund, z. B. die Ablehnung des Installationsauftrags durch launchd. Die Ausgabe des Installationsprogramms liegt in <code>/Library/Application Support/BackupZit/updates</code> (<b>Protokoll holen</b> auf der Seite Agenten enthält sie). Das neuere <code>.pkg</code> von Hand zu installieren funktioniert auch; die Registrierung bleibt erhalten.</td></tr>
   <tr><td>Ein Systemauftrag für den Mac wird abgelehnt</td><td>Erwartet: siehe <a href="#limits">Was ein Mac-Agent nicht kann</a>.</td></tr>
-  <tr><td>Ein NAS-Auftrag schlägt fehl: „mount.cifs is missing on this machine; install cifs-utils“ (oder <i>mount.nfs is missing</i>)</td><td>Der Mac-Agent bindet noch keine Freigaben ein; die Meldung ist für Linux gedacht. Die Konsole nimmt einen NAS-Auftrag für einen Mac trotzdem an: Führen Sie ihn stattdessen auf einem Windows- oder Linux-Agenten aus (siehe <a href="#limits">Was ein Mac-Agent nicht kann</a>).</td></tr>
+  <tr><td>Ein NAS-Auftrag schlägt fehl: „mount.cifs is missing on this machine; install cifs-utils“ (oder <i>mount.nfs is missing</i>)</td><td>Der Mac-Agent verbindet noch keine Freigaben, und die Konsole lehnt einen NAS-Auftrag für einen Mac ab. Ein zuvor erstellter Auftrag schlägt mit dieser Meldung fehl: Erstellen Sie ihn neu auf einem Windows- oder Linux-Agenten (siehe <a href="#limits">Was ein Mac-Agent nicht kann</a>).</td></tr>
   <tr><td>„… are in iCloud Drive but not downloaded on this Mac“</td><td>Ihr Inhalt liegt nur in iCloud (Mac-Speicher optimieren). Laden Sie die Dateien auf den Mac oder schalten Sie die Option aus: siehe <a href="#icloud">Dateien in iCloud Drive</a>.</td></tr>
 </table>
 <h3 id="logs">Protokolle</h3>

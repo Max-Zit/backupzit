@@ -4,12 +4,12 @@
 
 <h2>セットアップ</h2>
 <ol>
-  <li><a href="/agents">エージェント</a> から <b>Linux エージェント — Debian / Ubuntu</b> パッケージを各 Proxmox ノードにインストールします（Proxmox VE 7、8、9 は Debian ベースです）:
+  <li><a href="/agents/new">エージェント → エージェントを追加</a> から <b>Linux エージェント — Debian / Ubuntu</b> パッケージを各 Proxmox ノードにインストールします（Proxmox VE 7、8、9 は Debian ベースです）:
 <pre>apt install ./backupzit-agent_*.deb
 backupzit-agent enroll --code "BZ1-..."
 systemctl enable --now backupzit-agent</pre></li>
   <li>1 分以内に、ノードが <b>Proxmox VE · N guests</b> のバッジ付きでエージェント ページに表示されます。</li>
-  <li><a href="/jobs">バックアップ ジョブ</a> でそのエージェントを選び、<b>仮想マシン（Proxmox VE、Hyper-V、VMware）</b> を選びます。次に <b>ホスト上のすべての VM（およびコンテナー）</b>（後から作成したゲストも自動的に含まれます）を選ぶか、個別にチェックします。</li>
+  <li><a href="/jobs">バックアップ ジョブ</a> で<b>新しいバックアップ ジョブ</b>をクリックし、そのエージェントを選び、<b>仮想マシン（Proxmox VE、Hyper-V、VMware）</b> を選びます。次に <b>ホスト上のすべての VM（およびコンテナー）</b>（後から作成したゲストも自動的に含まれます）を選ぶか、個別にチェックします。</li>
 </ol>
 <p id="pve-except">BackupZit コンソールの VM など一部のゲストを除外するには、<b>チェックしたもの以外のホスト上のすべての VM (およびコンテナー)</b> を選び、それらにチェックを付けます。</p>
 <p>エージェントはノード自身のツール（<code>qm</code>、<code>pct</code>、<code>pvesm</code>、LVM、ZFS、Ceph）を使います。コンソールには API トークンもパスワードも保存されません。</p>
@@ -29,8 +29,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>LVM-thin（既定の <code>local-lvm</code>）</td><td>可、スナップショット</td><td>可</td></tr>
   <tr><td>ZFS（VM ディスク / zvol）</td><td>可、スナップショット</td><td>可</td></tr>
   <tr><td>Ceph RBD</td><td>可、スナップショット</td><td>可</td></tr>
-  <tr><td><b>qcow2</b> ディスクのディレクトリ、NFS、CIFS</td><td>可、スナップショット</td><td>可</td></tr>
+  <tr><td><b>qcow2</b> ディスクのディレクトリ、NFS、CIFS、CephFS、GlusterFS</td><td>可、スナップショット</td><td>可</td></tr>
   <tr><td>LVM（シック、iSCSI、Fibre Channel、SAS による共有も含む）、ディレクトリ・NFS・CIFS ストレージ上の raw ディスク</td><td>VM: 可、<a href="#running-without-snapshots">スナップショットなし</a>（0.87）。コンテナー: 不可。コンテナーを停止するか、ボリュームを移動してください</td><td>可</td></tr>
+  <tr><td>BTRFS</td><td>VM: 可、<a href="#running-without-snapshots">スナップショットなし</a>（0.87）。コンテナー: 不可</td><td>VM: 可、コンテナー: 不可</td></tr>
   <tr><td>コンテナー（LXC）の ZFS サブボリューム</td><td>はい、スナップショット、ファイル単位</td><td>はい、ファイル単位</td></tr>
 </table>
 <p>Proxmox で <i>Backup: no</i>（<code>backup=0</code>）とマークされたディスク、パススルーした物理ディスク、バインド マウントはスキップされ、警告として表示されます。Cloud-init ドライブは保存されず、復元時に構成から再作成されます。スナップショットなしでディスクを読み取る停止中のゲストには、vzdump と同様にその間 Proxmox VE のバックアップ ロックが掛かり、ディスクの読み取りが終わるまで（HA によっても）起動できません。</p>
@@ -65,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>2 回目以降のバックアップでは、サイズまたは変更時刻が変わったファイルだけが読み取られ、その他は前回のバックアップから引き継がれます。</li>
   <li>このようなコンテナーは ZFS ストレージに、元のボリュームのサイズ（クォータ）を持つ新しいサブボリュームとして復元されます。</li>
 </ul>
-<p>LVM-thin や Ceph RBD 上のコンテナーは仮想ディスクを持ち、VM と同じくブロック単位でバックアップされます。実行ページでは VM（QEMU）とコンテナー（LXC）が別々の表に表示され、各コンテナーの保存方法がわかります。エージェント 0.53 以降が必要です。</p>
+<p>LVM-thin や Ceph RBD 上のコンテナーは仮想ディスクを持ち、VM と同じくブロック単位でバックアップされます。復元先は LVM-thin、Ceph RBD、LVM、またはディレクトリ ストレージで、ZFS には復元できません。実行ページでは VM（QEMU）とコンテナー（LXC）が別々の表に表示され、各コンテナーの保存方法がわかります。エージェント 0.53 以降が必要です。</p>
 
 <h2>VM またはコンテナーの復元</h2>
 <p>VM バックアップの実行（ジョブのページまたは <a href="/runs">アクティビティ</a>）を開き、<b>VM またはコンテナーを復元</b> を使います:</p>
@@ -110,7 +111,7 @@ systemctl enable --now backupzit-agent</pre></li>
 
 <h2>コマンドライン</h2>
 <pre>backupzit-agent pve list
-backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300]
+backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300] [--temp-storage S]
 backupzit-agent pve show    --repo ... latest
 backupzit-agent pve restore --repo ... --vmid 100 [--new-vmid -1|N] [--name copy] [--storage local-lvm] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest
 backupzit-agent pve instant --repo ... --vmid 100 [--new-vmid N] [--name X] SNAPSHOT|latest

@@ -4,12 +4,12 @@
 
 <h2>Podešavanje</h2>
 <ol>
-  <li>Instalirajte paket <b>Linux agent — Debian / Ubuntu</b> sa stranice <a href="/agents">Agenti</a> na svaki Proxmox čvor (Proxmox VE 7, 8 i 9 su zasnovani na Debianu):
+  <li>Instalirajte paket <b>Linux agent — Debian / Ubuntu</b> sa stranice <a href="/agents/new">Agenti → Dodaj agente</a> na svaki Proxmox čvor (Proxmox VE 7, 8 i 9 su zasnovani na Debianu):
 <pre>apt install ./backupzit-agent_*.deb
 backupzit-agent enroll --code "BZ1-..."
 systemctl enable --now backupzit-agent</pre></li>
   <li>Za minut se čvor pojavljuje na stranici Agenti sa oznakom <b>Proxmox VE · N gostiju</b>.</li>
-  <li>U <a href="/jobs">Poslovi bekapa</a> izaberite tog agenta i <b>Virtuelne mašine (Proxmox VE, Hyper-V, VMware)</b>. Zatim izaberite <b>Svi VM-ovi (i kontejneri) na hostu</b> (gosti napravljeni kasnije uključuju se automatski) ili označite pojedinačne.</li>
+  <li>U <a href="/jobs">Poslovi bekapa</a> kliknite <b>Novi posao bekapa</b>, izaberite tog agenta i <b>Virtuelne mašine (Proxmox VE, Hyper-V, VMware)</b>. Zatim izaberite <b>Svi VM-ovi (i kontejneri) na hostu</b> (gosti napravljeni kasnije uključuju se automatski) ili označite pojedinačne.</li>
 </ol>
 <p id="pve-except">Da biste izostavili pojedine goste, npr. VM BackupZit konzole, izaberite <b>Sve VM (i kontejneri) na hostu osim označenih</b> i označite ih.</p>
 <p>Agent koristi sopstvene alate čvora (<code>qm</code>, <code>pct</code>, <code>pvesm</code>, LVM, ZFS, Ceph); u konzoli se ne čuvaju API token ni lozinka.</p>
@@ -29,8 +29,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>LVM-thin (podrazumevano <code>local-lvm</code>)</td><td>da, snimak</td><td>da</td></tr>
   <tr><td>ZFS (diskovi VM-a / zvol-ovi)</td><td>da, snimak</td><td>da</td></tr>
   <tr><td>Ceph RBD</td><td>da, snimak</td><td>da</td></tr>
-  <tr><td>Directory, NFS, CIFS sa <b>qcow2</b> diskovima</td><td>da, snimak</td><td>da</td></tr>
+  <tr><td>Directory, NFS, CIFS, CephFS, GlusterFS sa <b>qcow2</b> diskovima</td><td>da, snimak</td><td>da</td></tr>
   <tr><td>LVM (thick, i deljen preko iSCSI, Fibre Channel ili SAS), raw diskovi na skladištu Directory, NFS ili CIFS</td><td>VM: da, <a href="#running-without-snapshots">bez snapshota</a> (0.87); kontejneri: ne — zaustavite kontejner ili premestite disk</td><td>da</td></tr>
+  <tr><td>BTRFS</td><td>VM-ovi: da, <a href="#running-without-snapshots">bez snimka</a> (0.87); kontejneri: ne</td><td>VM-ovi: da; kontejneri: ne</td></tr>
   <tr><td>ZFS podvolumeni kontejnera (LXC)</td><td>da, snimak, fajl po fajl</td><td>da, fajl po fajl</td></tr>
 </table>
 <p>Diskovi označeni sa <i>Backup: no</i> (<code>backup=0</code>) u Proxmoxu, prosleđeni fizički diskovi i bind mount-ovi se preskaču i navode kao upozorenja. Cloud-init diskovi se ne čuvaju; pri vraćanju se ponovo prave iz konfiguracije. Zaustavljeni gost čiji se diskovi čitaju bez snimka za to vreme nosi Proxmox VE zaključavanje za bekap, kao kod vzdump-a: ne može da se pokrene (ni preko HA) dok se diskovi ne pročitaju.</p>
@@ -65,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Od drugog bekapa čitaju se samo fajlovi kojima se promenila veličina ili vreme izmene; ostali se preuzimaju iz prethodnog bekapa.</li>
   <li>Takav kontejner se vraća na ZFS skladište, kao novi podvolumeni sa veličinom (kvotom) originalnih volumena.</li>
 </ul>
-<p>Kontejneri na LVM-thin ili Ceph RBD skladištu imaju virtuelne diskove i bekapuju se blok po blok, kao VM-ovi. Stranica pokretanja prikazuje VM-ove (QEMU) i kontejnere (LXC) u posebnim tabelama i kako je svaki kontejner sačuvan. Potrebni su agenti 0.53 ili noviji.</p>
+<p>Kontejneri na LVM-thin ili Ceph RBD skladištu imaju virtuelne diskove i bekapuju se blok po blok, kao VM-ovi. Mogu da se vrate na LVM-thin, Ceph RBD, LVM ili directory skladište, ne na ZFS. Stranica pokretanja prikazuje VM-ove (QEMU) i kontejnere (LXC) u posebnim tabelama i kako je svaki kontejner sačuvan. Potrebni su agenti 0.53 ili noviji.</p>
 
 <h2>Vraćanje VM-a ili kontejnera</h2>
 <p>Otvorite pokretanje VM bekapa (sa stranice posla ili iz <a href="/runs">Aktivnosti</a>) i koristite <b>Vraćanje VM-a ili kontejnera</b>:</p>
@@ -110,7 +111,7 @@ systemctl enable --now backupzit-agent</pre></li>
 
 <h2>Komandna linija</h2>
 <pre>backupzit-agent pve list
-backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300]
+backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300] [--temp-storage S]
 backupzit-agent pve show    --repo ... latest
 backupzit-agent pve restore --repo ... --vmid 100 [--new-vmid -1|N] [--name copy] [--storage local-lvm] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest
 backupzit-agent pve instant --repo ... --vmid 100 [--new-vmid N] [--name X] SNAPSHOT|latest

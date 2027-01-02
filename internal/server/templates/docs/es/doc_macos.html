@@ -31,7 +31,7 @@
 <p>El programa no se añade al <code>PATH</code>: en Terminal, llámelo con su ruta completa.</p>
 
 <h2 id="enroll">Registrar</h2>
-<p>El servicio está instalado y en marcha incluso antes de registrar el Mac; empieza a trabajar en cuanto queda registrado. En la página <a href="/agents">Agentes</a>, <b>Crear token de registro</b> muestra el código y los comandos para macOS junto a los de Windows y Linux. Elija una de estas cuatro vías:</p>
+<p>El servicio está instalado y en marcha incluso antes de registrar el Mac; empieza a trabajar en cuanto queda registrado. En la página <a href="/agents">Agentes</a>, en <b>Añadir agentes</b>, <b>Crear token de registro</b> muestra el código y los comandos para macOS junto a los de Windows y Linux. Elija una de estas cuatro vías:</p>
 <ol>
   <li id="menu-bar"><b>En la app de la barra de menús, después de la instalación</b> (la vía habitual, agentes 0.60 y posteriores): mientras el Mac no está registrado, la app de BackupZit de la barra de menús pide el código justo después de la instalación. Péguelo, haga clic en <b>Enroll</b> e introduzca el nombre y la contraseña de un administrador cuando macOS lo pida. La app indica después si el registro ha funcionado y, si no, por qué. Más tarde, o después de <b>Later</b>, elija <b>Enroll this Mac…</b> en su menú; la opción está ahí mientras el Mac no está registrado.</li>
   <li><b>En Terminal, después de la instalación</b>:
@@ -103,7 +103,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><th>No en un Mac</th><th>En su lugar</th></tr>
   <tr><td>Copias de <a href="/docs/linux-system">sistema Linux</a> / bare metal</td><td>La consola rechaza un trabajo de sistema para un Mac (<i>is a Mac: back it up with a files job</i>): su volumen de sistema está sellado y firmado por Apple y se reinstala, no se restaura. Copie los datos con un trabajo de archivos.</td></tr>
   <tr><td><a href="/docs/images">Imágenes de disco</a></td><td>Solo Windows.</td></tr>
-  <tr><td>Hosts Hyper-V y Proxmox VE y proxy de VMware ESXi</td><td>Agentes en el host Hyper-V (Windows), en el nodo Proxmox (Linux) o un agente Linux como proxy.</td></tr>
+  <tr><td>Hosts Hyper-V y Proxmox VE y proxy de VMware ESXi</td><td>Agentes en el host Hyper-V (Windows), en el nodo Proxmox (Linux) o un agente Windows o Linux como proxy.</td></tr>
   <tr><td>Trabajos de <a href="/docs/jobs#nas">NAS / recurso compartido</a> (SMB, NFS)</td><td>Por ahora, un agente Windows o Linux: el agente Mac aún no monta recursos compartidos.</td></tr>
   <tr><td>Trabajos de <a href="/docs/sql">PostgreSQL / MySQL</a></td><td>Aún no validados en macOS: úselos en un Mac solo después de probar una restauración.</td></tr>
 </table>
@@ -118,7 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><td>La ejecución dice que los archivos se leyeron "without a snapshot"</td><td>"No APFS local snapshot … was taken": conceda el acceso total al disco. "Not on the startup disk's data volume": la ruta está en un disco externo o un recurso compartido, que las instantáneas locales de APFS no cubren; se copia igualmente. Cualquier otro motivo figura en el mensaje.</td></tr>
   <tr><td>Una ejecución de actualización falló</td><td>La ejecución muestra el motivo, p. ej. el rechazo por launchd del trabajo del instalador. La salida del instalador está en <code>/Library/Application Support/BackupZit/updates</code> (<b>Obtener registro</b> en la página Agentes la incluye). Instalar a mano el <code>.pkg</code> más reciente también funciona; el registro se conserva.</td></tr>
   <tr><td>Se rechaza un trabajo de sistema para el Mac</td><td>Es lo esperado: vea <a href="#limits">Lo que un agente Mac no puede hacer</a>.</td></tr>
-  <tr><td>Un trabajo NAS falla: «mount.cifs is missing on this machine; install cifs-utils» (o <i>mount.nfs is missing</i>)</td><td>El agente de Mac todavía no monta recursos compartidos; el mensaje está pensado para Linux. Aun así, la consola acepta un trabajo NAS para un Mac: ejecútelo en un agente Windows o Linux (vea <a href="#limits">Lo que un agente Mac no puede hacer</a>).</td></tr>
+  <tr><td>Un trabajo NAS falla: «mount.cifs is missing on this machine; install cifs-utils» (o <i>mount.nfs is missing</i>)</td><td>El agente de Mac todavía no se conecta a recursos compartidos, y la consola rechaza un trabajo NAS para un Mac. Un trabajo creado antes falla con este mensaje: créelo de nuevo en un agente Windows o Linux (vea <a href="#limits">Lo que un agente Mac no puede hacer</a>).</td></tr>
   <tr><td>"… are in iCloud Drive but not downloaded on this Mac"</td><td>Su contenido solo está en iCloud (Optimizar almacenamiento del Mac). Descárguelos en el Mac o desactive la opción: vea <a href="#icloud">Archivos en iCloud Drive</a>.</td></tr>
 </table>
 <h3 id="logs">Logs</h3>

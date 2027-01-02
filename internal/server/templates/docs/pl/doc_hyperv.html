@@ -4,9 +4,9 @@
 
 <h2>Konfiguracja</h2>
 <ol>
-  <li>Zainstaluj MSI <b>Agent Windows</b> z <a href="/agents">Agenci</a> na hoście Hyper-V i zarejestruj go. Obsługiwane hosty: Windows Server 2016 lub nowszy z rolą Hyper-V albo Windows 10/11 z Hyper-V. W klastrze zainstaluj agenta na każdym hoście.</li>
+  <li>Zainstaluj MSI <b>Agent Windows</b> z <a href="/agents/new">Agenci → Dodaj agentów</a> na hoście Hyper-V i zarejestruj go. Obsługiwane hosty: Windows Server 2016 lub nowszy z rolą Hyper-V albo Windows 10/11 z Hyper-V. W klastrze zainstaluj agenta na każdym hoście.</li>
   <li>W ciągu minuty host pojawia się na stronie Agenci z oznaczeniem <b>Hyper-V · N VMs</b>. Na hoście z wieloma VM może to potrwać kilka minut. Jeśli agent nie może odczytać listy, strona pokazuje <b>Błąd listy VM</b> z przyczyną (agent 0.80.0 lub nowszy).</li>
-  <li>W <a href="/jobs">Zadania kopii</a> wybierz tego agenta i <b>Maszyny wirtualne (Proxmox VE, Hyper-V, VMware)</b>. Następnie wybierz:
+  <li>W <a href="/jobs">Zadania kopii</a> kliknij <b>Nowe zadanie kopii</b>, wybierz tego agenta i <b>Maszyny wirtualne (Proxmox VE, Hyper-V, VMware)</b>. Następnie wybierz:
     <ul>
       <li><b>Wszystkie VM (i kontenery) na hoście</b>, co obejmuje też maszyny utworzone później;</li>
       <li><b>Wszystkie maszyny wirtualne na hoście oprócz zaznaczonych</b>, np. bez maszyny konsoli BackupZit; maszyny utworzone później też są uwzględniane;</li>
@@ -56,9 +56,9 @@
   <li>scala jej punkty kontrolne;</li>
   <li>zamienia jej dyski na przywrócone.</li>
 </ul>
-<p>Maszyna zachowuje swój identyfikator, karty sieciowe i adresy MAC, więc zadania, monitoring i sieć gościa nadal działają.</p>
+<p>Maszyna zachowuje swój identyfikator, karty sieciowe i adresy MAC, więc zadania, monitoring i sieć gościa nadal działają. Procesor i pamięć są ustawiane jak w kopii. Jeśli nie istnieje VM o identyfikatorze oryginału, VM o tej samej nazwie liczy się jako oryginał: przywróć jako nową VM, jeśli to inna maszyna.</p>
 <p id="restore-staging">Przed zatrzymaniem oryginalnej VM lub scaleniem jej punktów kontrolnych BackupZit odtwarza wszystkie dyski w unikalnym podfolderze <code>backupzit-restore-*</code> wybranego folderu dysków (domyślnie oryginalnego). Błędy przygotowania pozostawiają VM bez zmian. Stare dyski zachowują ścieżki; usuń je dopiero po sprawdzeniu odtworzonej VM. Błąd po rozpoczęciu przełączenia może wymagać ręcznej naprawy: odtworzone dyski są zachowane, błąd podaje ich folder, a ustawienia i punkty kontrolne nie są automatycznie przywracane.</p>
-<p>Jeśli oryginalna maszyna już nie istnieje, jest tworzona ponownie, z nowym identyfikatorem Hyper-V. Przy folderze domyślnym wraca tam, gdzie była, jeśli kopię wykonał agent 0.64 lub nowszy, a VM nie znajdowała się w domyślnym folderze hosta: konfiguracja, dyski (także dysk spoza folderu VM), punkty kontrolne i plik inteligentnego stronicowania wracają do swoich pierwotnych folderów. Jeśli folderu nie można użyć lub inni użytkownicy mogą go zmieniać, dyski trafiają do nowego folderu <code>backupzit-restore-…</code> (lub do domyślnego folderu hosta), a konfiguracja i punkty kontrolne do domyślnych folderów hosta; przywracanie to zgłasza. Dzieje się tak na hoście, na którym wykonano kopię zapasową, lub dla maszyny na udostępnionym woluminie klastra (Cluster Shared Volume); przywrócona na innym hoście trafia do domyślnych folderów tego hosta. Foldery punktów kontrolnych i pliku inteligentnego stronicowania zapisują agenci 0.65 i nowsi. Na Cluster Shared Volume maszyna wraca do swojego folderu tylko wtedy, gdy jej pliku konfiguracji nie ma już w folderze i żaden inny węzeł klastra nie odpowiada, że ją ma. W przeciwnym razie przywracanie zatrzymuje się i podaje powód: przywróć maszynę w miejsce oryginału na węźle, który ją ma, wybierz folder albo przywróć ją jako nową maszynę. Węzeł, który nie działa albo którego nie można zapytać (agent pyta jako konto komputera węzła, które inne węzły mogą odrzucić), nie zatrzymuje przywracania: jego uwagi podają ten węzeł i powód, więc sprawdź tam, że maszyna nie istnieje dwa razy.</p>
+<p>Jeśli oryginalna maszyna już nie istnieje, jest tworzona ponownie, z nowym identyfikatorem Hyper-V (VM z vTPM zachowuje swój identyfikator). Przy folderze domyślnym wraca tam, gdzie była, jeśli kopię wykonał agent 0.64 lub nowszy, a VM nie znajdowała się w domyślnym folderze hosta: konfiguracja, dyski (także dysk spoza folderu VM), punkty kontrolne i plik inteligentnego stronicowania wracają do swoich pierwotnych folderów. Jeśli folderu nie można użyć lub inni użytkownicy mogą go zmieniać, dyski trafiają do nowego folderu <code>backupzit-restore-…</code> (lub do domyślnego folderu hosta), a konfiguracja i punkty kontrolne do domyślnych folderów hosta; przywracanie to zgłasza. Dzieje się tak na hoście, na którym wykonano kopię zapasową, lub dla maszyny na udostępnionym woluminie klastra (Cluster Shared Volume); przywrócona na innym hoście trafia do domyślnych folderów tego hosta. Foldery punktów kontrolnych i pliku inteligentnego stronicowania zapisują agenci 0.65 i nowsi. Na Cluster Shared Volume maszyna wraca do swojego folderu tylko wtedy, gdy jej pliku konfiguracji nie ma już w folderze i żaden inny węzeł klastra nie odpowiada, że ją ma. W przeciwnym razie przywracanie zatrzymuje się i podaje powód: przywróć maszynę w miejsce oryginału na węźle, który ją ma, wybierz folder albo przywróć ją jako nową maszynę. Węzeł, który nie działa albo którego nie można zapytać (agent pyta jako konto komputera węzła, które inne węzły mogą odrzucić), nie zatrzymuje przywracania: jego uwagi podają ten węzeł i powód, więc sprawdź tam, że maszyna nie istnieje dwa razy.</p>
 
 <h3>Opcje</h3>
 <ul>
@@ -69,7 +69,7 @@
 <h3>Co otrzymuje przywrócona maszyna</h3>
 <ul>
   <li>Przełączniki wirtualne są łączone według nazwy. Jeśli przełącznik nie istnieje na hoście, karta pozostaje odłączona.</li>
-  <li>Każda przywrócona maszyna otrzymuje nowy identyfikator generacji, aby kontrolery domeny Active Directory bezpiecznie wykryły przywrócenie.</li>
+  <li>Każda przywrócona maszyna otrzymuje nowy identyfikator generacji, aby kontrolery domeny Active Directory bezpiecznie wykryły przywrócenie. Przy przywracaniu w miejscu wymaga to agenta 0.89 lub nowszego: tworzy on i stosuje punkt kontrolny VM, gdy jest wyłączona, ponieważ Hyper-V nie zmienia identyfikatora, gdy wymieniane są tylko dyski. Jeśli w uwagach przywracania jest informacja, że nie było to możliwe (na przykład przy podłączonym dysku współdzielonym), przywróć kontroler domeny jako nową VM. W domenie z jednym kontrolerem domeny sprawdź po takim przywróceniu, czy ponownie udostępnia SYSVOL i NETLOGON (<code>net share</code>): bez drugiego kontrolera Windows może czekać na partnera, z którego je skopiuje.</li>
   <li id="restore-disk-names">Każdy dysk zachowuje nazwę pliku i swój podfolder w folderze maszyny (tam, gdzie Hyper-V trzymał konfigurację maszyny, albo w folderze nazwanym jak maszyna), także z wcześniejszych kopii: <code>…\Win-VM1\Virtual Hard Disks\Win-VM1.vhdx</code> zostaje odtworzony jako <code>Virtual Hard Disks\Win-VM1.vhdx</code> w folderze odtworzonej maszyny (nazwanym jak odtworzona maszyna, w folderze na dyski wirtualne). Dysk, który był poza folderem maszyny, trafia do niego pod własną nazwą. Jeśli plik o tej nazwie już istnieje (na przykład po wcześniej usuniętej maszynie), pozostaje nietknięty, a odtworzony dysk dostaje nową nazwę z liczbą na końcu. Odtworzone dyski są plikami VHDX: <code>disk.vhd</code> wraca jako <code>disk.vhdx</code>, a dysk z punktami kontrolnymi (<code>Win-VM1_&lt;ID&gt;.avhdx</code>) jako <code>Win-VM1.vhdx</code>. Przywracanie w miejscu umieszcza dyski w swoim podfolderze <code>backupzit-restore-…</code> pod nazwami od ich miejsca na kontrolerze (<code>scsi0-0.vhdx</code>); taką nazwę dostają też dyski, których nazwy nie są zwykłymi nazwami plików (na przykład <code>CON.vhdx</code>), a agenci starsi niż 0.64 tak nazywają każdy odtwarzany dysk.  Maszyna wirtualna przechowywana w domyślnym folderze hosta nie ma własnego folderu (współdzielą go dyski wszystkich maszyn): jej dyski wracają pod własnymi nazwami bezpośrednio do folderu przywróconej maszyny.</li>
 </ul>
 
@@ -89,7 +89,7 @@
 <p>Węzły dodane później do klastra są rozpoznawane tak samo i dołączają do zadania automatycznie, gdy tylko zostanie na nich zainstalowany agent i wymieni je zaufany węzeł.</p>
 <h3>3. Utwórz zadanie dla klastra</h3>
 <ol>
-  <li>Otwórz <a href="/jobs">Backup jobs</a> i formularz <i>New backup job</i>.</li>
+  <li>Otwórz <a href="/jobs">Zadania kopii</a> i kliknij <b>Nowe zadanie kopii</b>.</li>
   <li>Otwórz listę <b>Agent</b> i przejdź na jej koniec: w grupie <i>Hyper-V failover clusters (virtual machines)</i> wybierz klaster, np. <i>HVC01 — 2 nodes</i>. Wybierz klaster, nie pojedynczy węzeł.</li>
   <li>Rodzaj jest ustawiony na <i>Virtual machines</i>. Wybierz <i>All clustered VMs</i> (także maszyny dodane później do klastra), <i>All clustered VMs except the ticked ones</i> albo <i>Only these</i>; przy każdej maszynie widać węzeł, na którym teraz działa.</li>
   <li>Wybierz magazyn, harmonogram i liczbę zachowywanych kopii, a potem kliknij <i>Create job</i>.</li>
@@ -109,7 +109,7 @@
   <li><i>Jako nowa maszyna</i>: wybierz folder na Cluster Shared Volume (<code>C:\ClusterStorage\…</code>). Trafia tam też konfiguracja maszyny, a maszyna zostaje dodana do klastra jako rola.</li>
 </ul>
 <h2>Przywracanie pojedynczych plików</h2>
-<p>W tabeli maszyn uruchomienia kliknij <b>Przeglądaj pliki</b>, aby zobaczyć partycje i woluminy na dyskach maszyny. Możesz przeglądać NTFS, ext2/3/4, XFS i btrfs, także wewnątrz LVM. Stamtąd pobierzesz pliki lub przywrócisz je na dowolnego agenta. Działa to dokładnie tak jak w <a href="/docs/proxmox">Proxmox VE</a>.</p>
+<p>W tabeli maszyn uruchomienia kliknij <b>Przeglądaj pliki</b>, aby zobaczyć partycje i woluminy na dyskach maszyny. Możesz przeglądać NTFS, ext2/3/4, XFS i btrfs, także wewnątrz LVM (które woluminy LVM są pokazywane: <a href="/docs/restore">Przywracanie</a>). Stamtąd pobierzesz pliki lub przywrócisz je na dowolnego agenta. Działa to dokładnie tak jak w <a href="/docs/proxmox">Proxmox VE</a>.</p>
 
 <h2>Wiersz poleceń</h2>
 <p>Uruchom na hoście Hyper-V jako administrator:</p>
@@ -127,6 +127,7 @@ backupzit-agent hyperv restore --repo ... --vmid N [--new] [--name NAME] [--fold
 <h2>Jeszcze nieobsługiwane</h2>
 <ul>
   <li><b>Niektóre typy dysków.</b> Współdzielone VHDX, VHD Set i dyski pass-through nie są kopiowane. Uruchomienie ostrzega o każdym z nich, a przywrócenie w miejscu pozostawia je podłączone bez zmian.</li>
+  <li><b>Natychmiastowe odzyskiwanie, repliki i test rozruchu w testach przywracania.</b> Są dla Proxmox VE; natychmiastowe odzyskiwanie także dla VMware.</li>
 </ul>
 <h2 id="rct-diagnostics">Diagnozowanie pełnego odczytu dysków</h2>
 <p>Dziennik agenta (Agenci → Pobierz dziennik) i wyjście CLI zapisują dla każdego dysku <code>hyperv disk read</code> z polami <code>vm_id</code>, <code>disk</code>, <code>mode</code> (full lub incremental), <code>reason</code> oraz <code>disk_bytes</code>. Po udanym odczycie <code>hyperv disk read complete</code> dodaje <code>bytes_read</code>: bajty odczytane ze źródła w pełnych blokach kopii, a nie przesłane po deduplikacji. Pierwsza kopia lub niedostępne śledzenie mogą wymagać pełnego odczytu; wyłączona VM jest od agenta 0.58 odczytywana przyrostowo (wcześniej każda kopia odczytywała ponownie wszystko, co zmieniło się od chwili, gdy VM ostatnio działała). Błędy API RCT pojawiają się w <code>error</code> i powodują bezpieczny pełny odczyt; samo to nie powoduje błędu kopii ani ostrzeżenia. Wymieniony dysk może powodować błąd zapytania RCT, ale sam błąd nie dowodzi wymiany. Kody przyczyn:</p>

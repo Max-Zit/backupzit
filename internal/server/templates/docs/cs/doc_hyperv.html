@@ -4,9 +4,9 @@
 
 <h2>Nastavení</h2>
 <ol>
-  <li>Nainstalujte MSI <b>Agent pro Windows</b> z <a href="/agents">Agenti</a> na hostitele Hyper-V a zaregistrujte ho. Podporovaní hostitelé: Windows Server 2016 nebo novější s rolí Hyper-V, nebo Windows 10/11 s Hyper-V. V clusteru nainstalujte agenta na každého hostitele.</li>
+  <li>Nainstalujte MSI <b>Agent pro Windows</b> z <a href="/agents/new">Agenti → Přidat agenty</a> na hostitele Hyper-V a zaregistrujte ho. Podporovaní hostitelé: Windows Server 2016 nebo novější s rolí Hyper-V, nebo Windows 10/11 s Hyper-V. V clusteru nainstalujte agenta na každého hostitele.</li>
   <li>Do minuty se hostitel objeví na stránce Agenti se štítkem <b>Hyper-V · N VMs</b>. Na hostiteli s mnoha VM to může trvat několik minut. Pokud agent seznam nedokáže přečíst, stránka ukáže <b>Načtení seznamu VM selhalo</b> s důvodem (agent 0.80.0 nebo novější).</li>
-  <li>V <a href="/jobs">Úlohy zálohování</a> vyberte tohoto agenta a zvolte <b>Virtuální počítače (Proxmox VE, Hyper-V, VMware)</b>. Pak zvolte:
+  <li>V <a href="/jobs">Úlohy zálohování</a> klikněte na <b>Nová úloha zálohování</b>, vyberte tohoto agenta a zvolte <b>Virtuální počítače (Proxmox VE, Hyper-V, VMware)</b>. Pak zvolte:
     <ul>
       <li><b>Všechny VM (a kontejnery) na hostiteli</b>, což zahrnuje i později vytvořené VM;</li>
       <li><b>Všechny VM na hostiteli kromě zaškrtnutých</b>, např. bez VM konzole BackupZit; později vytvořené VM jsou také zahrnuty;</li>
@@ -56,9 +56,9 @@
   <li>sloučí jeho kontrolní body;</li>
   <li>vymění jeho disky za obnovené.</li>
 </ul>
-<p>VM si ponechá své ID, síťové adaptéry a MAC adresy, takže úlohy, monitoring i síť hosta dál fungují.</p>
+<p>VM si ponechá své ID, síťové adaptéry a MAC adresy, takže úlohy, monitoring i síť hosta dál fungují. Procesory a paměť se nastaví jako v záloze. Pokud neexistuje VM s ID originálu, považuje se za originál VM se stejným názvem: pokud je to jiný počítač, obnovte ho jako nový VM.</p>
 <p id="restore-staging">Před zastavením původní VM nebo sloučením jejích kontrolních bodů BackupZit obnoví všechny disky v jedinečné podsložce <code>backupzit-restore-*</code> vybrané složky disků (ve výchozím stavu původní složky). Chyba přípravy ponechá VM beze změn. Staré soubory disků zůstávají na původních cestách; odstraňte je až po ověření obnovené VM. Chyba po zahájení přepnutí může vyžadovat ruční obnovu: nové disky zůstanou zachovány, chyba uvede jejich složku a nastavení ani kontrolní body se automaticky nevracejí.</p>
-<p>Pokud původní VM už neexistuje, vytvoří se znovu, s novým ID Hyper-V. S výchozí složkou se vrátí tam, kde byla, pokud zálohu vytvořil agent 0.64 nebo novější a VM nebyla ve výchozí složce hostitele: konfigurace, disky (i disk mimo složku VM), kontrolní body a soubor inteligentního stránkování se vrátí do původních složek. Pokud složku nelze použít nebo ji mohou měnit jiní uživatelé, disky jdou do nové složky <code>backupzit-restore-…</code> (nebo do výchozí složky hostitele) a konfigurace a kontrolní body do výchozích složek hostitele; obnovení to oznámí. Platí to na hostiteli, na kterém byla záloha vytvořena, nebo pro VM na sdíleném svazku clusteru (Cluster Shared Volume); obnovená na jiném hostiteli jde VM do výchozích složek tohoto hostitele. Složky kontrolních bodů a souboru inteligentního stránkování zaznamenávají agenti 0.65 a novější. Na Cluster Shared Volume se počítač vrátí do své složky jen tehdy, když jeho konfigurační soubor už ve složce není a žádný další uzel clusteru neodpoví, že ho má. Jinak se obnova zastaví a řekne proč: obnovte počítač na místo originálu na uzlu, který ho má, zvolte složku, nebo ho obnovte jako nový počítač. Uzel, který neběží nebo se ho nelze zeptat (agent se ptá jako účet počítače uzlu, který ostatní uzly mohou odmítnout), obnovu nezastaví: její poznámky ten uzel a důvod uvedou, takže tam ověřte, že počítač neexistuje dvakrát.</p>
+<p>Pokud původní VM už neexistuje, vytvoří se znovu, s novým ID Hyper-V (VM s vTPM si své ID ponechá). S výchozí složkou se vrátí tam, kde byla, pokud zálohu vytvořil agent 0.64 nebo novější a VM nebyla ve výchozí složce hostitele: konfigurace, disky (i disk mimo složku VM), kontrolní body a soubor inteligentního stránkování se vrátí do původních složek. Pokud složku nelze použít nebo ji mohou měnit jiní uživatelé, disky jdou do nové složky <code>backupzit-restore-…</code> (nebo do výchozí složky hostitele) a konfigurace a kontrolní body do výchozích složek hostitele; obnovení to oznámí. Platí to na hostiteli, na kterém byla záloha vytvořena, nebo pro VM na sdíleném svazku clusteru (Cluster Shared Volume); obnovená na jiném hostiteli jde VM do výchozích složek tohoto hostitele. Složky kontrolních bodů a souboru inteligentního stránkování zaznamenávají agenti 0.65 a novější. Na Cluster Shared Volume se počítač vrátí do své složky jen tehdy, když jeho konfigurační soubor už ve složce není a žádný další uzel clusteru neodpoví, že ho má. Jinak se obnova zastaví a řekne proč: obnovte počítač na místo originálu na uzlu, který ho má, zvolte složku, nebo ho obnovte jako nový počítač. Uzel, který neběží nebo se ho nelze zeptat (agent se ptá jako účet počítače uzlu, který ostatní uzly mohou odmítnout), obnovu nezastaví: její poznámky ten uzel a důvod uvedou, takže tam ověřte, že počítač neexistuje dvakrát.</p>
 
 <h3>Možnosti</h3>
 <ul>
@@ -69,7 +69,7 @@
 <h3>Co obnovený VM dostane</h3>
 <ul>
   <li>Virtuální přepínače se připojí podle názvu. Pokud přepínač na hostiteli neexistuje, adaptér zůstane odpojený.</li>
-  <li>Každý obnovený VM dostane nové ID generace, aby řadiče domény Active Directory obnovu bezpečně rozpoznaly.</li>
+  <li>Každý obnovený VM dostane nové ID generace, aby řadiče domény Active Directory obnovu bezpečně rozpoznaly. Obnova na místo k tomu potřebuje agenta 0.89 nebo novějšího: ten vytvoří a použije kontrolní bod VM, dokud je vypnutý, protože Hyper-V ID nezmění, když se vymění jen disky. Pokud poznámky obnovy říkají, že to nebylo možné (například kvůli připojenému sdílenému disku), obnovte řadič domény jako nový VM. V doméně s jediným řadičem po takové obnově zkontrolujte, že znovu sdílí SYSVOL a NETLOGON (<code>net share</code>): bez druhého řadiče může Windows čekat, až je zkopíruje z partnera.</li>
   <li id="restore-disk-names">Každý disk si ponechá název souboru i svou podsložku ve složce VM (kde Hyper-V uchovával konfiguraci VM, nebo složka pojmenovaná podle VM), i ze starších záloh: <code>…\Win-VM1\Virtual Hard Disks\Win-VM1.vhdx</code> se obnoví jako <code>Virtual Hard Disks\Win-VM1.vhdx</code> ve složce obnovené VM (pojmenované podle obnovené VM, ve složce pro virtuální disky). Disk, který byl mimo složku VM, se do ní uloží pod svým vlastním názvem. Pokud soubor s tímto názvem už existuje (například z dříve odebrané VM), zůstane beze změny a obnovený disk dostane nový název s číslem na konci. Obnovené disky jsou soubory VHDX: <code>disk.vhd</code> se vrátí jako <code>disk.vhdx</code>, disk s kontrolními body (<code>Win-VM1_&lt;ID&gt;.avhdx</code>) jako <code>Win-VM1.vhdx</code>. Obnova na místo uloží disky do své podsložky <code>backupzit-restore-…</code> pod názvy podle jejich umístění na řadiči (<code>scsi0-0.vhdx</code>); takový název dostanou i disky, jejichž názvy nejsou prosté názvy souborů (například <code>CON.vhdx</code>), a agenti starší než 0.64 takto pojmenují každý obnovený disk.  Virtuální počítač uložený ve výchozí složce hostitele nemá vlastní složku (disky všech virtuálních počítačů ji sdílejí): jeho disky se obnoví pod svými názvy přímo do složky obnoveného virtuálního počítače.</li>
 </ul>
 
@@ -89,7 +89,7 @@
 <p>Uzly přidané do clusteru později se rozpoznají stejně a připojí se k úloze automaticky, jakmile se na ně nainstaluje agent a důvěryhodný uzel je uvádí.</p>
 <h3>3. Vytvořte úlohu pro cluster</h3>
 <ol>
-  <li>Otevřete <a href="/jobs">Backup jobs</a> a formulář <i>New backup job</i>.</li>
+  <li>Otevřete <a href="/jobs">Backup jobs</a> a klikněte na <b>Nová úloha zálohování</b>.</li>
   <li>Otevřete seznam <b>Agent</b> a přejděte na jeho konec: ve skupině <i>Hyper-V failover clusters (virtual machines)</i> zvolte cluster, např. <i>HVC01 — 2 nodes</i>. Zvolte cluster, ne jednotlivý uzel.</li>
   <li>Druh je nastaven na <i>Virtual machines</i>. Zvolte <i>All clustered VMs</i> (i počítače přidané do clusteru později), <i>All clustered VMs except the ticked ones</i> nebo <i>Only these</i>; u každého počítače je uzel, na kterém teď běží.</li>
   <li>Zvolte úložiště, plán a počet uchovávaných záloh a klikněte na <i>Create job</i>.</li>
@@ -109,7 +109,7 @@
   <li><i>Jako nový počítač</i>: zvolte složku na Cluster Shared Volume (<code>C:\ClusterStorage\…</code>). Tam jde i konfigurace počítače a počítač se přidá do clusteru jako role.</li>
 </ul>
 <h2>Obnova jednotlivých souborů</h2>
-<p>V tabulce VM v běhu klikněte na <b>Procházet soubory</b> a uvidíte oddíly a svazky na discích VM. Procházet lze NTFS, ext2/3/4, XFS a btrfs, i uvnitř LVM. Odtud můžete soubory stáhnout nebo je obnovit na libovolného agenta. Funguje to přesně jako u <a href="/docs/proxmox">Proxmox VE</a>.</p>
+<p>V tabulce VM v běhu klikněte na <b>Procházet soubory</b> a uvidíte oddíly a svazky na discích VM. Procházet lze NTFS, ext2/3/4, XFS a btrfs, i uvnitř LVM (které svazky LVM se zobrazují: <a href="/docs/restore">Obnova</a>). Odtud můžete soubory stáhnout nebo je obnovit na libovolného agenta. Funguje to přesně jako u <a href="/docs/proxmox">Proxmox VE</a>.</p>
 
 <h2>Příkazový řádek</h2>
 <p>Spouštějte na hostiteli Hyper-V jako správce:</p>
@@ -126,6 +126,7 @@ backupzit-agent hyperv restore --repo ... --vmid N [--new] [--name NAME] [--fold
 
 <h2>Zatím nezahrnuto</h2>
 <ul>
+  <li><b>Okamžitá obnova, repliky a test spuštění v testech obnovy.</b> Jsou pro Proxmox VE; okamžitá obnova také pro VMware.</li>
   <li><b>Některé typy disků.</b> Sdílené VHDX, VHD Set a průchozí (pass-through) disky se nezálohují. Běh na každý z nich upozorní a obnovení na původní místo je ponechá připojené beze změny.</li>
 </ul>
 <h2 id="rct-diagnostics">Diagnostika úplného čtení disků</h2>

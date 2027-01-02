@@ -70,7 +70,7 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
   <tr><td>1 Network</td><td>DHCP ou um endereço estático com comprimento de prefixo (p. ex. <code>192.168.1.20/24</code>), gateway e até três servidores DNS. Com DHCP, os servidores DNS vêm do servidor DHCP; para usar os seus com DHCP, defina-os depois em Configurações → Rede.</td></tr>
   <tr><td>2 Server name</td><td>O nome do host (letras, dígitos e -).</td></tr>
   <tr><td>3 SSH</td><td>Liga ou desliga o servidor SSH e altera a sua porta. As portas do console (80, 443, 8443), do PostgreSQL (5432) e da recuperação instantânea (111, 2049) não podem ser usadas.</td></tr>
-  <tr><td>4 Reset the password of "admin"</td><td>Para uma senha esquecida do console web; também remove bloqueios de login. Depois a tela deixa de mostrar a senha inicial gerada (o mesmo acontece a partir da próxima inicialização, depois de a senha de admin ser alterada no console web).</td></tr>
+  <tr><td>4 Reset the password of "admin"</td><td>Para uma senha esquecida do console web; também remove bloqueios de login, encerra todas as sessões de <i>admin</i> e exclui seus tokens de API. Depois a tela deixa de mostrar a senha inicial gerada (o mesmo acontece a partir da próxima inicialização, depois de a senha de admin ser alterada no console web).</td></tr>
   <tr><td>5 Lift sign-in blocks and web console limits</td><td>Quando muitas tentativas de login com falha bloquearam um endereço, ou o console web está limitado a endereços que você não pode mais usar (veja <a href="/docs/security#web-access">Segurança</a>).</td></tr>
   <tr><td>6–8</td><td>Reiniciar o console web, reiniciar ou desligar o servidor.</td></tr>
   <tr><td>9 Time zone</td><td>O appliance começa em UTC. Defina o seu fuso, p. ex. <code>Europe/Belgrade</code>: o console mostra todas as horas, executa os agendamentos e lê os pontos de restauração (também o momento de uma restauração de banco de dados) nesse fuso. O console reinicia para o aplicar.</td></tr>
@@ -87,12 +87,12 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
 <table>
   <tr><th>Opção</th><th>Efeito</th></tr>
   <tr><td><code>--version 0.32.0</code></td><td>instalar esta versão em vez da mais recente</td></tr>
-  <tr><td><code>--source URL</code></td><td>baixar de um espelho organizado como <code>https://github.com/Max-Zit/backupzit/releases</code> (o padrão) ou de uma pasta local com os arquivos da versão</td></tr>
-  <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>usar um banco PostgreSQL existente em vez de um local</td></tr>
+  <tr><td><code>--source URL</code></td><td>baixar de um espelho organizado como <code>https://github.com/Max-Zit/backupzit/releases</code> (o padrão) ou de uma pasta local com os arquivos de uma versão (<code>manifest.json</code>, <code>manifest.json.sig</code> e o pacote)</td></tr>
+  <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>usar um banco PostgreSQL existente em vez de um local. As atualizações pelo console precisam de <code>pg_dump</code>, <code>pg_restore</code> e <code>psql</code> no servidor do console, na mesma versão principal do servidor de banco de dados ou mais nova</td></tr>
   <tr><td><code>--hosts backup.example.local,10.0.0.10</code></td><td>nomes e endereços para o certificado do console (padrão: o endereço e o nome do servidor)</td></tr>
   <tr><td><code>--no-auto-updates</code></td><td>deixar as atualizações de segurança automáticas como estão</td></tr>
 </table>
-<p>Exemplo: <code>curl -fsSL …/install.sh | sudo sh -s -- --hosts backup.example.local</code>. Executar o script de novo num console instalado atualiza o BackupZit e mantém a configuração e os dados. Para ler o script antes de o executar, baixe-o primeiro: <code>curl -fsSLO …/install.sh; less install.sh; sudo sh install.sh</code>.</p>
+<p>Exemplo: <code>curl -fsSL …/install.sh | sudo sh -s -- --hosts backup.example.local</code>. Executar o script de novo num console instalado atualiza o BackupZit e mantém a configuração e os dados; informe <code>--no-auto-updates</code> novamente se você o usa. Para ler o script antes de o executar, baixe-o primeiro: <code>curl -fsSLO …/install.sh; less install.sh; sudo sh install.sh</code>.</p>
 
 <h2>4. Pacotes à mão</h2>
 <h3>Debian / Ubuntu</h3>
@@ -117,8 +117,8 @@ BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
 <p>O console também está disponível como imagem de contêiner, <code>ghcr.io/max-zit/backupzit</code>, construída com o mesmo pacote de servidor assinado das outras formas e executada junto com o PostgreSQL pelo Docker Compose. Baixe <a href="https://github.com/Max-Zit/backupzit/tree/main/packaging/docker">docker-compose.yml e .env.example</a> para uma pasta, copie <code>.env.example</code> para <code>.env</code>, defina uma senha do banco (letras e dígitos) e o endereço do console, depois:</p>
 <pre>docker compose up -d
 docker compose exec backupzit backupzit-server --initial-password</pre>
-<p>Abra <code>https://&lt;host&gt;:8443</code> e entre como <code>admin</code> com essa senha. O banco e os dados do console (chave de segredos, certificado, instaladores dos agentes) ficam nos volumes <code>db</code> e <code>data</code>; faça backup de ambos ou use <a href="#console-backup">o backup do console</a>. Os agentes são instalados nos computadores como sempre e conectam-se à porta 8443 do host. O console mostra os horários e executa os agendamentos no fuso horário <code>TZ</code> do <code>.env</code> (padrão UTC): Configurações → Rede só é gerenciado no appliance. Para um certificado confiável em Configurações → Certificado, publique também as portas 80 e 443: descomente <code>80:80</code> e <code>443:443</code> em <code>docker-compose.yml</code>. Destinos <i>Caminho local / montado</i> são pastas na máquina do agente; o contêiner do console não precisa de acesso a eles.</p>
-<p><b>Atualizações:</b> o console verifica novas versões e as mostra em Configurações → Atualizações com os comandos a executar na pasta do arquivo: <code>docker compose pull</code> e <code>docker compose up -d</code> (a tag <code>latest</code> segue as versões oficiais, <code>testing</code> as candidatas; defina <code>BACKUPZIT_TAG</code> no <code>.env</code> para ficar em uma versão). Antes de uma nova versão alterar o banco, ela guarda uma cópia do console em <code>pre-upgrade</code> no volume de dados (as três últimas). Para voltar: defina <code>BACKUPZIT_TAG</code> na versão anterior, execute <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;pasta&gt;</code> com a pasta da cópia e depois <code>docker compose up -d</code>. Os agentes são atualizados pelo console como sempre. No contêiner, as configurações do appliance (rede, atualizações do sistema, SSH) não aparecem: pertencem ao host Docker. A página mostra a versão instalada e a disponível e o comando em uma linha, <code>docker compose pull &amp;&amp; docker compose up -d</code>, com <b>Copiar</b>; um contêiner não tem botão de instalar.</p>
+<p>Abra <code>https://&lt;host&gt;:8443</code> e entre como <code>admin</code> com essa senha. O banco e os dados do console (chave de segredos, certificado, instaladores dos agentes) ficam nos volumes <code>db</code> e <code>data</code>; faça backup de ambos ou use <a href="#console-backup">o backup do console</a>. Os agentes são instalados nos computadores como sempre e conectam-se à porta 8443 do host. O console mostra os horários e executa os agendamentos no fuso horário <code>TZ</code> do <code>.env</code> (padrão UTC): Configurações → Rede só é gerenciado no appliance. Para um certificado confiável em Configurações → Certificado, publique também as portas 80 e 443: descomente <code>80:80</code> e <code>443:443</code> em <code>docker-compose.yml</code>. Destinos <i>Caminho local / montado</i> são pastas na máquina do agente; o contêiner do console não precisa de acesso a eles. Se um agente do BackupZit também for executado no host Docker, defina <code>CONSOLE_HOST</code> no <code>.env</code> com o nome desse computador: assim, somente administradores podem restaurar nele.</p>
+<p><b>Atualizações:</b> o console verifica novas versões e as mostra em Configurações → Atualizações com os comandos a executar na pasta do arquivo: <code>docker compose pull</code> e <code>docker compose up -d</code> (a tag <code>latest</code> segue as versões oficiais, <code>testing</code> as candidatas; defina <code>BACKUPZIT_TAG</code> no <code>.env</code> para ficar em uma versão). Antes de uma nova versão alterar o banco, ela guarda uma cópia do console em <code>pre-upgrade</code> no volume de dados (as três últimas). Para voltar: defina <code>BACKUPZIT_TAG</code> na versão anterior, execute <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;pasta&gt;</code> com a pasta da cópia e depois <code>docker compose up -d</code>. Depois disso, todos precisam entrar novamente, e os códigos de registro e de recuperação precisam ser criados de novo. Os agentes são atualizados pelo console como sempre. No contêiner, as configurações do appliance (rede, atualizações do sistema, SSH) não podem ser usadas: pertencem ao host Docker. A página mostra a versão instalada e a disponível e o comando em uma linha, <code>docker compose pull &amp;&amp; docker compose up -d</code>, com <b>Copiar</b>; um contêiner não tem botão de instalar.</p>
 <p id="docker-logs"><b>Logs:</b> <code>docker compose logs -f backupzit</code> mostra o log do console. O mesmo log é salvo como <code>logs/server.log</code> no volume de dados e faz parte do download em <a href="/settings/diagnostics">Configurações → Diagnóstico</a>. A imagem não tem shell; <code>docker compose run --rm backupzit --restore-pre-upgrade list</code> mostra as cópias feitas antes das atualizações, da mais recente para a mais antiga.</p>
 
 <h2 id="truenas">6. TrueNAS SCALE</h2>
@@ -129,6 +129,7 @@ docker compose exec backupzit backupzit-server --initial-password</pre>
 <p>Abra <code>https://&lt;server&gt;:8443</code>. O administrador inicial é <b>admin</b>; a senha está em <code>/var/lib/backupzit/initial-admin-password.txt</code> (ou defina <code>BACKUPZIT_ADMIN_PASSWORD</code> antes da primeira inicialização). Altere-a depois de fazer login. Para redefinir uma senha esquecida no servidor:</p>
 <pre>set -a; . /etc/backupzit/server.env; set +a
 backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
+<p>Com o Docker: <code>docker compose exec backupzit backupzit-server --set-admin-password 'NEW-PASSWORD'</code>. Isso também encerra todas as sessões de <i>admin</i> e exclui seus tokens de API.</p>
 
 <h2>O certificado</h2>
 <p>Na primeira inicialização o console cria um certificado autoassinado. O navegador avisará uma vez; os agentes não dependem de autoridades de certificação — eles <b>fixam a impressão digital do certificado</b> mostrada na página <a href="/agents">Agentes</a> quando se registram. Isso protege os agentes contra um servidor falso mesmo numa rede não confiável.</p>
@@ -163,10 +164,10 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <tr><td>443/tcp, ou a porta da URL</td><td>console</td><td>Slack, Microsoft Teams, receptores de webhooks</td><td>opcional: notificações de chat e webhooks</td></tr>
   <tr><td>443/tcp</td><td>console</td><td>acme-v02.api.letsencrypt.org, api.cloudflare.com</td><td>opcional: certificado Let's Encrypt para navegadores (Cloudflare para a verificação DNS; a verificação HTTP exige a porta 80 do console acessível pela internet)</td></tr>
   <tr><td>443/tcp</td><td>console</td><td>provedor de identidade</td><td>opcional: login único (OpenID Connect, URL de metadados SAML)</td></tr>
-  <tr><td>22/tcp (Linux), 5985 ou 5986/tcp (Windows)</td><td>console</td><td>a máquina onde instalar</td><td>opcional: <i>Instalar em uma máquina a partir daqui</i> na página Agentes (SSH, WinRM; ou a porta que você informar)</td></tr>
+  <tr><td>22/tcp (Linux), 5985 ou 5986/tcp (Windows)</td><td>console</td><td>a máquina onde instalar</td><td>opcional: <i>Instalar em uma máquina a partir daqui</i> em Agentes → Adicionar agentes (SSH, WinRM; ou a porta que você informar)</td></tr>
   <tr><td>443/tcp (22/tcp na licença gratuita)</td><td>console, agente proxy</td><td>hosts ESXi, vCenter</td><td>VMware: inventário, snapshots, leitura de discos e restaurações</td></tr>
   <tr><td>2049/tcp, 111/tcp+udp</td><td>hosts ESXi</td><td>agente proxy</td><td>recuperação instantânea do VMware (o agente disponibiliza o backup como datastore NFS)</td></tr>
-  <tr><td>443/tcp</td><td>agente de uma tarefa do Microsoft 365</td><td>graph.microsoft.com, login.microsoftonline.com</td><td>backups do Microsoft 365</td></tr>
+  <tr><td>443/tcp</td><td>agente de uma tarefa do Microsoft 365</td><td>graph.microsoft.com, login.microsoftonline.com, *.sharepoint.com (arquivos do OneDrive e do SharePoint)</td><td>backups do Microsoft 365</td></tr>
   <tr><td>514/udp ou tcp, 6514/tcp (TLS)</td><td>console</td><td>servidor syslog / SIEM</td><td>opcional: exportação do log de auditoria (a porta que você informar)</td></tr>
   <tr><td>443/tcp</td><td>console</td><td>github.com e seus servidores de download</td><td>verificação e download de atualizações a partir da origem de atualizações padrão; os agentes recebem as atualizações pelo console</td></tr>
 </table>
@@ -180,6 +181,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>Um serviço do sistema (<code>backupzit-update</code>, executado como root) volta a verificar a assinatura com as chaves de publicação incorporadas no BackupZit. Nem mesmo um console comprometido consegue fazer instalar outro pacote.</li>
   <li>Faz backup do banco de dados (<code>pg_dump</code>), mantém o programa atual, instala o pacote e reinicia o console.</li>
   <li>Se a nova versão não responder em dois minutos, o programa anterior e o banco de dados como estava são restaurados automaticamente. O resultado, com o log da inicialização que falhou, aparece na página Atualizações, fica no log de auditoria e é enviado por e-mail.</li>
+  <li id="restore-note">Se o banco de dados não puder ser totalmente restaurado, o console permanece desligado, para não se configurar como uma instalação nova. O arquivo <code>/var/lib/backupzit-update/RESTORE-DATABASE.txt</code> no servidor informa então o que fazer: restaure o backup do banco de dados indicado, exclua o arquivo e inicie o console com <code>systemctl enable --now backupzit-server</code>.</li>
   <li>Após uma atualização bem-sucedida os agentes também são atualizados: cada um instala a nova versão quando está ocioso. Desative isso na mesma página se preferir atualizá-los você mesmo.</li>
 </ol>
 <p>O console fica indisponível durante cerca de um minuto. Os backups do banco de dados e os programas anteriores das últimas três atualizações são mantidos em <code>/var/lib/backupzit-update</code>.</p>
@@ -213,7 +215,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
 <h3>Restaurar o console</h3>
 <ol>
   <li>Instale um novo console com a mesma versão ou uma mais recente, por exemplo a partir da ISO do appliance.</li>
-  <li>No novo servidor, como root, execute o seguinte. As credenciais são as da folha de recuperação do destino de armazenamento, e o endereço do repositório aparece na página Backup do console.
+  <li>No novo servidor, como root, execute o seguinte. As credenciais são as do destino de armazenamento (a folha de recuperação indica quais são necessárias), e o endereço do repositório aparece na página Backup do console.
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
 export BACKUPZIT_PASSWORD='&lt;chave do backup do console&gt;'
@@ -227,6 +229,12 @@ backupzit-server --restore-console --repo 'sftp://backup@nas:22/backups/backupzi
 systemctl start backupzit-server</pre></li>
   <li>Dê ao novo servidor o endereço IP ou o nome DNS do antigo. Os agentes confiam no certificado restaurado e reconectam-se sozinhos.</li>
 </ol>
+<p id="restore-docker"><b>Com o Docker</b>, coloque o mesmo <code>docker-compose.yml</code> e um novo <code>.env</code> em uma pasta no novo host e execute ali, com as credenciais do seu armazenamento, como acima:</p>
+<pre>docker compose stop backupzit
+docker compose run --rm -e BACKUPZIT_PASSWORD='&lt;console backup key&gt;' \
+  -e BACKUPZIT_SFTP_PASSWORD='…' -e BACKUPZIT_SFTP_HOSTKEY='SHA256:…' \
+  backupzit --restore-console --repo 'sftp://backup@nas:22/backups/backupzit-console'
+docker compose up -d</pre>
 <p>A restauração substitui o banco de dados do novo console pelo do backup e atualiza-o para a versão instalada. <code>--snapshot ID</code> restaura um backup mais antigo em vez do mais recente.</p>
 <p>Guarde também uma cópia das <b>folhas de recuperação</b> e de <code>secrets.key</code> fora do servidor, por exemplo no seu gerenciador de senhas.</p>
 

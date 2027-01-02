@@ -7,10 +7,10 @@
   <tr><th>対象</th><th>方法</th><th>復元</th></tr>
   <tr><td>ファイルとフォルダー（Windows、Linux、macOS）</td><td>マシン上のエージェント。開いているファイルは、Windows では VSS 経由、Mac では APFS ローカル スナップショット経由。<a href="/docs/jobs">バックアップ ジョブ</a>、<a href="/docs/macos">macOS エージェント</a></td><td>バックアップ全体または個別フォルダーを、任意のエージェント、元の場所、または別のフォルダーへ。<a href="/docs/restore">復元</a></td></tr>
   <tr><td>Windows ディスク</td><td>VSS スナップショットから、ディスク全体または選択したパーティションのディスク イメージ。<a href="/docs/images">ディスク イメージ</a></td><td>Windows 復旧 ISO で空のディスクやベアメタルへ。異なるハードウェアや VM へも可。イメージから個別ファイル。</td></tr>
-  <tr><td>Linux システム</td><td>すべてのローカル ファイル システムとディスク レイアウト（パーティション、LVM、UUID、ブート コード）。<a href="/docs/linux-system">Linux システム バックアップ</a></td><td>Linux 復旧 ISO で空のディスクやベアメタルへ、または新しい Proxmox VM として（P2V）。個別ファイル。</td></tr>
+  <tr><td>Linux システム</td><td>ext2/3/4、XFS、vfat のファイル システムとディスク レイアウト（パーティション、LVM、UUID、ブート コード）。<a href="/docs/linux-system">Linux システム バックアップ</a></td><td>Linux 復旧 ISO で空のディスクやベアメタルへ、または新しい Proxmox VM として（P2V）。個別ファイル。</td></tr>
   <tr><td>Hyper-V VM</td><td>Hyper-V ホスト上のエージェント、<b>VM 内にエージェント不要</b>。復旧チェックポイント（ゲスト内の VSS）、Resilient Change Tracking で変更されたブロックのみ読み取り。<a href="/docs/hyperv">Hyper-V</a></td><td>VM 全体を新規またはその場に（ID と MAC アドレスを保持）。VM ディスクから個別ファイル。</td></tr>
-  <tr><td>VMware ESXi VM</td><td>任意のエージェントがプロキシとして動作、<b>ESXi にも VM にも何もインストールしない</b>。静止化スナップショット、Changed Block Tracking で変更されたブロックのみ読み取り。<a href="/docs/vmware">VMware ESXi</a></td><td>VM 全体を新規またはその場に（UUID と MAC アドレスを保持）、任意のホストとデータストアへ。個別ファイル。</td></tr>
-  <tr><td>NAS とファイル共有（SMB、NFS）</td><td>NAS にソフトウェア不要: 任意のマシン上のエージェントが共有を読み取ります。<a href="/docs/jobs">バックアップ ジョブ</a></td><td>ファイルとフォルダーを共有へ戻す、フォルダーへ、またはダウンロードとして。</td></tr>
+  <tr><td>VMware ESXi VM</td><td>Windows または Linux のエージェントがプロキシとして動作、<b>ESXi にも VM にも何もインストールしない</b>。静止化スナップショット、Changed Block Tracking で変更されたブロックのみ読み取り。<a href="/docs/vmware">VMware ESXi</a></td><td>VM 全体を新規またはその場に（UUID と MAC アドレスを保持）、任意のホストとデータストアへ。個別ファイル。</td></tr>
+  <tr><td>NAS とファイル共有（SMB、NFS）</td><td>NAS にソフトウェア不要: Windows または Linux のエージェントが共有を読み取ります（NFS は Linux）。<a href="/docs/jobs">バックアップ ジョブ</a></td><td>ファイルとフォルダーを共有へ戻す、フォルダーへ、またはダウンロードとして。</td></tr>
   <tr><td>データベース: SQL Server、PostgreSQL、MySQL/MariaDB</td><td>データベース マシン上のエージェント。サーバー自身のツールで完全バックアップとログ バックアップ。<a href="/docs/sql">データベース</a></td><td>個別のデータベースを新しい名前またはその場に、ログ バックアップでカバーされる任意の時点へ。</td></tr>
   <tr><td>Proxmox VE の VM とコンテナー</td><td>Proxmox ホスト上のエージェント、<b>ゲスト内にエージェント不要</b>。Proxmox スナップショットから、変更されたブロックのみアップロード。<a href="/docs/proxmox">Proxmox VE</a></td><td>ゲスト全体を新規またはその場に、任意のノードとストレージへ。バックアップから VM を即座に起動（インスタント リカバリ、VMware ESXi でも可）。VM ディスク（NTFS、ext4、XFS、btrfs、LVM）から個別ファイルをダウンロードまたはエージェントへ。</td></tr>
   <tr><td>Microsoft 365</td><td>インターネットに接続できる任意のエージェントが、Microsoft Graph 経由で読み取り専用の権限により Exchange Online のメール・予定表・連絡先、OneDrive、SharePoint を読み取ります。テナントには何もインストールしません。<a href="/docs/m365">Microsoft 365</a></td><td>メッセージ（.eml）とファイルの参照とダウンロード、またはエージェント上のフォルダーへの復元。</td></tr>
@@ -27,8 +27,8 @@
 <h2>最初の手順</h2>
 <p>新しいコンソールを用意するには、既製のアプライアンス イメージを小さな VM にインポートするか、アプライアンス ISO から起動するか、既存の Linux サーバーでインストール スクリプトを実行します。<a href="/docs/install">サーバーのインストール</a>を参照してください。</p>
 <ol>
-  <li><a href="/targets">ストレージ</a>で<b>ストレージ ターゲットを追加</b>します。<i>バックアップを暗号化</i>は有効のままにし、その後表示される復旧シートを安全な場所に保管してください。<a href="/docs/storage">ストレージ ターゲット</a>を参照してください。</li>
-  <li><b>エージェントをインストール</b>します: <a href="/agents">エージェント</a>で<i>登録トークンを作成</i>をクリックし、同じページからインストーラーをダウンロードして、Windows インストーラーが求めたら登録コードを貼り付けます（Linux: <code>backupzit-agent enroll --code …</code>、macOS: インストール後にメニュー バー アプリがコードを求めます。<a href="/docs/macos">macOS エージェント</a>を参照）。VM の場合は Proxmox または Hyper-V ホストにエージェントをインストールし、VMware ESXi ホストはエージェント → VMware ESXi ホストで追加します。<a href="/docs/agents">エージェント</a>を参照してください。</li>
+  <li><a href="/targets">ストレージ</a>で<b>ストレージ ターゲットを追加</b>します。<b>ストレージ ターゲットを追加</b>をクリックしてください。<i>バックアップを暗号化</i>は有効のままにします。続いて、新しいターゲットの横にある<b>リカバリーキー</b>をクリックし、復旧シートを安全な場所に保管してください。<a href="/docs/storage">ストレージ ターゲット</a>を参照してください。</li>
+  <li><b>エージェントをインストール</b>します: <a href="/agents">エージェント</a>で<b>エージェントを追加</b>をクリックし、<i>登録トークンを作成</i>をクリックして、同じページからインストーラーをダウンロードして、Windows インストーラーが求めたら登録コードを貼り付けます（Linux: <code>backupzit-agent enroll --code …</code>、macOS: インストール後にメニュー バー アプリがコードを求めます。<a href="/docs/macos">macOS エージェント</a>を参照）。VM の場合は Proxmox または Hyper-V ホストにエージェントをインストールし、VMware ESXi ホストはエージェント → VMware ESXi ホストで追加します。<a href="/docs/agents">エージェント</a>を参照してください。</li>
   <li><a href="/jobs">バックアップ ジョブ</a>で<b>バックアップ ジョブを作成</b>します: エージェント、ストレージ、バックアップ対象（ファイル、NAS 共有、ディスク イメージ、データベース、Microsoft 365、Linux システム全体、または Proxmox・Hyper-V・VMware ESXi ホストの VM）、実行タイミング、保持するバックアップ数を選びます。<a href="/docs/jobs">バックアップ ジョブとスケジュール</a>を参照してください。</li>
   <li>ジョブ ページの<i>今すぐバックアップを実行</i>で<b>一度手動で実行</b>し、<a href="/runs">アクティビティ</a>で結果を確認します。</li>
   <li><b>復元をテスト</b>します — バックアップの価値は復元できるかどうかで決まります。自動復元テストは毎週実行されます。<a href="/restore">復元ウィザード</a>で一度は手動でも復元してみてください。<a href="/docs/restore">復元</a>を参照してください。</li>
@@ -48,9 +48,9 @@
   <tr><td><a href="/agents">エージェント</a></td><td>IP アドレスとバージョン付きの保護対象マシン、登録コード、インストーラー、エージェントの更新。</td></tr>
   <tr><td><a href="/targets">ストレージ</a></td><td>バックアップの保存先、暗号化と回復キー、不変性、使用容量とその予測。</td></tr>
   <tr><td><a href="/recovery">リカバリーメディア</a></td><td>復旧 ISO（ディスク イメージ用の Windows、Linux システム用の Linux）とベアメタル復元用の復旧コード。</td></tr>
-  <tr><td><a href="/approvals">承認</a></td><td>4 アイズ承認が有効なときに表示: 2 人目のユーザーを待っている変更。<a href="/docs/users">ユーザー、ロール、LDAP</a> を参照してください。</td></tr>
+  <tr><td><a href="/approvals">承認</a></td><td>4 アイズ承認が有効なとき、または FullZit が依頼したファイル復元などの要求が待っているときに表示: 2 人目のユーザーを待っている変更。<a href="/docs/users">ユーザー、ロール、LDAP</a> を参照してください。</td></tr>
   <tr><td><a href="/users">ユーザー</a></td><td>全ユーザーのアカウント、ロール、API トークン、監査ログ。</td></tr>
-  <tr><td><a href="/settings/email">設定</a></td><td>メール通知。Slack、Teams、Webhook。サインイン セッション、2 要素ポリシー、ブルートフォース対策、4 アイズ承認、保存済みシークレット。復元テスト。ブラウザー用の HTTPS 証明書。アプライアンスではそのネットワーク（アドレス、サーバー名、SSH — <a href="/docs/install#setup-menu">インストール</a>を参照）。BackupZit とオペレーティング システムの更新。コンソール自体のバックアップ。LDAP / Active Directory。SAML または OpenID Connect によるシングル サインオン。診断: コンソールのログとサポート依頼用の zip。</td></tr>
+  <tr><td><a href="/settings/email">設定</a></td><td>メール通知。チャットと Webhook（Slack、Teams、Discord、Telegram、ntfy、Gotify）。FullZit の接続。サインイン セッション、2 要素ポリシー、ブルートフォース対策、4 アイズ承認、保存済みシークレット。復元テスト。ブラウザー用の HTTPS 証明書。アプライアンスではそのネットワーク（アドレス、サーバー名、SSH — <a href="/docs/install#setup-menu">インストール</a>を参照）。BackupZit とオペレーティング システムの更新。コンソール自体のバックアップ。LDAP / Active Directory。SAML または OpenID Connect によるシングル サインオン。診断: コンソールのログとサポート依頼用の zip。</td></tr>
   <tr><td><a href="/account">マイ アカウント</a>（右上のあなたの名前）</td><td>プロファイルとロール、パスワード、2 要素認証、API トークン。</td></tr>
   <tr><td><a href="/docs">ドキュメント</a></td><td>このガイド。</td></tr>
 </table>

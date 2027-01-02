@@ -31,7 +31,7 @@
 <p>Program <code>PATH</code>'e eklenmez: Terminal'de onu tam yoluyla çağırın.</p>
 
 <h2 id="enroll">Kayıt</h2>
-<p>Hizmet, Mac kaydedilmeden önce de kurulu ve çalışır durumdadır; kaydedildiği anda iş görmeye başlar. <a href="/agents">Aracılar</a> sayfasında <b>Kayıt belirteci oluştur</b>, Windows ve Linux komutlarının yanında macOS için kodu ve komutları da gösterir. Dört yoldan birini seçin:</p>
+<p>Hizmet, Mac kaydedilmeden önce de kurulu ve çalışır durumdadır; kaydedildiği anda iş görmeye başlar. <a href="/agents">Aracılar</a> sayfasında <b>Aracı ekle</b> altındaki <b>Kayıt belirteci oluştur</b>, Windows ve Linux komutlarının yanında macOS için kodu ve komutları da gösterir. Dört yoldan birini seçin:</p>
 <ol>
   <li id="menu-bar"><b>Kurulumdan sonra menü çubuğu uygulamasında</b> (olağan yol, 0.60 ve sonraki aracılar): Mac kaydedilmemişken BackupZit menü çubuğu uygulaması kurulumdan hemen sonra kodu ister. Kodu yapıştırın, <b>Enroll</b>'a tıklayın ve macOS istediğinde bir yöneticinin adını ve parolasını girin. Uygulama ardından kaydın başarılı olup olmadığını, olmadıysa nedenini bildirir. Daha sonra veya <b>Later</b>'dan sonra, menüsünde <b>Enroll this Mac…</b> öğesini seçin; bu öğe Mac kaydedilmemiş olduğu sürece oradadır.</li>
   <li><b>Kurulumdan sonra Terminal'de</b>:
@@ -103,7 +103,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # onları da siler</pre>
   <tr><th>Mac'te yok</th><th>Bunun yerine</th></tr>
   <tr><td><a href="/docs/linux-system">Linux sistemi</a> / bare metal yedekleri</td><td>Konsol bir Mac için sistem işini reddeder (<i>is a Mac: back it up with a files job</i>): sistem birimi Apple tarafından mühürlenmiş ve imzalanmıştır ve geri yüklenmez, yeniden kurulur. Verileri bir dosya işiyle yedekleyin.</td></tr>
   <tr><td><a href="/docs/images">Disk görüntüleri</a></td><td>Yalnızca Windows.</td></tr>
-  <tr><td>Hyper-V, Proxmox VE ana bilgisayarları ve VMware ESXi proxy'si</td><td>Hyper-V ana bilgisayarındaki (Windows), Proxmox düğümündeki (Linux) aracılar veya bir Linux proxy aracısı.</td></tr>
+  <tr><td>Hyper-V, Proxmox VE ana bilgisayarları ve VMware ESXi proxy'si</td><td>Hyper-V ana bilgisayarındaki (Windows), Proxmox düğümündeki (Linux) aracılar veya bir Windows ya da Linux proxy aracısı.</td></tr>
   <tr><td><a href="/docs/jobs#nas">NAS / dosya paylaşımı</a> işleri (SMB, NFS)</td><td>Şimdilik bir Windows veya Linux aracısı: Mac aracısı henüz paylaşım bağlamıyor.</td></tr>
   <tr><td><a href="/docs/sql">PostgreSQL / MySQL</a> işleri</td><td>macOS'ta henüz doğrulanmadı: bir Mac'te ancak bir geri yüklemeyi test ettikten sonra kullanın.</td></tr>
 </table>
@@ -118,7 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # onları da siler</pre>
   <tr><td>Çalıştırma, dosyaların "without a snapshot" okunduğunu söylüyor</td><td>"No APFS local snapshot … was taken": Tam Disk Erişimi verin. "Not on the startup disk's data volume": yol, APFS yerel anlık görüntülerinin kapsamadığı harici bir diskte veya paylaşımda; yine de yedeklenir. Diğer her neden iletidedir.</td></tr>
   <tr><td>Bir güncelleme çalıştırması başarısız oldu</td><td>Çalıştırma nedeni gösterir, örn. launchd'nin yükleyici işini reddetmesi. Yükleyicinin çıktısı <code>/Library/Application Support/BackupZit/updates</code> içindedir (Aracılar sayfasındaki <b>Günlüğü al</b> bunu içerir). Yeni <code>.pkg</code>'yi elle kurmak da işe yarar; kayıt korunur.</td></tr>
   <tr><td>Mac için bir sistem işi reddediliyor</td><td>Beklenen davranış: bkz. <a href="#limits">Bir Mac aracısının yapamadıkları</a>.</td></tr>
-  <tr><td>Bir NAS işi başarısız oluyor: "mount.cifs is missing on this machine; install cifs-utils" (veya <i>mount.nfs is missing</i>)</td><td>Mac aracısı henüz paylaşımları bağlamaz; ileti Linux içindir. Konsol yine de bir Mac için NAS işini kabul eder: işi bunun yerine bir Windows veya Linux aracısında çalıştırın (bkz. <a href="#limits">Bir Mac aracısının yapamadıkları</a>).</td></tr>
+  <tr><td>Bir NAS işi başarısız oluyor: "mount.cifs is missing on this machine; install cifs-utils" (veya <i>mount.nfs is missing</i>)</td><td>Mac aracısı henüz paylaşımlara bağlanmaz ve konsol bir Mac için NAS işini reddeder. Daha önce oluşturulmuş bir iş bu iletiyle başarısız olur: onu bir Windows veya Linux aracısında yeniden oluşturun (bkz. <a href="#limits">Bir Mac aracısının yapamadıkları</a>).</td></tr>
   <tr><td>"… are in iCloud Drive but not downloaded on this Mac"</td><td>İçerikleri yalnızca iCloud'dadır (Mac Saklama Alanını Optimize Et). Dosyaları Mac'e indirin veya seçeneği kapatın: bkz. <a href="#icloud">iCloud Drive'daki dosyalar</a>.</td></tr>
 </table>
 <h3 id="logs">Günlükler</h3>

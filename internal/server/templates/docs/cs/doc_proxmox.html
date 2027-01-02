@@ -4,12 +4,12 @@
 
 <h2>Nastavení</h2>
 <ol>
-  <li>Nainstalujte balíček <b>Agent pro Linux — Debian / Ubuntu</b> z <a href="/agents">Agenti</a> na každý uzel Proxmoxu (Proxmox VE 7, 8 a 9 vycházejí z Debianu):
+  <li>Nainstalujte balíček <b>Agent pro Linux — Debian / Ubuntu</b> z <a href="/agents/new">Agenti → Přidat agenty</a> na každý uzel Proxmoxu (Proxmox VE 7, 8 a 9 vycházejí z Debianu):
 <pre>apt install ./backupzit-agent_*.deb
 backupzit-agent enroll --code "BZ1-..."
 systemctl enable --now backupzit-agent</pre></li>
   <li>Do minuty se uzel objeví na stránce Agenti se štítkem <b>Proxmox VE · N guests</b>.</li>
-  <li>V <a href="/jobs">Úlohy zálohování</a> vyberte tohoto agenta a zvolte <b>Virtuální počítače (Proxmox VE, Hyper-V, VMware)</b>. Potom zvolte <b>Všechny VM (a kontejnery) na hostiteli</b> (hosté vytvoření později se zahrnou automaticky) nebo zaškrtněte jednotlivé.</li>
+  <li>V <a href="/jobs">Úlohy zálohování</a> klikněte na <b>Nová úloha zálohování</b>, vyberte tohoto agenta a zvolte <b>Virtuální počítače (Proxmox VE, Hyper-V, VMware)</b>. Potom zvolte <b>Všechny VM (a kontejnery) na hostiteli</b> (hosté vytvoření později se zahrnou automaticky) nebo zaškrtněte jednotlivé.</li>
 </ol>
 <p id="pve-except">Chcete-li vynechat jednotlivé hosty, např. VM konzole BackupZit, zvolte <b>Všechny VM (a kontejnery) na hostiteli kromě zaškrtnutých</b> a zaškrtněte je.</p>
 <p>Agent používá vlastní nástroje uzlu (<code>qm</code>, <code>pct</code>, <code>pvesm</code>, LVM, ZFS, Ceph); v konzoli se neukládá žádný API token ani heslo.</p>
@@ -29,8 +29,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>LVM-thin (výchozí <code>local-lvm</code>)</td><td>ano, snímek</td><td>ano</td></tr>
   <tr><td>ZFS (disky VM / zvoly)</td><td>ano, snímek</td><td>ano</td></tr>
   <tr><td>Ceph RBD</td><td>ano, snímek</td><td>ano</td></tr>
-  <tr><td>Adresář, NFS, CIFS s disky <b>qcow2</b></td><td>ano, snímek</td><td>ano</td></tr>
+  <tr><td>Adresář, NFS, CIFS, CephFS, GlusterFS s disky <b>qcow2</b></td><td>ano, snímek</td><td>ano</td></tr>
   <tr><td>LVM (thick, i sdílené přes iSCSI, Fibre Channel nebo SAS), disky raw na úložišti typu adresář, NFS nebo CIFS</td><td>VM: ano, <a href="#running-without-snapshots">bez snímku</a> (0.87); kontejnery: ne — zastavte kontejner nebo přesuňte svazek</td><td>ano</td></tr>
+  <tr><td>BTRFS</td><td>VM: ano, <a href="#running-without-snapshots">bez snímku</a> (0.87); kontejnery: ne</td><td>VM: ano; kontejnery: ne</td></tr>
   <tr><td>Subvolumy ZFS kontejnerů (LXC)</td><td>ano, snímek, soubor po souboru</td><td>ano, soubor po souboru</td></tr>
 </table>
 <p>Disky označené v Proxmoxu <i>Backup: no</i> (<code>backup=0</code>), průchozí fyzické disky a bind mounty se přeskočí a uvedou jako varování. Jednotky cloud-init se neukládají; při obnově se znovu vytvoří z konfigurace. Zastavený host, jehož disky se čtou bez snímku, má mezitím zámek zálohy Proxmox VE jako u vzdump: nelze ho spustit (ani přes HA), dokud se jeho disky nepřečtou.</p>
@@ -65,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Od druhé zálohy se čtou jen soubory, jejichž velikost nebo čas změny se změnily; ostatní se převezmou z předchozí zálohy.</li>
   <li>Takový kontejner se obnovuje na úložiště ZFS jako nové subvolumy s velikostí (kvótou) původních svazků.</li>
 </ul>
-<p>Kontejnery na LVM-thin nebo Ceph RBD mají virtuální disky a zálohují se po blocích jako VM. Stránka běhu uvádí VM (QEMU) a kontejnery (LXC) v samostatných tabulkách a ukazuje, jak byl každý kontejner uložen. Vyžaduje agenty 0.53 nebo novější.</p>
+<p>Kontejnery na LVM-thin nebo Ceph RBD mají virtuální disky a zálohují se po blocích jako VM. Lze je obnovit na LVM-thin, Ceph RBD, LVM nebo adresářové úložiště, ne na ZFS. Stránka běhu uvádí VM (QEMU) a kontejnery (LXC) v samostatných tabulkách a ukazuje, jak byl každý kontejner uložen. Vyžaduje agenty 0.53 nebo novější.</p>
 
 <h2>Obnova VM nebo kontejneru</h2>
 <p>Otevřete běh zálohy VM (ze stránky úlohy nebo z <a href="/runs">Aktivita</a>) a použijte <b>Obnovit VM nebo kontejner</b>:</p>
@@ -110,7 +111,7 @@ systemctl enable --now backupzit-agent</pre></li>
 
 <h2>Příkazový řádek</h2>
 <pre>backupzit-agent pve list
-backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300]
+backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300] [--temp-storage S]
 backupzit-agent pve show    --repo ... latest
 backupzit-agent pve restore --repo ... --vmid 100 [--new-vmid -1|N] [--name copy] [--storage local-lvm] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest
 backupzit-agent pve instant --repo ... --vmid 100 [--new-vmid N] [--name X] SNAPSHOT|latest

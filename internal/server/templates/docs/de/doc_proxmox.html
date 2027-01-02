@@ -4,12 +4,12 @@
 
 <h2>Einrichtung</h2>
 <ol>
-  <li>Installieren Sie das Paket <b>Linux-Agent — Debian / Ubuntu</b> von <a href="/agents">Agenten</a> auf jedem Proxmox-Knoten (Proxmox VE 7, 8 und 9 basieren auf Debian):
+  <li>Installieren Sie das Paket <b>Linux-Agent — Debian / Ubuntu</b> von <a href="/agents/new">Agenten → Agenten hinzufügen</a> auf jedem Proxmox-Knoten (Proxmox VE 7, 8 und 9 basieren auf Debian):
 <pre>apt install ./backupzit-agent_*.deb
 backupzit-agent enroll --code "BZ1-..."
 systemctl enable --now backupzit-agent</pre></li>
   <li>Innerhalb einer Minute erscheint der Knoten auf der Seite Agenten mit dem Kennzeichen <b>Proxmox VE · N guests</b>.</li>
-  <li>Wählen Sie unter <a href="/jobs">Sicherungsaufträge</a> diesen Agenten und <b>Virtuelle Maschinen (Proxmox VE, Hyper-V, VMware)</b>. Wählen Sie dann <b>Alle VMs (und Container) auf dem Host</b> (später erstellte Gäste werden automatisch einbezogen) oder markieren Sie einzelne.</li>
+  <li>Öffnen Sie <a href="/jobs">Sicherungsaufträge</a>, klicken Sie auf <b>Neuer Sicherungsauftrag</b>, wählen Sie diesen Agenten und <b>Virtuelle Maschinen (Proxmox VE, Hyper-V, VMware)</b>. Wählen Sie dann <b>Alle VMs (und Container) auf dem Host</b> (später erstellte Gäste werden automatisch einbezogen) oder markieren Sie einzelne.</li>
 </ol>
 <p id="pve-except">Um einzelne Gäste auszulassen, z. B. die VM der BackupZit-Konsole, wählen Sie <b>Alle VMs (und Container) auf dem Host außer den angehakten</b> und haken Sie sie an.</p>
 <p>Der Agent verwendet die eigenen Werkzeuge des Knotens (<code>qm</code>, <code>pct</code>, <code>pvesm</code>, LVM, ZFS, Ceph); in der Konsole wird weder API-Token noch Passwort gespeichert.</p>
@@ -29,8 +29,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>LVM-thin (Standard <code>local-lvm</code>)</td><td>ja, Snapshot</td><td>ja</td></tr>
   <tr><td>ZFS (VM-Festplatten / zvols)</td><td>ja, Snapshot</td><td>ja</td></tr>
   <tr><td>Ceph RBD</td><td>ja, Snapshot</td><td>ja</td></tr>
-  <tr><td>Verzeichnis, NFS, CIFS mit <b>qcow2</b>-Festplatten</td><td>ja, Snapshot</td><td>ja</td></tr>
+  <tr><td>Verzeichnis, NFS, CIFS, CephFS, GlusterFS mit <b>qcow2</b>-Festplatten</td><td>ja, Snapshot</td><td>ja</td></tr>
   <tr><td>LVM (thick, auch über iSCSI, Fibre Channel oder SAS geteilt), Raw-Festplatten auf Verzeichnis-, NFS- oder CIFS-Speicher</td><td>VMs: ja, <a href="#running-without-snapshots">ohne Snapshot</a> (0.87); Container: nein — Container stoppen oder Volume verschieben</td><td>ja</td></tr>
+  <tr><td>BTRFS</td><td>VMs: ja, <a href="#running-without-snapshots">ohne Snapshot</a> (0.87); Container: nein</td><td>VMs: ja; Container: nein</td></tr>
   <tr><td>ZFS-Subvolumes von Containern (LXC)</td><td>ja, Snapshot, Datei für Datei</td><td>ja, Datei für Datei</td></tr>
 </table>
 <p>In Proxmox mit <i>Backup: no</i> (<code>backup=0</code>) markierte Festplatten, durchgereichte physische Festplatten und Bind-Mounts werden übersprungen und als Warnungen aufgeführt. Cloud-Init-Laufwerke werden nicht gespeichert; sie werden bei der Wiederherstellung aus der Konfiguration neu erstellt. Ein angehaltener Gast, dessen Datenträger ohne Snapshot gelesen werden, trägt währenddessen die Sicherungssperre von Proxmox VE, wie bei vzdump: Er lässt sich (auch durch HA) erst starten, wenn seine Datenträger gelesen sind.</p>
@@ -65,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Ab der zweiten Sicherung werden nur Dateien gelesen, deren Größe oder Änderungszeit sich geändert hat; die anderen werden aus der vorigen Sicherung übernommen.</li>
   <li>Ein solcher Container wird auf einem ZFS-Speicher wiederhergestellt, als neue Subvolumes mit der Größe (Quota) der ursprünglichen Volumes.</li>
 </ul>
-<p>Container auf LVM-thin oder Ceph RBD haben virtuelle Festplatten und werden wie VMs blockweise gesichert. Die Seite des Laufs listet VMs (QEMU) und Container (LXC) in getrennten Tabellen und zeigt, wie jeder Container gespeichert wurde. Dafür sind Agenten ab 0.53 nötig.</p>
+<p>Container auf LVM-thin oder Ceph RBD haben virtuelle Festplatten und werden wie VMs blockweise gesichert. Sie können nach LVM-thin, Ceph RBD, LVM oder Verzeichnisspeicher wiederhergestellt werden, nicht nach ZFS. Die Seite des Laufs listet VMs (QEMU) und Container (LXC) in getrennten Tabellen und zeigt, wie jeder Container gespeichert wurde. Dafür sind Agenten ab 0.53 nötig.</p>
 
 <h2>Eine VM oder einen Container wiederherstellen</h2>
 <p>Öffnen Sie einen Lauf einer VM-Sicherung (über die Auftragsseite oder <a href="/runs">Aktivität</a>) und verwenden Sie <b>Eine VM oder einen Container wiederherstellen</b>:</p>
@@ -110,7 +111,7 @@ systemctl enable --now backupzit-agent</pre></li>
 
 <h2>Befehlszeile</h2>
 <pre>backupzit-agent pve list
-backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300]
+backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300] [--temp-storage S]
 backupzit-agent pve show    --repo ... latest
 backupzit-agent pve restore --repo ... --vmid 100 [--new-vmid -1|N] [--name copy] [--storage local-lvm] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest
 backupzit-agent pve instant --repo ... --vmid 100 [--new-vmid N] [--name X] SNAPSHOT|latest

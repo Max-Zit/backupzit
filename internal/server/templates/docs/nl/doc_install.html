@@ -70,7 +70,7 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
   <tr><td>1 Network</td><td>DHCP of een statisch adres met prefixlengte (bijv. <code>192.168.1.20/24</code>), gateway en maximaal drie DNS-servers. Met DHCP komen de DNS-servers van de DHCP-server; wilt u met DHCP eigen servers gebruiken, stel ze dan later in onder Instellingen → Netwerk.</td></tr>
   <tr><td>2 Server name</td><td>De hostnaam (letters, cijfers en -).</td></tr>
   <tr><td>3 SSH</td><td>De SSH-server in- of uitschakelen en de poort ervan wijzigen. De poorten van de console (80, 443, 8443), PostgreSQL (5432) en direct herstel (111, 2049) kunnen niet worden gebruikt.</td></tr>
-  <tr><td>4 Reset the password of "admin"</td><td>Voor een vergeten wachtwoord van de webconsole; heft ook aanmeldblokkades op. Daarna toont het scherm het gegenereerde initiële wachtwoord niet meer (ook vanaf de volgende start, zodra het wachtwoord van admin in de webconsole is gewijzigd).</td></tr>
+  <tr><td>4 Reset the password of "admin"</td><td>Voor een vergeten wachtwoord van de webconsole; heft ook aanmeldblokkades op, meldt <i>admin</i> overal af en verwijdert zijn API-tokens. Daarna toont het scherm het gegenereerde initiële wachtwoord niet meer (ook vanaf de volgende start, zodra het wachtwoord van admin in de webconsole is gewijzigd).</td></tr>
   <tr><td>5 Lift sign-in blocks and web console limits</td><td>Als te veel mislukte aanmeldingen een adres hebben geblokkeerd, of de webconsole beperkt is tot adressen die u niet meer kunt gebruiken (zie <a href="/docs/security#web-access">Beveiliging</a>).</td></tr>
   <tr><td>6–8</td><td>De webconsole herstarten, de server herstarten of afsluiten.</td></tr>
   <tr><td>9 Time zone</td><td>De appliance start in UTC. Stel uw zone in, bijv. <code>Europe/Belgrade</code>: de console toont alle tijden, voert de schema's uit en leest herstelpunten (ook het tijdstip van een databaseherstel) in die zone. De console herstart om die te gebruiken.</td></tr>
@@ -87,12 +87,12 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
 <table>
   <tr><th>Optie</th><th>Effect</th></tr>
   <tr><td><code>--version 0.32.0</code></td><td>deze versie installeren in plaats van de nieuwste</td></tr>
-  <tr><td><code>--source URL</code></td><td>downloaden van een mirror die is ingedeeld als <code>https://github.com/Max-Zit/backupzit/releases</code> (standaard), of uit een lokale map met de releasebestanden</td></tr>
-  <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>een bestaande PostgreSQL-database gebruiken in plaats van een lokale</td></tr>
+  <tr><td><code>--source URL</code></td><td>downloaden van een mirror die is ingedeeld als <code>https://github.com/Max-Zit/backupzit/releases</code> (standaard), of uit een lokale map met de bestanden van één release (<code>manifest.json</code>, <code>manifest.json.sig</code> en het pakket)</td></tr>
+  <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>een bestaande PostgreSQL-database gebruiken in plaats van een lokale. Updates vanuit de console hebben <code>pg_dump</code>, <code>pg_restore</code> en <code>psql</code> nodig op de server van de console, van dezelfde of een nieuwere hoofdversie dan de databaseserver</td></tr>
   <tr><td><code>--hosts backup.example.local,10.0.0.10</code></td><td>namen en adressen voor het certificaat van de console (standaard: adres en naam van de server)</td></tr>
   <tr><td><code>--no-auto-updates</code></td><td>automatische beveiligingsupdates laten zoals ze zijn</td></tr>
 </table>
-<p>Voorbeeld: <code>curl -fsSL …/install.sh | sudo sh -s -- --hosts backup.example.local</code>. Het script opnieuw uitvoeren op een geïnstalleerde console werkt BackupZit bij en behoudt configuratie en gegevens. Om het script te lezen voordat u het uitvoert, downloadt u het eerst: <code>curl -fsSLO …/install.sh; less install.sh; sudo sh install.sh</code>.</p>
+<p>Voorbeeld: <code>curl -fsSL …/install.sh | sudo sh -s -- --hosts backup.example.local</code>. Het script opnieuw uitvoeren op een geïnstalleerde console werkt BackupZit bij en behoudt configuratie en gegevens; geef <code>--no-auto-updates</code> opnieuw op als u dat gebruikt. Om het script te lezen voordat u het uitvoert, downloadt u het eerst: <code>curl -fsSLO …/install.sh; less install.sh; sudo sh install.sh</code>.</p>
 
 <h2>4. Pakketten met de hand</h2>
 <h3>Debian / Ubuntu</h3>
@@ -117,8 +117,8 @@ BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
 <p>De console is ook beschikbaar als containerimage, <code>ghcr.io/max-zit/backupzit</code>, gebouwd uit hetzelfde ondertekende serverpakket als de andere manieren en samen met PostgreSQL gedraaid via Docker Compose. Download <a href="https://github.com/Max-Zit/backupzit/tree/main/packaging/docker">docker-compose.yml en .env.example</a> naar een map, kopieer <code>.env.example</code> naar <code>.env</code>, stel een databasewachtwoord (letters en cijfers) en het adres van de console in, en dan:</p>
 <pre>docker compose up -d
 docker compose exec backupzit backupzit-server --initial-password</pre>
-<p>Open <code>https://&lt;host&gt;:8443</code> en meld u aan als <code>admin</code> met dat wachtwoord. De database en de gegevens van de console (geheimensleutel, certificaat, agentinstallers) staan in de volumes <code>db</code> en <code>data</code>; maak van beide een back-up of gebruik <a href="#console-backup">de back-up van de console</a>. Agents installeert u zoals gewoonlijk op de computers; ze verbinden met poort 8443 van de host. De console toont tijden en voert schema's uit in de tijdzone <code>TZ</code> uit <code>.env</code> (standaard UTC): Instellingen → Netwerk wordt alleen op de appliance beheerd. Voor een vertrouwd certificaat onder Instellingen → Certificaat publiceert u ook de poorten 80 en 443: haal het commentaarteken weg voor <code>80:80</code> en <code>443:443</code> in <code>docker-compose.yml</code>. Doelen <i>Lokaal / gekoppeld pad</i> zijn mappen op de agentmachine; de consolecontainer heeft er geen toegang toe nodig.</p>
-<p><b>Updates:</b> de console controleert op nieuwe versies en toont ze onder Instellingen → Updates met de commando's die u in de map van het bestand uitvoert: <code>docker compose pull</code> en <code>docker compose up -d</code> (de tag <code>latest</code> volgt de officiële versies, <code>testing</code> de releasekandidaten; zet <code>BACKUPZIT_TAG</code> in <code>.env</code> om op één versie te blijven). Voordat een nieuwe versie de database wijzigt, bewaart ze een kopie van de console in <code>pre-upgrade</code> in het datavolume (de laatste drie). Terug: zet <code>BACKUPZIT_TAG</code> op de vorige versie, voer <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;map&gt;</code> uit met de map van de kopie, daarna <code>docker compose up -d</code>. Agents worden zoals altijd vanuit de console bijgewerkt. In de container worden de instellingen van de appliance (netwerk, updates van het besturingssysteem, SSH) niet getoond: die horen bij de Docker-host. De pagina toont de geïnstalleerde en de beschikbare versie en de opdracht op één regel, <code>docker compose pull &amp;&amp; docker compose up -d</code>, met <b>Kopiëren</b>; een container heeft geen installatieknop.</p>
+<p>Open <code>https://&lt;host&gt;:8443</code> en meld u aan als <code>admin</code> met dat wachtwoord. De database en de gegevens van de console (geheimensleutel, certificaat, agentinstallers) staan in de volumes <code>db</code> en <code>data</code>; maak van beide een back-up of gebruik <a href="#console-backup">de back-up van de console</a>. Agents installeert u zoals gewoonlijk op de computers; ze verbinden met poort 8443 van de host. De console toont tijden en voert schema's uit in de tijdzone <code>TZ</code> uit <code>.env</code> (standaard UTC): Instellingen → Netwerk wordt alleen op de appliance beheerd. Voor een vertrouwd certificaat onder Instellingen → Certificaat publiceert u ook de poorten 80 en 443: haal het commentaarteken weg voor <code>80:80</code> en <code>443:443</code> in <code>docker-compose.yml</code>. Doelen <i>Lokaal / gekoppeld pad</i> zijn mappen op de agentmachine; de consolecontainer heeft er geen toegang toe nodig. Draait er ook een BackupZit-agent op de Docker-host, zet dan <code>CONSOLE_HOST</code> in <code>.env</code> op de naam van die computer: alleen beheerders kunnen er dan op herstellen.</p>
+<p><b>Updates:</b> de console controleert op nieuwe versies en toont ze onder Instellingen → Updates met de commando's die u in de map van het bestand uitvoert: <code>docker compose pull</code> en <code>docker compose up -d</code> (de tag <code>latest</code> volgt de officiële versies, <code>testing</code> de releasekandidaten; zet <code>BACKUPZIT_TAG</code> in <code>.env</code> om op één versie te blijven). Voordat een nieuwe versie de database wijzigt, bewaart ze een kopie van de console in <code>pre-upgrade</code> in het datavolume (de laatste drie). Terug: zet <code>BACKUPZIT_TAG</code> op de vorige versie, voer <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;map&gt;</code> uit met de map van de kopie, daarna <code>docker compose up -d</code>. Daarna meldt iedereen zich opnieuw aan, en registratie- en herstelcodes moeten opnieuw worden gemaakt. Agents worden zoals altijd vanuit de console bijgewerkt. In de container worden de instellingen van de appliance (netwerk, updates van het besturingssysteem, SSH) niet worden gebruikt: die horen bij de Docker-host. De pagina toont de geïnstalleerde en de beschikbare versie en de opdracht op één regel, <code>docker compose pull &amp;&amp; docker compose up -d</code>, met <b>Kopiëren</b>; een container heeft geen installatieknop.</p>
 <p id="docker-logs"><b>Logboeken:</b> <code>docker compose logs -f backupzit</code> toont het logboek van de console. Hetzelfde logboek wordt bewaard als <code>logs/server.log</code> in het datavolume en zit in de download onder <a href="/settings/diagnostics">Instellingen → Diagnose</a>. Het image heeft geen shell; <code>docker compose run --rm backupzit --restore-pre-upgrade list</code> toont de kopieën die vóór updates zijn gemaakt, nieuwste eerst.</p>
 
 <h2 id="truenas">6. TrueNAS SCALE</h2>
@@ -129,6 +129,7 @@ docker compose exec backupzit backupzit-server --initial-password</pre>
 <p>Open <code>https://&lt;server&gt;:8443</code>. De initiële beheerder is <b>admin</b>; het wachtwoord staat in <code>/var/lib/backupzit/initial-admin-password.txt</code> (of stel <code>BACKUPZIT_ADMIN_PASSWORD</code> in vóór de eerste start). Wijzig het na het aanmelden. Een vergeten wachtwoord stelt u op de server zo opnieuw in:</p>
 <pre>set -a; . /etc/backupzit/server.env; set +a
 backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
+<p>Met Docker: <code>docker compose exec backupzit backupzit-server --set-admin-password 'NEW-PASSWORD'</code>. Ook dit meldt <i>admin</i> overal af en verwijdert zijn API-tokens.</p>
 
 <h2>Het certificaat</h2>
 <p>Bij de eerste start maakt de console een zelfondertekend certificaat. Uw browser waarschuwt er één keer voor; agents vertrouwen helemaal niet op certificeringsinstanties — ze <b>pinnen de certificaatvingerafdruk</b> die bij de registratie op de pagina <a href="/agents">Agents</a> wordt getoond. Dat beschermt agents tegen een valse server, zelfs op een onbetrouwbaar netwerk.</p>
@@ -163,10 +164,10 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <tr><td>443/tcp, of de poort van de URL</td><td>console</td><td>Slack, Microsoft Teams, ontvangers van webhooks</td><td>optioneel: chat- en webhookmeldingen</td></tr>
   <tr><td>443/tcp</td><td>console</td><td>acme-v02.api.letsencrypt.org, api.cloudflare.com</td><td>optioneel: Let's Encrypt-certificaat voor browsers (Cloudflare voor de DNS-controle; voor de HTTP-controle moet poort 80 van de console vanaf internet bereikbaar zijn)</td></tr>
   <tr><td>443/tcp</td><td>console</td><td>identiteitsprovider</td><td>optioneel: eenmalige aanmelding (OpenID Connect, SAML-metadata-URL)</td></tr>
-  <tr><td>22/tcp (Linux), 5985 of 5986/tcp (Windows)</td><td>console</td><td>de machine waarop u installeert</td><td>optioneel: <i>Vanaf hier op een machine installeren</i> op de pagina Agents (SSH, WinRM; of de poort die u invoert)</td></tr>
+  <tr><td>22/tcp (Linux), 5985 of 5986/tcp (Windows)</td><td>console</td><td>de machine waarop u installeert</td><td>optioneel: <i>Vanaf hier op een machine installeren</i> onder Agents → Agents toevoegen (SSH, WinRM; of de poort die u invoert)</td></tr>
   <tr><td>443/tcp (22/tcp bij de gratis licentie)</td><td>console, proxy-agent</td><td>ESXi-hosts, vCenter</td><td>VMware: VM-lijst, snapshots, lezen van schijven en herstel</td></tr>
   <tr><td>2049/tcp, 111/tcp+udp</td><td>ESXi-hosts</td><td>proxy-agent</td><td>VMware: direct herstel (de agent biedt de back-up aan als NFS-datastore)</td></tr>
-  <tr><td>443/tcp</td><td>agent van een Microsoft 365-taak</td><td>graph.microsoft.com, login.microsoftonline.com</td><td>Microsoft 365-back-ups</td></tr>
+  <tr><td>443/tcp</td><td>agent van een Microsoft 365-taak</td><td>graph.microsoft.com, login.microsoftonline.com, *.sharepoint.com (bestanden van OneDrive en SharePoint)</td><td>Microsoft 365-back-ups</td></tr>
   <tr><td>514/udp of tcp, 6514/tcp (TLS)</td><td>console</td><td>syslog-server / SIEM</td><td>optioneel: export van het auditlogboek (de poort die u invoert)</td></tr>
   <tr><td>443/tcp</td><td>console</td><td>github.com en zijn downloadservers</td><td>controle op updates en downloads van de standaard-updatebron; agents krijgen hun updates van de console</td></tr>
 </table>
@@ -180,6 +181,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>Een systeemservice (<code>backupzit-update</code>, draait als root) controleert de handtekening opnieuw met de releasesleutels die in BackupZit zijn ingebouwd. Zelfs een gecompromitteerde console kan zo geen ander pakket laten installeren.</li>
   <li>Hij maakt een back-up van de database (<code>pg_dump</code>), bewaart het huidige programma, installeert het pakket en herstart de console.</li>
   <li>Antwoordt de nieuwe versie niet binnen twee minuten, dan worden het vorige programma en de database zoals die was automatisch hersteld. Het resultaat, met het logboek van de mislukte start, wordt op de pagina Updates getoond, vastgelegd in het auditlogboek en gemaild.</li>
+  <li id="restore-note">Als de database niet volledig kan worden teruggezet, blijft de console uitgeschakeld, zodat ze zich niet als een nieuwe installatie instelt. Het bestand <code>/var/lib/backupzit-update/RESTORE-DATABASE.txt</code> op de server zegt dan wat u moet doen: herstel de genoemde databaseback-up, verwijder het bestand en start de console met <code>systemctl enable --now backupzit-server</code>.</li>
   <li>Na een geslaagde update worden ook de agents bijgewerkt: elke agent installeert de nieuwe versie zodra hij inactief is. Schakel dat op dezelfde pagina uit als u ze liever zelf bijwerkt.</li>
 </ol>
 <p>De console is ongeveer een minuut niet beschikbaar. De databaseback-ups en vorige programma's van de laatste drie updates worden bewaard in <code>/var/lib/backupzit-update</code>.</p>
@@ -213,7 +215,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
 <h3>De console herstellen</h3>
 <ol>
   <li>Installeer een nieuwe console met dezelfde of een nieuwere versie, bijvoorbeeld vanaf de appliance-ISO.</li>
-  <li>Voer op de nieuwe server als root het volgende uit. De referenties zijn die van het herstelblad van het opslagdoel, en het repositoryadres staat op de pagina Consoleback-up.
+  <li>Voer op de nieuwe server als root het volgende uit. De referenties zijn die van de opslag (het herstelblad noemt welke u nodig hebt), en het repositoryadres staat op de pagina Consoleback-up.
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
 export BACKUPZIT_PASSWORD='&lt;sleutel van de consoleback-up&gt;'
@@ -227,6 +229,12 @@ backupzit-server --restore-console --repo 'sftp://backup@nas:22/backups/backupzi
 systemctl start backupzit-server</pre></li>
   <li>Geef de nieuwe server het IP-adres of de DNS-naam van de oude. De agents vertrouwen het herstelde certificaat en maken vanzelf opnieuw verbinding.</li>
 </ol>
+<p id="restore-docker"><b>Met Docker</b> zet u hetzelfde <code>docker-compose.yml</code> en een nieuw <code>.env</code> in een map op de nieuwe host en voert u daar het volgende uit, met de referenties van uw opslag zoals hierboven:</p>
+<pre>docker compose stop backupzit
+docker compose run --rm -e BACKUPZIT_PASSWORD='&lt;sleutel van de consoleback-up&gt;' \
+  -e BACKUPZIT_SFTP_PASSWORD='…' -e BACKUPZIT_SFTP_HOSTKEY='SHA256:…' \
+  backupzit --restore-console --repo 'sftp://backup@nas:22/backups/backupzit-console'
+docker compose up -d</pre>
 <p>Het herstel vervangt de database van de nieuwe console door die uit de back-up en brengt de database op het niveau van de geïnstalleerde versie. <code>--snapshot ID</code> herstelt een oudere back-up in plaats van de nieuwste.</p>
 <p>Bewaar ook een kopie van de <b>herstelbladen</b> en van <code>secrets.key</code> buiten de server, bijvoorbeeld in uw wachtwoordmanager.</p>
 

@@ -4,12 +4,12 @@
 
 <h2>Instellen</h2>
 <ol>
-  <li>Installeer het pakket <b>Linux-agent — Debian / Ubuntu</b> vanuit <a href="/agents">Agents</a> op elke Proxmox-node (Proxmox VE 7, 8 en 9 zijn op Debian gebaseerd):
+  <li>Installeer het pakket <b>Linux-agent — Debian / Ubuntu</b> vanuit <a href="/agents/new">Agents → Agents toevoegen</a> op elke Proxmox-node (Proxmox VE 7, 8 en 9 zijn op Debian gebaseerd):
 <pre>apt install ./backupzit-agent_*.deb
 backupzit-agent enroll --code "BZ1-..."
 systemctl enable --now backupzit-agent</pre></li>
   <li>Binnen een minuut verschijnt de node op de pagina Agents met het label <b>Proxmox VE · N guests</b>.</li>
-  <li>Selecteer in <a href="/jobs">Back-uptaken</a> die agent en kies <b>Virtuele machines (Proxmox VE, Hyper-V, VMware)</b>. Kies daarna <b>Alle VM's (en containers) op de host</b> (later aangemaakte gasten worden automatisch opgenomen) of vink er enkele aan.</li>
+  <li>Klik in <a href="/jobs">Back-uptaken</a> op <b>Nieuwe back-uptaak</b>, selecteer die agent en kies <b>Virtuele machines (Proxmox VE, Hyper-V, VMware)</b>. Kies daarna <b>Alle VM's (en containers) op de host</b> (later aangemaakte gasten worden automatisch opgenomen) of vink er enkele aan.</li>
 </ol>
 <p id="pve-except">Om losse gasten weg te laten, bijv. de VM van de BackupZit-console, kiest u <b>Alle VM's (en containers) op de host behalve de aangevinkte</b> en vinkt u ze aan.</p>
 <p>De agent gebruikt de eigen tools van de node (<code>qm</code>, <code>pct</code>, <code>pvesm</code>, LVM, ZFS, Ceph); er wordt geen API-token of wachtwoord in de console opgeslagen.</p>
@@ -29,8 +29,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>LVM-thin (standaard <code>local-lvm</code>)</td><td>ja, snapshot</td><td>ja</td></tr>
   <tr><td>ZFS (VM-schijven / zvols)</td><td>ja, snapshot</td><td>ja</td></tr>
   <tr><td>Ceph RBD</td><td>ja, snapshot</td><td>ja</td></tr>
-  <tr><td>Directory, NFS, CIFS met <b>qcow2</b>-schijven</td><td>ja, snapshot</td><td>ja</td></tr>
+  <tr><td>Directory, NFS, CIFS, CephFS, GlusterFS met <b>qcow2</b>-schijven</td><td>ja, snapshot</td><td>ja</td></tr>
   <tr><td>LVM (thick, ook gedeeld via iSCSI, Fibre Channel of SAS), raw-schijven op map-, NFS- of CIFS-opslag</td><td>VM's: ja, <a href="#running-without-snapshots">zonder snapshot</a> (0.87); containers: nee — stop de container of verplaats het volume</td><td>ja</td></tr>
+  <tr><td>BTRFS</td><td>VM's: ja, <a href="#running-without-snapshots">zonder snapshot</a> (0.87); containers: nee</td><td>VM's: ja; containers: nee</td></tr>
   <tr><td>ZFS-subvolumes van containers (LXC)</td><td>ja, snapshot, bestand voor bestand</td><td>ja, bestand voor bestand</td></tr>
 </table>
 <p>Schijven die in Proxmox als <i>Backup: no</i> (<code>backup=0</code>) zijn gemarkeerd, doorgegeven fysieke schijven en bind mounts worden overgeslagen en als waarschuwingen vermeld. Cloud-init-stations worden niet opgeslagen; ze worden bij het herstel uit de configuratie opnieuw gemaakt. Een gestopte gast waarvan de schijven zonder snapshot worden gelezen, heeft intussen de back-upvergrendeling van Proxmox VE, zoals bij vzdump: hij kan pas worden gestart (ook niet door HA) als zijn schijven zijn gelezen.</p>
@@ -65,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Vanaf de tweede back-up worden alleen bestanden gelezen waarvan de grootte of wijzigingstijd veranderde; de andere worden uit de vorige back-up overgenomen.</li>
   <li>Zo'n container wordt teruggezet op een ZFS-opslag, als nieuwe subvolumes met de grootte (quota) van de oorspronkelijke volumes.</li>
 </ul>
-<p>Containers op LVM-thin of Ceph RBD hebben virtuele schijven en worden blok voor blok geback-upt, zoals VM's. De pagina van de run toont de VM's (QEMU) en de containers (LXC) in aparte tabellen en laat zien hoe elke container is opgeslagen. Hiervoor zijn agents 0.53 of nieuwer nodig.</p>
+<p>Containers op LVM-thin of Ceph RBD hebben virtuele schijven en worden blok voor blok geback-upt, zoals VM's. Ze kunnen worden hersteld naar LVM-thin, Ceph RBD, LVM of directory-opslag, niet naar ZFS. De pagina van de run toont de VM's (QEMU) en de containers (LXC) in aparte tabellen en laat zien hoe elke container is opgeslagen. Hiervoor zijn agents 0.53 of nieuwer nodig.</p>
 
 <h2>Een VM of container herstellen</h2>
 <p>Open een run van een VM-back-up (vanaf de taakpagina of <a href="/runs">Activiteit</a>) en gebruik <b>Een VM of container herstellen</b>:</p>
@@ -110,7 +111,7 @@ systemctl enable --now backupzit-agent</pre></li>
 
 <h2>Opdrachtregel</h2>
 <pre>backupzit-agent pve list
-backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300]
+backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300] [--temp-storage S]
 backupzit-agent pve show    --repo ... latest
 backupzit-agent pve restore --repo ... --vmid 100 [--new-vmid -1|N] [--name copy] [--storage local-lvm] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest
 backupzit-agent pve instant --repo ... --vmid 100 [--new-vmid N] [--name X] SNAPSHOT|latest

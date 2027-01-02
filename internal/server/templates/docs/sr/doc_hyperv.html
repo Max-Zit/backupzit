@@ -4,9 +4,9 @@
 
 <h2>Podešavanje</h2>
 <ol>
-  <li>Instalirajte MSI <b>Windows agent</b> sa stranice <a href="/agents">Agenti</a> na Hyper-V host i registrujte ga. Podržani hostovi: Windows Server 2016 ili noviji sa Hyper-V ulogom, ili Windows 10/11 sa Hyper-V-om. U klasteru instalirajte agenta na svaki host.</li>
+  <li>Instalirajte MSI <b>Windows agent</b> sa stranice <a href="/agents/new">Agenti → Dodaj agente</a> na Hyper-V host i registrujte ga. Podržani hostovi: Windows Server 2016 ili noviji sa Hyper-V ulogom, ili Windows 10/11 sa Hyper-V-om. U klasteru instalirajte agenta na svaki host.</li>
   <li>Za minut se host pojavljuje na stranici Agenti sa oznakom <b>Hyper-V · N VM-ova</b>. Na hostu sa mnogo VM-ova to može potrajati nekoliko minuta. Ako agent ne može da pročita listu, stranica prikazuje <b>Lista VM-ova nije učitana</b> sa razlogom (agent 0.80.0 ili noviji).</li>
-  <li>U <a href="/jobs">Poslovi bekapa</a> izaberite tog agenta i <b>Virtuelne mašine (Proxmox VE, Hyper-V, VMware)</b>. Zatim izaberite:
+  <li>U <a href="/jobs">Poslovi bekapa</a> kliknite <b>Novi posao bekapa</b>, izaberite tog agenta i <b>Virtuelne mašine (Proxmox VE, Hyper-V, VMware)</b>. Zatim izaberite:
     <ul>
       <li><b>Svi VM-ovi (i kontejneri) na hostu</b>, što obuhvata i virtuelne mašine napravljene kasnije;</li>
       <li><b>Sve VM na hostu osim označenih</b>, npr. bez VM-a BackupZit konzole; VM napravljene kasnije su takođe obuhvaćene;</li>
@@ -56,9 +56,9 @@
   <li>spaja njene checkpoint-e;</li>
   <li>menja njene diskove vraćenim.</li>
 </ul>
-<p>VM zadržava ID, mrežne adaptere i MAC adrese, pa poslovi, nadzor i mreža gosta nastavljaju da rade.</p>
+<p>VM zadržava ID, mrežne adaptere i MAC adrese, pa poslovi, nadzor i mreža gosta nastavljaju da rade. CPU i memorija postavljaju se kao u bekapu. Ako ne postoji VM sa ID-jem originala, VM sa istim imenom računa se kao original: ako je to druga mašina, vratite kao novi VM.</p>
 <p id="restore-staging">Pre zaustavljanja originalnog VM-a ili spajanja njegovih checkpoint-a, BackupZit rekonstruiše sve diskove u jedinstvenom poddirektorijumu <code>backupzit-restore-*</code> izabranog direktorijuma diskova (podrazumevano originalnog). Greške pripreme ostavljaju VM neizmenjen. Stari diskovi zadržavaju putanje; obrišite ih tek posle provere vraćenog VM-a. Greška nakon početka zamene može zahtevati ručni oporavak: rekonstruisani diskovi ostaju sačuvani, greška navodi njihov direktorijum, a podešavanja i checkpoint-i se ne vraćaju automatski.</p>
-<p>Ako originalna VM više ne postoji, ponovo se pravi, sa novim Hyper-V ID-jem. Sa podrazumevanim direktorijumom vraća se tamo gde je bila, ako je rezervnu kopiju napravio agent 0.64 ili noviji i VM nije bila u podrazumevanom direktorijumu hosta: konfiguracija, diskovi (i disk izvan direktorijuma VM), kontrolne tačke i datoteka pametnog straničenja vraćaju se u svoje originalne direktorijume. Ako direktorijum ne može da se koristi ili drugi korisnici mogu da ga menjaju, diskovi idu u novi direktorijum <code>backupzit-restore-…</code> (ili u podrazumevani direktorijum hosta), a konfiguracija i kontrolne tačke u podrazumevane direktorijume hosta; vraćanje to prijavljuje. To važi na hostu na kom je napravljena rezervna kopija, ili za VM na deljenom volumenu klastera (Cluster Shared Volume); vraćena na drugi host, VM ide u podrazumevane direktorijume tog hosta. Direktorijume kontrolnih tačaka i datoteke pametnog straničenja beleže agenti 0.65 i noviji. Na Cluster Shared Volume-u VM se vraća u svoj folder samo kada njegove konfiguracione datoteke više nema u folderu i nijedan drugi čvor klastera ne odgovori da ga ima. Inače se vraćanje zaustavlja i kaže zašto: vratite VM na mesto originala na čvoru koji ga ima, izaberite folder ili ga vratite kao novi VM. Čvor koji ne radi ili kome se ne može postaviti pitanje (agent pita kao nalog računara čvora, koji ostali čvorovi mogu da odbiju) ne zaustavlja vraćanje: njegove napomene navode taj čvor i razlog, pa tamo proverite da VM ne postoji dvaput.</p>
+<p>Ako originalna VM više ne postoji, ponovo se pravi, sa novim Hyper-V ID-jem (VM sa vTPM-om zadržava svoj ID). Sa podrazumevanim direktorijumom vraća se tamo gde je bila, ako je rezervnu kopiju napravio agent 0.64 ili noviji i VM nije bila u podrazumevanom direktorijumu hosta: konfiguracija, diskovi (i disk izvan direktorijuma VM), kontrolne tačke i datoteka pametnog straničenja vraćaju se u svoje originalne direktorijume. Ako direktorijum ne može da se koristi ili drugi korisnici mogu da ga menjaju, diskovi idu u novi direktorijum <code>backupzit-restore-…</code> (ili u podrazumevani direktorijum hosta), a konfiguracija i kontrolne tačke u podrazumevane direktorijume hosta; vraćanje to prijavljuje. To važi na hostu na kom je napravljena rezervna kopija, ili za VM na deljenom volumenu klastera (Cluster Shared Volume); vraćena na drugi host, VM ide u podrazumevane direktorijume tog hosta. Direktorijume kontrolnih tačaka i datoteke pametnog straničenja beleže agenti 0.65 i noviji. Na Cluster Shared Volume-u VM se vraća u svoj folder samo kada njegove konfiguracione datoteke više nema u folderu i nijedan drugi čvor klastera ne odgovori da ga ima. Inače se vraćanje zaustavlja i kaže zašto: vratite VM na mesto originala na čvoru koji ga ima, izaberite folder ili ga vratite kao novi VM. Čvor koji ne radi ili kome se ne može postaviti pitanje (agent pita kao nalog računara čvora, koji ostali čvorovi mogu da odbiju) ne zaustavlja vraćanje: njegove napomene navode taj čvor i razlog, pa tamo proverite da VM ne postoji dvaput.</p>
 
 <h3>Opcije</h3>
 <ul>
@@ -69,7 +69,7 @@
 <h3>Šta vraćena VM dobija</h3>
 <ul>
   <li>Virtuelni switch-evi se povezuju po imenu. Ako switch ne postoji na hostu, adapter ostaje nepovezan.</li>
-  <li>Svaka vraćena VM dobija nov generation ID, pa Active Directory kontroleri domena bezbedno prepoznaju vraćanje.</li>
+  <li>Svaka vraćena VM dobija nov generation ID, pa Active Directory kontroleri domena bezbedno prepoznaju vraćanje. Za vraćanje na isto mesto potreban je agent 0.89 ili noviji: on pravi i primenjuje kontrolnu tačku (checkpoint) dok je VM isključena, jer Hyper-V ne menja ID kada se zamene samo diskovi. Ako napomene vraćanja kažu da to nije bilo moguće (na primer kada je priključen deljeni disk), vratite kontroler domena kao novi VM. U domenu sa jednim kontrolerom domena posle takvog vraćanja proverite da on ponovo deli SYSVOL i NETLOGON (<code>net share</code>): bez drugog kontrolera, Windows može da čeka partnera da ih od njega prekopira.</li>
   <li id="restore-disk-names">Svaki disk zadržava ime fajla i svoj podfolder u folderu VM-a (gde je Hyper-V čuvao konfiguraciju VM-a, ili folder nazvan po VM-u), i iz starijih bekapa: <code>…\Win-VM1\Virtual Hard Disks\Win-VM1.vhdx</code> se vraća kao <code>Virtual Hard Disks\Win-VM1.vhdx</code> u folder vraćenog VM-a (nazvan po vraćenom VM-u, u folderu za virtuelne diskove). Disk koji je bio van foldera VM-a ide u njega pod svojim imenom. Ako fajl sa tim imenom već postoji (na primer od ranije uklonjenog VM-a), ostaje netaknut, a vraćeni disk dobija novo ime sa brojem na kraju. Vraćeni diskovi su VHDX fajlovi: <code>disk.vhd</code> se vraća kao <code>disk.vhdx</code>, disk sa checkpoint-ima (<code>Win-VM1_&lt;ID&gt;.avhdx</code>) kao <code>Win-VM1.vhdx</code>. Vraćanje na mesto originala stavlja diskove u svoj podfolder <code>backupzit-restore-…</code> pod imenima po njihovom mestu na kontroleru (<code>scsi0-0.vhdx</code>); takvo ime dobijaju i diskovi čija imena nisu obična imena fajlova (na primer <code>CON.vhdx</code>), a agenti stariji od 0.64 tako imenuju svaki vraćeni disk.  VM koja je bila u podrazumevanom folderu hosta nema svoj folder (dele ga diskovi svih VM): njeni diskovi se vraćaju pod svojim imenima direktno u folder vraćene VM.</li>
 </ul>
 
@@ -89,7 +89,7 @@
 <p>Čvorovi dodati u klaster kasnije prepoznaju se isto tako i sami ulaze u posao čim se na njih instalira agent i pouzdan čvor ih navede.</p>
 <h3>3. Napravite posao za klaster</h3>
 <ol>
-  <li>Otvorite <a href="/jobs">Backup jobs</a> i formu <i>New backup job</i>.</li>
+  <li>Otvorite <a href="/jobs">Backup jobs</a> i kliknite <b>Novi posao bekapa</b>.</li>
   <li>Otvorite listu <b>Agent</b> i idite na njen kraj: pod <i>Hyper-V failover clusters (virtual machines)</i> izaberite klaster, npr. <i>HVC01 — 2 nodes</i>. Birajte klaster, ne pojedinačni čvor.</li>
   <li>Vrsta posla je postavljena na <i>Virtual machines</i>. Izaberite <i>All clustered VMs</i> (i VM-ovi kasnije dodati u klaster), <i>All clustered VMs except the ticked ones</i> ili <i>Only these</i>; uz svaki VM piše čvor na kom sada radi.</li>
   <li>Izaberite storage, raspored i koliko backup-a da se čuva, pa kliknite <i>Create job</i>.</li>
@@ -109,7 +109,7 @@
   <li><i>Kao novi VM</i>: izaberite folder na Cluster Shared Volume-u (<code>C:\ClusterStorage\…</code>). Tamo ide i konfiguracija VM-a, a VM se dodaje u klaster kao rola.</li>
 </ul>
 <h2>Vraćanje pojedinačnih fajlova</h2>
-<p>U tabeli virtuelnih mašina pokretanja kliknite <b>Pregledaj fajlove</b> da biste videli particije i volumene na diskovima VM-a. Možete da pregledate NTFS, ext2/3/4, XFS i btrfs, i unutar LVM-a. Odatle fajlove možete da preuzmete ili vratite na bilo kog agenta. Radi isto kao za <a href="/docs/proxmox">Proxmox VE</a>.</p>
+<p>U tabeli virtuelnih mašina pokretanja kliknite <b>Pregledaj fajlove</b> da biste videli particije i volumene na diskovima VM-a. Možete da pregledate NTFS, ext2/3/4, XFS i btrfs, i unutar LVM-a (koji LVM volumeni se prikazuju: <a href="/docs/restore">Vraćanje</a>). Odatle fajlove možete da preuzmete ili vratite na bilo kog agenta. Radi isto kao za <a href="/docs/proxmox">Proxmox VE</a>.</p>
 
 <h2>Komandna linija</h2>
 <p>Pokrenite ih na Hyper-V hostu, kao administrator:</p>
@@ -126,6 +126,7 @@ backupzit-agent hyperv restore --repo ... --vmid N [--new] [--name NAME] [--fold
 
 <h2>Još nije uključeno</h2>
 <ul>
+  <li><b>Instant recovery, replike i test pokretanja u testovima vraćanja.</b> Oni su za Proxmox VE; instant recovery i za VMware.</li>
   <li><b>Neke vrste diskova.</b> Shared VHDX, VHD Set i pass-through diskovi se ne čuvaju. Pokretanje upozorava na svaki od njih, a vraćanje na isto mesto ih ostavlja priključene bez izmena.</li>
 </ul>
 <h2 id="rct-diagnostics">Dijagnostika čitanja celog diska</h2>

@@ -70,7 +70,7 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
   <tr><td>1 Network</td><td>DHCP ili statička adresa sa dužinom prefiksa (npr. <code>192.168.1.20/24</code>), gateway i do tri DNS servera. Uz DHCP DNS servere daje DHCP server; da biste uz DHCP koristili svoje, podesite ih kasnije u Podešavanja → Mreža.</td></tr>
   <tr><td>2 Server name</td><td>Ime hosta (slova, cifre i -).</td></tr>
   <tr><td>3 SSH</td><td>Uključivanje ili isključivanje SSH servera i promena njegovog porta. Portovi konzole (80, 443, 8443), PostgreSQL-a (5432) i instant recovery-ja (111, 2049) ne mogu da se koriste.</td></tr>
-  <tr><td>4 Reset the password of "admin"</td><td>Za zaboravljenu lozinku web konzole; usput skida i blokade prijave. Ekran zatim više ne prikazuje generisanu početnu lozinku (to važi i kada se lozinka korisnika admin promeni u web konzoli, od sledećeg pokretanja).</td></tr>
+  <tr><td>4 Reset the password of "admin"</td><td>Za zaboravljenu lozinku web konzole; usput skida i blokade prijave, odjavljuje nalog <i>admin</i> svuda i briše njegove API tokene. Ekran zatim više ne prikazuje generisanu početnu lozinku (to važi i kada se lozinka korisnika admin promeni u web konzoli, od sledećeg pokretanja).</td></tr>
   <tr><td>5 Lift sign-in blocks and web console limits</td><td>Kada je previše neuspelih prijava blokiralo neku adresu, ili je web konzola ograničena na adrese koje više ne možete da koristite (vidi <a href="/docs/security#web-access">Bezbednost</a>).</td></tr>
   <tr><td>6–8</td><td>Restart web konzole, restart ili gašenje servera.</td></tr>
   <tr><td>9 Time zone</td><td>Uređaj počinje u UTC-u. Podesite svoju zonu, npr. <code>Europe/Belgrade</code>: konzola u njoj prikazuje sva vremena, pokreće rasporede i čita tačke vraćanja (i trenutak za vraćanje baze). Konzola se restartuje da bi je koristila.</td></tr>
@@ -87,12 +87,12 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
 <table>
   <tr><th>Opcija</th><th>Dejstvo</th></tr>
   <tr><td><code>--version 0.32.0</code></td><td>instalira ovo izdanje umesto najnovijeg</td></tr>
-  <tr><td><code>--source URL</code></td><td>preuzima sa mirora organizovanog kao <code>https://github.com/Max-Zit/backupzit/releases</code> (podrazumevano) ili iz lokalnog foldera sa fajlovima izdanja</td></tr>
-  <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>koristi postojeću PostgreSQL bazu umesto lokalne</td></tr>
+  <tr><td><code>--source URL</code></td><td>preuzima sa mirora organizovanog kao <code>https://github.com/Max-Zit/backupzit/releases</code> (podrazumevano) ili iz lokalnog foldera sa fajlovima jednog izdanja (<code>manifest.json</code>, <code>manifest.json.sig</code> i paket)</td></tr>
+  <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>koristi postojeću PostgreSQL bazu umesto lokalne. Za ažuriranja iz konzole na serveru konzole potrebni su <code>pg_dump</code>, <code>pg_restore</code> i <code>psql</code>, iste ili novije glavne verzije od servera baze</td></tr>
   <tr><td><code>--hosts backup.example.local,10.0.0.10</code></td><td>imena i adrese za sertifikat konzole (podrazumevano: adresa i ime servera)</td></tr>
   <tr><td><code>--no-auto-updates</code></td><td>ostavlja automatska bezbednosna ažuriranja kakva jesu</td></tr>
 </table>
-<p>Primer: <code>curl -fsSL …/install.sh | sudo sh -s -- --hosts backup.example.local</code>. Ponovno pokretanje skripta na instaliranoj konzoli ažurira BackupZit i zadržava podešavanja i podatke. Da biste skript pročitali pre pokretanja, prvo ga preuzmite: <code>curl -fsSLO …/install.sh; less install.sh; sudo sh install.sh</code>.</p>
+<p>Primer: <code>curl -fsSL …/install.sh | sudo sh -s -- --hosts backup.example.local</code>. Ponovno pokretanje skripta na instaliranoj konzoli ažurira BackupZit i zadržava podešavanja i podatke; ako koristite <code>--no-auto-updates</code>, navedite ga ponovo. Da biste skript pročitali pre pokretanja, prvo ga preuzmite: <code>curl -fsSLO …/install.sh; less install.sh; sudo sh install.sh</code>.</p>
 
 <h2>4. Paketi ručno</h2>
 <h3>Debian / Ubuntu</h3>
@@ -117,8 +117,8 @@ BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
 <p>Konzola postoji i kao container image, <code>ghcr.io/max-zit/backupzit</code>, napravljen od istog potpisanog serverskog paketa kao ostali načini, a pokreće se zajedno sa PostgreSQL-om preko Docker Compose-a. Preuzmite <a href="https://github.com/Max-Zit/backupzit/tree/main/packaging/docker">docker-compose.yml i .env.example</a> u jedan folder, kopirajte <code>.env.example</code> u <code>.env</code>, upišite lozinku baze (slova i cifre) i adresu konzole, pa:</p>
 <pre>docker compose up -d
 docker compose exec backupzit backupzit-server --initial-password</pre>
-<p>Otvorite <code>https://&lt;host&gt;:8443</code> i prijavite se kao <code>admin</code> tom lozinkom. Baza i podaci konzole (ključ za tajne, sertifikat, instalacije agenata) su u volumenima <code>db</code> i <code>data</code>; pravite backup oba ili koristite <a href="#console-backup">backup konzole</a>. Agenti se instaliraju na računare kao i obično i povezuju na port 8443 hosta. Konzola prikazuje vremena i pokreće rasporede u vremenskoj zoni <code>TZ</code> iz <code>.env</code> (podrazumevano UTC): Podešavanja → Mreža se uređuju samo na uređaju. Za pouzdan sertifikat pod Podešavanja → Sertifikat objavite i portove 80 i 443: uklonite komentar ispred <code>80:80</code> i <code>443:443</code> u <code>docker-compose.yml</code>. Skladišta <i>Lokalna / montirana putanja</i> su folderi na mašini agenta; kontejneru konzole pristup njima nije potreban.</p>
-<p><b>Ažuriranja:</b> konzola proverava nove verzije i prikazuje ih pod Podešavanja → Ažuriranja sa komandama koje se pokreću u folderu fajla: <code>docker compose pull</code> i <code>docker compose up -d</code> (oznaka <code>latest</code> prati zvanična izdanja, <code>testing</code> kandidate; postavite <code>BACKUPZIT_TAG</code> u <code>.env</code> da ostanete na jednoj verziji). Pre nego što nova verzija promeni bazu, čuva kopiju konzole u <code>pre-upgrade</code> u volumenu podataka (poslednje tri). Za povratak: postavite <code>BACKUPZIT_TAG</code> na prethodnu verziju, pokrenite <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;folder&gt;</code> sa folderom kopije, pa <code>docker compose up -d</code>. Agenti se ažuriraju iz konzole kao i uvek. U kontejneru se ne prikazuju podešavanja appliance-a (mreža, ažuriranja operativnog sistema, SSH): ona pripadaju Docker hostu. Stranica prikazuje instaliranu i dostupnu verziju i komandu u jednom redu, <code>docker compose pull &amp;&amp; docker compose up -d</code>, sa dugmetom <b>Kopiraj</b>; kontejner nema dugme za instalaciju.</p>
+<p>Otvorite <code>https://&lt;host&gt;:8443</code> i prijavite se kao <code>admin</code> tom lozinkom. Baza i podaci konzole (ključ za tajne, sertifikat, instalacije agenata) su u volumenima <code>db</code> i <code>data</code>; pravite backup oba ili koristite <a href="#console-backup">backup konzole</a>. Agenti se instaliraju na računare kao i obično i povezuju na port 8443 hosta. Konzola prikazuje vremena i pokreće rasporede u vremenskoj zoni <code>TZ</code> iz <code>.env</code> (podrazumevano UTC): Podešavanja → Mreža se uređuju samo na uređaju. Za pouzdan sertifikat pod Podešavanja → Sertifikat objavite i portove 80 i 443: uklonite komentar ispred <code>80:80</code> i <code>443:443</code> u <code>docker-compose.yml</code>. Skladišta <i>Lokalna / montirana putanja</i> su folderi na mašini agenta; kontejneru konzole pristup njima nije potreban. Ako na Docker hostu radi i BackupZit agent, upišite ime tog računara u <code>CONSOLE_HOST</code> u <code>.env</code>: tada na njega mogu da vraćaju samo administratori.</p>
+<p><b>Ažuriranja:</b> konzola proverava nove verzije i prikazuje ih pod Podešavanja → Ažuriranja sa komandama koje se pokreću u folderu fajla: <code>docker compose pull</code> i <code>docker compose up -d</code> (oznaka <code>latest</code> prati zvanična izdanja, <code>testing</code> kandidate; postavite <code>BACKUPZIT_TAG</code> u <code>.env</code> da ostanete na jednoj verziji). Pre nego što nova verzija promeni bazu, čuva kopiju konzole u <code>pre-upgrade</code> u volumenu podataka (poslednje tri). Za povratak: postavite <code>BACKUPZIT_TAG</code> na prethodnu verziju, pokrenite <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;folder&gt;</code> sa folderom kopije, pa <code>docker compose up -d</code>. Posle toga se svi ponovo prijavljuju, a kodovi za registraciju i oporavak moraju se napraviti iznova. Agenti se ažuriraju iz konzole kao i uvek. U kontejneru se ne mogu koristiti podešavanja appliance-a (mreža, ažuriranja operativnog sistema, SSH): ona pripadaju Docker hostu. Stranica prikazuje instaliranu i dostupnu verziju i komandu u jednom redu, <code>docker compose pull &amp;&amp; docker compose up -d</code>, sa dugmetom <b>Kopiraj</b>; kontejner nema dugme za instalaciju.</p>
 <p id="docker-logs"><b>Logovi:</b> <code>docker compose logs -f backupzit</code> prikazuje log konzole. Isti log se čuva kao <code>logs/server.log</code> u volumenu podataka i deo je preuzimanja pod <a href="/settings/diagnostics">Podešavanja → Dijagnostika</a>. Image nema shell; <code>docker compose run --rm backupzit --restore-pre-upgrade list</code> prikazuje kopije napravljene pre ažuriranja, od najnovije.</p>
 
 <h2 id="truenas">6. TrueNAS SCALE</h2>
@@ -129,6 +129,7 @@ docker compose exec backupzit backupzit-server --initial-password</pre>
 <p>Otvorite <code>https://&lt;server&gt;:8443</code>. Početni administrator je <b>admin</b>; lozinka je u <code>/var/lib/backupzit/initial-admin-password.txt</code> (ili postavite <code>BACKUPZIT_ADMIN_PASSWORD</code> pre prvog pokretanja). Promenite je posle prijave. Zaboravljenu lozinku resetujete na serveru:</p>
 <pre>set -a; . /etc/backupzit/server.env; set +a
 backupzit-server --set-admin-password 'NOVA-LOZINKA'</pre>
+<p>Sa Docker-om: <code>docker compose exec backupzit backupzit-server --set-admin-password 'NEW-PASSWORD'</code>. To takođe odjavljuje nalog <i>admin</i> svuda i briše njegove API tokene.</p>
 
 <h2>Sertifikat</h2>
 <p>Pri prvom pokretanju konzola pravi samopotpisani sertifikat. Pregledač će jednom upozoriti na njega; agenti se uopšte ne oslanjaju na sertifikaciona tela — oni pri registraciji <b>zapamte otisak sertifikata</b> prikazan na stranici <a href="/agents">Agenti</a>. To štiti agente od lažnog servera čak i na mreži kojoj se ne veruje.</p>
@@ -163,10 +164,10 @@ backupzit-server --set-admin-password 'NOVA-LOZINKA'</pre>
   <tr><td>443/tcp ili port iz URL-a</td><td>konzola</td><td>Slack, Microsoft Teams, primaoci webhook-ova</td><td>opciono: obaveštenja u chat i webhook-ovi</td></tr>
   <tr><td>443/tcp</td><td>konzola</td><td>acme-v02.api.letsencrypt.org, api.cloudflare.com</td><td>opciono: Let's Encrypt sertifikat za pregledače (Cloudflare za DNS proveru; HTTP provera traži da port 80 konzole bude dostupan sa interneta)</td></tr>
   <tr><td>443/tcp</td><td>konzola</td><td>provajder identiteta</td><td>opciono: jedinstvena prijava (OpenID Connect, URL SAML metapodataka)</td></tr>
-  <tr><td>22/tcp (Linux), 5985 ili 5986/tcp (Windows)</td><td>konzola</td><td>mašina na koju se instalira</td><td>opciono: <i>Instaliraj na mašinu odavde</i> na stranici Agenti (SSH, WinRM; ili port koji unesete)</td></tr>
+  <tr><td>22/tcp (Linux), 5985 ili 5986/tcp (Windows)</td><td>konzola</td><td>mašina na koju se instalira</td><td>opciono: <i>Instaliraj na mašinu odavde</i> pod Agenti → Dodaj agente (SSH, WinRM; ili port koji unesete)</td></tr>
   <tr><td>443/tcp (22/tcp uz besplatnu licencu)</td><td>konzola, proxy agent</td><td>ESXi hostovi, vCenter</td><td>VMware: inventar, snimci, čitanje diskova i vraćanja</td></tr>
   <tr><td>2049/tcp, 111/tcp+udp</td><td>ESXi hostovi</td><td>proxy agent</td><td>VMware instant recovery (agent servira bekap kao NFS datastore)</td></tr>
-  <tr><td>443/tcp</td><td>agent posla za Microsoft 365</td><td>graph.microsoft.com, login.microsoftonline.com</td><td>bekapi Microsoft 365</td></tr>
+  <tr><td>443/tcp</td><td>agent posla za Microsoft 365</td><td>graph.microsoft.com, login.microsoftonline.com, *.sharepoint.com (OneDrive i SharePoint fajlovi)</td><td>bekapi Microsoft 365</td></tr>
   <tr><td>514/udp ili tcp, 6514/tcp (TLS)</td><td>konzola</td><td>syslog server / SIEM</td><td>opciono: izvoz audit loga (port koji unesete)</td></tr>
   <tr><td>443/tcp</td><td>konzola</td><td>github.com i njegovi serveri za preuzimanje</td><td>provera i preuzimanje ažuriranja iz podrazumevanog izvora ažuriranja; agenti dobijaju ažuriranja od konzole</td></tr>
 </table>
@@ -180,6 +181,7 @@ backupzit-server --set-admin-password 'NOVA-LOZINKA'</pre>
   <li>Sistemski servis (<code>backupzit-update</code>, radi kao root) ponovo proverava potpis ključevima za izdanja ugrađenim u BackupZit. Ni kompromitovana konzola ne može da instalira neki drugi paket.</li>
   <li>Pravi bekap baze (<code>pg_dump</code>), čuva trenutni program, instalira paket i restartuje konzolu.</li>
   <li>Ako nova verzija ne odgovori za dva minuta, prethodni program i baza kakva je bila automatski se vraćaju. Rezultat, sa logom neuspelog pokretanja, prikazuje se na stranici Ažuriranja, upisuje u audit log i šalje emailom.</li>
+  <li id="restore-note">Ako se baza ne može potpuno vratiti, konzola ostaje isključena, da se ne bi podesila kao nova instalacija. Fajl <code>/var/lib/backupzit-update/RESTORE-DATABASE.txt</code> na serveru tada kaže šta da se radi: vratite navedeni bekap baze, obrišite fajl i pokrenite konzolu komandom <code>systemctl enable --now backupzit-server</code>.</li>
   <li>Posle uspešnog ažuriranja ažuriraju se i agenti: svaki instalira novu verziju kada je slobodan. To možete isključiti na istoj stranici ako agente želite da ažurirate sami.</li>
 </ol>
 <p>Konzola je nedostupna oko jedan minut. Bekapi baze i prethodni programi poslednja tri ažuriranja čuvaju se u <code>/var/lib/backupzit-update</code>.</p>
@@ -213,7 +215,7 @@ backupzit-server --set-admin-password 'NOVA-LOZINKA'</pre>
 <h3>Vraćanje konzole</h3>
 <ol>
   <li>Instalirajte novu konzolu iste ili novije verzije, na primer sa ISO-a uređaja.</li>
-  <li>Na novom serveru, kao root, pokrenite sledeće. Pristupni podaci su oni sa lista za oporavak skladišta, a adresa repozitorijuma je prikazana na stranici Bekap konzole.
+  <li>Na novom serveru, kao root, pokrenite sledeće. Potrebni su pristupni podaci skladišta (list za oporavak navodi koji), a adresa repozitorijuma je prikazana na stranici Bekap konzole.
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
 export BACKUPZIT_PASSWORD='&lt;ključ bekapa konzole&gt;'
@@ -227,6 +229,12 @@ backupzit-server --restore-console --repo 'sftp://backup@nas:22/backups/backupzi
 systemctl start backupzit-server</pre></li>
   <li>Dajte novom serveru IP adresu ili DNS ime starog servera. Agenti veruju vraćenom sertifikatu i sami se ponovo povezuju.</li>
 </ol>
+<p id="restore-docker"><b>Sa Docker-om</b> stavite isti <code>docker-compose.yml</code> i nov <code>.env</code> u folder na novom hostu i tamo pokrenite, sa pristupnim podacima vašeg skladišta kao gore:</p>
+<pre>docker compose stop backupzit
+docker compose run --rm -e BACKUPZIT_PASSWORD='&lt;console backup key&gt;' \
+  -e BACKUPZIT_SFTP_PASSWORD='…' -e BACKUPZIT_SFTP_HOSTKEY='SHA256:…' \
+  backupzit --restore-console --repo 'sftp://backup@nas:22/backups/backupzit-console'
+docker compose up -d</pre>
 <p>Vraćanje zamenjuje bazu nove konzole bekapom i podiže bazu na instaliranu verziju. <code>--snapshot ID</code> vraća stariji bekap umesto najnovijeg.</p>
 <p>Kopiju <b>listova za oporavak</b> i fajla <code>secrets.key</code> čuvajte i van servera, na primer u menadžeru lozinki.</p>
 

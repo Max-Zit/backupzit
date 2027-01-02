@@ -31,7 +31,7 @@
 <p>Program se nepřidává do <code>PATH</code>: v Terminálu ho volejte celou cestou.</p>
 
 <h2 id="enroll">Registrace</h2>
-<p>Služba je nainstalovaná a běží, ještě než se Mac zaregistruje; pracovat začne, jakmile k tomu dojde. Na stránce <a href="/agents">Agenti</a> zobrazí <b>Vytvořit registrační token</b> kód a příkazy pro macOS vedle příkazů pro Windows a Linux. Zvolte jeden ze čtyř způsobů:</p>
+<p>Služba je nainstalovaná a běží, ještě než se Mac zaregistruje; pracovat začne, jakmile k tomu dojde. Na stránce <a href="/agents">Agenti</a> v části <b>Přidat agenty</b> zobrazí <b>Vytvořit registrační token</b> kód a příkazy pro macOS vedle příkazů pro Windows a Linux. Zvolte jeden ze čtyř způsobů:</p>
 <ol>
   <li id="menu-bar"><b>V aplikaci v řádku nabídek po instalaci</b> (obvyklý způsob, agenti 0.60 a novější): dokud Mac není zaregistrovaný, požádá aplikace BackupZit v řádku nabídek o kód hned po instalaci. Vložte ho, klikněte na <b>Enroll</b> a zadejte jméno a heslo administrátora, když o ně macOS požádá. Aplikace pak oznámí, zda registrace proběhla, a pokud ne, proč. Později, nebo po <b>Later</b>, zvolte v její nabídce <b>Enroll this Mac…</b>; položka tam je, dokud Mac není zaregistrovaný.</li>
   <li><b>V Terminálu po instalaci</b>:
@@ -103,7 +103,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><th>Ne na Macu</th><th>Místo toho</th></tr>
   <tr><td>Zálohy <a href="/docs/linux-system">systému Linux</a> / bare-metal</td><td>Konzole systémovou úlohu pro Mac odmítne (<i>is a Mac: back it up with a files job</i>): jeho systémový svazek je zapečetěný a podepsaný společností Apple a přeinstaluje se, neobnovuje se. Data zálohujte úlohou souborů.</td></tr>
   <tr><td><a href="/docs/images">Obrazy disků</a></td><td>Jen Windows.</td></tr>
-  <tr><td>Hostitelé Hyper-V, Proxmox VE a proxy VMware ESXi</td><td>Agenti na hostiteli Hyper-V (Windows), na uzlu Proxmox (Linux) nebo linuxový agent jako proxy.</td></tr>
+  <tr><td>Hostitelé Hyper-V, Proxmox VE a proxy VMware ESXi</td><td>Agenti na hostiteli Hyper-V (Windows), na uzlu Proxmox (Linux) nebo agent pro Windows či Linux jako proxy.</td></tr>
   <tr><td>Úlohy <a href="/docs/jobs#nas">NAS / sdílené složky</a> (SMB, NFS)</td><td>Zatím agent pro Windows nebo Linux: agent na Macu zatím sdílené složky nepřipojuje.</td></tr>
   <tr><td>Úlohy <a href="/docs/sql">PostgreSQL / MySQL</a></td><td>V macOS zatím neověřeno: na Macu je používejte až po vyzkoušení obnovy.</td></tr>
 </table>
@@ -118,7 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><td>Běh uvádí, že soubory byly přečteny „without a snapshot“</td><td>„No APFS local snapshot … was taken“: udělte plný přístup k disku. „Not on the startup disk's data volume“: cesta je na externím disku nebo sdílené složce, které lokální snímky APFS nepokrývají; zálohuje se i tak. Jakýkoli jiný důvod je ve zprávě.</td></tr>
   <tr><td>Běh aktualizace selhal</td><td>Běh ukáže důvod, např. odmítnutí úlohy instalátoru službou launchd. Výstup instalátoru je v <code>/Library/Application Support/BackupZit/updates</code> (<b>Získat protokol</b> na stránce Agenti ho obsahuje). Funguje i ruční instalace novějšího <code>.pkg</code>; registrace se zachová.</td></tr>
   <tr><td>Systémová úloha pro Mac je odmítnuta</td><td>Očekávané: viz <a href="#limits">Co agent na Macu neumí</a>.</td></tr>
-  <tr><td>Úloha NAS selže: „mount.cifs is missing on this machine; install cifs-utils“ (nebo <i>mount.nfs is missing</i>)</td><td>Agent pro Mac zatím nepřipojuje sdílené složky; zpráva je určena pro Linux. Konzole úlohu NAS pro Mac přesto přijme: spusťte ji místo toho na agentovi s Windows nebo Linuxem (viz <a href="#limits">Co agent na Macu neumí</a>).</td></tr>
+  <tr><td>Úloha NAS selže: „mount.cifs is missing on this machine; install cifs-utils“ (nebo <i>mount.nfs is missing</i>)</td><td>Agent pro Mac zatím nepřipojuje sdílené složky a konzole úlohu NAS pro Mac odmítne. Úloha vytvořená dříve selže s touto zprávou: vytvořte ji znovu na agentovi s Windows nebo Linuxem (viz <a href="#limits">Co agent na Macu neumí</a>).</td></tr>
   <tr><td>„… are in iCloud Drive but not downloaded on this Mac“</td><td>Jejich obsah je jen na iCloudu (Optimalizovat úložiště Macu). Stáhněte je na Mac nebo tuto volbu vypněte: viz <a href="#icloud">Soubory na iCloud Drive</a>.</td></tr>
 </table>
 <h3 id="logs">Protokoly</h3>

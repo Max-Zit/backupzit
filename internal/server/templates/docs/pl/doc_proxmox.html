@@ -4,12 +4,12 @@
 
 <h2>Konfiguracja</h2>
 <ol>
-  <li>Zainstaluj pakiet <b>Agent Linux — Debian / Ubuntu</b> z <a href="/agents">Agenci</a> na każdym węźle Proxmox (Proxmox VE 7, 8 i 9 bazują na Debianie):
+  <li>Zainstaluj pakiet <b>Agent Linux — Debian / Ubuntu</b> z <a href="/agents/new">Agenci → Dodaj agentów</a> na każdym węźle Proxmox (Proxmox VE 7, 8 i 9 bazują na Debianie):
 <pre>apt install ./backupzit-agent_*.deb
 backupzit-agent enroll --code "BZ1-..."
 systemctl enable --now backupzit-agent</pre></li>
   <li>W ciągu minuty węzeł pojawia się na stronie Agenci z oznaczeniem <b>Proxmox VE · N guests</b>.</li>
-  <li>W <a href="/jobs">Zadania kopii</a> wybierz tego agenta i <b>Maszyny wirtualne (Proxmox VE, Hyper-V, VMware)</b>. Następnie wybierz <b>Wszystkie VM (i kontenery) na hoście</b> (goście utworzeni później są dołączani automatycznie) albo zaznacz wybranych.</li>
+  <li>W <a href="/jobs">Zadania kopii</a> kliknij <b>Nowe zadanie kopii</b>, wybierz tego agenta i <b>Maszyny wirtualne (Proxmox VE, Hyper-V, VMware)</b>. Następnie wybierz <b>Wszystkie VM (i kontenery) na hoście</b> (goście utworzeni później są dołączani automatycznie) albo zaznacz wybranych.</li>
 </ol>
 <p id="pve-except">Aby pominąć pojedyncze maszyny goście, np. maszynę konsoli BackupZit, wybierz <b>Wszystkie maszyny wirtualne (i kontenery) na hoście oprócz zaznaczonych</b> i zaznacz je.</p>
 <p>Agent używa własnych narzędzi węzła (<code>qm</code>, <code>pct</code>, <code>pvesm</code>, LVM, ZFS, Ceph); w konsoli nie jest przechowywany żaden token API ani hasło.</p>
@@ -29,8 +29,9 @@ systemctl enable --now backupzit-agent</pre></li>
   <tr><td>LVM-thin (domyślnie <code>local-lvm</code>)</td><td>tak, migawka</td><td>tak</td></tr>
   <tr><td>ZFS (dyski maszyn / zvole)</td><td>tak, migawka</td><td>tak</td></tr>
   <tr><td>Ceph RBD</td><td>tak, migawka</td><td>tak</td></tr>
-  <tr><td>Katalog, NFS, CIFS z dyskami <b>qcow2</b></td><td>tak, migawka</td><td>tak</td></tr>
+  <tr><td>Katalog, NFS, CIFS, CephFS, GlusterFS z dyskami <b>qcow2</b></td><td>tak, migawka</td><td>tak</td></tr>
   <tr><td>LVM (thick, także współdzielony przez iSCSI, Fibre Channel lub SAS), dyski raw w pamięci typu katalog, NFS lub CIFS</td><td>maszyny wirtualne: tak, <a href="#running-without-snapshots">bez migawki</a> (0.87); kontenery: nie — zatrzymaj kontener lub przenieś wolumin</td><td>tak</td></tr>
+  <tr><td>BTRFS</td><td>VM: tak, <a href="#running-without-snapshots">bez migawki</a> (0.87); kontenery: nie</td><td>VM: tak; kontenery: nie</td></tr>
   <tr><td>Podwoluminy ZFS kontenerów (LXC)</td><td>tak, migawka, plik po pliku</td><td>tak, plik po pliku</td></tr>
 </table>
 <p>Dyski oznaczone w Proxmox jako <i>Backup: no</i> (<code>backup=0</code>), przekazane dyski fizyczne i montowania bind są pomijane i wymieniane jako ostrzeżenia. Napędy cloud-init nie są zapisywane; przy przywracaniu są odtwarzane z konfiguracji. Zatrzymany gość, którego dyski są czytane bez migawki, ma w tym czasie blokadę kopii zapasowej Proxmox VE, jak przy vzdump: nie można go uruchomić (także przez HA), dopóki jego dyski nie zostaną przeczytane.</p>
@@ -65,7 +66,7 @@ systemctl enable --now backupzit-agent</pre></li>
   <li>Od drugiej kopii odczytywane są tylko pliki, których rozmiar lub czas modyfikacji się zmienił; pozostałe są brane z poprzedniej kopii.</li>
   <li>Taki kontener jest przywracany na magazyn ZFS jako nowe podwoluminy o rozmiarze (limicie) oryginalnych woluminów.</li>
 </ul>
-<p>Kontenery na LVM-thin lub Ceph RBD mają dyski wirtualne i są kopiowane blok po bloku, jak maszyny wirtualne. Strona uruchomienia pokazuje VM (QEMU) i kontenery (LXC) w osobnych tabelach oraz sposób zapisania każdego kontenera. Wymaga agentów 0.53 lub nowszych.</p>
+<p>Kontenery na LVM-thin lub Ceph RBD mają dyski wirtualne i są kopiowane blok po bloku, jak maszyny wirtualne. Można je przywrócić na magazyn LVM-thin, Ceph RBD, LVM lub katalogowy, nie na ZFS. Strona uruchomienia pokazuje VM (QEMU) i kontenery (LXC) w osobnych tabelach oraz sposób zapisania każdego kontenera. Wymaga agentów 0.53 lub nowszych.</p>
 
 <h2>Przywracanie maszyny lub kontenera</h2>
 <p>Otwórz uruchomienie kopii maszyny (ze strony zadania lub z <a href="/runs">Aktywność</a>) i użyj <b>Przywróć VM lub kontener</b>:</p>
@@ -110,7 +111,7 @@ systemctl enable --now backupzit-agent</pre></li>
 
 <h2>Wiersz poleceń</h2>
 <pre>backupzit-agent pve list
-backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300]
+backupzit-agent pve backup  --repo ... [--vmid 100,200] [--exclude 300] [--temp-storage S]
 backupzit-agent pve show    --repo ... latest
 backupzit-agent pve restore --repo ... --vmid 100 [--new-vmid -1|N] [--name copy] [--storage local-lvm] [--overwrite [--remove-first]] [--start] SNAPSHOT|latest
 backupzit-agent pve instant --repo ... --vmid 100 [--new-vmid N] [--name X] SNAPSHOT|latest

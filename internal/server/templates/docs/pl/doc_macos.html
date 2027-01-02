@@ -31,7 +31,7 @@
 <p>Program nie jest dodawany do <code>PATH</code>: w Terminalu wywołuj go pełną ścieżką.</p>
 
 <h2 id="enroll">Rejestracja</h2>
-<p>Usługa jest zainstalowana i działa, zanim jeszcze Mac zostanie zarejestrowany; zaczyna pracę, gdy tylko to nastąpi. Na stronie <a href="/agents">Agenci</a> przycisk <b>Utwórz token rejestracji</b> pokazuje kod i polecenia dla macOS obok poleceń dla Windows i Linux. Wybierz jeden z czterech sposobów:</p>
+<p>Usługa jest zainstalowana i działa, zanim jeszcze Mac zostanie zarejestrowany; zaczyna pracę, gdy tylko to nastąpi. Na stronie <a href="/agents">Agenci</a> w sekcji <b>Dodaj agentów</b> przycisk <b>Utwórz token rejestracji</b> pokazuje kod i polecenia dla macOS obok poleceń dla Windows i Linux. Wybierz jeden z czterech sposobów:</p>
 <ol>
   <li id="menu-bar"><b>W aplikacji na pasku menu, po instalacji</b> (zwykły sposób, agenci 0.60 i nowsi): dopóki Mac nie jest zarejestrowany, aplikacja BackupZit na pasku menu prosi o kod zaraz po instalacji. Wklej go, kliknij <b>Enroll</b> i podaj nazwę i hasło administratora, gdy macOS o nie poprosi. Aplikacja informuje potem, czy rejestracja się udała, a jeśli nie, to dlaczego. Później albo po <b>Later</b> wybierz <b>Enroll this Mac…</b> w jej menu; ta pozycja jest dostępna, dopóki Mac nie jest zarejestrowany.</li>
   <li><b>W Terminalu, po instalacji</b>:
@@ -103,7 +103,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><th>Nie na Macu</th><th>Zamiast tego</th></tr>
   <tr><td>Kopie <a href="/docs/linux-system">systemu Linux</a> / bare-metal</td><td>Konsola odrzuca zadanie systemowe dla Maca (<i>is a Mac: back it up with a files job</i>): jego wolumin systemowy jest zapieczętowany i podpisany przez Apple i instaluje się go ponownie, a nie przywraca. Twórz kopię danych zadaniem plików.</td></tr>
   <tr><td><a href="/docs/images">Obrazy dysków</a></td><td>Tylko Windows.</td></tr>
-  <tr><td>Hosty Hyper-V, Proxmox VE i proxy VMware ESXi</td><td>Agenci na hoście Hyper-V (Windows), na węźle Proxmox (Linux) lub agent proxy Linux.</td></tr>
+  <tr><td>Hosty Hyper-V, Proxmox VE i proxy VMware ESXi</td><td>Agenci na hoście Hyper-V (Windows), na węźle Proxmox (Linux) lub agent proxy Windows albo Linux.</td></tr>
   <tr><td>Zadania <a href="/docs/jobs#nas">NAS / udziału plików</a> (SMB, NFS)</td><td>Na razie agent Windows lub Linux: agent Maca nie montuje jeszcze udziałów.</td></tr>
   <tr><td>Zadania <a href="/docs/sql">PostgreSQL / MySQL</a></td><td>Jeszcze niezweryfikowane w macOS: używaj ich na Macu dopiero po przetestowaniu przywracania.</td></tr>
 </table>
@@ -118,7 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><td>Uruchomienie podaje, że pliki odczytano „without a snapshot”</td><td>„No APFS local snapshot … was taken”: przyznaj pełny dostęp do dysku. „Not on the startup disk's data volume”: ścieżka jest na dysku zewnętrznym lub udziale, których lokalne migawki APFS nie obejmują; i tak jest kopiowana. Każda inna przyczyna jest w komunikacie.</td></tr>
   <tr><td>Aktualizacja zakończyła się błędem</td><td>Uruchomienie pokazuje przyczynę, np. odrzucenie zadania instalatora przez launchd. Wyjście instalatora jest w <code>/Library/Application Support/BackupZit/updates</code> (<b>Pobierz dziennik</b> na stronie Agenci je zawiera). Ręczna instalacja nowszego <code>.pkg</code> też działa; rejestracja zostaje zachowana.</td></tr>
   <tr><td>Zadanie systemowe dla Maca jest odrzucane</td><td>To oczekiwane: zobacz <a href="#limits">Czego agent Maca nie potrafi</a>.</td></tr>
-  <tr><td>Zadanie NAS kończy się błędem: „mount.cifs is missing on this machine; install cifs-utils” (lub <i>mount.nfs is missing</i>)</td><td>Agent dla Maca nie montuje jeszcze udziałów; komunikat jest przeznaczony dla Linuksa. Konsola mimo to przyjmuje zadanie NAS dla Maca: uruchom je zamiast tego na agencie Windows lub Linux (zobacz <a href="#limits">Czego agent Maca nie potrafi</a>).</td></tr>
+  <tr><td>Zadanie NAS kończy się błędem: „mount.cifs is missing on this machine; install cifs-utils” (lub <i>mount.nfs is missing</i>)</td><td>Agent dla Maca nie łączy się jeszcze z udziałami, a konsola odrzuca dla niego zadanie NAS. Zadanie utworzone wcześniej kończy się tym komunikatem: utwórz je ponownie na agencie Windows lub Linux (zobacz <a href="#limits">Czego agent Maca nie potrafi</a>).</td></tr>
   <tr><td>„… are in iCloud Drive but not downloaded on this Mac”</td><td>Ich zawartość jest tylko w iCloud (Optymalizuj miejsce na Macu). Pobierz je na Maca lub wyłącz tę opcję: zobacz <a href="#icloud">Pliki w iCloud Drive</a>.</td></tr>
 </table>
 <h3 id="logs">Dzienniki</h3>

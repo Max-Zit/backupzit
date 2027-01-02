@@ -70,7 +70,7 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
   <tr><td>1 Network</td><td>DHCP или статический адрес с длиной префикса (например <code>192.168.1.20/24</code>), шлюз и до трёх DNS-серверов. При DHCP DNS-серверы выдаёт DHCP-сервер; чтобы использовать свои DNS-серверы вместе с DHCP, задайте их позже в разделе Настройки → Сеть.</td></tr>
   <tr><td>2 Server name</td><td>Имя хоста (буквы, цифры и -).</td></tr>
   <tr><td>3 SSH</td><td>Включает или выключает SSH-сервер и меняет его порт. Порты консоли (80, 443, 8443), PostgreSQL (5432) и мгновенного восстановления (111, 2049) использовать нельзя.</td></tr>
-  <tr><td>4 Reset the password of "admin"</td><td>Для забытого пароля веб-консоли; также снимает блокировки входа. После этого экран перестаёт показывать сгенерированный начальный пароль (так же — со следующего запуска, после того как пароль admin изменён в веб-консоли).</td></tr>
+  <tr><td>4 Reset the password of "admin"</td><td>Для забытого пароля веб-консоли; также снимает блокировки входа, завершает все сеансы <i>admin</i> и удаляет его токены API. После этого экран перестаёт показывать сгенерированный начальный пароль (так же — со следующего запуска, после того как пароль admin изменён в веб-консоли).</td></tr>
   <tr><td>5 Lift sign-in blocks and web console limits</td><td>Когда слишком много неудачных входов заблокировали адрес или веб-консоль ограничена адресами, которые вы больше не можете использовать (см. <a href="/docs/security#web-access">Безопасность</a>).</td></tr>
   <tr><td>6–8</td><td>Перезапуск веб-консоли, перезагрузка или выключение сервера.</td></tr>
   <tr><td>9 Time zone</td><td>Appliance стартует в UTC. Задайте свой пояс, например <code>Europe/Belgrade</code>: консоль показывает в нём всё время, выполняет расписания и читает точки восстановления (в том числе момент восстановления базы данных). Консоль перезапускается, чтобы применить его.</td></tr>
@@ -87,12 +87,12 @@ sha256sum -c SHA256SUMS --ignore-missing</pre>
 <table>
   <tr><th>Параметр</th><th>Действие</th></tr>
   <tr><td><code>--version 0.32.0</code></td><td>установить этот выпуск вместо новейшего</td></tr>
-  <tr><td><code>--source URL</code></td><td>загрузить с зеркала с той же структурой, что и <code>https://github.com/Max-Zit/backupzit/releases</code> (по умолчанию), или из локальной папки с файлами выпуска</td></tr>
-  <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>использовать существующую базу PostgreSQL вместо локальной</td></tr>
+  <tr><td><code>--source URL</code></td><td>загрузить с зеркала с той же структурой, что и <code>https://github.com/Max-Zit/backupzit/releases</code> (по умолчанию), или из локальной папки с файлами одного выпуска (<code>manifest.json</code>, <code>manifest.json.sig</code> и пакет)</td></tr>
+  <tr><td><code>--db postgres://user:pw@host:5432/db</code></td><td>использовать существующую базу PostgreSQL вместо локальной. Для обновлений из консоли на сервере консоли нужны <code>pg_dump</code>, <code>pg_restore</code> и <code>psql</code> той же или более новой основной версии, чем у сервера баз данных</td></tr>
   <tr><td><code>--hosts backup.example.local,10.0.0.10</code></td><td>имена и адреса для сертификата консоли (по умолчанию: адрес и имя сервера)</td></tr>
   <tr><td><code>--no-auto-updates</code></td><td>оставить автоматические обновления безопасности как есть</td></tr>
 </table>
-<p>Пример: <code>curl -fsSL …/install.sh | sudo sh -s -- --hosts backup.example.local</code>. Повторный запуск сценария на установленной консоли обновляет BackupZit, сохраняя конфигурацию и данные. Чтобы прочитать сценарий перед запуском, сначала скачайте его: <code>curl -fsSLO …/install.sh; less install.sh; sudo sh install.sh</code>.</p>
+<p>Пример: <code>curl -fsSL …/install.sh | sudo sh -s -- --hosts backup.example.local</code>. Повторный запуск сценария на установленной консоли обновляет BackupZit, сохраняя конфигурацию и данные; если вы используете <code>--no-auto-updates</code>, укажите его снова. Чтобы прочитать сценарий перед запуском, сначала скачайте его: <code>curl -fsSLO …/install.sh; less install.sh; sudo sh install.sh</code>.</p>
 
 <h2>4. Пакеты вручную</h2>
 <h3>Debian / Ubuntu</h3>
@@ -117,8 +117,8 @@ BACKUPZIT_TLS_HOSTS=backup.example.local,10.0.0.10</pre>
 <p>Консоль доступна и как образ контейнера, <code>ghcr.io/max-zit/backupzit</code>, собранный из того же подписанного серверного пакета, что и другие способы, и запускаемый вместе с PostgreSQL через Docker Compose. Скачайте <a href="https://github.com/Max-Zit/backupzit/tree/main/packaging/docker">docker-compose.yml и .env.example</a> в папку, скопируйте <code>.env.example</code> в <code>.env</code>, задайте пароль базы данных (буквы и цифры) и адрес консоли, затем:</p>
 <pre>docker compose up -d
 docker compose exec backupzit backupzit-server --initial-password</pre>
-<p>Откройте <code>https://&lt;хост&gt;:8443</code> и войдите как <code>admin</code> с этим паролем. База данных и данные консоли (ключ секретов, сертификат, установщики агентов) хранятся в томах <code>db</code> и <code>data</code>; делайте резервную копию обоих или используйте <a href="#console-backup">резервную копию консоли</a>. Агенты устанавливаются на компьютеры как обычно и подключаются к порту 8443 хоста. Консоль показывает время и запускает расписания в часовом поясе <code>TZ</code> из <code>.env</code> (по умолчанию UTC): раздел Настройки → Сеть управляется только на appliance. Для доверенного сертификата в Настройки → Сертификат опубликуйте также порты 80 и 443: раскомментируйте <code>80:80</code> и <code>443:443</code> в <code>docker-compose.yml</code>. Хранилища <i>Локальный / смонтированный путь</i> — это папки на машине агента; контейнеру консоли доступ к ним не нужен.</p>
-<p><b>Обновления:</b> консоль проверяет новые версии и показывает их в Настройки → Обновления вместе с командами для запуска в папке файла: <code>docker compose pull</code> и <code>docker compose up -d</code> (тег <code>latest</code> следует официальным версиям, <code>testing</code> — кандидатам; задайте <code>BACKUPZIT_TAG</code> в <code>.env</code>, чтобы остаться на одной версии). Прежде чем новая версия изменит базу данных, она сохраняет копию консоли в <code>pre-upgrade</code> в томе данных (последние три). Чтобы вернуться: задайте <code>BACKUPZIT_TAG</code> предыдущей версии, выполните <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;папка&gt;</code> с папкой копии, затем <code>docker compose up -d</code>. Агенты обновляются из консоли как всегда. В контейнере настройки appliance (сеть, обновления ОС, SSH) не показываются: они относятся к Docker-хосту. Страница показывает установленную и доступную версии и команду в одну строку, <code>docker compose pull &amp;&amp; docker compose up -d</code>, с кнопкой <b>Копировать</b>; в контейнере кнопки установки нет.</p>
+<p>Откройте <code>https://&lt;хост&gt;:8443</code> и войдите как <code>admin</code> с этим паролем. База данных и данные консоли (ключ секретов, сертификат, установщики агентов) хранятся в томах <code>db</code> и <code>data</code>; делайте резервную копию обоих или используйте <a href="#console-backup">резервную копию консоли</a>. Агенты устанавливаются на компьютеры как обычно и подключаются к порту 8443 хоста. Консоль показывает время и запускает расписания в часовом поясе <code>TZ</code> из <code>.env</code> (по умолчанию UTC): раздел Настройки → Сеть управляется только на appliance. Для доверенного сертификата в Настройки → Сертификат опубликуйте также порты 80 и 443: раскомментируйте <code>80:80</code> и <code>443:443</code> в <code>docker-compose.yml</code>. Хранилища <i>Локальный / смонтированный путь</i> — это папки на машине агента; контейнеру консоли доступ к ним не нужен. Если на Docker-хосте тоже работает агент BackupZit, задайте в <code>.env</code> параметр <code>CONSOLE_HOST</code> — имя этого компьютера: тогда восстанавливать на него смогут только администраторы.</p>
+<p><b>Обновления:</b> консоль проверяет новые версии и показывает их в Настройки → Обновления вместе с командами для запуска в папке файла: <code>docker compose pull</code> и <code>docker compose up -d</code> (тег <code>latest</code> следует официальным версиям, <code>testing</code> — кандидатам; задайте <code>BACKUPZIT_TAG</code> в <code>.env</code>, чтобы остаться на одной версии). Прежде чем новая версия изменит базу данных, она сохраняет копию консоли в <code>pre-upgrade</code> в томе данных (последние три). Чтобы вернуться: задайте <code>BACKUPZIT_TAG</code> предыдущей версии, выполните <code>docker compose run --rm backupzit --restore-pre-upgrade &lt;папка&gt;</code> с папкой копии, затем <code>docker compose up -d</code>. После этого все входят заново, а коды регистрации и восстановления нужно создать заново. Агенты обновляются из консоли как всегда. В контейнере настройки appliance (сеть, обновления ОС, SSH) использовать нельзя: они относятся к Docker-хосту. Страница показывает установленную и доступную версии и команду в одну строку, <code>docker compose pull &amp;&amp; docker compose up -d</code>, с кнопкой <b>Копировать</b>; в контейнере кнопки установки нет.</p>
 <p id="docker-logs"><b>Журналы:</b> <code>docker compose logs -f backupzit</code> показывает журнал консоли. Этот же журнал хранится как <code>logs/server.log</code> в томе данных и входит в загрузку в разделе <a href="/settings/diagnostics">Настройки → Диагностика</a>. В образе нет оболочки; <code>docker compose run --rm backupzit --restore-pre-upgrade list</code> показывает копии, сделанные перед обновлениями, начиная с самой новой.</p>
 
 <h2 id="truenas">6. TrueNAS SCALE</h2>
@@ -129,6 +129,7 @@ docker compose exec backupzit backupzit-server --initial-password</pre>
 <p>Откройте <code>https://&lt;server&gt;:8443</code>. Начальный администратор — <b>admin</b>; пароль находится в <code>/var/lib/backupzit/initial-admin-password.txt</code> (или задайте <code>BACKUPZIT_ADMIN_PASSWORD</code> до первого запуска). Смените его после входа. Чтобы сбросить забытый пароль на сервере:</p>
 <pre>set -a; . /etc/backupzit/server.env; set +a
 backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
+<p>С Docker: <code>docker compose exec backupzit backupzit-server --set-admin-password 'NEW-PASSWORD'</code>. Это также завершает все сеансы <i>admin</i> и удаляет его токены API.</p>
 
 <h2>Сертификат</h2>
 <p>При первом запуске консоль создаёт самоподписанный сертификат. Браузер один раз предупредит об этом; агенты вообще не полагаются на центры сертификации — они <b>закрепляют отпечаток сертификата</b>, который показывается на странице <a href="/agents">Агенты</a> при регистрации. Это защищает агентов от поддельного сервера даже в недоверенной сети.</p>
@@ -163,10 +164,10 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <tr><td>443/tcp или порт из URL</td><td>консоль</td><td>Slack, Microsoft Teams, получатели веб-хуков</td><td>необязательно: уведомления в чат и веб-хуки</td></tr>
   <tr><td>443/tcp</td><td>консоль</td><td>acme-v02.api.letsencrypt.org, api.cloudflare.com</td><td>необязательно: сертификат Let's Encrypt для браузеров (Cloudflare для DNS-проверки; для HTTP-проверки порт 80 консоли должен быть доступен из интернета)</td></tr>
   <tr><td>443/tcp</td><td>консоль</td><td>поставщик удостоверений</td><td>необязательно: единый вход (OpenID Connect, URL метаданных SAML)</td></tr>
-  <tr><td>22/tcp (Linux), 5985 или 5986/tcp (Windows)</td><td>консоль</td><td>машина для установки</td><td>необязательно: <i>Установить на машину отсюда</i> на странице Агенты (SSH, WinRM; или указанный порт)</td></tr>
+  <tr><td>22/tcp (Linux), 5985 или 5986/tcp (Windows)</td><td>консоль</td><td>машина для установки</td><td>необязательно: <i>Установить на машину отсюда</i> в разделе Агенты → Добавить агентов (SSH, WinRM; или указанный порт)</td></tr>
   <tr><td>443/tcp (22/tcp при бесплатной лицензии)</td><td>консоль, прокси-агент</td><td>хосты ESXi, vCenter</td><td>VMware: инвентаризация, снимки, чтение дисков и восстановление</td></tr>
   <tr><td>2049/tcp, 111/tcp+udp</td><td>хосты ESXi</td><td>прокси-агент</td><td>мгновенное восстановление VMware (агент отдаёт копию как хранилище данных NFS)</td></tr>
-  <tr><td>443/tcp</td><td>агент задания Microsoft 365</td><td>graph.microsoft.com, login.microsoftonline.com</td><td>копии Microsoft 365</td></tr>
+  <tr><td>443/tcp</td><td>агент задания Microsoft 365</td><td>graph.microsoft.com, login.microsoftonline.com, *.sharepoint.com (файлы OneDrive и SharePoint)</td><td>копии Microsoft 365</td></tr>
   <tr><td>514/udp или tcp, 6514/tcp (TLS)</td><td>консоль</td><td>сервер syslog / SIEM</td><td>необязательно: экспорт журнала аудита (порт, который вы указали)</td></tr>
   <tr><td>443/tcp</td><td>консоль</td><td>github.com и его серверы загрузки</td><td>проверка и загрузка обновлений из источника обновлений по умолчанию; агенты получают обновления от консоли</td></tr>
 </table>
@@ -180,6 +181,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
   <li>Системная служба (<code>backupzit-update</code>, работает от root) повторно проверяет подпись ключами выпусков, встроенными в BackupZit. Даже скомпрометированная консоль не сможет добиться установки другого пакета.</li>
   <li>Она создаёт копию базы данных (<code>pg_dump</code>), сохраняет текущую программу, устанавливает пакет и перезапускает консоль.</li>
   <li>Если новая версия не отвечает в течение двух минут, предыдущая программа и база данных в прежнем состоянии восстанавливаются автоматически. Результат с журналом неудачного запуска показывается на странице «Обновления», записывается в журнал аудита и отправляется по почте.</li>
+  <li id="restore-note">Если базу данных не удаётся восстановить полностью, консоль остаётся выключенной, чтобы не настроиться как новая установка. В файле <code>/var/lib/backupzit-update/RESTORE-DATABASE.txt</code> на сервере тогда сказано, что делать: восстановить названную резервную копию базы данных, удалить этот файл и запустить консоль командой <code>systemctl enable --now backupzit-server</code>.</li>
   <li>После успешного обновления обновляются и агенты: каждый устанавливает новую версию, когда свободен. Отключите это на той же странице, если предпочитаете обновлять их сами.</li>
 </ol>
 <p>Консоль недоступна около минуты. Копии базы данных и предыдущие программы трёх последних обновлений хранятся в <code>/var/lib/backupzit-update</code>.</p>
@@ -213,7 +215,7 @@ backupzit-server --set-admin-password 'NEW-PASSWORD'</pre>
 <h3>Восстановление консоли</h3>
 <ol>
   <li>Установите новую консоль той же или более новой версии, например с ISO appliance.</li>
-  <li>На новом сервере от имени root выполните следующее. Учётные данные берутся из листа восстановления места хранения, а адрес репозитория показан на странице «Резервная копия консоли».
+  <li>На новом сервере от имени root выполните следующее. Учётные данные — это учётные данные хранилища (в листе восстановления указано, какие нужны), а адрес репозитория показан на странице «Резервная копия консоли».
 <pre>systemctl stop backupzit-server
 set -a; . /etc/backupzit/server.env; set +a
 export BACKUPZIT_PASSWORD='&lt;ключ резервной копии консоли&gt;'
@@ -227,6 +229,12 @@ backupzit-server --restore-console --repo 'sftp://backup@nas:22/backups/backupzi
 systemctl start backupzit-server</pre></li>
   <li>Присвойте новому серверу IP-адрес или DNS-имя старого. Агенты доверяют восстановленному сертификату и переподключаются сами.</li>
 </ol>
+<p id="restore-docker"><b>С Docker</b> положите тот же <code>docker-compose.yml</code> и новый <code>.env</code> в папку на новом хосте и выполните там, указав учётные данные вашего хранилища, как выше:</p>
+<pre>docker compose stop backupzit
+docker compose run --rm -e BACKUPZIT_PASSWORD='&lt;console backup key&gt;' \
+  -e BACKUPZIT_SFTP_PASSWORD='…' -e BACKUPZIT_SFTP_HOSTKEY='SHA256:…' \
+  backupzit --restore-console --repo 'sftp://backup@nas:22/backups/backupzit-console'
+docker compose up -d</pre>
 <p>Восстановление заменяет базу данных новой консоли базой из копии и приводит её к установленной версии. <code>--snapshot ID</code> восстанавливает более старую копию вместо новейшей.</p>
 <p>Также храните копию <b>листов восстановления</b> и <code>secrets.key</code> вне сервера, например в менеджере паролей.</p>
 

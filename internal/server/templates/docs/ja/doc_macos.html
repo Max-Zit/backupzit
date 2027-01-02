@@ -31,7 +31,7 @@
 <p>プログラムは <code>PATH</code> に追加されません。ターミナルではフル パスで呼び出してください。</p>
 
 <h2 id="enroll">登録</h2>
-<p>サービスは Mac が登録される前からインストールされて動作しており、登録されるとすぐに作業を始めます。<a href="/agents">エージェント</a>ページの<b>登録トークンを作成</b>で、Windows と Linux のコマンドの隣に macOS 用のコードとコマンドが表示されます。次の 4 つの方法から 1 つを選びます:</p>
+<p>サービスは Mac が登録される前からインストールされて動作しており、登録されるとすぐに作業を始めます。<a href="/agents">エージェント</a>ページの<b>エージェントを追加</b>にある<b>登録トークンを作成</b>で、Windows と Linux のコマンドの隣に macOS 用のコードとコマンドが表示されます。次の 4 つの方法から 1 つを選びます:</p>
 <ol>
   <li id="menu-bar"><b>インストール後にメニュー バー アプリで</b>（通常の方法、エージェント 0.60 以降）: Mac が登録されていない間、BackupZit のメニュー バー アプリはインストール直後にコードを求めます。コードを貼り付けて <b>Enroll</b> をクリックし、macOS に求められたら管理者の名前とパスワードを入力します。その後、アプリは登録が成功したかどうか、失敗した場合はその理由を表示します。後から登録する場合や <b>Later</b> を選んだ後は、アプリのメニューで <b>Enroll this Mac…</b> を選びます。この項目は Mac が登録されていない間表示されます。</li>
   <li><b>インストール後にターミナルで</b>:
@@ -103,7 +103,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><th>Mac では不可</th><th>代わりに</th></tr>
   <tr><td><a href="/docs/linux-system">Linux システム</a> / ベアメタル バックアップ</td><td>コンソールは Mac 用のシステム ジョブを拒否します（<i>is a Mac: back it up with a files job</i>）: Mac のシステム ボリュームは Apple によって封印・署名されており、復元ではなく再インストールするものです。データはファイル ジョブでバックアップしてください。</td></tr>
   <tr><td><a href="/docs/images">ディスク イメージ</a></td><td>Windows のみ。</td></tr>
-  <tr><td>Hyper-V、Proxmox VE ホスト、VMware ESXi プロキシ</td><td>Hyper-V ホスト（Windows）、Proxmox ノード（Linux）上のエージェント、または Linux のプロキシ エージェント。</td></tr>
+  <tr><td>Hyper-V、Proxmox VE ホスト、VMware ESXi プロキシ</td><td>Hyper-V ホスト（Windows）、Proxmox ノード（Linux）上のエージェント、または Windows や Linux のプロキシ エージェント。</td></tr>
   <tr><td><a href="/docs/jobs#nas">NAS / ファイル共有</a>ジョブ（SMB、NFS）</td><td>当面は Windows または Linux のエージェント: Mac エージェントはまだ共有をマウントしません。</td></tr>
   <tr><td><a href="/docs/sql">PostgreSQL / MySQL</a> ジョブ</td><td>macOS ではまだ検証されていません: Mac では復元をテストしてから使ってください。</td></tr>
 </table>
@@ -118,7 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><td>実行でファイルが「without a snapshot」で読み取られたと表示される</td><td>「No APFS local snapshot … was taken」: フルディスクアクセスを許可してください。「Not on the startup disk's data volume」: パスが外部ディスクまたは共有上にあり、APFS ローカル スナップショットの対象外です。それでもバックアップはされます。その他の理由はメッセージに表示されます。</td></tr>
   <tr><td>更新の実行が失敗した</td><td>実行に理由が表示されます（例: launchd によるインストーラー ジョブの拒否）。インストーラーの出力は <code>/Library/Application Support/BackupZit/updates</code> にあります（エージェント ページの<b>ログを取得</b>にも含まれます）。新しい <code>.pkg</code> を手動でインストールしても構いません。登録は保持されます。</td></tr>
   <tr><td>Mac のシステム ジョブが拒否される</td><td>想定どおりです: <a href="#limits">Mac エージェントにできないこと</a>を参照してください。</td></tr>
-  <tr><td>NAS ジョブが失敗する: 「mount.cifs is missing on this machine; install cifs-utils」（または <i>mount.nfs is missing</i>）</td><td>Mac エージェントはまだ共有をマウントできません。このメッセージは Linux 向けです。それでもコンソールは Mac の NAS ジョブを受け付けるため、代わりに Windows または Linux のエージェントで実行してください（<a href="#limits">Mac エージェントにできないこと</a>を参照）。</td></tr>
+  <tr><td>NAS ジョブが失敗する: 「mount.cifs is missing on this machine; install cifs-utils」（または <i>mount.nfs is missing</i>）</td><td>Mac エージェントはまだ共有に接続できず、コンソールは Mac の NAS ジョブを拒否します。以前に作成したジョブはこのメッセージで失敗します。Windows または Linux のエージェントで作成し直してください（<a href="#limits">Mac エージェントにできないこと</a>を参照）。</td></tr>
   <tr><td>「… are in iCloud Drive but not downloaded on this Mac」</td><td>内容が iCloud にしかありません（Macストレージを最適化）。Mac にダウンロードするか、このオプションをオフにしてください: <a href="#icloud">iCloud Drive 内のファイル</a>を参照してください。</td></tr>
 </table>
 <h3 id="logs">ログ</h3>

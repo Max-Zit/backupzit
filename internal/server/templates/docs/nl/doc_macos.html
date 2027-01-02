@@ -31,7 +31,7 @@
 <p>Het programma wordt niet aan het <code>PATH</code> toegevoegd: roep het in Terminal aan met zijn volledige pad.</p>
 
 <h2 id="enroll">Registreren</h2>
-<p>De service is geïnstalleerd en draait al voordat de Mac geregistreerd is; hij gaat aan het werk zodra dat zo is. Op de pagina <a href="/agents">Agents</a> toont <b>Registratietoken maken</b> de code en de opdrachten voor macOS naast die voor Windows en Linux. Kies een van vier manieren:</p>
+<p>De service is geïnstalleerd en draait al voordat de Mac geregistreerd is; hij gaat aan het werk zodra dat zo is. Op de pagina <a href="/agents">Agents</a> toont <b>Registratietoken maken</b> onder <b>Agents toevoegen</b> de code en de opdrachten voor macOS naast die voor Windows en Linux. Kies een van vier manieren:</p>
 <ol>
   <li id="menu-bar"><b>In de menubalk-app, na de installatie</b> (de gebruikelijke manier, agents vanaf 0.60): zolang de Mac niet geregistreerd is, vraagt de BackupZit-menubalk-app direct na de installatie om de code. Plak die, klik op <b>Enroll</b> en voer de naam en het wachtwoord van een beheerder in wanneer macOS erom vraagt. De app meldt daarna of de registratie gelukt is, en zo niet, waarom. Later, of na <b>Later</b>, kiest u <b>Enroll this Mac…</b> in het menu van de app; dat onderdeel is er zolang de Mac niet geregistreerd is.</li>
   <li><b>In Terminal, na de installatie</b>:
@@ -103,7 +103,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><th>Niet op een Mac</th><th>In plaats daarvan</th></tr>
   <tr><td><a href="/docs/linux-system">Linux-systeem</a>- / bare-metal-back-ups</td><td>De console weigert een systeemtaak voor een Mac (<i>is a Mac: back it up with a files job</i>): het systeemvolume is door Apple verzegeld en ondertekend en wordt opnieuw geïnstalleerd, niet hersteld. Maak een back-up van de gegevens met een bestandstaak.</td></tr>
   <tr><td><a href="/docs/images">Schijfimages</a></td><td>Alleen Windows.</td></tr>
-  <tr><td>Hyper-V-, Proxmox VE-hosts en VMware ESXi-proxy</td><td>Agents op de Hyper-V-host (Windows), de Proxmox-node (Linux) of een Linux-proxyagent.</td></tr>
+  <tr><td>Hyper-V-, Proxmox VE-hosts en VMware ESXi-proxy</td><td>Agents op de Hyper-V-host (Windows), de Proxmox-node (Linux) of een Windows- of Linux-proxyagent.</td></tr>
   <tr><td>Taken voor <a href="/docs/jobs#nas">NAS / bestandsshares</a> (SMB, NFS)</td><td>Voorlopig een Windows- of Linux-agent: de Mac-agent koppelt nog geen shares.</td></tr>
   <tr><td>Taken voor <a href="/docs/sql">PostgreSQL / MySQL</a></td><td>Nog niet gevalideerd op macOS: gebruik ze op een Mac pas na een geteste herstelbewerking.</td></tr>
 </table>
@@ -118,7 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # deletes them too</pre>
   <tr><td>De run meldt dat de bestanden "without a snapshot" zijn gelezen</td><td>"No APFS local snapshot … was taken": geef volledige schijftoegang. "Not on the startup disk's data volume": het pad ligt op een externe schijf of een share, die lokale APFS-momentopnamen niet dekken; het wordt toch geback-upt. Elke andere reden staat in de melding.</td></tr>
   <tr><td>Een update-run is mislukt</td><td>De run toont de reden, bijv. de weigering van de installatietaak door launchd. De uitvoer van het installatieprogramma staat in <code>/Library/Application Support/BackupZit/updates</code> (<b>Logboek ophalen</b> op de pagina Agents neemt die mee). Het nieuwere <code>.pkg</code> handmatig installeren werkt ook; de registratie blijft behouden.</td></tr>
   <tr><td>Een systeemtaak voor de Mac wordt geweigerd</td><td>Zo hoort het: zie <a href="#limits">Wat een Mac-agent niet kan</a>.</td></tr>
-  <tr><td>Een NAS-taak mislukt: "mount.cifs is missing on this machine; install cifs-utils" (of <i>mount.nfs is missing</i>)</td><td>De Mac-agent koppelt nog geen shares; de melding is voor Linux bedoeld. De console accepteert een NAS-taak voor een Mac toch: voer hem in plaats daarvan uit op een Windows- of Linux-agent (zie <a href="#limits">Wat een Mac-agent niet kan</a>).</td></tr>
+  <tr><td>Een NAS-taak mislukt: "mount.cifs is missing on this machine; install cifs-utils" (of <i>mount.nfs is missing</i>)</td><td>De Mac-agent verbindt nog niet met shares, en de console weigert een NAS-taak voor een Mac. Een eerder gemaakte taak mislukt met deze melding: maak hem opnieuw op een Windows- of Linux-agent (zie <a href="#limits">Wat een Mac-agent niet kan</a>).</td></tr>
   <tr><td>"… are in iCloud Drive but not downloaded on this Mac"</td><td>De inhoud staat alleen in iCloud (Optimaliseer Mac-opslag). Download de bestanden op de Mac of zet de optie uit: zie <a href="#icloud">Bestanden in iCloud Drive</a>.</td></tr>
 </table>
 <h3 id="logs">Logboeken</h3>

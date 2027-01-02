@@ -31,7 +31,7 @@
 <p>Program se ne dodaje u <code>PATH</code>: u Terminalu ga pozivajte punom putanjom.</p>
 
 <h2 id="enroll">Registracija</h2>
-<p>Servis je instaliran i radi i pre nego što se Mac registruje; počinje da radi čim se to desi. Na stranici <a href="/agents">Agenti</a>, <b>Napravi token za registraciju</b> prikazuje kod i komande za macOS pored onih za Windows i Linux. Izaberite jedan od četiri načina:</p>
+<p>Servis je instaliran i radi i pre nego što se Mac registruje; počinje da radi čim se to desi. Na stranici <a href="/agents">Agenti</a>, pod <b>Dodaj agente</b>, <b>Napravi token za registraciju</b> prikazuje kod i komande za macOS pored onih za Windows i Linux. Izaberite jedan od četiri načina:</p>
 <ol>
   <li id="menu-bar"><b>U aplikaciji na traci menija, posle instalacije</b> (uobičajen način, agenti 0.60 i noviji): dok Mac nije registrovan, BackupZit aplikacija na traci menija traži kod odmah posle instalacije. Nalepite ga, kliknite <b>Enroll</b> i unesite ime i lozinku administratora kada macOS to zatraži. Aplikacija zatim javlja da li je registracija uspela, a ako nije, zašto. Kasnije, ili posle <b>Later</b>, izaberite <b>Enroll this Mac…</b> u njenom meniju; stavka postoji dok Mac nije registrovan.</li>
   <li><b>U Terminalu, posle instalacije</b>:
@@ -103,7 +103,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # briše i njih</pre>
   <tr><th>Ne na Mac računaru</th><th>Umesto toga</th></tr>
   <tr><td>Bekapi <a href="/docs/linux-system">Linux sistema</a> / bare-metal</td><td>Konzola odbija sistemski posao za Mac (<i>is a Mac: back it up with a files job</i>): njegov sistemski volumen je zapečaćen i potpisan od Apple-a i ponovo se instalira, ne vraća se. Bekapujte podatke poslom fajlova.</td></tr>
   <tr><td><a href="/docs/images">Disk image-i</a></td><td>Samo Windows.</td></tr>
-  <tr><td>Hyper-V i Proxmox VE hostovi i VMware ESXi proxy</td><td>Agenti na Hyper-V hostu (Windows), na Proxmox čvoru (Linux) ili Linux proxy agent.</td></tr>
+  <tr><td>Hyper-V i Proxmox VE hostovi i VMware ESXi proxy</td><td>Agenti na Hyper-V hostu (Windows), na Proxmox čvoru (Linux) ili Windows ili Linux proxy agent.</td></tr>
   <tr><td>Poslovi <a href="/docs/jobs#nas">NAS / deljenog foldera</a> (SMB, NFS)</td><td>Za sada Windows ili Linux agent: Mac agent još ne montira deljene foldere.</td></tr>
   <tr><td>Poslovi <a href="/docs/sql">PostgreSQL / MySQL</a></td><td>Još nisu provereni na macOS-u: koristite ih na Mac računaru tek posle testa vraćanja.</td></tr>
 </table>
@@ -118,7 +118,7 @@ sudo /Library/BackupZit/uninstall.sh --purge    # briše i njih</pre>
   <tr><td>Pokretanje kaže da su fajlovi pročitani „without a snapshot”</td><td>„No APFS local snapshot … was taken”: dajte pun pristup disku. „Not on the startup disk's data volume”: putanja je na eksternom disku ili deljenom folderu, koje lokalni APFS snimci ne pokrivaju; svejedno se bekapuje. Svaki drugi razlog je u poruci.</td></tr>
   <tr><td>Ažuriranje nije uspelo</td><td>Pokretanje prikazuje razlog, npr. da je launchd odbio posao instalacije. Izlaz instalacije je u <code>/Library/Application Support/BackupZit/updates</code> (<b>Preuzmi log</b> na stranici Agenti ga uključuje). Ručna instalacija novijeg <code>.pkg</code> takođe radi; registracija se zadržava.</td></tr>
   <tr><td>Sistemski posao za Mac je odbijen</td><td>Očekivano: vidi <a href="#limits">Šta Mac agent ne može</a>.</td></tr>
-  <tr><td>NAS posao ne uspe: „mount.cifs is missing on this machine; install cifs-utils” (ili <i>mount.nfs is missing</i>)</td><td>Mac agent još ne montira deljene foldere; poruka je namenjena Linuxu. Konzola ipak prihvata NAS posao za Mac: pokrenite ga umesto toga na Windows ili Linux agentu (vidi <a href="#limits">Šta Mac agent ne može</a>).</td></tr>
+  <tr><td>NAS posao ne uspe: „mount.cifs is missing on this machine; install cifs-utils” (ili <i>mount.nfs is missing</i>)</td><td>Mac agent još ne povezuje deljene foldere, a konzola odbija NAS posao za Mac. Posao napravljen ranije ne uspeva sa ovom porukom: napravite ga ponovo na Windows ili Linux agentu (vidi <a href="#limits">Šta Mac agent ne može</a>).</td></tr>
   <tr><td>„… are in iCloud Drive but not downloaded on this Mac”</td><td>Njihov sadržaj je samo u iCloud-u (Optimize Mac Storage). Preuzmite ih na Mac ili isključite tu opciju: vidi <a href="#icloud">Fajlovi u iCloud Drive-u</a>.</td></tr>
 </table>
 <h3 id="logs">Logovi</h3>
