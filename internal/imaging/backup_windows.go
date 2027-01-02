@@ -199,7 +199,7 @@ func Backup(ctx context.Context, r *repo.Repository, opts BackupOptions) (*repo.
 	// limits on failed reads are for the whole backup (#141).
 	bad := newBadReads(0)
 	for _, disk := range disks {
-		if disk.Style == StyleMBR && hasLogicalDrives(disk.Partitions) {
+		if disk.Style == StyleMBR && len(opts.Partitions) == 0 && hasLogicalDrives(disk.Partitions) {
 			addErr(fmt.Sprintf("disk %d", disk.Number), errLogicalDrives)
 		}
 		bad.setSector(disk.SectorSize)

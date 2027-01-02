@@ -717,6 +717,9 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 		if a.Action == "settings.sso" {
 			msg = s.ssoSavedMsg(r, msg, since)
 		}
+		if t := a.StorageRequest(); t != nil && t.Encrypted {
+			msg = requestLanguage(r).T("Approved and carried out.") + " " + requestLanguage(r).T("Save its recovery key now: click Recovery key in the list. Without it, nobody can read the backups if this console is lost.")
+		}
 		redirectMsg(w, r, "/approvals", msg)
 	default:
 		http.NotFound(w, r)

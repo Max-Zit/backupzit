@@ -225,7 +225,7 @@ func unreviewedRuns(ctx context.Context, q runQuerier, jobID int64) ([]int64, er
 // OK while possible ransomware waited.
 func (s *Server) suspiciousAttention(ctx context.Context, l *language) []Attention {
 	rows, err := s.store.db.Query(ctx, `SELECT COALESCE(r.job_id, 0), COALESCE(j.name, ''), count(*), max(r.id) FROM runs r LEFT JOIN jobs j ON j.id=r.job_id
-		WHERE r.anomaly<>'' AND NOT r.anomaly_ack GROUP BY 1, 2 ORDER BY 2, 1`)
+		WHERE r.anomaly<>'' AND NOT r.anomaly_ack AND (r.job_id IS NOT NULL OR NOT r.expired) GROUP BY 1, 2 ORDER BY 2, 1`)
 	if err != nil {
 		s.log.Error("dashboard: read the suspicious backups", "err", err)
 		return nil
@@ -260,10 +260,14 @@ func (s *Store) volumeFlagged(ctx context.Context, runs []int64) (yes bool, err 
 // number of new and changed files.
 const flaggedForFiles = `anomaly LIKE '%) changed or new — usually %'`
 
-// filesFlagged tells whether one of runs was flagged for its number of files.
-func (s *Store) filesFlagged(ctx context.Context, runs []int64) (yes bool, err error) {
-	err = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM runs WHERE id = ANY($1) AND `+flaggedForFiles+`)`, runs).Scan(&yes)
-	return yes, err
+// filesFlagged tells whether one of runs was flagged for its number of files,
+// and whether that number can be accepted as usual.
+func (s *Store) filesFlagged(ctx context.Context, runs []int64) (flagged, acceptable bool, err error) {
+	if err = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM runs WHERE id = ANY($1) AND `+flaggedForFiles+`)`, runs).Scan(&flagged); err != nil || !flagged {
+		return false, false, err
+	}
+	counts, err := acceptableFiles(ctx, s.db, runs)
+	return true, len(counts) > 0, err
 }
 
 // maxUsualFiles is how many accepted backups a new one is compared with.
@@ -289,23 +293,34 @@ func (s *Store) acceptedFiles(ctx context.Context, jobID int64) (uint64, error) 
 	return uint64(max(n, 0)), err // #nosec G115 -- not negative
 }
 
-// acceptFiles marks the numbers of files of those of runs that were flagged for
-// them as usual, each compared with the backup before it.
-func acceptFiles(ctx context.Context, tx pgx.Tx, runs []int64) error {
-	rows, err := tx.Query(ctx, `SELECT r.id, r.stats, COALESCE((SELECT (p.stats->>'files')::bigint FROM runs p WHERE p.job_id=r.job_id AND p.kind=r.kind AND p.part=r.part
+// acceptableFiles are the numbers of files of those of runs that were flagged
+// for them, each compared with the backup before it, but for those that look
+// like encryption.
+func acceptableFiles(ctx context.Context, q runQuerier, runs []int64) (map[int64]repo.FileCounts, error) {
+	rows, err := q.Query(ctx, `SELECT r.id, r.stats, COALESCE((SELECT (p.stats->>'files')::bigint FROM runs p WHERE p.job_id=r.job_id AND p.kind=r.kind AND p.part=r.part
 			AND p.id<>r.id AND p.status IN ('success','warning') AND p.trigger<>'recovered' AND p.stats IS NOT NULL AND p.finished_at < r.finished_at
 			ORDER BY p.finished_at DESC LIMIT 1), 0) FROM runs r WHERE r.id = ANY($1) AND r.stats IS NOT NULL AND r.`+flaggedForFiles, runs)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	counts := map[int64]repo.FileCounts{}
 	var id, prev int64
 	var st repo.SnapshotStats
-	if _, err := pgx.ForEachRow(rows, []any{&id, &st, &prev}, func() error {
-		counts[id] = anomaly.CountsOf(st, uint64(max(prev, 0))) // #nosec G115 -- not negative
+	_, err = pgx.ForEachRow(rows, []any{&id, &st, &prev}, func() error {
+		c := anomaly.CountsOf(st, uint64(max(prev, 0))) // #nosec G115 -- not negative
+		if !anomaly.Encrypting(c, st.Files) {
+			counts[id] = c
+		}
 		st = repo.SnapshotStats{}
 		return nil
-	}); err != nil {
+	})
+	return counts, err
+}
+
+// acceptFiles marks the numbers of files of runs as usual (acceptableFiles).
+func acceptFiles(ctx context.Context, tx pgx.Tx, runs []int64) error {
+	counts, err := acceptableFiles(ctx, tx, runs)
+	if err != nil {
 		return err
 	}
 	for id, c := range counts {

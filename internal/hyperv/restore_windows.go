@@ -427,6 +427,12 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		existing, name, clustered = now, now.Name, now.Clustered
 		opts.Log("restoring in place", "name", existing.Name)
 		cutover = true
+		// From here to the end nothing interrupts the restore (a cancel, the
+		// time limit, the agent stopping): between the old disks and the new
+		// ones the VM has none.
+		cctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Hour)
+		defer stop()
+		ctx = cctx
 		if clustered {
 			// Stop only the VM resource, leaving its configuration registered.
 			if _, err := ps(ctx, `$r = `+psClusterResource(existing.ID)+`; if (-not $r) { throw 'the cluster role of the VM was not found' }; Stop-ClusterResource -Name $r.Name | Out-Null`); err != nil {
@@ -450,7 +456,7 @@ func Restore(ctx context.Context, r *repo.Repository, sn *repo.Snapshot, opts Re
 		}
 		if _, err := ps(ctx, newGenerationID(existing.ID)); err != nil {
 			opts.Log("the VM keeps its generation ID", "vm", existing.Name, "error", err.Error())
-			res.Notes = append(res.Notes, "the VM could not get a new generation ID ("+lastLine(err.Error())+"): if it is an Active Directory domain controller, it does not notice that it was restored; restore it as a new VM instead")
+			res.Notes = append(res.Notes, "the VM could not get a new generation ID ("+lastLine(err.Error())+"): if it is an Active Directory domain controller, it does not notice that it was restored; restore it as a new VM instead. Look also for a checkpoint \"BackupZit restore …\" of the VM and delete it")
 		}
 	}
 

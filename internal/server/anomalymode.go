@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 // What a suspicious backup of a job does (#231). Less than the default is set on
@@ -58,11 +59,32 @@ func (s *Store) setAnomalyMode(ctx context.Context, id int64, c anomalyModeChang
 	if !slices.Contains(anomalyModes, c.Mode) {
 		return fmt.Errorf("unknown mode %q", c.Mode)
 	}
-	ct, err := s.db.Exec(ctx, `UPDATE jobs SET anomaly_mode=$3 WHERE id=$1 AND anomaly_mode=$2`, id, c.Before, c.Mode)
-	if err == nil && ct.RowsAffected() == 0 {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockJobRow(ctx, tx, id); err != nil { // as flagAnomaly and the release
+		return err
+	}
+	ct, err := tx.Exec(ctx, `UPDATE jobs SET anomaly_mode=$3 WHERE id=$1 AND anomaly_mode=$2`, id, c.Before, c.Mode)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
 		return errAnomalyModeChanged
 	}
-	return err
+	if c.Before == "warn" && c.Mode == "" {
+		// A backup flagged while the job only warned counted as reviewed at
+		// once. Whoever switches the check on after such a warning expects the
+		// older backups to stay: the newest one waits for a review again.
+		if _, err := tx.Exec(ctx, `WITH r AS (UPDATE runs SET anomaly_ack=false WHERE id=(SELECT id FROM runs WHERE job_id=$1 AND anomaly<>''
+			AND NOT expired AND finished_at > now() - interval '30 days' ORDER BY finished_at DESC LIMIT 1) RETURNING job_id)
+			UPDATE jobs SET retention_hold=true WHERE id IN (SELECT job_id FROM r)`, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // confirmSecondFactor is confirmAdmin for what a password alone must not do:
@@ -135,7 +157,14 @@ func (s *Server) handleAnomalyMode(w http.ResponseWriter, r *http.Request, user 
 	}
 	s.audit(r, "job.anomaly_mode", "job %d (%s): %s → %s", id, j.Name, anomalyModeTitle(c.Before), anomalyModeTitle(c.Mode))
 	if c.weaker() {
-		s.mailAnomalyMode(ctx, j, c, user, "")
+		// Also when the browser has gone meanwhile.
+		mctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		s.mailAnomalyMode(mctx, j, c, user, "")
+	}
+	if now, err := s.store.GetJob(ctx, id); err == nil && now.RetentionHold && !j.RetentionHold {
+		redirectMsg(w, r, job, "Saved. A suspicious backup of the last 30 days waits for your review, so retention is paused.")
+		return
 	}
 	redirectMsg(w, r, job, "Saved.")
 }
@@ -157,7 +186,9 @@ func (s *Server) executeAnomalyMode(ctx context.Context, a Approval) error {
 	if a.DecidedBy != nil {
 		by = *a.DecidedBy
 	}
-	s.mailAnomalyMode(ctx, j, c, a.RequestedBy, by)
+	mctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	s.mailAnomalyMode(mctx, j, c, a.RequestedBy, by)
 	return nil
 }
 

@@ -246,6 +246,24 @@ func (s *System) Apply(ctx context.Context, c Config, check bool) error {
 	}
 	old, oldErr := os.ReadFile(s.path(NetworkFile))
 	oldResolv, _ := os.ReadFile(s.path("/etc/resolv.conf"))
+	oldName, _ := os.ReadFile(s.path("/etc/hostname"))
+	// undo puts back the previous file (or DHCP), resolvers and server name.
+	undo := func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		if oldErr == nil {
+			_ = os.WriteFile(s.path(NetworkFile), old, 0o644) // #nosec G306 G703 -- system configuration file, readable by all like the distribution's
+		} else {
+			_ = os.WriteFile(s.path(NetworkFile), []byte(networkFile(Config{DHCP: true})), 0o644) // #nosec G306 -- system configuration file, readable by all like the distribution's
+		}
+		if oldResolv != nil {
+			_ = os.WriteFile(s.path("/etc/resolv.conf"), oldResolv, 0o644) // #nosec G306 G703 -- system configuration file, readable by all like the distribution's
+		}
+		if name := strings.TrimSpace(string(oldName)); c.Hostname != "" && name != "" && name != c.Hostname {
+			_ = s.SetHostname(ctx, name)
+		}
+		_ = s.activate(ctx)
+	}
 	if err := os.MkdirAll(filepath.Dir(s.path(NetworkFile)), 0o755); err != nil { // #nosec G301 -- system directory
 		return err
 	}
@@ -257,10 +275,12 @@ func (s *System) Apply(ctx context.Context, c Config, check bool) error {
 	}
 	if c.Hostname != "" {
 		if err := s.SetHostname(ctx, c.Hostname); err != nil {
+			undo()
 			return err
 		}
 	}
 	if err := s.activate(ctx); err != nil {
+		undo()
 		return err
 	}
 	if c.DHCP {
@@ -278,16 +298,7 @@ func (s *System) Apply(ctx context.Context, c Config, check bool) error {
 	if s.reachable(ctx, c.Gateway, wait) {
 		return nil
 	}
-	// Undo: the previous file (or DHCP), the previous resolvers.
-	if oldErr == nil {
-		_ = os.WriteFile(s.path(NetworkFile), old, 0o644) // #nosec G306 G703 -- system configuration file, readable by all like the distribution's
-	} else {
-		_ = os.WriteFile(s.path(NetworkFile), []byte(networkFile(Config{DHCP: true})), 0o644) // #nosec G306 -- system configuration file, readable by all like the distribution's
-	}
-	if oldResolv != nil {
-		_ = os.WriteFile(s.path("/etc/resolv.conf"), oldResolv, 0o644) // #nosec G306 G703 -- system configuration file, readable by all like the distribution's
-	}
-	_ = s.activate(ctx)
+	undo()
 	return fmt.Errorf("the gateway %s did not answer with the new settings; the previous network settings were restored", c.Gateway)
 }
 

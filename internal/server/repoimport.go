@@ -284,7 +284,7 @@ func (res *scanResult) addUnreadable(dir string, a Agent, why string) {
 // another storage that were copied here, or counted as known when the console
 // lists them all.
 func (s *Store) addEnrolled(ctx context.Context, res *scanResult, t Target, base, dir string, a Agent, sns []*repo.Snapshot) error {
-	u, err := unlistedSnapshots(ctx, s.db, repoURL(Target{Kind: t.Kind, URL: base}, Agent{RepoDir: dir}), sns)
+	u, err := unlistedSnapshots(ctx, s.db, t.ID, repoURL(Target{Kind: t.Kind, URL: base}, Agent{RepoDir: dir}), sns)
 	if err != nil {
 		return err
 	}
@@ -329,7 +329,7 @@ type runQuerier interface {
 // keeps the snapshot ID of the backup it copied, so the older copies are not
 // offered. Copies have a tag; in a folder a copy job writes to, those of old
 // agents may not.
-func unlistedSnapshots(ctx context.Context, q runQuerier, url string, sns []*repo.Snapshot) (u unlisted, err error) {
+func unlistedSnapshots(ctx context.Context, q runQuerier, targetID int64, url string, sns []*repo.Snapshot) (u unlisted, err error) {
 	if len(sns) == 0 {
 		return u, nil
 	}
@@ -337,9 +337,11 @@ func unlistedSnapshots(ctx context.Context, q runQuerier, url string, sns []*rep
 	for _, sn := range sns {
 		ids = append(ids, sn.ID.String())
 	}
-	rows, err := q.Query(ctx, `SELECT r.snapshot_id, r.repo_url=$2, r.kind='copy' AND r.repo_url=$2, COALESCE(t.name, '') FROM runs r
+	// Listed on the same storage under another address (a USB disk with a new
+	// label) is no copy either.
+	rows, err := q.Query(ctx, `SELECT r.snapshot_id, r.repo_url=$2 OR COALESCE(r.target_id=$3, false), r.kind='copy' AND r.repo_url=$2, COALESCE(t.name, '') FROM runs r
 		LEFT JOIN storage_targets t ON t.id=r.target_id WHERE r.snapshot_id = ANY($1)
-		AND (r.repo_url=$2 OR (r.target_id IS NOT NULL AND (r.kind IN `+backupRunKinds+` OR r.kind='vm-backup')))`, ids, url)
+		AND (r.repo_url=$2 OR (r.target_id IS NOT NULL AND (r.kind IN `+backupRunKinds+` OR r.kind='vm-backup')))`, ids, url, targetID)
 	if err != nil {
 		return u, err
 	}
@@ -777,7 +779,7 @@ func (s *Store) importAgentRepo(ctx context.Context, t Target, base, dir string,
 	if running {
 		return 0, errImportRunning
 	}
-	u, err := unlistedSnapshots(ctx, tx, url, sns)
+	u, err := unlistedSnapshots(ctx, tx, t.ID, url, sns)
 	if err != nil {
 		return 0, err
 	}
@@ -992,6 +994,7 @@ func (s *Store) joblessPoints(ctx context.Context, j Job) (n int, err error) {
 		kinds, source = []string{api.KindBackup}, j.Kind
 	}
 	err = s.db.QueryRow(ctx, `SELECT count(*) FROM runs WHERE agent_id=$1 AND target_id=$2 AND job_id IS NULL AND NOT expired
-		AND snapshot_id<>'' AND status IN ('success','warning') AND kind = ANY($3) AND ($4='' OR source_kind=$4)`, j.AgentID, j.TargetID, kinds, source).Scan(&n)
+		AND snapshot_id<>'' AND status IN ('success','warning') AND kind = ANY($3) AND ($4='' OR source_kind=$4)
+		AND ($5::bigint IS NULL OR vmware_host_id=$5)`, j.AgentID, j.TargetID, kinds, source, j.VMwareHostID).Scan(&n)
 	return n, err
 }

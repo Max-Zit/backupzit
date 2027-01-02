@@ -576,8 +576,8 @@ func (a *Agent) endESXiInstant(ctx context.Context, c *vmware.Client, ds string)
 }
 
 // instantHost is the ESXi host of a vCenter an instant VM starts on: the chosen
-// one, otherwise the host of the original VM and, when that is gone or not
-// connected, the first that is.
+// one, otherwise the host of the original VM and, when that is gone, not
+// connected or in maintenance mode, the first that is ready.
 func instantHost(hosts []vmware.Host, chosen, original string) *vmware.Host {
 	var first *vmware.Host
 	for i := range hosts {
@@ -589,6 +589,9 @@ func instantHost(hosts []vmware.Host, chosen, original string) *vmware.Host {
 			if strings.EqualFold(h.Name, chosen) {
 				return h
 			}
+			continue
+		}
+		if h.Maintenance {
 			continue
 		}
 		if original != "" && strings.EqualFold(h.Name, original) {

@@ -594,6 +594,7 @@ func (s *Server) handler(main bool) http.Handler {
 	mux.HandleFunc("GET /runs", s.ui(PermView, s.handleRuns))
 	mux.HandleFunc("GET /runs/{id}", s.ui(PermView, s.handleRun))
 	mux.HandleFunc("POST /runs/{id}/restore", s.ui(PermRestore, s.handleRestore))
+	mux.HandleFunc("POST /runs/{id}/reviewed", s.ui(PermJobs, s.handleRunReviewed))
 	mux.HandleFunc("POST /runs/{id}/cancel", s.ui(PermRun, s.handleRunCancel))
 	mux.HandleFunc("POST /runs/cancel-all", s.ui(PermRun, s.handleRunsCancelAll))
 	mux.HandleFunc("GET /runs/{id}/files", s.ui(PermRestore, s.handleFileBrowse))
@@ -1680,7 +1681,7 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request, user string) 
 			s.serverError(w, err)
 			return
 		}
-		if data["FilesFlagged"], err = s.store.filesFlagged(r.Context(), runs); err != nil {
+		if data["FilesFlagged"], data["FilesAcceptable"], err = s.store.filesFlagged(r.Context(), runs); err != nil {
 			s.serverError(w, err)
 			return
 		}

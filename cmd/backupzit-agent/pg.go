@@ -136,6 +136,9 @@ func cmdPG(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		if res.Note != "" {
+			fmt.Println(res.Note)
+		}
 		if *db == pgsql.Cluster {
 			fmt.Printf("cluster running on port %d, data directory %s (connect: sudo -u postgres psql -h %s -p %d)\n", res.Port, res.DataDir, res.Socket, res.Port)
 			return nil

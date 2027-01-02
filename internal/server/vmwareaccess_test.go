@@ -148,3 +148,28 @@ func TestVMwareCredentialsThroughProxy(t *testing.T) {
 		t.Errorf("error after the change: %s", h.LastError)
 	}
 }
+
+// The proxy agent is offline: nobody could check the credentials, so they are
+// not replaced.
+func TestVMwareCredentialsProxyOffline(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx
+	token, _, _ := e.store.CreateEnrollmentToken(ctx, time.Hour)
+	if _, err := agent.Enroll(ctx, e.ts.URL, token, e.fp, "0.89.0"); err != nil {
+		t.Fatal(err)
+	}
+	agents, _ := e.store.ListAgents(ctx)
+	if _, err := e.pool.Exec(ctx, `UPDATE agents SET last_seen_at=now() - interval '1 day', version='0.89.0'`); err != nil {
+		t.Fatal(err)
+	}
+	id, err := e.store.CreateVMwareHost(ctx, server.VMwareHost{Name: "site", Address: "10.9.9.9", Username: "root", Password: "old", ProxyAgentID: &agents[0].ID, ViaProxy: true, RepoDir: "esxi-site"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := newClient(t, e)
+	admin.login("admin", "admin-pass-123")
+	_, loc, _ := admin.do("POST", fmt.Sprintf("/vmware/%d/access", id), url.Values{"password": {"new"}, "reauth_password": {"admin-pass-123"}})
+	if h, _ := e.store.GetVMwareHost(ctx, id); !strings.Contains(unflash(loc), "proxy agent is offline") || h.Password != "old" {
+		t.Errorf("%s, saved %q", unflash(loc), h.Password)
+	}
+}

@@ -317,7 +317,7 @@ func (s *Server) handleBrowse(w http.ResponseWriter, r *http.Request, user strin
 	}
 	img, num := imaging.SplitPartRef(part)
 	label := strconv.Itoa(num)
-	if len(disks) > 1 && img < len(disks) {
+	if len(disks) > 1 && img >= 0 && img < len(disks) {
 		label = fmt.Sprintf("%d (%s %d)", num, requestLanguage(r).T("disk"), disks[img].Number)
 	}
 	dir := imaging.CleanPath(r.URL.Query().Get("path"))

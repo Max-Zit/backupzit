@@ -340,7 +340,7 @@ func restoreRemovedJobs(ctx context.Context, tx pgx.Tx, agentID, removedID int64
 					continue
 				}
 			}
-			_, err := tx.Exec(ctx, `INSERT INTO jobs SELECT * FROM jsonb_populate_record(NULL::jobs, $1::jsonb)`, string(sj.Job))
+			err := insertSavedJob(ctx, tx, string(sj.Job))
 			if err == nil {
 				// From now on: a schedule missed while the agent was removed
 				// does not start the job at once.

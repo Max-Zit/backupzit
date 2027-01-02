@@ -428,6 +428,8 @@ type RestoreResult struct {
 	Port     int    // whole cluster: its port
 	Socket   string // whole cluster: the folder of its Unix socket (psql -h)
 	WALFiles int
+	// Note says what differs from what was asked for ("" nothing).
+	Note string
 }
 
 // RestoreFromRepo restores a database (into the running cluster) or the
@@ -520,16 +522,19 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 		if err := os.Mkdir(walDir, 0o700); err != nil {
 			return nil, err
 		}
-		last := cl.LastLSN
+		last, reach := cl.LastLSN, cl.Finish
 		for _, sn := range wals {
 			w := find(sn, WAL)
 			if w == nil || sn.SQL.Engine != "postgres" || w.LastLSN < cl.FirstLSN {
 				continue
 			}
-			if next := NextSegment(last, SegmentBytes(w)); next != "" && w.FirstLSN > next {
+			if missing := MissingSegment(last, w); missing != "" {
 				// A segment is missing: recovery cannot go further.
-				if !o.StopAt.IsZero() && w.Start.Before(o.StopAt) {
-					return nil, fmt.Errorf("WAL segment %s is missing (archiving was interrupted); restore to a point before %s", next, w.Start.Format("2006-01-02 15:04"))
+				if !o.StopAt.IsZero() && reach.Before(o.StopAt) {
+					return nil, fmt.Errorf("WAL segment %s is missing (archiving was interrupted); restore to a point before %s", missing, reach.Local().Format("2006-01-02 15:04:05"))
+				}
+				if o.StopAt.IsZero() {
+					res.Note = fmt.Sprintf("WAL segment %s is missing (archiving was interrupted), so the later log backups could not be used: the data is as of about %s", missing, reach.Local().Format("2006-01-02 15:04:05"))
 				}
 				break
 			}
@@ -542,17 +547,20 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 				_ = os.Rename(filepath.Join(got, e.Name()), filepath.Join(walDir, e.Name()))
 			}
 			res.WALFiles++
-			last = w.LastLSN
-			if !o.StopAt.IsZero() && !w.Finish.Before(o.StopAt) {
+			last, reach = w.LastLSN, w.Start // the WAL was closed then: later changes are in the next one
+			if !o.StopAt.IsZero() && !reach.Before(o.StopAt) {
 				break
 			}
+		}
+		if o.StopAt.After(reach) {
+			return nil, fmt.Errorf("the log backups reach until %s only; restore to that time or an earlier one, or after the next log backup", reach.Local().Format("2006-01-02 15:04:05"))
 		}
 		o.Fetched()
 		bindir := ""
 		if s != nil {
 			bindir = s.BinDir
 		}
-		inst, err := startRecovered(ctx, work, base, walDir, o.StopAt, bindir, cl.Recovery, o.Log)
+		inst, err := startRecovered(ctx, work, base, walDir, o.StopAt, bindir, cl.Recovery, o.Database == Cluster, o.Log)
 		if err != nil {
 			return nil, err
 		}
@@ -577,14 +585,20 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 	}
 	// The dump is postgres's already: no chown of all of work, where
 	// postgres could have planted a hard link to a file of root (LOW 8).
-	if err := s.restoreDump(ctx, dump, o); err != nil {
+	note, err := s.restoreDump(ctx, dump, o)
+	if err != nil {
 		return nil, err
+	}
+	if note != "" {
+		res.Note = strings.TrimPrefix(res.Note+"; "+note, "; ")
 	}
 	return res, nil
 }
 
-// restoreDump creates the target database and restores a pg_dump into it.
-func (s *Server) restoreDump(ctx context.Context, dump string, o RestoreOptions) error {
+// restoreDump creates the target database, with the owner, rights, settings,
+// encoding and sort order of the original, and restores a pg_dump into it. note
+// says what of these could not be set.
+func (s *Server) restoreDump(ctx context.Context, dump string, o RestoreOptions) (note string, err error) {
 	target := o.Target
 	if target == "" {
 		target = o.Database
@@ -593,32 +607,56 @@ func (s *Server) restoreDump(ctx context.Context, dump string, o RestoreOptions)
 	lit := "'" + strings.ReplaceAll(target, "'", "''") + "'"
 	exists, err := s.Query(ctx, "", "SELECT count(*) FROM pg_database WHERE datname = "+lit)
 	if err != nil {
-		return err
+		return "", err
+	}
+	if exists != "0" && !o.Replace {
+		return "", fmt.Errorf("database %s exists; restore under another name or choose to replace it", target)
+	}
+	// Read first: a dump this pg_restore cannot read must not cost the
+	// database it replaces.
+	create, settings, err := s.databaseStatements(ctx, dump, target)
+	if err != nil {
+		return "", err
 	}
 	if exists != "0" {
-		if !o.Replace {
-			return fmt.Errorf("database %s exists; restore under another name or choose to replace it", target)
-		}
 		o.Log("dropping the existing database", "database", target)
 		_, _ = s.Query(ctx, "", "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = "+lit+" AND pid <> pg_backend_pid()")
 		if _, err := s.Query(ctx, "", "DROP DATABASE "+q); err != nil {
-			return err
+			return "", err
 		}
 	}
-	if _, err := s.Query(ctx, "", "CREATE DATABASE "+q+" TEMPLATE template0"); err != nil {
-		return err
+	var notes []string
+	if create == "" {
+		notes = append(notes, "the dump does not say who owned the database and who may connect: it belongs to postgres, check its owner and rights")
+	}
+	if create != "" {
+		if _, err := s.Query(ctx, "", create); err != nil {
+			notes = append(notes, "the encoding and sort order of the original are not available on this server, its defaults are used ("+lastLines(err.Error(), 1)+")")
+			create = ""
+		}
+	}
+	if create == "" {
+		if _, err := s.Query(ctx, "", "CREATE DATABASE "+q+" TEMPLATE template0"); err != nil {
+			return "", err
+		}
+	}
+	for _, stmt := range settings {
+		if _, err := s.Query(ctx, "", stmt); err != nil {
+			notes = append(notes, "not set for the database: "+stmt+" ("+lastLines(err.Error(), 1)+")")
+		}
 	}
 	o.Log("pg_restore", "database", target)
 	if _, err := asPostgres(ctx, s.bin("pg_restore"), "-p", strconv.Itoa(s.Port), dbnameArg(target), "--no-password", dump); err != nil {
-		return fmt.Errorf("pg_restore into %s: %w", target, err)
+		return "", fmt.Errorf("pg_restore into %s: %w", target, err)
 	}
-	return nil
+	return strings.Join(notes, "; "), nil
 }
 
 // instance is a recovered cluster started by startRecovered.
 type instance struct {
 	DataDir, Socket, BinDir string
 	Port                    int
+	stays                   bool // runs on after the restore
 }
 
 func (i *instance) bin(name string) string {
@@ -637,8 +675,20 @@ func (i *instance) stop(ctx context.Context) {
 const stopTimeout = 90 * time.Second
 
 // start runs pg_ctl start and waits for the server to accept connections.
-func (i *instance) start(ctx context.Context, logFile string) error {
-	_, err := asPostgres(ctx, i.bin("pg_ctl"), "-D", i.DataDir, "-l", logFile, "-w", "-t", "3600", "start")
+func (i *instance) start(ctx context.Context, logFile string, options ...string) error {
+	args := []string{"-D", i.DataDir, "-l", logFile, "-W"}
+	if len(options) > 0 {
+		args = append(args, "-o", strings.Join(options, " "))
+	}
+	args = append(args, "start")
+	var err error
+	if i.stays {
+		_, err = asPostgres(context.WithValue(ctx, ownScope{}, true), i.bin("pg_ctl"), args...)
+	}
+	if !i.stays || err != nil && ctx.Err() == nil {
+		// Without a scope of its own it runs at least until the agent restarts.
+		_, err = asPostgres(ctx, i.bin("pg_ctl"), args...)
+	}
 	if err != nil {
 		// pg_ctl may have started the server before it failed or was
 		// cancelled (its wait cut short): stop it with a context of its
@@ -653,7 +703,8 @@ func (i *instance) start(ctx context.Context, logFile string) error {
 
 // startRecovered unpacks a tar base backup into work/data and starts it on
 // a free port, replaying WAL from walDir up to stopAt (zero: all).
-func startRecovered(ctx context.Context, work, base, walDir string, stopAt time.Time, bindir, version string, log func(string, ...any)) (*instance, error) {
+// stays: it goes on running when the restore is done.
+func startRecovered(ctx context.Context, work, base, walDir string, stopAt time.Time, bindir, version string, stays bool, log func(string, ...any)) (*instance, error) {
 	data := filepath.Join(work, "data")
 	tablespaces := filepath.Join(work, "tablespaces")
 	// The socket and the server log go into a folder of postgres's own:
@@ -681,28 +732,67 @@ func startRecovered(ctx context.Context, work, base, walDir string, stopAt time.
 	if bindir == "" {
 		bindir = findBinDir(version)
 	}
-	inst := &instance{DataDir: data, Socket: run, BinDir: bindir, Port: port}
+	inst := &instance{DataDir: data, Socket: run, BinDir: bindir, Port: port, stays: stays}
 	log("starting the recovered cluster", "port", port)
 	if err := inst.start(ctx, filepath.Join(run, "postgres.log")); err != nil {
 		b, _ := readNoFollow(filepath.Join(run, "postgres.log"), 1<<20)
 		return nil, fmt.Errorf("the recovered cluster did not start: %s", lastLines(strings.TrimSpace(string(b)), 4))
 	}
-	// Wait for the end of recovery (promotion).
-	for i := 0; i < 3600; i++ {
-		out, err := asPostgres(ctx, inst.bin("psql"), "-XAtq", "-h", run, "-p", strconv.Itoa(port), "-d", "postgres", "-c", "SELECT pg_is_in_recovery()")
+	if err := inst.waitRecovered(ctx, run, stopAt, log); err != nil {
+		inst.stop(context.Background())
+		return nil, err
+	}
+	return inst, nil
+}
+
+// targetNotReached is what PostgreSQL 13 and newer end with when the WAL holds
+// no commit after the time asked for.
+const targetNotReached = "recovery ended before configured recovery target was reached"
+
+// waitRecovered waits for the end of recovery (promotion), however long the WAL
+// takes, as long as the server runs. When it ended by itself its log says why.
+//
+// The WAL is known to reach the time asked for (RestoreFromRepo). When nothing
+// was committed after that time, PostgreSQL gives up at the end of the WAL;
+// then all of it is older and belongs to the restore.
+func (i *instance) waitRecovered(ctx context.Context, run string, stopAt time.Time, log func(string, ...any)) error {
+	logFile := filepath.Join(run, "postgres.log")
+	gone, again := 0, false
+	for {
+		out, err := asPostgres(ctx, i.bin("psql"), "-XAtq", "-h", run, "-p", strconv.Itoa(i.Port), "-d", "postgres", "-c", "SELECT pg_is_in_recovery()")
 		if err == nil && strings.TrimSpace(string(out)) == "f" {
-			return inst, nil
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			// A few tries: right after the start there is no server to find yet.
+			if _, err := asPostgres(ctx, i.bin("pg_ctl"), "-D", i.DataDir, "status"); err == nil {
+				gone = 0
+			} else if gone++; gone >= 5 && ctx.Err() == nil {
+				b, _ := readNoFollow(logFile, 1<<20)
+				text := strings.TrimSpace(string(b))
+				if !stopAt.IsZero() && !again && strings.Contains(text, targetNotReached) {
+					again, gone = true, 0
+					log("no change after the time asked for: taking all of the WAL", "until", stopAt)
+					if err := i.start(ctx, logFile, "-c recovery_target_time="); err != nil {
+						return fmt.Errorf("the recovered cluster did not start again: %w", err)
+					}
+					continue
+				}
+				return fmt.Errorf("the recovered cluster ended during recovery: %s", lastLines(text, 4))
+			}
 		}
 		select {
 		case <-ctx.Done():
-			inst.stop(context.Background())
-			return nil, ctx.Err()
-		case <-time.After(time.Second):
+			return ctx.Err()
+		case <-time.After(recoveryPoll):
 		}
 	}
-	inst.stop(context.Background())
-	return nil, errors.New("the recovered cluster did not finish recovery")
 }
+
+var recoveryPoll = time.Second // a variable for tests
 
 // prepareData unpacks the tar base backup in base into the new folder data
 // (its tablespaces below tablespaces) and writes the configuration of the
@@ -739,9 +829,16 @@ func prepareData(ctx context.Context, data, base, tablespaces, socket, walDir st
 		return err
 	}
 	// A separate configuration: socket only in the restore's own folder, no
-	// archiving into the production spool, small memory.
-	conf := fmt.Sprintf("port = %d\nlisten_addresses = ''\nunix_socket_directories = '%s'\narchive_mode = off\nshared_buffers = '128MB'\n"+
+	// archiving into the production spool, small memory. With hot_standby on
+	// PostgreSQL refuses to recover when max_connections and others are lower
+	// than they were on the original server, whose configuration is not in the
+	// backup on Debian and Ubuntu.
+	conf := fmt.Sprintf("port = %d\nlisten_addresses = ''\nunix_socket_directories = '%s'\narchive_mode = off\nshared_buffers = '128MB'\nhot_standby = off\n"+
 		"restore_command = 'cp %s/%%f \"%%p\"'\nrecovery_target_action = 'promote'\n", port, socket, walDir)
+	// PostgreSQL does not start when these are less than two segments.
+	if seg := largestSegment(filepath.Join(data, "pg_wal")); seg > segmentDefault {
+		conf += fmt.Sprintf("min_wal_size = '%dMB'\nmax_wal_size = '%dMB'\n", 2*seg>>20, max(4*seg>>20, 1024))
+	}
 	if !stopAt.IsZero() {
 		conf += "recovery_target_time = '" + stopAt.Format("2006-01-02 15:04:05-07:00") + "'\n"
 	}
@@ -761,7 +858,20 @@ func prepareData(ctx context.Context, data, base, tablespaces, socket, walDir st
 		}
 	}
 	_ = os.Remove(filepath.Join(data, "postmaster.pid"))
+	// A backup taken from a replica: with it the server would stay one.
+	_ = os.Remove(filepath.Join(data, "standby.signal"))
 	return os.Chmod(walDir, 0o700) // #nosec G302 -- a directory needs the x bit
+}
+
+// largestSegment is the size of the WAL segments in the folder dir (0: none).
+func largestSegment(dir string) (size int64) {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if fi, err := e.Info(); err == nil && fi.Mode().IsRegular() && IsSegment(e.Name()) {
+			size = max(size, fi.Size())
+		}
+	}
+	return size
 }
 
 // untar unpacks the tar archive f, which must be a regular file, into dir.

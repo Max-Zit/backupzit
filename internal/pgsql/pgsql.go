@@ -147,10 +147,26 @@ type Database struct {
 	Size uint64
 }
 
+// ownScope marks a context whose command keeps running on its own: started in
+// the control group of the agent's service, a restored cluster would be stopped
+// with the next restart or update of the agent.
+type ownScope struct{}
+
+func systemdRuns() bool {
+	fi, err := os.Stat("/run/systemd/system")
+	return err == nil && fi.IsDir()
+}
+
 // asPostgres runs a command as the postgres account (in /, which it can
 // read) and returns its standard output; tests replace it.
 var asPostgres = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "runuser", append([]string{"-u", "postgres", "--", name}, args...)...) // #nosec G204 -- fixed program; arguments are separate values, no shell
+	prog, args := "runuser", append([]string{"-u", "postgres", "--", name}, args...)
+	if ctx.Value(ownScope{}) != nil {
+		if p, err := exec.LookPath("systemd-run"); err == nil && systemdRuns() {
+			prog, args = p, append([]string{"--scope", "--quiet", "--collect", "runuser"}, args...)
+		}
+	}
+	cmd := exec.CommandContext(ctx, prog, args...) // #nosec G204 -- fixed programs; arguments are separate values, no shell
 	cmd.Dir = "/"
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "PGCONNECT_TIMEOUT=20")
 	var out, errb bytes.Buffer
@@ -330,8 +346,16 @@ func SegmentBytes(w *repo.SQLDatabase) int64 {
 	}
 	// A number of segments that fits the size exactly, but for less than half a
 	// segment of other files. The largest that fits is right: a smaller one
-	// would need more segments than the range holds.
+	// would need more segments than the range holds. The usual size comes first: a
+	// range of a whole log fits several.
+	sizes := []int64{segmentDefault}
 	for size := int64(1 << 30); size >= 1<<20; size /= 2 {
+		sizes = append(sizes, size)
+	}
+	for _, size := range sizes {
+		if !segmentFits(w.FirstLSN, size) || !segmentFits(w.LastLSN, size) {
+			continue // no such name with segments this large
+		}
 		n := segmentNo(w.LastLSN, size) - segmentNo(w.FirstLSN, size) + 1
 		have := int64(w.Size) / size                                // #nosec G115 -- the size of the stored WAL files is far below the limit
 		if n > 0 && have == n && int64(w.Size)-have*size < size/2 { // #nosec G115 -- as above
@@ -344,11 +368,27 @@ func SegmentBytes(w *repo.SQLDatabase) int64 {
 // segmentsPerLog is how many segments of segBytes one log number has.
 func segmentsPerLog(segBytes int64) int64 { return 1 << 32 / segBytes }
 
+func segmentFits(seg string, segBytes int64) bool {
+	n, err := strconv.ParseInt(seg[16:24], 16, 64)
+	return err == nil && n < segmentsPerLog(segBytes)
+}
+
 // segmentNo counts the segments of the timeline up to seg.
 func segmentNo(seg string, segBytes int64) int64 {
 	l, _ := strconv.ParseInt(seg[8:16], 16, 64)
 	n, _ := strconv.ParseInt(seg[16:24], 16, 64)
 	return l*segmentsPerLog(segBytes) + n
+}
+
+// MissingSegment names the first segment that is missing between last, the
+// newest one before, and the WAL w of a log backup ("" none). After a promotion
+// the segments go on with their numbers under a new timeline.
+func MissingSegment(last string, w *repo.SQLDatabase) string {
+	size := SegmentBytes(w)
+	if !IsSegment(last) || !IsSegment(w.FirstLSN) || segmentNo(w.FirstLSN, size) <= segmentNo(last, size)+1 {
+		return ""
+	}
+	return NextSegment(last, size)
 }
 
 // NextSegment returns the segment after seg in a cluster with WAL segments of

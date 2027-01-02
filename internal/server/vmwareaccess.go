@@ -59,27 +59,34 @@ func (s *Server) handleVMwareAccess(w http.ResponseWriter, r *http.Request, _ st
 			redirectErr(w, r, back, fmt.Errorf("%s %w", l.T("Not saved: the host cannot be reached with the new credentials."), err))
 			return
 		}
-	} else if _, err := s.store.probeAgent(r.Context(), h); err != nil {
+	} else if a, err := s.store.probeAgent(r.Context(), h); err != nil {
 		redirectErr(w, r, back, err)
+		return
+	} else if !a.Online() {
+		redirectErr(w, r, back, errors.New(l.T("The proxy agent is offline, and only it can check the new credentials. Try again when it is online.")))
 		return
 	}
 	if err := s.store.changeVMwareAccess(r.Context(), old, h); err != nil {
 		redirectErr(w, r, back, err)
 		return
 	}
+	// Recorded at once, and finished also when the browser goes away: nobody
+	// changes the credentials without a trace, nor leaves wrong ones behind.
+	r = r.WithContext(context.WithoutCancel(r.Context()))
+	s.audit(r, "vmware.access", "%s: changed %s", h.Name, strings.Join(changed, ", "))
 	note := ""
 	if h.ViaProxy {
 		// Only the proxy reaches the host, and it gets the credentials from
 		// the stored host: it checks them now, and wrong ones are taken back.
 		ok, err := s.checkVMwareAccess(r.Context(), h)
 		if err != nil {
-			if rerr := s.store.changeVMwareAccess(context.WithoutCancel(r.Context()), h, old); rerr != nil {
+			if rerr := s.store.changeVMwareAccess(r.Context(), h, old); rerr != nil {
 				s.log.Error("VMware host: put the earlier credentials back", "host", h.Name, "err", rerr)
-				s.audit(r, "vmware.access", "%s: changed %s; the check failed", h.Name, strings.Join(changed, ", "))
 				redirectErr(w, r, back, err)
 				return
 			}
-			_, _ = s.store.queueVMwareProbe(context.WithoutCancel(r.Context()), old, "manual")
+			s.audit(r, "vmware.access", "%s: the host refused them, the earlier ones are back", h.Name)
+			_, _ = s.store.queueVMwareProbe(r.Context(), old, "manual")
 			redirectErr(w, r, back, fmt.Errorf("%s %w", l.T("Not saved: the host cannot be reached with the new credentials."), err))
 			return
 		}
@@ -89,7 +96,6 @@ func (s *Server) handleVMwareAccess(w http.ResponseWriter, r *http.Request, _ st
 	} else if err := s.store.RefreshVMwareHost(r.Context(), h); err != nil {
 		s.log.Warn("VMware host: refresh after new credentials", "host", h.Name, "err", err)
 	}
-	s.audit(r, "vmware.access", "%s: changed %s", h.Name, strings.Join(changed, ", "))
 	redirectMsg(w, r, list, l.T("Credentials of %s saved; backups and restores use them from their next run.", h.Name)+note)
 }
 
@@ -97,14 +103,21 @@ func (s *Server) handleVMwareAccess(w http.ResponseWriter, r *http.Request, _ st
 // credentials. ok is false when it has not answered yet; err is why the host
 // refused.
 func (s *Server) checkVMwareAccess(ctx context.Context, h VMwareHost) (ok bool, err error) {
+	deadline := time.Now().Add(25 * time.Second)
 	id, err := s.store.queueVMwareProbe(ctx, h, "manual")
+	// One that runs may have the credentials from before and says nothing:
+	// ours comes after it.
+	for errors.Is(err, errProbeQueued) && time.Now().Before(deadline) {
+		time.Sleep(500 * time.Millisecond)
+		id, err = s.store.queueVMwareProbe(ctx, h, "manual")
+	}
 	if errors.Is(err, errProbeQueued) {
-		return false, nil // maybe with the credentials from before: says nothing
+		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	run, done := s.store.waitProbe(ctx, id, 25*time.Second)
+	run, done := s.store.waitProbe(ctx, id, time.Until(deadline)+5*time.Second)
 	if !done {
 		return false, nil
 	}

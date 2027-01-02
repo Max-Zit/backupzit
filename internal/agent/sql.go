@@ -212,10 +212,16 @@ func (a *Agent) sqlRestore(ctx context.Context, run api.Run) api.RunResult {
 			if !o.StopAt.IsZero() {
 				msg += ", as of " + o.StopAt.Local().Format("2006-01-02 15:04:05 MST")
 			}
+			if pr.Note != "" {
+				msg += "; " + pr.Note
+			}
 			msg += fmt.Sprintf(". Connect with: sudo -u postgres psql -h %s -p %d. Stop it with: sudo -u postgres pg_ctl -D %s stop", pr.Socket, pr.Port, pr.DataDir)
 			return api.RunResult{Status: api.StatusSuccess, Message: msg}
 		}
 		n = pr.WALFiles
+		if pr.Note != "" {
+			note = "; " + pr.Note
+		}
 	} else if run.SQL.Engine == "mysql" {
 		n, err = mysqldb.RestoreFromRepo(ctx, r, full, logs, mysqldb.RestoreOptions{Database: o.Database, Target: o.Target, Replace: o.Replace,
 			PointInTime: o.LogSnapshots != nil || !o.StopAt.IsZero(), StopAt: o.StopAt, Log: logf, Fetched: fetched, Note: func(s string) { note = "; " + s }})
@@ -239,6 +245,9 @@ func (a *Agent) sqlRestore(ctx context.Context, run api.Run) api.RunResult {
 	}
 	if !o.StopAt.IsZero() {
 		msg += ", to " + o.StopAt.Local().Format("2006-01-02 15:04:05 MST")
+	}
+	if run.SQL.Engine != "postgres" && target == o.Database {
+		msg += "; run a full backup of this database now: log backups from now on do not continue the earlier full backups"
 	}
 	if run.SQL.Engine == "mysql" {
 		if t := mysqldb.DataExcluded(full, o.Database); len(t) > 0 {

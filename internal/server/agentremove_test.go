@@ -338,6 +338,11 @@ func TestAgentRemoveKeepsHistoryAndAdopt(t *testing.T) {
 	if !strings.Contains(page, fmt.Sprintf("%d job", len(oldJobs))) {
 		t.Error("the removed agent does not show its kept jobs") // #110
 	}
+	// An older console saved the jobs: they lack every column that came later,
+	// and that must not cost a single one of them.
+	if _, err := x.e.pool.Exec(ctx, `UPDATE agents SET removed_jobs=(SELECT jsonb_agg(e || jsonb_build_object('job', (e->'job') - 'anomaly_mode')) FROM jsonb_array_elements(removed_jobs) e) WHERE id=$1`, x.agentID); err != nil {
+		t.Fatal(err)
+	}
 	// The computer gets the agent again.
 	token, _, _ := x.e.store.CreateEnrollmentToken(ctx, time.Hour)
 	cfg, err := agent.Enroll(ctx, x.e.ts.URL, token, x.e.fp, "test")

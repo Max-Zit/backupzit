@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/max-zit/backupzit/internal/anomaly"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/restic/chunker"
 )
@@ -143,6 +144,7 @@ type backup struct {
 	stats repo.SnapshotStats
 	start time.Time
 	fresh repo.FreshBlobs // data blobs this run added
+	moved repo.MovedFiles
 
 	ignore   map[string]bool // Options.Ignore, lower case
 	ignored  int
@@ -302,6 +304,12 @@ func Backup(ctx context.Context, r *repo.Repository, c *Client, opts Options) (*
 	b.stats.BytesAdded = after.RawBytes - before.RawBytes
 	b.stats.BytesStored = after.StoredBytes - before.StoredBytes
 	b.stats.Duration = time.Since(b.start)
+	if opts.Parent != nil && anomaly.ManyFiles(b.stats) {
+		// Unreadable: none counts as moved, the check looks at all of them.
+		if n, err := b.moved.In(ctx, r, opts.Parent.Tree); err == nil {
+			b.stats.FilesMoved = n
+		}
+	}
 	paths := make([]string, 0, len(res.Accounts)+1)
 	for _, a := range res.Accounts {
 		paths = append(paths, "/"+strings.ToLower(a))
@@ -805,16 +813,15 @@ func (b *backup) files(ctx context.Context, at string, items []item, ptree *repo
 					nodes[i].Content, nodes[i].Size = content, size
 					ok[i] = true
 					isNew := ptree == nil || ptree.Find(it.name) == nil
-					moved := isNew && b.fresh.KnownBefore(content)
+					if isNew {
+						b.moved.Add(&b.fresh, content)
+					}
 					b.count(func(s *repo.SnapshotStats) {
 						s.Files++
 						s.Bytes += size
 						s.BytesRead += size
 						if isNew {
 							s.FilesNew++
-							if moved {
-								s.FilesMoved++
-							}
 						} else {
 							s.FilesChanged++
 						}

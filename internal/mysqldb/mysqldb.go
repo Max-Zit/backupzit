@@ -559,6 +559,10 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 		}
 		startFile, startPos, _ = strings.Cut(d.FirstLSN, ":")
 		want := startFile
+		if !o.StopAt.IsZero() && o.StopAt.Before(d.Start) {
+			return 0, fmt.Errorf("the backup was made at %s, after the time asked for; use an earlier full backup", d.Start.Local().Format("2006-01-02 15:04:05"))
+		}
+		var reach time.Time
 		for i, sn := range logs {
 			b := find(sn, Binlog)
 			if b == nil || sn.SQL.Engine != "mysql" {
@@ -594,9 +598,13 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 				binlogs = append(binlogs, p)
 			}
 			want = nextBinlog(b.LastLSN)
-			if !o.StopAt.IsZero() && !b.Finish.Before(o.StopAt) {
+			reach = b.Start // the logs were closed then: later changes are in the next one
+			if !o.StopAt.IsZero() && !reach.Before(o.StopAt) {
 				break
 			}
+		}
+		if len(binlogs) > 0 && o.StopAt.After(reach) {
+			return 0, fmt.Errorf("the log backups reach until %s only; restore to that time or an earlier one, or after the next log backup", reach.Local().Format("2006-01-02 15:04:05"))
 		}
 		sort.Slice(binlogs, func(i, j int) bool { return binlogLess(filepath.Base(binlogs[i]), filepath.Base(binlogs[j])) })
 		if len(binlogs) == 0 || filepath.Base(binlogs[0]) != startFile {
@@ -633,16 +641,22 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 	if err != nil {
 		return 0, err
 	}
+	charset := "utf8mb4"
 	if exists != "0" {
 		if !o.Replace {
 			return 0, fmt.Errorf("database %s exists; restore under another name or choose to replace it", target)
+		}
+		// The dump does not hold the default character set and collation of the
+		// database; new tables would differ from the old ones.
+		if v, err := s.Query(ctx, "SELECT CONCAT(default_character_set_name, ' COLLATE ', default_collation_name) FROM information_schema.schemata WHERE schema_name = '"+strings.NewReplacer(`\`, `\\`, "'", "''").Replace(target)+"'"); err == nil && charsetRe.MatchString(v) {
+			charset = v
 		}
 		o.Log("dropping the existing database", "database", target)
 		if _, err := s.Query(ctx, "DROP DATABASE "+q); err != nil {
 			return 0, err
 		}
 	}
-	if _, err := s.Query(ctx, "CREATE DATABASE "+q+" CHARACTER SET utf8mb4"); err != nil {
+	if _, err := s.Query(ctx, "CREATE DATABASE "+q+" CHARACTER SET "+charset); err != nil {
 		return 0, err
 	}
 	o.Log("loading the dump", "database", target)
@@ -709,6 +723,8 @@ func RestoreFromRepo(ctx context.Context, r *repo.Repository, full *repo.Snapsho
 	}
 	return len(binlogs), nil
 }
+
+var charsetRe = regexp.MustCompile(`^[a-z0-9_]+ COLLATE [a-z0-9_]+$`)
 
 // ChainStep decides about the stored binary logs b for the replay of a dump
 // begun at start: want is the next log needed, more tells that some were

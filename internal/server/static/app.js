@@ -1069,7 +1069,7 @@ onContent(function () {
     fire(form.querySelector("#group_scope"));
     fire(form.querySelector("input[name=kind]:checked"));
     apply(form, fields);
-    [syncSched, syncJobKind, syncGroupScope, syncDiskChoice, syncM365Modes, syncPVEHostHint].forEach(function (f) { f(); });
+    [syncKind, syncSched, syncJobKind, syncGroupScope, syncDiskChoice, syncM365Modes, syncPVEHostHint].forEach(function (f) { f(); });
   }
   document.addEventListener("submit", function (e) {
     var form = e.target;

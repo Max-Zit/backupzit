@@ -21,7 +21,7 @@
     <tr class="agent-notes"><td colspan="8"><ul>
       {{if $dup}}<li class="failed">{{join $dup ", "}} — {{T "runs are held"}} · <a href="/docs/agents#duplicate">{{T "help"}}</a></li>{{end}}
       {{with $older}}<li>{{T "this computer has an older, offline entry from %v. Remove that entry and keep all backups, then connect its backups and jobs here." (ts .EnrolledAt)}} {{if $a.Renamed}} <b>{{T "This agent enrolled as %v and reports this name only since: connect only if it is the same computer." $a.EnrollHostname}}</b>{{end}} <a href="/agents/remove/{{.ID}}">{{T "Remove the old entry"}}</a> · <a href="/docs/agents#reinstall">{{T "help"}}</a></li>{{end}}
-      {{if $unprot}}<li>{{T "no enabled backup job backs up this computer"}} · <a href="/jobs/new">{{T "create one"}}</a></li>{{end}}
+      {{if $unprot}}<li>{{T "no enabled backup job backs up this computer"}}{{if $.Me.Can "jobs"}} · <a href="/jobs/new">{{T "create one"}}</a>{{end}}</li>{{end}}
       {{if $skew}}<li>{{T "agent time minus console time"}}: {{skew $skew}} · <a href="/docs/troubleshooting#clock">{{T "help"}}</a></li>{{end}}
       {{if $fda}}<li>{{T "backups skip the folders macOS protects until it is granted again"}} · <a href="/docs/macos#permissions">{{T "help"}}</a></li>{{end}}
       {{with .HypervisorError}}<li>{{T "the list of virtual machines could not be read"}}: <span class="mono">{{.}}</span></li>{{end}}

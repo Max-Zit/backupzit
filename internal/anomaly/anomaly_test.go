@@ -69,6 +69,12 @@ func TestMovedAndAcceptedFiles(t *testing.T) {
 		{"encrypted under new names", repo.SnapshotStats{Files: 180, FilesNew: 150}, []repo.FileCounts{usual}, 1},
 		{"covered by none alone", repo.SnapshotStats{Files: 346, FilesNew: 166, FilesChanged: 150}, []repo.FileCounts{usual, {Changed: 150}}, 1},
 		{"deleted", repo.SnapshotStats{Files: 20, FilesNew: 0}, []repo.FileCounts{usual}, 1},
+		// Accepted or not: what encryption looks like.
+		{"new names, accepted", repo.SnapshotStats{Files: 180, FilesNew: 170}, []repo.FileCounts{{New: 200, Gone: 200}}, 1},
+		{"most changed, accepted", repo.SnapshotStats{Files: 180, FilesChanged: 120}, []repo.FileCounts{{Changed: 160}}, 1},
+		{"less than half changed, accepted", repo.SnapshotStats{Files: 300, FilesNew: 20, FilesChanged: 110}, []repo.FileCounts{{New: 130, Changed: 100}}, 0},
+		// Copies of a file that was there do not hide the changed ones.
+		{"changed among copies", repo.SnapshotStats{Files: 180 + 800, FilesNew: 800, FilesMoved: 800, FilesChanged: 179}, nil, 1},
 		{"more moved than new", repo.SnapshotStats{Files: 180, FilesNew: 1, FilesMoved: 9, FilesChanged: 150}, nil, 1},
 	} {
 		if c.name == "deleted" {

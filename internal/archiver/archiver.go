@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/max-zit/backupzit/internal/anomaly"
 	"github.com/max-zit/backupzit/internal/fsutil"
 	"github.com/max-zit/backupzit/internal/repo"
 	"github.com/restic/chunker"
@@ -109,6 +110,7 @@ type Options struct {
 type Archiver struct {
 	r     *repo.Repository
 	bw    *repo.BlobWriter // the chunks and trees of the run
+	moved *repo.MovedFiles // nil: not asked for
 	opts  Options
 	stats repo.SnapshotStats
 	// snaps are the snapshots the sources are read from (nil: none).
@@ -353,6 +355,7 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 		return nil, err
 	}
 	bw.Fresh = &repo.FreshBlobs{}
+	a.moved = &repo.MovedFiles{}
 	if opts.Counted != nil {
 		cctx, stop := context.WithCancel(ctx)
 		counted := make(chan struct{})
@@ -449,6 +452,13 @@ func Run(ctx context.Context, r *repo.Repository, opts Options) (*repo.Snapshot,
 	// Release snapshots before recording stats so cleanup errors are reported.
 	a.closeSnapshots()
 
+	if opts.Parent != nil && anomaly.ManyFiles(a.stats) {
+		// Unreadable: none counts as moved, the check looks at all of them.
+		if n, err := a.moved.In(ctx, r, opts.Parent.Tree); err == nil {
+			a.stats.FilesMoved = n
+		}
+	}
+
 	after := r.Stats()
 	a.stats.BytesAdded = after.RawBytes - before.RawBytes
 	a.stats.BytesStored = after.StoredBytes - before.StoredBytes
@@ -500,7 +510,6 @@ func Dir(ctx context.Context, r *repo.Repository, dir, name string, parent *repo
 	if err != nil {
 		return repo.Node{}, a.stats, err
 	}
-	bw.Fresh = &repo.FreshBlobs{}
 	defer func() { _ = bw.Close() }()
 	a.bw = bw
 	a.startReaders(opts.FileReaders)
@@ -522,11 +531,13 @@ func Dir(ctx context.Context, r *repo.Repository, dir, name string, parent *repo
 	return n, a.stats, nil
 }
 
-// The parent is the newest snapshot of the host with the same paths; else
-// the newest of the same job (tag job:N), whose paths changed because a
-// {users} or wildcard source now finds other folders. Unchanged files are
-// found by their path in either. A snapshot skip rules out is never the
-// parent.
+// The parent is the newest snapshot of the same job (tag job:N), first one with
+// the same paths, which change when a {users} or wildcard source finds other
+// folders; else the newest of the host with the same paths. Unchanged files are
+// found by their path in either. Another job's comes last (0.89): compared with
+// that, files the other job has already stored encrypted looked unchanged, and
+// the check for suspicious backups said nothing. A snapshot skip rules out is
+// never the parent.
 func findParent(ctx context.Context, r *repo.Repository, host string, paths, tags []string, skip func(*repo.Snapshot) bool) (*repo.Snapshot, error) {
 	all, err := r.ListSnapshots(ctx)
 	if err != nil {
@@ -541,23 +552,27 @@ func findParent(ctx context.Context, r *repo.Repository, host string, paths, tag
 			}
 		}
 	}
-	for i := len(sns) - 1; i >= 0; i-- {
-		sn := sns[i]
-		if sn.Hostname == host && equalStrings(sn.Paths, paths) {
-			return sn, nil
+	newest := func(ok func(*repo.Snapshot) bool) *repo.Snapshot {
+		for i := len(sns) - 1; i >= 0; i-- {
+			if sns[i].Hostname == host && ok(sns[i]) {
+				return sns[i]
+			}
 		}
+		return nil
 	}
 	for _, t := range tags {
 		if !strings.HasPrefix(t, "job:") || t == "job:0" {
 			continue
 		}
-		for i := len(sns) - 1; i >= 0; i-- {
-			if sn := sns[i]; sn.Hostname == host && slices.Contains(sn.Tags, t) {
-				return sn, nil
-			}
+		own := func(sn *repo.Snapshot) bool { return slices.Contains(sn.Tags, t) }
+		if sn := newest(func(sn *repo.Snapshot) bool { return own(sn) && equalStrings(sn.Paths, paths) }); sn != nil {
+			return sn, nil
+		}
+		if sn := newest(own); sn != nil {
+			return sn, nil
 		}
 	}
-	return nil, nil
+	return newest(func(sn *repo.Snapshot) bool { return equalStrings(sn.Paths, paths) }), nil
 }
 
 func equalStrings(a, b []string) bool {
@@ -1272,10 +1287,8 @@ func (a *Archiver) readFile(ctx context.Context, rd *fileReader, cur *curFile, p
 		}
 		a.mu.Unlock()
 	}
-	if parent == nil && a.bw.Fresh.KnownBefore(n.Content) {
-		a.mu.Lock()
-		a.stats.FilesMoved++
-		a.mu.Unlock()
+	if parent == nil && a.moved != nil {
+		a.moved.Add(a.bw.Fresh, n.Content)
 	}
 	return nil
 }

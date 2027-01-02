@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -47,5 +48,57 @@ func TestDashboardSuspicious(t *testing.T) {
 	}
 	if _, _, body = admin.do("GET", "/", nil); strings.Contains(body, "suspicious backups to review:") {
 		t.Error("a reviewed suspicious backup is still listed")
+	}
+}
+
+// A suspicious backup whose job was deleted is reviewed on its own page:
+// otherwise the dashboard stayed red for good.
+func TestReviewBackupOfDeletedJob(t *testing.T) {
+	x := newSourceEnv(t)
+	job := x.job(t, server.Job{Kind: server.JobFiles, Name: "docs", Paths: []string{"/srv"}})
+	run := x.done(t, job)
+	page := fmt.Sprintf("/runs/%d", run)
+	x.exec(t, `UPDATE runs SET anomaly='files changed', anomaly_ack=false WHERE id=$1`, run)
+	if code, _, _ := x.admin.do("POST", page+"/reviewed", nil); code != 404 {
+		t.Errorf("reviewed past the page of its job: %d", code)
+	}
+	x.exec(t, `DELETE FROM jobs WHERE id=$1`, job)
+	if _, _, b := x.admin.do("GET", "/", nil); !strings.Contains(b, "suspicious backups to review: 1") || !strings.Contains(b, `href="`+page+`"`) {
+		t.Error("not listed on the dashboard")
+	}
+	if _, _, b := x.admin.do("GET", page, nil); !strings.Contains(b, page+"/reviewed") || strings.Contains(b, "nil") {
+		t.Error("the page of the run has no button, or a link to no job")
+	}
+	x.admin.do("POST", page+"/reviewed", nil)
+	if _, _, b := x.admin.do("GET", "/", nil); strings.Contains(b, "suspicious backups to review:") {
+		t.Error("still listed after the review")
+	}
+}
+
+// Switching a job from "only warn" to "on" after a warning pauses retention:
+// the flagged backup had counted as reviewed at once.
+func TestSwitchingTheCheckOnPausesRetention(t *testing.T) {
+	x := newSourceEnv(t)
+	job := x.job(t, server.Job{Kind: server.JobFiles, Name: "docs", Paths: []string{"/srv"}})
+	x.exec(t, `UPDATE jobs SET anomaly_mode='warn' WHERE id=$1`, job)
+	for range 4 {
+		x.checked(t, job, 180, 6, 0)
+	}
+	if x.checked(t, job, 180, 0, 170); x.held(job) {
+		t.Fatal("a job that only warns paused its retention")
+	}
+	_, loc, _ := x.admin.do("POST", fmt.Sprintf("/jobs/%d/suspicious", job), url.Values{"before": {"warn"}, "mode": {""}})
+	if !strings.Contains(unflash(loc), "retention is paused") || !x.held(job) {
+		t.Fatalf("switched on: %s, paused %v", unflash(loc), x.held(job))
+	}
+	// Most files changed: no acceptance is offered, and a forged one has no effect.
+	_, _, p := x.admin.do("GET", fmt.Sprintf("/jobs/%d", job), nil)
+	m := reviewedField.FindStringSubmatch(p)
+	if m == nil || strings.Contains(p, `name="accept_files"`) || !strings.Contains(p, "cannot be accepted as normal") {
+		t.Fatal("the page offers to accept what looks like encryption")
+	}
+	x.admin.do("POST", fmt.Sprintf("/jobs/%d/release-hold", job), url.Values{"reviewed": {m[1]}, "accept_files": {"1"}, "reauth_password": {"admin-pass-123"}})
+	if x.checked(t, job, 180, 0, 170); !x.held(job) {
+		t.Error("the same encryption is not flagged the second time")
 	}
 }

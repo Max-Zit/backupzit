@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -212,15 +213,24 @@ func (s *Store) sqlRestorePoints(ctx context.Context, full Run) []SQLRestorePoin
 	switch d.Engine {
 	case "postgres":
 		return pgRestorePoints(d, logs)
-	case "mysql":
-		return mysqlRestorePoints(d, logs)
+	}
+	// Each database has log backups of use until a restore replaced it.
+	usable := func(db string) []Run {
+		at, err := s.sqlRestoredOver(ctx, full, d, db)
+		if err != nil {
+			return nil // offering less is safe
+		}
+		return withoutLogsAfter(logs, at)
+	}
+	if d.Engine == "mysql" {
+		return mysqlRestorePoints(d, usable)
 	}
 	var out []SQLRestorePoint
 	for _, db := range d.Databases {
 		p := SQLRestorePoint{Name: db.Name, Full: db.Finish}
 		last := db.LastLSN
 		broken := false
-		for _, lr := range logs {
+		for _, lr := range usable(db.Name) {
 			ld := sqlDetails(lr)
 			if ld == nil || broken {
 				continue
@@ -310,6 +320,13 @@ func (s *Store) QueueSQLRestore(ctx context.Context, fullRunID, agentID int64, i
 		logs, err := s.sqlLogRuns(ctx, b)
 		if err != nil {
 			return 0, err
+		}
+		if d.Engine != "postgres" {
+			at, err := s.sqlRestoredOver(ctx, b, d, o.Database)
+			if err != nil {
+				return 0, err
+			}
+			logs = withoutLogsAfter(logs, at)
 		}
 		for _, lr := range logs {
 			o.LogSnapshots = append(o.LogSnapshots, lr.SnapshotID)
@@ -402,10 +419,12 @@ func pgRestorePoints(d *repo.SQLBackup, logs []Run) []SQLRestorePoint {
 			if w.Name != pgsql.WAL || w.LastLSN < cl.FirstLSN {
 				continue
 			}
-			if next := pgsql.NextSegment(last, pgsql.SegmentBytes(&w)); next != "" && w.FirstLSN > next {
+			if pgsql.MissingSegment(last, &w) != "" {
 				return pgPoints(d, cl, until)
 			}
-			until, last = w.Finish, w.LastLSN
+			// The WAL was closed when the log backup began: what was
+			// committed while it was copied is in the next one.
+			until, last = closedAt(w), w.LastLSN
 		}
 	}
 	return pgPoints(d, cl, until)
@@ -424,7 +443,7 @@ func pgPoints(d *repo.SQLBackup, cl *repo.SQLDatabase, until time.Time) []SQLRes
 
 // mysqlRestorePoints: each database from its dump, then the binary logs
 // from the dump's position on, as far as they are complete.
-func mysqlRestorePoints(d *repo.SQLBackup, logs []Run) []SQLRestorePoint {
+func mysqlRestorePoints(d *repo.SQLBackup, usable func(db string) []Run) []SQLRestorePoint {
 	var out []SQLRestorePoint
 	for _, db := range d.Databases {
 		if strings.HasPrefix(db.Name, "(") {
@@ -435,7 +454,7 @@ func mysqlRestorePoints(d *repo.SQLBackup, logs []Run) []SQLRestorePoint {
 		if f, _, ok := strings.Cut(db.FirstLSN, ":"); ok && len(db.DataExcluded) == 0 {
 			want := f
 		chain:
-			for _, lr := range logs {
+			for _, lr := range usable(db.Name) {
 				ld := sqlDetails(lr)
 				if ld == nil || ld.Engine != "mysql" {
 					continue
@@ -454,7 +473,7 @@ func mysqlRestorePoints(d *repo.SQLBackup, logs []Run) []SQLRestorePoint {
 					if mysqldb.BinlogLess(want, b.FirstLSN) {
 						break chain
 					}
-					p.LogUntil, want = b.Finish, mysqldb.NextBinlog(b.LastLSN)
+					p.LogUntil, want = closedAt(b), mysqldb.NextBinlog(b.LastLSN) // the logs were closed then
 				}
 			}
 		}
@@ -467,6 +486,41 @@ func mysqlRestorePoints(d *repo.SQLBackup, logs []Run) []SQLRestorePoint {
 // agents quote it as well. No leading "-": the database tools would read
 // such a name as an option (e.g. --file=...).
 var dbName = regexp.MustCompile(`^[\p{L}\p{N}_$ .][\p{L}\p{N}_$ .-]{0,127}$`)
+
+// sqlRestoredOver is when the database db of the full backup was last replaced
+// by a restore from it or another backup (zero: never since). Log backups made
+// after that do not follow the full backup: replayed, they would miss the
+// changes the restore left out, or be refused once the database is gone. In
+// PostgreSQL the restore is in the WAL itself.
+func (s *Store) sqlRestoredOver(ctx context.Context, full Run, d *repo.SQLBackup, db string) (time.Time, error) {
+	var at *time.Time
+	err := s.db.QueryRow(ctx, `SELECT min(COALESCE(started_at, queued_at)) FROM runs WHERE agent_id=$1 AND kind='sql-restore' AND status<>'queued' AND started_at IS NOT NULL
+		AND COALESCE(vm_restore->>'engine','')=$2 AND lower(COALESCE(vm_restore->>'instance',''))=lower($3) AND COALESCE(started_at, queued_at) > $4
+		AND lower(COALESCE(NULLIF(vm_restore#>>'{restore,target}',''), vm_restore#>>'{restore,database}'))=lower($5)`,
+		full.AgentID, d.Engine, d.Instance, full.QueuedAt, db).Scan(&at)
+	if err != nil || at == nil {
+		return time.Time{}, err
+	}
+	return *at, nil
+}
+
+var errConsoleDatabase = errors.New("PostgreSQL on the computer of the console holds its users, tokens and settings: only an administrator restores its databases")
+
+// closedAt is until when a PostgreSQL or MySQL log backup holds all changes.
+func closedAt(d repo.SQLDatabase) time.Time {
+	if d.Start.IsZero() {
+		return d.Finish
+	}
+	return d.Start
+}
+
+// withoutLogsAfter leaves out the log backups that began after at.
+func withoutLogsAfter(logs []Run, at time.Time) []Run {
+	if at.IsZero() {
+		return logs
+	}
+	return slices.DeleteFunc(slices.Clone(logs), func(r Run) bool { return r.StartedAt != nil && r.StartedAt.After(at) })
+}
 
 // handleSQLRestore handles the SQL Server restore form.
 func (s *Server) handleSQLRestore(w http.ResponseWriter, r *http.Request, runID int64, back string) {
@@ -504,6 +558,17 @@ func (s *Server) handleSQLRestore(w http.ResponseWriter, r *http.Request, runID 
 			}
 		}
 		o.StopAt, o.LogSnapshots = t, []string{}
+	}
+	// Its own PostgreSQL holds the users, tokens and settings of the console:
+	// for administrators, like the files of it.
+	if !mayGetConsoleConfig(r) {
+		if b, err := s.store.GetRun(r.Context(), runID); err != nil {
+			redirectErr(w, r, back, err)
+			return
+		} else if d := sqlDetails(b); d != nil && d.Engine == "postgres" && s.runOnConsoleHost(r.Context(), b, "") {
+			redirectErr(w, r, back, errConsoleDatabase)
+			return
+		}
 	}
 	rid, err := s.store.QueueSQLRestore(r.Context(), runID, formID(r, "agent_id"), strings.TrimSpace(r.FormValue("instance")), o)
 	if err != nil {

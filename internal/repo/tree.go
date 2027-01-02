@@ -148,9 +148,10 @@ type SnapshotStats struct {
 	// their folder was listed and before they were read. A note, not an
 	// error: a renamed file is in the backup under its new name.
 	FilesVanished uint64 `json:"files_vanished,omitempty"`
-	// FilesMoved counts those of FilesNew whose whole content was in the
-	// repository before this run: moved, renamed or copied files (0.89). Empty
-	// files are not among them.
+	// FilesMoved counts those of FilesNew whose whole content the backup before
+	// this one held: moved, renamed or copied files (0.89). Empty files are not
+	// among them. It is only counted when so many files are new or changed that
+	// the check for suspicious backups looks at them.
 	FilesMoved uint64 `json:"files_moved,omitempty"`
 }
 

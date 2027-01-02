@@ -266,6 +266,8 @@ type Host struct {
 	Ref       types.ManagedObjectReference
 	Name      string
 	Connected bool
+	// Maintenance: the host takes no VM now.
+	Maintenance bool
 	// Addresses are the IP addresses of the host's VMkernel adapters.
 	Addresses []string
 }
@@ -279,12 +281,12 @@ func (c *Client) Hosts(ctx context.Context) ([]Host, error) {
 	}
 	defer v.Destroy(ctx)
 	var hs []mo.HostSystem
-	if err := v.Retrieve(ctx, []string{"HostSystem"}, []string{"name", "runtime.connectionState", "config.network.vnic"}, &hs); err != nil {
+	if err := v.Retrieve(ctx, []string{"HostSystem"}, []string{"name", "runtime.connectionState", "runtime.inMaintenanceMode", "config.network.vnic"}, &hs); err != nil {
 		return nil, err
 	}
 	var out []Host
 	for _, h := range hs {
-		x := Host{Ref: h.Self, Name: h.Name, Connected: h.Runtime.ConnectionState == types.HostSystemConnectionStateConnected}
+		x := Host{Ref: h.Self, Name: h.Name, Connected: h.Runtime.ConnectionState == types.HostSystemConnectionStateConnected, Maintenance: h.Runtime.InMaintenanceMode}
 		if h.Config != nil && h.Config.Network != nil {
 			for _, n := range h.Config.Network.Vnic {
 				if n.Spec.Ip != nil && n.Spec.Ip.IpAddress != "" {

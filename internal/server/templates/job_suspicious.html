@@ -13,7 +13,7 @@
     <div class="callout warn"><p>{{T "With less than On, retention can remove the last good backups after an attack. If this job often changes many files, accept their number as usual after the next warning instead: the other checks stay."}}</p></div>
     {{if .Data.HasFactor}}{{template "reauth_admin" $.Me}}
     {{else}}<p class="error-text">{{T "Reducing the check needs two-factor sign-in, a password is not enough."}} <a href="/account">{{T "Turn it on under My account"}}</a></p>{{end}}
-    <p class="muted small">{{T "All administrators get an email when the check is reduced, and the page of the job says so."}}{{if $.FourEyes}} {{T "A second administrator must approve it."}}{{end}}</p>
+    <p class="muted small">{{T "All administrators get an email when the check is reduced (when email is set up), and the page of the job says so."}}{{if $.FourEyes}} {{T "A second administrator must approve it."}}{{end}}</p>
     <div class="actions"><button>{{T "Save"}}</button> <a class="btn secondary-link" href="/jobs/{{$j.ID}}">{{T "Cancel"}}</a></div>
   </form>
 </div>

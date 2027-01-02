@@ -209,6 +209,9 @@ func (s *aptSystem) setAuto(ctx context.Context, on bool) error {
 
 func (s *aptSystem) upgrade(ctx context.Context) (string, error) {
 	a := s.a
+	// An upgrade that a power failure cut off: until this, apt refuses
+	// everything else.
+	_, _ = a.Run(ctx, "env", "DEBIAN_FRONTEND=noninteractive", "dpkg", "--force-confold", "--force-confdef", "--configure", "-a")
 	if _, err := a.Run(ctx, "apt-get", "update", "-qq"); err != nil {
 		return "", err
 	}

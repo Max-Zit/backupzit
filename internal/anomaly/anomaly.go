@@ -73,13 +73,41 @@ func CountsOf(cur repo.SnapshotStats, prev uint64) repo.FileCounts {
 // minFiles is how many new and changed files are looked at at all.
 const minFiles = 100
 
+// ManyFiles tells whether so many files of a backup are new or changed that
+// DetectWith looks at them; otherwise moved files need not be counted.
+func ManyFiles(s repo.SnapshotStats) bool {
+	n := s.FilesNew + s.FilesChanged
+	return n >= minFiles && float64(n)/float64(max(s.Files, 1)) >= minShare
+}
+
+// minShare is the share of new and changed files that is looked at at all.
+const minShare = 0.3
+
 // covers tells whether c, accepted as usual, allows d: each count up to twice,
 // or so few that they are never looked at. New files accepted as usual do not
 // allow changed ones, nor new ones in the place of others: that is what
 // encryption looks like.
-func covers(c, d repo.FileCounts) bool {
+// Whatever was accepted, it never allows d, of files in all, when Encrypting
+// says so.
+func covers(c, d repo.FileCounts, files uint64) bool {
 	ok := func(usual, n uint64) bool { return n <= max(2*usual, minFiles-1) }
-	return ok(c.New, d.New) && ok(c.Changed, d.Changed) && ok(c.Gone, d.Gone)
+	return ok(c.New, d.New) && ok(c.Changed, d.Changed) && ok(c.Gone, d.Gone) && !Encrypting(d, files)
+}
+
+// Encrypting tells whether the counts of a backup with files in all are what
+// encryption looks like: many new files in the place of others (new names), or
+// more than half of the files changed. They cannot be accepted as usual, or the
+// check would be of no use for the job from then on.
+func Encrypting(c repo.FileCounts, files uint64) bool {
+	return c.New >= minFiles && c.Gone >= minFiles || c.Changed >= minFiles && 2*c.Changed > files
+}
+
+// filesBut are the files of s without the copies among its moved files, of gone
+// missing ones: copies of files that were there must not hide how many of the
+// others changed.
+func filesBut(s repo.SnapshotStats, gone uint64) uint64 {
+	moved := min(s.FilesMoved, s.FilesNew)
+	return max(s.Files-min(moved-min(moved, gone), s.Files), 1)
 }
 
 // touched are the new and changed files that count: a moved or renamed file has
@@ -125,14 +153,14 @@ func DetectWith(kind string, cur repo.SnapshotStats, hist []repo.SnapshotStats, 
 		if o.ScopeGrew {
 			changed = cur.FilesChanged // the files of added folders are new
 		}
-		ratio := float64(changed) / float64(max(cur.Files, 1))
+		counts := CountsOf(cur, hist[0].Files)
+		ratio := float64(changed) / float64(filesBut(cur, counts.Gone))
 		var base []float64
 		for _, h := range hist {
 			base = append(base, float64(touched(h))/float64(max(h.Files, 1)))
 		}
-		counts := CountsOf(cur, hist[0].Files)
-		usual := slices.ContainsFunc(o.UsualFiles, func(c repo.FileCounts) bool { return covers(c, counts) })
-		if b := median(base); changed >= minFiles && ratio >= 0.3 && ratio >= 5*b && !usual {
+		usual := slices.ContainsFunc(o.UsualFiles, func(c repo.FileCounts) bool { return covers(c, counts, cur.Files) })
+		if b := median(base); changed >= minFiles && ratio >= minShare && ratio >= 5*b && !usual {
 			reasons = append(reasons, fmt.Sprintf("%d files (%.0f %%) changed or new — usually %.1f %%", changed, 100*ratio, 100*b))
 		}
 		if prev := hist[0].Files; prev >= 100 && cur.Files < prev && float64(prev-cur.Files)/float64(prev) >= 0.3 {

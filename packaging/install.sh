@@ -81,16 +81,15 @@ if [ -n "$VERSION" ]; then
 else
     BASE="$SOURCE/latest/download"
 fi
-# A folder holds the files of one release itself (curl needs file:// for it).
-if [ -d "$SOURCE" ]; then
-    BASE="file://$(cd "$SOURCE" && pwd | sed "s/ /%20/g")"
-else
-    case "$SOURCE" in https://*|file://*) ;; *) BASE="$SOURCE" ;; esac
-fi
+case "$SOURCE" in https://*|file://*) ;; *) BASE="$SOURCE" ;; esac
+# A folder holds the files of one release itself.
+fetch() { # file of the release, destination
+    if [ -d "$SOURCE" ]; then cp "$SOURCE/$1" "$2"; else curl -fsSL -o "$2" "$BASE/$1"; fi
+}
 
-say "Downloading the release from $BASE"
-curl -fsSL -o "$WORK/manifest.json" "$BASE/manifest.json" || die "no release found at $BASE"
-curl -fsSL -o "$WORK/manifest.json.sig" "$BASE/manifest.json.sig" || die "the release has no signature"
+say "Getting the release from $BASE"
+fetch manifest.json "$WORK/manifest.json" || die "no release found at $BASE"
+fetch manifest.json.sig "$WORK/manifest.json.sig" || die "the release has no signature"
 
 # Check the Ed25519 signature with each trusted key (SubjectPublicKeyInfo
 # prefix for Ed25519 + the raw key, both in base64).
@@ -118,7 +117,8 @@ eval "$(awk -v fmt="$FORMAT" '
 ' "$WORK/manifest.json")"
 case "$PKG" in ""|*/*|*..*) die "the release has no $FORMAT server package" ;; esac
 say "BackupZit $REL_VERSION: $PKG"
-curl -fsSL -o "$WORK/$PKG" "$BASE/$PKG" || die "download of $PKG failed"
+if [ -n "$VERSION" ] && [ "$REL_VERSION" != "$VERSION" ]; then die "$BASE holds version $REL_VERSION, not $VERSION"; fi
+fetch "$PKG" "$WORK/$PKG" || die "$PKG could not be read from $BASE"
 echo "$PKG_SHA  $WORK/$PKG" | sha256sum -c - >/dev/null || die "checksum of $PKG does not match the signed release"
 
 FRESH=1
