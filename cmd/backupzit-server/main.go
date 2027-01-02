@@ -367,7 +367,11 @@ func runRestoreConsole(ctx context.Context, dbURL, dataDir, repoURL, snapshot st
 	if err != nil {
 		return err
 	}
-	fmt.Printf("console restored from the backup of %s; start the service: systemctl start backupzit-server\n", sn.Time.Local().Format("2006-01-02 15:04"))
+	start := "systemctl start backupzit-server"
+	if server.InContainer() {
+		start = "docker compose up -d"
+	}
+	fmt.Printf("console restored from the backup of %s; start the service: %s\n", sn.Time.Local().Format("2006-01-02 15:04"), start)
 	return nil
 }
 

@@ -59,7 +59,11 @@ func setup(t testing.TB) *env {
 	t.Helper()
 	dir := t.TempDir()
 	port := freePort(t)
-	pg := embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().Port(port).
+	cfg := embeddedpostgres.DefaultConfig()
+	if v := os.Getenv("BACKUPZIT_TEST_PG"); v != "" { // another PostgreSQL version, e.g. 16.9.0
+		cfg = cfg.Version(embeddedpostgres.PostgresVersion(v))
+	}
+	pg := embeddedpostgres.NewDatabase(cfg.Port(port).
 		RuntimePath(filepath.Join(dir, "pg")).Logger(io.Discard))
 	if err := pg.Start(); err != nil {
 		t.Fatalf("start postgres: %v", err)

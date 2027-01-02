@@ -229,6 +229,12 @@ backupzit-server --restore-console --repo 'sftp://backup@nas:22/backups/backupzi
 systemctl start backupzit-server</pre></li>
   <li>Give the new server the old server's IP address or DNS name. The agents trust the restored certificate and reconnect by themselves.</li>
 </ol>
+<p id="restore-docker"><b>With Docker</b>, put the same <code>docker-compose.yml</code> and a new <code>.env</code> into a folder on the new host and run there, with the credentials of your storage as above:</p>
+<pre>docker compose stop backupzit
+docker compose run --rm -e BACKUPZIT_PASSWORD='&lt;console backup key&gt;' \
+  -e BACKUPZIT_SFTP_PASSWORD='…' -e BACKUPZIT_SFTP_HOSTKEY='SHA256:…' \
+  backupzit --restore-console --repo 'sftp://backup@nas:22/backups/backupzit-console'
+docker compose up -d</pre>
 <p>The restore replaces the new console's database with the backup and brings the database up to the installed version. <code>--snapshot ID</code> restores an older backup instead of the newest one.</p>
 <p>Also keep a copy of the <b>recovery sheets</b> and of <code>secrets.key</code> outside the server, for example in your password manager.</p>
 
