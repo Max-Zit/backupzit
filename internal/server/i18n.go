@@ -211,6 +211,7 @@ func langFuncs(l *language) template.FuncMap {
 		"schedule":      func(stored string) string { return describeSchedule(l, stored) },
 		"nextrun":       func(stored string) string { return nextRunText(l, stored) },
 		"kindtitle":     func(k string) string { return l.T(kindTitleEN(k)) },
+		"stopquestion":  func(k string) string { return stopQuestion(l, k) },
 		"jobkind":       func(k string) string { return l.T(jobKindTitle(k)) },
 		"coverage":      func(c *JobCoverage) string { return c.SummaryIn(l) },
 		"retention":     func(p repo.RetentionPolicy) string { return retentionText(l, p) },

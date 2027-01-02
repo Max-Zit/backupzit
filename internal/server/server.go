@@ -290,6 +290,7 @@ var funcs = template.FuncMap{
 		return imaging.Partition{GPTType: gpt, MBRType: mbr}.Kind()
 	},
 	"kindtitle":     kindTitleEN,
+	"stopquestion":  func(k string) string { return k }, // per language: i18n.go
 	"crossplatform": crossPlatformLabel,
 	"skew":          func(d time.Duration) string { return skewShort(languageByCode("en"), d) },
 	"groupscope":    groupScopeTitle,
